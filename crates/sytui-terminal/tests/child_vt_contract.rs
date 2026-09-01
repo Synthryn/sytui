@@ -64,3 +64,57 @@ fn supported_corpus_survives_one_byte_chunking() {
             .all(|diagnostic| diagnostic.kind != ChildVtDiagnosticKind::MalformedUtf8)
     );
 }
+
+#[test]
+fn private_cursor_and_erase_controls_fail_closed() {
+    for bytes in [
+        b"\x1b[?2A".as_slice(),
+        b"\x1b[?4;8H".as_slice(),
+        b"\x1b[?2J".as_slice(),
+        b"\x1b[?2K".as_slice(),
+        b"\x1b[?3X".as_slice(),
+    ] {
+        let feed = parse_child_vt(bytes);
+        assert!(feed.operations.is_empty());
+        assert_eq!(feed.diagnostics.len(), 1);
+        assert_eq!(feed.diagnostics[0].family, ChildVtControlFamily::Csi);
+        assert_eq!(feed.diagnostics[0].kind, ChildVtDiagnosticKind::UnsupportedPrivate);
+    }
+}
+
+#[test]
+fn encoded_c1_scalars_are_rejected_before_text_operations() {
+    for codepoint in 0x80_u32..=0x9F {
+        let character = char::from_u32(codepoint).expect("C1 scalar is valid Unicode");
+        let mut encoded = [0; 4];
+        let bytes = character.encode_utf8(&mut encoded).as_bytes();
+        let feed = parse_child_vt(bytes);
+        assert!(feed.operations.is_empty());
+        assert_eq!(feed.diagnostics.len(), 1);
+        assert_eq!(feed.diagnostics[0].family, ChildVtControlFamily::Utf8);
+        assert_eq!(feed.diagnostics[0].kind, ChildVtDiagnosticKind::Unsupported);
+        assert_eq!(feed.diagnostics[0].byte, u8::try_from(codepoint).ok());
+    }
+}
+
+#[test]
+fn sos_and_pm_remain_discarded_across_split_terminators() {
+    for (start, terminator) in [
+        (b"\x1bX".as_slice(), b"\x1b\\".as_slice()),
+        (b"\x1b^".as_slice(), b"\x1b\\".as_slice()),
+        (b"\x98".as_slice(), b"\x9C".as_slice()),
+        (b"\x9E".as_slice(), b"\x9C".as_slice()),
+    ] {
+        let mut parser = ChildVtParser::new();
+        assert!(parser.feed(start).operations.is_empty());
+        assert_eq!(parser.state(), ChildVtParserState::Discard);
+        assert!(parser.feed(b"payload").operations.is_empty());
+        assert!(parser.feed(&terminator[..1]).operations.is_empty());
+        assert!(parser.feed(&terminator[1..]).operations.is_empty());
+        assert_eq!(
+            parser.feed(b"after").operations,
+            vec![ChildVtOperation::Text(String::from("after"))]
+        );
+        assert_eq!(parser.state(), ChildVtParserState::Ground);
+    }
+}

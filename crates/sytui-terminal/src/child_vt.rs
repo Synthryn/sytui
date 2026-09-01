@@ -594,7 +594,17 @@ impl ChildVtParser {
                     self.utf8_expected = 0;
                     self.state = ChildVtParserState::Ground;
                     if let Some(character) = scalar {
-                        self.text(character, result);
+                        let codepoint = u32::from(character);
+                        if (0x80..=0x9F).contains(&codepoint) {
+                            self.diagnostic(
+                                result,
+                                ChildVtDiagnosticKind::Unsupported,
+                                ChildVtControlFamily::Utf8,
+                                u8::try_from(codepoint).ok(),
+                            );
+                        } else {
+                            self.text(character, result);
+                        }
                     } else {
                         self.diagnostic(
                             result,
@@ -862,7 +872,7 @@ impl ChildVtParser {
     }
 
     fn csi_separator(&mut self) {
-        if self.csi_private.is_some() || self.csi_intermediate_len != 0 {
+        if self.csi_intermediate_len != 0 {
             self.csi_invalid = Some(ChildVtDiagnosticKind::Malformed);
         }
         self.push_csi_param();
@@ -926,6 +936,15 @@ impl ChildVtParser {
             return;
         }
         let is_private = private.is_some();
+        if is_private && !matches!(final_byte, b'h' | b'l') {
+            self.diagnostic(
+                result,
+                ChildVtDiagnosticKind::UnsupportedPrivate,
+                ChildVtControlFamily::Csi,
+                Some(final_byte),
+            );
+            return;
+        }
         match final_byte {
             b'A' => self.cursor_one(params, ChildVtCursor::Up, result),
             b'B' => self.cursor_one(params, ChildVtCursor::Down, result),
@@ -1092,6 +1111,10 @@ impl ChildVtParser {
         self.reset_sequence_fields();
         self.state = kind.state();
         self.string_kind = Some(kind);
+        self.discard_kind = match kind.state() {
+            ChildVtParserState::Discard => Some(DiscardKind::String(kind)),
+            _ => None,
+        };
         self.sequence_len = sequence_len;
         self.diagnostic(result, ChildVtDiagnosticKind::Unsupported, kind.family(), None);
     }
