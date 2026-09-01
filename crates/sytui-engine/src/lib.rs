@@ -18,6 +18,7 @@ mod paint;
 mod pixel_geometry;
 mod render;
 mod render_cache;
+mod rgba_surface;
 mod screen;
 mod text_cache;
 mod text_delta;
@@ -71,14 +72,27 @@ pub use line_layout::{
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{
-    CellSurface, Clip, Gradient, GradientStop, Image, MAX_GRADIENT_POSITION, MAX_PAINT_DEBUG_BYTES,
-    MAX_PAINT_DEPTH, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_NODES,
-    MAX_PAINT_RESOURCES, MAX_PAINT_TRANSFORM_COMPONENT, NativeTextAnchor, PAINT_TRANSFORM_IDENTITY,
-    PaintColor, PaintError, PaintErrorKind, PaintEventIter, PaintIR, PaintIr, PaintLimits,
-    PaintList, PaintNode, PaintNodeIter, PaintNodeKind, PaintPoint, PaintRect, PaintResourceId,
-    PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintShadow, PaintStacking,
-    PaintTransform, PaintTraversalEvent, Rect, ResourceRef, RoundedRect, Shadow, StackingMetadata,
-    Transform,
+    CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
+    Gradient, GradientStop, Image, MAX_GRADIENT_POSITION, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS,
+    MAX_PAINT_CONTEXTS, MAX_PAINT_DEBUG_BYTES, MAX_PAINT_DEPTH, MAX_PAINT_DIMENSION,
+    MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS, MAX_PAINT_RESOURCES,
+    MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_LIST_BYTES, MAX_PAINT_TEXT_LIST_RANGES,
+    MAX_PAINT_TEXT_METADATA_BYTES, MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT,
+    NativeTextAnchor, NativeTextMetadata, NativeTextPolicy, NativeTextPreference, NativeTextSource,
+    NativeTextSourceRange, Opacity, OpacityGroup, PAINT_TRANSFORM_IDENTITY, PaintClip,
+    PaintClipChain, PaintClipChainBuilder, PaintClipChainNode, PaintClipEntry, PaintClipId,
+    PaintClipKind, PaintClipNode, PaintClipShape, PaintClipSpace, PaintColor, PaintContext,
+    PaintContextEntry, PaintContextId, PaintContextItem, PaintCoordinateSpace, PaintError,
+    PaintErrorKind, PaintEventIter, PaintIR, PaintIr, PaintLimits, PaintList, PaintNode,
+    PaintNodeIter, PaintNodeKind, PaintOrder, PaintOrderEntry, PaintOrderError,
+    PaintOrderErrorKind, PaintOrderKey, PaintPoint, PaintPromotionMetadata, PaintPromotionReason,
+    PaintRect, PaintResourceId, PaintResourceKind, PaintResourceRef, PaintResourceTable,
+    PaintShadow, PaintStack, PaintStacking, PaintStackingContext, PaintStackingContextKind,
+    PaintStackingScope, PaintTextRange, PaintTransform, PaintTraversalEvent, PromotionMetadata,
+    PromotionReason, RasterPromotionMetadata, RasterPromotionReason, Rect, ResourceRef,
+    RoundedRect, SemanticTextMetadata, Shadow, SourceRange, StackingContextKind, StackingMetadata,
+    StackingScope, TextPromotionMetadata, TextPromotionReason, TextRenderingPolicy, TextSource,
+    TextSourceRange, Transform,
 };
 pub use pixel_geometry::{
     MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelDimensions, PixelGeometry,
@@ -94,6 +108,14 @@ pub use render::{
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
     RenderCacheKey, RenderCacheStats,
+};
+pub use rgba_surface::{
+    MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
+    MAX_RGBA_SURFACE_PIXELS, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
+    OffscreenSurfaceView, OffscreenSurfaceViewMut, RGBA_BYTES_PER_PIXEL, RgbaSurface,
+    RgbaSurfaceArithmetic, RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind,
+    RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView,
+    RgbaSurfaceViewMut,
 };
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
