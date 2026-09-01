@@ -28,6 +28,26 @@ fn output_is_sanitized_and_hostile_strings_never_reach_the_surface() {
 }
 
 #[test]
+fn unsupported_image_strings_do_not_consume_following_cells_or_cursor_state() {
+    let mut surface = ChildVtSurface::new(8, 2).expect("surface limits");
+    let update = surface
+        .feed(b"a\x1b_Ga=T,f=100;encoded-image\x1b\\\x1b[2;4Hxy\x1b[?25l")
+        .expect("bounded output");
+
+    assert_eq!(update.frame.text_at(0, 0), Some("a"));
+    assert_eq!(update.frame.text_at(1, 3), Some("x"));
+    assert_eq!(update.frame.text_at(1, 4), Some("y"));
+    assert_eq!(
+        update.frame.cursor(),
+        sytui_terminal::ChildVtCursorState { row: 1, column: 5, visible: false }
+    );
+    assert!(update.diagnostics().iter().any(|diagnostic| {
+        diagnostic.family == sytui_terminal::ChildVtControlFamily::Apc
+            && diagnostic.kind == sytui_terminal::ChildVtDiagnosticKind::Unsupported
+    }));
+}
+
+#[test]
 fn copied_region_keeps_wide_graphemes_atomic_and_isolated() {
     let mut surface = ChildVtSurface::new(6, 2).expect("surface limits");
     surface.feed("a界b".as_bytes()).expect("child output");

@@ -595,19 +595,20 @@ describe("SyTUI platform adapters", () => {
     } as const;
     expect(selectPlatformProfile({ ...base, rawModeAvailable: false }).kind).toBe("plain");
     expect(selectPlatformProfile({ ...base, platform: "unknown" }).kind).toBe("plain");
-    expect(
-      selectPlatformProfile({
-        ...base,
-        platform: "win32",
-        conptyBuild: { major: 10, minor: 0, build: 17_763 },
-      }),
-    ).toEqual({
+    const conpty = selectPlatformProfile({
+      ...base,
+      platform: "win32",
+      term: "kitty",
+      conptyBuild: { major: 10, minor: 0, build: 17_763 },
+    });
+    expect(conpty).toEqual({
       kind: "conpty",
       adapter: CONPTY_ADAPTER,
       profile: { kind: "ansi" },
       rawMode: true,
       modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: false },
     });
+    expect(Object.hasOwn(conpty.profile, "kitty")).toBe(false);
     expect(
       selectPlatformProfile({
         ...base,
