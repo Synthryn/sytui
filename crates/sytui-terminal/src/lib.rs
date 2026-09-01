@@ -23,6 +23,7 @@ mod input_probe;
 mod io;
 mod key;
 mod kitty_command;
+mod kitty_payload;
 mod kitty_probe;
 mod lifecycle;
 mod output;
@@ -161,6 +162,12 @@ pub use kitty_command::{
     MAX_KITTY_CONTROL_BYTES, MAX_KITTY_CONTROL_DATA_BYTES, MAX_KITTY_ENVELOPE_BYTES,
     MAX_KITTY_FIELD_BYTES, MAX_KITTY_FIELD_VALUE_BYTES, MAX_KITTY_PAYLOAD_BYTES,
     encode_kitty_command,
+};
+pub use kitty_payload::{
+    KittyDirectPayload, KittyGraphicsPayload, KittyPayload, KittyPayloadArithmetic,
+    KittyPayloadError, KittyPayloadErrorKind, KittyPayloadFormat, KittyPayloadMetadata,
+    KittyTransferPayload, KittyTransferPayloadError, MAX_KITTY_TRANSFER_DIMENSION,
+    MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
 };
 pub use kitty_probe::{
     DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
