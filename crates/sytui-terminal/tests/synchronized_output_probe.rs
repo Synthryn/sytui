@@ -2,9 +2,9 @@
 
 use sytui_terminal::testing::{FakeTerminalAction, FakeTerminalPeer};
 use sytui_terminal::{
-    CapabilityEvidence, InputEvent, InputReplyKind, ProbeEvent, ProbeGeneration, ProbeLimits,
-    SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_QUERY, SynchronizedOutputProbe,
-    TerminalInputEvent, TerminalIo, TerminalRouteCapabilities,
+    AsyncProbeCoordinator, CapabilityEvidence, InputEvent, InputReplyKind, ProbeEvent,
+    ProbeGeneration, ProbeLimits, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_QUERY,
+    SynchronizedOutputProbe, TerminalInputEvent, TerminalIo, TerminalRouteCapabilities,
 };
 
 fn reply(session_generation: u64, route_generation: &str, payload: &str) -> TerminalInputEvent {
@@ -26,8 +26,16 @@ fn query_is_non_invasive_and_does_not_delay_the_first_cell() {
         FakeTerminalAction::reply_for(b"cell", b"", 0, 0),
     ])
     .expect("fake peer script");
-    let mut probe = SynchronizedOutputProbe::new(ProbeLimits::DEFAULT).expect("probe");
-    let start = probe.start(0).expect("probe starts");
+    let mut probe = SynchronizedOutputProbe::new();
+    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let start = coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(probe.track_start(&start));
     assert!(!start.query.contains(&b'h'));
     assert!(!start.query.contains(&b'l'));
 
@@ -39,7 +47,9 @@ fn query_is_non_invasive_and_does_not_delay_the_first_cell() {
         .into_iter()
         .find(|event| matches!(event.event, InputEvent::Reply { .. }))
         .expect("mode reply");
-    probe.receive(completed, 1).expect("reply consumed");
+    for event in coordinator.receive(completed, 1).expect("reply dispatch") {
+        probe.apply_event(event);
+    }
 
     assert_eq!(probe.text_capabilities().synchronized_output(), Some(true));
     let route = TerminalRouteCapabilities::supported_for(0);
@@ -50,35 +60,80 @@ fn query_is_non_invasive_and_does_not_delay_the_first_cell() {
 #[test]
 fn missing_timeout_and_malformed_replies_remain_conservative() {
     let mut probe = SynchronizedOutputProbe::default();
-    probe.start(0).expect("probe starts");
+    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let start = coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(probe.track_start(&start));
     assert!(matches!(
-        probe.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1).expect("timeout").as_slice(),
+        coordinator.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1).expect("timeout").as_slice(),
         [ProbeEvent::TimedOut { .. }]
     ));
     assert_eq!(probe.evidence().state, CapabilityEvidence::Unknown);
 
     let mut malformed = SynchronizedOutputProbe::default();
-    malformed.start(0).expect("probe starts");
-    let events = malformed
+    let mut malformed_coordinator =
+        AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let malformed_start = malformed_coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(malformed.track_start(&malformed_start));
+    let dispatched = malformed_coordinator
         .receive(reply(0, "0", "2026;not-a-status"), 1)
         .expect("malformed reply is consumed");
-    assert!(matches!(events.as_slice(), [ProbeEvent::Completed { .. }]));
+    assert!(matches!(dispatched.as_slice(), [ProbeEvent::Completed { .. }]));
+    for event in dispatched {
+        malformed.apply_event(event);
+    }
+    assert!(malformed.text_capabilities().synchronized_output().is_none());
     assert_eq!(malformed.evidence().state, CapabilityEvidence::Unknown);
 }
 
 #[test]
 fn unsupported_and_contradictory_reports_fail_closed() {
     let mut unsupported = SynchronizedOutputProbe::default();
-    unsupported.start(0).expect("probe starts");
-    unsupported.receive(reply(0, "0", "2026;0"), 1).expect("reply");
+    let mut unsupported_coordinator =
+        AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let unsupported_start = unsupported_coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(unsupported.track_start(&unsupported_start));
+    for event in unsupported_coordinator.receive(reply(0, "0", "2026;0"), 1).expect("reply") {
+        unsupported.apply_event(event);
+    }
     assert_eq!(unsupported.evidence().state, CapabilityEvidence::Unsupported);
     assert!(!unsupported.supports(&TerminalRouteCapabilities::supported_for(0)));
 
     let mut contradictory = SynchronizedOutputProbe::default();
-    contradictory.start(0).expect("probe starts");
-    contradictory.receive(reply(0, "0", "2026;1"), 1).expect("reply");
-    let duplicate = contradictory.receive(reply(0, "0", "2026;0"), 2).expect("duplicate reply");
+    let mut contradictory_coordinator =
+        AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let contradictory_start = contradictory_coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(contradictory.track_start(&contradictory_start));
+    for event in contradictory_coordinator.receive(reply(0, "0", "2026;1"), 1).expect("reply") {
+        contradictory.apply_event(event);
+    }
+    let duplicate =
+        contradictory_coordinator.receive(reply(0, "0", "2026;0"), 2).expect("duplicate reply");
     assert!(matches!(duplicate.as_slice(), [ProbeEvent::Duplicate { .. }]));
+    contradictory.apply_reply(contradictory_start.token, &contradictory_start.generation, "2026;0");
     assert_eq!(contradictory.evidence().state, CapabilityEvidence::Unknown);
 }
 
@@ -86,27 +141,63 @@ fn unsupported_and_contradictory_reports_fail_closed() {
 fn route_stripping_late_replies_and_generation_changes_never_upgrade_evidence() {
     let mut peer = FakeTerminalPeer::default();
     let mut probe = SynchronizedOutputProbe::default();
-    probe.start(0).expect("probe starts");
+    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let start = coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(probe.track_start(&start));
     peer.schedule_bytes(b"\x1b[?2026;1$y", 1, 0).expect("delayed reply");
     peer.push_script(FakeTerminalAction::reconnect("route-2", 0)).expect("route change");
     peer.write(b"reconnect").expect("route write");
     assert!(peer.poll_events().is_empty());
     peer.advance(1);
     assert!(!peer.poll_events().is_empty());
-    probe.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1).expect("timeout");
+    for event in coordinator.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1).expect("timeout") {
+        probe.apply_event(event);
+    }
     assert_eq!(probe.evidence().state, CapabilityEvidence::Unknown);
 
     let mut generations = SynchronizedOutputProbe::default();
-    generations.start(0).expect("probe starts");
-    generations
+    let mut generations_coordinator =
+        AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let old_start = generations_coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(generations.track_start(&old_start));
+    let cancelled = generations_coordinator
         .reconnect(ProbeGeneration::new(1, "route-2").expect("generation"), 1)
         .expect("reconnect");
-    let current = generations.start(1).expect("current probe");
-    let late = generations.receive(reply(0, "0", "2026;1"), 2).expect("late reply");
+    for event in cancelled {
+        generations.apply_event(event);
+    }
+    let generation = ProbeGeneration::new(1, "route-2").expect("generation");
+    generations.set_generation(&generation);
+    let current = generations_coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            1,
+        )
+        .expect("current probe");
+    assert!(generations.track_start(&current));
+    let late = generations_coordinator.receive(reply(0, "0", "2026;1"), 2).expect("late reply");
     assert!(matches!(late.as_slice(), [ProbeEvent::Late { .. }]));
-    let stale = generations.receive(reply(1, "wrong-route", "2026;1"), 3).expect("stale reply");
+    let stale =
+        generations_coordinator.receive(reply(1, "wrong-route", "2026;1"), 3).expect("stale reply");
     assert!(matches!(stale.as_slice(), [ProbeEvent::StaleGeneration { .. }]));
-    generations.receive(reply(1, "route-2", "2026;2"), 4).expect("current reply");
+    for event in
+        generations_coordinator.receive(reply(1, "route-2", "2026;2"), 4).expect("current reply")
+    {
+        generations.apply_event(event);
+    }
     assert_eq!(current.generation.session(), 1);
     assert!(generations.supports(&TerminalRouteCapabilities::supported_for(1)));
 
@@ -117,8 +208,18 @@ fn route_stripping_late_replies_and_generation_changes_never_upgrade_evidence() 
 #[test]
 fn keyboard_and_mouse_route_evidence_is_independent() {
     let mut probe = SynchronizedOutputProbe::default();
-    probe.start(0).expect("probe starts");
-    probe.receive(reply(0, "0", "2026;2"), 1).expect("reply");
+    let mut coordinator = AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator");
+    let start = coordinator
+        .start(
+            SynchronizedOutputProbe::specification().expect("spec"),
+            SynchronizedOutputProbe::query(),
+            0,
+        )
+        .expect("probe starts");
+    assert!(probe.track_start(&start));
+    for event in coordinator.receive(reply(0, "0", "2026;2"), 1).expect("reply") {
+        probe.apply_event(event);
+    }
     let mut route = TerminalRouteCapabilities::supported_for(0);
     let _ = route.terminal.observe(
         "keyboard",

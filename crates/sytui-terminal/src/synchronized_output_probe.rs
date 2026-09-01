@@ -1,14 +1,14 @@
-//! Non-invasive synchronized-output capability detection.
+//! Passive synchronized-output capability detection.
 //!
-//! The probe asks for the state of DEC mode 2026. It never enters or leaves
-//! that mode; callers can write the query beside the first cell frame and
-//! consume the reply later through [`AsyncProbeCoordinator`].
+//! The probe describes a DECRQM query and consumes events dispatched by a
+//! shared [`AsyncProbeCoordinator`]. It owns no IO or coordinator state, so a
+//! query can be written beside the first cell frame and handled later.
 
 use crate::{
-    AsyncProbeCoordinator, CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
-    CapabilityEvidenceSource, InputEvent, InputReplyKind, ProbeCoordinationError, ProbeEvent,
-    ProbeGeneration, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken,
-    SYNCHRONIZED_OUTPUT_FEATURE, TerminalRouteCapabilities, TerminalTextGeometryCapabilities,
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    InputReplyKind, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
+    ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, SYNCHRONIZED_OUTPUT_FEATURE,
+    TerminalRouteCapabilities, TerminalTextGeometryCapabilities,
 };
 
 /// Route capability key used by [`TerminalRouteCapabilities`].
@@ -24,7 +24,7 @@ pub const SYNCHRONIZED_OUTPUT_REPLY_PREFIX: &str = "2026;";
 /// Default lifetime for one synchronized-output probe.
 pub const SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS: u64 = 250;
 
-/// Resource request used by [`SynchronizedOutputProbe`].
+/// Resource request used by [`SynchronizedOutputProbe::specification`].
 pub const SYNCHRONIZED_OUTPUT_PROBE_REQUEST: ProbeRequest = ProbeRequest {
     query_bytes: SYNCHRONIZED_OUTPUT_QUERY.len(),
     deadline_ms: SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS,
@@ -75,51 +75,77 @@ impl SynchronizedOutputCapability {
     }
 }
 
-/// Asynchronous, non-invasive synchronized-output capability probe.
+/// A passive boundary for shared probe dispatch.
+pub trait ProbeEventApplier {
+    /// Apply one event emitted by a shared probe coordinator.
+    fn apply_probe_event(&mut self, event: ProbeEvent) -> bool;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ProbeIdentity {
+    token: ProbeToken,
+    generation: ProbeGeneration,
+}
+
+/// Passive, non-invasive synchronized-output capability probe.
 #[derive(Debug)]
 pub struct SynchronizedOutputProbe {
-    coordinator: AsyncProbeCoordinator,
+    generation: ProbeGeneration,
     text: TerminalTextGeometryCapabilities,
+    active: Option<ProbeIdentity>,
+    completed: Option<ProbeIdentity>,
 }
 
 impl SynchronizedOutputProbe {
     /// Construct a probe for the initial terminal generation.
-    ///
-    /// # Errors
-    ///
-    /// Returns a probe coordination error when the supplied limits are invalid.
-    pub fn new(limits: ProbeLimits) -> Result<Self, ProbeCoordinationError> {
-        Self::with_generation(limits, ProbeGeneration::default())
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_generation(ProbeGeneration::default())
     }
 
     /// Construct a probe for an explicit session and route generation.
+    #[must_use]
+    pub fn with_generation(generation: ProbeGeneration) -> Self {
+        Self {
+            text: TerminalTextGeometryCapabilities::new(generation.session()),
+            generation,
+            active: None,
+            completed: None,
+        }
+    }
+
+    /// Return the bounded DECRQM query bytes.
+    #[must_use]
+    pub const fn query() -> &'static [u8] {
+        SYNCHRONIZED_OUTPUT_QUERY
+    }
+
+    /// Build the specification submitted to the shared probe coordinator.
     ///
     /// # Errors
     ///
-    /// Returns a probe coordination error when the supplied limits or
-    /// generation cannot be admitted.
-    pub fn with_generation(
-        limits: ProbeLimits,
-        generation: ProbeGeneration,
-    ) -> Result<Self, ProbeCoordinationError> {
-        let mut coordinator = AsyncProbeCoordinator::new(limits)?;
-        let session_generation = generation.session();
-        if coordinator.generation() != &generation {
-            let _ = coordinator.reconnect(generation, 0)?;
-        }
-        Ok(Self { coordinator, text: TerminalTextGeometryCapabilities::new(session_generation) })
+    /// Returns a coordination error only if the fixed probe contract is
+    /// changed to violate the coordinator's matcher or name bounds.
+    pub fn specification() -> Result<ProbeSpec, ProbeCoordinationError> {
+        let matcher = ProbeMatcher::new(InputReplyKind::Csi, SYNCHRONIZED_OUTPUT_REPLY_COMMAND)?
+            .with_payload_prefix(SYNCHRONIZED_OUTPUT_REPLY_PREFIX)?;
+        ProbeSpec::new(SYNCHRONIZED_OUTPUT_PROBE_NAME, SYNCHRONIZED_OUTPUT_PROBE_REQUEST, matcher)
     }
 
-    /// Return the bounded coordinator used for correlation and deadlines.
-    #[must_use]
-    pub const fn coordinator(&self) -> &AsyncProbeCoordinator {
-        &self.coordinator
+    /// Alias for callers that shorten the specification name.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same fixed-contract validation error as
+    /// [`Self::specification`].
+    pub fn spec() -> Result<ProbeSpec, ProbeCoordinationError> {
+        Self::specification()
     }
 
     /// Return the current session and route generation.
     #[must_use]
-    pub fn generation(&self) -> &ProbeGeneration {
-        self.coordinator.generation()
+    pub const fn generation(&self) -> &ProbeGeneration {
+        &self.generation
     }
 
     /// Return the text capability evidence ledger updated by this probe.
@@ -134,11 +160,108 @@ impl SynchronizedOutputProbe {
         self.text.ledger().get(SYNCHRONIZED_OUTPUT_FEATURE)
     }
 
+    /// Return whether the shared dispatcher has an active token for this probe.
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        self.active.is_some()
+    }
+
+    /// Register an admitted start returned by the shared coordinator.
+    ///
+    /// A start is accepted only when its name, query, and generation match this
+    /// probe's fixed contract. The coordinator remains owned by the caller.
+    pub fn track_start(&mut self, start: &ProbeStart) -> bool {
+        if self.active.is_some()
+            || start.name != SYNCHRONIZED_OUTPUT_PROBE_NAME
+            || start.query != SYNCHRONIZED_OUTPUT_QUERY
+            || start.generation != self.generation
+        {
+            return false;
+        }
+        self.active =
+            Some(ProbeIdentity { token: start.token, generation: start.generation.clone() });
+        self.completed = None;
+        true
+    }
+
+    /// Alias for callers that use token attachment terminology.
+    pub fn attach(&mut self, start: &ProbeStart) -> bool {
+        self.track_start(start)
+    }
+
+    /// Apply one event emitted by the shared coordinator.
+    pub fn apply_event(&mut self, event: ProbeEvent) -> bool {
+        match event {
+            ProbeEvent::Completed { token, name, generation, payload } => {
+                if name != SYNCHRONIZED_OUTPUT_PROBE_NAME {
+                    return false;
+                }
+                self.apply_reply(token, &generation, &payload)
+            }
+            ProbeEvent::TimedOut { token, name, generation }
+            | ProbeEvent::Cancelled { token, name, generation }
+            | ProbeEvent::Closed { token, name, generation } => {
+                self.retire_active(&ProbeIdentity { token, generation }, &name)
+            }
+            ProbeEvent::Rejected { token, .. } => {
+                if self.active.as_ref().is_some_and(|identity| identity.token == token) {
+                    self.active = None;
+                    true
+                } else {
+                    false
+                }
+            }
+            ProbeEvent::StaleGeneration { .. }
+            | ProbeEvent::Duplicate { .. }
+            | ProbeEvent::Late { .. } => false,
+        }
+    }
+
+    /// Apply a correlated reply payload supplied alongside a dispatched event.
+    ///
+    /// This method also accepts a duplicate completion so callers that retain
+    /// the raw payload can preserve contradictory-reply fail-closed behavior;
+    /// [`ProbeEvent::Duplicate`] itself intentionally carries no payload.
+    pub fn apply_reply(
+        &mut self,
+        token: ProbeToken,
+        generation: &ProbeGeneration,
+        payload: &str,
+    ) -> bool {
+        let identity = ProbeIdentity { token, generation: generation.clone() };
+        let accepted =
+            self.active == Some(identity.clone()) || self.completed == Some(identity.clone());
+        if !accepted || generation != &self.generation {
+            return false;
+        }
+        if self.active == Some(identity.clone()) {
+            self.active = None;
+            self.completed = Some(identity);
+        }
+        self.apply_payload(payload);
+        true
+    }
+
+    /// Set a new route/session generation without coordinating the transition.
+    ///
+    /// The shared dispatcher must cancel or retire old tokens before or while
+    /// changing generation. This method only fences those tokens and resets
+    /// generation-scoped evidence.
+    pub fn set_generation(&mut self, generation: &ProbeGeneration) {
+        if self.generation == *generation {
+            return;
+        }
+        self.generation = generation.clone();
+        self.text = TerminalTextGeometryCapabilities::new(generation.session());
+        self.active = None;
+        self.completed = None;
+    }
+
     /// Return the route-safe synchronized-output capability.
     #[must_use]
     pub fn capability(&self, route: &TerminalRouteCapabilities) -> SynchronizedOutputCapability {
         let probe_evidence = self.evidence();
-        let route_evidence = route.record(SYNCHRONIZED_OUTPUT_ROUTE_FEATURE);
+        let route_evidence = route.synchronized_output_evidence();
         let effective_evidence =
             probe_evidence.intersect(route_evidence, route.session_generation());
         SynchronizedOutputCapability { probe_evidence, route_evidence, effective_evidence }
@@ -150,108 +273,18 @@ impl SynchronizedOutputProbe {
         self.capability(route).is_supported()
     }
 
-    /// Start one bounded query without waiting for its reply.
-    ///
-    /// # Errors
-    ///
-    /// Returns a probe coordination error when bounded admission or matcher
-    /// validation fails.
-    pub fn start(&mut self, at_ms: u64) -> Result<ProbeStart, ProbeCoordinationError> {
-        let matcher = ProbeMatcher::new(InputReplyKind::Csi, SYNCHRONIZED_OUTPUT_REPLY_COMMAND)?
-            .with_payload_prefix(SYNCHRONIZED_OUTPUT_REPLY_PREFIX)?;
-        let spec = ProbeSpec::new(
-            SYNCHRONIZED_OUTPUT_PROBE_NAME,
-            SYNCHRONIZED_OUTPUT_PROBE_REQUEST,
-            matcher,
-        )?;
-        self.coordinator.start(spec, SYNCHRONIZED_OUTPUT_QUERY, at_ms)
-    }
-
-    /// Alias that makes the capability being probed explicit.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::start`].
-    pub fn start_probe(&mut self, at_ms: u64) -> Result<ProbeStart, ProbeCoordinationError> {
-        self.start(at_ms)
-    }
-
-    /// Poll deadlines without sleeping.
-    ///
-    /// # Errors
-    ///
-    /// Returns a probe coordination error when the timestamp or coordinator
-    /// state is invalid.
-    pub fn poll(&mut self, at_ms: u64) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        self.coordinator.poll(at_ms)
-    }
-
-    /// Consume one parser record and update evidence only for an accepted
-    /// completion or duplicate. Late and stale records never upgrade it.
-    ///
-    /// # Errors
-    ///
-    /// Returns a probe coordination error when the timestamp or record
-    /// generation is invalid.
-    pub fn receive(
-        &mut self,
-        record: crate::TerminalInputEvent,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        let payload = match &record.event {
-            InputEvent::Reply { kind, command, payload }
-                if *kind == InputReplyKind::Csi
-                    && command == SYNCHRONIZED_OUTPUT_REPLY_COMMAND
-                    && payload.starts_with(SYNCHRONIZED_OUTPUT_REPLY_PREFIX) =>
-            {
-                Some(payload.clone())
-            }
-            _ => None,
-        };
-        let events = self.coordinator.receive(record, at_ms)?;
-        if let Some(payload) = payload {
-            if events.iter().any(|event| {
-                matches!(event, ProbeEvent::Completed { .. } | ProbeEvent::Duplicate { .. })
-            }) {
-                self.apply_reply(&payload);
-            }
+    fn retire_active(&mut self, identity: &ProbeIdentity, name: &str) -> bool {
+        if name != SYNCHRONIZED_OUTPUT_PROBE_NAME
+            || self.active.as_ref() != Some(identity)
+            || identity.generation != self.generation
+        {
+            return false;
         }
-        Ok(events)
+        self.active = None;
+        true
     }
 
-    /// Cancel one active probe.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ProbeCoordinationError::UnknownProbe`] when `token` is not
-    /// active.
-    pub fn cancel(&mut self, token: ProbeToken) -> Result<ProbeEvent, ProbeCoordinationError> {
-        self.coordinator.cancel(token)
-    }
-
-    /// Start a new route generation and discard prior-generation evidence.
-    ///
-    /// # Errors
-    ///
-    /// Returns a probe coordination error when the timestamp or coordinator
-    /// state is invalid.
-    pub fn reconnect(
-        &mut self,
-        generation: ProbeGeneration,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        let session_generation = generation.session();
-        let events = self.coordinator.reconnect(generation, at_ms)?;
-        self.text = TerminalTextGeometryCapabilities::new(session_generation);
-        Ok(events)
-    }
-
-    /// Close the coordinator and cancel active work.
-    pub fn close(&mut self) -> Vec<ProbeEvent> {
-        self.coordinator.close_with_events()
-    }
-
-    fn apply_reply(&mut self, payload: &str) {
+    fn apply_payload(&mut self, payload: &str) {
         let state = parse_synchronized_output_reply(payload);
         if state.is_unknown() {
             return;
@@ -260,22 +293,22 @@ impl SynchronizedOutputProbe {
             state,
             CapabilityEvidenceSource::ProbeReply,
             CapabilityConfidence::Observed,
-            self.generation().session(),
+            self.generation.session(),
             0,
         );
         let _ = self.text.observe_synchronized_output_evidence(evidence);
     }
 }
 
+impl ProbeEventApplier for SynchronizedOutputProbe {
+    fn apply_probe_event(&mut self, event: ProbeEvent) -> bool {
+        self.apply_event(event)
+    }
+}
+
 impl Default for SynchronizedOutputProbe {
     fn default() -> Self {
-        match Self::new(ProbeLimits::DEFAULT) {
-            Ok(probe) => probe,
-            Err(_) => Self {
-                coordinator: AsyncProbeCoordinator::default(),
-                text: TerminalTextGeometryCapabilities::default(),
-            },
-        }
+        Self::new()
     }
 }
 
