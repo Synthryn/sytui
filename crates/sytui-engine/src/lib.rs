@@ -2,6 +2,7 @@
 
 mod cell_lowering;
 mod compositor;
+mod cross_plane_clip;
 mod custom_surface;
 mod error;
 mod focus;
@@ -32,6 +33,11 @@ mod tree;
 mod unicode;
 
 pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
+pub use cross_plane_clip::{
+    CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipResult,
+    CrossPlaneDamage, CrossPlaneVisibility, MAX_CROSS_PLANE_CLIPS, ResolvedCrossPlaneClip,
+    cross_plane_damage, damage_bounds, resolve_clip_chain, resolve_cross_plane_clip,
+};
 pub use custom_surface::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,
     CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput,
