@@ -335,6 +335,8 @@ pub enum KittyField {
     Format(KittyFormat),
     /// Transmission medium.
     Transmission(KittyTransmission),
+    /// Indicates that more payload chunks follow this command.
+    More(bool),
     /// Image width in pixels.
     Width(u64),
     /// Image height in pixels.
@@ -482,6 +484,7 @@ impl KittyField {
             Self::Quiet(_) => b'q',
             Self::Format(_) => b'f',
             Self::Transmission(_) => b't',
+            Self::More(_) => b'm',
             Self::Width(_) => b's',
             Self::Height(_) => b'v',
             Self::DataSize(_) => b'S',
@@ -542,6 +545,7 @@ impl KittyField {
             Self::Quiet(_)
             | Self::Format(_)
             | Self::Transmission(_)
+            | Self::More(_)
             | Self::CursorMovement(_)
             | Self::VirtualPlacement(_)
             | Self::Delete(_) => Ok(()),
@@ -555,6 +559,9 @@ impl KittyField {
             Self::Quiet(quiet) => decimal_len(u64::from(quiet.wire())),
             Self::Format(format) => decimal_len(u64::from(format.wire())),
             Self::Transmission(_) | Self::Delete(_) => 1,
+            Self::More(value) | Self::VirtualPlacement(value) => {
+                decimal_len(u64::from(u8::from(*value)))
+            }
             Self::Width(value)
             | Self::Height(value)
             | Self::DataSize(value)
@@ -574,7 +581,6 @@ impl KittyField {
             | Self::ParentImageId(id)
             | Self::ParentPlacementId(id) => decimal_len(u64::from(id.get())),
             Self::CursorMovement(movement) => decimal_len(u64::from(movement.wire())),
-            Self::VirtualPlacement(value) => decimal_len(u64::from(u8::from(*value))),
             Self::ZIndex(value) | Self::HorizontalOffset(value) | Self::VerticalOffset(value) => {
                 value.to_string().len()
             }
@@ -602,6 +608,9 @@ impl KittyField {
             Self::Quiet(quiet) => append_u64(output, u64::from(quiet.wire())),
             Self::Format(format) => append_u64(output, u64::from(format.wire())),
             Self::Transmission(transmission) => output.push(transmission.wire()),
+            Self::More(value) | Self::VirtualPlacement(value) => {
+                output.push(if *value { b'1' } else { b'0' });
+            }
             Self::Width(value)
             | Self::Height(value)
             | Self::DataSize(value)
@@ -621,7 +630,6 @@ impl KittyField {
             | Self::ParentImageId(id)
             | Self::ParentPlacementId(id) => append_u64(output, u64::from(id.get())),
             Self::CursorMovement(movement) => append_u64(output, u64::from(movement.wire())),
-            Self::VirtualPlacement(value) => output.push(if *value { b'1' } else { b'0' }),
             Self::ZIndex(value) | Self::HorizontalOffset(value) | Self::VerticalOffset(value) => {
                 output.extend_from_slice(value.to_string().as_bytes());
             }
@@ -635,6 +643,7 @@ impl KittyField {
             b'q' => 0,
             b'f' => 1,
             b't' => 2,
+            b'm' => 27,
             b's' => 3,
             b'v' => 4,
             b'S' => 5,
@@ -782,6 +791,12 @@ impl KittyCommand {
     #[must_use]
     pub fn with_transmission(self, transmission: KittyTransmission) -> Self {
         self.with_field(KittyField::Transmission(transmission))
+    }
+
+    /// Add the KGP continuation marker.
+    #[must_use]
+    pub fn with_more(self, more: bool) -> Self {
+        self.with_field(KittyField::More(more))
     }
 
     /// Add a width field.
@@ -1189,6 +1204,7 @@ fn is_known_key(key: u8) -> bool {
         key,
         b'q' | b'f'
             | b't'
+            | b'm'
             | b's'
             | b'v'
             | b'S'
@@ -1237,6 +1253,10 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
         },
         b't' => match text {
             "d" | "f" | "t" | "s" => Ok(()),
+            _ => Err(KittyCommandError::InvalidField { key }),
+        },
+        b'm' => match text {
+            "0" | "1" => Ok(()),
             _ => Err(KittyCommandError::InvalidField { key }),
         },
         b'i' | b'I' | b'p' | b'P' | b'Q' => validate_custom_id(key, text),
