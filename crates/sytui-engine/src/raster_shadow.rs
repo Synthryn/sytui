@@ -358,18 +358,23 @@ fn box_coverage(
 
 fn blend_source_over(destination: &mut [u8; 4], color: PaintColor, alpha: u8) {
     let source_alpha = u32::from(alpha);
+    if source_alpha == u32::from(u8::MAX) {
+        *destination = [color.red, color.green, color.blue, alpha];
+        return;
+    }
     let destination_alpha = u32::from(destination[3]);
-    let inverse_source = 255 - source_alpha;
-    let output_alpha = source_alpha + (destination_alpha * inverse_source + 127) / 255;
+    let inverse_source = u32::from(u8::MAX) - source_alpha;
+    let output_alpha_numerator =
+        source_alpha * u32::from(u8::MAX) + destination_alpha * inverse_source;
+    let output_alpha = (output_alpha_numerator + 127) / 255;
     if output_alpha == 0 {
-        *destination = [0; 4];
         return;
     }
     for (channel, source) in destination[..3].iter_mut().zip([color.red, color.green, color.blue]) {
-        let premultiplied = u32::from(source) * source_alpha
-            + u32::from(*channel) * destination_alpha * inverse_source / 255;
-        *channel =
-            u8::try_from((premultiplied + output_alpha / 2) / output_alpha).unwrap_or(u8::MAX);
+        let numerator = u32::from(source) * source_alpha * u32::from(u8::MAX)
+            + u32::from(*channel) * destination_alpha * inverse_source;
+        *channel = u8::try_from((numerator + output_alpha_numerator / 2) / output_alpha_numerator)
+            .unwrap_or(u8::MAX);
     }
     destination[3] = u8::try_from(output_alpha).unwrap_or(u8::MAX);
 }
@@ -475,5 +480,22 @@ mod tests {
         )
         .expect("transparent shadow is valid");
         assert_eq!(surface, before);
+    }
+
+    #[test]
+    fn low_alpha_compositing_retains_the_full_channel_numerator() {
+        let mut surface = RgbaSurface::new(1_u32, 1_u32).expect("surface");
+        surface.fill([1, 0, 0, 1]);
+        raster_shadow(
+            &mut surface,
+            PaintRect::new(0, 0, 1, 1),
+            PaintPoint::default(),
+            0,
+            0,
+            PaintColor::rgba(2, 0, 0, 1),
+            None,
+        )
+        .expect("low-alpha shadow is valid");
+        assert_eq!(surface.pixel(0, 0), Some([2, 0, 0, 2]));
     }
 }
