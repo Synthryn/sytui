@@ -1632,7 +1632,10 @@ mod tests {
         terminal
             .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
             .expect("resize cleanup frame");
-        assert_eq!(terminal.take_output(usize::MAX).expect("resize cleanup output"), b"cells");
+        assert_eq!(
+            terminal.take_output(usize::MAX).expect("resize cleanup output"),
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\cells"
+        );
         assert!(!terminal.has_graphics_state());
     }
 
@@ -1937,8 +1940,8 @@ mod tests {
             .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
             .expect("initial graphics frame");
         let initial_output = terminal.take_output(usize::MAX).expect("initial output");
-        assert_eq!(&initial_output[..5], b"cells");
-        let initial_frames = apc_frames(&initial_output[5..]);
+        assert!(initial_output.ends_with(b"cells"));
+        let initial_frames = apc_frames(&initial_output[..initial_output.len() - 5]);
         assert_eq!(initial_frames.len(), 3);
         assert_eq!(initial_frames[0], transfer.as_slice());
         assert_eq!(initial_frames[1], placements[0]);
@@ -1956,12 +1959,15 @@ mod tests {
             .write_committed_graphics_frame(b"cells", Some(&reconnect), 8, &AtomicBool::new(false))
             .expect("reconnect graphics frame");
         let reconnect_output = terminal.take_output(usize::MAX).expect("reconnect output");
-        assert_eq!(&reconnect_output[..5], b"cells");
-        let reconnect_frames = apc_frames(&reconnect_output[5..]);
-        assert_eq!(reconnect_frames.len(), 3);
-        assert_eq!(reconnect_frames[0], transfer.as_slice());
-        assert_eq!(reconnect_frames[1], placements[0]);
-        assert_eq!(reconnect_frames[2], placements[1]);
+        assert!(reconnect_output.ends_with(b"cells"));
+        let reconnect_frames = apc_frames(&reconnect_output[..reconnect_output.len() - 5]);
+        assert_eq!(reconnect_frames.len(), 6);
+        assert_eq!(reconnect_frames[0], b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\");
+        assert_eq!(reconnect_frames[1], b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\");
+        assert_eq!(reconnect_frames[2], b"\x1b_Ga=d,i=1,d=I\x1b\\");
+        assert_eq!(reconnect_frames[3], transfer.as_slice());
+        assert_eq!(reconnect_frames[4], placements[0]);
+        assert_eq!(reconnect_frames[5], placements[1]);
         assert_eq!(terminal.graphics.residency_count(), 1);
         assert_eq!(terminal.graphics.placement_count(), 2);
 
@@ -1969,9 +1975,9 @@ mod tests {
             .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
             .expect("graphics cleanup");
         let cleanup_output = terminal.take_output(usize::MAX).expect("cleanup output");
-        assert_eq!(&cleanup_output[..5], b"cells");
+        assert!(cleanup_output.ends_with(b"cells"));
         assert_eq!(
-            apc_frames(&cleanup_output[5..]),
+            apc_frames(&cleanup_output[..cleanup_output.len() - 5]),
             vec![
                 b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".as_slice(),
                 b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\".as_slice(),
@@ -2018,7 +2024,7 @@ mod tests {
             .expect("moved graphics frame");
         assert_eq!(
             terminal.take_output(usize::MAX).expect("movement output"),
-            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1\x1b\\"
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=64,h=64,c=1,r=1\x1b\\"
         );
 
         let retired =
@@ -2028,7 +2034,7 @@ mod tests {
             .expect("retired graphics frame");
         assert_eq!(
             terminal.take_output(usize::MAX).expect("retirement output"),
-            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\"
+            b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\"
         );
         assert!(!terminal.has_graphics_state());
     }

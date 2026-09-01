@@ -976,43 +976,6 @@ impl KittyFrameBridge {
     }
 }
 
-fn push_positioned_command(
-    envelope: &mut KittyFrameEnvelope,
-    position: crate::PlacementOffset,
-    command: &crate::KittyCommand,
-) -> Result<(), KittyFramePlanError> {
-    // KGP anchors a placement at the terminal cursor; the cell frame may
-    // leave that cursor anywhere, so use the already-lowered viewport origin.
-    if position.x < 0 || position.y < 0 {
-        return Err(KittyFramePlanError::new(
-            KittyFramePlanErrorKind::Geometry,
-            "Kitty visible placement has a negative cell origin",
-        ));
-    }
-    let row = u32::try_from(position.y)
-        .map_err(|_| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::Geometry,
-                "Kitty placement row overflowed",
-            )
-        })?
-        .saturating_add(1);
-    let column = u32::try_from(position.x)
-        .map_err(|_| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::Geometry,
-                "Kitty placement column overflowed",
-            )
-        })?
-        .saturating_add(1);
-    let mut bytes = format!("\x1b[{row};{column}H").into_bytes();
-    command.write_to(&mut bytes).map_err(|error| {
-        KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-    })?;
-    envelope.push_graphics(bytes);
-    Ok(())
-}
-
 /// Stable classifications for frame-plan lowering failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyFramePlanErrorKind {
@@ -1609,9 +1572,9 @@ mod tests {
             .expect("initial frame");
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=p,"));
-        assert!(
-            first.as_bytes().ends_with(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\")
-        );
+        let placement = b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\";
+        assert!(first.as_bytes().windows(placement.len()).any(|window| window == placement));
+        assert!(first.as_bytes().ends_with(b"cells"));
         let mut session = crate::TerminalSession::open_headless(
             crate::testing::FakeTerminalIo::default(),
             crate::testing::FakeTerminalPlatform::default(),
@@ -1627,7 +1590,7 @@ mod tests {
         assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
         assert_eq!(
             movement.as_bytes(),
-            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\"
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\"
         );
         movement.write_to(&mut session, None).expect("movement write");
         bridge = next;
@@ -1636,7 +1599,7 @@ mod tests {
         let (next, cleanup) =
             bridge.prepare(b"", &retired, Some(&text), Some(&graphics)).expect("retirement frame");
         assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
-        assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\");
+        assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\");
         cleanup.write_to(&mut session, None).expect("retirement write");
         bridge = next;
         assert_eq!(bridge.placement_count(), 0);
@@ -2323,8 +2286,19 @@ mod tests {
             GraphicsFramePlan::for_geometry_with_paint(pixels, paint).expect("graphics plan paint");
         plan.push_resource(GraphicsFrameResource::from_surface(image, surface).expect("resource"))
             .expect("resource admission");
-        plan.push_placement(GraphicsFramePlacement::new(7, image, bounds))
-            .expect("placement admission");
+        let window = ClipRect::new(
+            0,
+            0,
+            pixels.identity().window_pixels().width(),
+            pixels.identity().window_pixels().height(),
+        );
+        let visible = as_clip(bounds)
+            .intersect(window)
+            .map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height));
+        plan.push_placement(
+            GraphicsFramePlacement::new(7, image, bounds).with_visible_destination(visible),
+        )
+        .expect("placement admission");
         plan.set_damage(damage.iter().copied()).expect("damage admission");
         plan.validate().expect("graphics plan validation");
         plan
@@ -2415,39 +2389,46 @@ mod tests {
         (text, graphics)
     }
 
-    fn local_apc_frames(bytes: &[u8]) -> (&[u8], Vec<&[u8]>) {
+    fn local_apc_frames(bytes: &[u8]) -> (Vec<u8>, Vec<&[u8]>) {
+        let mut cells = Vec::new();
         let mut frames = Vec::new();
-        let Some(start) = bytes.windows(3).position(|window| window == b"\x1b_G") else {
-            return (bytes, frames);
-        };
-        let prefix = &bytes[..start];
-        let mut remaining = &bytes[start..];
-        while !remaining.is_empty() {
+        let mut offset = 0;
+        while offset < bytes.len() {
+            let remaining = &bytes[offset..];
+            if remaining.starts_with(b"\x1b_G") {
+                let end = remaining[3..]
+                    .windows(2)
+                    .position(|window| window == b"\x1b\\")
+                    .map(|end| end + 5)
+                    .expect("APC terminator");
+                frames.push(&remaining[..end]);
+                offset += end;
+                continue;
+            }
+            if remaining.starts_with(b"\x1b[?2026h") || remaining.starts_with(b"\x1b[?2026l") {
+                cells.extend_from_slice(&remaining[..8]);
+                offset += 8;
+                continue;
+            }
             if remaining.starts_with(b"\x1b[") {
                 let end = remaining[2..]
                     .iter()
-                    .position(|byte| *byte == b'H')
+                    .position(|byte| (0x40..=0x7e).contains(byte))
                     .map(|offset| offset + 2)
-                    .expect("cursor-position terminator");
-                assert!(
-                    remaining[2..end].iter().all(|byte| byte.is_ascii_digit() || *byte == b';'),
-                    "graphics envelope contains an invalid cursor position"
-                );
-                remaining = &remaining[end + 1..];
+                    .expect("CSI terminator");
+                let sequence = &remaining[..=end];
+                if remaining[end] == b'H' && remaining[end + 1..].starts_with(b"\x1b_G") {
+                    offset += sequence.len();
+                    continue;
+                }
+                cells.extend_from_slice(sequence);
+                offset += sequence.len();
+                continue;
             }
-            assert!(
-                remaining.starts_with(b"\x1b_G"),
-                "graphics envelope must not contain undecoded bytes"
-            );
-            let end = remaining[3..]
-                .windows(2)
-                .position(|window| window == b"\x1b\\")
-                .map(|offset| offset + 5)
-                .expect("APC terminator");
-            frames.push(&remaining[..end]);
-            remaining = &remaining[end..];
+            cells.push(remaining[0]);
+            offset += 1;
         }
-        (prefix, frames)
+        (cells, frames)
     }
 
     #[test]
@@ -2701,7 +2682,7 @@ mod tests {
         .with_image_id(crate::KittyImageId::new(2).expect("hover image"))
         .expect("hover image id");
         assert_eq!(hover_frames[2], hover_transfer.as_bytes());
-        assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=6,c=7,r=3\x1b\\");
+        assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2\x1b\\");
         let (_, repeat_envelope) = next_bridge
             .prepare(&[], &new_kitty, Some(&text_proof), Some(&graphics_proof))
             .expect("unchanged hover envelope");
