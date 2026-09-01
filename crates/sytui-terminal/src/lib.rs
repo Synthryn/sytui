@@ -11,6 +11,7 @@ mod capability_encoding;
 mod capability_input;
 mod capability_text_geometry;
 mod capability_transfer;
+mod child_vt;
 mod clock;
 mod events;
 mod geometry_probe;
@@ -68,6 +69,15 @@ pub use capability_transfer::{
     MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,
     TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
     TransferRoute, TransferRouteEvidence,
+};
+pub use child_vt::{
+    ChildVt, ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic,
+    ChildVtDiagnosticKind, ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimit, ChildVtLimits,
+    ChildVtMode, ChildVtOp, ChildVtOperation, ChildVtParseResult, ChildVtParser,
+    ChildVtParserState, ChildVtStyle, DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES,
+    DEFAULT_CHILD_VT_MAX_INPUT_BYTES, DEFAULT_CHILD_VT_MAX_OPERATIONS,
+    DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS, DEFAULT_CHILD_VT_MAX_TEXT_BYTES,
+    parse_child_vt,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
