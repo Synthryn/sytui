@@ -15,6 +15,7 @@ mod layout_mapping;
 mod line_layout;
 mod node;
 mod paint;
+mod pixel_geometry;
 mod render;
 mod render_cache;
 mod screen;
@@ -78,6 +79,10 @@ pub use paint::{
     PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintShadow, PaintStacking,
     PaintTransform, PaintTraversalEvent, Rect, ResourceRef, RoundedRect, Shadow, StackingMetadata,
     Transform,
+};
+pub use pixel_geometry::{
+    MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelGeometry, PixelGeometryError,
+    PixelGeometryErrorKind, PixelGeometryMetrics, PixelPlacement, PixelRect, map_layout_to_pixels,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
