@@ -1915,6 +1915,11 @@ impl KittyRecovery {
                 || self.intents.values().any(|spec| spec.resource == old))
         {
             let placements = self.intents.values().filter(|spec| spec.resource == old).count();
+            let rebuild_placements = self
+                .intents
+                .iter()
+                .filter(|(id, spec)| spec.resource == old && !self.deleting_placements.contains(id))
+                .count();
             let other_placements =
                 self.current.values().filter(|placement| placement.resource() != old).count();
             let projected_placements = other_placements.checked_add(placements).ok_or(
@@ -1931,6 +1936,7 @@ impl KittyRecovery {
                     },
                 ));
             }
+            self.placements.validate_ids_available(rebuild_placements)?;
             self.images.validate_upload(predicted, requested)?;
             let transfer = transfer_chunk_count_for_bytes(
                 predicted,
@@ -3270,6 +3276,56 @@ mod tests {
             .unwrap_or_else(|_| panic!("retry replacement"));
         assert_ne!(replacement, key);
         assert!(recovery.lookup_placement(placement.id()).is_ok());
+    }
+
+    #[test]
+    fn replacement_rejects_exhausted_placement_namespace_before_cleanup() {
+        let (resources, key) = resource(1, true);
+        let placement_limits = crate::TerminalPlacementLimits::with_bounds(4, 1, 1)
+            .unwrap_or_else(|_| panic!("placement limits"));
+        let mut recovery = KittyRecovery::with_ledger_limits(
+            resources,
+            crate::TerminalImageResidencyLimits::default(),
+            placement_limits,
+            KittyRecoveryLimits::default(),
+        )
+        .unwrap_or_else(|_| panic!("recovery"));
+        let placement = recovery
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
+                key,
+                KittyFormat::Rgba,
+                TerminalPlacementGeometry::new(0, 0, 1, 1),
+            ))
+            .unwrap_or_else(|_| panic!("placement"));
+        let old_image = placement.image();
+        let mut session = session(FakeTerminalIo::default());
+        let input = GraphicsResourceInput::new(
+            GraphicsResourceId::new(1).unwrap_or_else(|_| panic!("resource id")),
+            GraphicsResourceKind::Media,
+            GraphicsEncoding::RawRgba,
+            1,
+            1,
+            &[8, 9, 10, 11],
+        );
+
+        let first = recovery.replace_resource(&mut session, input);
+        assert!(matches!(
+            first,
+            Err(KittyRecoveryError::Placement(TerminalPlacementError::IdExhausted))
+        ));
+        assert!(recovery.resources().lookup(key).is_ok());
+        assert_eq!(recovery.lookup_placement(placement.id()), Ok(placement));
+        assert_eq!(recovery.lookup_residency(key, KittyFormat::Rgba), Ok(old_image));
+        assert!(session.io().output().is_empty());
+
+        let retry = recovery.replace_resource(&mut session, input);
+        assert!(matches!(
+            retry,
+            Err(KittyRecoveryError::Placement(TerminalPlacementError::IdExhausted))
+        ));
+        assert!(recovery.resources().lookup(key).is_ok());
+        assert_eq!(recovery.lookup_placement(placement.id()), Ok(placement));
+        assert_eq!(recovery.lookup_residency(key, KittyFormat::Rgba), Ok(old_image));
     }
 
     #[test]
