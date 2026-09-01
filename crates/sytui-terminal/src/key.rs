@@ -676,6 +676,8 @@ impl InputParser {
         } else {
             self.last_timestamp = at_ms;
             self.flush_text(&mut events);
+            // A viewport change invalidates in-flight pixel geometry replies.
+            self.session_generation = self.session_generation.saturating_add(1);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
         }
         events
@@ -1293,6 +1295,17 @@ impl InputParser {
         let parsed = parse_csi(&raw);
         let intermediates = !self.csi_intermediates.is_empty();
         self.abort_pending();
+        if final_byte == 't' && !intermediates && (raw.starts_with("4;") || raw.starts_with("6;")) {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: String::from("t"),
+                    payload: raw,
+                },
+            );
+            return true;
+        }
         let Some(parsed) = parsed else {
             self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
             return true;

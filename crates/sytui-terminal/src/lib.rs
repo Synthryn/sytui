@@ -13,6 +13,7 @@ mod capability_text_geometry;
 mod capability_transfer;
 mod clock;
 mod events;
+mod geometry_probe;
 mod io;
 mod key;
 mod lifecycle;
@@ -67,6 +68,12 @@ pub use capability_transfer::{
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
+pub use geometry_probe::{
+    CELL_DIMENSIONS_QUERY, CELL_DIMENSIONS_REPORT, DEFAULT_GEOMETRY_DEADLINE_MS, GeometryDiscovery,
+    GeometryProbe, GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport,
+    GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
+    WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
+};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
