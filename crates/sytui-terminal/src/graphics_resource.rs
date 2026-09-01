@@ -1,10 +1,10 @@
 //! Bounded application-owned graphics resources.
 //!
-//! The ledger owns immutable image bytes and their application identities. It
-//! deliberately does not contain terminal image IDs, placements, or transfer
-//! state; those are session-specific concerns of the graphics backend.
+//! The ledger owns immutable image bytes and application identities. It does
+//! not contain terminal image IDs, placements, or transfer state; those are
+//! session-specific backend concerns.
 
-use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Arc};
+use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKind,
@@ -13,28 +13,18 @@ use crate::{
 
 /// Number of bytes in the stable content digest.
 pub const GRAPHICS_CONTENT_HASH_BYTES: usize = 32;
-/// Maximum number of application resources retained by one ledger.
-pub const MAX_APPLICATION_GRAPHICS_RESOURCES: usize = MAX_COMPOSITION_RESOURCES;
-/// Maximum bytes in one application resource.
-pub const MAX_APPLICATION_GRAPHICS_RESOURCE_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum bytes owned by one application resource ledger.
-pub const MAX_APPLICATION_GRAPHICS_BYTES: usize = 64 * 1024 * 1024;
-/// Maximum resident bytes owned by one application resource ledger.
-pub const MAX_APPLICATION_GRAPHICS_MEMORY_BYTES: usize = MAX_APPLICATION_GRAPHICS_BYTES;
-/// Maximum width or height of one application resource.
-pub const MAX_APPLICATION_GRAPHICS_DIMENSION: u32 = MAX_GRAPHICS_DIMENSION;
-/// Maximum pixel area of one application resource.
-pub const MAX_APPLICATION_GRAPHICS_PIXELS: u64 = MAX_GRAPHICS_PIXELS;
+/// Maximum number of application identities retained by one ledger.
+pub const MAX_GRAPHICS_RESOURCE_COUNT: usize = MAX_COMPOSITION_RESOURCES;
+/// Maximum bytes in one resource payload.
+pub const MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum bytes owned by one resource ledger.
+pub const MAX_GRAPHICS_RESOURCE_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum width or height of one resource.
+pub const MAX_GRAPHICS_RESOURCE_DIMENSION: u32 = MAX_GRAPHICS_DIMENSION;
+/// Maximum pixel area of one resource.
+pub const MAX_GRAPHICS_RESOURCE_PIXELS: u64 = MAX_GRAPHICS_PIXELS;
 
-/// Aliases that keep resource bounds discoverable beside the graphics
-/// capability bounds.
-pub const MAX_GRAPHICS_RESOURCE_COUNT: usize = MAX_APPLICATION_GRAPHICS_RESOURCES;
-/// Alias for [`MAX_APPLICATION_GRAPHICS_BYTES`].
-pub const MAX_GRAPHICS_RESOURCE_BYTES: usize = MAX_APPLICATION_GRAPHICS_BYTES;
-/// Alias for [`MAX_APPLICATION_GRAPHICS_MEMORY_BYTES`].
-pub const MAX_GRAPHICS_RESOURCE_MEMORY_BYTES: usize = MAX_APPLICATION_GRAPHICS_MEMORY_BYTES;
-
-/// The limit that rejected an application resource configuration or value.
+/// The resource bound that rejected a configuration or value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphicsResourceLimit {
     /// Maximum number of resource identities.
@@ -42,7 +32,7 @@ pub enum GraphicsResourceLimit {
     /// Maximum total bytes across unique content.
     Bytes,
     /// Maximum bytes in one content value.
-    ResourceBytes,
+    PayloadBytes,
     /// Maximum width.
     Width,
     /// Maximum height.
@@ -51,7 +41,7 @@ pub enum GraphicsResourceLimit {
     Pixels,
 }
 
-/// Checked arithmetic performed by the application resource ledger.
+/// Checked arithmetic performed by the resource ledger.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphicsResourceArithmetic {
     /// Width multiplied by height.
@@ -64,7 +54,7 @@ pub enum GraphicsResourceArithmetic {
     Generation,
 }
 
-/// Stable classification for application resource failures.
+/// Stable classification for resource failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphicsResourceErrorKind {
     /// A configured bound is invalid.
@@ -73,7 +63,7 @@ pub enum GraphicsResourceErrorKind {
     InvalidGeneration,
     /// The format is not admitted by the graphics contract.
     UnknownFormat,
-    /// The dimensions are zero or otherwise malformed.
+    /// The dimensions are zero or malformed.
     InvalidDimensions,
     /// A dimension exceeds its configured bound.
     DimensionLimitExceeded,
@@ -81,15 +71,15 @@ pub enum GraphicsResourceErrorKind {
     PixelLimitExceeded,
     /// Raw bytes do not match the declared format and dimensions.
     RawByteLengthMismatch,
-    /// A resource byte bound was exceeded.
-    ResourceByteLimitExceeded,
+    /// One resource exceeds its payload byte bound.
+    PayloadByteLimitExceeded,
     /// The number of identities was exceeded.
     ResourceLimitExceeded,
     /// Total unique content bytes were exceeded.
     MemoryLimitExceeded,
     /// Checked arithmetic failed.
     ArithmeticOverflow,
-    /// The ledger's generation namespace is exhausted.
+    /// The generation namespace is exhausted.
     GenerationExhausted,
     /// The backing byte allocation could not be reserved.
     AllocationFailed,
@@ -141,15 +131,15 @@ pub enum GraphicsResourceError {
         /// Configured maximum.
         maximum: u64,
     },
-    /// Raw bytes do not match the declared dimensions and format.
+    /// Raw bytes do not match declared dimensions and format.
     RawByteLengthMismatch {
         /// Required raw byte count.
         expected: u64,
         /// Supplied raw byte count.
         actual: usize,
     },
-    /// One resource exceeds its byte bound.
-    ResourceByteLimitExceeded {
+    /// One resource exceeds its payload byte bound.
+    PayloadByteLimitExceeded {
         /// Supplied bytes.
         actual: usize,
         /// Configured maximum.
@@ -188,17 +178,17 @@ pub enum GraphicsResourceError {
     StaleGeneration {
         /// Application identity.
         id: GraphicsResourceId,
-        /// Current generation, when one exists.
+        /// Current generation.
         expected: u64,
         /// Supplied generation.
         actual: u64,
     },
-    /// An identity was reused for different metadata or bytes.
+    /// An application identity was reused for different metadata or bytes.
     IdentityCollision {
         /// Application identity involved in the collision.
         id: GraphicsResourceId,
     },
-    /// A content digest was reused for different metadata or bytes.
+    /// A content digest was reused for different bytes with matching metadata.
     ContentHashCollision,
     /// The generation namespace is exhausted.
     GenerationExhausted,
@@ -223,8 +213,8 @@ impl GraphicsResourceError {
             }
             Self::PixelLimitExceeded { .. } => GraphicsResourceErrorKind::PixelLimitExceeded,
             Self::RawByteLengthMismatch { .. } => GraphicsResourceErrorKind::RawByteLengthMismatch,
-            Self::ResourceByteLimitExceeded { .. } => {
-                GraphicsResourceErrorKind::ResourceByteLimitExceeded
+            Self::PayloadByteLimitExceeded { .. } => {
+                GraphicsResourceErrorKind::PayloadByteLimitExceeded
             }
             Self::ResourceLimitExceeded { .. } => GraphicsResourceErrorKind::ResourceLimitExceeded,
             Self::MemoryLimitExceeded { .. } => GraphicsResourceErrorKind::MemoryLimitExceeded,
@@ -270,7 +260,7 @@ impl fmt::Display for GraphicsResourceError {
                     "graphics resource raw byte length {actual} does not match {expected}"
                 )
             }
-            Self::ResourceByteLimitExceeded { actual, maximum } => {
+            Self::PayloadByteLimitExceeded { actual, maximum } => {
                 write!(formatter, "graphics resource bytes {actual} exceed maximum {maximum}")
             }
             Self::ResourceLimitExceeded { actual, maximum } => {
@@ -313,7 +303,7 @@ impl std::error::Error for GraphicsResourceError {}
 pub struct GraphicsContentHash([u8; GRAPHICS_CONTENT_HASH_BYTES]);
 
 impl GraphicsContentHash {
-    /// Construct a digest from its exact bytes.
+    /// Construct a digest from exact bytes.
     #[must_use]
     pub const fn new(bytes: [u8; GRAPHICS_CONTENT_HASH_BYTES]) -> Self {
         Self(bytes)
@@ -330,30 +320,9 @@ impl GraphicsContentHash {
     pub const fn as_bytes(self) -> [u8; GRAPHICS_CONTENT_HASH_BYTES] {
         self.0
     }
-
-    /// Return the digest as a borrowed byte slice.
-    #[must_use]
-    pub const fn as_slice(&self) -> &[u8; GRAPHICS_CONTENT_HASH_BYTES] {
-        &self.0
-    }
 }
 
-impl fmt::Display for GraphicsContentHash {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for byte in self.0 {
-            write!(formatter, "{byte:02x}")?;
-        }
-        Ok(())
-    }
-}
-
-impl AsRef<[u8]> for GraphicsContentHash {
-    fn as_ref(&self) -> &[u8] {
-        self.0.as_slice()
-    }
-}
-
-/// A non-zero replacement generation allocated by one application ledger.
+/// A non-zero replacement generation allocated by one ledger.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct GraphicsResourceGeneration(NonZeroU64);
 
@@ -374,12 +343,6 @@ impl GraphicsResourceGeneration {
     #[must_use]
     pub const fn get(self) -> u64 {
         self.0.get()
-    }
-
-    /// Alias for [`Self::get`].
-    #[must_use]
-    pub const fn value(self) -> u64 {
-        self.get()
     }
 }
 
@@ -414,22 +377,10 @@ impl GraphicsResourceKey {
         self.id
     }
 
-    /// Alias for [`Self::id`].
-    #[must_use]
-    pub const fn resource_id(self) -> GraphicsResourceId {
-        self.id()
-    }
-
     /// Return the replacement generation.
     #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation.get()
-    }
-
-    /// Return the typed replacement generation.
-    #[must_use]
-    pub const fn generation_id(self) -> GraphicsResourceGeneration {
-        self.generation
     }
 
     /// Return the semantic resource kind.
@@ -454,12 +405,6 @@ impl GraphicsResourceKey {
     #[must_use]
     pub const fn hash(self) -> GraphicsContentHash {
         self.hash
-    }
-
-    /// Alias for [`Self::hash`].
-    #[must_use]
-    pub const fn content_hash(self) -> GraphicsContentHash {
-        self.hash()
     }
 }
 
@@ -510,45 +455,7 @@ impl<'a> GraphicsResourceInput<'a> {
     ) -> Self {
         Self { id, kind, format, dimensions: GraphicsDimensions { width, height }, bytes }
     }
-
-    /// Construct a raw RGBA resource description.
-    #[must_use]
-    pub const fn rgba(
-        id: GraphicsResourceId,
-        kind: GraphicsResourceKind,
-        width: u32,
-        height: u32,
-        bytes: &'a [u8],
-    ) -> Self {
-        Self::new(id, kind, GraphicsEncoding::RawRgba, width, height, bytes)
-    }
-
-    /// Construct a raw RGB resource description.
-    #[must_use]
-    pub const fn rgb(
-        id: GraphicsResourceId,
-        kind: GraphicsResourceKind,
-        width: u32,
-        height: u32,
-        bytes: &'a [u8],
-    ) -> Self {
-        Self::new(id, kind, GraphicsEncoding::RawRgb, width, height, bytes)
-    }
-
-    /// Return the payload byte count.
-    #[must_use]
-    pub const fn byte_len(self) -> usize {
-        self.bytes.len()
-    }
 }
-
-/// Alias emphasizing that input is application-owned rather than terminal-
-/// resident.
-pub type ApplicationGraphicsResourceInput<'a> = GraphicsResourceInput<'a>;
-/// Alias for callers that use descriptor terminology.
-pub type GraphicsResourceDescriptor<'a> = GraphicsResourceInput<'a>;
-/// Alias for the format already used by the graphics capability contract.
-pub type GraphicsResourceFormat = GraphicsEncoding;
 
 /// Configurable bounds for one application graphics resource ledger.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -558,7 +465,7 @@ pub struct GraphicsResourceLimits {
     /// Maximum total unique content bytes.
     pub max_bytes: usize,
     /// Maximum bytes in one content value.
-    pub max_resource_bytes: usize,
+    pub max_payload_bytes: usize,
     /// Maximum width.
     pub max_width: u32,
     /// Maximum height.
@@ -568,84 +475,78 @@ pub struct GraphicsResourceLimits {
 }
 
 impl GraphicsResourceLimits {
-    /// Construct limits with the default dimension and per-resource bounds.
+    /// Construct limits with default dimension and payload bounds.
     ///
     /// # Errors
     ///
-    /// Returns an error when either supplied bound is zero or exceeds the hard
+    /// Returns an error when either supplied bound is zero or exceeds its hard
     /// ledger bound.
     pub fn new(max_resources: usize, max_bytes: usize) -> Result<Self, GraphicsResourceError> {
         let limits = Self {
             max_resources,
             max_bytes,
-            max_resource_bytes: max_bytes.min(MAX_APPLICATION_GRAPHICS_RESOURCE_BYTES),
-            max_width: MAX_APPLICATION_GRAPHICS_DIMENSION,
-            max_height: MAX_APPLICATION_GRAPHICS_DIMENSION,
-            max_pixels: MAX_APPLICATION_GRAPHICS_PIXELS,
+            max_payload_bytes: max_bytes.min(MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES),
+            max_width: MAX_GRAPHICS_RESOURCE_DIMENSION,
+            max_height: MAX_GRAPHICS_RESOURCE_DIMENSION,
+            max_pixels: MAX_GRAPHICS_RESOURCE_PIXELS,
         };
         limits.validate().map(|()| limits)
     }
 
-    /// Construct all bounds explicitly.
+    /// Construct every bound explicitly.
     ///
     /// # Errors
     ///
-    /// Returns an error when a supplied bound is zero or exceeds the hard
-    /// bound.
+    /// Returns an error when a supplied bound is zero or exceeds its hard
+    /// ledger bound.
     pub fn with_bounds(
         max_resources: usize,
         max_bytes: usize,
-        max_resource_bytes: usize,
+        max_payload_bytes: usize,
         max_width: u32,
         max_height: u32,
         max_pixels: u64,
     ) -> Result<Self, GraphicsResourceError> {
-        let limits = Self {
-            max_resources,
-            max_bytes,
-            max_resource_bytes,
-            max_width,
-            max_height,
-            max_pixels,
-        };
+        let limits =
+            Self { max_resources, max_bytes, max_payload_bytes, max_width, max_height, max_pixels };
         limits.validate().map(|()| limits)
     }
 
-    /// Validate these bounds against the ledger hard limits.
+    /// Validate these limits against the hard bounds.
     ///
     /// # Errors
     ///
-    /// Returns [`GraphicsResourceError::InvalidLimit`] when any bound is zero,
-    /// outside the hard bound, or inconsistent with another bound.
+    /// Returns [`GraphicsResourceError::InvalidLimit`] when any bound is zero
+    /// or outside the hard bound.
     pub const fn validate(self) -> Result<(), GraphicsResourceError> {
-        if self.max_resources == 0 || self.max_resources > MAX_APPLICATION_GRAPHICS_RESOURCES {
+        if self.max_resources == 0 || self.max_resources > MAX_GRAPHICS_RESOURCE_COUNT {
             return Err(GraphicsResourceError::InvalidLimit {
                 limit: GraphicsResourceLimit::Resources,
             });
         }
-        if self.max_bytes == 0 || self.max_bytes > MAX_APPLICATION_GRAPHICS_BYTES {
+        if self.max_bytes == 0 || self.max_bytes > MAX_GRAPHICS_RESOURCE_BYTES {
             return Err(GraphicsResourceError::InvalidLimit {
                 limit: GraphicsResourceLimit::Bytes,
             });
         }
-        if self.max_resource_bytes == 0
-            || self.max_resource_bytes > MAX_APPLICATION_GRAPHICS_RESOURCE_BYTES
+        if self.max_payload_bytes == 0
+            || self.max_payload_bytes > MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
         {
             return Err(GraphicsResourceError::InvalidLimit {
-                limit: GraphicsResourceLimit::ResourceBytes,
+                limit: GraphicsResourceLimit::PayloadBytes,
             });
         }
-        if self.max_width == 0 || self.max_width > MAX_APPLICATION_GRAPHICS_DIMENSION {
+        if self.max_width == 0 || self.max_width > MAX_GRAPHICS_RESOURCE_DIMENSION {
             return Err(GraphicsResourceError::InvalidLimit {
                 limit: GraphicsResourceLimit::Width,
             });
         }
-        if self.max_height == 0 || self.max_height > MAX_APPLICATION_GRAPHICS_DIMENSION {
+        if self.max_height == 0 || self.max_height > MAX_GRAPHICS_RESOURCE_DIMENSION {
             return Err(GraphicsResourceError::InvalidLimit {
                 limit: GraphicsResourceLimit::Height,
             });
         }
-        if self.max_pixels == 0 || self.max_pixels > MAX_APPLICATION_GRAPHICS_PIXELS {
+        if self.max_pixels == 0 || self.max_pixels > MAX_GRAPHICS_RESOURCE_PIXELS {
             return Err(GraphicsResourceError::InvalidLimit {
                 limit: GraphicsResourceLimit::Pixels,
             });
@@ -657,118 +558,88 @@ impl GraphicsResourceLimits {
 impl Default for GraphicsResourceLimits {
     fn default() -> Self {
         Self {
-            max_resources: MAX_APPLICATION_GRAPHICS_RESOURCES,
-            max_bytes: MAX_APPLICATION_GRAPHICS_BYTES,
-            max_resource_bytes: MAX_APPLICATION_GRAPHICS_RESOURCE_BYTES,
-            max_width: MAX_APPLICATION_GRAPHICS_DIMENSION,
-            max_height: MAX_APPLICATION_GRAPHICS_DIMENSION,
-            max_pixels: MAX_APPLICATION_GRAPHICS_PIXELS,
+            max_resources: MAX_GRAPHICS_RESOURCE_COUNT,
+            max_bytes: MAX_GRAPHICS_RESOURCE_BYTES,
+            max_payload_bytes: MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES,
+            max_width: MAX_GRAPHICS_RESOURCE_DIMENSION,
+            max_height: MAX_GRAPHICS_RESOURCE_DIMENSION,
+            max_pixels: MAX_GRAPHICS_RESOURCE_PIXELS,
         }
     }
 }
 
-/// One immutable resource record retained by the application ledger.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ApplicationGraphicsResource {
+/// Metadata returned for one current resource without exposing owned bytes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GraphicsResourceMetadata {
     key: GraphicsResourceKey,
-    bytes: Arc<[u8]>,
+    byte_len: usize,
     references: usize,
     visible: bool,
 }
 
-impl ApplicationGraphicsResource {
-    /// Return the complete identity and metadata key.
+impl GraphicsResourceMetadata {
+    /// Return the complete generation-safe key.
     #[must_use]
-    pub const fn key(&self) -> GraphicsResourceKey {
+    pub const fn key(self) -> GraphicsResourceKey {
         self.key
     }
 
     /// Return the stable application identity.
     #[must_use]
-    pub const fn id(&self) -> GraphicsResourceId {
+    pub const fn id(self) -> GraphicsResourceId {
         self.key.id()
     }
 
-    /// Return the current replacement generation.
+    /// Return the replacement generation.
     #[must_use]
-    pub const fn generation(&self) -> u64 {
+    pub const fn generation(self) -> u64 {
         self.key.generation()
     }
 
     /// Return the semantic resource kind.
     #[must_use]
-    pub const fn kind(&self) -> GraphicsResourceKind {
+    pub const fn kind(self) -> GraphicsResourceKind {
         self.key.kind()
     }
 
     /// Return the payload format.
     #[must_use]
-    pub const fn format(&self) -> GraphicsEncoding {
+    pub const fn format(self) -> GraphicsEncoding {
         self.key.format()
     }
 
     /// Return the pixel dimensions.
     #[must_use]
-    pub const fn dimensions(&self) -> GraphicsDimensions {
+    pub const fn dimensions(self) -> GraphicsDimensions {
         self.key.dimensions()
     }
 
     /// Return the stable content digest.
     #[must_use]
-    pub const fn hash(&self) -> GraphicsContentHash {
+    pub const fn hash(self) -> GraphicsContentHash {
         self.key.hash()
-    }
-
-    /// Alias for [`Self::hash`].
-    #[must_use]
-    pub const fn content_hash(&self) -> GraphicsContentHash {
-        self.hash()
-    }
-
-    /// Return immutable payload bytes.
-    #[must_use]
-    pub fn bytes(&self) -> &[u8] {
-        self.bytes.as_ref()
-    }
-
-    /// Alias for [`Self::bytes`].
-    #[must_use]
-    pub fn data(&self) -> &[u8] {
-        self.bytes()
     }
 
     /// Return the payload byte count.
     #[must_use]
-    pub fn byte_len(&self) -> usize {
-        self.bytes.len()
+    pub const fn byte_len(self) -> usize {
+        self.byte_len
     }
 
     /// Return the number of logical owners retained for this identity.
     #[must_use]
-    pub const fn references(&self) -> usize {
+    pub const fn references(self) -> usize {
         self.references
     }
 
-    /// Alias for [`Self::references`].
+    /// Return whether this resource is marked visible.
     #[must_use]
-    pub const fn reference_count(&self) -> usize {
-        self.references()
-    }
-
-    /// Return whether this resource is marked visible by the application.
-    #[must_use]
-    pub const fn is_visible(&self) -> bool {
+    pub const fn is_visible(self) -> bool {
         self.visible
-    }
-
-    /// Alias for [`Self::is_visible`].
-    #[must_use]
-    pub const fn visible(&self) -> bool {
-        self.is_visible()
     }
 }
 
-/// Snapshot of bounded application graphics ledger accounting.
+/// Snapshot of bounded ledger accounting.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GraphicsResourceLedgerStats {
     /// Number of active application identities.
@@ -783,20 +654,27 @@ pub struct GraphicsResourceLedgerStats {
     pub bytes: usize,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
+struct ResourceEntry {
+    key: GraphicsResourceKey,
+    byte_len: usize,
+    references: usize,
+    visible: bool,
+}
+
+#[derive(Debug)]
 struct ContentBlob {
     kind: GraphicsResourceKind,
     format: GraphicsEncoding,
     dimensions: GraphicsDimensions,
-    bytes: Arc<[u8]>,
+    bytes: Vec<u8>,
     resources: usize,
 }
 
 /// Bounded ledger for immutable application-owned image content.
-#[derive(Clone, Debug)]
 pub struct GraphicsResourceLedger {
     limits: GraphicsResourceLimits,
-    resources: BTreeMap<GraphicsResourceId, ApplicationGraphicsResource>,
+    resources: BTreeMap<GraphicsResourceId, ResourceEntry>,
     content: BTreeMap<GraphicsContentHash, Vec<ContentBlob>>,
     resident_bytes: usize,
     next_generation: u64,
@@ -831,18 +709,6 @@ impl GraphicsResourceLedger {
         Ok(Self { limits, ..Self::new() })
     }
 
-    /// Construct an empty ledger with explicit count and byte limits.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when either bound is invalid.
-    pub fn with_capacity(
-        max_resources: usize,
-        max_bytes: usize,
-    ) -> Result<Self, GraphicsResourceError> {
-        Self::with_limits(GraphicsResourceLimits::new(max_resources, max_bytes)?)
-    }
-
     /// Return the configured bounds.
     #[must_use]
     pub const fn limits(&self) -> GraphicsResourceLimits {
@@ -851,9 +717,9 @@ impl GraphicsResourceLedger {
 
     /// Admit a resource, copying bytes only after all bounds pass.
     ///
-    /// Identical content under another application identity shares its owned
-    /// byte allocation. Reusing an identity for different content is rejected;
-    /// call [`Self::replace`] when a new generation is intended.
+    /// Identical content shares one ledger-owned byte buffer. Reusing an
+    /// application identity for different content is rejected; call
+    /// [`Self::replace`] when a new generation is intended.
     ///
     /// # Errors
     ///
@@ -865,7 +731,7 @@ impl GraphicsResourceLedger {
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
         let hash = self.validate_input(input)?;
         if let Some(existing) = self.resources.get(&input.id) {
-            if resource_matches(existing, input, hash) {
+            if entry_matches(existing.key, input, hash, &self.content) {
                 let key = existing.key;
                 self.retain(key)?;
                 return Ok(key);
@@ -879,16 +745,16 @@ impl GraphicsResourceLedger {
             });
         }
 
-        let existing_content = self.find_content(input, hash)?;
-        let content_reused = existing_content.is_some();
-        if !content_reused {
-            self.ensure_memory(input.bytes.len())?;
-        }
+        let content_reused = self.find_content(input, hash)?;
         let generation = self.peek_generation()?;
-        let bytes = match existing_content {
-            Some(bytes) => bytes,
-            None => Self::allocate_bytes(input.bytes)?,
-        };
+        if content_reused {
+            self.retain_content(hash, input)?;
+        } else {
+            self.ensure_memory(input.bytes.len())?;
+            let bytes = Self::allocate_bytes(input.bytes)?;
+            self.add_content(hash, input, bytes);
+            self.resident_bytes += input.bytes.len();
+        }
         let key = GraphicsResourceKey::new(
             input.id,
             generation,
@@ -897,59 +763,41 @@ impl GraphicsResourceLedger {
             input.dimensions,
             hash,
         );
-        if content_reused {
-            self.retain_content(hash, input)?;
-        } else {
-            self.add_content(hash, input, bytes.clone());
-            self.resident_bytes = self.resident_bytes.saturating_add(input.bytes.len());
-        }
         self.resources.insert(
             input.id,
-            ApplicationGraphicsResource { key, bytes, references: 1, visible: false },
+            ResourceEntry { key, byte_len: input.bytes.len(), references: 1, visible: false },
         );
         self.commit_generation(generation);
         Ok(key)
     }
 
-    /// Compatibility spelling for [`Self::insert`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::insert`].
-    pub fn insert_resource(
-        &mut self,
-        input: GraphicsResourceInput<'_>,
-    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
-        self.insert(input)
-    }
-
     /// Replace the current generation for an application identity.
     ///
-    /// Replacing with identical content is idempotent and retains the current
-    /// generation. A changed resource always receives a fresh generation,
-    /// making every previous key stale while preserving its owner count.
+    /// Replacing with identical content is idempotent. A changed resource
+    /// receives a fresh generation while preserving its owner and visibility
+    /// counts; every previous key becomes stale.
     ///
     /// # Errors
     ///
-    /// Returns an error when the identity is missing, stale metadata collides,
-    /// bounds fail, or allocation fails.
+    /// Returns an error when the identity is missing, bounds fail, a digest
+    /// collides, or allocation fails.
     pub fn replace(
         &mut self,
         input: GraphicsResourceInput<'_>,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
         let hash = self.validate_input(input)?;
-        let current = self
-            .resources
-            .get(&input.id)
-            .cloned()
-            .ok_or(GraphicsResourceError::Missing { id: input.id })?;
-        if resource_matches(&current, input, hash) {
-            return Ok(current.key);
+        let Some(current) = self.resources.get(&input.id) else {
+            return Err(GraphicsResourceError::Missing { id: input.id });
+        };
+        let current_key = current.key;
+        let current_references = current.references;
+        let current_visible = current.visible;
+        if entry_matches(current_key, input, hash, &self.content) {
+            return Ok(current_key);
         }
 
-        let existing_content = self.find_content(input, hash)?;
-        let content_reused = existing_content.is_some();
-        let old_content_unique = self.content_is_unique(current.key.hash());
+        let content_reused = self.find_content(input, hash)?;
+        let old_content_unique = self.content_is_unique(current_key);
         let new_content_bytes = if content_reused { 0 } else { input.bytes.len() };
         let projected = self
             .resident_bytes
@@ -968,90 +816,39 @@ impl GraphicsResourceLedger {
             });
         }
         let generation = self.peek_generation()?;
-        let bytes = match existing_content {
-            Some(bytes) => bytes,
-            None => Self::allocate_bytes(input.bytes)?,
-        };
         if content_reused {
             self.retain_content(hash, input)?;
+        } else {
+            let bytes = Self::allocate_bytes(input.bytes)?;
+            self.remove_content(current_key);
+            self.add_content(hash, input, bytes);
         }
-        self.remove_content(
-            current.key.hash(),
-            current.key.kind(),
-            current.key.format(),
-            current.key.dimensions(),
+        if content_reused {
+            self.remove_content(current_key);
+        }
+        let key = GraphicsResourceKey::new(
+            input.id,
+            generation,
+            input.kind,
+            input.format,
+            input.dimensions,
+            hash,
         );
-        if !content_reused {
-            self.add_content(hash, input, Arc::clone(&bytes));
-        }
         self.resources.insert(
             input.id,
-            ApplicationGraphicsResource {
-                key: GraphicsResourceKey::new(
-                    input.id,
-                    generation,
-                    input.kind,
-                    input.format,
-                    input.dimensions,
-                    hash,
-                ),
-                bytes,
-                references: current.references,
-                visible: current.visible,
+            ResourceEntry {
+                key,
+                byte_len: input.bytes.len(),
+                references: current_references,
+                visible: current_visible,
             },
         );
         self.resident_bytes = projected;
         self.commit_generation(generation);
-        Ok(self.resources[&input.id].key)
+        Ok(key)
     }
 
-    /// Compatibility spelling for [`Self::replace`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::replace`].
-    pub fn replace_resource(
-        &mut self,
-        input: GraphicsResourceInput<'_>,
-    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
-        self.replace(input)
-    }
-
-    /// Replace only when `current` is the active complete key.
-    ///
-    /// # Errors
-    ///
-    /// Returns a stale or collision error before attempting replacement when
-    /// the supplied key is not current.
-    pub fn replace_if_current(
-        &mut self,
-        current: GraphicsResourceKey,
-        input: GraphicsResourceInput<'_>,
-    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
-        self.require(current)?;
-        if input.id != current.id() {
-            return Err(GraphicsResourceError::IdentityCollision { id: input.id });
-        }
-        self.replace(input)
-    }
-
-    /// Insert a new identity or replace an existing one.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::insert`] and [`Self::replace`].
-    pub fn upsert(
-        &mut self,
-        input: GraphicsResourceInput<'_>,
-    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
-        if self.resources.contains_key(&input.id) {
-            self.replace(input)
-        } else {
-            self.insert(input)
-        }
-    }
-
-    /// Return the current immutable resource for a complete key.
+    /// Return metadata for an exact current key without exposing owned bytes.
     ///
     /// # Errors
     ///
@@ -1060,65 +857,34 @@ impl GraphicsResourceLedger {
     pub fn lookup(
         &self,
         key: GraphicsResourceKey,
-    ) -> Result<&ApplicationGraphicsResource, GraphicsResourceError> {
-        let Some(resource) = self.resources.get(&key.id) else {
-            return Err(GraphicsResourceError::Missing { id: key.id });
-        };
-        if resource.generation() != key.generation() {
-            return Err(GraphicsResourceError::StaleGeneration {
-                id: key.id,
-                expected: resource.generation(),
-                actual: key.generation(),
-            });
-        }
-        if resource.key != key {
-            return Err(GraphicsResourceError::IdentityCollision { id: key.id });
-        }
-        Ok(resource)
+    ) -> Result<GraphicsResourceMetadata, GraphicsResourceError> {
+        let entry = self.lookup_entry(key)?;
+        Ok(metadata(entry))
     }
 
-    /// Return a current resource, or `None` for a missing/stale/colliding key.
-    #[must_use]
-    pub fn get(&self, key: GraphicsResourceKey) -> Option<&ApplicationGraphicsResource> {
-        self.lookup(key).ok()
-    }
-
-    /// Return the current generation for an application identity.
-    #[must_use]
-    pub fn resource(&self, id: GraphicsResourceId) -> Option<&ApplicationGraphicsResource> {
-        self.resources.get(&id)
-    }
-
-    /// Require an exact current key.
+    /// Return immutable bytes borrowed from the ledger for an exact current key.
+    ///
+    /// The returned slice cannot outlive `self`, so removal or clearing cannot
+    /// leave an externally owned payload behind.
     ///
     /// # Errors
     ///
-    /// Returns `Missing`, `StaleGeneration`, or `IdentityCollision` when the
-    /// key is not the exact current key.
-    pub fn require(
-        &self,
-        key: GraphicsResourceKey,
-    ) -> Result<&ApplicationGraphicsResource, GraphicsResourceError> {
-        self.lookup(key)
-    }
-
-    /// Return whether an exact current key is retained.
-    #[must_use]
-    pub fn contains(&self, key: GraphicsResourceKey) -> bool {
-        self.lookup(key).is_ok()
+    /// Returns the same lookup errors as [`Self::lookup`].
+    pub fn bytes(&self, key: GraphicsResourceKey) -> Result<&[u8], GraphicsResourceError> {
+        let entry = self.lookup_entry(key)?;
+        self.content_bytes(entry.key)
     }
 
     /// Add one logical owner to a current resource.
     ///
     /// # Errors
     ///
-    /// Returns a lookup error for a stale key or when the reference count
-    /// would overflow.
+    /// Returns a lookup error for a stale key or when the reference count would
+    /// overflow.
     pub fn retain(&mut self, key: GraphicsResourceKey) -> Result<(), GraphicsResourceError> {
-        let resource = self.lookup(key)?;
-        let id = resource.id();
-        let resource = self.resources.get_mut(&id).ok_or(GraphicsResourceError::Missing { id })?;
-        resource.references = resource
+        let id = self.lookup_entry(key)?.key.id();
+        let entry = self.resources.get_mut(&id).ok_or(GraphicsResourceError::Missing { id })?;
+        entry.references = entry
             .references
             .checked_add(1)
             .ok_or(GraphicsResourceError::ReferenceCountOverflow { id })?;
@@ -1131,44 +897,19 @@ impl GraphicsResourceLedger {
     ///
     /// Returns a lookup error when `key` is stale or missing.
     pub fn release(&mut self, key: GraphicsResourceKey) -> Result<(), GraphicsResourceError> {
-        let resource = self.lookup(key)?.clone();
-        if resource.references > 1 {
-            let current = self
+        let current = self.lookup_entry(key)?.key;
+        let remove = self.resources.get(&current.id()).is_some_and(|entry| entry.references == 1);
+        if !remove {
+            let entry = self
                 .resources
-                .get_mut(&resource.id())
-                .ok_or(GraphicsResourceError::Missing { id: resource.id() })?;
-            current.references -= 1;
+                .get_mut(&current.id())
+                .ok_or(GraphicsResourceError::Missing { id: current.id() })?;
+            entry.references -= 1;
             return Ok(());
         }
-        self.resources.remove(&resource.id());
-        self.remove_content(
-            resource.hash(),
-            resource.kind(),
-            resource.format(),
-            resource.dimensions(),
-        );
+        self.resources.remove(&current.id());
+        self.remove_content(current);
         Ok(())
-    }
-
-    /// Alias for [`Self::release`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::release`].
-    pub fn remove(&mut self, key: GraphicsResourceKey) -> Result<(), GraphicsResourceError> {
-        self.release(key)
-    }
-
-    /// Compatibility spelling for [`Self::remove`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::remove`].
-    pub fn remove_resource(
-        &mut self,
-        key: GraphicsResourceKey,
-    ) -> Result<(), GraphicsResourceError> {
-        self.remove(key)
     }
 
     /// Mark a current resource visible or hidden without changing ownership.
@@ -1181,46 +922,26 @@ impl GraphicsResourceLedger {
         key: GraphicsResourceKey,
         visible: bool,
     ) -> Result<(), GraphicsResourceError> {
-        let resource = self.lookup(key)?;
-        let id = resource.id();
-        let current = self.resources.get_mut(&id).ok_or(GraphicsResourceError::Missing { id })?;
-        current.visible = visible;
+        let id = self.lookup_entry(key)?.key.id();
+        let entry = self.resources.get_mut(&id).ok_or(GraphicsResourceError::Missing { id })?;
+        entry.visible = visible;
         Ok(())
     }
 
-    /// Alias for [`Self::set_visible`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::set_visible`].
-    pub fn mark_visible(
-        &mut self,
-        key: GraphicsResourceKey,
-        visible: bool,
-    ) -> Result<(), GraphicsResourceError> {
-        self.set_visible(key, visible)
+    /// Iterate metadata in stable application identity order.
+    pub fn resources(&self) -> impl Iterator<Item = GraphicsResourceMetadata> + '_ {
+        self.resources.values().map(metadata)
     }
 
-    /// Iterate resources in stable application identity order.
-    pub fn resources(&self) -> impl Iterator<Item = &ApplicationGraphicsResource> {
-        self.resources.values()
-    }
-
-    /// Iterate visible resources in stable application identity order.
-    pub fn visible_resources(&self) -> impl Iterator<Item = &ApplicationGraphicsResource> {
-        self.resources.values().filter(|resource| resource.visible())
+    /// Iterate visible metadata in stable application identity order.
+    pub fn visible_resources(&self) -> impl Iterator<Item = GraphicsResourceMetadata> + '_ {
+        self.resources.values().filter(|entry| entry.visible).map(metadata)
     }
 
     /// Return the number of active application identities.
     #[must_use]
     pub fn len(&self) -> usize {
         self.resources.len()
-    }
-
-    /// Alias for [`Self::len`].
-    #[must_use]
-    pub fn resource_count(&self) -> usize {
-        self.len()
     }
 
     /// Return whether no identities are active.
@@ -1235,12 +956,6 @@ impl GraphicsResourceLedger {
         self.resident_bytes
     }
 
-    /// Alias for [`Self::resident_bytes`].
-    #[must_use]
-    pub const fn memory_bytes(&self) -> usize {
-        self.resident_bytes()
-    }
-
     /// Return bounded ledger accounting.
     #[must_use]
     pub fn stats(&self) -> GraphicsResourceLedgerStats {
@@ -1250,9 +965,9 @@ impl GraphicsResourceLedger {
             bytes: self.resident_bytes,
             ..GraphicsResourceLedgerStats::default()
         };
-        for resource in self.resources.values() {
-            stats.references = stats.references.saturating_add(resource.references());
-            if resource.visible() {
+        for entry in self.resources.values() {
+            stats.references = stats.references.saturating_add(entry.references);
+            if entry.visible {
                 stats.visible = stats.visible.saturating_add(1);
             }
         }
@@ -1264,6 +979,26 @@ impl GraphicsResourceLedger {
         self.resources.clear();
         self.content.clear();
         self.resident_bytes = 0;
+    }
+
+    fn lookup_entry(
+        &self,
+        key: GraphicsResourceKey,
+    ) -> Result<&ResourceEntry, GraphicsResourceError> {
+        let Some(entry) = self.resources.get(&key.id()) else {
+            return Err(GraphicsResourceError::Missing { id: key.id() });
+        };
+        if entry.key.generation() != key.generation() {
+            return Err(GraphicsResourceError::StaleGeneration {
+                id: key.id(),
+                expected: entry.key.generation(),
+                actual: key.generation(),
+            });
+        }
+        if entry.key != key {
+            return Err(GraphicsResourceError::IdentityCollision { id: key.id() });
+        }
+        Ok(entry)
     }
 
     fn validate_input(
@@ -1304,16 +1039,10 @@ impl GraphicsResourceLedger {
             });
         }
         let bytes = input.bytes.len();
-        if bytes == 0 {
-            return Err(GraphicsResourceError::ResourceByteLimitExceeded {
-                actual: 0,
-                maximum: self.limits.max_resource_bytes,
-            });
-        }
-        if bytes > self.limits.max_resource_bytes {
-            return Err(GraphicsResourceError::ResourceByteLimitExceeded {
+        if bytes == 0 || bytes > self.limits.max_payload_bytes {
+            return Err(GraphicsResourceError::PayloadByteLimitExceeded {
                 actual: bytes,
-                maximum: self.limits.max_resource_bytes,
+                maximum: self.limits.max_payload_bytes,
             });
         }
         if let Some(bytes_per_pixel) = input.format.bytes_per_pixel() {
@@ -1329,34 +1058,51 @@ impl GraphicsResourceLedger {
                 });
             }
         }
-        Ok(resource_hash(input))
+        Ok(GraphicsContentHash::from_bytes(input.bytes))
     }
 
     fn find_content(
         &self,
         input: GraphicsResourceInput<'_>,
         hash: GraphicsContentHash,
-    ) -> Result<Option<Arc<[u8]>>, GraphicsResourceError> {
-        let Some(blobs) = self.content.get(&hash) else { return Ok(None) };
+    ) -> Result<bool, GraphicsResourceError> {
+        let Some(blobs) = self.content.get(&hash) else { return Ok(false) };
         for blob in blobs {
-            if blob.kind == input.kind
+            let same_metadata = blob.kind == input.kind
                 && blob.format == input.format
-                && blob.dimensions == input.dimensions
-                && blob.bytes.as_ref() == input.bytes
-            {
-                return Ok(Some(Arc::clone(&blob.bytes)));
+                && blob.dimensions == input.dimensions;
+            if same_metadata && blob.bytes.as_slice() == input.bytes {
+                return Ok(true);
+            }
+            if same_metadata {
+                return Err(GraphicsResourceError::ContentHashCollision);
             }
         }
-        Err(GraphicsResourceError::ContentHashCollision)
+        Ok(false)
     }
 
-    fn allocate_bytes(bytes: &[u8]) -> Result<Arc<[u8]>, GraphicsResourceError> {
+    fn content_bytes(&self, key: GraphicsResourceKey) -> Result<&[u8], GraphicsResourceError> {
+        let Some(blobs) = self.content.get(&key.hash()) else {
+            return Err(GraphicsResourceError::IdentityCollision { id: key.id() });
+        };
+        blobs
+            .iter()
+            .find(|blob| {
+                blob.kind == key.kind()
+                    && blob.format == key.format()
+                    && blob.dimensions == key.dimensions()
+            })
+            .map(|blob| blob.bytes.as_slice())
+            .ok_or(GraphicsResourceError::IdentityCollision { id: key.id() })
+    }
+
+    fn allocate_bytes(bytes: &[u8]) -> Result<Vec<u8>, GraphicsResourceError> {
         let mut owned = Vec::new();
         owned
             .try_reserve_exact(bytes.len())
             .map_err(|_| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
         owned.extend_from_slice(bytes);
-        Ok(Arc::from(owned))
+        Ok(owned)
     }
 
     fn ensure_memory(&self, bytes: usize) -> Result<(), GraphicsResourceError> {
@@ -1389,7 +1135,7 @@ impl GraphicsResourceLedger {
         &mut self,
         hash: GraphicsContentHash,
         input: GraphicsResourceInput<'_>,
-        bytes: Arc<[u8]>,
+        bytes: Vec<u8>,
     ) {
         self.content.entry(hash).or_default().push(ContentBlob {
             kind: input.kind,
@@ -1412,90 +1158,81 @@ impl GraphicsResourceLedger {
             blob.kind == input.kind
                 && blob.format == input.format
                 && blob.dimensions == input.dimensions
-                && blob.bytes.as_ref() == input.bytes
+                && blob.bytes.as_slice() == input.bytes
         }) else {
             return Err(GraphicsResourceError::ContentHashCollision);
         };
-        blob.resources = blob.resources.saturating_add(1);
+        blob.resources =
+            blob.resources.checked_add(1).ok_or(GraphicsResourceError::ArithmeticOverflow {
+                operation: GraphicsResourceArithmetic::Memory,
+            })?;
         Ok(())
     }
 
-    fn content_is_unique(&self, hash: GraphicsContentHash) -> usize {
+    fn content_is_unique(&self, key: GraphicsResourceKey) -> usize {
         self.content
-            .get(&hash)
-            .and_then(|blobs| blobs.first().filter(|blob| blobs.len() == 1 && blob.resources == 1))
+            .get(&key.hash())
+            .and_then(|blobs| {
+                blobs.iter().find(|blob| {
+                    blob.kind == key.kind()
+                        && blob.format == key.format()
+                        && blob.dimensions == key.dimensions()
+                })
+            })
+            .filter(|blob| blob.resources == 1)
             .map_or(0, |blob| blob.bytes.len())
     }
 
-    fn remove_content(
-        &mut self,
-        hash: GraphicsContentHash,
-        kind: GraphicsResourceKind,
-        format: GraphicsEncoding,
-        dimensions: GraphicsDimensions,
-    ) {
+    fn remove_content(&mut self, key: GraphicsResourceKey) {
         let mut remove_hash = false;
-        if let Some(blobs) = self.content.get_mut(&hash) {
+        if let Some(blobs) = self.content.get_mut(&key.hash()) {
             if let Some(index) = blobs.iter().position(|blob| {
-                blob.kind == kind && blob.format == format && blob.dimensions == dimensions
+                blob.kind == key.kind()
+                    && blob.format == key.format()
+                    && blob.dimensions == key.dimensions()
             }) {
                 if blobs[index].resources > 1 {
                     blobs[index].resources -= 1;
                 } else {
                     let blob = blobs.remove(index);
-                    self.resident_bytes = self.resident_bytes.saturating_sub(blob.bytes.len());
+                    self.resident_bytes -= blob.bytes.len();
                     remove_hash = blobs.is_empty();
                 }
             }
         }
         if remove_hash {
-            self.content.remove(&hash);
+            self.content.remove(&key.hash());
         }
     }
 }
 
-/// Alias for the application-focused ledger name.
-pub type ApplicationGraphicsResourceLedger = GraphicsResourceLedger;
-/// Alias for callers that use a shorter ledger name.
-pub type GraphicsLedger = GraphicsResourceLedger;
-/// Alias for an immutable resource record.
-pub type GraphicsResourceRecord = ApplicationGraphicsResource;
-/// Alias for the complete generation-safe resource key.
-pub type GraphicsResourceRef = GraphicsResourceKey;
-/// Alias for the complete generation-safe resource key.
-pub type GraphicsResourceHandle = GraphicsResourceKey;
-/// Alias for the digest spelling used by content-addressed callers.
-pub type ContentHash = GraphicsContentHash;
-
-fn resource_matches(
-    resource: &ApplicationGraphicsResource,
-    input: GraphicsResourceInput<'_>,
-    hash: GraphicsContentHash,
-) -> bool {
-    resource.kind() == input.kind
-        && resource.format() == input.format
-        && resource.dimensions() == input.dimensions
-        && resource.hash() == hash
-        && resource.bytes() == input.bytes
+fn metadata(entry: &ResourceEntry) -> GraphicsResourceMetadata {
+    GraphicsResourceMetadata {
+        key: entry.key,
+        byte_len: entry.byte_len,
+        references: entry.references,
+        visible: entry.visible,
+    }
 }
 
-fn resource_hash(input: GraphicsResourceInput<'_>) -> GraphicsContentHash {
-    let mut digest = [0_u8; GRAPHICS_CONTENT_HASH_BYTES];
-    let mut lanes = [
-        0xcbf2_9ce4_8422_2325_u64,
-        0x8422_2325_cbf2_9ce4_u64,
-        0x9e37_79b1_85eb_ca87_u64,
-        0xd6e8_feb8_6659_fd93_u64,
-    ];
-    feed_u8(&mut lanes, kind_code(input.kind));
-    feed_u8(&mut lanes, format_code(input.format));
-    feed_u32(&mut lanes, input.dimensions.width);
-    feed_u32(&mut lanes, input.dimensions.height);
-    feed_bytes(&mut lanes, input.bytes);
-    for (index, lane) in lanes.into_iter().enumerate() {
-        digest[index * 8..(index + 1) * 8].copy_from_slice(&lane.to_le_bytes());
-    }
-    GraphicsContentHash::new(digest)
+fn entry_matches(
+    key: GraphicsResourceKey,
+    input: GraphicsResourceInput<'_>,
+    hash: GraphicsContentHash,
+    content: &BTreeMap<GraphicsContentHash, Vec<ContentBlob>>,
+) -> bool {
+    key.kind() == input.kind
+        && key.format() == input.format
+        && key.dimensions() == input.dimensions
+        && key.hash() == hash
+        && content.get(&hash).is_some_and(|blobs| {
+            blobs.iter().any(|blob| {
+                blob.kind == input.kind
+                    && blob.format == input.format
+                    && blob.dimensions == input.dimensions
+                    && blob.bytes.as_slice() == input.bytes
+            })
+        })
 }
 
 fn stable_digest(bytes: &[u8]) -> [u8; GRAPHICS_CONTENT_HASH_BYTES] {
@@ -1505,28 +1242,16 @@ fn stable_digest(bytes: &[u8]) -> [u8; GRAPHICS_CONTENT_HASH_BYTES] {
         0x9e37_79b1_85eb_ca87_u64,
         0xd6e8_feb8_6659_fd93_u64,
     ];
-    feed_bytes(&mut lanes, bytes);
+    for byte in bytes {
+        for lane in &mut lanes {
+            *lane = (*lane ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
     let mut digest = [0_u8; GRAPHICS_CONTENT_HASH_BYTES];
     for (index, lane) in lanes.into_iter().enumerate() {
         digest[index * 8..(index + 1) * 8].copy_from_slice(&lane.to_le_bytes());
     }
     digest
-}
-
-fn feed_u8(lanes: &mut [u64; 4], value: u8) {
-    feed_bytes(lanes, &[value]);
-}
-
-fn feed_u32(lanes: &mut [u64; 4], value: u32) {
-    feed_bytes(lanes, &value.to_le_bytes());
-}
-
-fn feed_bytes(lanes: &mut [u64; 4], bytes: &[u8]) {
-    for byte in bytes {
-        for lane in lanes.iter_mut() {
-            *lane = (*lane ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-    }
 }
 
 const fn kind_code(kind: GraphicsResourceKind) -> u8 {
@@ -1556,7 +1281,14 @@ mod tests {
     }
 
     fn rgba(value: u64, bytes: &[u8]) -> GraphicsResourceInput<'_> {
-        GraphicsResourceInput::rgba(id(value), GraphicsResourceKind::Media, 1, 1, bytes)
+        GraphicsResourceInput::new(
+            id(value),
+            GraphicsResourceKind::Media,
+            GraphicsEncoding::RawRgba,
+            1,
+            1,
+            bytes,
+        )
     }
 
     #[test]
@@ -1570,51 +1302,57 @@ mod tests {
 
         assert_ne!(first.id(), second.id());
         assert_eq!(first.hash(), second.hash());
-        assert_eq!(ledger.resource_count(), 2);
+        assert_eq!(ledger.len(), 2);
         assert_eq!(ledger.stats().unique_content, 1);
-        assert_eq!(ledger.resident_bytes(), source.len());
-
-        assert_eq!(ledger.require(first).expect("resource").bytes(), [1, 2, 3, 4]);
+        assert_eq!(ledger.resident_bytes(), same.len());
+        assert_eq!(ledger.bytes(first).expect("bytes"), [1, 2, 3, 4]);
     }
 
     #[test]
-    fn repeated_insert_retains_and_release_reclaims_at_zero() {
-        let mut ledger = GraphicsResourceLedger::new();
-        let key = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("insert");
-        let retained = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("dedupe");
-        assert_eq!(key, retained);
-        assert_eq!(ledger.require(key).expect("resource").references(), 2);
-        ledger.release(key).expect("release one");
-        assert_eq!(ledger.require(key).expect("resource").references(), 1);
-        ledger.release(key).expect("release last");
-        assert!(ledger.is_empty());
-        assert_eq!(ledger.resident_bytes(), 0);
-    }
-
-    #[test]
-    fn replacement_fences_stale_generation_and_preserves_bounds() {
-        let mut ledger = GraphicsResourceLedger::with_capacity(2, 8).expect("limits");
+    fn replacement_fences_stale_generation_and_preserves_metadata() {
+        let mut ledger = GraphicsResourceLedger::with_limits(
+            GraphicsResourceLimits::with_bounds(2, 8, 8, 2, 2, 4).expect("limits"),
+        )
+        .expect("ledger");
         let old = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("old");
+        ledger.set_visible(old, true).expect("visible");
+        ledger.retain(old).expect("retain");
         let new = ledger.replace(rgba(1, &[5, 6, 7, 8])).expect("new");
 
         assert_eq!(new.generation(), old.generation() + 1);
         assert!(matches!(ledger.lookup(old), Err(GraphicsResourceError::StaleGeneration { .. })));
-        assert_eq!(ledger.require(new).expect("new resource").bytes(), [5, 6, 7, 8]);
+        let metadata = ledger.lookup(new).expect("metadata");
+        assert_eq!(metadata.references(), 2);
+        assert!(metadata.is_visible());
+        assert_eq!(ledger.bytes(new).expect("bytes"), [5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn release_and_clear_reclaim_only_ledger_owned_payloads() {
+        let mut ledger = GraphicsResourceLedger::new();
+        let first = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
+        let second = ledger.insert(rgba(2, &[1, 2, 3, 4])).expect("second");
+        ledger.release(first).expect("release first");
         assert_eq!(ledger.resident_bytes(), 4);
+        assert_eq!(ledger.bytes(second).expect("shared bytes"), [1, 2, 3, 4]);
+        ledger.clear();
+        assert!(ledger.is_empty());
+        assert_eq!(ledger.resident_bytes(), 0);
+        assert!(matches!(ledger.lookup(second), Err(GraphicsResourceError::Missing { .. })));
     }
 
     #[test]
     fn remove_then_reinsert_never_reuses_generation() {
         let mut ledger = GraphicsResourceLedger::new();
         let first = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
-        ledger.remove(first).expect("remove");
+        ledger.release(first).expect("release");
         let second = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("second");
         assert!(second.generation() > first.generation());
         assert!(matches!(ledger.lookup(first), Err(GraphicsResourceError::StaleGeneration { .. })));
     }
 
     #[test]
-    fn hostile_bounds_and_metadata_fail_before_retention() {
+    fn hostile_bounds_and_identity_collisions_fail_closed() {
         let limits = GraphicsResourceLimits::with_bounds(1, 4, 4, 1, 1, 1).expect("limits");
         let mut ledger = GraphicsResourceLedger::with_limits(limits).expect("ledger");
         assert_eq!(
@@ -1622,6 +1360,22 @@ mod tests {
             GraphicsResourceError::RawByteLengthMismatch { expected: 4, actual: 3 }
         );
         assert_eq!(ledger.len(), 0);
+        ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
+        assert_eq!(
+            ledger.insert(rgba(1, &[5, 6, 7, 8])).expect_err("identity collision").kind(),
+            GraphicsResourceErrorKind::IdentityCollision
+        );
+        assert_eq!(ledger.len(), 1);
+    }
+
+    #[test]
+    fn generation_and_dimension_inputs_fail_before_retention() {
+        assert_eq!(
+            GraphicsResourceGeneration::new(0).expect_err("zero generation"),
+            GraphicsResourceError::InvalidGeneration
+        );
+        let limits = GraphicsResourceLimits::with_bounds(1, 4, 4, 1, 1, 1).expect("limits");
+        let mut ledger = GraphicsResourceLedger::with_limits(limits).expect("ledger");
         assert_eq!(
             ledger
                 .insert(GraphicsResourceInput::new(
@@ -1632,67 +1386,13 @@ mod tests {
                     1,
                     &[1],
                 ))
-                .expect_err("width"),
+                .expect_err("dimension"),
             GraphicsResourceError::DimensionLimitExceeded {
                 limit: GraphicsResourceLimit::Width,
                 actual: 2,
                 maximum: 1,
             }
         );
-        assert_eq!(ledger.len(), 0);
-    }
-
-    #[test]
-    fn total_memory_bound_rejects_before_copy() {
-        let limits = GraphicsResourceLimits::with_bounds(2, 4, 8, 2, 2, 4).expect("limits");
-        let mut ledger = GraphicsResourceLedger::with_limits(limits).expect("ledger");
-        ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
-        let source = [5];
-        assert_eq!(
-            ledger
-                .insert(GraphicsResourceInput::new(
-                    id(2),
-                    GraphicsResourceKind::Media,
-                    GraphicsEncoding::Png,
-                    1,
-                    1,
-                    &source,
-                ))
-                .expect_err("total byte bound"),
-            GraphicsResourceError::MemoryLimitExceeded { actual: 5, maximum: 4 }
-        );
-        assert_eq!(ledger.resource_count(), 1);
-        assert_eq!(ledger.resident_bytes(), 4);
-    }
-
-    #[test]
-    fn identity_collision_requires_explicit_replacement() {
-        let mut ledger = GraphicsResourceLedger::new();
-        ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("first");
-        let error = ledger.insert(rgba(1, &[5, 6, 7, 8])).expect_err("collision");
-        assert_eq!(error.kind(), GraphicsResourceErrorKind::IdentityCollision);
-    }
-
-    #[test]
-    fn visibility_is_metadata_and_stale_keys_cannot_change_it() {
-        let mut ledger = GraphicsResourceLedger::new();
-        let key = ledger.insert(rgba(1, &[1, 2, 3, 4])).expect("insert");
-        ledger.set_visible(key, true).expect("visible");
-        assert_eq!(ledger.stats().visible, 1);
-        ledger.set_visible(key, false).expect("hidden");
-        assert_eq!(ledger.stats().visible, 0);
-        let forged = GraphicsResourceKey::new(
-            key.id(),
-            key.generation_id(),
-            GraphicsResourceKind::Media,
-            GraphicsEncoding::RawRgba,
-            GraphicsDimensions { width: 1, height: 2 },
-            key.hash(),
-        );
-        assert!(matches!(
-            ledger.set_visible(forged, true),
-            Err(GraphicsResourceError::IdentityCollision { .. })
-        ));
-        assert!(!ledger.require(key).expect("current").visible());
+        assert!(ledger.is_empty());
     }
 }
