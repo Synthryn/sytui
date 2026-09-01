@@ -1,5 +1,6 @@
 //! Framework-neutral retained UI engine entry surface.
 
+mod cell_lowering;
 mod compositor;
 mod custom_surface;
 mod error;
@@ -16,6 +17,9 @@ mod line_layout;
 mod node;
 mod paint;
 mod pixel_geometry;
+mod raster_gradient;
+mod raster_shadow;
+mod raster_solid;
 mod render;
 mod render_cache;
 mod rgba_surface;
