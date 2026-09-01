@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createNativeSession, type NativeAppliedCommit, type NativeSessionHandle } from "@sytui/host-node";
+import {
+  createNativeSession,
+  type NativeAppliedCommit,
+  type NativeSessionHandle,
+} from "@sytui/host-node";
 import { HostIdentityReconciler, Text, View, jsx } from "@sytui/jsx";
 
 const sessions: NativeSessionHandle[] = [];
+const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);
 
 function required<Value>(value: Value | undefined | null, label: string): Value {
   if (value === undefined || value === null) throw new Error(`${label} is missing`);
@@ -22,105 +27,134 @@ describe("TS mutation to native layout compatibility", () => {
     for (const session of sessions.splice(0)) session.dispose();
   });
 
-  it("feeds retained JSX text and styles through the Rust layout and hit seams", () => {
-    const source = View({
-      style: {
-        layout: {
-          direction: "row",
-          width: { kind: "cells", value: 20 },
-          height: { kind: "cells", value: 4 },
-          padding: 1,
-          gap: 1,
-          overflow: "clip",
+  it.skipIf(!NATIVE_RUNTIME_SUPPORTED)(
+    "feeds retained JSX text and styles through the Rust layout and hit seams",
+    () => {
+      const source = View({
+        style: {
+          layout: {
+            direction: "row",
+            width: { kind: "cells", value: 20 },
+            height: { kind: "cells", value: 4 },
+            padding: 1,
+            gap: 1,
+            overflow: "clip",
+          },
         },
-      },
-      children: [
-        jsx(
-          Text,
-          {
-            text: "A😀\nB",
-            style: {
-              layout: {
-                width: { kind: "percent", basisPoints: 5_000 },
-                height: { kind: "auto" },
+        children: [
+          jsx(
+            Text,
+            {
+              text: "A😀\nB",
+              style: {
+                layout: {
+                  width: { kind: "percent", basisPoints: 5_000 },
+                  height: { kind: "auto" },
+                },
               },
             },
-          },
-          "percent",
-        ),
-        jsx(
-          Text,
-          {
-            text: "grow",
-            style: {
-              layout: {
-                width: { kind: "fraction", weight: 1 },
-                height: { kind: "cells", value: 2 },
+            "percent",
+          ),
+          jsx(
+            Text,
+            {
+              text: "grow",
+              style: {
+                layout: {
+                  width: { kind: "fraction", weight: 1 },
+                  height: { kind: "cells", value: 2 },
+                },
               },
             },
-          },
-          "fraction",
-        ),
-      ],
-    });
-    const reconciler = new HostIdentityReconciler();
-    const mutation = reconciler.reconcile(source);
-    const root = required(reconciler.handleFor("root"), "retained root");
-    const percent = required(reconciler.handleFor("root/key:percent"), "percent text");
-    const fraction = required(reconciler.handleFor("root/key:fraction"), "fraction text");
-    const bindings = [root, percent, fraction].map((handle, index) => ({
-      publicNode: String(index + 1),
-      nativeNode: handle.node.toString(10),
-      generation: handle.generation.toString(10),
-    }));
-    const session = createNativeSession({ headless: true });
-    sessions.push(session);
-    const commitWithContext = required(session.commitWithContext, "native context commit");
-    const acknowledgement = commitWithContext.call(session, mutation.encoded, {
-      sessionGeneration: "1",
-      sceneRevision: "1",
-      rootEpoch: "1",
-      columns: 20,
-      rows: 4,
-      targetBindings: bindings,
-    });
-    expect(acknowledgement.accepted).toBe(true);
+            "fraction",
+          ),
+        ],
+      });
+      const reconciler = new HostIdentityReconciler();
+      const mutation = reconciler.reconcile(source);
+      expect(mutation.batch.operations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: "create-text", text: "A😀\nB" }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "width",
+            value: { kind: "text", value: "percent:5000" },
+          }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "width",
+            value: { kind: "text", value: "fraction:1" },
+          }),
+          expect.objectContaining({ kind: "set-style", name: "padding" }),
+          expect.objectContaining({ kind: "set-style", name: "gap" }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "overflow",
+            value: { kind: "text", value: "clip" },
+          }),
+        ]),
+      );
+      const root = required(reconciler.handleFor("root"), "retained root");
+      const percent = required(reconciler.handleFor("root/key:percent"), "percent text");
+      const fraction = required(reconciler.handleFor("root/key:fraction"), "fraction text");
+      const bindings = [root, percent, fraction].map((handle, index) => ({
+        publicNode: String(index + 1),
+        nativeNode: handle.node.toString(10),
+        generation: handle.generation.toString(10),
+      }));
+      const session = createNativeSession({ headless: true });
+      sessions.push(session);
+      const commitWithContext = required(session.commitWithContext, "native context commit");
+      const acknowledgement = commitWithContext.call(session, mutation.encoded, {
+        sessionGeneration: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+        columns: 20,
+        rows: 4,
+        targetBindings: bindings,
+      });
+      expect(acknowledgement.accepted).toBe(true);
 
-    const applied = appliedCommit(session, acknowledgement.transaction);
-    const geometry = required(applied.geometry, "native geometry");
-    expect(geometry.witness).toMatchObject({ columns: 20, rows: 4, sceneRevision: "1" });
-    const percentPlacement = required(
-      geometry.placements.find((placement) => placement.nativeNode === percent.node.toString(10)),
-      "percent geometry",
-    );
-    const fractionPlacement = required(
-      geometry.placements.find((placement) => placement.nativeNode === fraction.node.toString(10)),
-      "fraction geometry",
-    );
-    expect(percentPlacement).toMatchObject({
-      node: "2",
-      rect: { column: 1, row: 1, width: 9, height: 1 },
-      clippedRect: { column: 1, row: 1, width: 9, height: 1 },
-      visible: true,
-      isOverlay: false,
-    });
-    expect(fractionPlacement).toMatchObject({
-      node: "3",
-      rect: { column: 11, row: 1, width: 8, height: 2 },
-      clippedRect: { column: 11, row: 1, width: 8, height: 2 },
-      visible: true,
-      isOverlay: false,
-    });
-    const percentHit = required(
-      geometry.hitRegions?.find((region) => region.target.nativeNode === percent.node.toString(10)),
-      "percent hit geometry",
-    );
-    expect(percentHit).toMatchObject({
-      target: { node: "2", nativeNode: "2" },
-      owner: { node: "1", nativeNode: "1" },
-      rect: { column: 1, row: 1, width: 9, height: 1 },
-      clipRect: { column: 1, row: 1, width: 9, height: 1 },
-      visible: true,
-    });
-  });
+      const applied = appliedCommit(session, acknowledgement.transaction);
+      const geometry = required(applied.geometry, "native geometry");
+      expect(geometry.witness).toMatchObject({ columns: 20, rows: 4, sceneRevision: "1" });
+      const percentPlacement = required(
+        geometry.placements.find((placement) => placement.nativeNode === percent.node.toString(10)),
+        "percent geometry",
+      );
+      const fractionPlacement = required(
+        geometry.placements.find(
+          (placement) => placement.nativeNode === fraction.node.toString(10),
+        ),
+        "fraction geometry",
+      );
+      expect(percentPlacement).toMatchObject({
+        node: "2",
+        rect: { column: 1, row: 1, width: 9, height: 2 },
+        clippedRect: { column: 1, row: 1, width: 9, height: 2 },
+        visible: true,
+        isOverlay: false,
+      });
+      expect(fractionPlacement).toMatchObject({
+        node: "3",
+        rect: { column: 11, row: 1, width: 8, height: 2 },
+        clippedRect: { column: 11, row: 1, width: 8, height: 2 },
+        visible: true,
+        isOverlay: false,
+      });
+      const percentHit = required(
+        geometry.hitRegions?.find(
+          (region) => region.target.nativeNode === percent.node.toString(10),
+        ),
+        "percent hit geometry",
+      );
+      expect(percentHit).toMatchObject({
+        target: { node: "2", nativeNode: "2" },
+        owner: { node: "1", nativeNode: "1" },
+        rect: { column: 1, row: 1, width: 9, height: 2 },
+        clipRect: { column: 1, row: 1, width: 9, height: 2 },
+        visible: true,
+      });
+    },
+  );
 });

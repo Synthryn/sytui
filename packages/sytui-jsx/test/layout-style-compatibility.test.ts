@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  DARK_THEME,
-  compileStyle,
-  type StyleCompileInput,
-} from "@sytui/core";
+import { DARK_THEME, compileStyle, type StyleCompileInput } from "@sytui/core";
 import { Overlay, Text, View, lowerSemanticTree, semanticArtifactsForScene } from "../src/index.ts";
 
 const STYLE_CORPUS: readonly {

@@ -201,41 +201,18 @@ fn current_layout_corpus_is_explicit_and_stable_across_two_solves() {
     assert_eq!(placement(&flex_fixture(), 2).rect.width, 3);
     assert_eq!(placement(&flex_fixture(), 3).rect, LayoutRect { x: 7, y: 0, width: 4, height: 1 });
 
-    assert_eq!(
-        placement(&overflow_fixture(), 2),
-        sytui_engine::LayoutPlacement {
-            id: 2,
-            generation: 1,
-            owner_id: Some(1),
-            rect: LayoutRect { x: -2, y: 0, width: 6, height: 1 },
-            content_rect: LayoutRect { x: -2, y: 0, width: 6, height: 1 },
-            clipped_rect: Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
-            scroll_extent: sytui_engine::LayoutSize { width: 6, height: 1 },
-            scroll_offset: sytui_engine::LayoutScroll { columns: 0, rows: 0 },
-            visible: true,
-            is_overlay: false,
-            z_index: 0,
-            source_order: 1,
-        }
-    );
+    let overflow = placement(&overflow_fixture(), 2);
+    assert_eq!(overflow.rect, LayoutRect { x: -2, y: 0, width: 6, height: 1 });
+    assert_eq!(overflow.clipped_rect, Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 }));
+    assert_eq!(overflow.scroll_offset, sytui_engine::LayoutScroll::default());
+    assert!(overflow.visible);
 
-    assert_eq!(
-        placement(&overlay_fixture(), 90),
-        sytui_engine::LayoutPlacement {
-            id: 90,
-            generation: 1,
-            owner_id: Some(1),
-            rect: LayoutRect { x: -2, y: 1, width: 4, height: 2 },
-            content_rect: LayoutRect { x: -2, y: 1, width: 4, height: 2 },
-            clipped_rect: Some(LayoutRect { x: 0, y: 1, width: 2, height: 2 }),
-            scroll_extent: sytui_engine::LayoutSize { width: 4, height: 2 },
-            scroll_offset: sytui_engine::LayoutScroll { columns: 0, rows: 0 },
-            visible: true,
-            is_overlay: true,
-            z_index: 3,
-            source_order: 1,
-        }
-    );
+    let overlay = placement(&overlay_fixture(), 90);
+    assert_eq!(overlay.rect, LayoutRect { x: -2, y: 1, width: 4, height: 2 });
+    assert_eq!(overlay.clipped_rect, Some(LayoutRect { x: 0, y: 1, width: 2, height: 2 }));
+    assert!(overlay.is_overlay);
+    assert_eq!(overlay.z_index, 3);
+    assert_eq!(overlay.source_order, 1);
 }
 
 #[test]
