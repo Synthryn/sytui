@@ -484,22 +484,24 @@ fn lower_node(
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
             let mut promotion = anchor.promotion.clone().unwrap_or_default();
-            if context.transformed {
+            if context.transformed && anchor.policy.allows_raster() {
                 promotion
                     .add_reason(RasterPromotionReason::Transform)
                     .map_err(|error| paint_error(&error))?;
             }
-            if context.opacity != u8::MAX {
+            if context.opacity != u8::MAX && anchor.policy.allows_raster() {
                 promotion
                     .add_reason(RasterPromotionReason::Opacity)
                     .map_err(|error| paint_error(&error))?;
             }
-            if context.rounded_clip {
+            if context.rounded_clip && anchor.policy.allows_raster() {
                 promotion
                     .add_reason(RasterPromotionReason::Clipping)
                     .map_err(|error| paint_error(&error))?;
             }
-            if entry.is_some_and(|value| analysis.is_interleaved(value)) {
+            if entry.is_some_and(|value| analysis.is_interleaved(value))
+                && anchor.policy.allows_raster()
+            {
                 promotion
                     .add_reason(RasterPromotionReason::InterleavedStacking)
                     .map_err(|error| paint_error(&error))?;
@@ -749,7 +751,11 @@ impl ContextFacts {
                         self.add_clip(
                             bounds,
                             chain.clips().iter().any(|clip| {
-                                clip.shape().kind() == crate::PaintClipKind::RoundedRect
+                                matches!(
+                                    clip.shape(),
+                                    crate::PaintClipShape::RoundedRect { radius, .. }
+                                        if radius != 0
+                                )
                             }),
                         )?;
                     }

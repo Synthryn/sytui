@@ -34,11 +34,14 @@ mod unicode;
 
 pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
 pub use cross_plane_clip::{
-    CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipResult,
-    CrossPlaneDamage, CrossPlaneLogicalVisibility, CrossPlaneVisibility,
-    CrossPlaneVisibilityBinding, MAX_CROSS_PLANE_CLIPS, MAX_CROSS_PLANE_DAMAGE_REGIONS,
-    ResolvedCrossPlaneClip, cross_plane_damage, damage_bounds, damage_regions, resolve_clip_chain,
-    resolve_cross_plane_clip,
+    CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
+    CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneLogicalVisibility,
+    CrossPlaneVisibility, CrossPlaneVisibilityBinding, MAX_CROSS_PLANE_CLIPS,
+    MAX_CROSS_PLANE_DAMAGE_REGIONS, MAX_CROSS_PLANE_MASK_BYTES, MAX_CROSS_PLANE_MASK_DEPTH,
+    MAX_CROSS_PLANE_MASK_PIXELS, MAX_CROSS_PLANE_MASK_WORK_PIXELS, ResolvedCrossPlaneClip,
+    RoundedClipMask, RoundedClipVisibility, cross_plane_damage, damage_bounds, damage_regions,
+    resolve_clip_chain, resolve_clip_chain_with_mask, resolve_cross_plane_clip,
+    resolve_cross_plane_clip_with_mask,
 };
 pub use custom_surface::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,

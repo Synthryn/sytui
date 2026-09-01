@@ -452,6 +452,27 @@ impl RgbaSurface {
         Ok(Some(surface))
     }
 
+    /// Allocate a surface from a rounded-aware cross-plane visibility.
+    ///
+    /// An exact rounded mask that contains no pixels returns `None` before any
+    /// backing storage is allocated. For non-empty masks, callers apply the
+    /// returned mask after rasterizing the isolated surface.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the exact visible bounds exceed the supplied
+    /// surface limits or allocation fails.
+    pub fn from_cross_plane_clip_visibility(
+        visibility: &crate::CrossPlaneClipVisibility,
+        limits: RgbaSurfaceLimits,
+    ) -> Result<Option<Self>, RgbaSurfaceError> {
+        let Some(bounds) = visibility.raster_bounds() else { return Ok(None) };
+        let mut surface = Self::with_limits(bounds.width, bounds.height, limits)?;
+        surface.origin_x = bounds.x;
+        surface.origin_y = bounds.y;
+        Ok(Some(surface))
+    }
+
     /// Allocate a device-pixel surface from a generation-checked projection.
     ///
     /// # Errors

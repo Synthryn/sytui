@@ -1,10 +1,12 @@
-//! Shared rectangular visibility for the cell and graphics lowering paths.
+//! Shared visibility for the cell and graphics lowering paths.
 //!
 //! A [`PaintClipChain`] already owns clip admission and nested intersection.
 //! This module keeps the result of applying that chain to one paint bounds and
-//! exposes the same visible rectangle to every lowerer.  Empty visibility is
+//! exposes the same visible rectangle to every lowerer. Empty visibility is
 //! represented by `None`; callers can therefore check visibility before
-//! allocating a resource or a placement.
+//! allocating a resource or a placement. Rounded chains additionally expose a
+//! bounded exact mask for raster lowering while retaining the rectangular
+//! result for shared logical geometry.
 
 use std::fmt;
 
@@ -12,11 +14,22 @@ use sytui_protocol::ClipRect;
 
 use crate::{
     CellSpan, InteractionRect, LayoutPlacement, LayoutRect, LayoutResult, PaintClipChain,
-    PaintClipKind, PaintError, PaintErrorKind, PaintRect,
+    PaintClipShape, PaintError, PaintErrorKind, PaintPoint, PaintRect, PaintTransform,
 };
 
 /// The largest rectangular clip chain accepted by this cross-plane adapter.
 pub const MAX_CROSS_PLANE_CLIPS: usize = crate::MAX_PAINT_CLIPS;
+/// The largest mask allocation admitted by one rounded cross-plane clip.
+///
+/// Masks use one byte per pixel so their coverage remains directly usable by
+/// the RGBA raster path without a second expansion allocation.
+pub const MAX_CROSS_PLANE_MASK_PIXELS: usize = crate::MAX_RGBA_SURFACE_PIXELS;
+/// The largest resident byte allocation admitted by one rounded clip mask.
+pub const MAX_CROSS_PLANE_MASK_BYTES: usize = MAX_CROSS_PLANE_MASK_PIXELS;
+/// The largest clip depth admitted while building a rounded mask.
+pub const MAX_CROSS_PLANE_MASK_DEPTH: usize = crate::MAX_PAINT_CLIP_DEPTH;
+/// The largest pixel/rounded-entry work budget for one mask build.
+pub const MAX_CROSS_PLANE_MASK_WORK_PIXELS: usize = 4 * 1024 * 1024;
 /// The bounded number of old/new regions retained by one damage result.
 pub const MAX_CROSS_PLANE_DAMAGE_REGIONS: usize = 2;
 
@@ -27,7 +40,7 @@ pub enum CrossPlaneClipErrorKind {
     InvalidInput,
     /// A rectangle is outside the bounded paint coordinate domain.
     InvalidGeometry,
-    /// The chain contains a clip shape deferred to the rounded-clip lowerer.
+    /// The chain contains a clip shape unsupported by this lowerer.
     UnsupportedShape,
     /// The chain contains a shear or rotation that is not rectangular.
     UnsupportedTransform,
@@ -37,7 +50,7 @@ pub enum CrossPlaneClipErrorKind {
     ArithmeticOverflow,
 }
 
-/// Error returned while resolving cross-plane rectangular visibility.
+/// Error returned while resolving cross-plane visibility.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CrossPlaneClipError {
     kind: CrossPlaneClipErrorKind,
@@ -67,10 +80,6 @@ impl CrossPlaneClipError {
 
     fn geometry(message: impl Into<String>) -> Self {
         Self::new(CrossPlaneClipErrorKind::InvalidGeometry, message)
-    }
-
-    fn unsupported(message: impl Into<String>) -> Self {
-        Self::new(CrossPlaneClipErrorKind::UnsupportedShape, message)
     }
 
     fn unsupported_transform(message: impl Into<String>) -> Self {
@@ -108,7 +117,442 @@ impl From<PaintError> for CrossPlaneClipError {
     }
 }
 
-/// An immutable rectangular clip chain used by all output planes.
+/// A bounded binary coverage mask for a rounded cross-plane clip.
+///
+/// The mask is allocated only for the smallest outer intersection that can
+/// contain output. Coordinates exposed by [`Self::pixel`] are local to
+/// [`Self::bounds`]; [`Self::pixel_at`] is the absolute-coordinate spelling.
+/// A value of `u8::MAX` means that the pixel is retained and zero means that
+/// it is clipped. Rounded clips currently have binary coverage by design.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CrossPlaneClipMask {
+    bounds: PaintRect,
+    pixels: Box<[u8]>,
+    depth: usize,
+}
+
+impl CrossPlaneClipMask {
+    fn new(bounds: PaintRect, depth: usize) -> Result<Self, CrossPlaneClipError> {
+        let pixels = mask_pixel_count(bounds)?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(pixels).map_err(|_| {
+            CrossPlaneClipError::new(
+                CrossPlaneClipErrorKind::LimitExceeded,
+                format!("cross-plane rounded clip mask allocation exceeds {MAX_CROSS_PLANE_MASK_BYTES} bytes"),
+            )
+        })?;
+        data.resize(pixels, u8::MAX);
+        Ok(Self { bounds, pixels: data.into_boxed_slice(), depth })
+    }
+
+    /// Return the absolute bounds covered by this mask.
+    #[must_use]
+    pub const fn bounds(&self) -> PaintRect {
+        self.bounds
+    }
+
+    /// Return the mask width in pixels.
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.bounds.width
+    }
+
+    /// Return the mask height in pixels.
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.bounds.height
+    }
+
+    /// Return the number of clip entries used by this mask.
+    #[must_use]
+    pub const fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// Return the number of mask pixels.
+    #[must_use]
+    pub fn pixels(&self) -> usize {
+        self.pixels.len()
+    }
+
+    /// Return the resident mask bytes.
+    #[must_use]
+    pub fn byte_len(&self) -> usize {
+        self.pixels.len()
+    }
+
+    /// Return whether every pixel is clipped by the rounded shape.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.pixels.iter().all(|coverage| *coverage == 0)
+    }
+
+    /// Return the binary mask bytes in row-major order.
+    #[must_use]
+    pub fn data(&self) -> &[u8] {
+        &self.pixels
+    }
+
+    /// Return one local mask pixel, or `None` outside the mask.
+    #[must_use]
+    pub fn pixel(&self, x: u32, y: u32) -> Option<u8> {
+        if x >= self.width() || y >= self.height() {
+            return None;
+        }
+        let width = usize::try_from(self.width()).ok()?;
+        let index =
+            usize::try_from(y).ok()?.checked_mul(width)?.checked_add(usize::try_from(x).ok()?)?;
+        self.pixels.get(index).copied()
+    }
+
+    /// Return one absolute-coordinate mask pixel, or `None` outside the mask.
+    #[must_use]
+    pub fn pixel_at(&self, x: i32, y: i32) -> Option<u8> {
+        let x = u32::try_from(i64::from(x).checked_sub(i64::from(self.bounds.x))?).ok()?;
+        let y = u32::try_from(i64::from(y).checked_sub(i64::from(self.bounds.y))?).ok()?;
+        self.pixel(x, y)
+    }
+
+    /// Return whether one local pixel is retained by the mask.
+    #[must_use]
+    pub fn contains(&self, x: u32, y: u32) -> bool {
+        self.pixel(x, y).is_some_and(|coverage| coverage != 0)
+    }
+
+    /// Return whether one absolute pixel is retained by the mask.
+    #[must_use]
+    pub fn contains_at(&self, x: i32, y: i32) -> bool {
+        self.pixel_at(x, y).is_some_and(|coverage| coverage != 0)
+    }
+
+    /// Return a stable fingerprint for mask-aware damage and caches.
+    #[must_use]
+    pub fn geometry_hash(&self) -> u64 {
+        let mut hash = 14_695_981_039_346_656_037_u64;
+        fingerprint_rect(&mut hash, self.bounds);
+        hash ^= u64::try_from(self.depth).unwrap_or(u64::MAX);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+        for coverage in self.pixels.iter().copied() {
+            hash ^= u64::from(coverage);
+            hash = hash.wrapping_mul(1_099_511_628_211);
+        }
+        hash
+    }
+
+    /// Apply this mask to an isolated raster surface in absolute coordinates.
+    ///
+    /// Pixels outside the mask's retained coverage become transparent black;
+    /// retained pixels keep their RGB channels while their alpha is scaled by
+    /// binary coverage. The target may be larger than the mask, but no pixels
+    /// outside the mask bounds are touched.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when target geometry cannot be intersected safely.
+    pub fn apply_to(&self, surface: &mut crate::RgbaSurface) -> Result<(), CrossPlaneClipError> {
+        let target =
+            crate::cross_plane_clip::intersect_paint_rects(self.bounds, surface.absolute_bounds())?;
+        let Some(target) = target else { return Ok(()) };
+        let width = usize::try_from(self.width()).map_err(|_| {
+            CrossPlaneClipError::overflow("cross-plane mask width cannot be indexed")
+        })?;
+        let left =
+            usize::try_from(i64::from(target.x).checked_sub(i64::from(self.bounds.x)).ok_or_else(
+                || CrossPlaneClipError::overflow("cross-plane mask horizontal offset overflowed"),
+            )?)
+            .map_err(|_| {
+                CrossPlaneClipError::overflow("cross-plane mask horizontal offset overflowed")
+            })?;
+        let top =
+            usize::try_from(i64::from(target.y).checked_sub(i64::from(self.bounds.y)).ok_or_else(
+                || CrossPlaneClipError::overflow("cross-plane mask vertical offset overflowed"),
+            )?)
+            .map_err(|_| {
+                CrossPlaneClipError::overflow("cross-plane mask vertical offset overflowed")
+            })?;
+        let surface_origin = surface.origin();
+        for y in 0..target.height {
+            let mask_y = top
+                .checked_add(usize::try_from(y).map_err(|_| {
+                    CrossPlaneClipError::overflow("cross-plane mask vertical index overflowed")
+                })?)
+                .ok_or_else(|| {
+                    CrossPlaneClipError::overflow("cross-plane mask vertical index overflowed")
+                })?;
+            let surface_y = u32::try_from(
+                i64::from(target.y)
+                    .checked_add(i64::from(y))
+                    .and_then(|value| value.checked_sub(i64::from(surface_origin.1)))
+                    .ok_or_else(|| {
+                        CrossPlaneClipError::overflow(
+                            "cross-plane surface vertical index overflowed",
+                        )
+                    })?,
+            )
+            .map_err(|_| {
+                CrossPlaneClipError::overflow("cross-plane surface vertical index overflowed")
+            })?;
+            for x in 0..target.width {
+                let mask_x = left
+                    .checked_add(usize::try_from(x).map_err(|_| {
+                        CrossPlaneClipError::overflow(
+                            "cross-plane mask horizontal index overflowed",
+                        )
+                    })?)
+                    .ok_or_else(|| {
+                        CrossPlaneClipError::overflow(
+                            "cross-plane mask horizontal index overflowed",
+                        )
+                    })?;
+                let mask_index = mask_y
+                    .checked_mul(width)
+                    .and_then(|value| value.checked_add(mask_x))
+                    .ok_or_else(|| {
+                        CrossPlaneClipError::overflow("cross-plane mask index overflowed")
+                    })?;
+                let coverage = self.pixels.get(mask_index).copied().ok_or_else(|| {
+                    CrossPlaneClipError::invalid("cross-plane mask data is inconsistent")
+                })?;
+                let surface_x = u32::try_from(
+                    i64::from(target.x)
+                        .checked_add(i64::from(x))
+                        .and_then(|value| value.checked_sub(i64::from(surface_origin.0)))
+                        .ok_or_else(|| {
+                            CrossPlaneClipError::overflow(
+                                "cross-plane surface horizontal index overflowed",
+                            )
+                        })?,
+                )
+                .map_err(|_| {
+                    CrossPlaneClipError::overflow("cross-plane surface horizontal index overflowed")
+                })?;
+                let destination = surface.pixel_mut(surface_x, surface_y).ok_or_else(|| {
+                    CrossPlaneClipError::invalid("cross-plane mask target is outside its surface")
+                })?;
+                if coverage == 0 {
+                    destination.fill(0);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Alias for [`Self::apply_to`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when target geometry or mask indexing is inconsistent.
+    pub fn apply(&self, surface: &mut crate::RgbaSurface) -> Result<(), CrossPlaneClipError> {
+        self.apply_to(surface)
+    }
+}
+
+/// A resolved visibility rectangle plus its optional rounded coverage mask.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CrossPlaneClipVisibility {
+    visibility: CrossPlaneClipResult,
+    mask: Option<CrossPlaneClipMask>,
+}
+
+impl CrossPlaneClipVisibility {
+    /// Return the canonical rectangular visibility.
+    #[must_use]
+    pub const fn visibility(&self) -> CrossPlaneClipResult {
+        self.visibility
+    }
+
+    /// Return the canonical rectangular visibility.
+    #[must_use]
+    pub const fn result(&self) -> CrossPlaneClipResult {
+        self.visibility()
+    }
+
+    /// Return the optional exact rounded mask.
+    #[must_use]
+    pub const fn mask(&self) -> Option<&CrossPlaneClipMask> {
+        self.mask.as_ref()
+    }
+
+    /// Return whether this visibility requires a rounded mask.
+    #[must_use]
+    pub const fn requires_mask(&self) -> bool {
+        self.mask.is_some()
+    }
+
+    /// Return whether no exact visible pixels remain.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.visibility.is_empty() || self.mask.as_ref().is_some_and(CrossPlaneClipMask::is_empty)
+    }
+
+    /// Return the canonical outer visible bounds.
+    #[must_use]
+    pub const fn visible_bounds(&self) -> Option<PaintRect> {
+        self.visibility.visible_bounds()
+    }
+
+    /// Return the canonical visible bounds using the rectangle spelling.
+    #[must_use]
+    pub const fn visible_rect(&self) -> Option<PaintRect> {
+        self.visible_bounds()
+    }
+
+    /// Return whether at least one exact pixel remains visible.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        !self.is_empty()
+    }
+
+    /// Return whether the source is visible without any effective clipping.
+    #[must_use]
+    pub fn is_fully_visible(&self) -> bool {
+        !self.requires_mask() && self.visibility.is_fully_visible()
+    }
+
+    /// Return the source bounds before clipping.
+    #[must_use]
+    pub const fn source_bounds(&self) -> PaintRect {
+        self.visibility.source_bounds()
+    }
+
+    /// Return the effective outer clip bounds.
+    #[must_use]
+    pub const fn clip_bounds(&self) -> Option<PaintRect> {
+        self.visibility.clip_bounds()
+    }
+
+    /// Return the visible logical cell bounds when exact output remains.
+    #[must_use]
+    pub fn cell_bounds(&self) -> Option<LayoutRect> {
+        if self.is_empty() { None } else { self.visibility.cell_bounds() }
+    }
+
+    /// Return the exact visibility as interaction-cell bounds when non-empty.
+    #[must_use]
+    pub fn hit_bounds(&self) -> Option<InteractionRect> {
+        if self.is_empty() { None } else { self.visibility.hit_bounds() }
+    }
+
+    /// Return the exact non-empty visibility as a lower-layer rectangle.
+    #[must_use]
+    pub fn wire_visible(&self) -> Option<ClipRect> {
+        if self.is_empty() { None } else { self.visibility.wire_visible() }
+    }
+
+    /// Return the outer bounds used for bounded raster allocation.
+    #[must_use]
+    pub fn raster_bounds(&self) -> Option<PaintRect> {
+        if self.is_empty() { None } else { self.visibility.raster_bounds() }
+    }
+
+    /// Return the typed logical visibility used by cell and hit lowerers.
+    #[must_use]
+    pub fn logical_visibility(&self) -> CrossPlaneLogicalVisibility {
+        let logical = self.visibility.logical_visibility();
+        if self.mask.as_ref().is_some_and(CrossPlaneClipMask::is_empty) {
+            CrossPlaneLogicalVisibility::from_resolved_bound_with_shape(
+                logical.source,
+                logical.clip,
+                None,
+                logical.unbounded,
+                logical.binding,
+                logical.shape_hash,
+                logical.requires_mask,
+            )
+        } else {
+            logical
+        }
+    }
+
+    /// Return the shape-aware visibility fingerprint.
+    #[must_use]
+    pub const fn shape_hash(&self) -> u64 {
+        self.visibility.shape_hash()
+    }
+
+    /// Return a stable geometry fingerprint for this visibility.
+    #[must_use]
+    pub fn geometry_hash(&self) -> u64 {
+        self.visibility.geometry_hash()
+    }
+
+    /// Return a stable geometry fingerprint using the generic spelling.
+    #[must_use]
+    pub fn fingerprint(&self) -> u64 {
+        self.geometry_hash()
+    }
+
+    /// Return damage between this and another rounded visibility resolution.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the old/new outer bounds cannot be unioned safely.
+    pub fn damage_to(&self, next: &Self) -> Result<CrossPlaneDamage, CrossPlaneClipError> {
+        self.visibility.damage_to(next.visibility)
+    }
+
+    /// Return whether one absolute pixel is retained by the exact visibility.
+    #[must_use]
+    pub fn contains_at(&self, x: i32, y: i32) -> bool {
+        self.mask.as_ref().map_or_else(
+            || {
+                self.visibility.visible_bounds().is_some_and(|bounds| {
+                    x >= bounds.x
+                        && y >= bounds.y
+                        && x < bounds
+                            .x
+                            .saturating_add(i32::try_from(bounds.width).unwrap_or(i32::MAX))
+                        && y < bounds
+                            .y
+                            .saturating_add(i32::try_from(bounds.height).unwrap_or(i32::MAX))
+                })
+            },
+            |mask| mask.contains_at(x, y),
+        )
+    }
+
+    /// Return whether a complete grapheme span remains inside the exact mask.
+    #[must_use]
+    pub fn contains_cell_span_at(&self, span: &CellSpan, origin: (i32, i32)) -> bool {
+        if !self.visibility.contains_cell_span_at(span, origin) {
+            return false;
+        }
+        let Some(mask) = self.mask.as_ref() else { return true };
+        let Some(column) =
+            i32::try_from(span.column()).ok().and_then(|column| column.checked_add(origin.0))
+        else {
+            return false;
+        };
+        let Some(row) = i32::try_from(span.row()).ok().and_then(|row| row.checked_add(origin.1))
+        else {
+            return false;
+        };
+        (0..span.width()).all(|offset| {
+            i32::try_from(offset)
+                .ok()
+                .and_then(|offset| column.checked_add(offset))
+                .is_some_and(|x| mask.contains_at(x, row))
+        })
+    }
+
+    /// Consume the resolution into its rectangular result and optional mask.
+    #[must_use]
+    pub fn into_parts(self) -> (CrossPlaneClipResult, Option<CrossPlaneClipMask>) {
+        (self.visibility, self.mask)
+    }
+}
+
+/// Alias emphasizing that rounded clipping is the only mask-producing path.
+pub type RoundedClipMask = CrossPlaneClipMask;
+/// Alias for callers that use the resolved rounded-visibility spelling.
+pub type RoundedClipVisibility = CrossPlaneClipVisibility;
+
+/// An immutable clip chain used by all output planes.
+///
+/// Rectangular entries stay on the allocation-free fast path. Rounded entries
+/// retain their conservative outer rectangle for shared layout, hit, and
+/// damage geometry; callers that need exact pixels request the bounded mask
+/// with [`Self::mask_for`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CrossPlaneClipChain {
     chain: PaintClipChain,
@@ -124,16 +568,13 @@ impl CrossPlaneClipChain {
 
     /// Construct a chain from an existing `PaintIR` chain.
     ///
-    /// Rounded entries are rejected here; their pixel-mask and promotion
-    /// policy belongs to the later rounded-clip lowerer.
-    ///
     /// # Errors
     ///
-    /// Returns an error when the chain is invalid or contains a non-rectangular
-    /// entry.
+    /// Returns an error when the chain is invalid or contains a transform that
+    /// cannot preserve axis-aligned visibility.
     pub fn from_paint_chain(chain: PaintClipChain) -> Result<Self, CrossPlaneClipError> {
         chain.validate()?;
-        reject_non_rectangular(&chain)?;
+        validate_cross_plane_geometry(&chain)?;
         if chain.len() > MAX_CROSS_PLANE_CLIPS {
             return Err(CrossPlaneClipError::new(
                 CrossPlaneClipErrorKind::LimitExceeded,
@@ -147,8 +588,8 @@ impl CrossPlaneClipChain {
     ///
     /// # Errors
     ///
-    /// Returns an error when the chain is invalid or contains a non-rectangular
-    /// entry.
+    /// Returns an error when the chain is invalid or contains a transform that
+    /// cannot preserve axis-aligned visibility.
     pub fn from_chain(chain: &PaintClipChain) -> Result<Self, CrossPlaneClipError> {
         Self::from_paint_chain(chain.clone())
     }
@@ -236,6 +677,32 @@ impl CrossPlaneClipChain {
         self.chain.effective_bounds()
     }
 
+    /// Return whether this chain contains a rounded clip with non-zero radius.
+    #[must_use]
+    pub fn has_rounded_clips(&self) -> bool {
+        self.chain.clips().iter().any(|clip| {
+            matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+        })
+    }
+
+    /// Return whether this chain requires exact rounded raster coverage.
+    #[must_use]
+    pub fn requires_mask(&self) -> bool {
+        self.has_rounded_clips()
+    }
+
+    /// Return the number of non-zero-radius rounded entries.
+    #[must_use]
+    pub fn rounded_clip_count(&self) -> usize {
+        self.chain
+            .clips()
+            .iter()
+            .filter(|clip| {
+                matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+            })
+            .count()
+    }
+
     /// Resolve one source bounds rectangle before resource or placement work.
     ///
     /// The returned rectangle is the sole visibility result for the cell,
@@ -247,7 +714,129 @@ impl CrossPlaneClipChain {
     /// bounded `PaintIR` coordinate domain.
     pub fn resolve(&self, source: PaintRect) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
         let clip = (!self.is_unbounded()).then_some(self.effective_bounds()).flatten();
-        resolve_rect_visibility(source, clip, self.is_effectively_empty())
+        resolve_rect_visibility_with_metadata(
+            source,
+            clip,
+            self.is_effectively_empty(),
+            clip_chain_fingerprint(&self.chain),
+            self.has_rounded_clips(),
+        )
+    }
+
+    /// Resolve one source rectangle and build an exact rounded mask when the
+    /// chain contains a non-zero-radius rounded entry.
+    ///
+    /// Rectangular chains return a visibility result without allocating a
+    /// mask. Rounded masks are allocated only for the resolved outer
+    /// intersection, never for the full source rectangle or viewport.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, mask bounds, transform support,
+    /// or the bounded mask allocation is invalid.
+    pub fn resolve_with_mask(
+        &self,
+        source: PaintRect,
+    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
+        let visibility = self.resolve(source)?;
+        let mask = self.mask_for_resolved(visibility)?;
+        Ok(CrossPlaneClipVisibility { visibility, mask })
+    }
+
+    /// Alias for [`Self::resolve_with_mask`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, transform support, or bounded
+    /// mask allocation is invalid.
+    pub fn resolve_rounded(
+        &self,
+        source: PaintRect,
+    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
+        self.resolve_with_mask(source)
+    }
+
+    /// Build an exact rounded mask for one source rectangle.
+    ///
+    /// `None` means the source is empty, fully clipped, or the chain is
+    /// rectangular-only. The rectangular result from [`Self::resolve`] remains
+    /// the canonical allocation and placement bound in all cases.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, transform support, or bounded
+    /// mask allocation is invalid.
+    pub fn mask_for(
+        &self,
+        source: PaintRect,
+    ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
+        let visibility = self.resolve(source)?;
+        self.mask_for_resolved(visibility)
+    }
+
+    /// Alias for [`Self::mask_for`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, transform support, or bounded
+    /// mask allocation is invalid.
+    pub fn rounded_mask(
+        &self,
+        source: PaintRect,
+    ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
+        self.mask_for(source)
+    }
+
+    /// Resolve one layout rectangle and build an exact rounded mask when
+    /// needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, transform support, or bounded
+    /// mask allocation is invalid.
+    pub fn resolve_layout_with_mask(
+        &self,
+        source: LayoutRect,
+    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
+        self.resolve_with_mask(paint_rect_from_layout(source)?)
+    }
+
+    /// Resolve one interaction rectangle and build an exact rounded mask when
+    /// needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, transform support, or bounded
+    /// mask allocation is invalid.
+    pub fn resolve_interaction_with_mask(
+        &self,
+        source: InteractionRect,
+    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
+        self.resolve_with_mask(paint_rect_from_interaction(source)?)
+    }
+
+    /// Alias for [`Self::mask_for`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when source geometry, transform support, or bounded
+    /// mask allocation is invalid.
+    pub fn resolve_mask(
+        &self,
+        source: PaintRect,
+    ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
+        self.mask_for(source)
+    }
+
+    fn mask_for_resolved(
+        &self,
+        visibility: CrossPlaneClipResult,
+    ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
+        if !self.has_rounded_clips() {
+            return Ok(None);
+        }
+        let Some(bounds) = visibility.visible_bounds() else { return Ok(None) };
+        build_rounded_mask(&self.chain, bounds)
     }
 
     /// Resolve one layout rectangle using the same canonical intersection.
@@ -277,7 +866,7 @@ impl CrossPlaneClipChain {
         source: LayoutRect,
     ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
         let clip = (!self.is_unbounded()).then_some(self.effective_bounds()).flatten();
-        resolve_logical_visibility(
+        resolve_logical_visibility_with_metadata(
             source,
             clip.map(|rect| LayoutRect {
                 x: rect.x,
@@ -286,6 +875,8 @@ impl CrossPlaneClipChain {
                 height: rect.height,
             }),
             self.is_effectively_empty(),
+            clip_chain_fingerprint(&self.chain),
+            self.has_rounded_clips(),
         )
     }
 
@@ -368,7 +959,7 @@ impl CrossPlaneClipChain {
         } else {
             None
         };
-        Ok(CrossPlaneLogicalVisibility::from_resolved_bound(
+        Ok(CrossPlaneLogicalVisibility::from_resolved_bound_with_shape(
             visibility.source_bounds(),
             visibility.clip_bounds(),
             visible,
@@ -379,6 +970,8 @@ impl CrossPlaneClipChain {
                 placement.generation,
                 placement.source_order,
             )),
+            visibility.shape_hash(),
+            visibility.requires_mask(),
         ))
     }
 
@@ -404,13 +997,15 @@ impl Default for CrossPlaneClipChain {
     }
 }
 
-/// One source rectangle and its resolved cross-plane visibility.
+/// One source rectangle and its resolved outer cross-plane visibility.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CrossPlaneClipResult {
     source: PaintRect,
     clip: Option<PaintRect>,
     visible: Option<PaintRect>,
     unbounded: bool,
+    shape_hash: u64,
+    requires_mask: bool,
 }
 
 impl CrossPlaneClipResult {
@@ -473,6 +1068,8 @@ impl CrossPlaneClipResult {
                 None => None,
             },
             unbounded: self.unbounded,
+            shape_hash: self.shape_hash,
+            requires_mask: self.requires_mask,
             binding: None,
         }
     }
@@ -499,6 +1096,7 @@ impl CrossPlaneClipResult {
     #[must_use]
     pub fn is_fully_visible(self) -> bool {
         match self.visible {
+            Some(_) if self.requires_mask => false,
             Some(visible) => visible == self.source,
             None => false,
         }
@@ -508,6 +1106,24 @@ impl CrossPlaneClipResult {
     #[must_use]
     pub const fn is_unbounded(self) -> bool {
         self.unbounded
+    }
+
+    /// Return the shape-aware fingerprint used by rounded damage handling.
+    #[must_use]
+    pub const fn shape_hash(self) -> u64 {
+        self.shape_hash
+    }
+
+    /// Return whether exact rounded coverage is required for this result.
+    #[must_use]
+    pub const fn requires_mask(self) -> bool {
+        self.requires_mask
+    }
+
+    /// Return whether the result is a rectangular fast-path visibility.
+    #[must_use]
+    pub const fn is_rectangular(self) -> bool {
+        !self.requires_mask
     }
 
     /// Return the visible bounds used for raster allocation.
@@ -665,6 +1281,10 @@ impl CrossPlaneClipResult {
         fingerprint_rect(&mut hash, self.source);
         fingerprint_option_rect(&mut hash, self.clip);
         fingerprint_option_rect(&mut hash, self.visible);
+        hash ^= self.shape_hash;
+        hash = hash.wrapping_mul(1_099_511_628_211);
+        hash ^= u64::from(self.requires_mask);
+        hash = hash.wrapping_mul(1_099_511_628_211);
         hash ^= u64::from(self.unbounded);
         hash.wrapping_mul(1_099_511_628_211)
     }
@@ -690,7 +1310,7 @@ impl CrossPlaneClipResult {
     }
 }
 
-/// One resolved rectangular visibility in logical cell coordinates.
+/// One resolved outer visibility in logical cell coordinates.
 ///
 /// Device-pixel bounds are intentionally not stored here. A current
 /// [`PixelGeometryWitness`](crate::PixelGeometryWitness) and layout identity
@@ -744,6 +1364,8 @@ pub struct CrossPlaneLogicalVisibility {
     clip: Option<LayoutRect>,
     visible: Option<LayoutRect>,
     unbounded: bool,
+    shape_hash: u64,
+    requires_mask: bool,
     binding: Option<CrossPlaneVisibilityBinding>,
 }
 
@@ -755,7 +1377,19 @@ impl CrossPlaneLogicalVisibility {
         unbounded: bool,
         binding: Option<CrossPlaneVisibilityBinding>,
     ) -> Self {
-        Self { source, clip, visible, unbounded, binding }
+        Self::from_resolved_bound_with_shape(source, clip, visible, unbounded, binding, 0, false)
+    }
+
+    pub(crate) const fn from_resolved_bound_with_shape(
+        source: LayoutRect,
+        clip: Option<LayoutRect>,
+        visible: Option<LayoutRect>,
+        unbounded: bool,
+        binding: Option<CrossPlaneVisibilityBinding>,
+        shape_hash: u64,
+        requires_mask: bool,
+    ) -> Self {
+        Self { source, clip, visible, unbounded, shape_hash, requires_mask, binding }
     }
 
     /// Return the un-clipped logical source bounds.
@@ -794,6 +1428,18 @@ impl CrossPlaneLogicalVisibility {
         self.visible.is_none()
     }
 
+    /// Return the shape-aware fingerprint used by rounded damage handling.
+    #[must_use]
+    pub const fn shape_hash(self) -> u64 {
+        self.shape_hash
+    }
+
+    /// Return whether exact rounded coverage is required for this visibility.
+    #[must_use]
+    pub const fn requires_mask(self) -> bool {
+        self.requires_mask
+    }
+
     pub(crate) fn is_valid(self) -> bool {
         let valid = |rect: LayoutRect| {
             if rect.width == 0 || rect.height == 0 {
@@ -807,7 +1453,7 @@ impl CrossPlaneLogicalVisibility {
     /// Return whether the source is visible without clipping.
     #[must_use]
     pub fn is_fully_visible(self) -> bool {
-        self.visible == Some(self.source)
+        !self.requires_mask && self.visible == Some(self.source)
     }
 
     /// Return whether the clip chain is unbounded.
@@ -975,6 +1621,10 @@ impl CrossPlaneLogicalVisibility {
         fingerprint_layout_rect(&mut hash, self.source);
         fingerprint_option_layout_rect(&mut hash, self.clip);
         fingerprint_option_layout_rect(&mut hash, self.visible);
+        hash ^= self.shape_hash;
+        hash = hash.wrapping_mul(1_099_511_628_211);
+        hash ^= u64::from(self.requires_mask);
+        hash = hash.wrapping_mul(1_099_511_628_211);
         if let Some(binding) = self.binding {
             hash ^= binding.layout_geometry_hash;
             hash = hash.wrapping_mul(1_099_511_628_211);
@@ -998,6 +1648,7 @@ pub struct CrossPlaneDamage {
     bounds: Option<PaintRect>,
     regions: [PaintRect; MAX_CROSS_PLANE_DAMAGE_REGIONS],
     region_count: u8,
+    changed: bool,
 }
 
 impl CrossPlaneDamage {
@@ -1010,8 +1661,19 @@ impl CrossPlaneDamage {
         previous: CrossPlaneClipResult,
         current: CrossPlaneClipResult,
     ) -> Result<Self, CrossPlaneClipError> {
-        let bounds = damage_from_visible(previous.visible, current.visible)?;
-        Ok(Self::new(previous.visible, current.visible, bounds))
+        let bounds = damage_from_visible(previous.visible, current.visible)?.or_else(|| {
+            if previous.shape_hash == current.shape_hash {
+                None
+            } else {
+                previous.visible.or(current.visible)
+            }
+        });
+        Ok(Self::new_with_changed(
+            previous.visible,
+            current.visible,
+            bounds,
+            previous.visible != current.visible || previous.shape_hash != current.shape_hash,
+        ))
     }
 
     /// Compute damage between two typed logical visibility results.
@@ -1024,12 +1686,15 @@ impl CrossPlaneDamage {
         previous: CrossPlaneLogicalVisibility,
         current: CrossPlaneLogicalVisibility,
     ) -> Result<Self, CrossPlaneClipError> {
+        let shape_changed = previous.shape_hash != current.shape_hash;
         let previous =
             previous.visible.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height));
         let current =
             current.visible.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height));
-        let bounds = damage_from_visible(previous, current)?;
-        Ok(Self::new(previous, current, bounds))
+        let changed = previous != current || shape_changed;
+        let bounds = damage_from_visible(previous, current)?
+            .or_else(|| if shape_changed { previous.or(current) } else { None });
+        Ok(Self::new_with_changed(previous, current, bounds, changed))
     }
 
     fn new(
@@ -1037,9 +1702,18 @@ impl CrossPlaneDamage {
         current: Option<PaintRect>,
         bounds: Option<PaintRect>,
     ) -> Self {
+        Self::new_with_changed(previous, current, bounds, previous != current)
+    }
+
+    fn new_with_changed(
+        previous: Option<PaintRect>,
+        current: Option<PaintRect>,
+        bounds: Option<PaintRect>,
+        changed: bool,
+    ) -> Self {
         let mut regions = [PaintRect::default(); MAX_CROSS_PLANE_DAMAGE_REGIONS];
         let mut region_count = 0_u8;
-        if previous != current {
+        if changed {
             if let Some(previous) = previous {
                 regions[usize::from(region_count)] = previous;
                 region_count = region_count.saturating_add(1);
@@ -1049,7 +1723,7 @@ impl CrossPlaneDamage {
                 region_count = region_count.saturating_add(1);
             }
         }
-        Self { previous, current, bounds, regions, region_count }
+        Self { previous, current, bounds, regions, region_count, changed }
     }
 
     /// Return the previous visible bounds.
@@ -1099,14 +1773,14 @@ impl CrossPlaneDamage {
     /// Return whether the replacement is a no-op.
     #[must_use]
     pub fn is_noop(self) -> bool {
-        self.previous == self.current
+        !self.changed
     }
 
     /// Return whether old pixels must be cleared because visibility shrank or
     /// moved away.
     #[must_use]
     pub fn clears_stale_pixels(self) -> bool {
-        self.previous.is_some() && self.previous != self.current
+        self.previous.is_some() && self.changed
     }
 }
 
@@ -1123,9 +1797,43 @@ pub fn resolve_cross_plane_clip(
     chain: &PaintClipChain,
     source: PaintRect,
 ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-    reject_non_rectangular(chain)?;
+    validate_cross_plane_geometry(chain)?;
     let clip = (!chain.is_unbounded()).then_some(chain.effective_bounds()).flatten();
-    resolve_rect_visibility(source, clip, chain.is_effectively_empty())
+    resolve_rect_visibility_with_metadata(
+        source,
+        clip,
+        chain.is_effectively_empty(),
+        clip_chain_fingerprint(chain),
+        chain.clips().iter().any(|clip| {
+            matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+        }),
+    )
+}
+
+/// Resolve one `PaintIR` chain and retain an exact rounded mask when needed.
+///
+/// # Errors
+///
+/// Returns an error when chain geometry, transform support, source geometry, or
+/// bounded mask allocation is invalid.
+pub fn resolve_cross_plane_clip_with_mask(
+    chain: &PaintClipChain,
+    source: PaintRect,
+) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
+    CrossPlaneClipChain::from_chain(chain)?.resolve_with_mask(source)
+}
+
+/// Alias for [`resolve_cross_plane_clip_with_mask`].
+///
+/// # Errors
+///
+/// Returns an error when chain geometry, transform support, source geometry, or
+/// bounded mask allocation is invalid.
+pub fn resolve_clip_chain_with_mask(
+    chain: &PaintClipChain,
+    source: PaintRect,
+) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
+    resolve_cross_plane_clip_with_mask(chain, source)
 }
 
 /// Alias for [`resolve_cross_plane_clip`].
@@ -1204,10 +1912,12 @@ pub(crate) fn intersect_paint_rects(
     intersect_paint(left, Some(right))
 }
 
-pub(crate) fn resolve_rect_visibility(
+pub(crate) fn resolve_rect_visibility_with_metadata(
     source: PaintRect,
     clip: Option<PaintRect>,
     empty_clip: bool,
+    shape_hash: u64,
+    requires_mask: bool,
 ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
     let source_is_empty = source.width == 0 || source.height == 0;
     if !source_is_empty {
@@ -1221,7 +1931,14 @@ pub(crate) fn resolve_rect_visibility(
             None => Some(source),
         }
     };
-    Ok(CrossPlaneClipResult { source, clip, visible, unbounded: clip.is_none() && !empty_clip })
+    Ok(CrossPlaneClipResult {
+        source,
+        clip,
+        visible,
+        unbounded: clip.is_none() && !empty_clip,
+        shape_hash,
+        requires_mask,
+    })
 }
 
 pub(crate) fn resolve_logical_visibility(
@@ -1229,9 +1946,20 @@ pub(crate) fn resolve_logical_visibility(
     clip: Option<LayoutRect>,
     empty_clip: bool,
 ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
+    resolve_logical_visibility_with_metadata(source, clip, empty_clip, 0, false)
+}
+
+pub(crate) fn resolve_logical_visibility_with_metadata(
+    source: LayoutRect,
+    clip: Option<LayoutRect>,
+    empty_clip: bool,
+    shape_hash: u64,
+    requires_mask: bool,
+) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
     let source = source_to_paint(source)?;
     let clip = clip.map(source_to_paint).transpose()?;
-    resolve_rect_visibility(source, clip, empty_clip).map(CrossPlaneClipResult::logical_visibility)
+    resolve_rect_visibility_with_metadata(source, clip, empty_clip, shape_hash, requires_mask)
+        .map(CrossPlaneClipResult::logical_visibility)
 }
 
 pub(crate) fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
@@ -1299,17 +2027,217 @@ pub(crate) fn cell_span_fits(
     column >= left && right <= clip_right && row >= top && bottom <= clip_bottom
 }
 
-fn reject_non_rectangular(chain: &PaintClipChain) -> Result<(), CrossPlaneClipError> {
-    for clip in chain.clips() {
-        if clip.kind() == PaintClipKind::RoundedRect {
-            return Err(CrossPlaneClipError::unsupported(
-                "rounded clips require the rounded cross-plane lowerer",
-            ));
+fn mask_pixel_count(bounds: PaintRect) -> Result<usize, CrossPlaneClipError> {
+    if bounds.width == 0 || bounds.height == 0 {
+        return Err(CrossPlaneClipError::geometry(
+            "cross-plane rounded clip mask bounds must be non-empty",
+        ));
+    }
+    let width = usize::try_from(bounds.width)
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask width overflowed"))?;
+    let height = usize::try_from(bounds.height)
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask height overflowed"))?;
+    let pixels = width
+        .checked_mul(height)
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask pixel count overflowed"))?;
+    if pixels > MAX_CROSS_PLANE_MASK_PIXELS || pixels > MAX_CROSS_PLANE_MASK_BYTES {
+        return Err(CrossPlaneClipError::new(
+            CrossPlaneClipErrorKind::LimitExceeded,
+            format!(
+                "cross-plane rounded clip mask has {pixels} pixels; maximum is {MAX_CROSS_PLANE_MASK_PIXELS}"
+            ),
+        ));
+    }
+    Ok(pixels)
+}
+
+fn build_rounded_mask(
+    chain: &PaintClipChain,
+    bounds: PaintRect,
+) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
+    validate_cross_plane_geometry(chain)?;
+    if chain.depth() > MAX_CROSS_PLANE_MASK_DEPTH {
+        return Err(CrossPlaneClipError::new(
+            CrossPlaneClipErrorKind::LimitExceeded,
+            format!(
+                "cross-plane rounded clip depth {} exceeds maximum {MAX_CROSS_PLANE_MASK_DEPTH}",
+                chain.depth()
+            ),
+        ));
+    }
+    let pixels = mask_pixel_count(bounds)?;
+    let width = usize::try_from(bounds.width)
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask width overflowed"))?;
+    let rounded_count = chain
+        .clips()
+        .iter()
+        .filter(|clip| {
+            matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+        })
+        .count();
+    let work = pixels
+        .checked_mul(rounded_count)
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask work overflowed"))?;
+    if work > MAX_CROSS_PLANE_MASK_WORK_PIXELS {
+        return Err(CrossPlaneClipError::new(
+            CrossPlaneClipErrorKind::LimitExceeded,
+            format!(
+                "cross-plane rounded clip mask work {work} exceeds maximum {MAX_CROSS_PLANE_MASK_WORK_PIXELS}"
+            ),
+        ));
+    }
+    let mut mask = CrossPlaneClipMask::new(bounds, chain.depth())?;
+    for clip in chain.clips().iter().copied() {
+        let PaintClipShape::RoundedRect { bounds: clip_bounds, radius } = clip.shape() else {
+            continue;
+        };
+        if radius == 0 {
+            continue;
         }
+        let Some(shape) = transformed_rounded_shape(clip_bounds, radius, clip.transform())? else {
+            mask.pixels.fill(0);
+            break;
+        };
+        for y in 0..bounds.height {
+            let mask_y = usize::try_from(y)
+                .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask row overflowed"))?;
+            let row = mask_y
+                .checked_mul(width)
+                .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask row overflowed"))?;
+            let absolute_y = i64::from(bounds.y)
+                .checked_add(i64::from(y))
+                .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask y overflowed"))?;
+            for x in 0..bounds.width {
+                let index = row
+                    .checked_add(usize::try_from(x).map_err(|_| {
+                        CrossPlaneClipError::overflow("cross-plane mask column overflowed")
+                    })?)
+                    .ok_or_else(|| {
+                        CrossPlaneClipError::overflow("cross-plane mask index overflowed")
+                    })?;
+                if mask.pixels[index] == 0 {
+                    continue;
+                }
+                let absolute_x =
+                    i64::from(bounds.x).checked_add(i64::from(x)).ok_or_else(|| {
+                        CrossPlaneClipError::overflow("cross-plane mask x overflowed")
+                    })?;
+                if !crate::raster_solid::rounded_rect_contains_uniform_scaled(
+                    shape.bounds,
+                    shape.radius_x,
+                    shape.radius_y,
+                    absolute_x,
+                    absolute_y,
+                ) {
+                    mask.pixels[index] = 0;
+                }
+            }
+        }
+    }
+    Ok(Some(mask))
+}
+
+#[derive(Clone, Copy)]
+struct TransformedRoundedShape {
+    bounds: PaintRect,
+    radius_x: u64,
+    radius_y: u64,
+}
+
+fn transformed_rounded_shape(
+    bounds: PaintRect,
+    radius: u32,
+    transform: crate::PaintTransform,
+) -> Result<Option<TransformedRoundedShape>, CrossPlaneClipError> {
+    let Some(bounds) = transform_paint_rect(bounds, transform)? else { return Ok(None) };
+    let scale_x = u64::from(transform.m11.unsigned_abs());
+    let scale_y = u64::from(transform.m22.unsigned_abs());
+    if scale_x == 0 || scale_y == 0 {
+        return Ok(None);
+    }
+    let radius_x = u64::from(radius)
+        .checked_mul(scale_x)
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
+    let radius_y = u64::from(radius)
+        .checked_mul(scale_y)
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
+    Ok(Some(TransformedRoundedShape { bounds, radius_x, radius_y }))
+}
+
+fn transform_paint_rect(
+    bounds: PaintRect,
+    transform: PaintTransform,
+) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    let right =
+        i32::try_from(i64::from(bounds.x).checked_add(i64::from(bounds.width)).ok_or_else(
+            || CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"),
+        )?)
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"))?;
+    let bottom =
+        i32::try_from(i64::from(bounds.y).checked_add(i64::from(bounds.height)).ok_or_else(
+            || CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"),
+        )?)
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"))?;
+    let mut corners = [
+        transform.apply(PaintPoint::new(bounds.x, bounds.y)),
+        transform.apply(PaintPoint::new(right, bounds.y)),
+        transform.apply(PaintPoint::new(bounds.x, bottom)),
+        transform.apply(PaintPoint::new(right, bottom)),
+    ]
+    .into_iter();
+    let first = corners
+        .next()
+        .ok_or_else(|| CrossPlaneClipError::invalid("cross-plane rounded bounds are missing"))??;
+    let mut min_x = i64::from(first.x);
+    let mut min_y = i64::from(first.y);
+    let mut max_x = min_x;
+    let mut max_y = min_y;
+    for corner in corners {
+        let corner = corner?;
+        min_x = min_x.min(i64::from(corner.x));
+        min_y = min_y.min(i64::from(corner.y));
+        max_x = max_x.max(i64::from(corner.x));
+        max_y = max_y.max(i64::from(corner.y));
+    }
+    if max_x <= min_x || max_y <= min_y {
+        return Ok(None);
+    }
+    paint_from_edges(min_x, min_y, max_x, max_y, "cross-plane rounded bounds").map(Some)
+}
+
+fn clip_chain_fingerprint(chain: &PaintClipChain) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    for clip in chain.clips().iter().copied() {
+        hash ^= u64::from(clip.kind() as u8);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+        if let Some(bounds) = clip.bounds() {
+            fingerprint_rect(&mut hash, bounds);
+        } else {
+            hash = hash.wrapping_mul(1_099_511_628_211);
+        }
+        hash ^= u64::from(clip.shape().radius().unwrap_or(0));
+        hash = hash.wrapping_mul(1_099_511_628_211);
+        let transform = clip.transform();
+        for value in
+            [transform.m11, transform.m12, transform.m21, transform.m22, transform.tx, transform.ty]
+        {
+            hash ^= u64::from_ne_bytes(i64::from(value).to_ne_bytes());
+            hash = hash.wrapping_mul(1_099_511_628_211);
+        }
+        hash ^= u64::try_from(clip.parent().unwrap_or(usize::MAX)).unwrap_or(u64::MAX);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+        hash ^= u64::from(clip.space() as u8);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+    hash
+}
+
+fn validate_cross_plane_geometry(chain: &PaintClipChain) -> Result<(), CrossPlaneClipError> {
+    for clip in chain.clips() {
         let transform = clip.transform();
         if transform.m12 != 0 || transform.m21 != 0 {
             return Err(CrossPlaneClipError::unsupported_transform(
-                "cross-plane rectangular clips require translation or axis-aligned scale",
+                "cross-plane clips require translation or axis-aligned scale",
             ));
         }
     }
@@ -1656,15 +2584,159 @@ mod tests {
     }
 
     #[test]
-    fn rounded_entries_are_deferred_to_the_next_lowerer() {
+    fn rounded_entries_resolve_with_a_bounded_exact_mask() {
         let chain = PaintClipChain::from_clip(PaintClip::new(PaintClipShape::rounded_rect(
             rect(0, 0, 4, 4),
-            1,
+            2,
         )))
         .expect("rounded clip");
-        let error = CrossPlaneClipChain::from_paint_chain(chain)
-            .expect_err("rounded clipping is outside rectangular pass");
-        assert_eq!(error.kind(), CrossPlaneClipErrorKind::UnsupportedShape);
+        let chain = CrossPlaneClipChain::from_paint_chain(chain).expect("rounded clip is admitted");
+        let visibility = chain.resolve_with_mask(rect(0, 0, 4, 4)).expect("rounded visibility");
+        assert_eq!(visibility.visible_bounds(), Some(rect(0, 0, 4, 4)));
+        let mask = visibility.mask().expect("rounded clip allocates a mask");
+        assert_eq!(mask.bounds(), rect(0, 0, 4, 4));
+        assert!(!mask.contains(0, 0));
+        assert!(mask.contains(1, 0));
+        assert!(mask.contains(0, 1));
+        assert!(mask.contains(1, 1));
+    }
+
+    #[test]
+    fn rectangular_chains_keep_the_allocation_free_fast_path() {
+        let chain = CrossPlaneClipChain::from_rect(rect(1, 1, 2, 2)).expect("rectangular clip");
+        let resolved = chain.resolve_with_mask(rect(0, 0, 8, 8)).expect("visibility");
+
+        assert!(resolved.visibility().is_rectangular());
+        assert!(!resolved.requires_mask());
+        assert!(resolved.mask().is_none());
+        assert_eq!(resolved.visible_bounds(), Some(rect(1, 1, 2, 2)));
+    }
+
+    #[test]
+    fn nested_rectangle_and_rounded_clips_intersect_before_mask_allocation() {
+        let chain = PaintClipChain::from_clips([
+            PaintClip::rect(rect(0, 0, 3, 3)),
+            PaintClip::rounded_rect(rect(0, 0, 4, 4), 2).with_parent(0),
+        ])
+        .expect("nested clips");
+        let chain = CrossPlaneClipChain::from_paint_chain(chain).expect("cross-plane clips");
+        let resolved = chain.resolve_with_mask(rect(0, 0, 8, 8)).expect("visibility");
+        let mask = resolved.mask().expect("rounded mask");
+
+        assert_eq!(resolved.visible_bounds(), Some(rect(0, 0, 3, 3)));
+        assert_eq!(mask.bounds(), rect(0, 0, 3, 3));
+        assert!(!mask.contains_at(0, 0));
+        assert!(mask.contains_at(1, 0));
+        assert!(mask.contains_at(0, 1));
+        assert!(mask.contains_at(1, 1));
+        assert!(mask.contains_at(2, 2));
+        assert!(!mask.contains_at(0, 0));
+    }
+
+    #[test]
+    fn rounded_mask_applies_to_an_absolute_raster_surface() {
+        let chain = CrossPlaneClipChain::from_paint_chain(
+            PaintClipChain::from_clip(PaintClip::rounded_rect(rect(2, 1, 4, 4), 2))
+                .expect("rounded clip"),
+        )
+        .expect("cross-plane clip");
+        let mask = chain.mask_for(rect(0, 0, 8, 8)).expect("mask").expect("rounded mask");
+        let mut surface = crate::RgbaSurface::from_cross_plane_clip_visibility(
+            &chain.resolve_with_mask(rect(0, 0, 8, 8)).expect("visibility"),
+            crate::RgbaSurfaceLimits::default(),
+        )
+        .expect("surface")
+        .expect("non-empty rounded surface");
+        surface.fill([1, 2, 3, 255]);
+        mask.apply_to(&mut surface).expect("mask applies");
+
+        assert_eq!(surface.origin(), (2, 1));
+        assert_eq!(surface.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(surface.pixel(1, 0), Some([1, 2, 3, 255]));
+    }
+
+    #[test]
+    fn rounded_mask_preserves_axis_aligned_transforms_without_approximating_shear() {
+        let scaled = PaintClipChain::from_clip(
+            PaintClip::rounded_rect(rect(1, 1, 4, 4), 2)
+                .with_transform(PaintTransform::scale(2, 2)),
+        )
+        .expect("scaled rounded clip");
+        let scaled = CrossPlaneClipChain::from_paint_chain(scaled).expect("cross-plane clip");
+        let mask =
+            scaled.mask_for(rect(0, 0, 12, 12)).expect("scaled mask").expect("scaled rounded mask");
+        assert_eq!(mask.bounds(), rect(2, 2, 8, 8));
+        assert!(!mask.contains_at(2, 2));
+        assert!(mask.contains_at(4, 2));
+
+        let shear = PaintClipChain::from_clip(
+            PaintClip::rounded_rect(rect(0, 0, 4, 4), 1)
+                .with_transform(PaintTransform::new(1, 1, 0, 1, 0, 0)),
+        )
+        .expect("sheared paint clip");
+        let error = CrossPlaneClipChain::from_paint_chain(shear)
+            .expect_err("shear cannot be represented by a rounded mask");
+        assert_eq!(error.kind(), CrossPlaneClipErrorKind::UnsupportedTransform);
+    }
+
+    #[test]
+    fn rounded_shape_changes_damage_even_when_outer_bounds_are_unchanged() {
+        let first = CrossPlaneClipChain::from_paint_chain(
+            PaintClipChain::from_clip(PaintClip::rounded_rect(rect(0, 0, 4, 4), 1))
+                .expect("first clip"),
+        )
+        .expect("first cross-plane clip")
+        .resolve(rect(0, 0, 4, 4))
+        .expect("first visibility");
+        let next = CrossPlaneClipChain::from_paint_chain(
+            PaintClipChain::from_clip(PaintClip::rounded_rect(rect(0, 0, 4, 4), 2))
+                .expect("next clip"),
+        )
+        .expect("next cross-plane clip")
+        .resolve(rect(0, 0, 4, 4))
+        .expect("next visibility");
+        let damage = first.damage_to(next).expect("rounded shape damage");
+
+        assert!(!damage.is_noop());
+        assert!(damage.clears_stale_pixels());
+        assert_eq!(damage.region_count(), 2);
+        assert_eq!(damage.bounds(), Some(rect(0, 0, 4, 4)));
+    }
+
+    #[test]
+    fn rounded_mask_skips_empty_output_and_rejects_oversized_allocation() {
+        let clip = CrossPlaneClipChain::from_paint_chain(
+            PaintClipChain::from_clip(PaintClip::rounded_rect(rect(0, 0, 4, 4), 2))
+                .expect("rounded clip"),
+        )
+        .expect("cross-plane clip");
+        assert!(clip.mask_for(rect(8, 8, 2, 2)).expect("disjoint mask").is_none());
+
+        let partial = clip.resolve_with_mask(rect(0, 0, 1, 1)).expect("partial mask");
+        assert!(partial.mask().expect("partial mask data").is_empty());
+        assert!(partial.is_empty());
+        assert_eq!(partial.raster_bounds(), None);
+        assert!(partial.logical_visibility().is_empty());
+        assert!(
+            crate::RgbaSurface::from_cross_plane_clip_visibility(
+                &partial,
+                crate::RgbaSurfaceLimits::default(),
+            )
+            .expect("empty rounded surface")
+            .is_none()
+        );
+
+        let oversized = CrossPlaneClipChain::from_paint_chain(
+            PaintClipChain::from_clip(PaintClip::rounded_rect(
+                PaintRect::new(0, 0, 32_768, 32_768),
+                16_384,
+            ))
+            .expect("large rounded clip"),
+        )
+        .expect("large cross-plane clip")
+        .mask_for(PaintRect::new(0, 0, 32_768, 32_768))
+        .expect_err("mask pixels exceed the bounded allocation");
+        assert_eq!(oversized.kind(), CrossPlaneClipErrorKind::LimitExceeded);
     }
 
     #[test]
