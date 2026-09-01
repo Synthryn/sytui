@@ -1,16 +1,15 @@
 //! Bounded Kitty placement identities over terminal image residencies.
 //!
-//! Placements are terminal-session objects, not application resources.  The
-//! ledger therefore stores only a copyable residency token and the small
-//! amount of geometry needed by a later Kitty lowering pass.  Several
-//! placements may point at one image without affecting the image residency's
-//! lifetime.
+//! A placement is a terminal-session object, not an application resource.
+//! The ledger stores a copyable image-residency token and the geometry needed
+//! by a later Kitty lowering pass. Multiple placements can therefore share one
+//! image without sharing placement identity or lifecycle.
 
 use std::{collections::BTreeMap, fmt};
 
 use crate::{
     CropRect, KittyPlacementId, PlacementOffset, PlacementSize, TerminalImageResidency,
-    TerminalImageResidencyState,
+    TerminalImageResidencyError, TerminalImageResidencyLedger, TerminalImageResidencyState,
 };
 
 /// Maximum number of terminal placements retained by one ledger.
@@ -19,15 +18,6 @@ pub const MAX_TERMINAL_PLACEMENTS: usize = 65_536;
 pub const DEFAULT_TERMINAL_PLACEMENT_ID: u32 = 1;
 /// Maximum Kitty placement identifier represented by this ledger.
 pub const MAX_TERMINAL_PLACEMENT_ID: u32 = u32::MAX;
-
-/// Compatibility spelling for the terminal placement bound.
-pub const MAX_PLACEMENTS: usize = MAX_TERMINAL_PLACEMENTS;
-/// Compatibility spelling for the terminal placement count bound.
-pub const MAX_TERMINAL_PLACEMENT_COUNT: usize = MAX_TERMINAL_PLACEMENTS;
-/// Compatibility spelling for the first terminal placement id.
-pub const DEFAULT_PLACEMENT_ID: u32 = DEFAULT_TERMINAL_PLACEMENT_ID;
-/// Compatibility spelling for the maximum terminal placement id.
-pub const MAX_PLACEMENT_ID: u32 = MAX_TERMINAL_PLACEMENT_ID;
 
 /// The bound that rejected a placement configuration.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -165,28 +155,7 @@ impl TerminalPlacementGeometry {
         self.y = position.y;
         self
     }
-
-    /// Replace only the destination cell footprint.
-    #[must_use]
-    pub const fn with_size(mut self, size: PlacementSize) -> Self {
-        self.columns = size.width;
-        self.rows = size.height;
-        self
-    }
 }
-
-/// Compatibility spelling for placement cell geometry.
-pub type KittyPlacementGeometry = TerminalPlacementGeometry;
-/// Compatibility spelling for a placement rectangle.
-pub type TerminalPlacementRect = TerminalPlacementGeometry;
-/// Compatibility spelling for Kitty placement rectangles.
-pub type KittyPlacementRect = TerminalPlacementGeometry;
-/// Compatibility spelling for placement source crops.
-pub type TerminalPlacementCrop = CropRect;
-/// Compatibility spelling for Kitty placement source crops.
-pub type KittyPlacementCrop = CropRect;
-/// Compatibility spelling for placement ids.
-pub type TerminalPlacementId = KittyPlacementId;
 
 /// A complete placement description admitted by the ledger.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -226,8 +195,6 @@ impl TerminalPlacementSpec {
 /// A retained placement update. `Some(None)` clears an optional crop.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct TerminalPlacementUpdate {
-    /// Replacement image residency, when the placement changes images.
-    pub image: Option<TerminalImageResidency>,
     /// Replacement complete destination geometry.
     pub geometry: Option<TerminalPlacementGeometry>,
     /// Replacement destination origin, applied after `geometry`.
@@ -242,7 +209,7 @@ impl TerminalPlacementUpdate {
     /// Construct an empty update.
     #[must_use]
     pub const fn empty() -> Self {
-        Self { image: None, geometry: None, position: None, crop: None, z_index: None }
+        Self { geometry: None, position: None, crop: None, z_index: None }
     }
 
     /// Construct a movement-only update.
@@ -263,19 +230,6 @@ impl TerminalPlacementUpdate {
     pub const fn with_position(mut self, position: PlacementOffset) -> Self {
         self.position = Some(position);
         self
-    }
-
-    /// Set an image residency replacement.
-    #[must_use]
-    pub const fn with_image(mut self, image: TerminalImageResidency) -> Self {
-        self.image = Some(image);
-        self
-    }
-
-    /// Compatibility spelling for [`Self::with_image`].
-    #[must_use]
-    pub const fn with_residency(self, image: TerminalImageResidency) -> Self {
-        self.with_image(image)
     }
 
     /// Set a source crop replacement.
@@ -318,22 +272,10 @@ impl TerminalPlacement {
         self.id
     }
 
-    /// Compatibility spelling for [`Self::id`].
-    #[must_use]
-    pub const fn placement_id(self) -> KittyPlacementId {
-        self.id()
-    }
-
     /// Return the image residency displayed by this placement.
     #[must_use]
     pub const fn image(self) -> TerminalImageResidency {
         self.image
-    }
-
-    /// Compatibility spelling for [`Self::image`].
-    #[must_use]
-    pub const fn residency(self) -> TerminalImageResidency {
-        self.image()
     }
 
     /// Return the terminal image id used by this placement.
@@ -342,22 +284,10 @@ impl TerminalPlacement {
         self.image.image_id()
     }
 
-    /// Compatibility spelling for [`Self::image`].
-    #[must_use]
-    pub const fn asset(self) -> TerminalImageResidency {
-        self.image()
-    }
-
     /// Return the destination geometry.
     #[must_use]
     pub const fn geometry(self) -> TerminalPlacementGeometry {
         self.geometry
-    }
-
-    /// Compatibility spelling for [`Self::geometry`].
-    #[must_use]
-    pub const fn rect(self) -> TerminalPlacementGeometry {
-        self.geometry()
     }
 
     /// Return the signed destination origin.
@@ -372,22 +302,10 @@ impl TerminalPlacement {
         self.crop
     }
 
-    /// Compatibility spelling for [`Self::crop`].
-    #[must_use]
-    pub const fn source_crop(self) -> Option<CropRect> {
-        self.crop()
-    }
-
     /// Return the signed z-index.
     #[must_use]
     pub const fn z_index(self) -> i32 {
         self.z_index
-    }
-
-    /// Compatibility spelling for [`Self::z_index`].
-    #[must_use]
-    pub const fn z(self) -> i32 {
-        self.z_index()
     }
 
     /// Return the terminal session generation that allocated this placement.
@@ -423,16 +341,18 @@ pub enum TerminalPlacementErrorKind {
     Missing,
     /// The supplied terminal session generation is stale.
     StaleSession,
-    /// A reset attempted to reuse or roll back a terminal session generation.
-    SessionGenerationRollback,
     /// A placement token does not match the retained identity.
     IdentityCollision,
+    /// The image residency lookup failed.
+    ImageResidency,
+    /// The image residency is known to be lost.
+    ImageLost,
     /// Placement geometry is empty.
     InvalidGeometry,
     /// The crop is empty, overflows, or exceeds the image dimensions.
     InvalidCrop,
-    /// The image residency is known to be lost.
-    ImageLost,
+    /// A reset attempted to reuse or roll back a session generation.
+    SessionGenerationRollback,
 }
 
 /// Error returned by bounded terminal placement operations.
@@ -464,26 +384,28 @@ pub enum TerminalPlacementError {
         /// Supplied token generation.
         actual: u64,
     },
+    /// A token id does not match the retained placement's image identity.
+    IdentityCollision {
+        /// Colliding placement id.
+        placement_id: KittyPlacementId,
+    },
+    /// The live image residency rejected the supplied image token.
+    ImageResidency(TerminalImageResidencyError),
+    /// The live image residency is known to be lost.
+    ImageLost {
+        /// Lost image id.
+        image_id: crate::KittyImageId,
+    },
+    /// Placement geometry has a zero extent.
+    InvalidGeometry,
+    /// Placement crop is invalid for its source image.
+    InvalidCrop,
     /// A reset attempted to reuse or roll back a terminal session generation.
     SessionGenerationRollback {
         /// Current terminal session generation.
         current: u64,
         /// Requested reset generation.
         requested: u64,
-    },
-    /// A token id does not match the current placement's image identity.
-    IdentityCollision {
-        /// Colliding placement id.
-        placement_id: KittyPlacementId,
-    },
-    /// Placement geometry has a zero extent.
-    InvalidGeometry,
-    /// Placement crop is invalid for its source image.
-    InvalidCrop,
-    /// The image residency is known to be lost.
-    ImageLost {
-        /// Lost image id.
-        image_id: crate::KittyImageId,
     },
 }
 
@@ -499,13 +421,14 @@ impl TerminalPlacementError {
             }
             Self::Missing { .. } => TerminalPlacementErrorKind::Missing,
             Self::StaleSession { .. } => TerminalPlacementErrorKind::StaleSession,
+            Self::IdentityCollision { .. } => TerminalPlacementErrorKind::IdentityCollision,
+            Self::ImageResidency(_) => TerminalPlacementErrorKind::ImageResidency,
+            Self::ImageLost { .. } => TerminalPlacementErrorKind::ImageLost,
+            Self::InvalidGeometry => TerminalPlacementErrorKind::InvalidGeometry,
+            Self::InvalidCrop => TerminalPlacementErrorKind::InvalidCrop,
             Self::SessionGenerationRollback { .. } => {
                 TerminalPlacementErrorKind::SessionGenerationRollback
             }
-            Self::IdentityCollision { .. } => TerminalPlacementErrorKind::IdentityCollision,
-            Self::InvalidGeometry => TerminalPlacementErrorKind::InvalidGeometry,
-            Self::InvalidCrop => TerminalPlacementErrorKind::InvalidCrop,
-            Self::ImageLost { .. } => TerminalPlacementErrorKind::ImageLost,
         }
     }
 }
@@ -529,18 +452,19 @@ impl fmt::Display for TerminalPlacementError {
                 formatter,
                 "terminal placement session generation {actual} is stale; expected {expected}"
             ),
+            Self::IdentityCollision { placement_id } => {
+                write!(formatter, "terminal placement {placement_id:?} collides")
+            }
+            Self::ImageResidency(error) => error.fmt(formatter),
+            Self::ImageLost { image_id } => {
+                write!(formatter, "terminal image {image_id:?} is lost")
+            }
+            Self::InvalidGeometry => formatter.write_str("terminal placement geometry is empty"),
+            Self::InvalidCrop => formatter.write_str("terminal placement crop is invalid"),
             Self::SessionGenerationRollback { current, requested } => write!(
                 formatter,
                 "terminal placement reset generation {requested} must be greater than current {current}"
             ),
-            Self::IdentityCollision { placement_id } => {
-                write!(formatter, "terminal placement {placement_id:?} collides")
-            }
-            Self::InvalidGeometry => formatter.write_str("terminal placement geometry is empty"),
-            Self::InvalidCrop => formatter.write_str("terminal placement crop is invalid"),
-            Self::ImageLost { image_id } => {
-                write!(formatter, "terminal image {image_id:?} is lost")
-            }
         }
     }
 }
@@ -563,11 +487,6 @@ pub struct TerminalPlacementLedger {
     next_id: u32,
     id_exhausted: bool,
 }
-
-/// Compatibility spelling for the terminal graphics placement ledger.
-pub type GraphicsPlacementLedger = TerminalPlacementLedger;
-/// Compatibility spelling for a retained graphics placement.
-pub type GraphicsTerminalPlacement = TerminalPlacement;
 
 impl Default for TerminalPlacementLedger {
     fn default() -> Self {
@@ -635,10 +554,10 @@ impl TerminalPlacementLedger {
         self.session_generation
     }
 
-    /// Create one placement with no crop and a neutral z-index.
+    /// Create one placement from complete geometry, crop, and z-index state.
     ///
-    /// The supplied image residency is retained by value only; this operation
-    /// never owns or deletes the application image bytes.
+    /// The live image ledger is checked before admission. The placement keeps
+    /// only the image token; it never owns or deletes image bytes.
     ///
     /// # Errors
     ///
@@ -646,22 +565,10 @@ impl TerminalPlacementLedger {
     /// ids, or a full placement ledger.
     pub fn create(
         &mut self,
-        image: TerminalImageResidency,
-        geometry: TerminalPlacementGeometry,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.create_spec(TerminalPlacementSpec::new(image, geometry))
-    }
-
-    /// Create one placement from complete geometry, crop, and z-index state.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::create`].
-    pub fn create_spec(
-        &mut self,
+        images: &TerminalImageResidencyLedger,
         spec: TerminalPlacementSpec,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.validate_image(spec.image)?;
+        self.validate_image(images, spec.image)?;
         validate_geometry(spec.geometry)?;
         validate_crop(spec.image, spec.crop)?;
         if self.entries.len() >= self.limits.max_placements {
@@ -684,48 +591,11 @@ impl TerminalPlacementLedger {
         Ok(self.snapshot(id, entry))
     }
 
-    /// Create one placement with an explicit crop and z-index.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::create`].
-    pub fn create_with_state(
-        &mut self,
-        image: TerminalImageResidency,
-        geometry: TerminalPlacementGeometry,
-        crop: Option<CropRect>,
-        z_index: i32,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.create_spec(TerminalPlacementSpec { image, geometry, crop, z_index })
-    }
-
-    /// Compatibility spelling for [`Self::create`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::create`].
-    pub fn insert(
-        &mut self,
-        image: TerminalImageResidency,
-        geometry: TerminalPlacementGeometry,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.create(image, geometry)
-    }
-
-    /// Compatibility spelling for [`Self::create`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::create`].
-    pub fn insert_placement(
-        &mut self,
-        image: TerminalImageResidency,
-        geometry: TerminalPlacementGeometry,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.create(image, geometry)
-    }
-
     /// Update one placement while preserving its stable placement id.
+    ///
+    /// The placement's image token is checked against the live image ledger on
+    /// every update. If that image was lost, replaced, or evicted, the stale
+    /// placement is removed and the image-ledger error is returned.
     ///
     /// # Errors
     ///
@@ -733,6 +603,7 @@ impl TerminalPlacementLedger {
     /// error when the token or update is not current and valid.
     pub fn update(
         &mut self,
+        images: &TerminalImageResidencyLedger,
         token: TerminalPlacement,
         update: TerminalPlacementUpdate,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
@@ -742,53 +613,25 @@ impl TerminalPlacementLedger {
             .get(&token.id)
             .copied()
             .ok_or(TerminalPlacementError::Missing { placement_id: token.id })?;
-        let image = update.image.unwrap_or(current.image);
-        self.validate_image(image)?;
+        if let Err(error) = self.validate_image(images, current.image) {
+            self.entries.remove(&token.id);
+            return Err(error);
+        }
         let mut geometry = update.geometry.unwrap_or(current.geometry);
         if let Some(position) = update.position {
             geometry = geometry.with_position(position);
         }
         validate_geometry(geometry)?;
         let crop = update.crop.unwrap_or(current.crop);
-        validate_crop(image, crop)?;
+        validate_crop(current.image, crop)?;
         let entry = PlacementEntry {
-            image,
+            image: current.image,
             geometry,
             crop,
             z_index: update.z_index.unwrap_or(current.z_index),
         };
         self.entries.insert(token.id, entry);
         Ok(self.snapshot(token.id, entry))
-    }
-
-    /// Update a current placement by id.
-    ///
-    /// This convenience form is for callers that already obtained the id
-    /// from the current ledger. Use [`Self::update`] for stale-token fencing.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::update`].
-    pub fn update_id(
-        &mut self,
-        placement_id: KittyPlacementId,
-        update: TerminalPlacementUpdate,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        let token = self.lookup(placement_id)?;
-        self.update(token, update)
-    }
-
-    /// Compatibility spelling for [`Self::update`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::update`].
-    pub fn update_placement(
-        &mut self,
-        token: TerminalPlacement,
-        update: TerminalPlacementUpdate,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.update(token, update)
     }
 
     /// Move one placement without changing its size, crop, image, or z-index.
@@ -798,40 +641,17 @@ impl TerminalPlacementLedger {
     /// Returns the same errors as [`Self::update`].
     pub fn move_placement(
         &mut self,
+        images: &TerminalImageResidencyLedger,
         token: TerminalPlacement,
         position: PlacementOffset,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.update(token, TerminalPlacementUpdate::move_to(position))
-    }
-
-    /// Compatibility spelling for [`Self::move_placement`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::move_placement`].
-    pub fn move_to(
-        &mut self,
-        token: TerminalPlacement,
-        position: PlacementOffset,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.move_placement(token, position)
-    }
-
-    /// Move a current placement by id.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::move_placement`].
-    pub fn move_placement_id(
-        &mut self,
-        placement_id: KittyPlacementId,
-        position: PlacementOffset,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        let token = self.lookup(placement_id)?;
-        self.move_placement(token, position)
+        self.update(images, token, TerminalPlacementUpdate::move_to(position))
     }
 
     /// Delete one placement without affecting its image residency.
+    ///
+    /// Deletion is token-correlated but does not require a live image: it is
+    /// also the cleanup path for placements whose image was lost.
     ///
     /// # Errors
     ///
@@ -847,55 +667,6 @@ impl TerminalPlacementLedger {
             .remove(&token.id)
             .ok_or(TerminalPlacementError::Missing { placement_id: token.id })?;
         Ok(self.snapshot(token.id, entry))
-    }
-
-    /// Delete a current placement by id.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::delete`].
-    pub fn delete_id(
-        &mut self,
-        placement_id: KittyPlacementId,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        let token = self.lookup(placement_id)?;
-        self.delete(token)
-    }
-
-    /// Compatibility spelling for [`Self::delete`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::delete`].
-    pub fn delete_placement(
-        &mut self,
-        token: TerminalPlacement,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.delete(token)
-    }
-
-    /// Compatibility spelling for [`Self::delete`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::delete`].
-    pub fn remove(
-        &mut self,
-        token: TerminalPlacement,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.delete(token)
-    }
-
-    /// Compatibility spelling for [`Self::delete`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::delete`].
-    pub fn remove_placement(
-        &mut self,
-        token: TerminalPlacement,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.delete(token)
     }
 
     /// Return a current placement by its Kitty id.
@@ -914,18 +685,6 @@ impl TerminalPlacementLedger {
             .copied()
             .ok_or(TerminalPlacementError::Missing { placement_id })?;
         Ok(self.snapshot(placement_id, entry))
-    }
-
-    /// Compatibility spelling for [`Self::lookup`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::lookup`].
-    pub fn lookup_id(
-        &self,
-        placement_id: KittyPlacementId,
-    ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.lookup(placement_id)
     }
 
     /// Return whether a placement id is currently retained.
@@ -971,8 +730,8 @@ impl TerminalPlacementLedger {
     ///
     /// # Errors
     ///
-    /// Returns [`TerminalPlacementError::StaleSession`] when the requested
-    /// generation is not newer than the current one.
+    /// Returns [`TerminalPlacementError::SessionGenerationRollback`] when the
+    /// requested generation is not newer than the current one.
     pub fn reset_for(&mut self, session_generation: u64) -> Result<(), TerminalPlacementError> {
         if session_generation <= self.session_generation {
             return Err(TerminalPlacementError::SessionGenerationRollback {
@@ -985,11 +744,6 @@ impl TerminalPlacementLedger {
         self.next_id = self.limits.first_id;
         self.id_exhausted = false;
         Ok(())
-    }
-
-    /// Compatibility spelling for [`Self::reset`].
-    pub fn clear(&mut self) {
-        self.reset();
     }
 
     fn snapshot(&self, id: KittyPlacementId, entry: PlacementEntry) -> TerminalPlacement {
@@ -1023,15 +777,31 @@ impl TerminalPlacementLedger {
         Ok(())
     }
 
-    fn validate_image(&self, image: TerminalImageResidency) -> Result<(), TerminalPlacementError> {
+    fn validate_image(
+        &self,
+        images: &TerminalImageResidencyLedger,
+        image: TerminalImageResidency,
+    ) -> Result<(), TerminalPlacementError> {
+        if images.session_generation() != self.session_generation {
+            return Err(TerminalPlacementError::StaleSession {
+                expected: self.session_generation,
+                actual: images.session_generation(),
+            });
+        }
         if image.session_generation() != self.session_generation {
             return Err(TerminalPlacementError::StaleSession {
                 expected: self.session_generation,
                 actual: image.session_generation(),
             });
         }
-        if image.state() == TerminalImageResidencyState::Lost {
-            return Err(TerminalPlacementError::ImageLost { image_id: image.image_id() });
+        let current = images.lookup(image.key()).map_err(TerminalPlacementError::ImageResidency)?;
+        if current.image_id() != image.image_id() {
+            return Err(TerminalPlacementError::IdentityCollision {
+                placement_id: image.image_id(),
+            });
+        }
+        if current.state() == TerminalImageResidencyState::Lost {
+            return Err(TerminalPlacementError::ImageLost { image_id: current.image_id() });
         }
         Ok(())
     }
@@ -1086,14 +856,16 @@ mod tests {
     use super::*;
     use crate::{
         GraphicsEncoding, GraphicsResourceId, GraphicsResourceInput, GraphicsResourceKind,
+        GraphicsResourceLedger, TerminalImageResidencyLedger,
     };
-    use crate::{GraphicsResourceLedger, TerminalImageResidencyLedger};
 
-    fn image() -> TerminalImageResidency {
-        image_for_session(0)
+    struct Fixture {
+        resources: GraphicsResourceLedger,
+        images: TerminalImageResidencyLedger,
+        image: TerminalImageResidency,
     }
 
-    fn image_for_session(session_generation: u64) -> TerminalImageResidency {
+    fn fixture() -> Fixture {
         let mut resources = GraphicsResourceLedger::new();
         let bytes = [1_u8; 256];
         let key = resources
@@ -1105,37 +877,42 @@ mod tests {
                 8,
                 &bytes,
             ))
-            .unwrap_or_else(|_| panic!("resource"));
-        TerminalImageResidencyLedger::for_session(session_generation)
-            .upload(key, crate::KittyFormat::Rgba)
-            .unwrap_or_else(|_| panic!("image"))
+            .expect("resource");
+        let mut images = TerminalImageResidencyLedger::new();
+        let image = images.upload(key, crate::KittyFormat::Rgba).expect("image");
+        Fixture { resources, images, image }
     }
 
     #[test]
     fn create_update_move_and_delete_preserve_identity() {
-        let image = image();
+        let mut fixture = fixture();
         let mut ledger = TerminalPlacementLedger::new();
         let created = ledger
-            .create_spec(
-                TerminalPlacementSpec::new(image, TerminalPlacementGeometry::new(1, -2, 3, 4))
-                    .with_crop(CropRect::new(1, 2, 4, 5))
-                    .with_z_index(-7),
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(1, -2, 3, 4),
+                )
+                .with_crop(CropRect::new(1, 2, 4, 5))
+                .with_z_index(-7),
             )
-            .unwrap_or_else(|_| panic!("placement"));
+            .expect("placement");
         let updated = ledger
             .update(
+                &fixture.images,
                 created,
                 TerminalPlacementUpdate::empty()
                     .with_position(PlacementOffset::new(5, 6))
                     .with_z_index(9),
             )
-            .unwrap_or_else(|_| panic!("update"));
+            .expect("update");
         assert_eq!(updated.id(), created.id());
         assert_eq!(updated.position(), PlacementOffset::new(5, 6));
         assert_eq!(updated.z_index(), 9);
         let moved = ledger
-            .move_placement(updated, PlacementOffset::new(-3, 4))
-            .unwrap_or_else(|_| panic!("move"));
+            .move_placement(&fixture.images, updated, PlacementOffset::new(-3, 4))
+            .expect("move");
         assert_eq!(moved.id(), created.id());
         assert_eq!(moved.geometry().size(), PlacementSize::new(3, 4));
         assert_eq!(ledger.delete(moved), Ok(moved));
@@ -1144,35 +921,58 @@ mod tests {
 
     #[test]
     fn multiple_placements_share_image_and_delete_is_independent() {
-        let image = image();
+        let fixture = fixture();
         let mut ledger = TerminalPlacementLedger::new();
         let first = ledger
-            .create(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("first"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("first");
         let second = ledger
-            .create(image, TerminalPlacementGeometry::new(2, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("second"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(2, 0, 1, 1),
+                ),
+            )
+            .expect("second");
         assert_ne!(first.id(), second.id());
         assert_eq!(first.image_id(), second.image_id());
-        ledger.delete(first).unwrap_or_else(|_| panic!("delete"));
+        ledger.delete(first).expect("delete");
         assert_eq!(ledger.lookup(second.id()), Ok(second));
-        assert_eq!(second.image_id(), image.image_id());
+        assert_eq!(fixture.images.lookup(fixture.image.key()), Ok(fixture.image));
     }
 
     #[test]
     fn reset_fences_old_tokens_and_restarts_ids() {
-        let image = image();
+        let mut fixture = fixture();
         let mut ledger = TerminalPlacementLedger::new();
         let old = ledger
-            .create(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("old"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("old");
         ledger.reset();
+        fixture.images.reset();
+        let image = fixture
+            .images
+            .upload(fixture.image.resource(), crate::KittyFormat::Rgba)
+            .expect("current image");
         let current = ledger
             .create(
-                image_for_session(ledger.session_generation()),
-                TerminalPlacementGeometry::new(0, 0, 1, 1),
+                &fixture.images,
+                TerminalPlacementSpec::new(image, TerminalPlacementGeometry::new(0, 0, 1, 1)),
             )
-            .unwrap_or_else(|_| panic!("current"));
+            .expect("current");
         assert_eq!(old.id(), current.id());
         assert_ne!(old.session_generation(), current.session_generation());
         assert!(matches!(ledger.delete(old), Err(TerminalPlacementError::StaleSession { .. })));
@@ -1181,37 +981,63 @@ mod tests {
 
     #[test]
     fn bounds_are_checked_before_id_allocation() {
-        let limits =
-            TerminalPlacementLimits::with_bounds(1, 9, 10).unwrap_or_else(|_| panic!("limits"));
-        let mut ledger =
-            TerminalPlacementLedger::with_limits(limits).unwrap_or_else(|_| panic!("ledger"));
-        let image = image();
+        let fixture = fixture();
+        let limits = TerminalPlacementLimits::with_bounds(1, 9, 10).expect("limits");
+        let mut ledger = TerminalPlacementLedger::with_limits(limits).expect("ledger");
         let first = ledger
-            .create(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("first"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("first");
         assert_eq!(
-            ledger.create(image, TerminalPlacementGeometry::new(0, 0, 1, 1)),
+            ledger.create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1)
+                ),
+            ),
             Err(TerminalPlacementError::PlacementLimitExceeded { actual: 2, maximum: 1 })
         );
-        ledger.delete(first).unwrap_or_else(|_| panic!("delete"));
+        ledger.delete(first).expect("delete");
         let reused = ledger
-            .create(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("reused"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("reused");
         assert_eq!(reused.id().get(), 10);
     }
 
     #[test]
     fn id_exhaustion_is_explicit() {
-        let limits =
-            TerminalPlacementLimits::with_bounds(2, 1, 1).unwrap_or_else(|_| panic!("limits"));
-        let mut ledger =
-            TerminalPlacementLedger::with_limits(limits).unwrap_or_else(|_| panic!("ledger"));
-        let image = image();
+        let fixture = fixture();
+        let limits = TerminalPlacementLimits::with_bounds(2, 1, 1).expect("limits");
+        let mut ledger = TerminalPlacementLedger::with_limits(limits).expect("ledger");
         let first = ledger
-            .create(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("first"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("first");
         assert_eq!(
-            ledger.create(image, TerminalPlacementGeometry::new(1, 0, 1, 1)),
+            ledger.create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(1, 0, 1, 1)
+                ),
+            ),
             Err(TerminalPlacementError::IdExhausted)
         );
         assert_eq!(ledger.lookup(first.id()), Ok(first));
@@ -1219,25 +1045,115 @@ mod tests {
 
     #[test]
     fn invalid_state_does_not_consume_an_id() {
-        let limits =
-            TerminalPlacementLimits::with_bounds(2, 7, 8).unwrap_or_else(|_| panic!("limits"));
-        let mut ledger =
-            TerminalPlacementLedger::with_limits(limits).unwrap_or_else(|_| panic!("ledger"));
-        let image = image();
+        let fixture = fixture();
+        let limits = TerminalPlacementLimits::with_bounds(2, 7, 8).expect("limits");
+        let mut ledger = TerminalPlacementLedger::with_limits(limits).expect("ledger");
         assert_eq!(
-            ledger.create(image, TerminalPlacementGeometry::new(0, 0, 0, 1)),
+            ledger.create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 0, 1)
+                ),
+            ),
             Err(TerminalPlacementError::InvalidGeometry)
         );
         assert_eq!(
-            ledger.create_spec(
-                TerminalPlacementSpec::new(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-                    .with_crop(CropRect::new(7, 7, 2, 2)),
+            ledger.create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1)
+                )
+                .with_crop(CropRect::new(7, 7, 2, 2)),
             ),
             Err(TerminalPlacementError::InvalidCrop)
         );
         let placement = ledger
-            .create(image, TerminalPlacementGeometry::new(0, 0, 1, 1))
-            .unwrap_or_else(|_| panic!("placement"));
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("placement");
         assert_eq!(placement.id().get(), 7);
+    }
+
+    #[test]
+    fn lost_image_invalidates_existing_placement_on_update() {
+        let mut fixture = fixture();
+        let mut ledger = TerminalPlacementLedger::new();
+        let placement = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("placement");
+        fixture.images.mark_lost(fixture.image).expect("loss");
+        assert_eq!(
+            ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
+            Err(TerminalPlacementError::ImageLost { image_id: fixture.image.image_id() })
+        );
+        assert!(!ledger.contains(placement.id()));
+    }
+
+    #[test]
+    fn replaced_image_invalidates_existing_placement_on_update() {
+        let mut fixture = fixture();
+        let mut ledger = TerminalPlacementLedger::new();
+        let placement = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("placement");
+        let replacement = fixture
+            .resources
+            .replace(GraphicsResourceInput::new(
+                GraphicsResourceId::new(1).expect("resource id"),
+                GraphicsResourceKind::Media,
+                GraphicsEncoding::RawRgba,
+                8,
+                8,
+                &[2_u8; 256],
+            ))
+            .expect("replacement");
+        fixture.images.upload(replacement, crate::KittyFormat::Rgba).expect("replacement image");
+        assert!(matches!(
+            ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
+            Err(TerminalPlacementError::ImageResidency(
+                TerminalImageResidencyError::StaleGeneration { .. }
+            ))
+        ));
+        assert!(!ledger.contains(placement.id()));
+    }
+
+    #[test]
+    fn evicted_image_invalidates_existing_placement_on_update() {
+        let mut fixture = fixture();
+        let mut ledger = TerminalPlacementLedger::new();
+        let placement = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("placement");
+        fixture.images.reset();
+        assert!(matches!(
+            ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
+            Err(TerminalPlacementError::StaleSession { .. })
+        ));
+        assert!(!ledger.contains(placement.id()));
     }
 }

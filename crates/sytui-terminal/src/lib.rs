@@ -243,13 +243,11 @@ pub use synchronized_output_probe::{
 };
 pub use sytui_protocol::KeyPhase;
 pub use terminal_placement::{
-    DEFAULT_PLACEMENT_ID, DEFAULT_TERMINAL_PLACEMENT_ID, GraphicsPlacementLedger,
-    GraphicsTerminalPlacement, KittyPlacementCrop, KittyPlacementGeometry, KittyPlacementRect,
-    MAX_PLACEMENT_ID, MAX_PLACEMENTS, MAX_TERMINAL_PLACEMENT_COUNT, MAX_TERMINAL_PLACEMENT_ID,
-    MAX_TERMINAL_PLACEMENTS, TerminalPlacement, TerminalPlacementCrop, TerminalPlacementError,
-    TerminalPlacementErrorKind, TerminalPlacementGeometry, TerminalPlacementId,
-    TerminalPlacementLedger, TerminalPlacementLedgerStats, TerminalPlacementLimit,
-    TerminalPlacementLimits, TerminalPlacementRect, TerminalPlacementSpec, TerminalPlacementUpdate,
+    DEFAULT_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENT_ID, MAX_TERMINAL_PLACEMENTS,
+    TerminalPlacement, TerminalPlacementError, TerminalPlacementErrorKind,
+    TerminalPlacementGeometry, TerminalPlacementLedger, TerminalPlacementLedgerStats,
+    TerminalPlacementLimit, TerminalPlacementLimits, TerminalPlacementSpec,
+    TerminalPlacementUpdate,
 };
 pub use terminal_residency::{
     DEFAULT_TERMINAL_IMAGE_ID, GraphicsResidencyLedger, MAX_TERMINAL_IMAGE_ID,
