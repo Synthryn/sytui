@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { Overlay, type SliceHandle, type UIElement } from "@sytui/jsx";
+import {
+  lowerSemanticTree,
+  Overlay,
+  Text,
+  type SliceHandle,
+  type UIElement,
+  View,
+} from "@sytui/jsx";
 import { SYTUI_CORE_CONTRACT_ID, SYTUI_CORE_REVISION, type SceneSnapshot } from "@sytui/spec";
 import type {
   NativeAppliedCommit,
@@ -11,11 +18,18 @@ import {
   buildNativeOverlayPlan,
   type NativeOverlayAdmission,
   type NativeOverlayNaturalCommit,
+  type NativeOverlayPlan,
 } from "../src/component-renderer-native-overlay.ts";
 
 const MAX_NATIVE_OVERLAYS = 65_536;
 
 describe("native overlay planning", () => {
+  it("orders a modal backdrop before its content without changing the semantic tree", () => {
+    const plan = modalOverlayPlan();
+    expect(plan.overlays.map((overlay) => overlay.owner)).toEqual(["2", "4", "3"]);
+    expect(plan.overlays.every((overlay) => overlay.zIndex === 2)).toBe(true);
+  });
+
   it("rejects high-count sibling overlays within the bounded planning pass", () => {
     const siblingCount = MAX_NATIVE_OVERLAYS + 1;
     const overlays = Array.from({ length: siblingCount }, () => Overlay({}));
@@ -38,6 +52,59 @@ describe("native overlay planning", () => {
     ).toThrow("native overlay count exceeds the bounded overlay limit");
   });
 });
+
+function modalOverlayPlan(): NativeOverlayPlan {
+  const element = View({
+    id: 10n,
+    children: Overlay({
+      id: 11n,
+      layer: "modal",
+      children: [
+        Text({ id: 12n, text: "content" }),
+        View({
+          id: 13n,
+          semantics: { role: "region", name: "close modal" },
+          bindings: [{ commandId: "modal.close" }],
+          style: { interaction: { focusable: false, pointerEvents: "auto" } },
+        }),
+      ],
+    }),
+  });
+  const projected = lowerSemanticTree(element, {
+    baseRevision: null,
+    revision: 1n,
+    sessionGeneration: 1n,
+    viewport: { columns: 20, rows: 4 },
+  });
+  if (!projected.ok) throw new Error("modal overlay scene projection failed");
+
+  const handles = new Map<string, SliceHandle>();
+  const placements: NativeGeometryPlacement[] = [];
+  let nativeNode = 1;
+  const admit = (current: UIElement, identity: string): void => {
+    const node = projected.value.nodes[placements.length];
+    if (node === undefined) throw new Error("modal overlay scene node is missing");
+    handles.set(identity, handle(BigInt(nativeNode)));
+    placements.push(placement(node.id, String(nativeNode), placements.length));
+    nativeNode += 1;
+    current.children.forEach((child, index) => {
+      admit(child, `${identity}/index:${index}`);
+    });
+  };
+  admit(element, "root");
+
+  const plan = buildNativeOverlayPlan(
+    {
+      nativeRoot: element,
+      scene: projected.value,
+      viewport: { columns: 20, rows: 4 },
+    },
+    { handles },
+    { applied: { geometry: { geometryHash: "modal-overlay-test", placements } } },
+  );
+  if (plan === null) throw new Error("modal overlay plan is missing");
+  return plan;
+}
 
 function siblingOverlayScene(count: number): SceneSnapshot {
   const nodes = [

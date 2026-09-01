@@ -183,7 +183,8 @@ export function buildNativeOverlayPlan(
     const layer = overlayLayer(
       root.node.props.kind === "overlay" ? root.node.props.layer : "popover",
     );
-    for (const entry of entriesByOverlayRoot.get(root.identity) ?? []) {
+    const rootEntries = entriesByOverlayRoot.get(root.identity) ?? [];
+    for (const entry of paintOrderedOverlayEntries(root, rootEntries, parentBySemantic)) {
       const placement = placementsByNative.get(entry.handle.node.toString(10));
       if (placement === undefined) {
         throw new Error(`native overlay ${entry.node.id} is missing natural geometry`);
@@ -234,6 +235,38 @@ export function buildNativeOverlayPlan(
         .map((entry) => entry.handle.node.toString(10)),
     ),
   });
+}
+
+function paintOrderedOverlayEntries(
+  root: NativeOverlayEntry,
+  entries: readonly NativeOverlayEntry[],
+  parentBySemantic: ReadonlyMap<string, string | null>,
+): readonly NativeOverlayEntry[] {
+  const backdrops = entries.filter((entry) => isOverlayBackdrop(entry, root, parentBySemantic));
+  if (backdrops.length === 0) return entries;
+  const backdropIdentities = new Set(backdrops.map((entry) => entry.identity));
+  return [
+    ...entries.filter((entry) => entry.identity === root.identity),
+    ...backdrops,
+    ...entries.filter(
+      (entry) => entry.identity !== root.identity && !backdropIdentities.has(entry.identity),
+    ),
+  ];
+}
+
+function isOverlayBackdrop(
+  entry: NativeOverlayEntry,
+  root: NativeOverlayEntry,
+  parentBySemantic: ReadonlyMap<string, string | null>,
+): boolean {
+  return (
+    entry.identity !== root.identity &&
+    entry.element.kind !== "overlay" &&
+    parentBySemantic.get(entry.node.id) === root.node.id &&
+    entry.node.semantics?.role === "region" &&
+    !entry.node.style.interaction.focusable &&
+    entry.node.bindings.length > 0
+  );
 }
 
 function groupOverlayEntries(

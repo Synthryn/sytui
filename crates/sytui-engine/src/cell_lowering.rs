@@ -909,17 +909,21 @@ impl<'a> CellOrderAnalysis<'a> {
     fn is_interleaved(&self, entry: PaintOrderEntry<'a>) -> bool {
         let mut context_id = entry.context;
         let mut child_key = entry.key();
+        let bounds = entry.node.bounds();
         loop {
             let Some(context) = self.order.context(context_id) else { return false };
             let mut before = false;
             let mut after = false;
             for item in context.items() {
                 let (graphical, item_key) = match item {
-                    crate::PaintContextItem::Node(value) => {
-                        (is_graphical(value.kind()), value.key())
-                    }
+                    crate::PaintContextItem::Node(value) => (
+                        is_graphical(value.kind())
+                            && paint_rects_overlap(value.node.bounds(), bounds),
+                        value.key(),
+                    ),
                     crate::PaintContextItem::Context(value) => (
-                        self.graphics.get(value.context.get()).copied().unwrap_or(false),
+                        self.graphics.get(value.context.get()).copied().unwrap_or(false)
+                            && self.context_overlaps(value.context, bounds),
                         value.key,
                     ),
                 };
@@ -949,6 +953,19 @@ impl<'a> CellOrderAnalysis<'a> {
             child_key = parent_item;
         }
     }
+
+    fn context_overlaps(&self, context_id: crate::PaintContextId, bounds: PaintRect) -> bool {
+        let Some(context) = self.order.context(context_id) else { return false };
+        context.items().iter().any(|item| match item {
+            crate::PaintContextItem::Node(value) => {
+                is_graphical(value.kind()) && paint_rects_overlap(value.node.bounds(), bounds)
+            }
+            crate::PaintContextItem::Context(value) => {
+                self.graphics.get(value.context.get()).copied().unwrap_or(false)
+                    && self.context_overlaps(value.context, bounds)
+            }
+        })
+    }
 }
 
 fn register_context(
@@ -975,6 +992,20 @@ const fn is_graphical(kind: PaintNodeKind) -> bool {
             | PaintNodeKind::Shadow
             | PaintNodeKind::Image
     )
+}
+
+fn paint_rects_overlap(left: PaintRect, right: PaintRect) -> bool {
+    if left.width == 0 || left.height == 0 || right.width == 0 || right.height == 0 {
+        return false;
+    }
+    let left_edge = i64::from(left.x).saturating_add(i64::from(left.width));
+    let right_edge = i64::from(right.x).saturating_add(i64::from(right.width));
+    let top_edge = i64::from(left.y).saturating_add(i64::from(left.height));
+    let bottom_edge = i64::from(right.y).saturating_add(i64::from(right.height));
+    i64::from(left.x) < right_edge
+        && i64::from(right.x) < left_edge
+        && i64::from(left.y) < bottom_edge
+        && i64::from(right.y) < top_edge
 }
 
 #[cfg(test)]
@@ -1324,6 +1355,26 @@ mod tests {
                 .iter()
                 .any(|omission| { omission.reason() == CellOmissionReason::ProtectedNativeText })
         );
+    }
+
+    #[test]
+    fn disjoint_graphics_do_not_promote_native_text_for_interleaving() {
+        let list = PaintIR::from_nodes(vec![
+            PaintNode::image(image_resource(30), PaintRect::new(0, 0, 1, 1)),
+            PaintNode::native_text_anchor(native_resource(31), PaintRect::new(1, 0, 1, 1)),
+            PaintNode::image(image_resource(32), PaintRect::new(2, 0, 1, 1)),
+        ])
+        .expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let text = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("text node");
+        let CellLoweredOperation::NativeText { text, .. } = text.operation() else {
+            panic!("disjoint graphics must not omit native text")
+        };
+        assert!(text.promotion().is_none());
     }
 
     #[test]
