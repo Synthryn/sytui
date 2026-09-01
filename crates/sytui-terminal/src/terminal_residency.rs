@@ -345,6 +345,8 @@ pub enum TerminalImageResidencyErrorKind {
     StaleGeneration,
     /// The supplied terminal session generation is stale.
     StaleSession,
+    /// A reset attempted to reuse or roll back a terminal session generation.
+    SessionGenerationRollback,
     /// An identifier does not match the retained residency.
     IdentityCollision,
     /// A requested state transition is not valid.
@@ -396,6 +398,13 @@ pub enum TerminalImageResidencyError {
         /// Supplied token generation.
         actual: u64,
     },
+    /// A reset attempted to reuse or roll back a terminal session generation.
+    SessionGenerationRollback {
+        /// Current terminal session generation.
+        current: u64,
+        /// Requested reset generation.
+        requested: u64,
+    },
     /// A token id does not match the current key's terminal id.
     IdentityCollision {
         /// Stable application identity involved in the collision.
@@ -435,6 +444,9 @@ impl TerminalImageResidencyError {
             }
             Self::StaleGeneration { .. } => TerminalImageResidencyErrorKind::StaleGeneration,
             Self::StaleSession { .. } => TerminalImageResidencyErrorKind::StaleSession,
+            Self::SessionGenerationRollback { .. } => {
+                TerminalImageResidencyErrorKind::SessionGenerationRollback
+            }
             Self::IdentityCollision { .. } | Self::IdCollision { .. } => {
                 TerminalImageResidencyErrorKind::IdentityCollision
             }
@@ -467,6 +479,10 @@ impl fmt::Display for TerminalImageResidencyError {
             Self::StaleSession { expected, actual } => write!(
                 formatter,
                 "terminal image session generation {actual} is stale; expected {expected}"
+            ),
+            Self::SessionGenerationRollback { current, requested } => write!(
+                formatter,
+                "terminal image reset generation {requested} must be greater than current {current}"
             ),
             Self::IdentityCollision { id } => {
                 write!(formatter, "terminal image identity for resource {id:?} collides")
@@ -700,10 +716,12 @@ impl TerminalImageResidencyLedger {
         self.transition(token, TerminalImageResidencyState::Confirmed)
     }
 
-    /// Confirm a residency by key and terminal id.
+    /// Confirm a residency by key, terminal id, and correlated session
+    /// generation.
     ///
-    /// This is useful when a reply parser returns an id separately from the
-    /// locally retained token.
+    /// A reply parser must pass the generation captured when the request was
+    /// sent. Reading the ledger's current generation here would allow a
+    /// delayed reply from before reset to confirm a reused image id.
     ///
     /// # Errors
     ///
@@ -712,8 +730,14 @@ impl TerminalImageResidencyLedger {
         &mut self,
         key: TerminalImageResidencyKey,
         image_id: KittyImageId,
+        session_generation: u64,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        self.confirm(self.token(key, image_id, TerminalImageResidencyState::Unknown))
+        self.confirm(Self::token(
+            key,
+            image_id,
+            TerminalImageResidencyState::Unknown,
+            session_generation,
+        ))
     }
 
     /// Mark a matching current-generation terminal upload as lost.
@@ -745,7 +769,8 @@ impl TerminalImageResidencyLedger {
         self.mark_lost(token)
     }
 
-    /// Mark a residency lost by key and terminal id.
+    /// Mark a residency lost by key, terminal id, and correlated session
+    /// generation.
     ///
     /// # Errors
     ///
@@ -754,8 +779,14 @@ impl TerminalImageResidencyLedger {
         &mut self,
         key: TerminalImageResidencyKey,
         image_id: KittyImageId,
+        session_generation: u64,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        self.mark_lost(self.token(key, image_id, TerminalImageResidencyState::Unknown))
+        self.mark_lost(Self::token(
+            key,
+            image_id,
+            TerminalImageResidencyState::Unknown,
+            session_generation,
+        ))
     }
 
     /// Return a current residency by its complete key.
@@ -848,20 +879,34 @@ impl TerminalImageResidencyLedger {
         }
     }
 
-    /// Reset terminal residency for an explicitly supplied session generation.
+    /// Reset terminal residency for an explicitly supplied, strictly newer
+    /// session generation.
     ///
-    /// A changed session generation permits the image-id namespace to restart;
-    /// retaining the monotonic allocator for an unchanged generation keeps
-    /// old tokens from aliasing newly uploaded records.
-    pub fn reset_for(&mut self, session_generation: u64) {
+    /// A changed session generation permits the image-id namespace to restart.
+    /// Reusing or rolling back a generation is rejected so old tokens cannot
+    /// become valid again after id reuse.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TerminalImageResidencyError::SessionGenerationRollback`] when
+    /// `session_generation` is not greater than the current generation.
+    pub fn reset_for(
+        &mut self,
+        session_generation: u64,
+    ) -> Result<(), TerminalImageResidencyError> {
+        if session_generation <= self.session_generation {
+            return Err(TerminalImageResidencyError::SessionGenerationRollback {
+                current: self.session_generation,
+                requested: session_generation,
+            });
+        }
         self.entries.clear();
         self.by_id.clear();
         self.active_resources.clear();
-        if self.session_generation != session_generation {
-            self.session_generation = session_generation;
-            self.next_id = self.limits.first_id;
-            self.id_exhausted = false;
-        }
+        self.session_generation = session_generation;
+        self.next_id = self.limits.first_id;
+        self.id_exhausted = false;
+        Ok(())
     }
 
     /// Compatibility spelling for [`Self::reset`].
@@ -882,13 +927,13 @@ impl TerminalImageResidencyLedger {
         }
     }
 
-    fn token(
-        &self,
+    const fn token(
         key: TerminalImageResidencyKey,
         image_id: KittyImageId,
         state: TerminalImageResidencyState,
+        session_generation: u64,
     ) -> TerminalImageResidency {
-        TerminalImageResidency { key, image_id, state, session_generation: self.session_generation }
+        TerminalImageResidency { key, image_id, state, session_generation }
     }
 
     fn transition(
@@ -1122,6 +1167,60 @@ mod tests {
             ledger.confirm(current).expect("current confirm").state(),
             TerminalImageResidencyState::Confirmed
         );
+    }
+
+    #[test]
+    fn id_based_transitions_require_the_original_session_generation() {
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::new();
+        let old = ledger.upload(key, KittyFormat::Rgba).expect("old upload");
+        ledger.reset();
+        let current = ledger.upload(key, KittyFormat::Rgba).expect("current upload");
+        assert_eq!(old.id(), current.id());
+
+        assert!(matches!(
+            ledger.confirm_id(current.key(), current.id(), old.session_generation()),
+            Err(TerminalImageResidencyError::StaleSession { .. })
+        ));
+        assert!(matches!(
+            ledger.mark_lost_id(current.key(), current.id(), old.session_generation()),
+            Err(TerminalImageResidencyError::StaleSession { .. })
+        ));
+        assert_eq!(
+            ledger
+                .confirm_id(current.key(), current.id(), current.session_generation())
+                .expect("current confirmation")
+                .state(),
+            TerminalImageResidencyState::Confirmed
+        );
+    }
+
+    #[test]
+    fn reset_for_rejects_generation_reuse_and_rollback_without_clearing() {
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::new();
+        let current = ledger.upload(key, KittyFormat::Rgba).expect("upload");
+
+        assert_eq!(
+            ledger.reset_for(0),
+            Err(TerminalImageResidencyError::SessionGenerationRollback {
+                current: 0,
+                requested: 0,
+            })
+        );
+        assert_eq!(ledger.lookup(current.key()), Ok(current));
+        ledger.reset_for(2).expect("advance generation");
+        assert_eq!(ledger.session_generation(), 2);
+        assert_eq!(
+            ledger.reset_for(1),
+            Err(TerminalImageResidencyError::SessionGenerationRollback {
+                current: 2,
+                requested: 1,
+            })
+        );
+        assert_eq!(ledger.session_generation(), 2);
     }
 
     #[test]
