@@ -1,0 +1,2192 @@
+//! Bounded, renderer-neutral paint intermediate representation.
+//!
+//! Paint nodes contain no terminal protocol values, terminal handles, or
+//! escape bytes. Native text and cells refer to caller-owned resources by
+//! stable identities; raster-capable nodes carry only geometry and paint
+//! values. Clip and transform nodes retain children so every renderer can
+//! consume one canonical preorder stream.
+
+use std::{collections::BTreeMap, fmt, num::NonZeroU64, slice::Iter};
+
+use crate::layout::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES};
+
+/// Maximum nodes in one list, including nested children.
+pub const MAX_PAINT_NODES: usize = MAX_LAYOUT_NODES;
+/// Maximum registered resource identities.
+pub const MAX_PAINT_RESOURCES: usize = MAX_PAINT_NODES;
+/// Maximum nested clip/transform depth.
+pub const MAX_PAINT_DEPTH: usize = MAX_LAYOUT_DEPTH;
+/// Maximum absolute coordinate and dimension.
+pub const MAX_PAINT_DIMENSION: u32 = MAX_LAYOUT_DIMENSION;
+/// Maximum gradient stops in one gradient.
+pub const MAX_PAINT_GRADIENT_STOPS: usize = 256;
+/// Maximum affine coefficient magnitude.
+pub const MAX_PAINT_TRANSFORM_COMPONENT: i32 = 1_000_000;
+/// Integer coefficient used by identity transforms.
+pub const PAINT_TRANSFORM_IDENTITY: i32 = 1;
+/// Maximum normalized gradient position.
+pub const MAX_GRADIENT_POSITION: u16 = 10_000;
+/// Maximum bytes returned by paint debug serialization.
+pub const MAX_PAINT_DEBUG_BYTES: usize = 16 * 1024;
+const PAINT_DEBUG_TRUNCATION_MARKER: &str = "...[truncated]";
+
+/// Classification for paint admission failures.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PaintErrorKind {
+    /// A value violates the paint schema.
+    InvalidInput,
+    /// Geometry is outside the bounded paint coordinate space.
+    InvalidGeometry,
+    /// A resource reference is invalid.
+    InvalidResource,
+    /// A node, depth, or collection bound was exceeded.
+    LimitExceeded,
+    /// Checked geometry arithmetic overflowed.
+    ArithmeticOverflow,
+}
+
+/// Error returned when paint data cannot be admitted.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintError {
+    kind: PaintErrorKind,
+    message: String,
+}
+
+impl PaintError {
+    fn new(kind: PaintErrorKind, message: impl Into<String>) -> Self {
+        Self { kind, message: message.into() }
+    }
+
+    fn invalid(message: impl Into<String>) -> Self {
+        Self::new(PaintErrorKind::InvalidInput, message)
+    }
+
+    fn geometry(message: impl Into<String>) -> Self {
+        Self::new(PaintErrorKind::InvalidGeometry, message)
+    }
+
+    fn resource(message: impl Into<String>) -> Self {
+        Self::new(PaintErrorKind::InvalidResource, message)
+    }
+
+    fn limit(message: impl Into<String>) -> Self {
+        Self::new(PaintErrorKind::LimitExceeded, message)
+    }
+
+    fn overflow(message: impl Into<String>) -> Self {
+        Self::new(PaintErrorKind::ArithmeticOverflow, message)
+    }
+
+    /// Return the failure classification.
+    #[must_use]
+    pub const fn kind(&self) -> PaintErrorKind {
+        self.kind
+    }
+
+    /// Return the actionable failure message.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl fmt::Display for PaintError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for PaintError {}
+
+/// Bounds applied while admitting one paint list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PaintLimits {
+    /// Maximum total nodes, including nested children.
+    pub max_nodes: usize,
+    /// Maximum clip/transform nesting depth.
+    pub max_depth: usize,
+    /// Maximum absolute coordinate and dimension.
+    pub max_dimension: u32,
+}
+
+impl PaintLimits {
+    /// Construct and validate paint limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a limit is zero or exceeds the engine-wide bound.
+    pub fn new(max_nodes: usize, max_depth: usize, max_dimension: u32) -> Result<Self, PaintError> {
+        let limits = Self { max_nodes, max_depth, max_dimension };
+        limits.validate()?;
+        Ok(limits)
+    }
+
+    /// Validate limits against engine-wide paint bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a limit is zero or exceeds the engine-wide bound.
+    pub fn validate(self) -> Result<(), PaintError> {
+        if self.max_nodes == 0 {
+            return Err(PaintError::invalid("paint node limit must be non-zero"));
+        }
+        if self.max_nodes > MAX_PAINT_NODES {
+            return Err(PaintError::limit(format!(
+                "paint node limit {} exceeds maximum {}",
+                self.max_nodes, MAX_PAINT_NODES
+            )));
+        }
+        if self.max_depth == 0 {
+            return Err(PaintError::invalid("paint depth limit must be non-zero"));
+        }
+        if self.max_depth > MAX_PAINT_DEPTH {
+            return Err(PaintError::limit(format!(
+                "paint depth limit {} exceeds maximum {}",
+                self.max_depth, MAX_PAINT_DEPTH
+            )));
+        }
+        if self.max_dimension == 0 {
+            return Err(PaintError::invalid("paint dimension limit must be non-zero"));
+        }
+        if self.max_dimension > MAX_PAINT_DIMENSION {
+            return Err(PaintError::limit(format!(
+                "paint dimension limit {} exceeds maximum {}",
+                self.max_dimension, MAX_PAINT_DIMENSION
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl Default for PaintLimits {
+    fn default() -> Self {
+        Self {
+            max_nodes: MAX_PAINT_NODES,
+            max_depth: MAX_PAINT_DEPTH,
+            max_dimension: MAX_PAINT_DIMENSION,
+        }
+    }
+}
+
+/// Kind discriminator carried by a paint resource reference.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum PaintResourceKind {
+    /// A generic reference retained for an owner that validates the concrete
+    /// kind separately.
+    Any,
+    /// Native text data.
+    NativeText,
+    /// Native cell data.
+    CellSurface,
+    /// Raster image data.
+    Image,
+}
+
+/// Stable renderer-neutral identity for a retained paint resource.
+///
+/// The kind, identity, and generation are compared together. This prevents a
+/// stale replacement or a resource from another node kind from silently
+/// aliasing the active resource.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct PaintResourceRef {
+    kind: PaintResourceKind,
+    id: NonZeroU64,
+    generation: NonZeroU64,
+}
+
+impl PaintResourceRef {
+    /// Construct a generic generation-one resource reference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when value is zero.
+    pub fn new(value: u64) -> Result<Self, PaintError> {
+        Self::new_with_generation(PaintResourceKind::Any, value, 1)
+    }
+
+    /// Construct a kind- and generation-aware resource reference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identity or generation is zero.
+    pub fn new_with_generation(
+        kind: PaintResourceKind,
+        value: u64,
+        generation: u64,
+    ) -> Result<Self, PaintError> {
+        let id = NonZeroU64::new(value)
+            .ok_or_else(|| PaintError::resource("paint resource identity must be non-zero"))?;
+        let generation = NonZeroU64::new(generation)
+            .ok_or_else(|| PaintError::resource("paint resource generation must be non-zero"))?;
+        Ok(Self { kind, id, generation })
+    }
+
+    /// Construct a native text reference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identity or generation is zero.
+    pub fn native_text(value: u64, generation: u64) -> Result<Self, PaintError> {
+        Self::new_with_generation(PaintResourceKind::NativeText, value, generation)
+    }
+
+    /// Construct a cell-surface reference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identity or generation is zero.
+    pub fn cell_surface(value: u64, generation: u64) -> Result<Self, PaintError> {
+        Self::new_with_generation(PaintResourceKind::CellSurface, value, generation)
+    }
+
+    /// Construct an image reference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identity or generation is zero.
+    pub fn image(value: u64, generation: u64) -> Result<Self, PaintError> {
+        Self::new_with_generation(PaintResourceKind::Image, value, generation)
+    }
+
+    /// Return the resource kind.
+    #[must_use]
+    pub const fn kind(self) -> PaintResourceKind {
+        self.kind
+    }
+
+    /// Return the stable numeric identity.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.id.get()
+    }
+
+    /// Return the owner generation.
+    #[must_use]
+    pub const fn generation(self) -> u64 {
+        self.generation.get()
+    }
+}
+
+impl TryFrom<u64> for PaintResourceRef {
+    type Error = PaintError;
+
+    fn try_from(value: u64) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+struct ResourceIdentity {
+    kind: PaintResourceKind,
+    id: NonZeroU64,
+}
+
+impl From<PaintResourceRef> for ResourceIdentity {
+    fn from(resource: PaintResourceRef) -> Self {
+        Self { kind: resource.kind, id: resource.id }
+    }
+}
+
+/// Owning table for kind- and generation-aware resource references.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct PaintResourceTable {
+    generations: BTreeMap<ResourceIdentity, NonZeroU64>,
+}
+
+impl PaintResourceTable {
+    /// Construct an empty resource table.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Register an active resource generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the same kind and identity is already registered
+    /// with another generation.
+    pub fn register(&mut self, resource: PaintResourceRef) -> Result<(), PaintError> {
+        validate_resource(resource, PaintResourceKind::Any)?;
+        let identity = ResourceIdentity::from(resource);
+        if let Some(generation) = self.generations.get(&identity) {
+            match resource.generation.cmp(generation) {
+                std::cmp::Ordering::Less => {
+                    return Err(PaintError::resource("resource generation is stale"));
+                }
+                std::cmp::Ordering::Equal => return Ok(()),
+                std::cmp::Ordering::Greater => {}
+            }
+        }
+        if !self.generations.contains_key(&identity)
+            && self.generations.len() >= MAX_PAINT_RESOURCES
+        {
+            return Err(PaintError::limit(format!(
+                "paint resource table exceeds maximum {MAX_PAINT_RESOURCES}"
+            )));
+        }
+        self.generations.insert(identity, resource.generation);
+        Ok(())
+    }
+
+    /// Remove an active resource generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference is absent or stale.
+    pub fn remove(&mut self, resource: PaintResourceRef) -> Result<(), PaintError> {
+        let identity = ResourceIdentity::from(resource);
+        match self.generations.get(&identity) {
+            Some(generation) if *generation == resource.generation => {
+                self.generations.remove(&identity);
+                Ok(())
+            }
+            Some(_) => Err(PaintError::resource("resource generation is stale")),
+            None => Err(PaintError::resource("resource reference is missing")),
+        }
+    }
+
+    /// Validate that a reference is present at its active generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference is missing or stale.
+    pub fn require(&self, resource: PaintResourceRef) -> Result<(), PaintError> {
+        let identity = ResourceIdentity::from(resource);
+        match self.generations.get(&identity) {
+            Some(generation) if *generation == resource.generation => Ok(()),
+            Some(_) => Err(PaintError::resource("resource generation is stale")),
+            None => Err(PaintError::resource("resource reference is missing")),
+        }
+    }
+
+    /// Return whether a reference is present at its active generation.
+    #[must_use]
+    pub fn contains(&self, resource: PaintResourceRef) -> bool {
+        self.require(resource).is_ok()
+    }
+
+    /// Return the number of registered resources.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.generations.len()
+    }
+
+    /// Return whether no resources are registered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.generations.is_empty()
+    }
+}
+
+/// Short spelling for `PaintResourceRef`.
+pub type ResourceRef = PaintResourceRef;
+/// Identity spelling for `PaintResourceRef`.
+pub type PaintResourceId = PaintResourceRef;
+
+/// A signed point in renderer-neutral coordinates.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct PaintPoint {
+    /// Horizontal coordinate.
+    pub x: i32,
+    /// Vertical coordinate.
+    pub y: i32,
+}
+
+impl PaintPoint {
+    /// Construct a point without applying admission limits.
+    #[must_use]
+    pub const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+
+    /// Validate this point against default paint bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either coordinate is outside the paint bound.
+    pub fn validate(self) -> Result<(), PaintError> {
+        validate_point(self, MAX_PAINT_DIMENSION, "paint point")
+    }
+}
+
+/// A non-empty signed rectangle in renderer-neutral coordinates.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PaintRect {
+    /// Horizontal origin.
+    pub x: i32,
+    /// Vertical origin.
+    pub y: i32,
+    /// Horizontal extent.
+    pub width: u32,
+    /// Vertical extent.
+    pub height: u32,
+}
+
+impl PaintRect {
+    /// Construct a rectangle without applying admission limits.
+    #[must_use]
+    pub const fn new(x: i32, y: i32, width: u32, height: u32) -> Self {
+        Self { x, y, width, height }
+    }
+
+    /// Construct and validate against default paint bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the rectangle is empty or exceeds paint bounds.
+    pub fn try_new(x: i32, y: i32, width: u32, height: u32) -> Result<Self, PaintError> {
+        let rect = Self::new(x, y, width, height);
+        rect.validate()?;
+        Ok(rect)
+    }
+
+    /// Validate against default paint bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the rectangle is empty or exceeds paint bounds.
+    pub fn validate(self) -> Result<(), PaintError> {
+        validate_rect(self, MAX_PAINT_DIMENSION, "paint rectangle")
+    }
+}
+
+/// An RGBA color independent of terminal color depth.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub struct PaintColor {
+    /// Red channel.
+    pub red: u8,
+    /// Green channel.
+    pub green: u8,
+    /// Blue channel.
+    pub blue: u8,
+    /// Alpha channel (0 is transparent and 255 is opaque).
+    pub alpha: u8,
+}
+
+impl PaintColor {
+    /// Construct an opaque RGB color.
+    #[must_use]
+    pub const fn rgb(red: u8, green: u8, blue: u8) -> Self {
+        Self { red, green, blue, alpha: u8::MAX }
+    }
+
+    /// Construct an RGBA color.
+    #[must_use]
+    pub const fn rgba(red: u8, green: u8, blue: u8, alpha: u8) -> Self {
+        Self { red, green, blue, alpha }
+    }
+}
+
+/// One normalized color stop in a gradient.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct GradientStop {
+    /// Position in the inclusive range `0..=10_000`.
+    pub position: u16,
+    /// Color at this position.
+    pub color: PaintColor,
+}
+
+impl GradientStop {
+    /// Construct a gradient stop. Position validation occurs on node admission.
+    #[must_use]
+    pub const fn new(position: u16, color: PaintColor) -> Self {
+        Self { position, color }
+    }
+}
+
+/// Affine transform with integer coefficients.
+///
+/// A point (x, y) maps to (m11*x + m21*y + tx, m12*x + m22*y + ty).
+/// Integer coefficients keep cell and graphics lowerers deterministic.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct PaintTransform {
+    /// Horizontal contribution from x.
+    pub m11: i32,
+    /// Vertical contribution from x.
+    pub m12: i32,
+    /// Horizontal contribution from y.
+    pub m21: i32,
+    /// Vertical contribution from y.
+    pub m22: i32,
+    /// Horizontal translation.
+    pub tx: i32,
+    /// Vertical translation.
+    pub ty: i32,
+}
+
+impl PaintTransform {
+    /// Construct an affine transform without applying admission limits.
+    #[must_use]
+    pub const fn new(m11: i32, m12: i32, m21: i32, m22: i32, tx: i32, ty: i32) -> Self {
+        Self { m11, m12, m21, m22, tx, ty }
+    }
+
+    /// Return the identity transform.
+    #[must_use]
+    pub const fn identity() -> Self {
+        Self::new(PAINT_TRANSFORM_IDENTITY, 0, 0, PAINT_TRANSFORM_IDENTITY, 0, 0)
+    }
+
+    /// Return an integer translation transform.
+    #[must_use]
+    pub const fn translation(x: i32, y: i32) -> Self {
+        Self::new(PAINT_TRANSFORM_IDENTITY, 0, 0, PAINT_TRANSFORM_IDENTITY, x, y)
+    }
+
+    /// Return an integer scale transform.
+    #[must_use]
+    pub const fn scale(x: i32, y: i32) -> Self {
+        Self::new(x, 0, 0, y, 0, 0)
+    }
+
+    /// Validate coefficients and translations against default bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a coefficient or translation is outside bounds.
+    pub fn validate(self) -> Result<(), PaintError> {
+        validate_transform(self, MAX_PAINT_DIMENSION)
+    }
+
+    /// Apply with checked arithmetic.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the transformed point cannot be represented.
+    pub fn apply(self, point: PaintPoint) -> Result<PaintPoint, PaintError> {
+        let x = i64::from(self.m11)
+            .checked_mul(i64::from(point.x))
+            .and_then(|value| value.checked_add(i64::from(self.m21) * i64::from(point.y)))
+            .and_then(|value| value.checked_add(i64::from(self.tx)))
+            .ok_or_else(|| {
+                PaintError::overflow("paint transform horizontal coordinate overflowed")
+            })?;
+        let y = i64::from(self.m12)
+            .checked_mul(i64::from(point.x))
+            .and_then(|value| value.checked_add(i64::from(self.m22) * i64::from(point.y)))
+            .and_then(|value| value.checked_add(i64::from(self.ty)))
+            .ok_or_else(|| {
+                PaintError::overflow("paint transform vertical coordinate overflowed")
+            })?;
+        let x = i32::try_from(x).map_err(|_| {
+            PaintError::overflow("paint transform horizontal coordinate overflowed")
+        })?;
+        let y = i32::try_from(y)
+            .map_err(|_| PaintError::overflow("paint transform vertical coordinate overflowed"))?;
+        Ok(PaintPoint::new(x, y))
+    }
+}
+
+impl Default for PaintTransform {
+    fn default() -> Self {
+        Self::identity()
+    }
+}
+
+/// Metadata retained for later stacking resolution.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub struct StackingMetadata {
+    /// Author-provided z-index.
+    pub z_index: i32,
+    /// Stable source order used to break equal z-indices.
+    pub order: u64,
+    /// Whether this node starts an isolated stacking context.
+    pub context: bool,
+}
+
+/// Paint-prefixed spelling for `StackingMetadata`.
+pub type PaintStacking = StackingMetadata;
+
+/// A reference to native text positioned in the paint stream.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeTextAnchor {
+    /// Stable text resource reference.
+    pub resource: PaintResourceRef,
+    /// Bounds reserved by the text resource.
+    pub bounds: PaintRect,
+    /// Baseline in paint coordinates.
+    pub baseline: i32,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl NativeTextAnchor {
+    /// Construct an anchor with default baseline and stacking metadata.
+    #[must_use]
+    pub const fn new(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self {
+            resource,
+            bounds,
+            baseline: 0,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace the baseline.
+    #[must_use]
+    pub const fn with_baseline(mut self, baseline: i32) -> Self {
+        self.baseline = baseline;
+        self
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A native cell surface referenced from the paint stream.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CellSurface {
+    /// Stable cell-surface resource reference.
+    pub resource: PaintResourceRef,
+    /// Bounds reserved by the surface.
+    pub bounds: PaintRect,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl CellSurface {
+    /// Construct a cell surface with default stacking metadata.
+    #[must_use]
+    pub const fn new(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self {
+            resource,
+            bounds,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A solid rectangle paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Rect {
+    /// Rectangle geometry.
+    pub bounds: PaintRect,
+    /// Fill color.
+    pub fill: PaintColor,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Rect {
+    /// Construct a rectangle with default stacking metadata.
+    #[must_use]
+    pub const fn new(bounds: PaintRect, fill: PaintColor) -> Self {
+        Self { bounds, fill, stacking: StackingMetadata { z_index: 0, order: 0, context: false } }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A rounded solid rectangle paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RoundedRect {
+    /// Rectangle geometry.
+    pub bounds: PaintRect,
+    /// Radius shared by all four corners.
+    pub radius: u32,
+    /// Fill color.
+    pub fill: PaintColor,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl RoundedRect {
+    /// Construct a rounded rectangle with default stacking metadata.
+    #[must_use]
+    pub const fn new(bounds: PaintRect, radius: u32, fill: PaintColor) -> Self {
+        Self {
+            bounds,
+            radius,
+            fill,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A linear gradient paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Gradient {
+    /// Gradient output geometry.
+    pub bounds: PaintRect,
+    /// Start point.
+    pub start: PaintPoint,
+    /// End point.
+    pub end: PaintPoint,
+    /// Ordered normalized stops.
+    pub stops: Vec<GradientStop>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Gradient {
+    /// Construct a linear gradient with default stacking metadata.
+    #[must_use]
+    pub fn new(
+        bounds: PaintRect,
+        start: PaintPoint,
+        end: PaintPoint,
+        stops: Vec<GradientStop>,
+    ) -> Self {
+        Self { bounds, start, end, stops, stacking: StackingMetadata::default() }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A shadow paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Shadow {
+    /// Source geometry to shadow.
+    pub bounds: PaintRect,
+    /// Signed shadow translation.
+    pub offset: PaintPoint,
+    /// Blur radius in paint units.
+    pub blur_radius: u32,
+    /// Expansion around source geometry.
+    pub spread: u32,
+    /// Shadow color.
+    pub color: PaintColor,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Shadow {
+    /// Construct a shadow with default stacking metadata.
+    #[must_use]
+    pub const fn new(
+        bounds: PaintRect,
+        offset: PaintPoint,
+        blur_radius: u32,
+        spread: u32,
+        color: PaintColor,
+    ) -> Self {
+        Self {
+            bounds,
+            offset,
+            blur_radius,
+            spread,
+            color,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Paint-prefixed spelling for Shadow.
+pub type PaintShadow = Shadow;
+
+/// An image resource paint node.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Image {
+    /// Stable image resource reference.
+    pub resource: PaintResourceRef,
+    /// Destination geometry.
+    pub bounds: PaintRect,
+    /// Optional source crop in resource coordinates.
+    pub source: Option<PaintRect>,
+    /// Opacity (0 is transparent and 255 is opaque).
+    pub opacity: u8,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Image {
+    /// Construct an image with full opacity and default stacking metadata.
+    #[must_use]
+    pub const fn new(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self {
+            resource,
+            bounds,
+            source: None,
+            opacity: u8::MAX,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Set an optional source crop.
+    #[must_use]
+    pub const fn with_source(mut self, source: PaintRect) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    /// Set opacity.
+    #[must_use]
+    pub const fn with_opacity(mut self, opacity: u8) -> Self {
+        self.opacity = opacity;
+        self
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A clip node containing an ordered child sequence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Clip {
+    /// Clip rectangle.
+    pub rect: PaintRect,
+    /// Nodes painted within the clip.
+    pub children: Vec<PaintNode>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Clip {
+    /// Construct a clip with default stacking metadata.
+    #[must_use]
+    pub fn new(rect: PaintRect, children: Vec<PaintNode>) -> Self {
+        Self { rect, children, stacking: StackingMetadata { z_index: 0, order: 0, context: false } }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// A transform node containing an ordered child sequence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Transform {
+    /// Bounds reserved by transformed content.
+    pub bounds: PaintRect,
+    /// Affine transform applied to children.
+    pub transform: PaintTransform,
+    /// Nodes painted under the transform.
+    pub children: Vec<PaintNode>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl Transform {
+    /// Construct a transform with default stacking metadata.
+    #[must_use]
+    pub fn new(bounds: PaintRect, transform: PaintTransform, children: Vec<PaintNode>) -> Self {
+        Self {
+            bounds,
+            transform,
+            children,
+            stacking: StackingMetadata { z_index: 0, order: 0, context: false },
+        }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Kinds of nodes admitted by `PaintList`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PaintNodeKind {
+    /// A native text resource anchor.
+    NativeTextAnchor,
+    /// A native cell surface resource.
+    CellSurface,
+    /// A solid rectangle.
+    Rect,
+    /// A rounded solid rectangle.
+    RoundedRect,
+    /// A linear gradient.
+    Gradient,
+    /// A shadow.
+    Shadow,
+    /// An image resource.
+    Image,
+    /// A clip containing child nodes.
+    Clip,
+    /// An affine transform containing child nodes.
+    Transform,
+}
+
+/// One renderer-neutral paint operation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PaintNode {
+    /// Position a native text resource.
+    NativeTextAnchor(NativeTextAnchor),
+    /// Paint a native cell surface resource.
+    CellSurface(CellSurface),
+    /// Paint a solid rectangle.
+    Rect(Rect),
+    /// Paint a rounded rectangle.
+    RoundedRect(RoundedRect),
+    /// Paint a linear gradient.
+    Gradient(Gradient),
+    /// Paint a shadow.
+    Shadow(Shadow),
+    /// Paint an image resource.
+    Image(Image),
+    /// Restrict child painting to a rectangle.
+    Clip(Clip),
+    /// Apply an affine transform to child painting.
+    Transform(Transform),
+}
+
+impl PaintNode {
+    /// Construct a native text anchor node.
+    #[must_use]
+    pub const fn native_text_anchor(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self::NativeTextAnchor(NativeTextAnchor::new(resource, bounds))
+    }
+
+    /// Construct a native cell surface node.
+    #[must_use]
+    pub const fn cell_surface(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self::CellSurface(CellSurface::new(resource, bounds))
+    }
+
+    /// Construct a solid rectangle node.
+    #[must_use]
+    pub const fn rect(bounds: PaintRect, fill: PaintColor) -> Self {
+        Self::Rect(Rect::new(bounds, fill))
+    }
+
+    /// Construct a rounded rectangle node.
+    #[must_use]
+    pub const fn rounded_rect(bounds: PaintRect, radius: u32, fill: PaintColor) -> Self {
+        Self::RoundedRect(RoundedRect::new(bounds, radius, fill))
+    }
+
+    /// Construct a linear gradient node.
+    #[must_use]
+    pub fn gradient(
+        bounds: PaintRect,
+        start: PaintPoint,
+        end: PaintPoint,
+        stops: Vec<GradientStop>,
+    ) -> Self {
+        Self::Gradient(Gradient::new(bounds, start, end, stops))
+    }
+
+    /// Construct a shadow node.
+    #[must_use]
+    pub const fn shadow(
+        bounds: PaintRect,
+        offset: PaintPoint,
+        blur_radius: u32,
+        spread: u32,
+        color: PaintColor,
+    ) -> Self {
+        Self::Shadow(Shadow::new(bounds, offset, blur_radius, spread, color))
+    }
+
+    /// Construct an image node.
+    #[must_use]
+    pub const fn image(resource: PaintResourceRef, bounds: PaintRect) -> Self {
+        Self::Image(Image::new(resource, bounds))
+    }
+
+    /// Construct a clip node.
+    #[must_use]
+    pub fn clip(rect: PaintRect, children: Vec<Self>) -> Self {
+        Self::Clip(Clip::new(rect, children))
+    }
+
+    /// Construct a transform node.
+    #[must_use]
+    pub fn transform(bounds: PaintRect, transform: PaintTransform, children: Vec<Self>) -> Self {
+        Self::Transform(Transform::new(bounds, transform, children))
+    }
+
+    /// Return this node's stable kind.
+    #[must_use]
+    pub const fn kind(&self) -> PaintNodeKind {
+        match self {
+            Self::NativeTextAnchor(_) => PaintNodeKind::NativeTextAnchor,
+            Self::CellSurface(_) => PaintNodeKind::CellSurface,
+            Self::Rect(_) => PaintNodeKind::Rect,
+            Self::RoundedRect(_) => PaintNodeKind::RoundedRect,
+            Self::Gradient(_) => PaintNodeKind::Gradient,
+            Self::Shadow(_) => PaintNodeKind::Shadow,
+            Self::Image(_) => PaintNodeKind::Image,
+            Self::Clip(_) => PaintNodeKind::Clip,
+            Self::Transform(_) => PaintNodeKind::Transform,
+        }
+    }
+
+    /// Return this node's declared bounds before transforms or effects.
+    #[must_use]
+    pub const fn bounds(&self) -> PaintRect {
+        match self {
+            Self::NativeTextAnchor(node) => node.bounds,
+            Self::CellSurface(node) => node.bounds,
+            Self::Rect(node) => node.bounds,
+            Self::RoundedRect(node) => node.bounds,
+            Self::Gradient(node) => node.bounds,
+            Self::Shadow(node) => node.bounds,
+            Self::Image(node) => node.bounds,
+            Self::Clip(node) => node.rect,
+            Self::Transform(node) => node.bounds,
+        }
+    }
+
+    /// Return checked effective output bounds after transforms and effects.
+    ///
+    /// A clip with no visible child output returns None. Transform nodes
+    /// compose with descendant transforms; shadows include blur, spread, and
+    /// offset in their result.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when geometry, resources, or effective bounds exceed
+    /// the default paint limits.
+    pub fn effective_bounds(&self) -> Result<Option<PaintRect>, PaintError> {
+        let limits = PaintLimits::default();
+        let mut node_count = 0;
+        let mut resources = BTreeMap::new();
+        admit_node(self, &limits, 1, &mut node_count, &mut resources)
+    }
+
+    /// Return this node's stacking metadata.
+    #[must_use]
+    pub const fn stacking(&self) -> StackingMetadata {
+        match self {
+            Self::NativeTextAnchor(node) => node.stacking,
+            Self::CellSurface(node) => node.stacking,
+            Self::Rect(node) => node.stacking,
+            Self::RoundedRect(node) => node.stacking,
+            Self::Gradient(node) => node.stacking,
+            Self::Shadow(node) => node.stacking,
+            Self::Image(node) => node.stacking,
+            Self::Clip(node) => node.stacking,
+            Self::Transform(node) => node.stacking,
+        }
+    }
+
+    /// Return direct child nodes, if this is a clip or transform.
+    #[must_use]
+    pub fn children(&self) -> &[Self] {
+        match self {
+            Self::Clip(node) => &node.children,
+            Self::Transform(node) => &node.children,
+            _ => &[],
+        }
+    }
+
+    /// Validate this node and descendants against default limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this node, geometry, or descendants are invalid.
+    pub fn validate(&self) -> Result<(), PaintError> {
+        self.effective_bounds().map(|_| ())
+    }
+}
+
+/// Canonical ordered sequence of paint nodes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintList {
+    nodes: Vec<PaintNode>,
+    limits: PaintLimits,
+    node_count: usize,
+    resources: BTreeMap<ResourceIdentity, NonZeroU64>,
+    effective_bounds: Option<PaintRect>,
+}
+
+/// Alias spelling for the paint intermediate representation.
+pub type PaintIr = PaintList;
+/// Contract spelling for the paint intermediate representation.
+pub type PaintIR = PaintList;
+
+impl PaintList {
+    /// Construct an empty list with default bounds.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            nodes: Vec::new(),
+            limits: PaintLimits::default(),
+            node_count: 0,
+            resources: BTreeMap::new(),
+            effective_bounds: None,
+        }
+    }
+
+    /// Construct an empty list with explicit bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the limits are invalid.
+    pub fn with_limits(limits: PaintLimits) -> Result<Self, PaintError> {
+        limits.validate()?;
+        Ok(Self {
+            nodes: Vec::new(),
+            limits,
+            node_count: 0,
+            resources: BTreeMap::new(),
+            effective_bounds: None,
+        })
+    }
+
+    /// Construct by admitting nodes in source order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a node or list budget is invalid.
+    pub fn from_nodes(nodes: Vec<PaintNode>) -> Result<Self, PaintError> {
+        let mut list = Self::new();
+        for node in nodes {
+            list.push(node)?;
+        }
+        Ok(list)
+    }
+
+    /// Return the limits enforced by this list.
+    #[must_use]
+    pub const fn limits(&self) -> PaintLimits {
+        self.limits
+    }
+
+    /// Return top-level nodes in source order.
+    #[must_use]
+    pub fn nodes(&self) -> &[PaintNode] {
+        &self.nodes
+    }
+
+    /// Return an iterator over canonical preorder paint order.
+    ///
+    /// Cell and graphics lowerers should consume this iterator rather than
+    /// inventing a backend-specific traversal.
+    #[must_use]
+    pub fn iter(&self) -> PaintNodeIter<'_> {
+        PaintNodeIter { pending: vec![self.nodes.iter()], max_depth: self.limits.max_depth }
+    }
+
+    /// Alias for iter.
+    #[must_use]
+    pub fn ordered(&self) -> PaintNodeIter<'_> {
+        self.iter()
+    }
+
+    /// Return structural enter/exit events in canonical preorder.
+    ///
+    /// Each node receives one unique source order on entry. Depth is zero for
+    /// a top-level node and increases by one for each child wrapper.
+    #[must_use]
+    pub fn events(&self) -> PaintEventIter<'_> {
+        PaintEventIter {
+            roots: self.nodes.iter(),
+            stack: Vec::new(),
+            next_source_order: 0,
+            max_depth: self.limits.max_depth,
+        }
+    }
+
+    /// Alias for events.
+    #[must_use]
+    pub fn traverse(&self) -> PaintEventIter<'_> {
+        self.events()
+    }
+
+    /// Admit one node at the end of the list.
+    ///
+    /// Validation occurs before mutation, so rejection leaves order unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the node or resulting list exceeds a bound.
+    pub fn push(&mut self, node: PaintNode) -> Result<usize, PaintError> {
+        let mut node_count = self.node_count;
+        let mut resources = BTreeMap::new();
+        let output = admit_node(&node, &self.limits, 1, &mut node_count, &mut resources)?;
+        for (identity, generation) in &resources {
+            if let Some(active) = self.resources.get(identity) {
+                if active != generation {
+                    return Err(PaintError::resource("resource generation is stale"));
+                }
+            }
+        }
+        let effective_bounds =
+            union_bounds(self.effective_bounds, output, self.limits.max_dimension, "paint list")?;
+        let index = self.nodes.len();
+        self.nodes.push(node);
+        self.node_count = node_count;
+        self.effective_bounds = effective_bounds;
+        self.resources.extend(resources);
+        Ok(index)
+    }
+
+    /// Return the number of top-level nodes.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Return whether the list has no top-level nodes.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    /// Return the number of nodes in canonical preorder, including children.
+    #[must_use]
+    pub fn node_count(&self) -> usize {
+        self.node_count
+    }
+
+    /// Return the number of distinct resource references.
+    #[must_use]
+    pub fn resource_count(&self) -> usize {
+        self.resources.len()
+    }
+
+    /// Validate every node and list budget without mutation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a node, geometry, or list budget is invalid.
+    pub fn validate(&self) -> Result<(), PaintError> {
+        self.limits.validate()?;
+        let mut node_count = 0;
+        let mut resources = BTreeMap::new();
+        let mut effective_bounds = None;
+        for node in &self.nodes {
+            let output = admit_node(node, &self.limits, 1, &mut node_count, &mut resources)?;
+            effective_bounds =
+                union_bounds(effective_bounds, output, self.limits.max_dimension, "paint list")?;
+        }
+        if node_count != self.node_count
+            || resources != self.resources
+            || effective_bounds != self.effective_bounds
+        {
+            return Err(PaintError::invalid("paint list admission metadata is inconsistent"));
+        }
+        Ok(())
+    }
+
+    /// Return checked effective output bounds for the complete list.
+    #[must_use]
+    pub const fn effective_bounds(&self) -> Option<PaintRect> {
+        self.effective_bounds
+    }
+
+    /// Return deterministic diagnostic serialization.
+    ///
+    /// This is a Rust debug representation, not a wire format. Renderers
+    /// consume iter instead.
+    #[must_use]
+    pub fn serialize_debug(&self) -> String {
+        let mut writer = CappedDebugWriter::new(MAX_PAINT_DEBUG_BYTES);
+        let _ = fmt::write(&mut writer, format_args!("{self:?}"));
+        writer.finish()
+    }
+
+    /// Alias for `serialize_debug`.
+    #[must_use]
+    pub fn debug_string(&self) -> String {
+        self.serialize_debug()
+    }
+
+    /// Return a snapshot of the list's currently referenced resources.
+    #[must_use]
+    pub fn resource_table(&self) -> PaintResourceTable {
+        PaintResourceTable { generations: self.resources.clone() }
+    }
+}
+
+impl Default for PaintList {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<'a> IntoIterator for &'a PaintList {
+    type Item = &'a PaintNode;
+    type IntoIter = PaintNodeIter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+/// Bounded preorder iterator for one paint list.
+pub struct PaintNodeIter<'a> {
+    pending: Vec<Iter<'a, PaintNode>>,
+    max_depth: usize,
+}
+
+impl<'a> Iterator for PaintNodeIter<'a> {
+    type Item = &'a PaintNode;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let iterator = self.pending.last_mut()?;
+            let Some(node) = iterator.next() else {
+                self.pending.pop();
+                continue;
+            };
+            if !node.children().is_empty() && self.pending.len() < self.max_depth {
+                self.pending.push(node.children().iter());
+            }
+            return Some(node);
+        }
+    }
+}
+
+/// Structural paint traversal event.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PaintTraversalEvent<'a> {
+    /// A node is entered before any children are visited.
+    Enter {
+        /// Node being entered.
+        node: &'a PaintNode,
+        /// Zero-based nesting depth.
+        depth: usize,
+        /// Unique canonical source order.
+        source_order: usize,
+    },
+    /// A node is exited after all children are visited.
+    Exit {
+        /// Node being exited.
+        node: &'a PaintNode,
+        /// Zero-based nesting depth.
+        depth: usize,
+        /// Unique canonical source order shared with entry.
+        source_order: usize,
+    },
+}
+
+impl<'a> PaintTraversalEvent<'a> {
+    /// Return the referenced node.
+    #[must_use]
+    pub const fn node(self) -> &'a PaintNode {
+        match self {
+            Self::Enter { node, .. } | Self::Exit { node, .. } => node,
+        }
+    }
+
+    /// Return the canonical zero-based depth.
+    #[must_use]
+    pub const fn depth(self) -> usize {
+        match self {
+            Self::Enter { depth, .. } | Self::Exit { depth, .. } => depth,
+        }
+    }
+
+    /// Return the unique source order.
+    #[must_use]
+    pub const fn source_order(self) -> usize {
+        match self {
+            Self::Enter { source_order, .. } | Self::Exit { source_order, .. } => source_order,
+        }
+    }
+
+    /// Return whether this is an enter event.
+    #[must_use]
+    pub const fn is_enter(self) -> bool {
+        matches!(self, Self::Enter { .. })
+    }
+
+    /// Return whether this is an exit event.
+    #[must_use]
+    pub const fn is_exit(self) -> bool {
+        matches!(self, Self::Exit { .. })
+    }
+}
+
+struct PaintEventFrame<'a> {
+    node: &'a PaintNode,
+    children: Iter<'a, PaintNode>,
+    depth: usize,
+    source_order: usize,
+    entered: bool,
+}
+
+/// Bounded structural enter/exit iterator.
+pub struct PaintEventIter<'a> {
+    roots: Iter<'a, PaintNode>,
+    stack: Vec<PaintEventFrame<'a>>,
+    next_source_order: usize,
+    max_depth: usize,
+}
+
+impl<'a> Iterator for PaintEventIter<'a> {
+    type Item = PaintTraversalEvent<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if self.stack.is_empty() {
+                let node = self.roots.next()?;
+                let source_order = self.next_source_order;
+                self.next_source_order = self.next_source_order.saturating_add(1);
+                self.stack.push(PaintEventFrame {
+                    node,
+                    children: node.children().iter(),
+                    depth: 0,
+                    source_order,
+                    entered: false,
+                });
+                continue;
+            }
+
+            let stack_depth = self.stack.len();
+            let child = {
+                let frame = self.stack.last_mut()?;
+                if !frame.entered {
+                    frame.entered = true;
+                    return Some(PaintTraversalEvent::Enter {
+                        node: frame.node,
+                        depth: frame.depth,
+                        source_order: frame.source_order,
+                    });
+                }
+                if stack_depth < self.max_depth {
+                    frame.children.next()
+                } else {
+                    while frame.children.next().is_some() {}
+                    None
+                }
+            };
+            if let Some(child) = child {
+                let source_order = self.next_source_order;
+                self.next_source_order = self.next_source_order.saturating_add(1);
+                self.stack.push(PaintEventFrame {
+                    node: child,
+                    children: child.children().iter(),
+                    depth: stack_depth,
+                    source_order,
+                    entered: false,
+                });
+                continue;
+            }
+
+            let frame = self.stack.pop()?;
+            return Some(PaintTraversalEvent::Exit {
+                node: frame.node,
+                depth: frame.depth,
+                source_order: frame.source_order,
+            });
+        }
+    }
+}
+
+impl fmt::Debug for PaintEventIter<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PaintEventIter")
+            .field("next_source_order", &self.next_source_order)
+            .field("max_depth", &self.max_depth)
+            .finish()
+    }
+}
+
+impl fmt::Debug for PaintNodeIter<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("PaintNodeIter").field("max_depth", &self.max_depth).finish()
+    }
+}
+
+fn validate_resource(
+    resource: PaintResourceRef,
+    expected: PaintResourceKind,
+) -> Result<(), PaintError> {
+    if resource.get() == 0 {
+        return Err(PaintError::resource("paint resource identity must be non-zero"));
+    }
+    if expected != PaintResourceKind::Any
+        && resource.kind != PaintResourceKind::Any
+        && resource.kind != expected
+    {
+        return Err(PaintError::resource("paint resource kind does not match node kind"));
+    }
+    Ok(())
+}
+
+fn admit_resource(
+    resource: PaintResourceRef,
+    expected: PaintResourceKind,
+    resources: &mut BTreeMap<ResourceIdentity, NonZeroU64>,
+) -> Result<(), PaintError> {
+    validate_resource(resource, expected)?;
+    let identity = ResourceIdentity::from(resource);
+    if let Some(generation) = resources.get(&identity) {
+        if *generation != resource.generation {
+            return Err(PaintError::resource("resource generation is stale"));
+        }
+    } else {
+        resources.insert(identity, resource.generation);
+    }
+    Ok(())
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one depth-first traversal keeps validation, counts, resources, and bounds atomic"
+)]
+fn admit_node(
+    node: &PaintNode,
+    limits: &PaintLimits,
+    depth: usize,
+    node_count: &mut usize,
+    resources: &mut BTreeMap<ResourceIdentity, NonZeroU64>,
+) -> Result<Option<PaintRect>, PaintError> {
+    if depth > limits.max_depth {
+        return Err(PaintError::limit(format!(
+            "paint nesting depth {depth} exceeds maximum {}",
+            limits.max_depth
+        )));
+    }
+    *node_count = node_count
+        .checked_add(1)
+        .ok_or_else(|| PaintError::overflow("paint node count overflowed"))?;
+    if *node_count > limits.max_nodes {
+        return Err(PaintError::limit(format!(
+            "paint list has {} nodes; maximum is {}",
+            *node_count, limits.max_nodes
+        )));
+    }
+
+    let dimension = limits.max_dimension;
+    match node {
+        PaintNode::NativeTextAnchor(value) => {
+            admit_resource(value.resource, PaintResourceKind::NativeText, resources)?;
+            validate_rect(value.bounds, dimension, "native text bounds")?;
+            validate_coordinate(value.baseline, dimension, "native text baseline")?;
+            Ok(Some(value.bounds))
+        }
+        PaintNode::CellSurface(value) => {
+            admit_resource(value.resource, PaintResourceKind::CellSurface, resources)?;
+            validate_rect(value.bounds, dimension, "cell surface bounds")?;
+            Ok(Some(value.bounds))
+        }
+        PaintNode::Rect(value) => {
+            validate_rect(value.bounds, dimension, "rect bounds")?;
+            Ok(Some(value.bounds))
+        }
+        PaintNode::RoundedRect(value) => {
+            validate_rect(value.bounds, dimension, "rounded rect bounds")?;
+            let max_radius = value.bounds.width.min(value.bounds.height) / 2;
+            if value.radius > max_radius {
+                return Err(PaintError::geometry(format!(
+                    "rounded rect radius {} exceeds maximum {max_radius}",
+                    value.radius
+                )));
+            }
+            Ok(Some(value.bounds))
+        }
+        PaintNode::Gradient(value) => {
+            validate_rect(value.bounds, dimension, "gradient bounds")?;
+            validate_point(value.start, dimension, "gradient start")?;
+            validate_point(value.end, dimension, "gradient end")?;
+            if value.stops.is_empty() {
+                return Err(PaintError::invalid("gradient must contain at least one stop"));
+            }
+            if value.stops.len() > MAX_PAINT_GRADIENT_STOPS {
+                return Err(PaintError::limit(format!(
+                    "gradient has {} stops; maximum is {}",
+                    value.stops.len(),
+                    MAX_PAINT_GRADIENT_STOPS
+                )));
+            }
+            let mut previous = 0;
+            for (index, stop) in value.stops.iter().enumerate() {
+                if stop.position > MAX_GRADIENT_POSITION {
+                    return Err(PaintError::invalid(format!(
+                        "gradient stop {index} has position {} outside 0..={MAX_GRADIENT_POSITION}",
+                        stop.position
+                    )));
+                }
+                if index > 0 && stop.position < previous {
+                    return Err(PaintError::invalid("gradient stops must be ordered"));
+                }
+                previous = stop.position;
+            }
+            Ok(Some(value.bounds))
+        }
+        PaintNode::Shadow(value) => {
+            validate_rect(value.bounds, dimension, "shadow bounds")?;
+            validate_point(value.offset, dimension, "shadow offset")?;
+            shadow_bounds(value.bounds, value.offset, value.blur_radius, value.spread, dimension)
+                .map(Some)
+        }
+        PaintNode::Image(value) => {
+            admit_resource(value.resource, PaintResourceKind::Image, resources)?;
+            validate_rect(value.bounds, dimension, "image bounds")?;
+            if let Some(source) = value.source {
+                validate_rect(source, dimension, "image source bounds")?;
+                if source.x < 0 || source.y < 0 {
+                    return Err(PaintError::geometry("image source origin must not be negative"));
+                }
+            }
+            Ok(Some(value.bounds))
+        }
+        PaintNode::Clip(value) => {
+            validate_rect(value.rect, dimension, "clip bounds")?;
+            let mut output = None;
+            for child in &value.children {
+                let child_output =
+                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                output = union_bounds(output, child_output, dimension, "clip output")?;
+            }
+            intersect_bounds(output, Some(value.rect), dimension, "clip output")
+        }
+        PaintNode::Transform(value) => {
+            validate_rect(value.bounds, dimension, "transform bounds")?;
+            validate_transform(value.transform, dimension)?;
+            let mut output = Some(value.bounds);
+            for child in &value.children {
+                let child_output =
+                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                output = union_bounds(output, child_output, dimension, "transform input")?;
+            }
+            output
+                .map(|bounds| {
+                    transform_rect(bounds, value.transform, dimension, "transform output")
+                })
+                .transpose()
+        }
+    }
+}
+
+fn validate_point(point: PaintPoint, dimension: u32, label: &str) -> Result<(), PaintError> {
+    if i64::from(point.x).abs() > i64::from(dimension)
+        || i64::from(point.y).abs() > i64::from(dimension)
+    {
+        return Err(PaintError::geometry(format!("{label} is outside paint bounds")));
+    }
+    Ok(())
+}
+
+fn validate_coordinate(value: i32, dimension: u32, label: &str) -> Result<(), PaintError> {
+    if i64::from(value).abs() > i64::from(dimension) {
+        return Err(PaintError::geometry(format!("{label} is outside paint bounds")));
+    }
+    Ok(())
+}
+
+fn validate_rect(rect: PaintRect, dimension: u32, label: &str) -> Result<(), PaintError> {
+    if rect.width == 0 || rect.height == 0 {
+        return Err(PaintError::geometry(format!("{label} must be non-empty")));
+    }
+    if rect.width > dimension || rect.height > dimension {
+        return Err(PaintError::geometry(format!("{label} exceeds paint dimensions")));
+    }
+    validate_coordinate(rect.x, dimension, label)?;
+    validate_coordinate(rect.y, dimension, label)?;
+    let right = i64::from(rect.x)
+        .checked_add(i64::from(rect.width))
+        .ok_or_else(|| PaintError::overflow(format!("{label} horizontal extent overflowed")))?;
+    let bottom = i64::from(rect.y)
+        .checked_add(i64::from(rect.height))
+        .ok_or_else(|| PaintError::overflow(format!("{label} vertical extent overflowed")))?;
+    if right.abs() > i64::from(dimension) || bottom.abs() > i64::from(dimension) {
+        return Err(PaintError::geometry(format!("{label} extent is outside paint bounds")));
+    }
+    Ok(())
+}
+
+fn rect_edges(rect: PaintRect) -> (i64, i64, i64, i64) {
+    (
+        i64::from(rect.x),
+        i64::from(rect.y),
+        i64::from(rect.x) + i64::from(rect.width),
+        i64::from(rect.y) + i64::from(rect.height),
+    )
+}
+
+fn rect_from_edges(
+    left: i64,
+    top: i64,
+    right: i64,
+    bottom: i64,
+    dimension: u32,
+    label: &str,
+) -> Result<PaintRect, PaintError> {
+    if right <= left || bottom <= top {
+        return Err(PaintError::geometry(format!("{label} is empty")));
+    }
+    let x = i32::try_from(left)
+        .map_err(|_| PaintError::overflow(format!("{label} horizontal origin overflowed")))?;
+    let y = i32::try_from(top)
+        .map_err(|_| PaintError::overflow(format!("{label} vertical origin overflowed")))?;
+    let width = u32::try_from(right - left)
+        .map_err(|_| PaintError::overflow(format!("{label} width overflowed")))?;
+    let height = u32::try_from(bottom - top)
+        .map_err(|_| PaintError::overflow(format!("{label} height overflowed")))?;
+    let rect = PaintRect::new(x, y, width, height);
+    validate_rect(rect, dimension, label)?;
+    Ok(rect)
+}
+
+fn union_bounds(
+    left: Option<PaintRect>,
+    right: Option<PaintRect>,
+    dimension: u32,
+    label: &str,
+) -> Result<Option<PaintRect>, PaintError> {
+    match (left, right) {
+        (None, bounds) | (bounds, None) => Ok(bounds),
+        (Some(left), Some(right)) => {
+            let (left_x, left_y, left_right, left_bottom) = rect_edges(left);
+            let (right_x, right_y, right_right, right_bottom) = rect_edges(right);
+            rect_from_edges(
+                left_x.min(right_x),
+                left_y.min(right_y),
+                left_right.max(right_right),
+                left_bottom.max(right_bottom),
+                dimension,
+                label,
+            )
+            .map(Some)
+        }
+    }
+}
+
+fn intersect_bounds(
+    left: Option<PaintRect>,
+    right: Option<PaintRect>,
+    dimension: u32,
+    label: &str,
+) -> Result<Option<PaintRect>, PaintError> {
+    match (left, right) {
+        (None, _) | (_, None) => Ok(None),
+        (Some(left), Some(right)) => {
+            let (left_x, left_y, left_right, left_bottom) = rect_edges(left);
+            let (right_x, right_y, right_right, right_bottom) = rect_edges(right);
+            let x = left_x.max(right_x);
+            let y = left_y.max(right_y);
+            let right = left_right.min(right_right);
+            let bottom = left_bottom.min(right_bottom);
+            if right <= x || bottom <= y {
+                return Ok(None);
+            }
+            rect_from_edges(x, y, right, bottom, dimension, label).map(Some)
+        }
+    }
+}
+
+fn shadow_bounds(
+    bounds: PaintRect,
+    offset: PaintPoint,
+    blur_radius: u32,
+    spread: u32,
+    dimension: u32,
+) -> Result<PaintRect, PaintError> {
+    let expansion = i64::from(blur_radius)
+        .checked_add(i64::from(spread))
+        .ok_or_else(|| PaintError::overflow("shadow expansion overflowed"))?;
+    let (left, top, right, bottom) = rect_edges(bounds);
+    let left = left
+        .checked_add(i64::from(offset.x))
+        .and_then(|value| value.checked_sub(expansion))
+        .ok_or_else(|| PaintError::overflow("shadow horizontal bounds overflowed"))?;
+    let top = top
+        .checked_add(i64::from(offset.y))
+        .and_then(|value| value.checked_sub(expansion))
+        .ok_or_else(|| PaintError::overflow("shadow vertical bounds overflowed"))?;
+    let right = right
+        .checked_add(i64::from(offset.x))
+        .and_then(|value| value.checked_add(expansion))
+        .ok_or_else(|| PaintError::overflow("shadow horizontal bounds overflowed"))?;
+    let bottom = bottom
+        .checked_add(i64::from(offset.y))
+        .and_then(|value| value.checked_add(expansion))
+        .ok_or_else(|| PaintError::overflow("shadow vertical bounds overflowed"))?;
+    rect_from_edges(left, top, right, bottom, dimension, "shadow output")
+}
+
+fn validate_transform(transform: PaintTransform, dimension: u32) -> Result<(), PaintError> {
+    for (value, label) in [
+        (transform.m11, "m11"),
+        (transform.m12, "m12"),
+        (transform.m21, "m21"),
+        (transform.m22, "m22"),
+    ] {
+        if value.unsigned_abs() > MAX_PAINT_TRANSFORM_COMPONENT as u32 {
+            return Err(PaintError::geometry(format!(
+                "paint transform {label} exceeds coefficient bound"
+            )));
+        }
+    }
+    validate_coordinate(transform.tx, dimension, "paint transform tx")?;
+    validate_coordinate(transform.ty, dimension, "paint transform ty")?;
+    Ok(())
+}
+
+fn transform_rect(
+    bounds: PaintRect,
+    transform: PaintTransform,
+    dimension: u32,
+    label: &str,
+) -> Result<PaintRect, PaintError> {
+    let (_left, _top, right, bottom) = rect_edges(bounds);
+    let right = i32::try_from(right)
+        .map_err(|_| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
+    let bottom = i32::try_from(bottom)
+        .map_err(|_| PaintError::overflow(format!("{label} vertical edge overflowed")))?;
+    let corners = [
+        PaintPoint::new(bounds.x, bounds.y),
+        PaintPoint::new(right, bounds.y),
+        PaintPoint::new(bounds.x, bottom),
+        PaintPoint::new(right, bottom),
+    ];
+    let mut transformed = corners.into_iter().map(|point| transform.apply(point));
+    let first =
+        transformed.next().ok_or_else(|| PaintError::invalid("transform requires bounds"))??;
+    let mut min_x = i64::from(first.x);
+    let mut min_y = i64::from(first.y);
+    let mut max_x = min_x;
+    let mut max_y = min_y;
+    for point in transformed {
+        let point = point?;
+        min_x = min_x.min(i64::from(point.x));
+        min_y = min_y.min(i64::from(point.y));
+        max_x = max_x.max(i64::from(point.x));
+        max_y = max_y.max(i64::from(point.y));
+    }
+    rect_from_edges(min_x, min_y, max_x, max_y, dimension, label)
+}
+
+struct CappedDebugWriter {
+    output: String,
+    limit: usize,
+    truncated: bool,
+}
+
+impl CappedDebugWriter {
+    fn new(limit: usize) -> Self {
+        Self { output: String::new(), limit, truncated: false }
+    }
+
+    fn finish(mut self) -> String {
+        if self.truncated {
+            if self.limit >= PAINT_DEBUG_TRUNCATION_MARKER.len() {
+                let prefix = self.limit - PAINT_DEBUG_TRUNCATION_MARKER.len();
+                self.output.truncate(prefix.min(self.output.len()));
+                self.output.push_str(PAINT_DEBUG_TRUNCATION_MARKER);
+            } else {
+                self.output.truncate(self.limit);
+            }
+        }
+        self.output
+    }
+}
+
+impl fmt::Write for CappedDebugWriter {
+    fn write_str(&mut self, value: &str) -> fmt::Result {
+        if self.truncated {
+            return Ok(());
+        }
+        let remaining = self.limit.saturating_sub(self.output.len());
+        if value.len() <= remaining {
+            self.output.push_str(value);
+            return Ok(());
+        }
+        let mut length = remaining;
+        while length > 0 && !value.is_char_boundary(length) {
+            length -= 1;
+        }
+        self.output.push_str(&value[..length]);
+        self.truncated = true;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resource(value: u64) -> PaintResourceRef {
+        PaintResourceRef::new(value).expect("resource")
+    }
+
+    fn rect() -> PaintRect {
+        PaintRect::new(0, 0, 8, 4)
+    }
+
+    #[test]
+    fn constructs_every_node_kind_and_preserves_preorder() {
+        let color = PaintColor::rgba(10, 20, 30, 255);
+        let child = PaintNode::rect(rect(), color);
+        let nodes = vec![
+            PaintNode::native_text_anchor(resource(1), rect()),
+            PaintNode::cell_surface(resource(2), rect()),
+            PaintNode::rect(rect(), color),
+            PaintNode::rounded_rect(rect(), 1, color),
+            PaintNode::gradient(
+                rect(),
+                PaintPoint::new(0, 0),
+                PaintPoint::new(8, 0),
+                vec![GradientStop::new(0, color), GradientStop::new(10_000, color)],
+            ),
+            PaintNode::shadow(rect(), PaintPoint::new(1, 1), 2, 0, color),
+            PaintNode::image(resource(3), rect()),
+            PaintNode::clip(rect(), vec![child.clone()]),
+            PaintNode::transform(rect(), PaintTransform::identity(), vec![child]),
+        ];
+        let list = PaintList::from_nodes(nodes).expect("all nodes are valid");
+        let kinds = list.ordered().map(PaintNode::kind).collect::<Vec<_>>();
+        assert_eq!(kinds.len(), 11);
+        assert_eq!(kinds[0], PaintNodeKind::NativeTextAnchor);
+        assert_eq!(kinds[7], PaintNodeKind::Clip);
+        assert_eq!(kinds[8], PaintNodeKind::Rect);
+        assert_eq!(kinds[9], PaintNodeKind::Transform);
+        assert_eq!(kinds[10], PaintNodeKind::Rect);
+        assert_eq!(list.resource_count(), 3);
+    }
+
+    #[test]
+    fn rejected_nodes_do_not_change_order_or_counts() {
+        let limits = PaintLimits::new(2, 2, 32).expect("limits");
+        let mut list = PaintList::with_limits(limits).expect("list");
+        assert_eq!(list.push(PaintNode::rect(rect(), PaintColor::rgb(1, 2, 3))), Ok(0));
+        let error = list
+            .push(PaintNode::clip(rect(), vec![PaintNode::rect(rect(), PaintColor::default())]))
+            .expect_err("third node exceeds list limit");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+        assert_eq!(list.node_count(), 1);
+        assert_eq!(list.nodes()[0].kind(), PaintNodeKind::Rect);
+    }
+
+    #[test]
+    fn geometry_and_recursion_limits_reject_malformed_nodes() {
+        let bad_rect = PaintNode::rect(PaintRect::new(0, 0, 0, 2), PaintColor::default());
+        let error = PaintList::from_nodes(vec![bad_rect]).expect_err("empty geometry is invalid");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
+
+        let limits = PaintLimits::new(8, 1, 32).expect("limits");
+        let nested = PaintNode::clip(rect(), vec![PaintNode::rect(rect(), PaintColor::default())]);
+        let mut list = PaintList::with_limits(limits).expect("list");
+        let error = list.push(nested).expect_err("nested depth exceeds one");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+
+        let unsorted = PaintNode::gradient(
+            rect(),
+            PaintPoint::new(0, 0),
+            PaintPoint::new(8, 0),
+            vec![
+                GradientStop::new(9_000, PaintColor::default()),
+                GradientStop::new(1, PaintColor::default()),
+            ],
+        );
+        let error = PaintList::from_nodes(vec![unsorted]).expect_err("stop order is invalid");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn debug_serialization_is_deterministic_and_renderer_neutral() {
+        let list = PaintList::from_nodes(vec![PaintNode::image(resource(7), rect())])
+            .expect("image is valid");
+        let debug = list.serialize_debug();
+        assert_eq!(debug, list.debug_string());
+        assert!(!debug.contains('\u{1b}'));
+        assert!(debug.contains("PaintResourceRef"));
+        assert!(debug.contains("Image"));
+    }
+
+    #[test]
+    fn transform_and_resource_validation_are_bounded() {
+        assert_eq!(
+            PaintResourceRef::new(0).expect_err("zero is malformed").kind(),
+            PaintErrorKind::InvalidResource
+        );
+        assert!(PaintTransform::translation(1, 2).validate().is_ok());
+        let node = PaintNode::transform(
+            PaintRect::new(0, 0, MAX_PAINT_DIMENSION, 1),
+            PaintTransform::scale(2, 2),
+            vec![PaintNode::rect(rect(), PaintColor::default())],
+        );
+        let error = PaintList::from_nodes(vec![node]).expect_err("transformed bounds exceed limit");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
+    }
+
+    #[test]
+    fn wide_tree_stops_at_the_node_budget_without_partial_admission() {
+        let limits = PaintLimits::new(4, 2, 32).expect("limits");
+        let children = (0..32).map(|_| PaintNode::rect(rect(), PaintColor::default())).collect();
+        let mut list = PaintList::with_limits(limits).expect("list");
+        let error = list
+            .push(PaintNode::clip(rect(), children))
+            .expect_err("wide tree exceeds node budget");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+        assert_eq!(list.node_count(), 0);
+        assert!(list.is_empty());
+    }
+
+    #[test]
+    fn max_list_admits_exactly_the_configured_number_of_nodes() {
+        let limits = PaintLimits::new(3, 1, 32).expect("limits");
+        let mut list = PaintList::with_limits(limits).expect("list");
+        for _ in 0..3 {
+            list.push(PaintNode::rect(rect(), PaintColor::default())).expect("node fits");
+        }
+        let error = list
+            .push(PaintNode::rect(rect(), PaintColor::default()))
+            .expect_err("fourth node exceeds budget");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+        assert_eq!(list.node_count(), 3);
+    }
+
+    #[test]
+    fn effective_bounds_compose_nested_transforms() {
+        let inner = PaintNode::transform(
+            PaintRect::new(0, 0, 4, 4),
+            PaintTransform::scale(2, 2),
+            vec![PaintNode::rect(PaintRect::new(0, 0, 4, 4), PaintColor::default())],
+        );
+        let outer = PaintNode::transform(
+            PaintRect::new(0, 0, 8, 8),
+            PaintTransform::translation(2, 3),
+            vec![inner],
+        );
+        assert_eq!(
+            outer.effective_bounds().expect("nested transform is valid"),
+            Some(PaintRect::new(2, 3, 8, 8))
+        );
+    }
+
+    #[test]
+    fn shadow_effective_bounds_include_offset_blur_and_spread() {
+        let shadow = PaintNode::shadow(
+            PaintRect::new(10, 10, 4, 4),
+            PaintPoint::new(2, -1),
+            3,
+            1,
+            PaintColor::default(),
+        );
+        assert_eq!(
+            shadow.effective_bounds().expect("shadow is valid"),
+            Some(PaintRect::new(8, 5, 12, 12))
+        );
+
+        let edge = PaintNode::shadow(
+            PaintRect::new(i32::try_from(MAX_PAINT_DIMENSION - 2).expect("dimension"), 0, 2, 2),
+            PaintPoint::new(0, 0),
+            1,
+            0,
+            PaintColor::default(),
+        );
+        let error = edge.effective_bounds().expect_err("shadow expansion exceeds edge");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
+    }
+
+    #[test]
+    fn structural_events_have_scope_depth_and_unique_source_order() {
+        let child_a = PaintNode::Rect(
+            Rect::new(rect(), PaintColor::default()).with_stacking(StackingMetadata {
+                z_index: 1,
+                order: 7,
+                context: false,
+            }),
+        );
+        let child_b = PaintNode::Rect(
+            Rect::new(rect(), PaintColor::default()).with_stacking(StackingMetadata {
+                z_index: 1,
+                order: 7,
+                context: false,
+            }),
+        );
+        let list = PaintList::from_nodes(vec![PaintNode::clip(rect(), vec![child_a, child_b])])
+            .expect("scope is valid");
+        let events = list.events().collect::<Vec<_>>();
+        assert_eq!(events.len(), 6);
+        assert!(events[0].is_enter());
+        assert!(events[3].is_enter());
+        assert!(events[5].is_exit());
+        assert_eq!(events[0].depth(), 0);
+        assert_eq!(events[1].depth(), 1);
+        assert_eq!(events[3].depth(), 1);
+        assert_eq!(events[0].source_order(), 0);
+        assert_eq!(events[1].source_order(), 1);
+        assert_eq!(events[2].source_order(), 1);
+        assert_eq!(events[3].source_order(), 2);
+        assert_eq!(events[4].source_order(), 2);
+        assert_eq!(events[5].source_order(), 0);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.is_enter())
+                .map(|event| event.source_order())
+                .collect::<Vec<_>>(),
+            vec![0, 1, 2]
+        );
+    }
+
+    #[test]
+    fn resource_kind_generation_and_missing_entries_are_rejected() {
+        let text = PaintResourceRef::native_text(9, 1).expect("text resource");
+        let image = PaintResourceRef::image(9, 1).expect("image resource");
+        let stale = PaintResourceRef::native_text(9, 2).expect("stale resource");
+        let mut table = PaintResourceTable::new();
+        table.register(text).expect("text registers");
+        table.register(image).expect("different kind does not collide");
+        assert_eq!(table.len(), 2);
+        assert!(table.require(text).is_ok());
+        assert!(table.require(stale).is_err());
+        assert!(table.require(PaintResourceRef::image(10, 1).expect("missing")).is_err());
+        table.register(stale).expect("new generation replaces the active one");
+        assert!(table.require(text).is_err());
+        assert!(table.require(stale).is_ok());
+
+        let mut list = PaintList::new();
+        list.push(PaintNode::native_text_anchor(text, rect())).expect("text node");
+        let error = list
+            .push(PaintNode::native_text_anchor(stale, rect()))
+            .expect_err("stale generation is rejected");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidResource);
+        let error = list
+            .push(PaintNode::image(stale, rect()))
+            .expect_err("cross-kind stale identity is rejected");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidResource);
+        let wrong_kind = PaintNode::image(text, rect());
+        assert_eq!(
+            PaintList::from_nodes(vec![wrong_kind])
+                .expect_err("text reference cannot back an image")
+                .kind(),
+            PaintErrorKind::InvalidResource
+        );
+    }
+
+    #[test]
+    fn debug_output_is_capped_with_a_deterministic_marker() {
+        let children = (0..256).map(|_| PaintNode::rect(rect(), PaintColor::default())).collect();
+        let list = PaintList::from_nodes(vec![PaintNode::clip(rect(), children)])
+            .expect("wide debug fixture is valid");
+        let debug = list.serialize_debug();
+        assert!(debug.len() <= MAX_PAINT_DEBUG_BYTES);
+        assert!(debug.ends_with(PAINT_DEBUG_TRUNCATION_MARKER));
+        assert_eq!(debug, list.debug_string());
+    }
+}
