@@ -19,6 +19,13 @@ requires more context. Initial values and every mutation must be well-formed
 UTF-16, and the returned text is still rebuilt as a string, so callers should
 keep `maxLength` appropriate for their editor surface.
 
+`ProcessSession` supervises an injected direct-process boundary without
+selecting commands or invoking a shell. It retains bounded stdout/stderr
+chunks, pauses both readers at the configured watermark, escalates cancellation
+within a bounded interval, and removes child/reader ownership before close
+settles. Command authorization and the concrete process launcher remain
+application-owned.
+
 ## Clipboard integration
 
 Clipboard access is injected; controllers never spawn a process or inspect a
