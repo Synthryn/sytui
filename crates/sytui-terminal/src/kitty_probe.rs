@@ -5,7 +5,6 @@
 //! it does not prove PNG, RGBA, compression, placement, or composition.
 
 use core::{fmt, num::NonZeroU32};
-use std::collections::BTreeSet;
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -83,19 +82,20 @@ impl PartialEq<KittyQueryId> for u32 {
     }
 }
 
-/// A bounded allocator that never reuses a wire id during its lifetime.
+/// A bounded monotonic allocator for Kitty wire ids.
 ///
 /// The protocol has a finite `u32` id namespace. Exhaustion is therefore
-/// explicit rather than silently aliasing a previous generation.
+/// explicit rather than silently wrapping and aliasing a previous generation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyQueryIdAllocator {
     next: u32,
-    used: BTreeSet<u32>,
+    allocated: usize,
+    exhausted: bool,
 }
 
 impl Default for KittyQueryIdAllocator {
     fn default() -> Self {
-        Self { next: KITTY_GRAPHICS_QUERY_ID, used: BTreeSet::new() }
+        Self { next: KITTY_GRAPHICS_QUERY_ID, allocated: 0, exhausted: false }
     }
 }
 
@@ -109,7 +109,7 @@ impl KittyQueryIdAllocator {
         if first == 0 {
             return Err(KittyProbeError::InvalidId);
         }
-        Ok(Self { next: first, used: BTreeSet::new() })
+        Ok(Self { next: first, allocated: 0, exhausted: false })
     }
 
     /// Allocate one id without reusing a previous generation's id.
@@ -119,23 +119,23 @@ impl KittyQueryIdAllocator {
     /// Returns [`KittyProbeError::IdExhausted`] after the complete wire
     /// namespace has been used.
     pub fn allocate(&mut self) -> Result<KittyQueryId, KittyProbeError> {
-        let start = self.next;
-        loop {
-            let candidate = self.next;
-            self.next = self.next.checked_add(1).unwrap_or(1);
-            if self.used.insert(candidate) {
-                return KittyQueryId::new(candidate);
-            }
-            if self.next == start {
-                return Err(KittyProbeError::IdExhausted);
-            }
+        if self.exhausted {
+            return Err(KittyProbeError::IdExhausted);
         }
+        let candidate = KittyQueryId::new(self.next)?;
+        self.allocated = self.allocated.checked_add(1).ok_or(KittyProbeError::IdExhausted)?;
+        if self.next == u32::MAX {
+            self.exhausted = true;
+        } else {
+            self.next += 1;
+        }
+        Ok(candidate)
     }
 
-    /// Return the number of ids retained by this allocator.
+    /// Return the number of ids allocated by this allocator.
     #[must_use]
     pub fn allocated(&self) -> usize {
-        self.used.len()
+        self.allocated
     }
 }
 
@@ -460,9 +460,7 @@ impl KittyGraphicsProbe {
     /// Returns [`KittyProbeError::InvalidId`] when `id` is zero.
     pub fn with_id(route: TransferRouteEvidence, id: u32) -> Result<Self, KittyProbeError> {
         let id = KittyQueryId::new(id)?;
-        let mut allocator = KittyQueryIdAllocator::new(id.get())?;
-        let allocated = allocator.allocate()?;
-        debug_assert_eq!(allocated, id);
+        let allocator = KittyQueryIdAllocator::new(id.get())?;
         Ok(Self {
             route,
             id,
@@ -559,18 +557,17 @@ impl KittyGraphicsProbe {
         }
         if self.generation.as_ref() != Some(&generation) {
             self.clear_evidence();
-            self.id = if self.generation.is_some() || self.force_new_id {
-                self.allocator.allocate()?
-            } else {
-                self.allocator.used.insert(self.id.get());
-                self.id
-            };
+            self.id = self.allocator.allocate()?;
             self.generation = Some(generation.clone());
             self.force_new_id = false;
-        } else if self.status != KittyProbeStatus::Pending {
+        } else if self.force_new_id || self.status != KittyProbeStatus::Pending {
             // The coordinator retains completed matchers for duplicate
             // detection, so a new one-shot in this generation needs a new id.
+            // A dispatcher generation callback can arrive before the next
+            // request; `force_new_id` keeps that boundary from reusing the
+            // previous wire id.
             self.id = self.allocator.allocate()?;
+            self.force_new_id = false;
         }
         let query = self.query_bytes();
         if query.len() > MAX_KITTY_QUERY_BYTES {
@@ -632,11 +629,16 @@ impl KittyGraphicsProbe {
         })
     }
 
-    /// Observe a raw parser record without dispatching or consuming it.
+    /// Observe an active operation's raw parser record without dispatching or
+    /// consuming it.
     ///
-    /// Returns `true` only for a valid DA1 reply. DA1 never enables Kitty.
+    /// Returns `true` only for a valid current-generation DA1 reply while a
+    /// prepared or bound Kitty operation is active. DA1 never enables Kitty.
     #[must_use]
     pub fn observe_record(&mut self, record: &TerminalInputEvent) -> bool {
+        if (self.request.is_none() && self.token.is_none()) || !self.is_current_generation(record) {
+            return false;
+        }
         let Ok(attributes) = parse_device_attributes(record) else { return false };
         self.saw_device_attributes = true;
         self.device_attributes.get_or_insert(attributes);
@@ -681,18 +683,24 @@ impl KittyGraphicsProbe {
         self.status = KittyProbeStatus::Pending;
     }
 
+    fn is_current_generation(&self, record: &TerminalInputEvent) -> bool {
+        let Ok(received) =
+            ProbeGeneration::new(record.session_generation, record.route_generation.clone())
+        else {
+            return false;
+        };
+        self.generation.as_ref().is_none_or(|generation| generation == &received)
+    }
+
     fn apply_one_event(&mut self, event: &ProbeEvent) {
         match event {
-            ProbeEvent::Completed { token, generation, payload, .. }
-                if Some(*token) == self.token =>
+            ProbeEvent::Completed { token, name, generation, payload }
+                if Some(*token) == self.token
+                    && name == KITTY_PROBE_NAME
+                    && self.generation.as_ref() == Some(generation) =>
             {
                 self.request = None;
                 self.token = None;
-                if self.generation.as_ref() != Some(generation) {
-                    self.generation = Some(generation.clone());
-                    self.clear_evidence();
-                    return;
-                }
                 self.status = match parse_payload(self.id, payload) {
                     Ok(KittyProbeReply::Success { .. }) => KittyProbeStatus::Supported(
                         KittyProbeCapabilities::supported(generation.clone(), self.route),
@@ -710,7 +718,11 @@ impl KittyGraphicsProbe {
                     )),
                 };
             }
-            ProbeEvent::TimedOut { token, generation, .. } if Some(*token) == self.token => {
+            ProbeEvent::TimedOut { token, name, generation }
+                if Some(*token) == self.token
+                    && name == KITTY_PROBE_NAME
+                    && self.generation.as_ref() == Some(generation) =>
+            {
                 self.request = None;
                 self.token = None;
                 self.status = KittyProbeStatus::Quiet(KittyProbeCapabilities::disabled(
@@ -718,9 +730,11 @@ impl KittyGraphicsProbe {
                     self.route,
                 ));
             }
-            ProbeEvent::Cancelled { token, generation, .. }
-            | ProbeEvent::Closed { token, generation, .. }
-                if Some(*token) == self.token =>
+            ProbeEvent::Cancelled { token, name, generation }
+            | ProbeEvent::Closed { token, name, generation }
+                if Some(*token) == self.token
+                    && name == KITTY_PROBE_NAME
+                    && self.generation.as_ref() == Some(generation) =>
             {
                 self.request = None;
                 self.token = None;
@@ -732,13 +746,10 @@ impl KittyGraphicsProbe {
             ProbeEvent::Rejected { token, .. } if Some(*token) == self.token => {
                 self.request = None;
                 self.token = None;
-                self.status = KittyProbeStatus::Quiet(KittyProbeCapabilities::disabled(
+                self.status = KittyProbeStatus::Malformed(KittyProbeCapabilities::disabled(
                     self.generation.clone().unwrap_or_default(),
                     self.route,
                 ));
-            }
-            ProbeEvent::StaleGeneration { token, .. } if Some(*token) == self.token => {
-                self.clear_evidence();
             }
             _ => {}
         }
@@ -942,7 +953,8 @@ mod tests {
     use crate::testing::{FakeTerminalAction, FakeTerminalPeer};
     use crate::{
         AsyncProbeCoordinator, CAPABILITY_IMAGES, CapabilityConfidence, CapabilityEvidence,
-        CapabilityEvidenceSource, InputParser, ProbeLimits, TerminalIo, TransferRoute,
+        CapabilityEvidenceSource, InputParser, ProbeDispatcher, ProbeEventSink, ProbeLimits,
+        ProbeSubmission, TerminalIo, TransferRoute,
     };
 
     fn route(generation: u64) -> TransferRouteEvidence {
@@ -1059,6 +1071,15 @@ mod tests {
     }
 
     #[test]
+    fn query_id_allocator_exhausts_without_wrapping_or_retaining_history() {
+        let mut allocator = KittyQueryIdAllocator::new(u32::MAX).expect("max id is valid");
+        assert_eq!(allocator.allocate(), KittyQueryId::new(u32::MAX));
+        assert_eq!(allocator.allocated(), 1);
+        assert_eq!(allocator.allocate(), Err(KittyProbeError::IdExhausted));
+        assert_eq!(allocator.allocated(), 1);
+    }
+
+    #[test]
     fn success_projects_only_rgb_direct_static_media_and_no_generic_route_bit() {
         let capabilities = KittyProbeCapabilities::supported(ProbeGeneration::default(), route(0));
         assert!(capabilities.supports_rgb());
@@ -1081,7 +1102,7 @@ mod tests {
         let mut peer = FakeTerminalPeer::with_script([
             FakeTerminalAction::reply_for(
                 KITTY_PROBE_QUERY,
-                b"\x1b_Gi=31;OK\x1b\\\x1b[?1;2;4c",
+                b"\x1b[?1;2;4c\x1b_Gi=31;OK\x1b\\",
                 0,
                 1,
             ),
@@ -1186,6 +1207,141 @@ mod tests {
         );
         assert_ne!(quiet_start.id, current.id);
         assert!(!quiet.status().is_supported());
+    }
+
+    #[test]
+    fn dispatcher_generation_change_forces_a_fresh_id_and_fences_foreign_events() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe = KittyGraphicsProbe::new(route(0));
+        let initial_generation = dispatcher.generation().clone();
+        let request = probe.start(initial_generation.clone()).expect("prepare initial query");
+        let initial_id = request.id;
+        let initial = {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .start(ProbeSubmission::new(request.spec, request.query), 0, &mut sinks)
+                .expect("admit initial query")
+        };
+
+        probe.apply_event(ProbeEvent::Completed {
+            token: initial.token,
+            name: String::from("unrelated-probe"),
+            generation: initial_generation,
+            payload: String::from("OK"),
+        });
+        assert_eq!(probe.token(), Some(initial.token));
+        assert!(matches!(probe.status(), KittyProbeStatus::Pending));
+
+        let next_generation = ProbeGeneration::new(1, "route-2").expect("next generation");
+        {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher.reconnect(next_generation.clone(), 1, &mut sinks).expect("reconnect");
+        }
+        let request = probe.start(next_generation.clone()).expect("prepare next query");
+        assert_ne!(request.id, KittyQueryId::default());
+        let current = {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .start(ProbeSubmission::new(request.spec, request.query), 1, &mut sinks)
+                .expect("admit next query")
+        };
+        assert_eq!(current.generation, next_generation);
+
+        let events = {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .receive(apc(0, "0", initial_id.get(), "OK"), 2, &mut sinks)
+                .expect("classify old reply")
+        };
+        assert!(matches!(
+            events.as_slice(),
+            [ProbeEvent::Late { token, .. }] if *token == initial.token
+        ));
+        assert_eq!(probe.token(), Some(current.token));
+        assert!(matches!(probe.status(), KittyProbeStatus::Pending));
+    }
+
+    #[test]
+    fn da1_requires_an_active_current_generation_operation_and_survives_stale_events() {
+        let generation = ProbeGeneration::default();
+        let stale_generation = ProbeGeneration::new(1, "0").expect("stale generation");
+        let mut coordinator = AsyncProbeCoordinator::default();
+        let mut probe = KittyGraphicsProbe::new(route(0));
+
+        assert!(!probe.observe_record(&da(0, "0")));
+        let request = probe.start(generation).expect("prepare query");
+        assert!(probe.observe_record(&da(0, "0")));
+        assert!(probe.saw_device_attributes());
+
+        let start = coordinator.start(request.spec, &request.query, 0).expect("admit query");
+        probe.bind(start.clone()).expect("bind query");
+        assert!(!probe.observe_record(&da(1, "0")));
+        assert!(probe.saw_device_attributes());
+
+        let stale_events = coordinator
+            .receive(apc(stale_generation.session(), stale_generation.route(), 31, "OK"), 1)
+            .expect("classify stale reply");
+        assert!(matches!(
+            stale_events.as_slice(),
+            [ProbeEvent::StaleGeneration { token, .. }] if *token == start.token
+        ));
+        probe.apply_events(&stale_events);
+        assert!(probe.saw_device_attributes());
+        assert_eq!(probe.token(), Some(start.token));
+        assert!(matches!(probe.status(), KittyProbeStatus::Pending));
+
+        let completed =
+            coordinator.receive(apc(0, "0", 31, "OK"), 2).expect("complete current reply");
+        probe.apply_events(&completed);
+        assert!(probe.status().is_supported());
+        assert!(!probe.observe_record(&da(0, "0")));
+        assert!(probe.saw_device_attributes());
+    }
+
+    #[test]
+    fn max_id_probe_reports_exhaustion_when_reprobe_needs_another_generation() {
+        let mut coordinator = AsyncProbeCoordinator::default();
+        let mut probe = KittyGraphicsProbe::with_id(route(0), u32::MAX).expect("max id probe");
+        let request = probe.start(ProbeGeneration::default()).expect("first max-id query");
+        let start = coordinator.start(request.spec, &request.query, 0).expect("admit max-id query");
+        probe.bind(start).expect("bind max-id query");
+        let events =
+            coordinator.receive(apc(0, "0", u32::MAX, "OK"), 1).expect("complete max-id query");
+        probe.apply_events(&events);
+        assert!(probe.status().is_supported());
+        assert_eq!(
+            probe.start(ProbeGeneration::new(1, "route-2").expect("next generation")),
+            Err(KittyProbeError::IdExhausted)
+        );
+    }
+
+    #[test]
+    fn oversized_correlated_reply_is_malformed_and_releases_the_probe() {
+        let limits = ProbeLimits { max_reply_bytes: 1, ..ProbeLimits::DEFAULT };
+        let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
+        let mut probe = KittyGraphicsProbe::new(route(0));
+        let request = probe.start(dispatcher.generation().clone()).expect("prepare query");
+        let token = {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .start(ProbeSubmission::new(request.spec, request.query), 0, &mut sinks)
+                .expect("admit query")
+                .token
+        };
+
+        let events = {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .receive(apc(0, "0", KITTY_GRAPHICS_QUERY_ID, "OK"), 1, &mut sinks)
+                .expect("classify oversized reply")
+        };
+        assert!(matches!(
+            events.as_slice(),
+            [ProbeEvent::Rejected { token: rejected, .. }] if *rejected == token
+        ));
+        assert!(matches!(probe.status(), KittyProbeStatus::Malformed(_)));
+        assert_eq!(probe.token(), None);
+        assert_eq!(dispatcher.outstanding(), 0);
     }
 
     #[test]
