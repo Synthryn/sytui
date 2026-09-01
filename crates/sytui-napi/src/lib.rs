@@ -3232,6 +3232,7 @@ mod tests {
         assert!(!session.output_desynchronized_for_test());
         session.drain_output_handle(u32::MAX).expect("recovery output");
 
+        wait_for_ready_events(&session);
         let queued_error =
             session.drain_events_handle(1).expect_err("stale queued commit is cancelled");
         assert_eq!(queued_error.kind(), BindingErrorKind::InvalidState);
