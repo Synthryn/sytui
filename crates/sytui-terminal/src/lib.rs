@@ -164,10 +164,8 @@ pub use kitty_command::{
     encode_kitty_command,
 };
 pub use kitty_payload::{
-    KittyDirectPayload, KittyGraphicsPayload, KittyPayload, KittyPayloadArithmetic,
-    KittyPayloadError, KittyPayloadErrorKind, KittyPayloadFormat, KittyPayloadMetadata,
-    KittyTransferPayload, KittyTransferPayloadError, MAX_KITTY_TRANSFER_DIMENSION,
-    MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
+    KittyPayloadArithmetic, KittyPayloadError, KittyPayloadErrorKind, KittyPayloadMetadata,
+    KittyTransferPayload, MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
 };
 pub use kitty_probe::{
     DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,

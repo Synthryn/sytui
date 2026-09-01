@@ -8,16 +8,11 @@ use core::fmt;
 use crate::{
     DimensionAxis, GraphicsCapabilityProfile, GraphicsDimensions, GraphicsEncoding,
     GraphicsPayloadError, KittyAction, KittyCommand, KittyCommandError, KittyField, KittyFormat,
-    KittyTransmission, MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PAYLOAD_BYTES,
+    KittyTransmission,
 };
 
 /// Maximum bytes retained by one direct Kitty payload.
 pub const MAX_KITTY_TRANSFER_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
-/// Maximum width or height accepted by one direct Kitty payload.
-pub const MAX_KITTY_TRANSFER_DIMENSION: u32 = MAX_GRAPHICS_DIMENSION;
-
-/// The format metadata used by a direct Kitty payload.
-pub type KittyPayloadFormat = KittyFormat;
 
 /// Arithmetic operation used while validating a direct payload.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -184,49 +179,19 @@ impl fmt::Display for KittyPayloadError {
 
 impl std::error::Error for KittyPayloadError {}
 
-impl From<GraphicsPayloadError> for KittyPayloadError {
-    fn from(error: GraphicsPayloadError) -> Self {
-        match error {
-            GraphicsPayloadError::ZeroDimension { axis } => Self::ZeroDimension { axis },
-            GraphicsPayloadError::DimensionLimitExceeded { axis, actual, maximum } => {
-                Self::DimensionLimitExceeded { axis, actual, maximum }
-            }
-            GraphicsPayloadError::PixelLimitExceeded { actual, maximum } => {
-                Self::PixelLimitExceeded { actual, maximum }
-            }
-            GraphicsPayloadError::PayloadLimitExceeded { actual, maximum }
-            | GraphicsPayloadError::DecodedPayloadLimitExceeded { actual, maximum } => {
-                Self::PayloadLimitExceeded {
-                    actual: usize::try_from(actual).unwrap_or(usize::MAX),
-                    maximum: usize::try_from(maximum).unwrap_or(usize::MAX),
-                }
-            }
-            GraphicsPayloadError::EmptyPayload => Self::EmptyPayload,
-            GraphicsPayloadError::UnknownEncoding
-            | GraphicsPayloadError::UnknownCompression
-            | GraphicsPayloadError::InvalidCompressionCombination { .. }
-            | GraphicsPayloadError::RawPayloadMismatch { .. }
-            | GraphicsPayloadError::EncodingUnavailable { .. }
-            | GraphicsPayloadError::CompressionUnavailable { .. } => {
-                Self::UnsupportedFormat { format: KittyFormat::Png }
-            }
-        }
-    }
-}
-
 /// Metadata needed to emit one direct Kitty transmission.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct KittyPayloadMetadata {
     /// Kitty wire format.
-    pub format: KittyFormat,
+    format: KittyFormat,
     /// Image width, omitted for opaque PNG bytes.
-    pub width: Option<u32>,
+    width: Option<u32>,
     /// Image height, omitted for opaque PNG bytes.
-    pub height: Option<u32>,
+    height: Option<u32>,
     /// Packed payload stride, omitted for opaque PNG bytes.
-    pub stride: Option<usize>,
+    stride: Option<usize>,
     /// Number of packed or opaque payload bytes.
-    pub payload_bytes: usize,
+    payload_bytes: usize,
 }
 
 impl KittyPayloadMetadata {
@@ -253,12 +218,6 @@ impl KittyPayloadMetadata {
             ]);
         }
         fields
-    }
-
-    /// Compatibility spelling for [`Self::fields`].
-    #[must_use]
-    pub fn wire_fields(self) -> Vec<KittyField> {
-        self.fields()
     }
 
     /// Return the encoded payload byte count.
@@ -313,7 +272,7 @@ impl KittyTransferPayload {
         height: u32,
         bytes: impl AsRef<[u8]>,
     ) -> Result<Self, KittyPayloadError> {
-        GraphicsDimensions::new(width, height).map_err(KittyPayloadError::from)?;
+        checked_dimensions(width, height)?;
         let width_bytes = checked_row_bytes(KittyFormat::Rgb, width)?;
         Self::rgb_with_stride(width, height, width_bytes, bytes)
     }
@@ -333,20 +292,6 @@ impl KittyTransferPayload {
         Self::raw(KittyFormat::Rgb, width, height, stride, bytes.as_ref())
     }
 
-    /// Compatibility spelling for [`Self::rgb_with_stride`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the validation error from [`Self::rgb_with_stride`].
-    pub fn raw_rgb(
-        width: u32,
-        height: u32,
-        stride: usize,
-        bytes: impl AsRef<[u8]>,
-    ) -> Result<Self, KittyPayloadError> {
-        Self::rgb_with_stride(width, height, stride, bytes)
-    }
-
     /// Construct packed RGBA bytes from a source with no row padding.
     ///
     /// # Errors
@@ -358,7 +303,7 @@ impl KittyTransferPayload {
         height: u32,
         bytes: impl AsRef<[u8]>,
     ) -> Result<Self, KittyPayloadError> {
-        GraphicsDimensions::new(width, height).map_err(KittyPayloadError::from)?;
+        checked_dimensions(width, height)?;
         let width_bytes = checked_row_bytes(KittyFormat::Rgba, width)?;
         Self::rgba_with_stride(width, height, width_bytes, bytes)
     }
@@ -376,20 +321,6 @@ impl KittyTransferPayload {
         bytes: impl AsRef<[u8]>,
     ) -> Result<Self, KittyPayloadError> {
         Self::raw(KittyFormat::Rgba, width, height, stride, bytes.as_ref())
-    }
-
-    /// Compatibility spelling for [`Self::rgba_with_stride`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the validation error from [`Self::rgba_with_stride`].
-    pub fn raw_rgba(
-        width: u32,
-        height: u32,
-        stride: usize,
-        bytes: impl AsRef<[u8]>,
-    ) -> Result<Self, KittyPayloadError> {
-        Self::rgba_with_stride(width, height, stride, bytes)
     }
 
     /// Construct an opaque PNG payload without decoding or rewriting its bytes.
@@ -424,7 +355,7 @@ impl KittyTransferPayload {
     ///
     /// Returns [`KittyPayloadError`] when the format, dimensions, stride, or
     /// source bytes are outside the bounded direct-payload contract.
-    pub fn raw(
+    fn raw(
         format: KittyFormat,
         width: u32,
         height: u32,
@@ -436,7 +367,7 @@ impl KittyTransferPayload {
             KittyFormat::Rgba => 4,
             KittyFormat::Png => return Err(KittyPayloadError::UnsupportedFormat { format }),
         };
-        let dimensions = GraphicsDimensions::new(width, height).map_err(KittyPayloadError::from)?;
+        let dimensions = checked_dimensions(width, height)?;
         let row_bytes = checked_row_bytes_with_channels(width, channels)?;
         if stride < row_bytes {
             return Err(KittyPayloadError::StrideTooSmall { required: row_bytes, actual: stride });
@@ -493,43 +424,6 @@ impl KittyTransferPayload {
             },
             bytes: owned,
         })
-    }
-
-    /// Compatibility spelling for [`Self::rgb_with_stride`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the validation error from [`Self::rgb_with_stride`].
-    pub fn from_rgb(
-        width: u32,
-        height: u32,
-        stride: usize,
-        bytes: impl AsRef<[u8]>,
-    ) -> Result<Self, KittyPayloadError> {
-        Self::rgb_with_stride(width, height, stride, bytes)
-    }
-
-    /// Compatibility spelling for [`Self::rgba_with_stride`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the validation error from [`Self::rgba_with_stride`].
-    pub fn from_rgba(
-        width: u32,
-        height: u32,
-        stride: usize,
-        bytes: impl AsRef<[u8]>,
-    ) -> Result<Self, KittyPayloadError> {
-        Self::rgba_with_stride(width, height, stride, bytes)
-    }
-
-    /// Compatibility spelling for [`Self::png`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the validation error from [`Self::png`].
-    pub fn from_png(bytes: impl AsRef<[u8]>) -> Result<Self, KittyPayloadError> {
-        Self::png(bytes)
     }
 
     /// Return the typed payload metadata.
@@ -598,24 +492,6 @@ impl KittyTransferPayload {
         &self.bytes
     }
 
-    /// Compatibility spelling for [`Self::bytes`].
-    #[must_use]
-    pub fn as_bytes(&self) -> &[u8] {
-        self.bytes()
-    }
-
-    /// Compatibility spelling for [`Self::bytes`].
-    #[must_use]
-    pub fn data(&self) -> &[u8] {
-        self.bytes()
-    }
-
-    /// Compatibility spelling for [`Self::bytes`].
-    #[must_use]
-    pub fn payload(&self) -> &[u8] {
-        self.bytes()
-    }
-
     /// Transfer ownership of the payload bytes.
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {
@@ -626,12 +502,6 @@ impl KittyTransferPayload {
     #[must_use]
     pub fn fields(&self) -> Vec<KittyField> {
         self.metadata.fields()
-    }
-
-    /// Compatibility spelling for [`Self::fields`].
-    #[must_use]
-    pub fn kitty_fields(&self) -> Vec<KittyField> {
-        self.fields()
     }
 
     /// Build a payload-free Kitty command with no placement fields.
@@ -679,15 +549,6 @@ impl KittyFormat {
     }
 }
 
-/// Compatibility spelling for [`KittyTransferPayload`].
-pub type KittyPayload = KittyTransferPayload;
-/// Compatibility spelling for [`KittyTransferPayload`].
-pub type KittyGraphicsPayload = KittyTransferPayload;
-/// Compatibility spelling for [`KittyTransferPayload`].
-pub type KittyDirectPayload = KittyTransferPayload;
-/// Compatibility spelling for [`KittyPayloadError`].
-pub type KittyTransferPayloadError = KittyPayloadError;
-
 fn checked_row_bytes(format: KittyFormat, width: u32) -> Result<usize, KittyPayloadError> {
     let channels = match format {
         KittyFormat::Rgb => 3,
@@ -695,6 +556,21 @@ fn checked_row_bytes(format: KittyFormat, width: u32) -> Result<usize, KittyPayl
         KittyFormat::Png => return Err(KittyPayloadError::UnsupportedFormat { format }),
     };
     checked_row_bytes_with_channels(width, channels)
+}
+
+fn checked_dimensions(width: u32, height: u32) -> Result<GraphicsDimensions, KittyPayloadError> {
+    GraphicsDimensions::new(width, height).map_err(|error| match error {
+        GraphicsPayloadError::ZeroDimension { axis } => KittyPayloadError::ZeroDimension { axis },
+        GraphicsPayloadError::DimensionLimitExceeded { axis, actual, maximum } => {
+            KittyPayloadError::DimensionLimitExceeded { axis, actual, maximum }
+        }
+        GraphicsPayloadError::PixelLimitExceeded { actual, maximum } => {
+            KittyPayloadError::PixelLimitExceeded { actual, maximum }
+        }
+        _ => KittyPayloadError::ArithmeticOverflow {
+            operation: KittyPayloadArithmetic::PayloadBytes,
+        },
+    })
 }
 
 fn checked_row_bytes_with_channels(
@@ -716,8 +592,6 @@ fn validate_opaque_len(bytes: usize) -> Result<(), KittyPayloadError> {
             maximum: MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
         });
     }
-    // Keep this constant tied to the shared graphics boundary on all targets.
-    debug_assert_eq!(MAX_KITTY_TRANSFER_PAYLOAD_BYTES as u64, MAX_GRAPHICS_PAYLOAD_BYTES);
     Ok(())
 }
 
