@@ -7,10 +7,11 @@
 use core::fmt;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use crate::{
     ChildVtCellFrame, ChildVtDiagnostic, ChildVtFeed, ChildVtLimits, ChildVtModel,
@@ -37,6 +38,9 @@ pub const MAX_CHILD_PTY_ARGUMENTS: usize = 256;
 pub const MAX_CHILD_PTY_ARGUMENT_BYTES: usize = 64 * 1024;
 /// Maximum diagnostics retained by a child PTY owner.
 pub const MAX_CHILD_PTY_DIAGNOSTICS: usize = 256;
+
+const CHILD_PTY_POLL_INTERVAL: Duration = Duration::from_millis(10);
+const CHILD_PTY_CLEANUP_CHECKS: usize = 8;
 
 /// Output and reader bounds for one child PTY generation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -381,6 +385,18 @@ pub struct ChildPtyParts {
 
 /// Process operations needed by the bounded child PTY owner.
 pub trait ChildPtyProcess: Send {
+    /// Poll for a completed and reaped child.
+    ///
+    /// The default implementation preserves compatibility for injected
+    /// blocking process seams; native implementations should override it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the underlying process-wait error.
+    fn try_wait(&mut self) -> io::Result<Option<ChildPtyExit>> {
+        self.wait().map(Some)
+    }
+
     /// Wait for and reap the child process.
     ///
     /// # Errors
@@ -430,6 +446,7 @@ pub struct ChildPty {
     model: ChildVtModel,
     receiver: Option<Receiver<ChildPtyEvent>>,
     reader_task: Option<JoinHandle<()>>,
+    reader_wake: Option<thread::Thread>,
     waiter_task: Option<JoinHandle<()>>,
     writer: Option<Box<dyn Write + Send>>,
     killer: Option<Box<dyn ChildPtyKiller>>,
@@ -534,14 +551,17 @@ impl ChildPty {
                         .send(ChildPtyEvent::ProcessFailed(io::ErrorKind::InvalidData));
                     return;
                 };
-                let event = match process.wait() {
-                    Ok(exit) => {
-                        if let Ok(mut slot) = waiter_exit_slot.lock() {
-                            *slot = Some(exit);
+                let event = loop {
+                    match process.try_wait() {
+                        Ok(Some(exit)) => {
+                            if let Ok(mut slot) = waiter_exit_slot.lock() {
+                                *slot = Some(exit);
+                            }
+                            break ChildPtyEvent::Exited(exit);
                         }
-                        ChildPtyEvent::Exited(exit)
+                        Ok(None) => thread::park_timeout(CHILD_PTY_POLL_INTERVAL),
+                        Err(error) => break ChildPtyEvent::ProcessFailed(error.kind()),
                     }
-                    Err(error) => ChildPtyEvent::ProcessFailed(error.kind()),
                 };
                 waiter_active.store(false, Ordering::Release);
                 let _ = waiter_sender.send(event);
@@ -559,23 +579,18 @@ impl ChildPty {
                 }
             };
 
-        let reader_sender = sender;
-        let reader_cancelled = Arc::clone(&cancelled);
-        let reader_active_task = Arc::clone(&reader_active);
-        let reader_backpressured = Arc::clone(&backpressured);
-        let reader_buffered_bytes = Arc::clone(&buffered_output_bytes);
+        let reader_control = ReaderControl {
+            sender,
+            cancelled: Arc::clone(&cancelled),
+            reader_active: Arc::clone(&reader_active),
+            backpressured: Arc::clone(&backpressured),
+            buffered_output_bytes: Arc::clone(&buffered_output_bytes),
+            maximum_buffered_output_bytes: options.limits.max_buffered_output_bytes,
+        };
         let read_bytes = options.limits.max_read_bytes;
         let reader_task =
             match thread::Builder::new().name("sytui-child-pty-read".into()).spawn(move || {
-                read_child_pty(
-                    reader,
-                    &reader_sender,
-                    &reader_cancelled,
-                    &reader_active_task,
-                    &reader_backpressured,
-                    &reader_buffered_bytes,
-                    read_bytes,
-                );
+                read_child_pty(reader, &reader_control, read_bytes);
             }) {
                 Ok(task) => task,
                 Err(_) => {
@@ -587,6 +602,7 @@ impl ChildPty {
                     return Err(ChildPtyError::Cleanup("reader-task"));
                 }
             };
+        let reader_wake = Some(reader_task.thread().clone());
 
         Ok(Self {
             options,
@@ -594,6 +610,7 @@ impl ChildPty {
             model,
             receiver: Some(receiver),
             reader_task: Some(reader_task),
+            reader_wake,
             waiter_task: Some(waiter_task),
             writer: Some(writer),
             killer: Some(killer),
@@ -626,11 +643,7 @@ impl ChildPty {
             backpressured: self.backpressured.load(Ordering::Acquire),
             reader_active: self.reader_active.load(Ordering::Acquire),
             child_active: self.child_active.load(Ordering::Acquire),
-            cleanup_pending: self.receiver.is_some()
-                || self.reader_task.is_some()
-                || self.waiter_task.is_some()
-                || self.writer.is_some()
-                || self.killer.is_some(),
+            cleanup_pending: self.cleanup_pending(),
             stop_reason: self.stop_reason,
             exit: self.exit,
             error: self.error,
@@ -638,6 +651,39 @@ impl ChildPty {
             parser_state: self.parser.state(),
             parser_pending_bytes: self.parser.pending_len(),
         }
+    }
+
+    fn cleanup_pending(&self) -> bool {
+        self.receiver.is_some()
+            || self.reader_task.is_some()
+            || self.waiter_task.is_some()
+            || self.writer.is_some()
+            || self.killer.is_some()
+    }
+
+    fn finish_pending_cleanup(&mut self) -> Result<(), ChildPtyError> {
+        let Some(task) = self.waiter_task.take() else {
+            self.killer = None;
+            self.child_active.store(false, Ordering::Release);
+            return Ok(());
+        };
+        if !task.is_finished() {
+            self.waiter_task = Some(task);
+            return Ok(());
+        }
+        if task.join().is_err() {
+            let error = ChildPtyError::Cleanup("waiter-task");
+            self.error.get_or_insert(error);
+            return Err(error);
+        }
+        self.killer = None;
+        self.child_active.store(false, Ordering::Release);
+        if self.exit.is_none() {
+            if let Ok(mut slot) = self.exit_slot.lock() {
+                self.exit = slot.take();
+            }
+        }
+        Ok(())
     }
 
     /// Return the isolated child VT parser.
@@ -678,6 +724,7 @@ impl ChildPty {
     /// owner still transitions to a terminal failed state before returning.
     pub fn poll(&mut self) -> Result<ChildPtyPoll, ChildPtyError> {
         if self.receiver.is_none() {
+            self.finish_pending_cleanup()?;
             return Ok(ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() });
         }
         let mut progress = ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() };
@@ -713,8 +760,12 @@ impl ChildPty {
     /// Returns the first parser-model, output-limit, task, or cleanup error.
     pub fn wait(&mut self) -> Result<ChildPtySnapshot, ChildPtyError> {
         loop {
+            if self.receiver.is_none() {
+                self.finish_pending_cleanup()?;
+                return Ok(self.snapshot());
+            }
             self.poll()?;
-            if self.receiver.is_none() || !self.snapshot().cleanup_pending {
+            if !self.snapshot().cleanup_pending {
                 return Ok(self.snapshot());
             }
             let event = match self.receiver.as_ref() {
@@ -744,7 +795,11 @@ impl ChildPty {
     /// Returns a termination or task-cleanup error while still releasing all
     /// resources that can be released safely.
     pub fn cancel(&mut self) -> Result<ChildPtySnapshot, ChildPtyError> {
-        if self.state == ChildPtyState::Closed || self.receiver.is_none() {
+        if self.state == ChildPtyState::Closed {
+            return Ok(self.snapshot());
+        }
+        if self.receiver.is_none() {
+            self.finish_pending_cleanup()?;
             return Ok(self.snapshot());
         }
         self.stop_reason = Some(ChildPtyStopReason::Cancelled);
@@ -779,6 +834,19 @@ impl ChildPty {
                 self.state = ChildPtyState::Closed;
                 return Err(error);
             }
+        } else {
+            if let Err(error) = self.finish_pending_cleanup() {
+                self.state = ChildPtyState::Closed;
+                return Err(error);
+            }
+            if self.cleanup_pending() {
+                self.stop_reason = Some(ChildPtyStopReason::Shutdown);
+                self.state = ChildPtyState::Stopping;
+                if let Err(error) = self.terminate_resources(true) {
+                    self.state = ChildPtyState::Closed;
+                    return Err(error);
+                }
+            }
         }
         self.state = ChildPtyState::Closed;
         Ok(self.snapshot())
@@ -801,7 +869,11 @@ impl ChildPty {
     ) -> Result<(), ChildPtyError> {
         match event {
             ChildPtyEvent::Output(bytes) => {
-                decrement_buffered(&self.buffered_output_bytes, bytes.len());
+                decrement_buffered(
+                    &self.buffered_output_bytes,
+                    bytes.len(),
+                    self.reader_wake.as_ref(),
+                );
                 if self.state != ChildPtyState::Running {
                     return Ok(());
                 }
@@ -899,11 +971,16 @@ impl ChildPty {
 
     fn terminate_resources(&mut self, kill: bool) -> Result<(), ChildPtyError> {
         self.cancelled.store(true, Ordering::Release);
+        if let Some(reader_wake) = self.reader_wake.as_ref() {
+            reader_wake.unpark();
+        }
         let mut cleanup_error = None;
+        let mut kill_failed = false;
         if kill {
             if let Some(killer) = self.killer.as_ref() {
                 if let Err(error) = killer.kill() {
                     if error.kind() != io::ErrorKind::NotFound {
+                        kill_failed = true;
                         let failure = ChildPtyError::Kill(error.kind());
                         self.error.get_or_insert(failure);
                         cleanup_error = Some(failure);
@@ -911,9 +988,9 @@ impl ChildPty {
                 }
             }
         }
-        self.killer = None;
         self.writer = None;
         self.receiver = None;
+        self.reader_wake = None;
         self.backpressured.store(false, Ordering::Release);
         self.buffered_output_bytes.store(0, Ordering::Release);
         if let Some(task) = self.reader_task.take() {
@@ -924,26 +1001,41 @@ impl ChildPty {
             }
         }
         if let Some(task) = self.waiter_task.take() {
-            if task.join().is_err() {
+            if kill_failed {
+                for _ in 0..CHILD_PTY_CLEANUP_CHECKS {
+                    if task.is_finished() {
+                        break;
+                    }
+                    thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+                }
+            }
+            if kill_failed && !task.is_finished() {
+                self.waiter_task = Some(task);
+            } else if task.join().is_err() {
                 let failure = ChildPtyError::Cleanup("waiter-task");
                 self.error.get_or_insert(failure);
                 cleanup_error = Some(failure);
             }
         }
-        if self.exit.is_none() {
+        if self.waiter_task.is_none() {
+            self.killer = None;
+        }
+        if self.exit.is_none() && self.waiter_task.is_none() {
             if let Ok(mut slot) = self.exit_slot.lock() {
                 self.exit = slot.take();
             }
         }
         self.reader_active.store(false, Ordering::Release);
-        self.child_active.store(false, Ordering::Release);
+        if self.waiter_task.is_none() {
+            self.child_active.store(false, Ordering::Release);
+        }
         if let Some(error) = cleanup_error { Err(error) } else { Ok(()) }
     }
 }
 
 impl Drop for ChildPty {
     fn drop(&mut self) {
-        if self.receiver.is_some() {
+        if self.cleanup_pending() {
             self.stop_reason.get_or_insert(ChildPtyStopReason::Shutdown);
             self.state = ChildPtyState::Stopping;
             let _ = self.terminate_resources(true);
@@ -955,82 +1047,93 @@ impl Drop for ChildPty {
 /// Alias naming the child PTY owner as a session.
 pub type ChildPtySession = ChildPty;
 
-fn read_child_pty(
-    mut reader: Box<dyn Read + Send>,
-    sender: &SyncSender<ChildPtyEvent>,
-    cancelled: &AtomicBool,
-    reader_active: &AtomicBool,
-    backpressured: &AtomicBool,
-    buffered_output_bytes: &AtomicUsize,
-    read_bytes: usize,
-) {
+struct ReaderControl {
+    sender: SyncSender<ChildPtyEvent>,
+    cancelled: Arc<AtomicBool>,
+    reader_active: Arc<AtomicBool>,
+    backpressured: Arc<AtomicBool>,
+    buffered_output_bytes: Arc<AtomicUsize>,
+    maximum_buffered_output_bytes: usize,
+}
+
+fn read_child_pty(mut reader: Box<dyn Read + Send>, control: &ReaderControl, read_bytes: usize) {
     let mut buffer = vec![0_u8; read_bytes];
     loop {
-        if cancelled.load(Ordering::Acquire) {
+        if control.cancelled.load(Ordering::Acquire) {
             break;
         }
         match reader.read(&mut buffer) {
             Ok(0) => {
                 let _ = send_event(
-                    sender,
+                    &control.sender,
                     ChildPtyEvent::ReaderClosed,
-                    cancelled,
-                    backpressured,
-                    buffered_output_bytes,
+                    &control.cancelled,
+                    &control.backpressured,
+                    &control.buffered_output_bytes,
                     0,
+                    control.maximum_buffered_output_bytes,
                 );
                 break;
             }
             Ok(count) if count <= buffer.len() => {
                 let bytes = buffer[..count].to_vec();
                 if !send_event(
-                    sender,
+                    &control.sender,
                     ChildPtyEvent::Output(bytes),
-                    cancelled,
-                    backpressured,
-                    buffered_output_bytes,
+                    &control.cancelled,
+                    &control.backpressured,
+                    &control.buffered_output_bytes,
                     count,
+                    control.maximum_buffered_output_bytes,
                 ) {
                     break;
                 }
             }
             Ok(_) => {
                 let _ = send_event(
-                    sender,
+                    &control.sender,
                     ChildPtyEvent::ReaderFailed(io::ErrorKind::InvalidData),
-                    cancelled,
-                    backpressured,
-                    buffered_output_bytes,
+                    &control.cancelled,
+                    &control.backpressured,
+                    &control.buffered_output_bytes,
                     0,
+                    control.maximum_buffered_output_bytes,
                 );
                 break;
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if !control.cancelled.load(Ordering::Acquire) {
+                    thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+                }
+            }
             Err(error) if pty_eof(&error) => {
                 let _ = send_event(
-                    sender,
+                    &control.sender,
                     ChildPtyEvent::ReaderClosed,
-                    cancelled,
-                    backpressured,
-                    buffered_output_bytes,
+                    &control.cancelled,
+                    &control.backpressured,
+                    &control.buffered_output_bytes,
                     0,
+                    control.maximum_buffered_output_bytes,
                 );
                 break;
             }
             Err(error) => {
                 let _ = send_event(
-                    sender,
+                    &control.sender,
                     ChildPtyEvent::ReaderFailed(error.kind()),
-                    cancelled,
-                    backpressured,
-                    buffered_output_bytes,
+                    &control.cancelled,
+                    &control.backpressured,
+                    &control.buffered_output_bytes,
                     0,
+                    control.maximum_buffered_output_bytes,
                 );
                 break;
             }
         }
     }
-    reader_active.store(false, Ordering::Release);
+    control.reader_active.store(false, Ordering::Release);
 }
 
 fn send_event(
@@ -1040,42 +1143,91 @@ fn send_event(
     backpressured: &AtomicBool,
     buffered_output_bytes: &AtomicUsize,
     output_bytes: usize,
+    maximum_buffered_output_bytes: usize,
 ) -> bool {
+    if output_bytes != 0
+        && !reserve_buffered(
+            buffered_output_bytes,
+            output_bytes,
+            maximum_buffered_output_bytes,
+            cancelled,
+            backpressured,
+        )
+    {
+        return false;
+    }
     match sender.try_send(event) {
         Ok(()) => {
-            if output_bytes != 0 {
-                buffered_output_bytes.fetch_add(output_bytes, Ordering::AcqRel);
-            }
             backpressured.store(false, Ordering::Release);
             true
         }
-        Err(TrySendError::Disconnected(_)) => false,
+        Err(TrySendError::Disconnected(_)) => {
+            release_buffered(buffered_output_bytes, output_bytes);
+            false
+        }
         Err(TrySendError::Full(event)) => {
             backpressured.store(true, Ordering::Release);
             if cancelled.load(Ordering::Acquire) {
+                release_buffered(buffered_output_bytes, output_bytes);
                 return false;
             }
             match sender.send(event) {
                 Ok(()) => {
-                    if output_bytes != 0 {
-                        buffered_output_bytes.fetch_add(output_bytes, Ordering::AcqRel);
-                    }
                     backpressured.store(false, Ordering::Release);
                     true
                 }
-                Err(_) => false,
+                Err(_) => {
+                    release_buffered(buffered_output_bytes, output_bytes);
+                    false
+                }
             }
         }
     }
 }
 
-fn decrement_buffered(buffered: &AtomicUsize, amount: usize) {
+fn reserve_buffered(
+    buffered: &AtomicUsize,
+    amount: usize,
+    maximum: usize,
+    cancelled: &AtomicBool,
+    backpressured: &AtomicBool,
+) -> bool {
+    if amount > maximum {
+        return false;
+    }
+    loop {
+        if cancelled.load(Ordering::Acquire) {
+            return false;
+        }
+        let current = buffered.load(Ordering::Acquire);
+        let Some(next) = current.checked_add(amount) else {
+            return false;
+        };
+        if next > maximum {
+            backpressured.store(true, Ordering::Release);
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+            continue;
+        }
+        if buffered.compare_exchange(current, next, Ordering::AcqRel, Ordering::Acquire).is_ok() {
+            return true;
+        }
+    }
+}
+
+fn release_buffered(buffered: &AtomicUsize, amount: usize) {
     if amount == 0 {
         return;
     }
     let previous = buffered.fetch_sub(amount, Ordering::AcqRel);
     if previous < amount {
         buffered.store(0, Ordering::Release);
+    }
+}
+
+fn decrement_buffered(buffered: &AtomicUsize, amount: usize, reader_wake: Option<&thread::Thread>) {
+    release_buffered(buffered, amount);
+    if let Some(reader_wake) = reader_wake {
+        reader_wake.unpark();
     }
 }
 
@@ -1153,6 +1305,7 @@ fn spawn_posix(
     let stderr = slave;
     let master = File::from(master);
     let reader = master.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    set_nonblocking(&reader).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let writer = master;
 
     let mut process = Command::new(&command.executable);
@@ -1173,10 +1326,13 @@ fn spawn_posix(
     }
     let child = process.spawn().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let pid = rustix::process::Pid::from_child(&child);
+    let process = PosixChildProcess {
+        state: Arc::new(Mutex::new(PosixChildState { child, pid, reaped: false })),
+    };
     Ok(ChildPtyParts {
         reader: Box::new(reader),
         writer: Box::new(writer),
-        process: Box::new(PosixChildProcess { child, pid }),
+        process: Box::new(process),
     })
 }
 
@@ -1188,37 +1344,86 @@ fn mark_cloexec<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
 }
 
 #[cfg(unix)]
+fn set_nonblocking<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
+    let mut flags = rustix::fs::fcntl_getfl(&fd)?;
+    flags.insert(rustix::fs::OFlags::NONBLOCK);
+    Ok(rustix::fs::fcntl_setfl(&fd, flags)?)
+}
+
+#[cfg(unix)]
 #[derive(Debug)]
 struct PosixChildProcess {
+    state: Arc<Mutex<PosixChildState>>,
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+struct PosixChildState {
     child: std::process::Child,
     pid: rustix::process::Pid,
+    reaped: bool,
 }
 
 #[cfg(unix)]
 impl ChildPtyProcess for PosixChildProcess {
-    fn wait(&mut self) -> io::Result<ChildPtyExit> {
+    fn try_wait(&mut self) -> io::Result<Option<ChildPtyExit>> {
         use std::os::unix::process::ExitStatusExt;
 
-        let status = self.child.wait()?;
-        Ok(ChildPtyExit { code: status.code(), signal: status.signal() })
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+        if state.reaped {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let status = match state.child.try_wait() {
+            Ok(status) => status,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => return Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                state.reaped = true;
+                return Err(error);
+            }
+            Err(error) => return Err(error),
+        };
+        let Some(status) = status else { return Ok(None) };
+        state.reaped = true;
+        Ok(Some(ChildPtyExit { code: status.code(), signal: status.signal() }))
+    }
+
+    fn wait(&mut self) -> io::Result<ChildPtyExit> {
+        loop {
+            if let Some(exit) = self.try_wait()? {
+                return Ok(exit);
+            }
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+        }
     }
 
     fn killer(&self) -> Box<dyn ChildPtyKiller> {
-        Box::new(PosixChildKiller { pid: self.pid })
+        Box::new(PosixChildKiller { state: Arc::clone(&self.state) })
     }
 }
 
 #[cfg(unix)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 struct PosixChildKiller {
-    pid: rustix::process::Pid,
+    state: Arc<Mutex<PosixChildState>>,
 }
 
 #[cfg(unix)]
 impl ChildPtyKiller for PosixChildKiller {
     fn kill(&self) -> io::Result<()> {
-        rustix::process::kill_process_group(self.pid, rustix::process::Signal::KILL)
-            .map_err(io::Error::from)
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+        if state.reaped {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        match rustix::process::kill_process_group(state.pid, rustix::process::Signal::KILL) {
+            Ok(()) => Ok(()),
+            Err(group_error) => state.child.kill().map_err(|_| io::Error::from(group_error)),
+        }
     }
 }
 
@@ -1289,6 +1494,27 @@ mod tests {
         child.close().expect("close cancelled child PTY");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn close_does_not_wait_for_a_detached_slave_holder() {
+        let mut options = ChildPtyOptions::new("sh", TerminalSize::new(40, 8));
+        options.command.args =
+            vec![String::from("-c"), String::from("setsid sh -c 'sleep 1' & exit 0")];
+        let mut child = ChildPty::spawn(options).expect("POSIX PTY spawn");
+        for _ in 0..128 {
+            child.poll().expect("poll detached child");
+            if !child.snapshot().child_active {
+                break;
+            }
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+        }
+        assert!(!child.snapshot().child_active);
+        let snapshot = child.close().expect("close detached child");
+        assert_eq!(snapshot.state, ChildPtyState::Closed);
+        assert!(!snapshot.reader_active);
+        assert!(!snapshot.cleanup_pending);
+    }
+
     #[test]
     fn injected_output_is_incrementally_parsed_and_bounded() {
         let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
@@ -1312,8 +1538,8 @@ mod tests {
         let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
         options.limits = ChildPtyLimits {
             max_output_bytes: 128,
-            max_buffered_output_bytes: 16,
-            max_read_bytes: 8,
+            max_buffered_output_bytes: 10,
+            max_read_bytes: 6,
         };
         let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
         let spawner = FakeSpawner::new(vec![b'x'; 64], process.clone());
@@ -1322,16 +1548,86 @@ mod tests {
             if child.snapshot().backpressured {
                 break;
             }
-            thread::yield_now();
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
         }
         let pending = child.snapshot();
         assert!(pending.backpressured);
-        assert!(pending.buffered_output_bytes <= 16);
+        assert!(pending.buffered_output_bytes <= 10);
         let cancelled = child.cancel().expect("cancel backpressured child");
         assert!(!cancelled.cleanup_pending);
         assert!(!cancelled.reader_active);
         assert!(!cancelled.child_active);
+        assert_eq!(cancelled.buffered_output_bytes, 0);
         assert_eq!(process.kill_count(), 1);
+    }
+
+    #[test]
+    fn cancellation_wakes_a_nonblocking_reader_even_when_kill_fails() {
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, true);
+        let spawner = WouldBlockSpawner { process };
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
+        let error = child.cancel().expect_err("kill failure");
+        assert!(matches!(error, ChildPtyError::Kill(io::ErrorKind::PermissionDenied)));
+        let snapshot = child.snapshot();
+        assert_eq!(snapshot.state, ChildPtyState::Failed);
+        assert!(!snapshot.reader_active);
+        assert!(!snapshot.child_active);
+        assert!(!snapshot.cleanup_pending);
+        assert_eq!(snapshot.exit, Some(ChildPtyExit { code: None, signal: Some(9) }));
+    }
+
+    #[test]
+    fn kill_failure_returns_boundedly_and_later_reaps_the_waiter() {
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let process = FakeProcess::waiting_without_release(
+            ChildPtyExit { code: None, signal: Some(9) },
+            true,
+        );
+        let release = Arc::clone(&process.release);
+        let spawner = WouldBlockSpawner { process };
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
+        let error = child.cancel().expect_err("kill failure");
+        assert!(matches!(error, ChildPtyError::Kill(io::ErrorKind::PermissionDenied)));
+        assert!(child.snapshot().cleanup_pending);
+        assert!(child.snapshot().child_active);
+        release.store(true, Ordering::Release);
+        for _ in 0..64 {
+            child.poll().expect("reap pending waiter");
+            if !child.snapshot().cleanup_pending {
+                break;
+            }
+            thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+        }
+        assert!(!child.snapshot().cleanup_pending);
+        assert!(!child.snapshot().child_active);
+        assert_eq!(child.snapshot().exit, Some(ChildPtyExit { code: None, signal: Some(9) }));
+    }
+
+    #[test]
+    fn producer_consumer_races_never_exceed_a_nondivisible_byte_budget() {
+        let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        options.limits = ChildPtyLimits {
+            max_output_bytes: 2_048,
+            max_buffered_output_bytes: 10,
+            max_read_bytes: 6,
+        };
+        let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
+        let spawner = FakeSpawner::new(vec![b'x'; 1_024], process);
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
+        for _ in 0..512 {
+            assert!(child.snapshot().buffered_output_bytes <= 10);
+            let progress = child.poll().expect("poll output");
+            assert!(child.snapshot().buffered_output_bytes <= 10);
+            if !child.snapshot().cleanup_pending {
+                assert_eq!(progress.state, ChildPtyState::Exited);
+                break;
+            }
+            thread::yield_now();
+        }
+        let snapshot = child.wait().expect("fake PTY wait");
+        assert_eq!(snapshot.state, ChildPtyState::Exited);
+        assert_eq!(snapshot.buffered_output_bytes, 0);
     }
 
     #[test]
@@ -1365,15 +1661,67 @@ mod tests {
         assert_eq!(error.to_string(), "child PTY is unsupported on windows: ConPTY unavailable");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn cancellation_after_reap_never_signals_a_reused_process_group() {
+        use std::process::Command;
+
+        let child = Command::new("sh").args(["-c", "exit 0"]).spawn().expect("spawn direct child");
+        let pid = rustix::process::Pid::from_child(&child);
+        let process = PosixChildProcess {
+            state: Arc::new(Mutex::new(PosixChildState { child, pid, reaped: false })),
+        };
+        let killer = process.killer();
+        let mut process = process;
+        assert_eq!(process.wait().expect("reap child").code, Some(0));
+        assert_eq!(
+            killer.kill().expect_err("reaped child must not be signaled").kind(),
+            io::ErrorKind::NotFound
+        );
+    }
+
     #[derive(Clone)]
     struct FakeProcess {
         exit: ChildPtyExit,
         killed: Arc<AtomicUsize>,
+        release: Arc<AtomicBool>,
+        wait_for_release: bool,
+        kill_fails: bool,
+        release_on_kill: bool,
     }
 
     impl FakeProcess {
         fn new(exit: ChildPtyExit) -> Self {
-            Self { exit, killed: Arc::new(AtomicUsize::new(0)) }
+            Self {
+                exit,
+                killed: Arc::new(AtomicUsize::new(0)),
+                release: Arc::new(AtomicBool::new(true)),
+                wait_for_release: false,
+                kill_fails: false,
+                release_on_kill: true,
+            }
+        }
+
+        fn waiting(exit: ChildPtyExit, kill_fails: bool) -> Self {
+            Self {
+                exit,
+                killed: Arc::new(AtomicUsize::new(0)),
+                release: Arc::new(AtomicBool::new(false)),
+                wait_for_release: true,
+                kill_fails,
+                release_on_kill: true,
+            }
+        }
+
+        fn waiting_without_release(exit: ChildPtyExit, kill_fails: bool) -> Self {
+            Self {
+                exit,
+                killed: Arc::new(AtomicUsize::new(0)),
+                release: Arc::new(AtomicBool::new(false)),
+                wait_for_release: true,
+                kill_fails,
+                release_on_kill: false,
+            }
         }
 
         fn kill_count(&self) -> usize {
@@ -1383,21 +1731,38 @@ mod tests {
 
     impl ChildPtyProcess for FakeProcess {
         fn wait(&mut self) -> io::Result<ChildPtyExit> {
+            while self.wait_for_release && !self.release.load(Ordering::Acquire) {
+                thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+            }
             Ok(self.exit)
         }
 
         fn killer(&self) -> Box<dyn ChildPtyKiller> {
-            Box::new(FakeKiller { killed: Arc::clone(&self.killed) })
+            Box::new(FakeKiller {
+                killed: Arc::clone(&self.killed),
+                release: Arc::clone(&self.release),
+                kill_fails: self.kill_fails,
+                release_on_kill: self.release_on_kill,
+            })
         }
     }
 
     struct FakeKiller {
         killed: Arc<AtomicUsize>,
+        release: Arc<AtomicBool>,
+        kill_fails: bool,
+        release_on_kill: bool,
     }
 
     impl ChildPtyKiller for FakeKiller {
         fn kill(&self) -> io::Result<()> {
             self.killed.fetch_add(1, Ordering::AcqRel);
+            if self.release_on_kill {
+                self.release.store(true, Ordering::Release);
+            }
+            if self.kill_fails {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
             Ok(())
         }
     }
@@ -1424,6 +1789,32 @@ mod tests {
                 writer: Box::new(Cursor::new(Vec::new())),
                 process: Box::new(self.process.clone()),
             })
+        }
+    }
+
+    struct WouldBlockSpawner {
+        process: FakeProcess,
+    }
+
+    impl ChildPtySpawner for WouldBlockSpawner {
+        fn spawn(
+            &self,
+            _command: &ChildPtyCommand,
+            _size: TerminalSize,
+        ) -> Result<ChildPtyParts, ChildPtyError> {
+            Ok(ChildPtyParts {
+                reader: Box::new(WouldBlockReader),
+                writer: Box::new(Cursor::new(Vec::new())),
+                process: Box::new(self.process.clone()),
+            })
+        }
+    }
+
+    struct WouldBlockReader;
+
+    impl Read for WouldBlockReader {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::WouldBlock))
         }
     }
 }
