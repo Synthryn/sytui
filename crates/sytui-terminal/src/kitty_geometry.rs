@@ -103,10 +103,8 @@ pub(crate) fn lower_geometry(
             actual: capabilities.session_generation(),
         });
     }
-    let offset_x = result.visible_destination.x.rem_euclid(cell.width as i32) as u32;
-    let offset_y = result.visible_destination.y.rem_euclid(cell.height as i32) as u32;
-    debug_assert!(offset_x < cell.width);
-    debug_assert!(offset_y < cell.height);
+    let offset_x = checked_offset(result.visible_destination.x, cell.width)?;
+    let offset_y = checked_offset(result.visible_destination.y, cell.height)?;
     let mut fields = Vec::with_capacity(2);
     if offset_x != 0 {
         fields.push(KittyField::OffsetX(u64::from(offset_x)));
@@ -168,6 +166,18 @@ fn observed_cell(capabilities: &TerminalTextGeometryCapabilities) -> Option<Cell
     let cell = capabilities.observed.cell_dimensions?;
     let window = capabilities.observed.window_pixels?;
     (cell.is_valid() && window.is_valid()).then_some(cell)
+}
+
+fn checked_offset(origin: i32, cell_extent: u32) -> Result<u32, KittyGeometryError> {
+    if cell_extent == 0 {
+        return Err(KittyGeometryError::InvalidGeometry);
+    }
+    let cell_extent = i64::from(cell_extent);
+    let offset = i64::from(origin).rem_euclid(cell_extent);
+    let offset = u32::try_from(offset).map_err(|_| KittyGeometryError::InvalidGeometry)?;
+    (offset < u32::try_from(cell_extent).map_err(|_| KittyGeometryError::InvalidGeometry)?)
+        .then_some(offset)
+        .ok_or(KittyGeometryError::InvalidGeometry)
 }
 
 #[cfg(test)]
@@ -264,6 +274,34 @@ mod tests {
             lower_geometry(&result, &contradictory, Some(&protocol(7)), 7)
                 .expect("contradictory evidence is safe"),
             None
+        );
+    }
+
+    #[test]
+    fn extreme_cell_metrics_do_not_wrap_sub_cell_offsets() {
+        let cell = CellDimensions::new(u32::MAX, u32::MAX);
+        let geometry = KittyPixelGeometry::new(KittyPixelRect::new(i32::MIN, i32::MIN, 1, 1), cell)
+            .expect("positive metrics")
+            .with_generation(7);
+        let result = lower_crop(&KittyCropRequest::new(
+            crate::GraphicsDimensions { width: 1, height: 1 },
+            geometry,
+        ))
+        .expect("crop")
+        .expect("visible result");
+        let mut capabilities = TerminalTextGeometryCapabilities::new(7);
+        capabilities.observe_cell_dimensions(cell);
+        capabilities.observe_window_pixels(WindowPixels::new(u32::MAX, u32::MAX));
+        assert_eq!(
+            capabilities.reconcile_with_size(TerminalSize::new(1, 1)),
+            GeometryConfidence::Observed
+        );
+        let fields = lower_geometry(&result, &capabilities, Some(&protocol(7)), 7)
+            .expect("geometry")
+            .expect("supported geometry");
+        assert_eq!(
+            fields,
+            vec![KittyField::OffsetX(2_147_483_647), KittyField::OffsetY(2_147_483_647)]
         );
     }
 
