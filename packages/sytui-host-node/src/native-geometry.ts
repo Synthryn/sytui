@@ -47,6 +47,8 @@ export interface NativeGeometryPlacement {
   readonly zIndex: number;
   readonly sourceOrder: number;
   readonly backdrop?: boolean;
+  /** Generation-bound modal scope for this placement, when present. */
+  readonly modalScope?: NativeGeometryTarget | null;
 }
 
 export interface NativeGeometryHitRegion {
@@ -59,6 +61,8 @@ export interface NativeGeometryHitRegion {
   readonly visible: boolean;
   readonly paintOrder: number;
   readonly backdrop?: boolean;
+  /** Generation-bound modal scope for this hit target, when present. */
+  readonly modalScope?: NativeGeometryTarget | null;
 }
 
 /** Bounded native placement geometry captured by one applied frame. */
@@ -232,6 +236,7 @@ function nativeGeometryHitRegion(
   const rows = scrollValue.rows ?? scrollValue.row;
   const paintOrder = value.paint_order ?? value.paintOrder;
   const backdrop = value.backdrop;
+  const modalScopeValue = value.modal_scope === undefined ? value.modalScope : value.modal_scope;
   if (
     !isUint32(columns) ||
     !isUint32(rows) ||
@@ -271,6 +276,19 @@ function nativeGeometryHitRegion(
     visible: value.visible,
     paintOrder,
     backdrop: backdrop ?? false,
+    ...(modalScopeValue === undefined
+      ? {}
+      : {
+          modalScope:
+            modalScopeValue === null
+              ? null
+              : nativeGeometryTarget(
+                  modalScopeValue,
+                  `native hit region ${index} modal scope`,
+                  artifactPath,
+                  fail,
+                ),
+        }),
   });
 }
 
@@ -401,6 +419,7 @@ function nativeGeometryPlacement(
           false,
         );
   const fields = nativeGeometryPlacementFields(value, artifactPath, index, fail);
+  const modalScopeValue = value.modal_scope === undefined ? value.modalScope : value.modal_scope;
   return Object.freeze({
     node,
     generation,
@@ -433,6 +452,19 @@ function nativeGeometryPlacement(
     zIndex: fields.zIndex,
     sourceOrder: fields.sourceOrder,
     backdrop: fields.backdrop,
+    ...(modalScopeValue === undefined
+      ? {}
+      : {
+          modalScope:
+            modalScopeValue === null
+              ? null
+              : nativeGeometryTarget(
+                  modalScopeValue,
+                  `geometry placement ${index} modal scope`,
+                  artifactPath,
+                  fail,
+                ),
+        }),
   });
 }
 

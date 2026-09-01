@@ -3,6 +3,7 @@ import type {
   NativeCommitEvidence,
   NativeGeometryHitRegion,
   NativeGeometryPlacement,
+  NativeGeometryTarget,
   NativeInteractionGeometry,
   NativeInteractionEvidence,
   NativeInteractionFocusCandidate,
@@ -40,57 +41,98 @@ function boundGeometry(
     placementsByNative.set(placement.nativeNode, placement);
   }
   const placementNodes = new Set<string>();
-  const placements = geometry.placements.map((placement) => {
-    const binding = byNative.get(placement.nativeNode);
-    if (binding !== undefined && binding.generation !== placement.generation) {
-      throw new Error(`native target binding generation mismatch for ${placement.nativeNode}`);
-    }
-    const node = binding?.publicNode ?? placement.node;
-    if (placementNodes.has(node))
-      throw new Error(`native geometry contains duplicate node ${node}`);
-    placementNodes.add(node);
-    const ownerBinding =
-      placement.nativeOwner === null ? undefined : byNative.get(placement.nativeOwner);
-    return Object.freeze({
-      ...placement,
-      node,
-      owner: ownerBinding?.publicNode ?? placement.owner,
-    });
-  });
+  const placements = geometry.placements.map((placement) =>
+    boundGeometryPlacement(placement, byNative, placementNodes),
+  );
   const hitRegionKeys = new Set<string>();
-  const hitRegions = geometry.hitRegions?.map((region, index) => {
-    const targetPlacement = placementsByNative.get(region.target.nativeNode);
-    if (targetPlacement === undefined) {
-      throw new Error(`native geometry is missing hit region ${index} target placement`);
-    }
-    const ownerPlacement = placementsByNative.get(region.owner.nativeNode);
-    if (ownerPlacement === undefined) {
-      throw new Error(`native geometry is missing hit region ${index} owner placement`);
-    }
-    const boundTarget = boundGeometryTarget(
-      region.target,
-      targetPlacement,
-      byNative.get(region.target.nativeNode),
-      `hit region ${index} target`,
-    );
-    const owner = boundGeometryTarget(
-      region.owner,
-      ownerPlacement,
-      byNative.get(region.owner.nativeNode),
-      `hit region ${index} owner`,
-    );
-    const key = `${boundTarget.node}:${boundTarget.generation}/${owner.node}:${owner.generation}`;
-    if (hitRegionKeys.has(key)) {
-      throw new Error(`native geometry contains duplicate hit region ${key}`);
-    }
-    hitRegionKeys.add(key);
-    return Object.freeze({ ...region, target: boundTarget, owner });
-  });
+  const hitRegions = geometry.hitRegions?.map((region, index) =>
+    boundGeometryHitRegion(region, index, byNative, placementsByNative, hitRegionKeys),
+  );
   return Object.freeze({
     ...geometry,
     placements: Object.freeze(placements),
     ...(hitRegions === undefined ? {} : { hitRegions: Object.freeze(hitRegions) }),
   });
+}
+
+function boundGeometryPlacement(
+  placement: NativeGeometryPlacement,
+  bindings: ReadonlyMap<string, NativeTargetBinding>,
+  placementNodes: Set<string>,
+): NativeGeometryPlacement {
+  const binding = bindings.get(placement.nativeNode);
+  if (binding !== undefined && binding.generation !== placement.generation) {
+    throw new Error(`native target binding generation mismatch for ${placement.nativeNode}`);
+  }
+  const node = binding?.publicNode ?? placement.node;
+  if (placementNodes.has(node)) throw new Error(`native geometry contains duplicate node ${node}`);
+  placementNodes.add(node);
+  const ownerBinding =
+    placement.nativeOwner === null ? undefined : bindings.get(placement.nativeOwner);
+  const modalScope = boundOptionalGeometryScope(
+    placement.modalScope,
+    bindings,
+    `placement ${placement.nativeNode} modal scope`,
+  );
+  return Object.freeze({
+    ...placement,
+    node,
+    owner: ownerBinding?.publicNode ?? placement.owner,
+    ...(modalScope === undefined ? {} : { modalScope }),
+  });
+}
+
+function boundGeometryHitRegion(
+  region: NativeGeometryHitRegion,
+  index: number,
+  bindings: ReadonlyMap<string, NativeTargetBinding>,
+  placements: ReadonlyMap<string, NativeGeometryPlacement>,
+  hitRegionKeys: Set<string>,
+): NativeGeometryHitRegion {
+  const targetPlacement = placements.get(region.target.nativeNode);
+  if (targetPlacement === undefined) {
+    throw new Error(`native geometry is missing hit region ${index} target placement`);
+  }
+  const ownerPlacement = placements.get(region.owner.nativeNode);
+  if (ownerPlacement === undefined) {
+    throw new Error(`native geometry is missing hit region ${index} owner placement`);
+  }
+  const boundTarget = boundGeometryTarget(
+    region.target,
+    targetPlacement,
+    bindings.get(region.target.nativeNode),
+    `hit region ${index} target`,
+  );
+  const owner = boundGeometryTarget(
+    region.owner,
+    ownerPlacement,
+    bindings.get(region.owner.nativeNode),
+    `hit region ${index} owner`,
+  );
+  const modalScope = boundOptionalGeometryScope(
+    region.modalScope,
+    bindings,
+    `hit region ${index} modal scope`,
+  );
+  const key = `${boundTarget.node}:${boundTarget.generation}/${owner.node}:${owner.generation}`;
+  if (hitRegionKeys.has(key))
+    throw new Error(`native geometry contains duplicate hit region ${key}`);
+  hitRegionKeys.add(key);
+  return Object.freeze({
+    ...region,
+    target: boundTarget,
+    owner,
+    ...(modalScope === undefined ? {} : { modalScope }),
+  });
+}
+
+function boundOptionalGeometryScope(
+  scope: NativeGeometryTarget | null | undefined,
+  bindings: ReadonlyMap<string, NativeTargetBinding>,
+  label: string,
+): NativeGeometryTarget | null | undefined {
+  if (scope === undefined || scope === null) return scope;
+  return boundGeometryScope(scope, bindings, label);
 }
 
 function boundGeometryTarget(
@@ -112,6 +154,21 @@ function boundGeometryTarget(
   return Object.freeze({
     ...geometryTarget,
     node,
+  });
+}
+
+function boundGeometryScope(
+  geometryTarget: NativeGeometryHitRegion["target"],
+  bindings: ReadonlyMap<string, NativeTargetBinding>,
+  label: string,
+): NativeGeometryHitRegion["target"] {
+  const binding = bindings.get(geometryTarget.nativeNode);
+  if (binding !== undefined && binding.generation !== geometryTarget.generation) {
+    throw new Error(`native target binding generation mismatch for ${label}`);
+  }
+  return Object.freeze({
+    ...geometryTarget,
+    node: binding?.publicNode ?? geometryTarget.node,
   });
 }
 
@@ -148,14 +205,6 @@ function target(
     node,
     generation: generationFor(commit, node, geometry),
   });
-}
-
-function geometryRect(
-  placement: NativeGeometryPlacement,
-  field: "rect" | "clippedRect",
-): NativeGeometryPlacement["rect"] | null {
-  const rect = placement[field];
-  return rect === null ? null : Object.freeze({ ...rect });
 }
 
 function geometryWitnessMatches(
@@ -243,93 +292,143 @@ function nativeHitRegions(
   nativeGeometry: NativeInteractionGeometry | undefined,
 ): readonly NativeInteractionHitRegion[] {
   if (nativeGeometry?.hitRegions === undefined || artifacts.hitRegions.length > 0) {
-    return artifacts.hitRegions.flatMap((region) => {
-      if (
-        !hasNativePlacement(nativeGeometry, region.targetId) ||
-        !hasNativePlacement(nativeGeometry, region.ownerId)
-      )
-        return [];
-      const nativeTarget = target(commit, region.targetId, nativeGeometry);
-      const nativeOwner = target(commit, region.ownerId, nativeGeometry);
-      const targetPlacement = placementFor(nativeGeometry, region.targetId);
-      const ownerPlacement = placementFor(nativeGeometry, region.ownerId);
-      const nativeHitRegion = nativeGeometry?.hitRegions?.find(
-        (candidate) => candidate.target.node === region.targetId.toString(10),
-      );
-      if (nativeGeometry?.hitRegions !== undefined && nativeHitRegion === undefined) {
-        throw new Error(
-          `native geometry is missing hit region for target ${region.targetId.toString(10)}`,
-        );
-      }
-      const nativeRect =
-        nativeHitRegion?.rect ??
-        (targetPlacement === undefined ? Object.freeze({ ...region.rect }) : targetPlacement.rect);
-      const nativeClipRect =
-        nativeHitRegion !== undefined
-          ? nativeHitRegion.clipRect
-          : targetPlacement === undefined
-            ? region.clipRect
-            : geometryRect(targetPlacement, "clippedRect");
-      const nativeOwnerSpan =
-        nativeHitRegion !== undefined
-          ? nativeHitRegion.ownerSpan
-          : ownerPlacement === undefined
-            ? region.ownerSpan
-            : geometryRect(ownerPlacement, "clippedRect");
-      // Native placement rectangles are already translated into the viewport
-      // by the layout solver. Reapplying the placement's own offset would
-      // double-translate this interaction region.
-      const nativeScrollOffset =
-        nativeHitRegion !== undefined
-          ? Object.freeze({
-              column: nativeHitRegion.scrollOffset.columns,
-              row: nativeHitRegion.scrollOffset.rows,
-            })
-          : targetPlacement === undefined
-            ? region.scrollOffset
-            : undefined;
-      return [
-        Object.freeze({
-          target: nativeTarget,
-          owner: nativeOwner,
-          rect: Object.freeze({ ...nativeRect }),
-          ...(nativeClipRect === undefined ? {} : { clipRect: nativeClipRect }),
-          ...(nativeOwnerSpan === undefined ? {} : { ownerSpan: nativeOwnerSpan }),
-          ...(nativeScrollOffset === undefined ? {} : { scrollOffset: nativeScrollOffset }),
-          layer: region.layer,
-          paintOrder:
-            nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
-          visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
-        }),
-      ];
-    });
+    return artifacts.hitRegions.flatMap((region) =>
+      nativeHitRegionForArtifact(commit, region, nativeGeometry),
+    );
   }
-  return nativeGeometry.hitRegions.map((region) => {
-    const targetId = BigInt(region.target.node);
-    const ownerId = BigInt(region.owner.node);
-    const nativeTarget = target(commit, targetId, nativeGeometry);
-    const nativeOwner = target(commit, ownerId, nativeGeometry);
-    const targetArtifact = artifacts.targets.find((entry) => entry.nodeId === targetId);
-    const owner = artifacts.targets.find((entry) => entry.nodeId === ownerId);
-    if (targetArtifact === undefined || owner === undefined) {
-      throw new Error("native geometry references a target absent from semantic artifacts");
-    }
-    return Object.freeze({
+  return nativeGeometry.hitRegions.map((region) =>
+    nativeHitRegionForGeometry(commit, artifacts, nativeGeometry, region),
+  );
+}
+
+function nativeHitRegionForArtifact(
+  commit: NativeCommitEvidence,
+  region: InputInteractionArtifactSnapshot["hitRegions"][number],
+  nativeGeometry: NativeInteractionGeometry | undefined,
+): readonly NativeInteractionHitRegion[] {
+  if (
+    !hasNativePlacement(nativeGeometry, region.targetId) ||
+    !hasNativePlacement(nativeGeometry, region.ownerId)
+  ) {
+    return [];
+  }
+  const nativeTarget = target(commit, region.targetId, nativeGeometry);
+  const nativeOwner = target(commit, region.ownerId, nativeGeometry);
+  const targetPlacement = placementFor(nativeGeometry, region.targetId);
+  const ownerPlacement = placementFor(nativeGeometry, region.ownerId);
+  const nativeHitRegion = nativeGeometry?.hitRegions?.find(
+    (candidate) => candidate.target.node === region.targetId.toString(10),
+  );
+  if (nativeGeometry?.hitRegions !== undefined && nativeHitRegion === undefined) {
+    throw new Error(
+      `native geometry is missing hit region for target ${region.targetId.toString(10)}`,
+    );
+  }
+  const values = nativeHitRegionValues(region, targetPlacement, ownerPlacement, nativeHitRegion);
+  return [
+    Object.freeze({
       target: nativeTarget,
       owner: nativeOwner,
-      rect: Object.freeze({ ...region.rect }),
-      ...(region.clipRect === undefined ? {} : { clipRect: region.clipRect }),
-      ...(region.ownerSpan === undefined ? {} : { ownerSpan: region.ownerSpan }),
-      scrollOffset: Object.freeze({
-        column: region.scrollOffset.columns,
-        row: region.scrollOffset.rows,
-      }),
-      layer: targetArtifact.layer,
-      paintOrder: region.paintOrder,
-      visible: region.visible,
-      pointerEvents: targetArtifact.pointerEvents,
-      disabled: targetArtifact.disabled,
-    });
+      ...values,
+      layer: region.layer,
+      paintOrder: nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
+      visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
+      ...nativeHitEvidence(commit, nativeHitRegion),
+    }),
+  ];
+}
+
+function nativeHitRegionValues(
+  region: InputInteractionArtifactSnapshot["hitRegions"][number],
+  targetPlacement: NativeGeometryPlacement | undefined,
+  ownerPlacement: NativeGeometryPlacement | undefined,
+  nativeHitRegion: NativeGeometryHitRegion | undefined,
+): Pick<NativeInteractionHitRegion, "rect" | "clipRect" | "ownerSpan" | "scrollOffset"> {
+  const rect = nativeHitRegion?.rect ?? targetPlacement?.rect ?? region.rect;
+  const clipRect =
+    nativeHitRegion === undefined
+      ? (targetPlacement?.clippedRect ?? region.clipRect)
+      : nativeHitRegion.clipRect;
+  const ownerSpan =
+    nativeHitRegion === undefined
+      ? (ownerPlacement?.clippedRect ?? region.ownerSpan)
+      : nativeHitRegion.ownerSpan;
+  const scrollOffset = nativeHitRegion
+    ? { column: nativeHitRegion.scrollOffset.columns, row: nativeHitRegion.scrollOffset.rows }
+    : targetPlacement === undefined
+      ? region.scrollOffset
+      : undefined;
+  return {
+    rect: Object.freeze({ ...rect }),
+    ...(clipRect === undefined ? {} : { clipRect }),
+    ...(ownerSpan === undefined ? {} : { ownerSpan }),
+    ...(scrollOffset === undefined ? {} : { scrollOffset }),
+  };
+}
+
+function nativeHitEvidence(
+  commit: NativeCommitEvidence,
+  nativeHitRegion: NativeGeometryHitRegion | undefined,
+): Pick<NativeInteractionHitRegion, "modalScope" | "backdrop"> {
+  if (nativeHitRegion === undefined) return {};
+  return {
+    ...(nativeHitRegion.modalScope === undefined
+      ? {}
+      : {
+          modalScope:
+            nativeHitRegion.modalScope === null
+              ? null
+              : nativeScopeTarget(commit, nativeHitRegion.modalScope),
+        }),
+    ...(nativeHitRegion.backdrop === undefined ? {} : { backdrop: nativeHitRegion.backdrop }),
+  };
+}
+
+function nativeHitRegionForGeometry(
+  commit: NativeCommitEvidence,
+  artifacts: InputInteractionArtifactSnapshot,
+  nativeGeometry: NativeInteractionGeometry,
+  region: NativeGeometryHitRegion,
+): NativeInteractionHitRegion {
+  const targetId = BigInt(region.target.node);
+  const ownerId = BigInt(region.owner.node);
+  const nativeTarget = target(commit, targetId, nativeGeometry);
+  const nativeOwner = target(commit, ownerId, nativeGeometry);
+  const targetArtifact = artifacts.targets.find((entry) => entry.nodeId === targetId);
+  const owner = artifacts.targets.find((entry) => entry.nodeId === ownerId);
+  if (targetArtifact === undefined || owner === undefined) {
+    throw new Error("native geometry references a target absent from semantic artifacts");
+  }
+  return Object.freeze({
+    target: nativeTarget,
+    owner: nativeOwner,
+    rect: Object.freeze({ ...region.rect }),
+    ...(region.clipRect === undefined ? {} : { clipRect: region.clipRect }),
+    ...(region.ownerSpan === undefined ? {} : { ownerSpan: region.ownerSpan }),
+    scrollOffset: Object.freeze({
+      column: region.scrollOffset.columns,
+      row: region.scrollOffset.rows,
+    }),
+    layer: targetArtifact.layer,
+    paintOrder: region.paintOrder,
+    visible: region.visible,
+    pointerEvents: targetArtifact.pointerEvents,
+    disabled: targetArtifact.disabled,
+    ...(region.modalScope === undefined || region.modalScope === null
+      ? {}
+      : { modalScope: nativeScopeTarget(commit, region.modalScope) }),
+    ...(region.backdrop === undefined ? {} : { backdrop: region.backdrop }),
+  });
+}
+
+function nativeScopeTarget(
+  commit: NativeCommitEvidence,
+  targetValue: NativeGeometryHitRegion["target"],
+): NativeInteractionTarget {
+  return Object.freeze({
+    session: BigInt(commit.sessionGeneration),
+    node: BigInt(targetValue.node),
+    generation: BigInt(targetValue.generation),
   });
 }
 

@@ -217,6 +217,9 @@ pub struct NativeOverlay {
     pub clip_to_owner: bool,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: Option<bool>,
+    /// Native node that owns the modal interaction scope, when this overlay
+    /// belongs to a modal surface.
+    pub modal_scope: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -293,6 +296,8 @@ pub struct NativeGeometryPlacement {
     pub source_order: u32,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: bool,
+    /// Generation-bound modal scope for this placement, when present.
+    pub modal_scope: Option<NativeGeometryTarget>,
 }
 
 /// Native hit geometry derived from one applied layout solve.
@@ -309,6 +314,8 @@ pub struct NativeGeometryHitRegion {
     pub paint_order: u32,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: bool,
+    /// Generation-bound modal scope for this hit target, when present.
+    pub modal_scope: Option<NativeGeometryTarget>,
 }
 
 /// Native layout evidence captured with an applied frame.
@@ -330,11 +337,21 @@ impl NativeInteractionGeometry {
         scene_revision: u64,
         root_epoch: u64,
         backdrop_ids: &BTreeSet<u64>,
+        modal_scopes: &BTreeMap<u64, u64>,
     ) -> BindingResult<Self> {
+        let inferred_modal_scopes = inferred_modal_scopes(&layout.placements, backdrop_ids);
         let placements = layout
             .placements
             .iter()
-            .map(|placement| native_geometry_placement(placement, backdrop_ids))
+            .map(|placement| {
+                native_geometry_placement(
+                    placement,
+                    backdrop_ids,
+                    modal_scopes,
+                    &inferred_modal_scopes,
+                    &layout.placements,
+                )
+            })
             .collect::<BindingResult<Vec<_>>>()?;
         Ok(Self {
             geometry_hash: layout.geometry_hash().to_string(),
@@ -748,6 +765,10 @@ fn bound_placements(
                 z_index: placement.z_index,
                 source_order: placement.source_order,
                 backdrop: placement.backdrop,
+                modal_scope: placement
+                    .modal_scope
+                    .as_ref()
+                    .map(|scope| bound_geometry_target(scope, by_native)),
             })
         })
         .collect()
@@ -816,6 +837,10 @@ fn bound_hit_regions(
                 visible: placement.visible,
                 paint_order: paint_order.get(&placement.native_node).copied().unwrap_or(0),
                 backdrop: placement.backdrop,
+                modal_scope: placement
+                    .modal_scope
+                    .as_ref()
+                    .map(|scope| bound_geometry_target(scope, by_native)),
             })
         })
         .collect()
@@ -824,7 +849,15 @@ fn bound_hit_regions(
 fn native_geometry_placement(
     placement: &LayoutPlacement,
     backdrop_ids: &BTreeSet<u64>,
+    modal_scopes: &BTreeMap<u64, u64>,
+    inferred_modal_scopes: &BTreeMap<u64, u64>,
+    placements: &[LayoutPlacement],
 ) -> BindingResult<NativeGeometryPlacement> {
+    let modal_scope = modal_scopes
+        .get(&placement.id)
+        .or_else(|| inferred_modal_scopes.get(&placement.id))
+        .map(|scope_id| modal_scope_target(*scope_id, placements))
+        .transpose()?;
     Ok(NativeGeometryPlacement {
         node: placement.id.to_string(),
         generation: placement.generation.to_string(),
@@ -849,7 +882,83 @@ fn native_geometry_placement(
             BindingError::internal("native layout source order exceeds Node-API range")
         })?,
         backdrop: backdrop_ids.contains(&placement.id),
+        modal_scope,
     })
+}
+
+fn inferred_modal_scopes(
+    placements: &[LayoutPlacement],
+    backdrop_ids: &BTreeSet<u64>,
+) -> BTreeMap<u64, u64> {
+    let by_id =
+        placements.iter().map(|placement| (placement.id, placement)).collect::<BTreeMap<_, _>>();
+    let modal_roots = backdrop_ids
+        .iter()
+        .filter_map(|backdrop_id| by_id.get(backdrop_id).copied())
+        .filter(|backdrop| backdrop.is_overlay && backdrop.z_index >= 2)
+        .filter_map(|backdrop| {
+            let owner = backdrop.owner_id?;
+            let owner_placement = by_id.get(&owner).copied()?;
+            Some(owner_placement.owner_id.unwrap_or(owner))
+        })
+        .collect::<BTreeSet<_>>();
+    if modal_roots.is_empty() {
+        return BTreeMap::new();
+    }
+    let mut inferred = BTreeMap::new();
+    for placement in placements.iter().filter(|placement| {
+        placement.is_overlay && placement.z_index >= 2 && placement.owner_id.is_some()
+    }) {
+        let mut current = placement.owner_id;
+        let mut seen = BTreeSet::new();
+        while let Some(node_id) = current {
+            if !seen.insert(node_id) {
+                break;
+            }
+            if modal_roots.contains(&node_id) {
+                inferred.insert(placement.id, node_id);
+                break;
+            }
+            current = by_id.get(&node_id).and_then(|owner| owner.owner_id);
+        }
+    }
+    inferred
+}
+
+fn modal_scope_target(
+    scope_id: u64,
+    placements: &[LayoutPlacement],
+) -> BindingResult<NativeGeometryTarget> {
+    let scope = placements
+        .iter()
+        .find(|placement| placement.id == scope_id && !placement.is_overlay)
+        .ok_or_else(|| {
+            BindingError::invalid_input(format!(
+                "native modal scope {scope_id} does not name a retained placement"
+            ))
+        })?;
+    Ok(NativeGeometryTarget {
+        node: scope.id.to_string(),
+        generation: scope.generation.to_string(),
+        native_node: scope.id.to_string(),
+    })
+}
+
+fn bound_geometry_target(
+    target: &NativeGeometryTarget,
+    by_native: &BTreeMap<u64, &TargetBinding>,
+) -> NativeGeometryTarget {
+    let public_node = target
+        .native_node
+        .parse::<u64>()
+        .ok()
+        .and_then(|native_node| by_native.get(&native_node).copied())
+        .map_or_else(|| target.node.clone(), |binding| binding.public_node.to_string());
+    NativeGeometryTarget {
+        node: public_node,
+        generation: target.generation.clone(),
+        native_node: target.native_node.clone(),
+    }
 }
 
 fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
@@ -2458,6 +2567,89 @@ mod tests {
     }
 
     #[test]
+    fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(
+                &interactive_root_batch(1),
+                super::NativeCommitContext {
+                    session_generation: String::from("9"),
+                    scene_revision: String::from("4"),
+                    root_epoch: String::from("2"),
+                    columns: 80,
+                    rows: 24,
+                    frame: None,
+                    unicode_profile: None,
+                    target_bindings: Some(vec![
+                        super::NativeTargetBinding {
+                            public_node: String::from("9001"),
+                            native_node: String::from("1"),
+                            generation: String::from("1"),
+                        },
+                        super::NativeTargetBinding {
+                            public_node: String::from("9002"),
+                            native_node: String::from("2"),
+                            generation: String::from("1"),
+                        },
+                    ]),
+                    overlays: Some(vec![
+                        super::NativeOverlay {
+                            id: String::from("100"),
+                            owner: String::from("1"),
+                            x: 0,
+                            y: 0,
+                            width: 8,
+                            height: 4,
+                            z_index: 2,
+                            clip_to_owner: false,
+                            backdrop: Some(false),
+                            modal_scope: Some(String::from("1")),
+                        },
+                        super::NativeOverlay {
+                            id: String::from("101"),
+                            owner: String::from("2"),
+                            x: 0,
+                            y: 0,
+                            width: 8,
+                            height: 4,
+                            z_index: 2,
+                            clip_to_owner: false,
+                            backdrop: Some(true),
+                            modal_scope: Some(String::from("1")),
+                        },
+                    ]),
+                    color_depth: None,
+                    no_color: None,
+                    profile: None,
+                    capability_snapshot: None,
+                    modes: None,
+                    full_frame: None,
+                    recovery_of_transaction: None,
+                    graphics: None,
+                },
+            )
+            .expect("modal contextual commit accepted");
+        let events = drain_ready_events(&session, 1);
+        let applied = events[0].applied.as_ref().expect("applied modal witness");
+        let modal = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.native_node == "100")
+            .expect("modal placement");
+        assert_eq!(modal.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
+        let backdrop = applied
+            .geometry
+            .hit_regions
+            .iter()
+            .find(|region| region.backdrop)
+            .expect("modal backdrop hit region");
+        assert_eq!(backdrop.target.node, "9002");
+        assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
+        assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.generation.as_str()), Some("1"));
+    }
+
+    #[test]
     fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         let viewport = LayoutViewport { columns: 4, rows: 1 };
         let visible = Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 });
@@ -2495,14 +2687,21 @@ mod tests {
             ],
             active_conditions: Vec::new(),
         };
-        let geometry =
-            super::NativeInteractionGeometry::from_layout(&layout, 1, 1, 1, 1, &BTreeSet::new())
-                .expect("layout geometry")
-                .bind_targets(&[
-                    super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
-                    super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
-                ])
-                .expect("bound geometry");
+        let geometry = super::NativeInteractionGeometry::from_layout(
+            &layout,
+            1,
+            1,
+            1,
+            1,
+            &BTreeSet::new(),
+            &std::collections::BTreeMap::new(),
+        )
+        .expect("layout geometry")
+        .bind_targets(&[
+            super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
+            super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
+        ])
+        .expect("bound geometry");
 
         for hit in &geometry.hit_regions {
             assert_eq!(hit.scroll_offset.columns, 0);

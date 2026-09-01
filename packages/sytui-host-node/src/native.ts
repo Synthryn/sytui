@@ -196,6 +196,8 @@ export interface NativeOverlay {
   readonly clipToOwner: boolean;
   /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop?: boolean;
+  /** Native modal root that owns this overlay, when it is modal. */
+  readonly modalScope?: string;
 }
 /** Witness emitted only after a native frame was applied and output admitted. */
 export interface NativeAppliedCommit {

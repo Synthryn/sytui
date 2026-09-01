@@ -95,6 +95,53 @@ describe("native component interaction projection", () => {
     expect(projected.hitRegions).toEqual([]);
   });
 
+  it("orders nested modal focus scopes by committed native stacking", () => {
+    const source = interactionFor(
+      [
+        interactionTarget(1n, { focusable: true }),
+        interactionTarget(10n, { layer: "modal", parentId: 1n }),
+        interactionTarget(11n, { focusable: true, layer: "modal", parentId: 10n }),
+        interactionTarget(20n, { layer: "modal", parentId: 10n }),
+        interactionTarget(21n, { focusable: true, layer: "modal", parentId: 20n }),
+      ],
+      [1n, 11n, 21n],
+      [
+        { id: "root", nodeIds: [1n] },
+        { id: "outer", modal: true, nodeIds: [11n], parentId: "root" },
+        { id: "inner", modal: true, nodeIds: [21n], parentId: "root" },
+      ],
+    );
+    const projected = projectNativeInteraction(
+      source,
+      geometry([
+        Object.freeze({ ...placement("1", null), sourceOrder: 0 }),
+        Object.freeze({
+          ...placement("10", "1"),
+          sourceOrder: 1,
+          modalScope: nativeIdentity("10"),
+        }),
+        Object.freeze({
+          ...placement("11", "10"),
+          sourceOrder: 2,
+          modalScope: nativeIdentity("10"),
+        }),
+        Object.freeze({
+          ...placement("20", "10"),
+          sourceOrder: 3,
+          modalScope: nativeIdentity("20"),
+        }),
+        Object.freeze({
+          ...placement("21", "20"),
+          sourceOrder: 4,
+          modalScope: nativeIdentity("20"),
+        }),
+      ]),
+    );
+
+    expect(projected.focusScopes.map((scope) => scope.id)).toEqual(["root", "outer", "inner"]);
+    expect(projected.focusScopes.at(-1)?.nodeIds).toEqual([21n]);
+  });
+
   it("does not apply a native placement scroll offset twice", () => {
     const source = interactionFor([interactionTarget(1n)]);
     const artifacts = projectNativeArtifacts(

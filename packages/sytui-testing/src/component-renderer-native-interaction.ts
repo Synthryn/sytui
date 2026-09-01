@@ -38,8 +38,10 @@ export function projectNativeInteraction(
     focusOrder: Object.freeze(
       source.focusOrder.filter((nodeId) => isVisibleFocusable(targetsById, nodeId)),
     ),
-    focusScopes: Object.freeze(
+    focusScopes: projectNativeModalFocusScopes(
       source.focusScopes.map((scope) => projectNativeFocusScope(scope, focusableIds)),
+      targets,
+      geometry,
     ),
     parents: Object.freeze(
       source.parents.map((parent) => {
@@ -80,6 +82,103 @@ function projectNativeFocusScope(
           ),
         }),
   });
+}
+
+function projectNativeModalFocusScopes(
+  scopes: readonly SceneRenderInteraction["focusScopes"][number][],
+  targets: readonly SceneRenderInteraction["targets"][number][],
+  geometry: NativeInteractionGeometry,
+): readonly SceneRenderInteraction["focusScopes"][number][] {
+  const scopeByNode = new Map<string, string>();
+  const ranks = new Map<string, { readonly zIndex: number; readonly sourceOrder: number }>();
+  for (const placement of geometry.placements) {
+    const scope = placement.modalScope;
+    if (scope === undefined || scope === null) continue;
+    scopeByNode.set(placement.node, scope.node);
+    const previous = ranks.get(scope.node);
+    if (
+      previous === undefined ||
+      previous.zIndex < placement.zIndex ||
+      (previous.zIndex === placement.zIndex && previous.sourceOrder < placement.sourceOrder)
+    ) {
+      ranks.set(scope.node, { zIndex: placement.zIndex, sourceOrder: placement.sourceOrder });
+    }
+  }
+  if (scopeByNode.size === 0) return Object.freeze([...scopes]);
+  const visibleFocusable = new Set(
+    targets
+      .filter((target) => target.focusable && !target.disabled && target.visible)
+      .map((target) => target.nodeId.toString(10)),
+  );
+  const referencedScopeNodes = new Set(
+    scopes.flatMap((scope) =>
+      scope.nodeIds.flatMap((nodeId) => {
+        const scopeNode = scopeByNode.get(nodeId.toString(10));
+        return scopeNode === undefined ? [] : [scopeNode];
+      }),
+    ),
+  );
+  const unusedScopeNodes = new Set(
+    [...ranks.keys()].filter((scopeNode) => !referencedScopeNodes.has(scopeNode)),
+  );
+  const fallbackScopeNodes = [...unusedScopeNodes].toSorted((left, right) => {
+    const leftRank = ranks.get(left);
+    const rightRank = ranks.get(right);
+    if (leftRank === undefined || rightRank === undefined) return left.localeCompare(right);
+    return (
+      leftRank.zIndex - rightRank.zIndex ||
+      leftRank.sourceOrder - rightRank.sourceOrder ||
+      left.localeCompare(right)
+    );
+  });
+  let fallbackScopeIndex = 0;
+  const projected = scopes.map((scope, index) => {
+    const visibleNodes = scope.nodeIds.filter((nodeId) =>
+      visibleFocusable.has(nodeId.toString(10)),
+    );
+    const allScopeNodes = new Set(
+      scope.nodeIds
+        .map((nodeId) => scopeByNode.get(nodeId.toString(10)))
+        .filter((nodeId): nodeId is string => nodeId !== undefined),
+    );
+    const scopeNode =
+      scope.modal === true
+        ? (allScopeNodes.values().next().value ??
+          (scope.id.startsWith("modal:") && ranks.has(scope.id.slice("modal:".length))
+            ? scope.id.slice("modal:".length)
+            : fallbackScopeNodes[fallbackScopeIndex++]))
+        : undefined;
+    return {
+      scope: Object.freeze({
+        ...scope,
+        nodeIds: Object.freeze(
+          scope.modal === true
+            ? visibleNodes.filter((nodeId) => scopeByNode.get(nodeId.toString(10)) === scopeNode)
+            : visibleNodes.filter((nodeId) => !scopeByNode.has(nodeId.toString(10))),
+        ),
+      }),
+      index,
+      scopeNode: scopeNode ?? null,
+    };
+  });
+  return Object.freeze(
+    projected
+      .toSorted((left, right) => {
+        if (left.scope.id === "root") return -1;
+        if (right.scope.id === "root") return 1;
+        const leftRank = left.scopeNode === null ? undefined : ranks.get(left.scopeNode);
+        const rightRank = right.scopeNode === null ? undefined : ranks.get(right.scopeNode);
+        if (leftRank === undefined && rightRank === undefined) return left.index - right.index;
+        if (leftRank === undefined) return -1;
+        if (rightRank === undefined) return 1;
+        return (
+          leftRank.zIndex - rightRank.zIndex ||
+          leftRank.sourceOrder - rightRank.sourceOrder ||
+          left.scope.id.localeCompare(right.scope.id)
+        );
+      })
+      .map(({ scope }) => scope),
+  );
 }
 
 function projectDirectionalEdges(

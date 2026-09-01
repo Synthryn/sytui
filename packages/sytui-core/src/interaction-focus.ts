@@ -145,10 +145,21 @@ export class FocusManager {
     );
     if (!checked.ok) return checked;
 
-    const nextModalStack = this.#modalStack.filter((scopeId) => {
-      const scope = checked.value.get(scopeId);
-      return scope !== undefined && scope.modal === true;
-    });
+    const modalOrder = new Map(
+      [...checked.value.values()]
+        .filter((scope) => scope.modal === true)
+        .map((scope, index) => [scope.id, index]),
+    );
+    const nextModalStack = this.#modalStack
+      .filter((scopeId) => {
+        const scope = checked.value.get(scopeId);
+        return scope !== undefined && scope.modal === true;
+      })
+      .toSorted(
+        (left, right) =>
+          (modalOrder.get(left) ?? Number.MAX_SAFE_INTEGER) -
+          (modalOrder.get(right) ?? Number.MAX_SAFE_INTEGER),
+      );
     const nextModalInvokers = new Map<string, NodeId | null>();
     for (const scopeId of nextModalStack) {
       const invoker = this.#modalInvokers.get(scopeId);

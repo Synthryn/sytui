@@ -384,7 +384,11 @@ export class NativeInteractionRouteBridge {
         `a root epoch at least ${this.#lastRootEpoch.toString(10)}`,
         rootEpoch.toString(10),
       );
-    if (evidence.hitRegions === undefined && evidence.focusCandidates === undefined) {
+    if (
+      evidence.hitRegions === undefined &&
+      evidence.focusCandidates === undefined &&
+      !hasNativeModalGeometry(evidence.commit.geometry)
+    ) {
       this.#evidence = checked.value;
       this.#lastCommitTransaction = transaction;
       this.#lastSceneRevision = sceneRevision;
@@ -755,6 +759,20 @@ export class NativeInteractionRouteBridge {
       return this.routeFailure(cause);
     }
   }
+}
+
+function hasNativeModalGeometry(
+  geometry: NativeInteractionEvidence["commit"]["geometry"],
+): boolean {
+  return (
+    geometry?.placements.some(
+      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
+    ) === true ||
+    geometry?.hitRegions?.some(
+      (region) =>
+        (region.modalScope !== undefined && region.modalScope !== null) || region.backdrop === true,
+    ) === true
+  );
 }
 
 function parseSession(value: string): bigint | null {

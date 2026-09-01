@@ -18,6 +18,8 @@ export interface NativeOverlayDescriptor {
   readonly clipToOwner: boolean;
   /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop: boolean;
+  /** Native modal root that owns this overlay, when it is modal. */
+  readonly modalScope?: string;
 }
 
 export interface NativeOverlayGeometryRect {
@@ -224,6 +226,9 @@ export function buildNativeOverlayPlan(
         zIndex: layer,
         clipToOwner: false,
         backdrop: isOverlayBackdrop(entry, root, parentBySemantic),
+        ...(root.node.props.kind === "overlay" && root.node.props.layer === "modal"
+          ? { modalScope: root.handle.node.toString(10) }
+          : {}),
       });
       bindings.set(descriptor.id, binding);
       overlays.push(descriptor);

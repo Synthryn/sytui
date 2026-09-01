@@ -9,6 +9,10 @@ import type {
 import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
+import {
+  projectNativeModalFocusScopes,
+  validateNativeModalGeometry,
+} from "./native-modal-scope.ts";
 
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_NATIVE_EVIDENCE_RECORDS = 65_536;
@@ -27,6 +31,10 @@ export interface NativeInteractionHitRegion {
   readonly layer?: VisualLayer;
   readonly paintOrder?: number;
   readonly visible?: boolean;
+  /** Generation-bound modal scope supplied by the committed native solve. */
+  readonly modalScope?: NativeInteractionTarget | null;
+  /** Whether this region is the explicit backdrop for its modal scope. */
+  readonly backdrop?: boolean;
 }
 
 /** One directional candidate reported by native focus geometry. */
@@ -136,6 +144,22 @@ function validateCommitEvidence(
         "positive committed native viewport dimensions",
         `${columns}x${rows}`,
       );
+    const witness = commit.geometry?.witness;
+    if (
+      witness !== undefined &&
+      (witness.transaction !== transaction ||
+        witness.sessionGeneration !== session ||
+        witness.sceneRevision !== sceneRevision ||
+        witness.rootEpoch !== rootEpoch ||
+        witness.columns !== columns ||
+        witness.rows !== rows)
+    ) {
+      return targetError(
+        "interaction.native.evidence.commit",
+        "native geometry witness matching the acknowledged commit",
+        `${witness.transaction}/${witness.sceneRevision}/${witness.rootEpoch}`,
+      );
+    }
     return success(
       Object.freeze({
         acknowledged: true as const,
@@ -422,6 +446,20 @@ function validateHitRegion(
       throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
     if (region.visible !== undefined && typeof region.visible !== "boolean")
       throw new TypeError("evidence.hit-region.visible must be boolean");
+    if (region.backdrop !== undefined && typeof region.backdrop !== "boolean")
+      throw new TypeError("evidence.hit-region.backdrop must be boolean");
+    if (region.modalScope !== undefined && region.modalScope !== null) {
+      const scope = validateNativeTarget(
+        region.modalScope,
+        expectedSession,
+        artifacts,
+        index,
+        "evidence.hit-region.modalScope",
+      );
+      if (!scope.ok) return scope;
+      canonicalUint64(region.modalScope.node, "evidence.hit-region.modalScope.node");
+      canonicalUint64(region.modalScope.generation, "evidence.hit-region.modalScope.generation");
+    }
     return success(true);
   } catch (cause: unknown) {
     return failure(
@@ -573,6 +611,8 @@ export function validateNativeEvidence(
     commit.value,
   );
   if (!targets.ok) return targets;
+  const modalGeometry = validateNativeModalGeometry(artifacts, evidence, targets.value);
+  if (!modalGeometry.ok) return modalGeometry;
   for (const region of evidence.hitRegions ?? []) {
     const valid = validateHitRegion(artifacts, region, expectedSession, targets.value);
     if (!valid.ok) return valid;
@@ -667,7 +707,7 @@ export function projectNativeEvidence(
       candidate.target.node,
     );
   }
-  const focusScopes = artifacts.focusScopes.map((scope) => {
+  const projectedFocusScopes = artifacts.focusScopes.map((scope) => {
     const values: Record<string, bigint> = {};
     for (const [key, target] of Object.entries(scope.directional ?? {})) {
       const source = key.slice(0, key.lastIndexOf(":"));
@@ -689,6 +729,10 @@ export function projectNativeEvidence(
       ...(Object.keys(values).length === 0 ? {} : { directional: Object.freeze(values) }),
     });
   });
+  const focusScopes =
+    evidence.commit.geometry === undefined
+      ? Object.freeze(projectedFocusScopes)
+      : projectNativeModalFocusScopes(projectedFocusScopes, targets, evidence.commit.geometry);
   return Object.freeze({
     ...artifacts,
     targets,

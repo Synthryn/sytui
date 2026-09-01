@@ -64,18 +64,14 @@ function activeModalTree(
   const targets = new Map<string, InteractionTarget>(
     scopes.targets.map((target) => [target.nodeId.toString(10), target]),
   );
-  const activeBoundaries = modalScopeBoundaries(activeScope, scopesById, dispatcher, targets);
+  const activeBoundaries = modalScopeBoundaries(activeScope, dispatcher, targets);
   if (activeBoundaries === null) return null;
   const inertBoundaries = new Set<bigint>();
   for (const scope of scopes.focusScopes) {
-    if (
-      scope.id === activeScope.id ||
-      scope.modal !== true ||
-      !isDescendantScope(scope.id, activeScope.id, scopesById)
-    ) {
+    if (scope.id === activeScope.id || scope.modal !== true) {
       continue;
     }
-    const boundaries = modalScopeBoundaries(scope, scopesById, dispatcher, targets);
+    const boundaries = modalScopeBoundaries(scope, dispatcher, targets);
     if (boundaries === null) return null;
     for (const boundary of boundaries) {
       if (activeBoundaries.has(boundary)) return null;
@@ -87,82 +83,41 @@ function activeModalTree(
 
 function modalScopeBoundaries(
   scope: FocusScopeDefinition,
-  scopes: ReadonlyMap<string, FocusScopeDefinition>,
   dispatcher: TargetLookup,
   targets: ReadonlyMap<string, InteractionTarget>,
 ): ReadonlySet<bigint> | null {
-  const parentScope =
-    scope.parentId === undefined || scope.parentId === null
-      ? undefined
-      : scopes.get(scope.parentId);
-  if (scope.parentId !== undefined && scope.parentId !== null && parentScope === undefined) {
-    return null;
-  }
-  if (parentScope?.modal === true && parentScope.nodeIds.length === 0) return null;
-  const parentNodes = new Set<bigint>(parentScope?.nodeIds ?? []);
   const boundaries = new Set<bigint>();
   for (const nodeId of scope.nodeIds) {
-    const boundary = modalBoundary(nodeId, parentNodes, dispatcher, targets);
+    const boundary = modalScopeBoundary(nodeId, dispatcher, targets);
     if (boundary === null) return null;
     boundaries.add(boundary);
   }
   return boundaries.size === 0 ? null : boundaries;
 }
 
-function isDescendantScope(
-  scopeId: string,
-  ancestorId: string,
-  scopes: ReadonlyMap<string, FocusScopeDefinition>,
-): boolean {
-  const seen = new Set<string>();
-  let current = scopes.get(scopeId)?.parentId ?? null;
-  let depth = 0;
-  while (current !== null && depth < MAX_INTERACTION_DEPTH) {
-    if (current === ancestorId) return true;
-    if (seen.has(current)) return false;
-    seen.add(current);
-    const scope = scopes.get(current);
-    if (scope === undefined) return false;
-    current = scope.parentId ?? null;
-    depth += 1;
-  }
-  return false;
-}
-
-function modalBoundary(
+function modalScopeBoundary(
   nodeId: bigint,
-  parentNodes: ReadonlySet<bigint>,
   dispatcher: TargetLookup,
   targets: ReadonlyMap<string, InteractionTarget>,
 ): bigint | null {
-  const chain: bigint[] = [];
   const seen = new Set<bigint>();
   let current: bigint | null = nodeId;
+  let firstModal: bigint | null = null;
   let depth = 0;
   while (current !== null && depth < MAX_INTERACTION_DEPTH) {
     if (seen.has(current)) return null;
     seen.add(current);
-    chain.push(current);
     const target = dispatcher.getTarget(current);
     if (target === undefined) return null;
+    const scopedTarget = targets.get(current.toString(10)) ?? target;
+    if (scopedTarget.layer === "modal") {
+      firstModal ??= current;
+      if (!scopedTarget.focusable) return current;
+    }
     current = target.parentId;
     depth += 1;
   }
-  if (current !== null) return null;
-  const candidates = chain.filter((candidate) => {
-    const target = targets.get(candidate.toString(10)) ?? dispatcher.getTarget(candidate);
-    return target?.layer === "modal";
-  });
-  for (const candidate of candidates.toReversed()) {
-    if (
-      ![...parentNodes].some((parentNodeId) =>
-        isOwnerForTarget(dispatcher, parentNodeId, candidate),
-      )
-    ) {
-      return candidate;
-    }
-  }
-  return null;
+  return current === null ? firstModal : null;
 }
 
 function belongsToActiveTree(
