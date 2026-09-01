@@ -15,6 +15,7 @@ mod capability_text_geometry;
 mod capability_tiers;
 mod capability_transfer;
 mod child_pty;
+mod child_pty_input;
 mod child_vt;
 mod child_vt_model;
 mod clock;
@@ -99,11 +100,16 @@ pub use child_pty::PosixChildPtySpawner;
 pub use child_pty::{
     ChildPty, ChildPtyCommand, ChildPtyError, ChildPtyExit, ChildPtyKiller, ChildPtyLimits,
     ChildPtyOptions, ChildPtyParts, ChildPtyPoll, ChildPtyProcess, ChildPtyReader,
-    ChildPtyReaderControl, ChildPtySession, ChildPtySnapshot, ChildPtySpawner, ChildPtyState,
-    ChildPtyStopReason, DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES,
-    DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES, DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES,
-    MAX_CHILD_PTY_ARGUMENTS, MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS,
-    MAX_CHILD_PTY_EXECUTABLE_BYTES, MAX_CHILD_PTY_OUTPUT_BYTES, MAX_CHILD_PTY_READ_BYTES,
+    ChildPtyReaderControl, ChildPtyResizer, ChildPtySession, ChildPtySnapshot, ChildPtySpawner,
+    ChildPtyState, ChildPtyStopReason, DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES,
+    DEFAULT_CHILD_PTY_MAX_INPUT_BYTES, DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES,
+    DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES, MAX_CHILD_PTY_ARGUMENTS,
+    MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS, MAX_CHILD_PTY_EXECUTABLE_BYTES,
+    MAX_CHILD_PTY_INPUT_BYTES, MAX_CHILD_PTY_OUTPUT_BYTES, MAX_CHILD_PTY_READ_BYTES,
+};
+pub use child_pty_input::{
+    CHILD_PTY_PRIMARY_POINTER_ID, ChildPtyInputBridge, ChildPtyInputError, ChildPtyInputSession,
+    DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES, MAX_CHILD_PTY_INPUT_RECORD_BYTES,
 };
 pub use child_vt::{
     ChildVt, ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic,
