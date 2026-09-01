@@ -24,6 +24,8 @@ pub struct ProbeSubmission {
 /// Parser observation that can settle a temporary input-mode probe.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProbeObservationKind {
+    /// Enhanced-keyboard capability reply observed by the keyboard adapter.
+    EnhancedKeyboard,
     /// Focus-in or focus-out report.
     Focus,
     /// Bracketed-paste report.
@@ -710,6 +712,7 @@ fn is_terminal_event(event: &ProbeEvent) -> bool {
 
 fn input_observation_kind_from_name(name: &str) -> Option<ProbeObservationKind> {
     match name {
+        "input.keyboard" => Some(ProbeObservationKind::EnhancedKeyboard),
         "input.focus" => Some(ProbeObservationKind::Focus),
         "input.bracketed-paste" => Some(ProbeObservationKind::BracketedPaste),
         "input.mouse.cell" => Some(ProbeObservationKind::MouseCell),
@@ -721,6 +724,9 @@ fn input_observation_kind_from_name(name: &str) -> Option<ProbeObservationKind> 
 
 fn input_observation_kind(record: &TerminalInputEvent) -> Option<ProbeObservationKind> {
     match &record.event {
+        InputEvent::Reply { kind: crate::InputReplyKind::Csi, command, .. } if command == "u" => {
+            Some(ProbeObservationKind::EnhancedKeyboard)
+        }
         InputEvent::Focus(_) => Some(ProbeObservationKind::Focus),
         InputEvent::Paste(_) => Some(ProbeObservationKind::BracketedPaste),
         InputEvent::Mouse(mouse)
@@ -745,6 +751,7 @@ fn input_observation_kind(record: &TerminalInputEvent) -> Option<ProbeObservatio
 fn observation_within_limits(record: &TerminalInputEvent, limits: ProbeLimits) -> bool {
     let bytes = match &record.event {
         InputEvent::Paste(text) => text.len(),
+        InputEvent::Reply { command, payload, .. } => command.len().saturating_add(payload.len()),
         InputEvent::Error(error) => error
             .expected
             .len()

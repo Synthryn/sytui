@@ -1278,6 +1278,10 @@ impl EnhancedKeyboardProbe {
 }
 
 impl ProbeEventSink for EnhancedKeyboardProbe {
+    fn probe_claim(&mut self, start: &ProbeStart) -> Option<crate::ProbeObservationKind> {
+        (start.name == KEYBOARD_PROBE_NAME).then_some(crate::ProbeObservationKind::EnhancedKeyboard)
+    }
+
     fn probe_started(&mut self, start: &ProbeStart) {
         let _ = self.track_start(start);
     }
@@ -1286,7 +1290,7 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
         self.apply_one_event(event);
     }
 
-    fn probe_input(&mut self, record: &TerminalInputEvent) -> Vec<ProbeToken> {
+    fn probe_input(&mut self, record: &TerminalInputEvent) {
         if let Some(token) = self.token {
             if same_generation(record, &self.generation) {
                 if let InputEvent::Reply { kind, command, payload } = &record.event {
@@ -1295,23 +1299,19 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
                             token,
                             reply: parse_keyboard_probe_payload(payload),
                         });
-                        return vec![token];
                     }
                 }
             }
         }
-        let _ = self.observe_record(record);
-        Vec::new()
-    }
-
-    fn probe_input_error(&mut self, record: &TerminalInputEvent) -> Vec<ProbeToken> {
         if same_generation(record, &self.generation)
             && matches!(record.event, InputEvent::Error(_) | InputEvent::Eof)
         {
-            self.token.into_iter().collect()
-        } else {
-            Vec::new()
+            self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
+            self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
+            self.queue_restore();
+            return;
         }
+        let _ = self.observe_record(record);
     }
 
     fn probe_generation_changed(&mut self, generation: &ProbeGeneration) {
@@ -1522,6 +1522,12 @@ mod tests {
         let starts = probe.start_pending(&mut dispatcher, 2).expect("confirmation start");
         assert_eq!(starts.len(), 1);
         peer.write(&starts[0].query).expect("confirmation query");
+        {
+            let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+            dispatcher
+                .acknowledge_write(starts[0].token, starts[0].query.len(), &mut sinks)
+                .expect("confirmation write acknowledgement");
+        }
         let records = peer.poll_events();
         probe.poll(&mut dispatcher, records, 3).expect("confirmation reply");
         assert_eq!(probe.capabilities().flags.bits(), KeyboardFlags::SUPPORTED);
