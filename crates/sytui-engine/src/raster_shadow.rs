@@ -257,10 +257,6 @@ pub(crate) fn raster_style_shadow(
 }
 
 /// Rasterize a public `PaintIR` shadow node without retaining a second surface.
-#[cfg_attr(
-    test,
-    expect(dead_code, reason = "the PaintIR adapter is exercised by the later lowerer")
-)]
 pub(crate) fn raster_paint_shadow(
     surface: &mut RgbaSurface,
     shadow: &PaintShadow,

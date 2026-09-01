@@ -876,10 +876,16 @@ fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::{
-        NativeTextSource, PaintNode, PaintResourceRef, PaintTransform, PixelGeometryGeneration,
-        RasterPromotionProfile,
+        CellSurface, Engine, FramePipelineOptions, LayoutResult, LayoutViewport, NativeTextSource,
+        PaintClip, PaintClipChain, PaintColor, PaintNode, PaintNodeKind, PaintRect,
+        PaintResourceRef, PaintTransform, PaintTraversalEvent, PixelDimensions,
+        PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+        PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile, TextLayoutOptions,
+        TextRun, TextRunBuffer, TextStyle, compose, default_unicode_profile,
     };
 
     fn resource() -> GraphicsFrameResource {
@@ -890,6 +896,153 @@ mod tests {
             [255; 16],
         )
         .expect("resource")
+    }
+
+    fn reference_geometry() -> PixelGeometry {
+        let layout = LayoutResult {
+            viewport: LayoutViewport { columns: 10, rows: 5 },
+            placements: Vec::new(),
+            active_conditions: Vec::new(),
+        };
+        let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+        let cell = PixelDimensions::try_new(8, 16).expect("cell dimensions");
+        let window = PixelDimensions::try_new(80, 80).expect("window dimensions");
+        let witness = PixelGeometryWitness::try_new(
+            layout.viewport,
+            generation.clone(),
+            PixelGeometryEvidence::new(
+                cell,
+                PixelGeometryConfidence::Observed,
+                PixelGeometryEvidenceSource::ProbeReply,
+                generation.clone(),
+            ),
+            PixelGeometryEvidence::observed(window, generation.clone()),
+        )
+        .expect("geometry witness");
+        PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+            .expect("pixel geometry")
+            .expect("observed geometry")
+    }
+
+    fn reference_paint() -> PaintIR {
+        let panel = PaintRect::new(1, 1, 10, 6);
+        let image = PaintResourceRef::image(7, 1).expect("image resource");
+        let text = PaintResourceRef::native_text(8, 1).expect("text resource");
+        let cells = PaintResourceRef::cell_surface(9, 1).expect("cell resource");
+        let clip =
+            PaintClipChain::from_clip(PaintClip::rounded_rect(panel, 2)).expect("rounded clip");
+        let text = PaintNode::NativeTextAnchor(
+            crate::NativeTextAnchor::new(text, PaintRect::new(2, 3, 8, 2))
+                .with_baseline(1)
+                .with_source(NativeTextSource::new("Kitty POC").expect("text source"))
+                .with_policy(crate::NativeTextPolicy::Preferred)
+                .with_stacking(crate::StackingMetadata::new(1, 5, false)),
+        );
+        PaintIR::from_nodes(vec![
+            PaintNode::shadow(
+                panel,
+                crate::PaintPoint::new(1, 1),
+                1,
+                1,
+                PaintColor::rgba(0, 0, 0, 160),
+            )
+            .with_stacking(crate::StackingMetadata::new(-2, 0, false)),
+            PaintNode::rounded_rect(panel, 2, PaintColor::rgb(20, 48, 90))
+                .with_stacking(crate::StackingMetadata::new(-1, 1, false)),
+            PaintNode::gradient(
+                panel,
+                crate::PaintPoint::new(1, 1),
+                crate::PaintPoint::new(11, 7),
+                vec![
+                    crate::GradientStop::new(0, PaintColor::rgb(20, 48, 90)),
+                    crate::GradientStop::new(10_000, PaintColor::rgb(72, 144, 220)),
+                ],
+            )
+            .with_stacking(crate::StackingMetadata::new(0, 2, false)),
+            PaintNode::clip_chain(
+                clip,
+                vec![PaintNode::image(image, PaintRect::new(2, 2, 8, 4)), text],
+            ),
+            PaintNode::image(image, PaintRect::new(3, 2, 6, 3))
+                .with_stacking(crate::StackingMetadata::new(2, 6, false)),
+            PaintNode::CellSurface(
+                CellSurface::new(cells, PaintRect::new(0, 0, 12, 1))
+                    .with_stacking(crate::StackingMetadata::new(-3, 7, false)),
+            ),
+        ])
+        .expect("reference paint")
+    }
+
+    fn text_frame(value: &str, columns: usize, style: u64) -> crate::TextFrame {
+        let run = TextRun::new(value, TextStyle::new(style)).expect("text run");
+        TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(columns, TextLayoutOptions::default())
+            .expect("text frame")
+    }
+
+    fn reference_raster(paint: &PaintIR) -> RgbaSurface {
+        let mut surface = RgbaSurface::new(16, 8).expect("raster surface");
+        let PaintNode::Shadow(shadow) = &paint.nodes()[0] else { panic!("shadow node") };
+        crate::raster_shadow::raster_paint_shadow(
+            &mut surface,
+            shadow,
+            Some(PaintRect::new(0, 0, 16, 8)),
+        )
+        .expect("shadow raster");
+        let PaintNode::RoundedRect(panel) = &paint.nodes()[1] else { panic!("rounded panel node") };
+        crate::raster_solid::fill_rounded_rect(
+            &mut surface,
+            panel.bounds,
+            panel.radius,
+            panel.fill,
+        );
+        let PaintNode::Gradient(gradient) = &paint.nodes()[2] else { panic!("gradient node") };
+        let raster = crate::raster_gradient::GradientRaster::linear(
+            gradient.start,
+            gradient.end,
+            gradient.stops.iter().copied(),
+        )
+        .expect("gradient raster");
+        raster
+            .rasterize(&mut surface, Some(crate::RgbaSurfaceRect::new(2, 2, 8, 4)))
+            .expect("gradient output");
+        surface
+    }
+
+    fn assert_reference_paint(paint: &PaintIR) {
+        paint.validate().expect("paint validation");
+        assert_eq!(paint.node_count(), 8);
+        assert_eq!(paint.resource_count(), 3);
+        assert_eq!(
+            paint.iter().map(PaintNode::kind).collect::<Vec<_>>(),
+            vec![
+                PaintNodeKind::Shadow,
+                PaintNodeKind::RoundedRect,
+                PaintNodeKind::Gradient,
+                PaintNodeKind::ClipChain,
+                PaintNodeKind::Image,
+                PaintNodeKind::NativeTextAnchor,
+                PaintNodeKind::Image,
+                PaintNodeKind::CellSurface,
+            ]
+        );
+        assert_eq!(
+            paint
+                .events()
+                .filter(|event| event.is_enter())
+                .map(PaintTraversalEvent::source_order)
+                .collect::<Vec<_>>(),
+            vec![0, 1, 2, 3, 4, 5, 6, 7]
+        );
+        assert_eq!(paint.iter().filter(|node| node.kind() == PaintNodeKind::Image).count(), 2);
+        assert_eq!(
+            paint
+                .native_text_sources()
+                .map(|(order, source)| (order, source.source_text()))
+                .collect::<Vec<_>>(),
+            vec![(5, "Kitty POC")]
+        );
     }
 
     #[test]
@@ -970,5 +1123,106 @@ mod tests {
         plan.push_resource(second).expect("resource");
         assert_eq!(plan.resource_bytes(), 32);
         plan.validate().expect("byte accounting");
+    }
+
+    #[test]
+    fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
+        let paint = reference_paint();
+        let geometry = reference_geometry();
+        let image = PaintResourceRef::image(7, 1).expect("image resource");
+        let cells = PaintResourceRef::cell_surface(9, 1).expect("cell resource");
+        let text = PaintResourceRef::native_text(8, 1).expect("text resource");
+
+        assert_reference_paint(&paint);
+
+        let raster = reference_raster(&paint);
+        let resource =
+            GraphicsFrameResource::from_surface(image, &raster).expect("raster resource");
+        assert_eq!(resource.byte_len(), 16 * 8 * crate::RGBA_BYTES_PER_PIXEL);
+        assert_eq!(resource.rgba(), raster.data());
+        assert!(raster.data().chunks_exact(4).any(|pixel| pixel[3] != 0));
+        let samples = [
+            raster.pixel(0, 0),
+            raster.pixel(1, 1),
+            raster.pixel(5, 4),
+            raster.pixel(10, 6),
+            raster.pixel(15, 7),
+        ];
+        assert_eq!(
+            samples,
+            [
+                Some([0, 0, 0, 18]),
+                Some([0, 0, 0, 71]),
+                Some([42, 89, 145, 255]),
+                Some([0, 0, 0, 160]),
+                Some([0, 0, 0, 0]),
+            ]
+        );
+
+        let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile(
+            &geometry,
+            paint.clone(),
+            RasterPromotionProfile::supported(),
+        )
+        .expect("graphics plan paint");
+        plan.push_resource(resource).expect("graphics plan resource");
+        plan.push_placement(
+            GraphicsFramePlacement::new(1, image, PaintRect::new(0, 0, 13, 9))
+                .with_visible_destination(Some(PaintRect::new(3, 2, 6, 5)))
+                .with_crop(GraphicsFrameCrop::new(2, 1, 12, 6))
+                .with_z_index(-1)
+                .with_source_order(0),
+        )
+        .expect("first placement");
+        plan.push_placement(
+            GraphicsFramePlacement::new(2, image, PaintRect::new(16, 16, 13, 9))
+                .with_visible_destination(Some(PaintRect::new(19, 18, 6, 5)))
+                .with_crop(GraphicsFrameCrop::new(2, 1, 12, 6))
+                .with_z_index(1)
+                .with_source_order(1),
+        )
+        .expect("second placement");
+        plan.set_damage([PaintRect::new(1, 1, 10, 6)]).expect("graphics damage");
+        plan.validate().expect("complete graphics plan");
+        let mut engine = Engine::new();
+        let committed = engine
+            .commit_frame_with_graphics_plan(FramePipelineOptions::new(10), plan.clone())
+            .expect("committed graphics frame");
+        assert_eq!(committed.graphics(), &plan);
+        assert_eq!(plan.resources().len(), 1);
+        assert_eq!(plan.placements().len(), 2);
+        assert_eq!(
+            plan.placements().iter().map(|placement| placement.resource()).collect::<Vec<_>>(),
+            vec![image, image]
+        );
+        assert_eq!(plan.resource_bytes(), raster.data().len());
+        assert_eq!(plan.promotion().expect("promotion plan").promotions().len(), 0);
+        assert_eq!(plan.promotion().expect("promotion plan").fallbacks().len(), 0);
+
+        let lowered = crate::cell_lowering::lower(None, &paint).expect("forced-cell lowering");
+        assert_eq!(lowered.nodes().len(), paint.node_count());
+        assert_eq!(
+            lowered.omissions().iter().map(|omission| omission.reason()).collect::<Vec<_>>(),
+            vec![
+                crate::cell_lowering::CellOmissionReason::BlurredShadow,
+                crate::cell_lowering::CellOmissionReason::Image,
+                crate::cell_lowering::CellOmissionReason::Image,
+            ]
+        );
+        assert!(lowered.nodes().iter().any(|node| matches!(
+            node.operation(),
+            crate::cell_lowering::CellLoweredOperation::NativeText { .. }
+        )));
+        assert!(lowered.nodes().iter().any(|node| matches!(
+            node.operation(),
+            crate::cell_lowering::CellLoweredOperation::NativeCell { .. }
+        )));
+        let mut frames = BTreeMap::new();
+        frames.insert(text, text_frame("Kitty", 8, 3));
+        frames.insert(cells, text_frame("CELL", 12, 2));
+        let surfaces = lowered.native_surfaces(&frames).expect("native cell surfaces");
+        let composed = compose(12, 8, &surfaces).expect("forced-cell composition");
+        assert_eq!(composed.screen().text_at(0, 0), Some("C"));
+        assert_eq!(composed.screen().text_at(3, 2), Some("K"));
     }
 }

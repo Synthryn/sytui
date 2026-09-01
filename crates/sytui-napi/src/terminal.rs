@@ -1716,4 +1716,208 @@ mod tests {
             .expect("unchanged frame");
         assert!(terminal.take_output(usize::MAX).expect("unchanged output").is_empty());
     }
+
+    fn reference_graphics_plan(session_generation: u64) -> sytui_engine::GraphicsFramePlan {
+        let layout = sytui_engine::LayoutResult {
+            viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
+            placements: Vec::new(),
+            active_conditions: Vec::new(),
+        };
+        let generation = sytui_engine::PixelGeometryGeneration::new(session_generation, "kitty", 1)
+            .expect("generation");
+        let cell = sytui_engine::PixelDimensions::try_new(8, 16).expect("cell");
+        let window = sytui_engine::PixelDimensions::try_new(80, 80).expect("window");
+        let witness = sytui_engine::PixelGeometryWitness::try_new(
+            layout.viewport,
+            generation.clone(),
+            sytui_engine::PixelGeometryEvidence::observed(cell, generation.clone()),
+            sytui_engine::PixelGeometryEvidence::observed(window, generation.clone()),
+        )
+        .expect("geometry witness");
+        let geometry =
+            sytui_engine::PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+                .expect("pixel geometry")
+                .expect("observed geometry");
+
+        let image = sytui_engine::PaintResourceRef::image(7, 1).expect("image resource");
+        let text = sytui_engine::PaintResourceRef::native_text(8, 1).expect("text resource");
+        let panel = sytui_engine::PaintRect::new(1, 1, 10, 6);
+        let paint = sytui_engine::PaintIR::from_nodes(vec![
+            sytui_engine::PaintNode::shadow(
+                panel,
+                sytui_engine::PaintPoint::new(1, 1),
+                1,
+                1,
+                sytui_engine::PaintColor::rgba(0, 0, 0, 160),
+            ),
+            sytui_engine::PaintNode::rounded_rect(
+                panel,
+                2,
+                sytui_engine::PaintColor::rgb(20, 48, 90),
+            ),
+            sytui_engine::PaintNode::gradient(
+                panel,
+                sytui_engine::PaintPoint::new(1, 1),
+                sytui_engine::PaintPoint::new(11, 7),
+                vec![
+                    sytui_engine::GradientStop::new(0, sytui_engine::PaintColor::rgb(20, 48, 90)),
+                    sytui_engine::GradientStop::new(
+                        10_000,
+                        sytui_engine::PaintColor::rgb(72, 144, 220),
+                    ),
+                ],
+            ),
+            sytui_engine::PaintNode::native_text_with_source(
+                text,
+                sytui_engine::PaintRect::new(2, 3, 8, 2),
+                sytui_engine::NativeTextSource::new("Kitty POC").expect("text source"),
+            ),
+        ])
+        .expect("reference paint");
+        let mut plan = sytui_engine::GraphicsFramePlan::for_geometry_with_paint_profile(
+            &geometry,
+            paint,
+            sytui_engine::RasterPromotionProfile::supported(),
+        )
+        .expect("graphics paint plan");
+        plan.push_resource(
+            sytui_engine::GraphicsFrameResource::new(image, 16, 8, vec![64; 16 * 8 * 4])
+                .expect("graphics resource"),
+        )
+        .expect("resource admission");
+        plan.push_placement(
+            sytui_engine::GraphicsFramePlacement::new(
+                1,
+                image,
+                sytui_engine::PaintRect::new(0, 0, 13, 9),
+            )
+            .with_visible_destination(Some(sytui_engine::PaintRect::new(3, 2, 6, 5)))
+            .with_crop(sytui_engine::GraphicsFrameCrop::new(2, 1, 12, 6))
+            .with_z_index(1)
+            .with_source_order(0),
+        )
+        .expect("first placement");
+        plan.push_placement(
+            sytui_engine::GraphicsFramePlacement::new(
+                2,
+                image,
+                sytui_engine::PaintRect::new(16, 16, 13, 9),
+            )
+            .with_visible_destination(Some(sytui_engine::PaintRect::new(19, 18, 6, 5)))
+            .with_crop(sytui_engine::GraphicsFrameCrop::new(2, 1, 12, 6))
+            .with_z_index(2)
+            .with_source_order(1),
+        )
+        .expect("second placement");
+        plan.set_damage([panel]).expect("graphics damage");
+        plan.validate().expect("complete graphics plan");
+        plan
+    }
+
+    fn apc_frames(bytes: &[u8]) -> Vec<&[u8]> {
+        let mut frames = Vec::new();
+        let mut start = 0;
+        while start < bytes.len() {
+            let offset = bytes[start..]
+                .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
+                .position(|window| window == sytui_terminal::KITTY_APC_TERMINATOR)
+                .expect("APC terminator");
+            let end = start + offset + sytui_terminal::KITTY_APC_TERMINATOR.len();
+            frames.push(&bytes[start..end]);
+            start = end;
+        }
+        frames
+    }
+
+    fn expected_transfer() -> Vec<u8> {
+        let payload = sytui_terminal::KittyTransferPayload::rgba(16, 8, vec![64; 16 * 8 * 4])
+            .expect("transfer payload");
+        sytui_terminal::KittyTransferFrame::new(
+            &payload,
+            sytui_terminal::TransferLimits::default_for(sytui_terminal::TransferMedia::Chunked),
+        )
+        .expect("transfer frame")
+        .with_image_id(sytui_terminal::KittyImageId::new(1).expect("image id"))
+        .expect("image transfer")
+        .into_bytes()
+    }
+
+    fn allow_static_composition(terminal: &mut NativeTerminal, session_generation: u64) {
+        // Two placements require stronger proof than Kitty media support.
+        terminal.trusted_graphics.as_mut().expect("trusted graphics").graphics.composition =
+            sytui_terminal::CompositionCapabilities::supported(session_generation);
+    }
+
+    #[test]
+    fn committed_reference_scene_has_exact_initial_reconnect_and_cleanup_frames() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        allow_static_composition(&mut terminal, 7);
+        let initial = reference_graphics_plan(7);
+        assert_eq!(initial.paint().map(sytui_engine::PaintIR::node_count), Some(4));
+        assert_eq!(initial.resources().len(), 1);
+        assert_eq!(initial.resources()[0].byte_len(), 16 * 8 * 4);
+        let transfer = expected_transfer();
+        let placements = [
+            b"\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,z=1\x1b\\".as_slice(),
+            b"\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,z=2\x1b\\".as_slice(),
+        ];
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
+            .expect("initial graphics frame");
+        let initial_output = terminal.take_output(usize::MAX).expect("initial output");
+        assert_eq!(&initial_output[..5], b"cells");
+        let initial_frames = apc_frames(&initial_output[5..]);
+        assert_eq!(initial_frames.len(), 3);
+        assert_eq!(initial_frames[0], transfer.as_slice());
+        assert_eq!(initial_frames[1], placements[0]);
+        assert_eq!(initial_frames[2], placements[1]);
+        assert_eq!(terminal.graphics.resource_count(), 1);
+        assert_eq!(terminal.graphics.residency_count(), 1);
+        assert_eq!(terminal.graphics.placement_count(), 2);
+
+        terminal
+            .install_trusted_graphics_for_test(8, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("reconnected test evidence");
+        allow_static_composition(&mut terminal, 8);
+        let reconnect = reference_graphics_plan(8);
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&reconnect), 8, &AtomicBool::new(false))
+            .expect("reconnect graphics frame");
+        let reconnect_output = terminal.take_output(usize::MAX).expect("reconnect output");
+        assert_eq!(&reconnect_output[..5], b"cells");
+        let reconnect_frames = apc_frames(&reconnect_output[5..]);
+        assert_eq!(reconnect_frames.len(), 3);
+        assert_eq!(reconnect_frames[0], transfer.as_slice());
+        assert_eq!(reconnect_frames[1], placements[0]);
+        assert_eq!(reconnect_frames[2], placements[1]);
+        assert_eq!(terminal.graphics.residency_count(), 1);
+        assert_eq!(terminal.graphics.placement_count(), 2);
+
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("graphics cleanup");
+        let cleanup_output = terminal.take_output(usize::MAX).expect("cleanup output");
+        assert_eq!(&cleanup_output[..5], b"cells");
+        assert_eq!(
+            apc_frames(&cleanup_output[5..]),
+            vec![
+                b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".as_slice(),
+                b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\".as_slice(),
+                b"\x1b_Ga=d,i=1,d=I\x1b\\".as_slice(),
+            ]
+        );
+        assert_eq!(terminal.graphics.resource_count(), 0);
+        assert_eq!(terminal.graphics.residency_count(), 0);
+        assert_eq!(terminal.graphics.placement_count(), 0);
+        assert!(!terminal.graphics.has_state());
+
+        terminal
+            .write_committed_graphics_frame(b"forced-cells", None, 8, &AtomicBool::new(false))
+            .expect("forced-cell frame");
+        assert_eq!(terminal.take_output(usize::MAX).expect("forced-cell output"), b"forced-cells");
+    }
 }
