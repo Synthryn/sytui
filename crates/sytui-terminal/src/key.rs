@@ -3,8 +3,8 @@ use core::fmt;
 use sytui_protocol::{KeyPhase, Modifiers};
 
 use crate::{
-    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, TerminalSignal,
-    TerminalSize,
+    KeyboardProtocol, MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent,
+    TerminalSignal, TerminalSize,
 };
 
 /// Maximum raw bytes retained while an escape or UTF-8 record is split.
@@ -54,6 +54,12 @@ pub struct KeyEvent {
     pub key: Key,
     /// Modifier bits preserved from the report.
     pub modifiers: Modifiers,
+    /// Encoding that produced this key report.
+    ///
+    /// Enhanced phase, modifier, alternate-key, and associated-text evidence
+    /// is valid only for [`KeyboardProtocol::Kitty`] reports. Legacy CSI/SS3
+    /// reports retain their parsed fields but cannot claim enhanced support.
+    pub protocol: KeyboardProtocol,
     /// Kitty key phase.
     pub phase: KeyPhase,
     /// Shifted physical key, when reported by Kitty.
@@ -69,11 +75,24 @@ impl KeyEvent {
         Self {
             key,
             modifiers: Modifiers::empty(),
+            protocol: KeyboardProtocol::Classic,
             phase: KeyPhase::Press,
             shifted_key: None,
             base_layout_key: None,
             text: None,
         }
+    }
+
+    /// Return whether this event came from the enhanced Kitty encoding.
+    #[must_use]
+    pub const fn is_enhanced(&self) -> bool {
+        matches!(self.protocol, KeyboardProtocol::Kitty)
+    }
+
+    /// Return the parser encoding provenance for this event.
+    #[must_use]
+    pub const fn encoding(&self) -> KeyboardProtocol {
+        self.protocol
     }
 }
 
@@ -988,6 +1007,7 @@ impl InputParser {
         KeyEvent {
             key: Key::Control(key),
             modifiers: Modifiers::new(Modifiers::CONTROL).unwrap_or_else(|_| Modifiers::empty()),
+            protocol: KeyboardProtocol::Classic,
             phase: KeyPhase::Press,
             shifted_key: None,
             base_layout_key: None,
@@ -1039,6 +1059,7 @@ impl InputParser {
                     KeyEvent {
                         key: Key::Character(char::from(byte)),
                         modifiers,
+                        protocol: KeyboardProtocol::Classic,
                         phase: KeyPhase::Press,
                         shifted_key: None,
                         base_layout_key: None,
@@ -1446,6 +1467,7 @@ impl InputParser {
                             KeyEvent {
                                 key,
                                 modifiers,
+                                protocol: KeyboardProtocol::Classic,
                                 phase,
                                 shifted_key: None,
                                 base_layout_key: None,
@@ -1463,6 +1485,21 @@ impl InputParser {
                 return true;
             }
         }
+        // Kitty keyboard capability replies use the private `?` marker and
+        // carry the active enhancement flags as a decimal payload. Keep the
+        // marker out of the payload so the shared probe matcher can correlate
+        // the reply without mistaking it for a key report.
+        if final_byte == 'u' && parsed.private_marker == Some('?') {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: String::from("u"),
+                    payload: raw.chars().skip(1).collect(),
+                },
+            );
+            return true;
+        }
         if let Some(key) = csi_key(final_byte) {
             if parsed.subparameters.first().is_none_or(|field| field.len() == 1)
                 && parsed.subparameters.len() <= 2
@@ -1477,6 +1514,7 @@ impl InputParser {
                         KeyEvent {
                             key,
                             modifiers,
+                            protocol: KeyboardProtocol::Classic,
                             phase,
                             shifted_key: None,
                             base_layout_key: None,
@@ -1904,7 +1942,15 @@ fn modify_other_keys(parsed: &ParsedCsi) -> Option<KeyEvent> {
     }
     let key = key_from_codepoint(parsed.parameters[2]?)?;
     let (modifiers, phase) = csi_modifiers(parsed)?;
-    Some(KeyEvent { key, modifiers, phase, shifted_key: None, base_layout_key: None, text: None })
+    Some(KeyEvent {
+        key,
+        modifiers,
+        protocol: KeyboardProtocol::Classic,
+        phase,
+        shifted_key: None,
+        base_layout_key: None,
+        text: None,
+    })
 }
 
 fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
@@ -1943,7 +1989,15 @@ fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
             field.iter().copied().flatten().map(kitty_text_char).collect::<Option<String>>()
         }
     };
-    Some(KeyEvent { key, modifiers, phase, shifted_key, base_layout_key, text })
+    Some(KeyEvent {
+        key,
+        modifiers,
+        protocol: KeyboardProtocol::Kitty,
+        phase,
+        shifted_key,
+        base_layout_key,
+        text,
+    })
 }
 
 fn key_from_codepoint(code: u32) -> Option<Key> {
@@ -2198,6 +2252,40 @@ mod tests {
         assert!(matches!(
             result.events[1].event,
             InputEvent::Key(KeyEvent { text: Some(ref text), .. }) if text == "\t"
+        ));
+        assert!(matches!(
+            result.events[1].event,
+            InputEvent::Key(KeyEvent { protocol: KeyboardProtocol::Kitty, .. })
+        ));
+    }
+
+    #[test]
+    fn classic_csi_key_reports_retain_classic_provenance() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[1;5A", 1);
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Key(KeyEvent { protocol: KeyboardProtocol::Classic, .. }),
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn kitty_keyboard_query_reply_keeps_flags_typed_and_strips_private_marker() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[?31u", 1);
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command,
+                    payload,
+                },
+                ..
+            }] if command == "u" && payload == "31"
         ));
     }
 
