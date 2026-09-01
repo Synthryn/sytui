@@ -226,8 +226,8 @@ pub use kitty_recovery::{
 pub use kitty_stacking::{
     KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, KittyRasterPromotion, KittyRasterPromotionReason,
     KittyStackingBounds, KittyStackingEntry, KittyStackingError, KittyStackingErrorKind,
-    KittyStackingKey, KittyStackingKind, KittyStackingPlan, MAX_KITTY_STACKING_ENTRIES,
-    lower_kitty_stacking,
+    KittyStackingKey, KittyStackingKind, KittyStackingPlan, MAX_KITTY_STACKING_COMPARISONS,
+    MAX_KITTY_STACKING_ENTRIES, MAX_KITTY_STACKING_PROMOTION_REFERENCES, lower_kitty_stacking,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,

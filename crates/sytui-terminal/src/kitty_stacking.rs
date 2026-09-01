@@ -12,6 +12,10 @@ use crate::{KittyField, capability_composition::PlacementTextLayer};
 
 /// Maximum entries admitted by one Kitty stacking lowering.
 pub const MAX_KITTY_STACKING_ENTRIES: usize = 65_536;
+/// Maximum candidate comparisons admitted by one text-promotion analysis.
+pub const MAX_KITTY_STACKING_COMPARISONS: usize = 16 * 1024 * 1024;
+/// Maximum image identity references retained while collecting promotions.
+pub const MAX_KITTY_STACKING_PROMOTION_REFERENCES: usize = 1024 * 1024;
 /// Kitty's signed z boundary below which images are drawn under cell
 /// backgrounds with non-default colors.
 pub const KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD: i32 = i32::MIN / 2;
@@ -309,6 +313,10 @@ pub enum KittyStackingErrorKind {
     DuplicateIdentity,
     /// Two entries use the same source-order tie breaker.
     DuplicateSourceOrder,
+    /// Promotion analysis would inspect too many candidate pairs.
+    ComparisonLimitExceeded,
+    /// Promotion analysis would retain too many image identity references.
+    PromotionReferenceLimitExceeded,
 }
 
 /// Error returned when stacking metadata cannot be represented safely.
@@ -320,6 +328,10 @@ pub enum KittyStackingError {
     DuplicateIdentity { identity: u64 },
     /// A source order was repeated, so a deterministic tie cannot be formed.
     DuplicateSourceOrder { source_order: u64 },
+    /// Promotion analysis would inspect too many candidate pairs.
+    ComparisonLimitExceeded { comparisons: usize, maximum: usize },
+    /// Promotion analysis would retain too many image identity references.
+    PromotionReferenceLimitExceeded { references: usize, maximum: usize },
 }
 
 impl KittyStackingError {
@@ -330,6 +342,10 @@ impl KittyStackingError {
             Self::EntryLimitExceeded { .. } => KittyStackingErrorKind::EntryLimitExceeded,
             Self::DuplicateIdentity { .. } => KittyStackingErrorKind::DuplicateIdentity,
             Self::DuplicateSourceOrder { .. } => KittyStackingErrorKind::DuplicateSourceOrder,
+            Self::ComparisonLimitExceeded { .. } => KittyStackingErrorKind::ComparisonLimitExceeded,
+            Self::PromotionReferenceLimitExceeded { .. } => {
+                KittyStackingErrorKind::PromotionReferenceLimitExceeded
+            }
         }
     }
 }
@@ -346,6 +362,14 @@ impl fmt::Display for KittyStackingError {
             Self::DuplicateSourceOrder { source_order } => {
                 write!(formatter, "Kitty stacking source order {source_order} is repeated")
             }
+            Self::ComparisonLimitExceeded { comparisons, maximum } => write!(
+                formatter,
+                "Kitty stacking promotion comparisons {comparisons} exceed maximum {maximum}"
+            ),
+            Self::PromotionReferenceLimitExceeded { references, maximum } => write!(
+                formatter,
+                "Kitty stacking promotion references {references} exceed maximum {maximum}"
+            ),
         }
     }
 }
@@ -474,12 +498,29 @@ pub fn lower_kitty_stacking(
     }
     ordered.sort_by_key(|entry| entry.key());
 
-    let promotions = text_promotions(&ordered);
+    let promotions = text_promotions(&ordered)?;
     Ok(KittyStackingPlan { entries: ordered, promotions })
 }
 
-fn text_promotions(entries: &[KittyStackingEntry]) -> Vec<KittyRasterPromotion> {
+fn text_promotions(
+    entries: &[KittyStackingEntry],
+) -> Result<Vec<KittyRasterPromotion>, KittyStackingError> {
+    let text_count = entries.iter().filter(|entry| entry.kind.is_native_text()).count();
+    let comparisons = text_count.checked_mul(entries.len()).ok_or(
+        KittyStackingError::ComparisonLimitExceeded {
+            comparisons: usize::MAX,
+            maximum: MAX_KITTY_STACKING_COMPARISONS,
+        },
+    )?;
+    if comparisons > MAX_KITTY_STACKING_COMPARISONS {
+        return Err(KittyStackingError::ComparisonLimitExceeded {
+            comparisons,
+            maximum: MAX_KITTY_STACKING_COMPARISONS,
+        });
+    }
+
     let mut promotions = Vec::new();
+    let mut promotion_references: usize = 0;
     for text in entries {
         if !text.kind.is_native_text() {
             continue;
@@ -491,6 +532,19 @@ fn text_promotions(entries: &[KittyStackingEntry]) -> Vec<KittyRasterPromotion> 
         for graphics in entries.iter().filter(|entry| {
             entry.kind.is_image() && entry.alpha != 0 && entry.bounds.overlaps(text.bounds)
         }) {
+            let references = promotion_references.checked_add(1).ok_or(
+                KittyStackingError::PromotionReferenceLimitExceeded {
+                    references: usize::MAX,
+                    maximum: MAX_KITTY_STACKING_PROMOTION_REFERENCES,
+                },
+            )?;
+            if references > MAX_KITTY_STACKING_PROMOTION_REFERENCES {
+                return Err(KittyStackingError::PromotionReferenceLimitExceeded {
+                    references,
+                    maximum: MAX_KITTY_STACKING_PROMOTION_REFERENCES,
+                });
+            }
+            promotion_references = references;
             match graphics.key().cmp(&text.key()) {
                 Ordering::Less => {
                     before_graphics.push(graphics.identity);
@@ -518,7 +572,7 @@ fn text_promotions(entries: &[KittyStackingEntry]) -> Vec<KittyRasterPromotion> 
             });
         }
     }
-    promotions
+    Ok(promotions)
 }
 
 #[cfg(test)]
@@ -654,6 +708,79 @@ mod tests {
         assert_eq!(
             lower_kitty_stacking([entry(1, 0, 7), entry(2, 0, 7)]),
             Err(KittyStackingError::DuplicateSourceOrder { source_order: 7 })
+        );
+    }
+
+    #[test]
+    fn comparison_budget_rejects_dense_promotion_analysis() {
+        let entry_count = 8_192;
+        let text_count = MAX_KITTY_STACKING_COMPARISONS / entry_count + 1;
+        assert!(text_count < entry_count);
+
+        let mut entries = Vec::with_capacity(entry_count);
+        for source_order in 0..text_count {
+            let identity = source_order as u64;
+            entries.push(KittyStackingEntry::new(
+                identity,
+                KittyStackingKind::NativeText,
+                0,
+                0,
+                identity,
+                FOOTPRINT,
+            ));
+        }
+        for source_order in text_count..entry_count {
+            let identity = source_order as u64;
+            entries.push(KittyStackingEntry::new(
+                identity,
+                KittyStackingKind::NativeCell,
+                0,
+                0,
+                identity,
+                FOOTPRINT,
+            ));
+        }
+
+        assert_eq!(
+            lower_kitty_stacking(entries),
+            Err(KittyStackingError::ComparisonLimitExceeded {
+                comparisons: text_count * entry_count,
+                maximum: MAX_KITTY_STACKING_COMPARISONS,
+            })
+        );
+    }
+
+    #[test]
+    fn promotion_reference_budget_rejects_dense_overlapping_promotions() {
+        let text_count = 17;
+        let image_count = MAX_KITTY_STACKING_PROMOTION_REFERENCES / text_count + 1;
+        let entry_count = text_count + image_count;
+        assert!(entry_count <= MAX_KITTY_STACKING_ENTRIES);
+        assert!(text_count * entry_count <= MAX_KITTY_STACKING_COMPARISONS);
+
+        let mut entries = Vec::with_capacity(entry_count);
+        for source_order in 0..text_count {
+            let identity = source_order as u64;
+            entries.push(KittyStackingEntry::new(
+                identity,
+                KittyStackingKind::NativeText,
+                0,
+                0,
+                identity,
+                FOOTPRINT,
+            ));
+        }
+        for source_order in text_count..entry_count {
+            let identity = source_order as u64;
+            entries.push(entry(identity, -1, identity).above_text());
+        }
+
+        assert_eq!(
+            lower_kitty_stacking(entries),
+            Err(KittyStackingError::PromotionReferenceLimitExceeded {
+                references: MAX_KITTY_STACKING_PROMOTION_REFERENCES + 1,
+                maximum: MAX_KITTY_STACKING_PROMOTION_REFERENCES,
+            })
         );
     }
 }
