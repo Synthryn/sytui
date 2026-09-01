@@ -3003,6 +3003,35 @@ impl PaintList {
         self.analyze_stacking()
     }
 
+    /// Plan the smallest renderer-neutral raster promotions for this list.
+    ///
+    /// The planner keeps ordinary panels and native text on the cell path and
+    /// returns only contexts whose exact order or effect semantics need a
+    /// graphics-capable lowerer.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded planning error when paint admission, stacking, or
+    /// promotion allocation cannot be represented.
+    pub fn plan_raster_promotions(
+        &self,
+    ) -> Result<crate::RasterPromotionPlan, crate::RasterPromotionError> {
+        crate::raster_promotion::plan_raster_promotions(self)
+    }
+
+    /// Plan raster promotions using an explicit renderer-neutral profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded planning error when paint admission, stacking, or
+    /// promotion allocation cannot be represented.
+    pub fn plan_raster_promotions_with_profile(
+        &self,
+        profile: crate::RasterPromotionProfile,
+    ) -> Result<crate::RasterPromotionPlan, crate::RasterPromotionError> {
+        crate::raster_promotion::plan_raster_promotions_with_profile(self, profile)
+    }
+
     /// Return a flat paint order only when all contexts are representable.
     ///
     /// This is intentionally separate from [`Self::paint_order`]: a caller

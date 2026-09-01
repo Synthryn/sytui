@@ -19,6 +19,7 @@ mod node;
 mod paint;
 mod pixel_geometry;
 mod raster_gradient;
+mod raster_promotion;
 mod raster_shadow;
 mod raster_solid;
 mod render;
@@ -118,6 +119,15 @@ pub use pixel_geometry::{
     PixelGeometryError, PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, PixelPlacement,
     PixelRect, map_layout_to_pixels,
+};
+pub use raster_promotion::{
+    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_CONTEXTS, MAX_RASTER_PROMOTION_REASONS,
+    MAX_RASTER_PROMOTION_TEXT, PromotionPlan, PromotionPlanner, PromotionProfile,
+    RasterPromotionAllocation, RasterPromotionCapability, RasterPromotionContext,
+    RasterPromotionError, RasterPromotionErrorKind, RasterPromotionFallback,
+    RasterPromotionFallbackReason, RasterPromotionPlan, RasterPromotionPlanner,
+    RasterPromotionProfile, RasterPromotionSupport, RasterPromotionText, plan_raster_promotions,
+    plan_raster_promotions_with_profile,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,

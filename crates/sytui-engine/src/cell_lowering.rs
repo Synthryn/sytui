@@ -846,7 +846,7 @@ enum ClipTransformState {
 /// cell path promotes conservatively instead of guessing through a mask or
 /// unsupported transform.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Footprint {
+pub(crate) enum Footprint {
     Empty,
     Known(PaintRect),
     Uncertain(Option<PaintRect>),
@@ -854,7 +854,14 @@ enum Footprint {
 }
 
 impl Footprint {
-    fn may_overlap(self, other: Self) -> bool {
+    pub(crate) fn bounds(self) -> Option<PaintRect> {
+        match self {
+            Self::Known(bounds) | Self::Uncertain(Some(bounds)) => Some(bounds),
+            Self::Empty | Self::Uncertain(None) | Self::Unknown => None,
+        }
+    }
+
+    pub(crate) fn may_overlap(self, other: Self) -> bool {
         match (self, other) {
             (Self::Empty, _) | (_, Self::Empty) => false,
             (
@@ -875,7 +882,7 @@ struct WorldFootprintContext {
     uncertain: bool,
 }
 
-fn world_footprints(paint: &PaintIR) -> Result<Vec<Footprint>, CellLoweringError> {
+pub(crate) fn world_footprints(paint: &PaintIR) -> Result<Vec<Footprint>, CellLoweringError> {
     let mut footprints = vec![Footprint::Unknown; paint.node_count()];
     let mut source_order = 0;
     let context = WorldFootprintContext {
@@ -1153,7 +1160,7 @@ fn shadow_bounds(
     ))
 }
 
-const fn axis_aligned(transform: PaintTransform) -> bool {
+pub(crate) const fn axis_aligned(transform: PaintTransform) -> bool {
     transform.m12 == 0 && transform.m21 == 0
 }
 
@@ -1326,7 +1333,7 @@ fn register_context(
     Ok(())
 }
 
-const fn is_graphical(kind: PaintNodeKind) -> bool {
+pub(crate) const fn is_graphical(kind: PaintNodeKind) -> bool {
     matches!(
         kind,
         PaintNodeKind::Rect
