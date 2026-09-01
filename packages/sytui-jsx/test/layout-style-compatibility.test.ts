@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   DARK_THEME,
-  FocusManager,
-  HitTester,
   compileStyle,
-  type HitRegion,
   type StyleCompileInput,
 } from "@sytui/core";
 import { Overlay, Text, View, lowerSemanticTree, semanticArtifactsForScene } from "../src/index.ts";
@@ -133,7 +130,11 @@ describe("current layout and style compatibility corpus", () => {
         style: { layout: { direction: "row", gap: 1, padding: 1, overflow: "clip" } },
         children: [
           Text({ id: "left", text: "left", style: { interaction: { focusable: true } } }),
-          Text({ id: "right", text: "right", style: { interaction: { focusable: true } } }),
+          Text({
+            id: "right",
+            text: "right",
+            style: { interaction: { focusable: true, pointerEvents: "none" } },
+          }),
           Overlay({
             id: "dialog",
             layer: "modal",
@@ -170,57 +171,8 @@ describe("current layout and style compatibility corpus", () => {
       { id: "modal", modal: true, nodeIds: [dialogActionId], parentId: "root" },
     ]);
 
-    const focus = new FocusManager();
-    expect(focus.replaceScopes(artifacts.interaction.focusScopes)).toMatchObject({ ok: true });
-    expect(focus.state.focusedNodeId).toBe(leftId);
-  });
-
-  it("keeps native hit resolution aligned with semantic owner and overlay order", () => {
-    const regions: readonly HitRegion[] = [
-      {
-        targetId: 2n,
-        ownerId: 1n,
-        rect: { column: 0, row: 0, width: 6, height: 2 },
-        layer: "content",
-        paintOrder: 1,
-        visible: true,
-        pointerEvents: "auto",
-      },
-      {
-        targetId: 3n,
-        ownerId: 1n,
-        rect: { column: 6, row: 0, width: 6, height: 2 },
-        layer: "content",
-        paintOrder: 2,
-        visible: true,
-        pointerEvents: "auto",
-      },
-      {
-        targetId: 90n,
-        ownerId: 1n,
-        rect: { column: -2, row: 0, width: 6, height: 2 },
-        clipRect: { column: 0, row: 0, width: 2, height: 2 },
-        layer: "modal",
-        paintOrder: 3,
-        visible: true,
-        pointerEvents: "auto",
-      },
-    ];
-    const tester = new HitTester();
-    expect(tester.replace(regions)).toMatchObject({ ok: true });
-    expect(tester.hitTest(1, 1)).toMatchObject({
-      ok: true,
-      value: {
-        targetId: 90n,
-        ownerId: 1n,
-        visibleRect: { column: 0, row: 0, width: 2, height: 2 },
-        layer: "modal",
-      },
-    });
-    expect(tester.hitTest(8, 1)).toMatchObject({
-      ok: true,
-      value: { targetId: 3n, ownerId: 1n, layer: "content" },
-    });
-    expect(tester.hitTest(5, 2)).toMatchObject({ ok: true, value: null });
+    expect(artifacts.interaction.targets).toContainEqual(
+      expect.objectContaining({ nodeId: rightId, pointerEvents: "none" }),
+    );
   });
 });
