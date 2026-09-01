@@ -373,10 +373,67 @@ pub struct ChildPtyPoll {
     pub state: ChildPtyState,
 }
 
+/// Control contract supplied by a PTY backend for interrupting its reader.
+pub trait ChildPtyReaderControl: Send + Sync {
+    /// Interrupt a read that may currently be blocked.
+    ///
+    /// The implementation must wake the reader and return once the wakeup has
+    /// been issued. It must not depend on the owner joining the reader task;
+    /// cleanup waits for that task only after requesting this interruption.
+    fn interrupt(&self);
+}
+
+struct NoopReaderControl;
+
+impl ChildPtyReaderControl for NoopReaderControl {
+    fn interrupt(&self) {}
+}
+
+/// A child PTY reader with an explicit cancellation/wakeup contract.
+pub struct ChildPtyReader {
+    reader: Box<dyn Read + Send>,
+    control: Arc<dyn ChildPtyReaderControl>,
+}
+
+impl ChildPtyReader {
+    /// Wrap a reader that is guaranteed not to block after cancellation.
+    ///
+    /// Cancellation is supplied by the owner task flag and reader-thread
+    /// wakeup. Use [`Self::with_control`] when the reader can block in
+    /// [`Read::read`].
+    #[must_use]
+    pub fn nonblocking(reader: impl Read + Send + 'static) -> Self {
+        Self { reader: Box::new(reader), control: Arc::new(NoopReaderControl) }
+    }
+
+    /// Wrap a reader with a control handle that interrupts blocked reads.
+    ///
+    /// The control handle is part of the reader's ownership contract. It must
+    /// make an active [`Read::read`] return and must not require the reader
+    /// task to be joined before returning.
+    #[must_use]
+    pub fn with_control(
+        reader: impl Read + Send + 'static,
+        control: Arc<dyn ChildPtyReaderControl>,
+    ) -> Self {
+        Self { reader: Box::new(reader), control }
+    }
+
+    fn control(&self) -> Arc<dyn ChildPtyReaderControl> {
+        Arc::clone(&self.control)
+    }
+}
+
+impl Read for ChildPtyReader {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.reader.read(buffer)
+    }
+}
+
 /// A reader/writer/process bundle supplied by a PTY backend.
 pub struct ChildPtyParts {
-    /// Blocking PTY master reader.
-    pub reader: Box<dyn Read + Send>,
+    /// Reader carrying the required interruption contract.
+    pub reader: ChildPtyReader,
     /// PTY master writer retained until owner cleanup.
     pub writer: Box<dyn Write + Send>,
     /// Child process wait handle.
@@ -447,6 +504,7 @@ pub struct ChildPty {
     receiver: Option<Receiver<ChildPtyEvent>>,
     reader_task: Option<JoinHandle<()>>,
     reader_wake: Option<thread::Thread>,
+    reader_control: Option<Arc<dyn ChildPtyReaderControl>>,
     waiter_task: Option<JoinHandle<()>>,
     writer: Option<Box<dyn Write + Send>>,
     killer: Option<Box<dyn ChildPtyKiller>>,
@@ -526,6 +584,7 @@ impl ChildPty {
         parts: ChildPtyParts,
     ) -> Result<Self, ChildPtyError> {
         let ChildPtyParts { reader, writer, process } = parts;
+        let reader_interrupt = reader.control();
         let killer = process.killer();
         let channel_capacity =
             options.limits.max_buffered_output_bytes.div_ceil(options.limits.max_read_bytes).max(1);
@@ -542,8 +601,8 @@ impl ChildPty {
         let waiter_slot = Arc::clone(&process_slot);
         let waiter_active = Arc::clone(&child_active);
         let waiter_exit_slot = Arc::clone(&exit_slot);
-        let waiter_task =
-            match thread::Builder::new().name("sytui-child-pty-wait".into()).spawn(move || {
+        let waiter_task = if let Ok(task) =
+            thread::Builder::new().name("sytui-child-pty-wait".into()).spawn(move || {
                 let process = waiter_slot.lock().ok().and_then(|mut slot| slot.take());
                 let Some(mut process) = process else {
                     waiter_active.store(false, Ordering::Release);
@@ -566,18 +625,17 @@ impl ChildPty {
                 waiter_active.store(false, Ordering::Release);
                 let _ = waiter_sender.send(event);
             }) {
-                Ok(task) => task,
-                Err(_) => {
-                    let mut process = process_slot
-                        .lock()
-                        .map_err(|_| ChildPtyError::Cleanup("process-slot"))?
-                        .take()
-                        .ok_or(ChildPtyError::Cleanup("process-slot"))?;
-                    let _ = process.killer().kill();
-                    let _ = process.wait();
-                    return Err(ChildPtyError::Cleanup("waiter-task"));
-                }
-            };
+            task
+        } else {
+            let mut process = process_slot
+                .lock()
+                .map_err(|_| ChildPtyError::Cleanup("process-slot"))?
+                .take()
+                .ok_or(ChildPtyError::Cleanup("process-slot"))?;
+            let _ = process.killer().kill();
+            let _ = process.wait();
+            return Err(ChildPtyError::Cleanup("waiter-task"));
+        };
 
         let reader_control = ReaderControl {
             sender,
@@ -588,20 +646,19 @@ impl ChildPty {
             maximum_buffered_output_bytes: options.limits.max_buffered_output_bytes,
         };
         let read_bytes = options.limits.max_read_bytes;
-        let reader_task =
-            match thread::Builder::new().name("sytui-child-pty-read".into()).spawn(move || {
+        let reader_task = if let Ok(task) =
+            thread::Builder::new().name("sytui-child-pty-read".into()).spawn(move || {
                 read_child_pty(reader, &reader_control, read_bytes);
             }) {
-                Ok(task) => task,
-                Err(_) => {
-                    cancelled.store(true, Ordering::Release);
-                    let _ = killer.kill();
-                    drop(receiver);
-                    drop(writer);
-                    let _ = waiter_task.join();
-                    return Err(ChildPtyError::Cleanup("reader-task"));
-                }
-            };
+            task
+        } else {
+            cancelled.store(true, Ordering::Release);
+            let _ = killer.kill();
+            drop(receiver);
+            drop(writer);
+            let _ = waiter_task.join();
+            return Err(ChildPtyError::Cleanup("reader-task"));
+        };
         let reader_wake = Some(reader_task.thread().clone());
 
         Ok(Self {
@@ -611,6 +668,7 @@ impl ChildPty {
             receiver: Some(receiver),
             reader_task: Some(reader_task),
             reader_wake,
+            reader_control: Some(reader_interrupt),
             waiter_task: Some(waiter_task),
             writer: Some(writer),
             killer: Some(killer),
@@ -656,34 +714,53 @@ impl ChildPty {
     fn cleanup_pending(&self) -> bool {
         self.receiver.is_some()
             || self.reader_task.is_some()
+            || self.reader_control.is_some()
             || self.waiter_task.is_some()
             || self.writer.is_some()
             || self.killer.is_some()
     }
 
     fn finish_pending_cleanup(&mut self) -> Result<(), ChildPtyError> {
-        let Some(task) = self.waiter_task.take() else {
+        let mut cleanup_error = None;
+        if let Some(task) = self.reader_task.take() {
+            if task.is_finished() {
+                self.reader_wake = None;
+                self.reader_active.store(false, Ordering::Release);
+                if task.join().is_err() {
+                    let error = ChildPtyError::Cleanup("reader-task");
+                    self.error.get_or_insert(error);
+                    cleanup_error = Some(error);
+                }
+                self.reader_control = None;
+            } else {
+                self.reader_task = Some(task);
+            }
+        } else {
+            self.reader_wake = None;
+            self.reader_control = None;
+            self.reader_active.store(false, Ordering::Release);
+        }
+        if let Some(task) = self.waiter_task.take() {
+            if !task.is_finished() {
+                self.waiter_task = Some(task);
+            } else if task.join().is_err() {
+                let error = ChildPtyError::Cleanup("waiter-task");
+                self.error.get_or_insert(error);
+                cleanup_error.get_or_insert(error);
+            } else {
+                self.killer = None;
+                self.child_active.store(false, Ordering::Release);
+                if self.exit.is_none() {
+                    if let Ok(mut slot) = self.exit_slot.lock() {
+                        self.exit = slot.take();
+                    }
+                }
+            }
+        } else {
             self.killer = None;
             self.child_active.store(false, Ordering::Release);
-            return Ok(());
-        };
-        if !task.is_finished() {
-            self.waiter_task = Some(task);
-            return Ok(());
         }
-        if task.join().is_err() {
-            let error = ChildPtyError::Cleanup("waiter-task");
-            self.error.get_or_insert(error);
-            return Err(error);
-        }
-        self.killer = None;
-        self.child_active.store(false, Ordering::Release);
-        if self.exit.is_none() {
-            if let Ok(mut slot) = self.exit_slot.lock() {
-                self.exit = slot.take();
-            }
-        }
-        Ok(())
+        cleanup_error.map_or(Ok(()), Err)
     }
 
     /// Return the isolated child VT parser.
@@ -772,18 +849,15 @@ impl ChildPty {
                 Some(receiver) => receiver.recv(),
                 None => return Ok(self.snapshot()),
             };
-            match event {
-                Ok(event) => {
-                    let mut progress = ChildPtyPoll::default();
-                    self.handle_event(event, &mut progress)?;
-                    self.finish_if_ready()?;
-                }
-                Err(_) => {
-                    self.reader_closed = true;
-                    let error = ChildPtyError::EventChannelClosed;
-                    let _ = self.fail_and_cleanup(error);
-                    return Err(error);
-                }
+            if let Ok(event) = event {
+                let mut progress = ChildPtyPoll::default();
+                self.handle_event(event, &mut progress)?;
+                self.finish_if_ready()?;
+            } else {
+                self.reader_closed = true;
+                let error = ChildPtyError::EventChannelClosed;
+                let _ = self.fail_and_cleanup(error);
+                return Err(error);
             }
         }
     }
@@ -971,11 +1045,25 @@ impl ChildPty {
 
     fn terminate_resources(&mut self, kill: bool) -> Result<(), ChildPtyError> {
         self.cancelled.store(true, Ordering::Release);
-        if let Some(reader_wake) = self.reader_wake.as_ref() {
+        let reader_wake = self.reader_wake.take();
+        if let Some(reader_wake) = reader_wake.as_ref() {
             reader_wake.unpark();
         }
+        self.writer = None;
+        self.receiver = None;
+        self.backpressured.store(false, Ordering::Release);
+        self.buffered_output_bytes.store(0, Ordering::Release);
         let mut cleanup_error = None;
         let mut kill_failed = false;
+        if let Some(reader_control) = self.reader_control.as_ref() {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader_control.interrupt()))
+                .is_err()
+            {
+                let failure = ChildPtyError::Cleanup("reader-control");
+                self.error.get_or_insert(failure);
+                cleanup_error = Some(failure);
+            }
+        }
         if kill {
             if let Some(killer) = self.killer.as_ref() {
                 if let Err(error) = killer.kill() {
@@ -988,17 +1076,28 @@ impl ChildPty {
                 }
             }
         }
-        self.writer = None;
-        self.receiver = None;
-        self.reader_wake = None;
-        self.backpressured.store(false, Ordering::Release);
-        self.buffered_output_bytes.store(0, Ordering::Release);
         if let Some(task) = self.reader_task.take() {
-            if task.join().is_err() {
+            for _ in 0..CHILD_PTY_CLEANUP_CHECKS {
+                if task.is_finished() {
+                    break;
+                }
+                thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+            }
+            if !task.is_finished() {
+                self.reader_task = Some(task);
+                self.reader_wake = reader_wake;
                 let failure = ChildPtyError::Cleanup("reader-task");
                 self.error.get_or_insert(failure);
                 cleanup_error = Some(failure);
+            } else if task.join().is_err() {
+                let failure = ChildPtyError::Cleanup("reader-task");
+                self.error.get_or_insert(failure);
+                cleanup_error = Some(failure);
+            } else {
+                self.reader_control = None;
             }
+        } else {
+            self.reader_control = None;
         }
         if let Some(task) = self.waiter_task.take() {
             if kill_failed {
@@ -1025,7 +1124,9 @@ impl ChildPty {
                 self.exit = slot.take();
             }
         }
-        self.reader_active.store(false, Ordering::Release);
+        if self.reader_task.is_none() {
+            self.reader_active.store(false, Ordering::Release);
+        }
         if self.waiter_task.is_none() {
             self.child_active.store(false, Ordering::Release);
         }
@@ -1056,7 +1157,7 @@ struct ReaderControl {
     maximum_buffered_output_bytes: usize,
 }
 
-fn read_child_pty(mut reader: Box<dyn Read + Send>, control: &ReaderControl, read_bytes: usize) {
+fn read_child_pty(mut reader: ChildPtyReader, control: &ReaderControl, read_bytes: usize) {
     let mut buffer = vec![0_u8; read_bytes];
     loop {
         if control.cancelled.load(Ordering::Acquire) {
@@ -1171,15 +1272,12 @@ fn send_event(
                 release_buffered(buffered_output_bytes, output_bytes);
                 return false;
             }
-            match sender.send(event) {
-                Ok(()) => {
-                    backpressured.store(false, Ordering::Release);
-                    true
-                }
-                Err(_) => {
-                    release_buffered(buffered_output_bytes, output_bytes);
-                    false
-                }
+            if sender.send(event).is_ok() {
+                backpressured.store(false, Ordering::Release);
+                true
+            } else {
+                release_buffered(buffered_output_bytes, output_bytes);
+                false
             }
         }
     }
@@ -1330,7 +1428,7 @@ fn spawn_posix(
         state: Arc::new(Mutex::new(PosixChildState { child, pid, reaped: false })),
     };
     Ok(ChildPtyParts {
-        reader: Box::new(reader),
+        reader: ChildPtyReader::nonblocking(reader),
         writer: Box::new(writer),
         process: Box::new(process),
     })
@@ -1431,6 +1529,7 @@ impl ChildPtyKiller for PosixChildKiller {
 mod tests {
     use super::*;
     use std::io::Cursor;
+    use std::sync::Barrier;
 
     #[cfg(unix)]
     #[test]
@@ -1513,6 +1612,36 @@ mod tests {
         assert_eq!(snapshot.state, ChildPtyState::Closed);
         assert!(!snapshot.reader_active);
         assert!(!snapshot.cleanup_pending);
+    }
+
+    #[test]
+    fn reader_control_interrupts_a_read_blocked_inside_the_reader() {
+        let (mut cancelled, entered, release, cancelled_process) = blocked_child();
+        entered.wait();
+        let cancelled_snapshot =
+            bounded_cleanup(&release, move || cancelled.cancel()).expect("cancel blocked child");
+        assert!(!cancelled_snapshot.cleanup_pending);
+        assert!(!cancelled_snapshot.reader_active);
+        assert!(!cancelled_snapshot.child_active);
+        assert_eq!(cancelled_process.kill_count(), 1);
+        assert!(cancelled_process.reaped());
+
+        let (mut closed, entered, release, closed_process) = blocked_child();
+        entered.wait();
+        let closed_snapshot =
+            bounded_cleanup(&release, move || closed.close()).expect("close blocked child");
+        assert_eq!(closed_snapshot.state, ChildPtyState::Closed);
+        assert!(!closed_snapshot.cleanup_pending);
+        assert!(!closed_snapshot.reader_active);
+        assert!(!closed_snapshot.child_active);
+        assert_eq!(closed_process.kill_count(), 1);
+        assert!(closed_process.reaped());
+
+        let (dropped, entered, release, dropped_process) = blocked_child();
+        entered.wait();
+        bounded_cleanup(&release, move || drop(dropped));
+        assert_eq!(dropped_process.kill_count(), 1);
+        assert!(dropped_process.reaped());
     }
 
     #[test]
@@ -1684,6 +1813,7 @@ mod tests {
     struct FakeProcess {
         exit: ChildPtyExit,
         killed: Arc<AtomicUsize>,
+        reaped: Arc<AtomicBool>,
         release: Arc<AtomicBool>,
         wait_for_release: bool,
         kill_fails: bool,
@@ -1695,6 +1825,7 @@ mod tests {
             Self {
                 exit,
                 killed: Arc::new(AtomicUsize::new(0)),
+                reaped: Arc::new(AtomicBool::new(false)),
                 release: Arc::new(AtomicBool::new(true)),
                 wait_for_release: false,
                 kill_fails: false,
@@ -1706,6 +1837,7 @@ mod tests {
             Self {
                 exit,
                 killed: Arc::new(AtomicUsize::new(0)),
+                reaped: Arc::new(AtomicBool::new(false)),
                 release: Arc::new(AtomicBool::new(false)),
                 wait_for_release: true,
                 kill_fails,
@@ -1717,6 +1849,7 @@ mod tests {
             Self {
                 exit,
                 killed: Arc::new(AtomicUsize::new(0)),
+                reaped: Arc::new(AtomicBool::new(false)),
                 release: Arc::new(AtomicBool::new(false)),
                 wait_for_release: true,
                 kill_fails,
@@ -1727,6 +1860,10 @@ mod tests {
         fn kill_count(&self) -> usize {
             self.killed.load(Ordering::Acquire)
         }
+
+        fn reaped(&self) -> bool {
+            self.reaped.load(Ordering::Acquire)
+        }
     }
 
     impl ChildPtyProcess for FakeProcess {
@@ -1734,6 +1871,7 @@ mod tests {
             while self.wait_for_release && !self.release.load(Ordering::Acquire) {
                 thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
             }
+            self.reaped.store(true, Ordering::Release);
             Ok(self.exit)
         }
 
@@ -1785,7 +1923,7 @@ mod tests {
             _size: TerminalSize,
         ) -> Result<ChildPtyParts, ChildPtyError> {
             Ok(ChildPtyParts {
-                reader: Box::new(Cursor::new(self.output.clone())),
+                reader: ChildPtyReader::nonblocking(Cursor::new(self.output.clone())),
                 writer: Box::new(Cursor::new(Vec::new())),
                 process: Box::new(self.process.clone()),
             })
@@ -1803,7 +1941,7 @@ mod tests {
             _size: TerminalSize,
         ) -> Result<ChildPtyParts, ChildPtyError> {
             Ok(ChildPtyParts {
-                reader: Box::new(WouldBlockReader),
+                reader: ChildPtyReader::nonblocking(WouldBlockReader),
                 writer: Box::new(Cursor::new(Vec::new())),
                 process: Box::new(self.process.clone()),
             })
@@ -1815,6 +1953,106 @@ mod tests {
     impl Read for WouldBlockReader {
         fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
             Err(io::Error::from(io::ErrorKind::WouldBlock))
+        }
+    }
+
+    fn blocked_child() -> (ChildPty, Arc<Barrier>, Arc<Barrier>, FakeProcess) {
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let entered = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let interrupted = Arc::new(AtomicBool::new(false));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = BlockingSpawner {
+            entered: Arc::clone(&entered),
+            release: Arc::clone(&release),
+            interrupted: Arc::clone(&interrupted),
+            process: process.clone(),
+        };
+        let child = ChildPty::spawn_with(options, &spawner).expect("blocked PTY spawn");
+        (child, entered, release, process)
+    }
+
+    fn bounded_cleanup<T: Send + 'static>(
+        release: &Barrier,
+        operation: impl FnOnce() -> T + Send + 'static,
+    ) -> T {
+        let (sender, receiver) = mpsc::channel();
+        let task = thread::spawn(move || {
+            let _ = sender.send(operation());
+        });
+        match receiver.recv_timeout(Duration::from_secs(1)) {
+            Ok(result) => {
+                task.join().expect("bounded child operation task");
+                result
+            }
+            Err(error) => {
+                release.wait();
+                let _ = task.join();
+                panic!("child cleanup did not complete within its bound: {error}");
+            }
+        }
+    }
+
+    struct BlockingSpawner {
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+        interrupted: Arc<AtomicBool>,
+        process: FakeProcess,
+    }
+
+    impl ChildPtySpawner for BlockingSpawner {
+        fn spawn(
+            &self,
+            _command: &ChildPtyCommand,
+            _size: TerminalSize,
+        ) -> Result<ChildPtyParts, ChildPtyError> {
+            let control = Arc::new(BlockingReaderControl {
+                release: Arc::clone(&self.release),
+                interrupted: Arc::clone(&self.interrupted),
+            });
+            let reader = ChildPtyReader::with_control(
+                BlockingReader {
+                    entered: Arc::clone(&self.entered),
+                    release: Arc::clone(&self.release),
+                    interrupted: Arc::clone(&self.interrupted),
+                },
+                control,
+            );
+            Ok(ChildPtyParts {
+                reader,
+                writer: Box::new(Cursor::new(Vec::new())),
+                process: Box::new(self.process.clone()),
+            })
+        }
+    }
+
+    struct BlockingReader {
+        entered: Arc<Barrier>,
+        release: Arc<Barrier>,
+        interrupted: Arc<AtomicBool>,
+    }
+
+    impl Read for BlockingReader {
+        fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+            self.entered.wait();
+            self.release.wait();
+            if self.interrupted.load(Ordering::Acquire) {
+                Ok(0)
+            } else {
+                Err(io::Error::from(io::ErrorKind::WouldBlock))
+            }
+        }
+    }
+
+    struct BlockingReaderControl {
+        release: Arc<Barrier>,
+        interrupted: Arc<AtomicBool>,
+    }
+
+    impl ChildPtyReaderControl for BlockingReaderControl {
+        fn interrupt(&self) {
+            self.interrupted.store(true, Ordering::Release);
+            self.release.wait();
         }
     }
 }

@@ -90,12 +90,12 @@ pub use capability_transfer::{
 pub use child_pty::PosixChildPtySpawner;
 pub use child_pty::{
     ChildPty, ChildPtyCommand, ChildPtyError, ChildPtyExit, ChildPtyKiller, ChildPtyLimits,
-    ChildPtyOptions, ChildPtyParts, ChildPtyPoll, ChildPtyProcess, ChildPtySession,
-    ChildPtySnapshot, ChildPtySpawner, ChildPtyState, ChildPtyStopReason,
-    DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES, DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES,
-    DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES, MAX_CHILD_PTY_ARGUMENTS,
-    MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS, MAX_CHILD_PTY_EXECUTABLE_BYTES,
-    MAX_CHILD_PTY_OUTPUT_BYTES, MAX_CHILD_PTY_READ_BYTES,
+    ChildPtyOptions, ChildPtyParts, ChildPtyPoll, ChildPtyProcess, ChildPtyReader,
+    ChildPtyReaderControl, ChildPtySession, ChildPtySnapshot, ChildPtySpawner, ChildPtyState,
+    ChildPtyStopReason, DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES,
+    DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES, DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES,
+    MAX_CHILD_PTY_ARGUMENTS, MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS,
+    MAX_CHILD_PTY_EXECUTABLE_BYTES, MAX_CHILD_PTY_OUTPUT_BYTES, MAX_CHILD_PTY_READ_BYTES,
 };
 pub use child_vt::{
     ChildVt, ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic,
