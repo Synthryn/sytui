@@ -418,7 +418,7 @@ pub(crate) fn lower(
     let order = paint.analyze_stacking().map_err(|error| paint_order_error(&error))?;
     let footprints = world_footprints(paint)?;
     let analysis = CellOrderAnalysis::new(&order, paint.node_count(), footprints)?;
-    let protected_graphics = protected_graphics(&order, style_text_policy, &analysis)?;
+    let protected_graphics = protected_graphics(&order, style_text_policy, &analysis);
     let mut nodes = Vec::with_capacity(paint.node_count());
     let mut node_indexes = vec![None; paint.node_count()];
     let mut omissions = Vec::new();
@@ -723,7 +723,7 @@ fn protected_graphics(
     order: &PaintOrder<'_>,
     style_text_policy: Option<NativeTextPolicy>,
     analysis: &CellOrderAnalysis<'_>,
-) -> Result<Vec<bool>, CellLoweringError> {
+) -> Vec<bool> {
     let entries = order.entries();
     let max_source_order = entries.iter().map(|entry| entry.source_order).max().unwrap_or(0);
     let mut protected = vec![false; max_source_order.saturating_add(1)];
@@ -746,7 +746,7 @@ fn protected_graphics(
             }
         }
     }
-    Ok(protected)
+    protected
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -857,14 +857,12 @@ impl Footprint {
     fn may_overlap(self, other: Self) -> bool {
         match (self, other) {
             (Self::Empty, _) | (_, Self::Empty) => false,
-            (Self::Known(left), Self::Known(right))
-            | (Self::Known(left), Self::Uncertain(Some(right)))
-            | (Self::Uncertain(Some(left)), Self::Known(right))
-            | (Self::Uncertain(Some(left)), Self::Uncertain(Some(right))) => {
-                paint_rects_overlap(left, right)
-            }
-            (Self::Uncertain(None), _) | (_, Self::Uncertain(None)) => true,
-            (Self::Unknown, _) | (_, Self::Unknown) => true,
+            (
+                Self::Known(left) | Self::Uncertain(Some(left)),
+                Self::Known(right) | Self::Uncertain(Some(right)),
+            ) => paint_rects_overlap(left, right),
+            (Self::Uncertain(None) | Self::Unknown, _)
+            | (_, Self::Uncertain(None) | Self::Unknown) => true,
         }
     }
 }
