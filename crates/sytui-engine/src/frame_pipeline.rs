@@ -213,18 +213,22 @@ fn build_layout_composite(
         )));
     }
 
-    let overlay_plans = plan_overlay_paint(state, layout, options.profile)?;
+    let clip_chain = crate::CrossPlaneClipChain::new();
+    let visibilities = layout
+        .placements
+        .iter()
+        .map(|placement| placement_visibility(&clip_chain, layout, placement))
+        .collect::<Result<Vec<_>, _>>()?;
+    let overlay_plans = plan_overlay_paint(state, layout, options.profile, &visibilities)?;
     let mut overlay_frames: BTreeMap<OverlayPaintKey, TextFrame> = BTreeMap::new();
     let mut surfaces = Vec::with_capacity(layout.placements.len());
     let mut materialized_frame_bytes = 0_usize;
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
-    for placement in &layout.placements {
-        if !placement.visible {
-            continue;
-        }
-        let Some(content_clip) = content_clip_for_placement(placement) else {
+    for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
+        let Some(visibility) = *visibility else {
             continue;
         };
+        let Some(content_clip) = visibility.visible_bounds() else { continue };
         if content_clip.width == 0
             || content_clip.height == 0
             || placement.content_rect.width == 0
@@ -277,9 +281,9 @@ fn build_layout_composite(
                 overlay_frames.insert(key, frame.clone());
                 frame
             };
-            surfaces.push(surface_for_frame(frame, placement, content_clip, layer));
+            surfaces.push(surface_for_frame(frame, placement, visibility, layer));
         } else if let Some(surface) =
-            materialize_surface_for_node(node, placement, content_clip, layer, options.profile)?
+            materialize_surface_for_node(node, placement, visibility, layer, options.profile)?
         {
             surfaces.push(surface);
         }
@@ -315,15 +319,17 @@ fn plan_overlay_paint(
     state: &EngineState,
     layout: &LayoutResult,
     profile: UnicodeProfile,
+    visibilities: &[Option<crate::CrossPlaneLogicalVisibility>],
 ) -> Result<BTreeMap<OverlayPaintKey, OverlayPaintPlan>, FramePipelineError> {
     let mut plans = BTreeMap::new();
-    for placement in &layout.placements {
-        if !placement.is_overlay || !placement.visible {
+    for (index, placement) in layout.placements.iter().enumerate() {
+        if !placement.is_overlay {
             continue;
         }
-        let Some(content_clip) = content_clip_for_placement(placement) else {
+        let Some(visibility) = visibilities.get(index).copied().flatten() else {
             continue;
         };
+        let Some(content_clip) = visibility.visible_bounds() else { continue };
         if content_clip.width == 0
             || content_clip.height == 0
             || placement.content_rect.width == 0
@@ -543,10 +549,15 @@ fn overlay_paint_key(
     })
 }
 
-fn content_clip_for_placement(placement: &crate::layout::LayoutPlacement) -> Option<LayoutRect> {
-    placement.clipped_rect.and_then(|clipped| {
-        crate::cross_plane_clip::intersect_layout_rects(clipped, placement.content_rect)
-    })
+fn placement_visibility(
+    clip_chain: &crate::CrossPlaneClipChain,
+    layout: &LayoutResult,
+    placement: &crate::layout::LayoutPlacement,
+) -> Result<Option<crate::CrossPlaneLogicalVisibility>, FramePipelineError> {
+    let visibility = clip_chain
+        .resolve_placement(layout, placement)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    Ok(visibility.is_visible().then_some(visibility))
 }
 
 fn materialization_rows(
@@ -580,7 +591,7 @@ fn materialization_rows(
 fn materialize_surface_for_node(
     node: &crate::node::RetainedNode,
     placement: &crate::layout::LayoutPlacement,
-    content_clip: LayoutRect,
+    visibility: crate::CrossPlaneLogicalVisibility,
     layer: VisualLayer,
     profile: UnicodeProfile,
 ) -> Result<Option<PaintSurface>, FramePipelineError> {
@@ -608,7 +619,7 @@ fn materialize_surface_for_node(
     } else {
         buffer.layout(width, layout_options)?
     };
-    Ok(Some(surface_for_frame(frame, placement, content_clip, layer)))
+    Ok(Some(surface_for_frame(frame, placement, visibility, layer)))
 }
 
 fn text_run_for_node(
@@ -769,15 +780,9 @@ fn input_offset(
 fn surface_for_frame(
     frame: TextFrame,
     placement: &crate::layout::LayoutPlacement,
-    content_clip: LayoutRect,
+    visibility: crate::CrossPlaneLogicalVisibility,
     layer: VisualLayer,
 ) -> PaintSurface {
-    let visibility = crate::CrossPlaneLogicalVisibility::from_resolved(
-        placement.content_rect,
-        Some(content_clip),
-        Some(content_clip),
-        false,
-    );
     PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
         .with_z_index(placement.z_index)
         .with_origin(placement.content_rect.x, placement.content_rect.y)

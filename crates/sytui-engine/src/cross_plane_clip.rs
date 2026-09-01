@@ -11,8 +11,8 @@ use std::fmt;
 use sytui_protocol::ClipRect;
 
 use crate::{
-    CellSpan, InteractionRect, LayoutPlacement, LayoutRect, PaintClipChain, PaintClipKind,
-    PaintError, PaintErrorKind, PaintRect,
+    CellSpan, InteractionRect, LayoutPlacement, LayoutRect, LayoutResult, PaintClipChain,
+    PaintClipKind, PaintError, PaintErrorKind, PaintRect,
 };
 
 /// The largest rectangular clip chain accepted by this cross-plane adapter.
@@ -313,8 +313,14 @@ impl CrossPlaneClipChain {
     /// the `PaintIR` coordinate domain.
     pub fn resolve_placement(
         &self,
+        layout: &LayoutResult,
         placement: &LayoutPlacement,
     ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
+        if !layout.placements.iter().any(|candidate| candidate == placement) {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane visibility placement is not in the current layout",
+            ));
+        }
         let visibility = self.resolve_logical(placement.content_rect)?;
         let visible = if placement.visible {
             match placement.clipped_rect {
@@ -326,11 +332,17 @@ impl CrossPlaneClipChain {
         } else {
             None
         };
-        Ok(CrossPlaneLogicalVisibility::from_resolved(
+        Ok(CrossPlaneLogicalVisibility::from_resolved_bound(
             visibility.source_bounds(),
             visibility.clip_bounds(),
             visible,
             visibility.is_unbounded(),
+            Some(CrossPlaneVisibilityBinding::new(
+                layout.geometry_hash(),
+                placement.id,
+                placement.generation,
+                placement.source_order,
+            )),
         ))
     }
 
@@ -425,6 +437,7 @@ impl CrossPlaneClipResult {
                 None => None,
             },
             unbounded: self.unbounded,
+            binding: None,
         }
     }
 
@@ -646,22 +659,67 @@ impl CrossPlaneClipResult {
 /// Device-pixel bounds are intentionally not stored here. A current
 /// [`PixelGeometryWitness`](crate::PixelGeometryWitness) and layout identity
 /// must be supplied to the pixel adapter before a device rectangle is made.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct CrossPlaneVisibilityBinding {
+    layout_geometry_hash: u64,
+    placement_id: u64,
+    placement_generation: u64,
+    placement_source_order: usize,
+}
+
+impl CrossPlaneVisibilityBinding {
+    pub(crate) const fn new(
+        layout_geometry_hash: u64,
+        placement_id: u64,
+        placement_generation: u64,
+        placement_source_order: usize,
+    ) -> Self {
+        Self { layout_geometry_hash, placement_id, placement_generation, placement_source_order }
+    }
+
+    /// Return the layout geometry identity.
+    #[must_use]
+    pub const fn layout_geometry_hash(self) -> u64 {
+        self.layout_geometry_hash
+    }
+
+    /// Return the placement identity.
+    #[must_use]
+    pub const fn placement_id(self) -> u64 {
+        self.placement_id
+    }
+
+    /// Return the placement generation.
+    #[must_use]
+    pub const fn placement_generation(self) -> u64 {
+        self.placement_generation
+    }
+
+    /// Return the placement traversal order.
+    #[must_use]
+    pub const fn placement_source_order(self) -> usize {
+        self.placement_source_order
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CrossPlaneLogicalVisibility {
     source: LayoutRect,
     clip: Option<LayoutRect>,
     visible: Option<LayoutRect>,
     unbounded: bool,
+    binding: Option<CrossPlaneVisibilityBinding>,
 }
 
 impl CrossPlaneLogicalVisibility {
-    pub(crate) const fn from_resolved(
+    pub(crate) const fn from_resolved_bound(
         source: LayoutRect,
         clip: Option<LayoutRect>,
         visible: Option<LayoutRect>,
         unbounded: bool,
+        binding: Option<CrossPlaneVisibilityBinding>,
     ) -> Self {
-        Self { source, clip, visible, unbounded }
+        Self { source, clip, visible, unbounded, binding }
     }
 
     /// Return the un-clipped logical source bounds.
@@ -700,6 +758,16 @@ impl CrossPlaneLogicalVisibility {
         self.visible.is_none()
     }
 
+    pub(crate) fn is_valid(self) -> bool {
+        let valid = |rect: LayoutRect| {
+            if rect.width == 0 || rect.height == 0 {
+                return false;
+            }
+            PaintRect::new(rect.x, rect.y, rect.width, rect.height).validate().is_ok()
+        };
+        valid(self.source) && self.clip.is_none_or(valid) && self.visible.is_none_or(valid)
+    }
+
     /// Return whether the source is visible without clipping.
     #[must_use]
     pub fn is_fully_visible(self) -> bool {
@@ -710,6 +778,51 @@ impl CrossPlaneLogicalVisibility {
     #[must_use]
     pub const fn is_unbounded(self) -> bool {
         self.unbounded
+    }
+
+    /// Return the layout/placement identity captured at resolution time.
+    #[must_use]
+    pub const fn binding(self) -> Option<CrossPlaneVisibilityBinding> {
+        self.binding
+    }
+
+    /// Return whether this visibility is bound to an admitted placement.
+    #[must_use]
+    pub const fn is_bound(self) -> bool {
+        self.binding.is_some()
+    }
+
+    /// Require this visibility to belong to the supplied layout placement.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the visibility was resolved without a binding or
+    /// belongs to another layout/placement identity.
+    pub fn require_binding(
+        self,
+        layout: &LayoutResult,
+        placement: &LayoutPlacement,
+    ) -> Result<(), CrossPlaneClipError> {
+        let Some(binding) = self.binding else {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane logical visibility is not bound to a placement",
+            ));
+        };
+        if binding.layout_geometry_hash != layout.geometry_hash()
+            || binding.placement_id != placement.id
+            || binding.placement_generation != placement.generation
+            || binding.placement_source_order != placement.source_order
+        {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane logical visibility belongs to another layout placement",
+            ));
+        }
+        if !layout.placements.iter().any(|candidate| candidate == placement) {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane logical visibility placement is not in the current layout",
+            ));
+        }
+        Ok(())
     }
 
     /// Return the visible logical bounds used by cell lowering.
@@ -777,6 +890,25 @@ impl CrossPlaneLogicalVisibility {
         )
     }
 
+    /// Return whether a cell span at frame-relative coordinates fits inside
+    /// the visible rectangle.
+    #[must_use]
+    pub fn contains_cell_at(
+        self,
+        row: usize,
+        column: usize,
+        width: usize,
+        origin: (i32, i32),
+    ) -> bool {
+        cell_span_fits(
+            self.visible.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height)),
+            row,
+            column,
+            width,
+            origin,
+        )
+    }
+
     /// Compute logical damage needed to move to `next`.
     ///
     /// # Errors
@@ -793,6 +925,16 @@ impl CrossPlaneLogicalVisibility {
         fingerprint_layout_rect(&mut hash, self.source);
         fingerprint_option_layout_rect(&mut hash, self.clip);
         fingerprint_option_layout_rect(&mut hash, self.visible);
+        if let Some(binding) = self.binding {
+            hash ^= binding.layout_geometry_hash;
+            hash = hash.wrapping_mul(1_099_511_628_211);
+            hash ^= binding.placement_id;
+            hash = hash.wrapping_mul(1_099_511_628_211);
+            hash ^= binding.placement_generation;
+            hash = hash.wrapping_mul(1_099_511_628_211);
+            hash ^= u64::try_from(binding.placement_source_order).unwrap_or(u64::MAX);
+            hash = hash.wrapping_mul(1_099_511_628_211);
+        }
         hash ^= u64::from(self.unbounded);
         hash.wrapping_mul(1_099_511_628_211)
     }
@@ -1425,6 +1567,23 @@ mod tests {
         assert_eq!(a.geometry_hash(), b.geometry_hash());
         assert_ne!(a, resized);
         assert_ne!(a.geometry_hash(), resized.geometry_hash());
+    }
+
+    #[test]
+    fn coincident_and_unbounded_clips_keep_the_source_visible() {
+        let source = LayoutRect { x: 2, y: 3, width: 4, height: 2 };
+        let unbounded =
+            CrossPlaneClipChain::new().resolve_logical(source).expect("unbounded visibility");
+        let coincident = CrossPlaneClipChain::from_rect(PaintRect::new(2, 3, 4, 2))
+            .expect("coincident clip")
+            .resolve_logical(source)
+            .expect("coincident visibility");
+        assert!(unbounded.is_unbounded());
+        assert!(unbounded.is_fully_visible());
+        assert_eq!(unbounded.visible_bounds(), Some(source));
+        assert!(!coincident.is_unbounded());
+        assert!(coincident.is_fully_visible());
+        assert_eq!(coincident.visible_bounds(), Some(source));
     }
 
     #[test]

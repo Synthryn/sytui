@@ -5,7 +5,7 @@
 
 use std::{convert::TryInto, fmt};
 
-use crate::MAX_PAINT_DIMENSION;
+use crate::{MAX_PAINT_DIMENSION, PaintRect};
 
 /// Number of bytes in one unpremultiplied RGBA pixel.
 pub const RGBA_BYTES_PER_PIXEL: usize = 4;
@@ -392,6 +392,8 @@ impl From<(u32, u32, u32, u32)> for RgbaSurfaceRect {
 pub struct RgbaSurface {
     layout: RgbaSurfaceLayout,
     data: Vec<u8>,
+    origin_x: i32,
+    origin_y: i32,
 }
 
 impl RgbaSurface {
@@ -427,7 +429,7 @@ impl RgbaSurface {
         data.try_reserve_exact(layout.bytes)
             .map_err(|_| RgbaSurfaceError::AllocationFailed { bytes: layout.bytes })?;
         data.resize(layout.bytes, 0);
-        Ok(Self { layout, data })
+        Ok(Self { layout, data, origin_x: 0, origin_y: 0 })
     }
 
     /// Allocate a surface only when cross-plane visibility is non-empty.
@@ -444,7 +446,10 @@ impl RgbaSurface {
         limits: RgbaSurfaceLimits,
     ) -> Result<Option<Self>, RgbaSurfaceError> {
         let Some(bounds) = visibility.raster_bounds() else { return Ok(None) };
-        Self::with_limits(bounds.width, bounds.height, limits).map(Some)
+        let mut surface = Self::with_limits(bounds.width, bounds.height, limits)?;
+        surface.origin_x = bounds.x;
+        surface.origin_y = bounds.y;
+        Ok(Some(surface))
     }
 
     /// Allocate a device-pixel surface from a generation-checked projection.
@@ -458,7 +463,10 @@ impl RgbaSurface {
         limits: RgbaSurfaceLimits,
     ) -> Result<Option<Self>, RgbaSurfaceError> {
         let Some(bounds) = visibility.device_bounds() else { return Ok(None) };
-        Self::with_limits(bounds.width(), bounds.height(), limits).map(Some)
+        let mut surface = Self::with_limits(bounds.width(), bounds.height(), limits)?;
+        surface.origin_x = bounds.x();
+        surface.origin_y = bounds.y();
+        Ok(Some(surface))
     }
 
     /// Alias for [`Self::with_limits`].
@@ -524,6 +532,29 @@ impl RgbaSurface {
     #[must_use]
     pub const fn height(&self) -> u32 {
         self.layout.height
+    }
+
+    /// Return the absolute origin represented by this surface.
+    #[must_use]
+    pub const fn origin(&self) -> (i32, i32) {
+        (self.origin_x, self.origin_y)
+    }
+
+    /// Return the absolute bounds represented by this surface.
+    #[must_use]
+    pub const fn absolute_bounds(&self) -> PaintRect {
+        PaintRect::new(self.origin_x, self.origin_y, self.width(), self.height())
+    }
+
+    /// Translate absolute paint coordinates into this surface's local space.
+    #[must_use]
+    pub fn to_local_rect(&self, rect: PaintRect) -> Option<PaintRect> {
+        Some(PaintRect::new(
+            rect.x.checked_sub(self.origin_x)?,
+            rect.y.checked_sub(self.origin_y)?,
+            rect.width,
+            rect.height,
+        ))
     }
 
     /// Return bytes between adjacent row starts.

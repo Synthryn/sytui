@@ -245,9 +245,22 @@ impl GradientRaster {
         let clip = clip.unwrap_or(RgbaSurfaceRect::new(0, 0, surface.width(), surface.height()));
         validate_clip(surface, clip)?;
         let (surface_width, surface_height) = (surface.width(), surface.height());
+        let (origin_x, origin_y) = surface.origin();
         for y in clip.y..clip.y + clip.height {
             for x in clip.x..clip.x + clip.width {
-                let normalized = self.normalized_position(x, y);
+                let absolute_x =
+                    i32::try_from(i64::from(x) + i64::from(origin_x)).map_err(|_| {
+                        GradientRasterError::InvalidPoint {
+                            point: PaintPoint::new(i32::MAX, i32::MAX),
+                        }
+                    })?;
+                let absolute_y =
+                    i32::try_from(i64::from(y) + i64::from(origin_y)).map_err(|_| {
+                        GradientRasterError::InvalidPoint {
+                            point: PaintPoint::new(i32::MAX, i32::MAX),
+                        }
+                    })?;
+                let normalized = self.normalized_position(absolute_x, absolute_y);
                 let color = self.color_at(normalized);
                 let destination =
                     surface.pixel_mut(x, y).ok_or(RgbaSurfaceError::PixelOutOfBounds {
@@ -269,7 +282,7 @@ impl GradientRaster {
         visibility: crate::CrossPlaneClipResult,
     ) -> Result<(), GradientRasterError> {
         let Some(bounds) = visibility.raster_bounds() else { return Ok(()) };
-        let surface_bounds = PaintRect::new(0, 0, surface.width(), surface.height());
+        let surface_bounds = surface.absolute_bounds();
         let Some(bounds) = crate::cross_plane_clip::intersect_paint_rects(bounds, surface_bounds)
             .map_err(|_| GradientRasterError::ClipOutOfBounds {
             rect: RgbaSurfaceRect::new(0, 0, 0, 0),
@@ -277,12 +290,13 @@ impl GradientRaster {
         else {
             return Ok(());
         };
-        let Some(x) = u32::try_from(bounds.x).ok() else { return Ok(()) };
-        let Some(y) = u32::try_from(bounds.y).ok() else { return Ok(()) };
-        self.rasterize(surface, Some(RgbaSurfaceRect::new(x, y, bounds.width, bounds.height)))
+        let Some(local) = surface.to_local_rect(bounds) else { return Ok(()) };
+        let Some(x) = u32::try_from(local.x).ok() else { return Ok(()) };
+        let Some(y) = u32::try_from(local.y).ok() else { return Ok(()) };
+        self.rasterize(surface, Some(RgbaSurfaceRect::new(x, y, local.width, local.height)))
     }
 
-    fn normalized_position(&self, x: u32, y: u32) -> f64 {
+    fn normalized_position(&self, x: i32, y: i32) -> f64 {
         let (x, y) = (f64::from(x), f64::from(y));
         match self.geometry {
             GradientGeometry::Linear { start, end } => {
@@ -531,6 +545,28 @@ mod tests {
         assert_ne!(surface.pixel(1, 0), Some([7, 7, 7, 7]));
         assert_ne!(surface.pixel(2, 0), Some([7, 7, 7, 7]));
         assert_eq!(surface.pixel(3, 0), Some([7, 7, 7, 7]));
+    }
+
+    #[test]
+    fn nonzero_visibility_origin_maps_gradient_pixels_to_local_surface() {
+        let gradient = GradientRaster::linear(
+            PaintPoint::new(2, 0),
+            PaintPoint::new(3, 0),
+            [stop(0, PaintColor::rgb(255, 0, 0)), stop(10_000, PaintColor::rgb(0, 0, 255))],
+        )
+        .expect("gradient");
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(2, 0, 1, 1)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(0, 0, 4, 1)).expect("visibility");
+        let mut surface = RgbaSurface::from_cross_plane_visibility(
+            visibility,
+            crate::RgbaSurfaceLimits::default(),
+        )
+        .expect("allocation")
+        .expect("visible surface");
+        gradient.rasterize_with_visibility(&mut surface, visibility).expect("raster");
+        assert_eq!(surface.origin(), (2, 0));
+        assert_eq!(surface.pixel(0, 0), Some([255, 0, 0, 255]));
     }
 
     #[test]

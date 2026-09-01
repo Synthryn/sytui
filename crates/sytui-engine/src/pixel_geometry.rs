@@ -704,6 +704,9 @@ impl PixelGeometry {
         current_generation: &PixelGeometryGeneration,
     ) -> Result<PixelClipVisibility, PixelGeometryError> {
         self.require_layout(layout)?;
+        visibility
+            .require_binding(layout, placement)
+            .map_err(|error| PixelGeometryError::invalid(error.message()))?;
         if self.witness.generation() != current_generation {
             return Err(PixelGeometryError::invalid_witness(
                 "cross-plane visibility uses a stale terminal geometry witness",
@@ -746,12 +749,19 @@ impl PixelGeometry {
                 "cross-plane visibility placement projection is stale",
             ));
         }
-        let visible = placement
-            .visible
-            .then(|| visibility.visible_bounds())
-            .flatten()
-            .map(|rect| project_bounds(rect, &self.witness))
-            .transpose()?;
+        let visible = if placement.visible {
+            placement
+                .clipped_rect
+                .and_then(|clip| {
+                    visibility.visible_bounds().and_then(|rect| {
+                        crate::cross_plane_clip::intersect_layout_rects(rect, clip)
+                    })
+                })
+                .map(|rect| project_bounds(rect, &self.witness))
+                .transpose()?
+        } else {
+            None
+        };
         Ok(PixelClipVisibility {
             placement_id: placement.id,
             placement_generation: placement.generation,
@@ -1277,8 +1287,9 @@ mod tests {
             .expect("witness should enable projection");
         let chain = crate::CrossPlaneClipChain::from_rect(crate::PaintRect::new(2, 1, 1, 1))
             .expect("rectangular clip");
-        let visibility =
-            chain.resolve_logical(target.content_rect).expect("logical visibility should resolve");
+        let visibility = chain
+            .resolve_placement(&result, &target)
+            .expect("bound logical visibility should resolve");
         let projected = pixels
             .project_cross_plane_visibility(&result, &target, visibility, &generation)
             .expect("current identity should project");
@@ -1316,7 +1327,7 @@ mod tests {
             .expect("witness should enable projection");
         let chain = crate::CrossPlaneClipChain::from_rect(crate::PaintRect::new(2, 1, 1, 1))
             .expect("rectangular clip");
-        let visibility = chain.resolve_logical(target.content_rect).expect("visibility");
+        let visibility = chain.resolve_placement(&result, &target).expect("visibility");
         let stale = generation(4, "pty-1", 1);
         assert_eq!(
             pixels

@@ -119,16 +119,17 @@ pub(crate) fn fill_rounded_rect<R>(
     R: Into<CornerRadii>,
 {
     let Some(clip) = clip_rect(surface, bounds) else { return };
-    let radii = normalize_radii(radii.into(), bounds.width, bounds.height);
+    let Some(local_bounds) = surface.to_local_rect(bounds) else { return };
+    let radii = normalize_radii(radii.into(), local_bounds.width, local_bounds.height);
     if radii.is_zero() {
         paint_clipped(surface, clip, color);
         return;
     }
 
-    let left = i64::from(bounds.x);
-    let top = i64::from(bounds.y);
-    let width = i64::from(bounds.width);
-    let height = i64::from(bounds.height);
+    let left = i64::from(local_bounds.x);
+    let top = i64::from(local_bounds.y);
+    let width = i64::from(local_bounds.width);
+    let height = i64::from(local_bounds.height);
     paint_clipped_if(surface, clip, color, |x, y| {
         rounded_rect_contains(x - left, y - top, width, height, radii)
     });
@@ -293,10 +294,11 @@ pub(crate) fn fill_border_edges(
         return;
     }
     let Some(clip) = clip_rect(surface, bounds) else { return };
-    let left = i64::from(bounds.x);
-    let top = i64::from(bounds.y);
-    let right = left + i64::from(bounds.width);
-    let bottom = top + i64::from(bounds.height);
+    let Some(local_bounds) = surface.to_local_rect(bounds) else { return };
+    let left = i64::from(local_bounds.x);
+    let top = i64::from(local_bounds.y);
+    let right = left + i64::from(local_bounds.width);
+    let bottom = top + i64::from(local_bounds.height);
     let border_left = i64::from(widths.left);
     let border_right = i64::from(widths.right);
     let border_top = i64::from(widths.top);
@@ -321,9 +323,10 @@ struct ClippedRect {
 }
 
 fn clip_rect(surface: &RgbaSurface, bounds: PaintRect) -> Option<ClippedRect> {
-    let destination = PaintRect::new(0, 0, surface.width(), surface.height());
+    let destination = surface.absolute_bounds();
     let visible =
         crate::cross_plane_clip::intersect_paint_rects(bounds, destination).ok().flatten()?;
+    let visible = surface.to_local_rect(visible)?;
     Some(ClippedRect {
         left: u32::try_from(visible.x).ok()?,
         top: u32::try_from(visible.y).ok()?,
@@ -447,6 +450,24 @@ mod tests {
         assert_eq!(surface.pixel(2, 0), Some([8, 9, 10, 255]));
         assert_eq!(surface.pixel(3, 0), Some([0, 0, 0, 0]));
         Ok(())
+    }
+
+    #[test]
+    fn nonzero_visibility_origin_is_preserved_and_translated_once() {
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(3, 2, 2, 1)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(3, 2, 2, 1)).expect("visibility");
+        let mut surface = RgbaSurface::from_cross_plane_visibility(
+            visibility,
+            crate::RgbaSurfaceLimits::default(),
+        )
+        .expect("allocation")
+        .expect("visible surface");
+        assert_eq!(surface.origin(), (3, 2));
+        assert_eq!(surface.absolute_bounds(), PaintRect::new(3, 2, 2, 1));
+        fill_rect_with_visibility(&mut surface, visibility, rgba(8, 9, 10, 255));
+        assert_eq!(surface.pixel(0, 0), Some([8, 9, 10, 255]));
+        assert_eq!(surface.pixel(1, 0), Some([8, 9, 10, 255]));
     }
 
     #[test]

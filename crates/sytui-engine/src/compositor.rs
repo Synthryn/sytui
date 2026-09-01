@@ -36,16 +36,6 @@ impl CompositeClip {
             (0, 0),
         )
     }
-
-    fn contains_cursor(self, cursor: CursorLocation) -> bool {
-        crate::cross_plane_clip::cell_span_fits(
-            Some(crate::PaintRect::new(self.x, self.y, self.width, self.height)),
-            cursor.row(),
-            cursor.column(),
-            1,
-            (0, 0),
-        )
-    }
 }
 
 impl From<LayoutRect> for CompositeClip {
@@ -60,6 +50,7 @@ impl From<LayoutRect> for CompositeClip {
 pub struct PaintSurface {
     frame: TextFrame,
     clip: Option<CompositeClip>,
+    visibility: Option<crate::CrossPlaneLogicalVisibility>,
     empty: bool,
     layer: VisualLayer,
     z_index: i32,
@@ -75,6 +66,7 @@ impl PaintSurface {
         Self {
             frame,
             clip: None,
+            visibility: None,
             empty: false,
             layer,
             z_index: 0,
@@ -89,6 +81,13 @@ impl PaintSurface {
     #[must_use]
     pub const fn with_clip(mut self, clip: CompositeClip) -> Self {
         self.clip = Some(clip);
+        self.visibility = Some(crate::CrossPlaneLogicalVisibility::from_resolved_bound(
+            LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
+            Some(LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height }),
+            Some(LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height }),
+            false,
+            None,
+        ));
         self.empty = clip.width == 0 || clip.height == 0;
         self
     }
@@ -96,9 +95,11 @@ impl PaintSurface {
     /// Attach one already resolved cross-plane visibility result.
     #[must_use]
     pub fn with_cross_plane_visibility(mut self, visibility: crate::CrossPlaneClipResult) -> Self {
+        let logical = visibility.logical_visibility();
         self.clip = visibility
             .visible_bounds()
             .map(|rect| CompositeClip::new(rect.x, rect.y, rect.width, rect.height));
+        self.visibility = Some(logical);
         self.empty = visibility.is_empty();
         self
     }
@@ -110,6 +111,7 @@ impl PaintSurface {
         visibility: crate::CrossPlaneLogicalVisibility,
     ) -> Self {
         self.clip = visibility.visible_bounds().map(CompositeClip::from);
+        self.visibility = Some(visibility);
         self.empty = visibility.is_empty();
         self
     }
@@ -160,6 +162,12 @@ impl PaintSurface {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.empty
+    }
+
+    /// Return the retained cross-plane logical visibility.
+    #[must_use]
+    pub const fn visibility(&self) -> Option<crate::CrossPlaneLogicalVisibility> {
+        self.visibility
     }
 
     /// Return the surface's viewport-relative origin.
@@ -263,15 +271,11 @@ pub fn compose(
                 rows: surface.frame().rows(),
             });
         }
-        if let Some(clip) = surface.clip() {
-            let right = clip.x.checked_add(
-                i32::try_from(clip.width).map_err(|_| CompositorError::InvalidClip(clip))?,
-            );
-            let bottom = clip.y.checked_add(
-                i32::try_from(clip.height).map_err(|_| CompositorError::InvalidClip(clip))?,
-            );
-            if right.is_none() || bottom.is_none() {
-                return Err(CompositorError::InvalidClip(clip));
+        if let Some(visibility) = surface.visibility() {
+            if !visibility.is_valid() {
+                return Err(CompositorError::InvalidClip(
+                    surface.clip().unwrap_or(CompositeClip::new(0, 0, 0, 0)),
+                ));
             }
         }
         for span in surface.frame().spans() {
@@ -284,7 +288,14 @@ pub fn compose(
             if !span_fits_screen(row, column, span.width(), rows, columns) {
                 continue;
             }
-            if surface.clip().is_some_and(|clip| !clip.contains_span(row, column, span.width())) {
+            if surface
+                .visibility()
+                .is_some_and(|visibility| !visibility.contains_cell_span_at(span, surface.origin()))
+                || (surface.visibility().is_none()
+                    && surface
+                        .clip()
+                        .is_some_and(|clip| !clip.contains_span(row, column, span.width())))
+            {
                 continue;
             }
             screen.write_span_at(span, row, column)?;
@@ -297,7 +308,14 @@ pub fn compose(
                 let translated_cursor = surface_cursor.translated(row, column);
                 if translated_cursor.visible()
                     && span_fits_screen(row, column, 1, rows, columns)
-                    && surface.clip().is_none_or(|clip| clip.contains_cursor(translated_cursor))
+                    && surface.visibility().is_none_or(|visibility| {
+                        visibility.contains_cell_at(
+                            surface_cursor.row(),
+                            surface_cursor.column(),
+                            1,
+                            surface.origin(),
+                        )
+                    })
                 {
                     cursor = Some(translated_cursor);
                 }

@@ -143,7 +143,7 @@ pub(crate) fn raster_shadow(
 ) -> Result<Option<PaintRect>, ShadowRasterError> {
     let effect = shadow_effect_bounds(bounds, offset, blur_radius, spread)?;
     let clip = clip.map(validate_clip).transpose()?;
-    let destination = PaintRect::new(0, 0, surface.width(), surface.height());
+    let destination = surface.absolute_bounds();
     let Some(surface_output) = intersect(effect, Some(destination))? else { return Ok(None) };
     let output = intersect(surface_output, clip)?;
     let Some(output) = output else { return Ok(None) };
@@ -169,14 +169,31 @@ pub(crate) fn raster_shadow(
     let kernel_area =
         kernel_width.checked_mul(kernel_width).ok_or(ShadowRasterError::ArithmeticOverflow)?;
 
-    let output_right = i64::from(output.x)
-        .checked_add(i64::from(output.width))
-        .ok_or(ShadowRasterError::ArithmeticOverflow)?;
-    let output_bottom = i64::from(output.y)
-        .checked_add(i64::from(output.height))
-        .ok_or(ShadowRasterError::ArithmeticOverflow)?;
-    for y in i64::from(output.y)..output_bottom {
-        for x in i64::from(output.x)..output_right {
+    let local_output =
+        surface.to_local_rect(output).ok_or(ShadowRasterError::ArithmeticOverflow)?;
+    for y_offset in 0..output.height {
+        let y = i64::from(output.y)
+            .checked_add(i64::from(y_offset))
+            .ok_or(ShadowRasterError::ArithmeticOverflow)?;
+        let local_y = local_output
+            .y
+            .checked_add(
+                i32::try_from(y_offset).map_err(|_| ShadowRasterError::ArithmeticOverflow)?,
+            )
+            .ok_or(ShadowRasterError::ArithmeticOverflow)?;
+        let local_y = u32::try_from(local_y).map_err(|_| ShadowRasterError::ArithmeticOverflow)?;
+        for x_offset in 0..output.width {
+            let x = i64::from(output.x)
+                .checked_add(i64::from(x_offset))
+                .ok_or(ShadowRasterError::ArithmeticOverflow)?;
+            let local_x = local_output
+                .x
+                .checked_add(
+                    i32::try_from(x_offset).map_err(|_| ShadowRasterError::ArithmeticOverflow)?,
+                )
+                .ok_or(ShadowRasterError::ArithmeticOverflow)?;
+            let local_x =
+                u32::try_from(local_x).map_err(|_| ShadowRasterError::ArithmeticOverflow)?;
             let coverage = box_coverage(x, y, base, radius)?;
             if coverage == 0 || color.alpha == 0 {
                 continue;
@@ -192,13 +209,11 @@ pub(crate) fn raster_shadow(
             if alpha == 0 {
                 continue;
             }
-            let pixel_x = u32::try_from(x).map_err(|_| ShadowRasterError::ArithmeticOverflow)?;
-            let pixel_y = u32::try_from(y).map_err(|_| ShadowRasterError::ArithmeticOverflow)?;
             let width = surface.width();
             let height = surface.height();
             let destination =
-                surface.pixel_mut(pixel_x, pixel_y).ok_or(ShadowRasterError::Surface(
-                    RgbaSurfaceError::PixelOutOfBounds { x: pixel_x, y: pixel_y, width, height },
+                surface.pixel_mut(local_x, local_y).ok_or(ShadowRasterError::Surface(
+                    RgbaSurfaceError::PixelOutOfBounds { x: local_x, y: local_y, width, height },
                 ))?;
             blend_source_over(destination, color, alpha);
         }
@@ -441,6 +456,33 @@ mod tests {
         assert_eq!(surface.pixel(1, 0), Some([10, 20, 30, 255]));
         assert_eq!(surface.pixel(2, 0), Some([10, 20, 30, 255]));
         assert_eq!(surface.pixel(3, 0), Some([0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn nonzero_visibility_origin_maps_shadow_pixels_to_local_surface() {
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(2, 1, 2, 1)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(0, 0, 6, 3)).expect("visibility");
+        let mut surface = crate::RgbaSurface::from_cross_plane_visibility(
+            visibility,
+            crate::RgbaSurfaceLimits::default(),
+        )
+        .expect("allocation")
+        .expect("visible surface");
+        let output = raster_shadow_with_visibility(
+            &mut surface,
+            PaintRect::new(0, 0, 6, 3),
+            PaintPoint::default(),
+            0,
+            0,
+            PaintColor::rgba(10, 20, 30, 255),
+            visibility,
+        )
+        .expect("shadow");
+        assert_eq!(output, Some(PaintRect::new(2, 1, 2, 1)));
+        assert_eq!(surface.origin(), (2, 1));
+        assert_eq!(surface.pixel(0, 0), Some([10, 20, 30, 255]));
+        assert_eq!(surface.pixel(1, 0), Some([10, 20, 30, 255]));
     }
 
     #[test]

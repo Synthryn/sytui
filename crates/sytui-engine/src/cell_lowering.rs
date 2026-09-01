@@ -470,6 +470,9 @@ fn lower_node(
 ) -> Result<CellLoweredOperation, CellLoweringError> {
     match node {
         PaintNode::NativeTextAnchor(anchor) => {
+            if context.clip_transform == ClipTransformState::Unsupported {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
+            }
             let mut promotion = anchor.promotion.clone().unwrap_or_default();
             if context.transformed {
                 promotion
@@ -657,6 +660,7 @@ struct ContextFacts {
     clip: Option<PaintRect>,
     empty_clip: bool,
     rounded_clip: bool,
+    clip_transform: ClipTransformState,
     transformed: bool,
     opacity: u8,
 }
@@ -688,7 +692,7 @@ impl ContextFacts {
                             let transform = clip.transform();
                             transform.m12 != 0 || transform.m21 != 0
                         }) {
-                            self.transformed = true;
+                            self.clip_transform = ClipTransformState::Unsupported;
                         }
                         self.add_clip(
                             bounds,
@@ -715,6 +719,13 @@ impl ContextFacts {
         }
         Ok(())
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum ClipTransformState {
+    #[default]
+    AxisAligned,
+    Unsupported,
 }
 
 struct CellOrderAnalysis<'a> {
@@ -861,8 +872,8 @@ mod tests {
     };
     use crate::{
         CursorShape, LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow, PaintClip,
-        PaintClipChainBuilder, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-        compose, default_unicode_profile,
+        PaintClipChain, PaintClipChainBuilder, TextCursor, TextLayoutOptions, TextRun,
+        TextRunBuffer, TextStyle, compose, default_unicode_profile,
     };
 
     fn rect() -> PaintRect {
@@ -1164,6 +1175,31 @@ mod tests {
         );
         let frames = BTreeMap::new();
         assert!(lowered.native_surfaces(&frames).expect("no visual surface").is_empty());
+    }
+
+    #[test]
+    fn non_axis_aligned_clip_omits_native_text_in_cell_lowering() {
+        for transform in
+            [PaintTransform::new(1, 1, 0, 1, 0, 0), PaintTransform::new(0, 1, -1, 0, 0, 0)]
+        {
+            let chain =
+                PaintClipChain::from_clip(PaintClip::rect(rect()).with_transform(transform))
+                    .expect("clip chain");
+            let text = PaintNode::native_text_anchor(native_resource(21), rect());
+            let list = PaintIR::from_nodes(vec![PaintNode::clip_chain(chain, vec![text])])
+                .expect("paint list");
+            let lowered = lower_paint(&list).expect("paint lowers");
+            let text = lowered
+                .nodes()
+                .iter()
+                .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+                .expect("text node");
+            assert!(text.is_omitted());
+            assert_eq!(
+                text.operation(),
+                &CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform }
+            );
+        }
     }
 
     #[test]
