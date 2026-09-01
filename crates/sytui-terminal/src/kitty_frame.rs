@@ -1,1 +1,379 @@
+//! Atomic cell and Kitty graphics frame envelopes.
+//!
+//! A frame is assembled before it reaches the terminal session. When the
+//! caller supplies current synchronized-output evidence, the complete cell
+//! and graphics update is wrapped in one mode-2026 envelope and sent through
+//! the lifecycle writer as one logical frame. Unknown, stale, or unsupported
+//! evidence takes the cell-compatible path without emitting mode controls.
+#![expect(dead_code, reason = "the frame envelope is consumed by terminal output integration")]
 
+use crate::{
+    KittyCommand, KittyCommandError, KittyTransferFrame, SessionError,
+    SynchronizedOutputCapability, TerminalIo, TerminalPlatform, TerminalSession, WritePolicy,
+    WriteReceipt,
+};
+
+/// CSI sequence that opens DEC synchronized output.
+pub(crate) const SYNCHRONIZED_OUTPUT_START: &[u8] = b"\x1b[?2026h";
+/// CSI sequence that closes DEC synchronized output.
+pub(crate) const SYNCHRONIZED_OUTPUT_END: &[u8] = b"\x1b[?2026l";
+
+/// A complete cell update plus optional Kitty graphics updates.
+///
+/// The bytes are retained in deterministic order: cell bytes first, followed
+/// by graphics bytes in the order they were added. Graphics bytes may be a
+/// [`KittyTransferFrame`] or an already encoded placement/update command.
+/// Nothing is written while the envelope is being assembled.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct KittyFrameEnvelope {
+    bytes: Vec<u8>,
+    has_graphics: bool,
+    non_final_graphics_boundaries: Vec<usize>,
+}
+
+impl KittyFrameEnvelope {
+    /// Construct an envelope containing only cell-compatible bytes.
+    #[must_use]
+    pub(crate) fn new(bytes: impl Into<Vec<u8>>) -> Self {
+        Self { bytes: bytes.into(), has_graphics: false, non_final_graphics_boundaries: Vec::new() }
+    }
+
+    /// Append already encoded graphics or placement bytes.
+    #[must_use]
+    pub(crate) fn with_graphics(mut self, bytes: impl AsRef<[u8]>) -> Self {
+        self.push_graphics(bytes);
+        self
+    }
+
+    /// Append one complete, already framed Kitty transfer.
+    #[must_use]
+    pub(crate) fn with_transfer(mut self, transfer: &KittyTransferFrame) -> Self {
+        if transfer.is_empty() {
+            return self;
+        }
+        for (index, chunk) in transfer.chunks().enumerate() {
+            self.bytes.extend_from_slice(chunk);
+            if index + 1 < transfer.chunk_count() {
+                self.non_final_graphics_boundaries.push(self.bytes.len());
+            }
+        }
+        self.has_graphics = true;
+        self
+    }
+
+    /// Append one checked Kitty placement or graphics command.
+    ///
+    /// Validation happens before the frame is changed, so a rejected command
+    /// cannot leave a partial APC in the envelope.
+    ///
+    /// # Errors
+    ///
+    /// Returns the command validation error before any bytes are appended.
+    pub(crate) fn with_command(
+        mut self,
+        command: &KittyCommand,
+    ) -> Result<Self, KittyCommandError> {
+        self.push_command(command)?;
+        Ok(self)
+    }
+
+    /// Append one checked Kitty placement or graphics command.
+    ///
+    /// # Errors
+    ///
+    /// Returns the command validation error before any bytes are appended.
+    pub(crate) fn push_command(&mut self, command: &KittyCommand) -> Result<(), KittyCommandError> {
+        command.write_to(&mut self.bytes)?;
+        self.has_graphics = true;
+        Ok(())
+    }
+
+    /// Append already encoded graphics or placement bytes.
+    pub(crate) fn push_graphics(&mut self, bytes: impl AsRef<[u8]>) {
+        let bytes = bytes.as_ref();
+        if bytes.is_empty() {
+            return;
+        }
+        self.bytes.extend_from_slice(bytes);
+        self.has_graphics = true;
+    }
+
+    /// Return the unwrapped cell-plus-graphics bytes.
+    #[must_use]
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Transfer ownership of the unwrapped cell-plus-graphics bytes.
+    #[must_use]
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
+
+    /// Return whether this envelope contains graphics or placement bytes.
+    #[must_use]
+    pub(crate) const fn has_graphics(&self) -> bool {
+        self.has_graphics
+    }
+
+    /// Return the unwrapped byte length.
+    #[must_use]
+    pub(crate) fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Return whether the unwrapped envelope has no bytes.
+    #[must_use]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    /// Write this envelope with the default frame budget.
+    ///
+    /// Synchronized output is used only when `capability` is current for the
+    /// session, proves support on both the terminal and route, and the
+    /// session's platform also advertises mode-2026 support. A cell-only
+    /// envelope never emits synchronized-output controls.
+    ///
+    /// The lifecycle writer receives the complete serialized envelope in one
+    /// call. If output fails after mode-2026 opened, that writer's existing
+    /// cleanup ownership closes the mode before the next frame is admitted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session rejects or cannot complete
+    /// the frame. The session retains any cleanup or recovery state required
+    /// for a subsequent frame.
+    pub(crate) fn write_to<IO, PLATFORM>(
+        &self,
+        session: &mut TerminalSession<IO, PLATFORM>,
+        capability: Option<SynchronizedOutputCapability>,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        let synchronized = self.synchronization_proven(session, capability);
+        let serialized = self.serialized(synchronized);
+        let bytes = serialized.as_deref().unwrap_or(&self.bytes);
+        let policy = WritePolicy::new(bytes.len(), bytes.len().max(1));
+        self.write_serialized(session, bytes, policy, synchronized)
+    }
+
+    /// Write this envelope under an explicit byte and syscall policy.
+    ///
+    /// The policy applies to the serialized envelope, including synchronized
+    /// output controls when those controls are proven safe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session rejects, cancels, or cannot
+    /// complete the frame.
+    pub(crate) fn write_to_with_policy<IO, PLATFORM>(
+        &self,
+        session: &mut TerminalSession<IO, PLATFORM>,
+        capability: Option<SynchronizedOutputCapability>,
+        policy: WritePolicy,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        let synchronized = self.synchronization_proven(session, capability);
+        let serialized = self.serialized(synchronized);
+        let bytes = serialized.as_deref().unwrap_or(&self.bytes);
+        self.write_serialized(session, bytes, policy, synchronized)
+    }
+
+    fn synchronization_proven<IO, PLATFORM>(
+        &self,
+        session: &TerminalSession<IO, PLATFORM>,
+        capability: Option<SynchronizedOutputCapability>,
+    ) -> bool
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        if !self.has_graphics {
+            return false;
+        }
+        // Do not nest or close a mode owned by an outer lifecycle operation.
+        // The raw envelope path intentionally leaves that ownership untouched.
+        if session.restore_intent().synchronized_output {
+            return false;
+        }
+        let Some(capability) = capability else { return false };
+        let generation = session.probe_generation().session();
+        capability.probe_evidence.is_current(generation)
+            && capability.route_evidence.is_current(generation)
+            && capability.effective_evidence.is_current(generation)
+            && capability.probe_evidence.enables()
+            && capability.route_evidence.enables()
+            && capability.effective_evidence.enables()
+            && session.capabilities().synchronized_output
+    }
+
+    fn write_serialized<IO, PLATFORM>(
+        &self,
+        session: &mut TerminalSession<IO, PLATFORM>,
+        bytes: &[u8],
+        policy: WritePolicy,
+        synchronized: bool,
+    ) -> Result<WriteReceipt, SessionError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        let prefix = if synchronized { SYNCHRONIZED_OUTPUT_START.len() } else { 0 };
+        let mut completed_non_final = false;
+        let result = session.write_frame_with_progress(bytes, policy, |accepted| {
+            completed_non_final |= self
+                .non_final_graphics_boundaries
+                .iter()
+                .any(|boundary| prefix.saturating_add(*boundary) <= accepted);
+        });
+        if result.is_err() && completed_non_final {
+            session.fence_output();
+        }
+        result
+    }
+
+    fn serialized(&self, synchronized: bool) -> Option<Vec<u8>> {
+        if !synchronized {
+            return None;
+        }
+        let capacity = SYNCHRONIZED_OUTPUT_START
+            .len()
+            .saturating_add(self.bytes.len())
+            .saturating_add(SYNCHRONIZED_OUTPUT_END.len());
+        let mut bytes = Vec::with_capacity(capacity);
+        bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_START);
+        bytes.extend_from_slice(&self.bytes);
+        bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_END);
+        Some(bytes)
+    }
+}
+
+/// Compatibility spelling for callers that refer to a Kitty frame directly.
+pub(crate) type KittyFrame = KittyFrameEnvelope;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{FakeTerminalIo, FakeTerminalPlatform};
+    use crate::{
+        CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
+        CapabilityEvidenceSource, KittyAction, KittyField, KittyTransferPayload,
+        TerminalRouteCapabilities, TransferLimits,
+    };
+
+    fn proven_capability() -> SynchronizedOutputCapability {
+        let evidence = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Observed,
+            0,
+            1,
+        );
+        SynchronizedOutputCapability {
+            probe_evidence: evidence,
+            route_evidence: TerminalRouteCapabilities::supported_for(0)
+                .synchronized_output_evidence(),
+            effective_evidence: evidence,
+        }
+    }
+
+    fn transfer() -> KittyTransferFrame {
+        let payload = KittyTransferPayload::png(b"pixel").unwrap_or_else(|_| panic!("payload"));
+        KittyTransferFrame::new(&payload, TransferLimits::new(64, 64))
+            .unwrap_or_else(|_| panic!("transfer"))
+    }
+
+    #[test]
+    fn cell_and_graphics_are_one_ordered_write() {
+        let transfer = transfer();
+        let frame = KittyFrameEnvelope::new(b"cell".as_slice()).with_transfer(&transfer);
+        let mut session = TerminalSession::open_headless(
+            FakeTerminalIo::default(),
+            FakeTerminalPlatform::default(),
+        )
+        .unwrap_or_else(|_| panic!("session"));
+
+        frame.write_to(&mut session, Some(proven_capability())).unwrap_or_else(|_| panic!("frame"));
+
+        let expected = [
+            SYNCHRONIZED_OUTPUT_START,
+            b"cell".as_slice(),
+            transfer.as_bytes(),
+            SYNCHRONIZED_OUTPUT_END,
+        ]
+        .concat();
+        assert_eq!(session.io().output(), expected.as_slice());
+        assert_eq!(session.io().write_calls(), 1);
+    }
+
+    #[test]
+    fn stale_or_missing_proof_downgrades_without_mode_controls() {
+        let frame = KittyFrameEnvelope::new(b"cell".as_slice()).with_graphics(b"\x1b_Gg\x1b\\");
+        let mut session = TerminalSession::open_headless(
+            FakeTerminalIo::default(),
+            FakeTerminalPlatform::default(),
+        )
+        .unwrap_or_else(|_| panic!("session"));
+
+        frame.write_to(&mut session, None).unwrap_or_else(|_| panic!("frame"));
+        assert_eq!(session.io().output(), b"cell\x1b_Gg\x1b\\");
+        assert!(!session.io().output().starts_with(SYNCHRONIZED_OUTPUT_START));
+    }
+
+    #[test]
+    fn cell_only_bytes_remain_unchanged_even_with_proof() {
+        let frame = KittyFrameEnvelope::new(b"cell".as_slice());
+        let mut session = TerminalSession::open_headless(
+            FakeTerminalIo::default(),
+            FakeTerminalPlatform::default(),
+        )
+        .unwrap_or_else(|_| panic!("session"));
+
+        frame.write_to(&mut session, Some(proven_capability())).unwrap_or_else(|_| panic!("frame"));
+        assert_eq!(session.io().output(), b"cell");
+    }
+
+    #[test]
+    fn checked_placement_command_is_appended_after_cells() {
+        let command = KittyCommand::new(KittyAction::Put).with_fields([KittyField::ImageId(
+            crate::KittyImageId::new(1).unwrap_or_else(|_| panic!("image id")),
+        )]);
+        let command = command.unwrap_or_else(|_| panic!("command"));
+        let frame = KittyFrameEnvelope::new(b"cell".as_slice())
+            .with_command(&command)
+            .unwrap_or_else(|_| panic!("frame"));
+        assert_eq!(
+            frame.as_bytes(),
+            b"cell\x1b_Ga=p,i=1\x1b\\",
+            "placement commands follow the cell update"
+        );
+        assert!(frame.has_graphics());
+    }
+
+    #[test]
+    fn failed_synchronized_frame_is_cleaned_before_downgraded_next_frame() {
+        let frame = KittyFrameEnvelope::new(b"cell".as_slice()).with_graphics(b"\x1b_Ggraphic");
+        let mut io = FakeTerminalIo::default();
+        io.fail_after_bytes(SYNCHRONIZED_OUTPUT_START.len() + 2, crate::TerminalIoError::Failed);
+        let mut session = TerminalSession::open_headless(io, FakeTerminalPlatform::default())
+            .unwrap_or_else(|_| panic!("session"));
+
+        frame.write_to(&mut session, Some(proven_capability())).expect_err("partial frame fails");
+        assert_eq!(
+            session.io().output(),
+            b"\x1b[?2026hce\x1b[?2026l",
+            "lifecycle cleanup closes the partially opened mode"
+        );
+
+        KittyFrameEnvelope::new(b"next")
+            .write_to(&mut session, None)
+            .unwrap_or_else(|_| panic!("downgraded frame"));
+        assert_eq!(session.io().output(), b"\x1b[?2026hce\x1b[?2026lnext");
+    }
+}
