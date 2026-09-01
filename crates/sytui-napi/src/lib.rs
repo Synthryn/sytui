@@ -2560,7 +2560,6 @@ mod tests {
                     modes: None,
                     full_frame: None,
                     recovery_of_transaction: None,
-                    graphics: None,
                 },
             )
             .expect("modal contextual commit accepted");
@@ -2582,6 +2581,13 @@ mod tests {
         assert_eq!(backdrop.target.node, "9002");
         assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
         assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.generation.as_str()), Some("1"));
+        assert_eq!(session.feed_input_handle(b"\x1b[<0;2;1M").expect("modal pointer input"), 1);
+        let input = drain_ready_input(&session, 1);
+        let input_batch = EventBatch::decode(&input.bytes).expect("modal pointer event batch");
+        let SemanticEvent::Pointer { target, .. } = &input_batch.events()[0] else {
+            panic!("expected modal pointer input event");
+        };
+        assert_eq!(target.as_ref().expect("modal pointer target").node().get(), 1);
     }
 
     #[test]

@@ -139,7 +139,6 @@ pub(super) struct CommitContext {
     pub(super) target_bindings: Vec<TargetBinding>,
     pub(super) overlays: Vec<LayoutOverlay>,
     pub(super) overlay_backdrops: BTreeSet<u64>,
-    pub(super) modal_owner: Option<u64>,
     pub(super) color_depth: Option<AnsiColorDepth>,
     pub(super) no_color: bool,
     profile: Option<ParsedOutputProfile>,
@@ -203,7 +202,6 @@ impl Default for CommitContext {
             target_bindings: Vec::new(),
             overlays: Vec::new(),
             overlay_backdrops: BTreeSet::new(),
-            modal_owner: None,
             color_depth: None,
             no_color: false,
             profile: None,
@@ -284,8 +282,6 @@ impl CommitContext {
         }
         let mut overlay_ids = std::collections::BTreeSet::new();
         let mut overlay_backdrops = BTreeSet::new();
-        let mut first_overlay_owner = None;
-        let mut modal_owner = None;
         let overlays = overlays
             .into_iter()
             .map(|overlay| {
@@ -298,11 +294,6 @@ impl CommitContext {
                 }
                 if overlay.backdrop.unwrap_or(false) {
                     overlay_backdrops.insert(id);
-                    if modal_owner.is_none() {
-                        modal_owner = first_overlay_owner.or(Some(owner_id));
-                    }
-                } else if first_overlay_owner.is_none() {
-                    first_overlay_owner = Some(owner_id);
                 }
                 let width = overlay.width;
                 let height = overlay.height;
@@ -366,7 +357,6 @@ impl CommitContext {
             target_bindings,
             overlays,
             overlay_backdrops,
-            modal_owner,
             color_depth,
             no_color,
             profile,
@@ -3618,19 +3608,6 @@ fn apply_pending_commit(
     .map_err(|error| {
         BindingError::invalid_input(format!("native layout assembly failed: {error}"))
     })?;
-    let modal_scope = pending
-        .context
-        .modal_owner
-        .and_then(|owner_id| layout.placements.iter().find(|placement| placement.id == owner_id))
-        .and_then(|placement| {
-            let session = candidate.session()?;
-            let node = NodeId::new(placement.id).ok()?;
-            let generation = NodeGeneration::new(placement.generation).ok()?;
-            Some(HostHandle::new(session, node, generation))
-        });
-    candidate.set_modal_scope(modal_scope).map_err(|error| {
-        BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
-    })?;
     let geometry = NativeInteractionGeometry::from_layout(
         &layout,
         transaction,
@@ -3638,8 +3615,12 @@ fn apply_pending_commit(
         pending.context.scene_revision,
         pending.context.root_epoch,
         &pending.context.overlay_backdrops,
-    )?
-    .bind_targets(&pending.context.target_bindings)?;
+    )?;
+    let modal_scope = topmost_modal_scope(candidate, &geometry)?;
+    candidate.set_modal_scope(modal_scope).map_err(|error| {
+        BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
+    })?;
+    let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
     let hit_regions = native_hit_regions(&geometry)?;
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
@@ -3722,7 +3703,45 @@ fn native_hit_region(region: &NativeGeometryHitRegion) -> BindingResult<HitRegio
     hit.visible = region.visible;
     hit.pointer_events = PointerEvents::Auto;
     hit.modal_backdrop = region.backdrop;
+    hit.modal_scope = region
+        .modal_scope
+        .as_ref()
+        .map(|scope| native_geometry_handle(scope, "native modal scope"))
+        .transpose()?;
     Ok(hit)
+}
+
+fn topmost_modal_scope(
+    engine: &Engine,
+    geometry: &NativeInteractionGeometry,
+) -> BindingResult<Option<HostHandle>> {
+    let scope = geometry
+        .placements
+        .iter()
+        .filter_map(|placement| {
+            placement
+                .modal_scope
+                .as_ref()
+                .map(|scope| (placement.z_index, placement.source_order, scope.clone()))
+        })
+        .max_by_key(|(z_index, source_order, _)| (*z_index, *source_order));
+    let Some((_, _, scope)) = scope else { return Ok(None) };
+    let session = engine
+        .session()
+        .ok_or_else(|| BindingError::invalid_state("native modal scope has no session"))?;
+    let node = scope.native_node.parse::<u64>().map_err(|_| {
+        BindingError::invalid_input("native modal scope node is not an unsigned 64-bit integer")
+    })?;
+    let node = NodeId::new(node)
+        .map_err(|_| BindingError::invalid_input("native modal scope node is invalid"))?;
+    let generation = scope.generation.parse::<u64>().map_err(|_| {
+        BindingError::invalid_input(
+            "native modal scope generation is not an unsigned 64-bit integer",
+        )
+    })?;
+    let generation = NodeGeneration::new(generation)
+        .map_err(|_| BindingError::invalid_input("native modal scope generation is invalid"))?;
+    Ok(Some(HostHandle::new(session, node, generation)))
 }
 
 fn native_geometry_handle(target: &NativeGeometryTarget, label: &str) -> BindingResult<HostHandle> {
