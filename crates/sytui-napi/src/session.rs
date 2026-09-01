@@ -17,11 +17,10 @@ use napi::{
 use napi_derive::napi;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
-    FramePipelineOptions, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
-    GraphicsFrameResource, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
-    PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
-    PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile,
-    VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
+    FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile, VisualLayer,
+    default_unicode_profile, render_custom_surface, unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -32,8 +31,7 @@ use sytui_protocol::{
 use sytui_terminal::{
     AssembledInput, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
     InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, MouseAction, MouseButton,
-    TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
+    MouseAction, MouseButton, TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
 };
 
 #[cfg(test)]
@@ -42,14 +40,14 @@ use crate::terminal::{
     DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal, NativeTerminalMode,
     NativeTerminalRestorationOwner,
 };
+
 use crate::{
     BindingError, BindingResult, CommitAck, NativeAnsiSpan, NativeAppliedCommit,
     NativeCapabilitySnapshot, NativeCommitContext, NativeEvent, NativeFrameSnapshot,
-    NativeGeometryHitRegion, NativeGeometryTarget, NativeGraphicsPlan, NativeInputAdmission,
-    NativeInputEvent, NativeInputTarget, NativeInteractionGeometry, NativeOutputProfile,
-    NativeResizeAck, NativeTerminalModes, TargetBinding,
+    NativeGeometryHitRegion, NativeGeometryTarget, NativeInputAdmission, NativeInputEvent,
+    NativeInputTarget, NativeInteractionGeometry, NativeOutputProfile, NativeResizeAck,
+    NativeTerminalModes, TargetBinding,
 };
-
 const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
 const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -141,13 +139,13 @@ pub(super) struct CommitContext {
     pub(super) target_bindings: Vec<TargetBinding>,
     pub(super) overlays: Vec<LayoutOverlay>,
     pub(super) overlay_backdrops: BTreeSet<u64>,
+    pub(super) modal_owner: Option<u64>,
     pub(super) color_depth: Option<AnsiColorDepth>,
     pub(super) no_color: bool,
     profile: Option<ParsedOutputProfile>,
     pub(super) unicode_profile: UnicodeProfile,
     capability_snapshot: Option<ParsedCapabilitySnapshot>,
     modes: Option<ParsedTerminalModes>,
-    pub(super) graphics: Option<KittyFramePlan>,
     pub(super) full_frame: bool,
     pub(super) recovery_of_transaction: Option<u64>,
 }
@@ -205,13 +203,13 @@ impl Default for CommitContext {
             target_bindings: Vec::new(),
             overlays: Vec::new(),
             overlay_backdrops: BTreeSet::new(),
+            modal_owner: None,
             color_depth: None,
             no_color: false,
             profile: None,
             unicode_profile: default_unicode_profile(),
             capability_snapshot: None,
             modes: None,
-            graphics: None,
             full_frame: false,
             recovery_of_transaction: None,
         }
@@ -286,6 +284,8 @@ impl CommitContext {
         }
         let mut overlay_ids = std::collections::BTreeSet::new();
         let mut overlay_backdrops = BTreeSet::new();
+        let mut first_overlay_owner = None;
+        let mut modal_owner = None;
         let overlays = overlays
             .into_iter()
             .map(|overlay| {
@@ -298,6 +298,11 @@ impl CommitContext {
                 }
                 if overlay.backdrop.unwrap_or(false) {
                     overlay_backdrops.insert(id);
+                    if modal_owner.is_none() {
+                        modal_owner = first_overlay_owner.or(Some(owner_id));
+                    }
+                } else if first_overlay_owner.is_none() {
+                    first_overlay_owner = Some(owner_id);
                 }
                 let width = overlay.width;
                 let height = overlay.height;
@@ -338,7 +343,6 @@ impl CommitContext {
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
         let modes = context.modes.as_ref().map(parse_terminal_modes);
-        let graphics = context.graphics.map(parse_graphics_plan).transpose()?;
         let full_frame = context.full_frame.unwrap_or(false);
         let recovery_of_transaction = context
             .recovery_of_transaction
@@ -362,13 +366,13 @@ impl CommitContext {
             target_bindings,
             overlays,
             overlay_backdrops,
+            modal_owner,
             color_depth,
             no_color,
             profile,
             unicode_profile,
             capability_snapshot,
             modes,
-            graphics,
             full_frame,
             recovery_of_transaction,
         })
@@ -537,101 +541,6 @@ fn parse_capability_snapshot(
         }
     }
     Ok(ParsedCapabilitySnapshot { features })
-}
-
-fn parse_graphics_plan(plan: NativeGraphicsPlan) -> BindingResult<KittyFramePlan> {
-    let geometry = plan.geometry;
-    let session_generation =
-        parse_binding_id(&geometry.session_generation, "graphics session generation", false)?;
-    let resize_generation =
-        parse_binding_id(&geometry.resize_generation, "graphics resize generation", true)?;
-    if geometry.route_generation.is_empty()
-        || geometry.route_generation.len() > 64
-        || geometry.route_generation.chars().any(char::is_control)
-    {
-        return Err(BindingError::invalid_input(
-            "graphics route generation must be a bounded non-control string",
-        ));
-    }
-    let columns = u16::try_from(geometry.columns)
-        .map_err(|_| BindingError::invalid_input("graphics plan columns are out of range"))?;
-    let rows = u16::try_from(geometry.rows)
-        .map_err(|_| BindingError::invalid_input("graphics plan rows are out of range"))?;
-    if columns == 0 || rows == 0 {
-        return Err(BindingError::invalid_input("graphics plan dimensions must be non-zero"));
-    }
-    let mut resources = Vec::with_capacity(plan.resources.len());
-    for resource in plan.resources {
-        resources.push(KittyFrameResource {
-            id: parse_binding_id(&resource.id, "graphics resource ID", false)?,
-            generation: parse_binding_id(
-                &resource.generation,
-                "graphics resource generation",
-                false,
-            )?,
-            width: resource.width,
-            height: resource.height,
-            rgba: resource.rgba,
-        });
-    }
-    let mut placements = Vec::with_capacity(plan.placements.len());
-    for placement in plan.placements {
-        let alpha = u8::try_from(placement.alpha)
-            .map_err(|_| BindingError::invalid_input("graphics placement alpha is out of range"))?;
-        let text_layer = match placement.text_layer.as_deref() {
-            None | Some("below" | "below-text") => sytui_terminal::PlacementTextLayer::BelowText,
-            Some("above" | "above-text") => sytui_terminal::PlacementTextLayer::AboveText,
-            Some(_) => {
-                return Err(BindingError::invalid_input(
-                    "graphics placement text layer must be above or below",
-                ));
-            }
-        };
-        let destination = native_graphics_rect(&placement.destination);
-        let visible_destination = placement.visible_destination.as_ref().map(native_graphics_rect);
-        let crop = placement
-            .crop
-            .map(|crop| sytui_terminal::CropRect::new(crop.x, crop.y, crop.width, crop.height));
-        placements.push(KittyFramePlacement {
-            id: parse_binding_id(&placement.id, "graphics placement ID", false)?,
-            resource_id: parse_binding_id(
-                &placement.resource_id,
-                "graphics placement resource ID",
-                false,
-            )?,
-            resource_generation: parse_binding_id(
-                &placement.resource_generation,
-                "graphics placement resource generation",
-                false,
-            )?,
-            destination,
-            visible_destination,
-            crop,
-            z_index: placement.z_index,
-            source_order: u64::from(placement.source_order),
-            alpha,
-            text_layer,
-        });
-    }
-    Ok(KittyFramePlan {
-        geometry: KittyFrameGeometry {
-            session_generation,
-            route_generation: geometry.route_generation,
-            resize_generation,
-            columns,
-            rows,
-            cell_width: geometry.cell_width,
-            cell_height: geometry.cell_height,
-            window_width: geometry.window_width,
-            window_height: geometry.window_height,
-        },
-        resources,
-        placements,
-    })
-}
-
-fn native_graphics_rect(rect: &crate::NativeGeometryRect) -> sytui_protocol::ClipRect {
-    sytui_protocol::ClipRect::new(rect.column, rect.row, rect.width, rect.height)
 }
 
 fn parse_terminal_modes(modes: &NativeTerminalModes) -> ParsedTerminalModes {
@@ -1427,7 +1336,7 @@ fn worker_loop(
                 execute_commit(state, signal, notifier, &mut runtime, pending, cancel);
             }
             PendingWork::Input(pending) => {
-                execute_input(state, signal, notifier, &runtime, pending);
+                execute_input(state, signal, notifier, &mut runtime, pending);
             }
             PendingWork::Resize { pending, columns, rows } => {
                 execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
@@ -1679,9 +1588,12 @@ fn execute_input(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
-    runtime: &WorkerRuntime,
+    runtime: &mut WorkerRuntime,
     mut pending: PendingInput,
 ) {
+    if runtime.terminal.observe_probe_record(&pending.record, pending.sequence).is_err() {
+        runtime.terminal.disable_graphics_probes();
+    }
     if let Some(event) = pending.protocol_event.as_mut() {
         match resolve_input_target(&runtime.engine, event) {
             Ok(target) => pending.target = target,
@@ -2627,7 +2539,6 @@ impl NativeSession {
                 modes: None,
                 full_frame: None,
                 recovery_of_transaction: None,
-                graphics: None,
             },
         )
     }
@@ -3651,13 +3562,11 @@ const fn color_depth_rank(depth: AnsiColorDepth) -> u8 {
     }
 }
 
-fn engine_graphics_plan(
+fn pixel_geometry_from_trusted(
     layout: &LayoutResult,
-    input: &KittyFramePlan,
     trusted: &KittyFrameGeometry,
-) -> BindingResult<Option<GraphicsFramePlan>> {
-    if input.geometry != *trusted
-        || layout.viewport.columns != u32::from(trusted.columns)
+) -> BindingResult<Option<PixelGeometry>> {
+    if layout.viewport.columns != u32::from(trusted.columns)
         || layout.viewport.rows != u32::from(trusted.rows)
     {
         return Ok(None);
@@ -3678,164 +3587,18 @@ fn engine_graphics_plan(
         PixelDimensions::try_new(trusted.window_width, trusted.window_height).map_err(|error| {
             BindingError::invalid_input(format!("native graphics window geometry failed: {error}"))
         })?;
-    let cell_evidence = PixelGeometryEvidence::observed(cell, generation.clone());
-    let window_evidence = PixelGeometryEvidence::observed(window, generation.clone());
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
         generation.clone(),
-        cell_evidence,
-        window_evidence,
+        PixelGeometryEvidence::observed(cell, generation.clone()),
+        PixelGeometryEvidence::observed(window, generation.clone()),
     )
     .map_err(|error| {
         BindingError::invalid_input(format!("native graphics geometry failed: {error}"))
     })?;
-    let pixel_geometry = PixelGeometry::from_observed(layout, Some(&witness), &generation)
-        .map_err(|error| {
-            BindingError::invalid_input(format!("native graphics projection failed: {error}"))
-        })?
-        .ok_or_else(|| BindingError::invalid_input("native graphics geometry is stale"))?;
-    let mut output = GraphicsFramePlan::for_geometry(&pixel_geometry);
-    for resource in &input.resources {
-        let reference =
-            PaintResourceRef::image(resource.id, resource.generation).map_err(|error| {
-                BindingError::invalid_input(format!("native graphics resource failed: {error}"))
-            })?;
-        let value = GraphicsFrameResource::new(
-            reference,
-            resource.width,
-            resource.height,
-            resource.rgba.clone(),
-        )
-        .map_err(|error| {
-            BindingError::invalid_input(format!("native graphics resource failed: {error}"))
-        })?;
-        output.push_resource(value).map_err(|error| {
-            BindingError::invalid_input(format!("native graphics plan resource failed: {error}"))
-        })?;
-    }
-    for placement in &input.placements {
-        let reference = PaintResourceRef::image(
-            placement.resource_id,
-            placement.resource_generation,
-        )
-        .map_err(|error| {
-            BindingError::invalid_input(format!("native graphics placement failed: {error}"))
-        })?;
-        let source_order = usize::try_from(placement.source_order).unwrap_or(usize::MAX);
-        let Some(projected) = pixel_geometry.placements().get(source_order) else {
-            return Ok(None);
-        };
-        if projected.id() != placement.id || projected.source_order() != source_order {
-            return Ok(None);
-        }
-        let mut value = GraphicsFramePlacement::from_pixel_placement(reference, projected);
-        // The layout projection owns translated destination and clip
-        // geometry. Preserve an explicit app-level retirement request while
-        // taking the current translated destination from the committed
-        // layout, so a stale visible flag cannot resurrect an offscreen item.
-        if placement.visible_destination.is_none() {
-            value = value.with_visible_destination(None);
-        }
-        if let Some(crop) = placement.crop {
-            value =
-                value.with_crop(GraphicsFrameCrop::new(crop.x, crop.y, crop.width, crop.height));
-        }
-        output.push_placement(value).map_err(|error| {
-            BindingError::invalid_input(format!("native graphics plan placement failed: {error}"))
-        })?;
-    }
-    output.set_damage(std::iter::empty()).map_err(|error| {
-        BindingError::invalid_input(format!("native graphics damage failed: {error}"))
-    })?;
-    Ok(Some(output))
-}
-
-#[cfg(test)]
-mod graphics_plan_tests {
-    use super::*;
-
-    fn trusted_geometry() -> KittyFrameGeometry {
-        KittyFrameGeometry {
-            session_generation: 7,
-            route_generation: String::from("kitty"),
-            resize_generation: 1,
-            columns: 4,
-            rows: 1,
-            cell_width: 8,
-            cell_height: 16,
-            window_width: 32,
-            window_height: 16,
-        }
-    }
-
-    fn layout(visible: bool) -> LayoutResult {
-        LayoutResult {
-            viewport: LayoutViewport { columns: 4, rows: 1 },
-            placements: vec![sytui_engine::LayoutPlacement {
-                id: 1,
-                generation: 1,
-                owner_id: None,
-                rect: sytui_engine::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
-                content_rect: sytui_engine::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
-                clipped_rect: Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
-                scroll_extent: sytui_engine::LayoutSize { width: 8, height: 1 },
-                scroll_offset: sytui_engine::LayoutScroll::default(),
-                visible,
-                is_overlay: false,
-                z_index: 0,
-                source_order: 0,
-            }],
-            active_conditions: Vec::new(),
-        }
-    }
-
-    fn input(
-        geometry: KittyFrameGeometry,
-        visible: Option<sytui_protocol::ClipRect>,
-    ) -> KittyFramePlan {
-        KittyFramePlan {
-            geometry,
-            resources: vec![KittyFrameResource {
-                id: 1,
-                generation: 1,
-                width: 1,
-                height: 1,
-                rgba: vec![255; 4],
-            }],
-            placements: vec![KittyFramePlacement {
-                id: 1,
-                resource_id: 1,
-                resource_generation: 1,
-                destination: sytui_protocol::ClipRect::new(0, 0, 8, 16),
-                visible_destination: visible,
-                crop: None,
-                z_index: 0,
-                source_order: 0,
-                alpha: 255,
-                text_layer: sytui_terminal::PlacementTextLayer::BelowText,
-            }],
-        }
-    }
-
-    #[test]
-    fn engine_graphics_plan_uses_one_current_scroll_projection_and_visibility() {
-        let trusted = trusted_geometry();
-        let input = input(trusted.clone(), Some(sytui_protocol::ClipRect::new(0, 0, 8, 16)));
-        let output = engine_graphics_plan(&layout(true), &input, &trusted)
-            .expect("graphics projection")
-            .expect("current geometry");
-        let placement = output.placements()[0];
-        assert_eq!(placement.destination(), sytui_engine::PaintRect::new(-24, 0, 64, 16));
-        assert_eq!(
-            placement.visible_destination(),
-            Some(sytui_engine::PaintRect::new(0, 0, 32, 16))
-        );
-
-        let hidden = engine_graphics_plan(&layout(false), &input, &trusted)
-            .expect("hidden graphics projection")
-            .expect("current hidden geometry");
-        assert_eq!(hidden.placements()[0].visible_destination(), None);
-    }
+    PixelGeometry::from_observed(layout, Some(&witness), &generation).map_err(|error| {
+        BindingError::invalid_input(format!("native graphics projection failed: {error}"))
+    })
 }
 
 fn apply_pending_commit(
@@ -3855,6 +3618,19 @@ fn apply_pending_commit(
     .map_err(|error| {
         BindingError::invalid_input(format!("native layout assembly failed: {error}"))
     })?;
+    let modal_scope = pending
+        .context
+        .modal_owner
+        .and_then(|owner_id| layout.placements.iter().find(|placement| placement.id == owner_id))
+        .and_then(|placement| {
+            let session = candidate.session()?;
+            let node = NodeId::new(placement.id).ok()?;
+            let generation = NodeGeneration::new(placement.generation).ok()?;
+            Some(HostHandle::new(session, node, generation))
+        });
+    candidate.set_modal_scope(modal_scope).map_err(|error| {
+        BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
+    })?;
     let geometry = NativeInteractionGeometry::from_layout(
         &layout,
         transaction,
@@ -3868,22 +3644,13 @@ fn apply_pending_commit(
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
-    let graphics = pending
-        .context
-        .graphics
-        .as_ref()
-        .map(|plan| {
-            terminal
-                .trusted_graphics_geometry()
-                .map_or(Ok(None), |trusted| engine_graphics_plan(&layout, plan, &trusted))
-        })
-        .transpose()?
-        .flatten();
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
-    let frame = if let Some(graphics) = graphics {
-        candidate.commit_frame_with_graphics_plan(options, graphics)
-    } else {
-        candidate.commit_frame_with_options(options)
+    let pixel_geometry = terminal
+        .trusted_graphics_geometry()
+        .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
+    let frame = match pixel_geometry {
+        Some(geometry) => candidate.commit_frame_with_pixel_geometry(options, geometry),
+        None => candidate.commit_frame_with_options(options),
     }
     .map_err(|error| {
         BindingError::invalid_input(format!("native frame assembly failed: {error}"))
@@ -4169,7 +3936,6 @@ mod viewport_tests {
             modes: None,
             full_frame: None,
             recovery_of_transaction: None,
-            graphics: None,
         }
     }
 

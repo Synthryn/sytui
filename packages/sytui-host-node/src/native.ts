@@ -154,14 +154,6 @@ export interface NativeTerminalModes {
   readonly mouse: boolean;
 }
 
-export type {
-  NativeGraphicsCrop,
-  NativeGraphicsGeometry,
-  NativeGraphicsPlacement,
-  NativeGraphicsPlan,
-  NativeGraphicsResource,
-} from "./native-graphics.ts";
-
 /** One native display-text range in an applied ANSI frame. */
 export interface NativeAnsiSpan {
   readonly row: number;
@@ -509,7 +501,6 @@ function nativeOptionalInputMethods(
                 context.modes,
                 context.fullFrame,
                 context.recoveryOfTransaction,
-                context.graphics,
               ),
               artifactPath,
               invalidNativeArtifact,

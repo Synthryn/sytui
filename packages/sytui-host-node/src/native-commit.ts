@@ -67,7 +67,6 @@ export function nativeOptionalCommitWithContext(
           context.modes,
           context.fullFrame,
           context.recoveryOfTransaction,
-          context.graphics,
         ),
         artifactPath,
         invalidArtifact,

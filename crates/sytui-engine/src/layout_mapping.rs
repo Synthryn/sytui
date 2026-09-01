@@ -244,8 +244,22 @@ impl LayoutMapper {
                 STYLE_JUSTIFY => node.justify = parse_justify(value)?,
                 STYLE_ALIGN => node.align = parse_align(value)?,
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
-                "background" | "border" | "emphasis" | "foreground" | "truncate" | "disabled"
-                | "focusable" | "glyphProfile" | "pointerEvents" => {}
+                "background"
+                | "border"
+                | "emphasis"
+                | "foreground"
+                | "truncate"
+                | "disabled"
+                | "focusable"
+                | "glyphProfile"
+                | "pointerEvents"
+                // Rich paint keys are consumed by the retained graphics
+                // lowerer after layout; they do not affect cell geometry.
+                | "gradient"
+                | "opacity"
+                | "radius"
+                | "shadow"
+                | "textPolicy" => {}
                 _ => {
                     return Err(LayoutMappingError::invalid(format!(
                         "unknown retained layout style key {key:?}"

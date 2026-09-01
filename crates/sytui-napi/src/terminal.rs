@@ -13,11 +13,14 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use sytui_terminal::{
-    KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
-    KittyFrameResource, KittyGraphicsCapabilities, PhysicalTerminal, PhysicalTerminalPlatform,
-    PlatformError, SessionError, TerminalCapabilities, TerminalIo, TerminalIoError,
-    TerminalPlatform, TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, WritePolicy,
-    WriteReceipt,
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    GeometryProbe, GeometryProbeKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
+    KittyGraphicsProbe, PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, ProbeEventSink,
+    ProbeGeneration, ProbeStart, ProbeSubmission, SessionError, TerminalCapabilities,
+    TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession,
+    TerminalSize, TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence,
+    WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -760,6 +763,9 @@ pub(super) struct NativeTerminal {
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
+    geometry_probe: Option<GeometryProbe>,
+    kitty_probe: Option<KittyGraphicsProbe>,
+    resize_generation: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -829,13 +835,20 @@ impl NativeTerminal {
         let session = TerminalSession::open(io, session_platform).map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
-        Ok(Self {
+        let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
-        })
+            geometry_probe: None,
+            kitty_probe: None,
+            resize_generation: 0,
+        };
+        if terminal.start_real_graphics_probes().is_err() {
+            terminal.disable_graphics_probes();
+        }
+        Ok(terminal)
     }
 
     fn new_injected(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
@@ -852,7 +865,200 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
+            geometry_probe: None,
+            kitty_probe: None,
+            resize_generation: 0,
         })
+    }
+
+    fn start_real_graphics_probes(&mut self) -> BindingResult<()> {
+        if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
+            return Ok(());
+        }
+        let generation = self.probe_generation();
+        let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
+            .map_err(|error| {
+                BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
+            })?;
+        let route = TransferRouteEvidence::new(
+            TransferRoute::Local,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::Observation,
+                CapabilityConfidence::Confirmed,
+                generation.session(),
+                1,
+            ),
+        );
+        self.geometry_probe = Some(geometry);
+        self.kitty_probe = Some(KittyGraphicsProbe::new(route));
+        self.start_next_graphics_probe(0)
+    }
+
+    fn start_next_graphics_probe(&mut self, at_ms: u64) -> BindingResult<()> {
+        if let Some(submission) = self
+            .geometry_probe
+            .as_ref()
+            .filter(|probe| probe.token(GeometryProbeKind::CellDimensions).is_none())
+            .and_then(|probe| probe.submissions().ok())
+            .and_then(|submissions| submissions.into_iter().next())
+        {
+            let start = self.start_probe_submission(submission, at_ms)?;
+            if let Some(probe) = self.geometry_probe.as_mut() {
+                probe.probe_started(&start);
+            }
+            return self.write_probe_query(&start);
+        }
+        let geometry_pending = self.geometry_probe.as_ref().is_some_and(|probe| {
+            probe.is_active(GeometryProbeKind::CellDimensions)
+                || probe.is_active(GeometryProbeKind::WindowPixels)
+                || probe.has_pending_queries()
+        });
+        if geometry_pending {
+            return Ok(());
+        }
+        let current_generation = self.probe_generation();
+        let generation = ProbeGeneration::new(
+            current_generation.session(),
+            current_generation.route().to_owned(),
+        )
+        .map_err(|_| BindingError::invalid_state("native graphics probe generation is invalid"))?;
+        let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
+        if probe.token().is_some()
+            || !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+        {
+            return Ok(());
+        }
+        let request = probe.start(generation).map_err(|error| {
+            BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
+        })?;
+        let start =
+            self.start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)?;
+        if let Some(probe) = self.kitty_probe.as_mut() {
+            probe.probe_started(&start);
+        }
+        self.write_probe_query(&start)
+    }
+
+    fn start_probe_submission(
+        &mut self,
+        submission: ProbeSubmission,
+        at_ms: u64,
+    ) -> BindingResult<ProbeStart> {
+        let result = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.start_async_probe(submission.spec, &submission.query, at_ms)
+            }
+            NativeTerminalBackend::Injected { .. } => {
+                return Err(BindingError::invalid_state(
+                    "native graphics probes require the physical terminal route",
+                ));
+            }
+        };
+        result.map_err(|error| {
+            BindingError::invalid_state(format!("native graphics probe admission failed: {error}"))
+        })
+    }
+
+    fn write_probe_query(&mut self, start: &ProbeStart) -> BindingResult<()> {
+        let envelope = KittyFrameEnvelope::new(start.query.clone());
+        let maximum_writes = envelope.len().max(1);
+        self.write_frame_envelope(&envelope, None, maximum_writes, &AtomicBool::new(false))
+            .and_then(|receipt| {
+                if receipt.bytes == envelope.len() {
+                    Ok(())
+                } else {
+                    Err(BindingError::invalid_state(
+                        "native graphics probe query made partial progress",
+                    ))
+                }
+            })
+    }
+
+    pub(super) fn observe_probe_record(
+        &mut self,
+        record: &TerminalInputEvent,
+        at_ms: u64,
+    ) -> BindingResult<()> {
+        if self.geometry_probe.is_none() && self.kitty_probe.is_none() {
+            return Ok(());
+        }
+        let events = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.poll_async_probes([record.clone()], at_ms)
+            }
+            NativeTerminalBackend::Injected { .. } => return Ok(()),
+        }
+        .map_err(|error| {
+            BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
+        })?;
+        for event in &events {
+            if let Some(probe) = self.geometry_probe.as_mut() {
+                probe.probe_event(event);
+            }
+            if let Some(probe) = self.kitty_probe.as_mut() {
+                probe.apply_event(event);
+            }
+        }
+        if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
+            self.reset_graphics_probes_after_resize()?;
+        } else {
+            self.update_trusted_graphics();
+            self.start_next_graphics_probe(at_ms)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn disable_graphics_probes(&mut self) {
+        self.geometry_probe = None;
+        self.kitty_probe = None;
+        self.trusted_graphics = None;
+    }
+
+    fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
+        self.trusted_graphics = None;
+        let generation = self.probe_generation();
+        let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
+            .map_err(|error| {
+                BindingError::invalid_state(format!("native geometry probe reset failed: {error}"))
+            })?;
+        let route = TransferRouteEvidence::new(
+            TransferRoute::Local,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::Observation,
+                CapabilityConfidence::Confirmed,
+                generation.session(),
+                1,
+            ),
+        );
+        self.geometry_probe = Some(geometry);
+        self.kitty_probe = Some(KittyGraphicsProbe::new(route));
+        self.start_next_graphics_probe(0)
+    }
+
+    fn update_trusted_graphics(&mut self) {
+        let Some(geometry) = self.geometry_probe.as_ref() else {
+            self.trusted_graphics = None;
+            return;
+        };
+        let Some(kitty) = self.kitty_probe.as_ref() else {
+            self.trusted_graphics = None;
+            return;
+        };
+        let Some(graphics) = kitty.status().capabilities().cloned() else {
+            self.trusted_graphics = None;
+            return;
+        };
+        if !geometry.supports_compositing() || !graphics.supports_media() {
+            self.trusted_graphics = None;
+            return;
+        }
+        self.trusted_graphics = Some(TrustedGraphicsEvidence {
+            geometry: geometry.capabilities().clone(),
+            graphics,
+            resize_generation: self.resize_generation,
+        });
     }
 
     pub(super) fn restoration_owner(&self) -> Arc<NativeTerminalRestorationOwner> {
@@ -1338,6 +1544,12 @@ impl NativeTerminal {
         if result.is_ok() {
             self.trusted_graphics = None;
             self.graphics.invalidate_cell_cache();
+            self.resize_generation = self.resize_generation.saturating_add(1);
+            if (self.geometry_probe.is_some() || self.kitty_probe.is_some())
+                && self.reset_graphics_probes_after_resize().is_err()
+            {
+                self.disable_graphics_probes();
+            }
         }
         result
     }
@@ -1453,6 +1665,14 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    use sytui_engine::{
+        Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
+        PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    };
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation,
+        MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    };
     use sytui_terminal::TerminalIoError;
 
     use super::{NativeTerminal, NativeTerminalBackend, OutputDelayHook, TerminalSize};
@@ -1467,6 +1687,94 @@ mod tests {
         for result in results {
             io.queue_write_result(result);
         }
+    }
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+    }
+
+    #[test]
+    fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
+        let root = handle(1);
+        let label = handle(2);
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: label, parent: root, text: text("label") },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("width"),
+                    value: PropertyValue::Integer(4),
+                },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("height"),
+                    value: PropertyValue::Integer(1),
+                },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("background"),
+                    value: PropertyValue::Text(text("blue")),
+                },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("shadow"),
+                    value: PropertyValue::Text(text("0,0,1,0,black")),
+                },
+                Mutation::SetStyle {
+                    handle: root,
+                    name: text("opacity"),
+                    value: PropertyValue::Integer(128),
+                },
+                Mutation::Append { parent: root, child: label },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        let mut engine = Engine::new();
+        engine.apply_batch(&batch).expect("batch applies");
+        let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+        let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+        let cell = PixelDimensions::try_new(8, 16).expect("cell");
+        let window = PixelDimensions::try_new(32, 16).expect("window");
+        let witness = PixelGeometryWitness::try_new(
+            layout.viewport,
+            generation.clone(),
+            PixelGeometryEvidence::observed(cell, generation.clone()),
+            PixelGeometryEvidence::observed(window, generation.clone()),
+        )
+        .expect("witness");
+        let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+            .expect("projection")
+            .expect("geometry");
+        let frame = engine
+            .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+            .expect("frame");
+        assert!(!frame.graphics().resources().is_empty());
+
+        let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
+            .expect("graphics evidence");
+        terminal
+            .write_committed_graphics_frame(
+                frame.ansi().bytes(),
+                Some(frame.graphics()),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("graphics output");
+        let output = terminal.take_output(usize::MAX).expect("output");
+        assert!(output.windows(4).any(|window| window == b"a=t,"));
     }
 
     fn committed_graphics_fixture(source_order: usize) -> sytui_engine::GraphicsFramePlan {

@@ -11,7 +11,6 @@
 
 use std::fmt;
 
-use crate::style_ir::StyleShadow;
 use crate::{
     PaintColor, PaintPoint, PaintRect, RgbaSurface, RgbaSurfaceError, Shadow as PaintShadow,
 };
@@ -232,28 +231,6 @@ pub(crate) fn raster_shadow_with_visibility(
     visibility: crate::CrossPlaneClipResult,
 ) -> Result<Option<PaintRect>, ShadowRasterError> {
     raster_shadow(surface, bounds, offset, blur_radius, spread, color, visibility.raster_bounds())
-}
-
-/// Rasterize a validated `StyleIR` shadow without changing its layout intent.
-#[cfg_attr(
-    test,
-    expect(dead_code, reason = "the StyleIR adapter is exercised by the later lowerer")
-)]
-pub(crate) fn raster_style_shadow(
-    surface: &mut RgbaSurface,
-    bounds: PaintRect,
-    shadow: StyleShadow,
-    clip: Option<PaintRect>,
-) -> Result<Option<PaintRect>, ShadowRasterError> {
-    raster_shadow(
-        surface,
-        bounds,
-        shadow.offset(),
-        shadow.blur_radius(),
-        shadow.spread(),
-        shadow.color(),
-        clip,
-    )
 }
 
 /// Rasterize a public `PaintIR` shadow node without retaining a second surface.

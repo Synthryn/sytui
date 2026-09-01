@@ -129,6 +129,17 @@ impl GraphicsFrameResource {
         Self::new(resource, surface.width(), surface.height(), surface.data().to_vec())
     }
 
+    /// Consume one bounded engine surface without retaining a second pixel
+    /// buffer while the frame plan is assembled.
+    pub(crate) fn from_surface_owned(
+        resource: PaintResourceRef,
+        surface: RgbaSurface,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        let width = surface.width();
+        let height = surface.height();
+        Self::new(resource, width, height, surface.into_data())
+    }
+
     /// Return the renderer-neutral paint resource identity.
     #[must_use]
     pub const fn resource(&self) -> PaintResourceRef {
@@ -318,23 +329,23 @@ pub struct GraphicsFramePlanError {
 }
 
 impl GraphicsFramePlanError {
-    fn invalid(message: impl Into<String>) -> Self {
+    pub(crate) fn invalid(message: impl Into<String>) -> Self {
         Self { kind: GraphicsFramePlanErrorKind::InvalidInput, message: message.into() }
     }
 
-    fn limit(message: impl Into<String>) -> Self {
+    pub(crate) fn limit(message: impl Into<String>) -> Self {
         Self { kind: GraphicsFramePlanErrorKind::LimitExceeded, message: message.into() }
     }
 
-    fn arithmetic(message: impl Into<String>) -> Self {
+    pub(crate) fn arithmetic(message: impl Into<String>) -> Self {
         Self { kind: GraphicsFramePlanErrorKind::ArithmeticOverflow, message: message.into() }
     }
 
-    fn stale(message: impl Into<String>) -> Self {
+    pub(crate) fn stale(message: impl Into<String>) -> Self {
         Self { kind: GraphicsFramePlanErrorKind::StaleIdentity, message: message.into() }
     }
 
-    fn promotion(error: &crate::RasterPromotionError) -> Self {
+    pub(crate) fn promotion(error: &crate::RasterPromotionError) -> Self {
         match error.kind() {
             crate::RasterPromotionErrorKind::LimitExceeded => Self::limit(error.message()),
             crate::RasterPromotionErrorKind::InvalidInput
@@ -378,6 +389,7 @@ impl From<PaintError> for GraphicsFramePlanError {
 /// Bounded renderer-neutral graphics work for one committed frame.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GraphicsFramePlan {
+    revision: u64,
     geometry: Option<PixelGeometryIdentity>,
     pixel_geometry: Option<PixelGeometry>,
     paint: Option<PaintIR>,
@@ -395,6 +407,7 @@ impl GraphicsFramePlan {
     #[must_use]
     pub const fn empty() -> Self {
         Self {
+            revision: 0,
             geometry: None,
             pixel_geometry: None,
             paint: None,
@@ -412,10 +425,24 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn for_geometry(geometry: &PixelGeometry) -> Self {
         Self {
+            revision: 0,
             geometry: Some(geometry.identity()),
             pixel_geometry: Some(geometry.clone()),
             ..Self::empty()
         }
+    }
+
+    /// Return the retained engine revision that produced this plan.
+    #[must_use]
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Bind this plan to the revision that produced it.
+    #[must_use]
+    pub const fn with_revision(mut self, revision: u64) -> Self {
+        self.revision = revision;
+        self
     }
 
     /// Construct a geometry-bound plan and retain the current [`PaintIR`]

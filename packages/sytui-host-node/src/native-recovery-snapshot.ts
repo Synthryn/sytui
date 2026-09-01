@@ -80,7 +80,6 @@ const CONTEXT_OPTIONAL_KEYS = [
   "modes",
   "fullFrame",
   "recoveryOfTransaction",
-  "graphics",
 ] as const;
 const SUBMISSION_REQUIRED_KEYS = ["bytes"] as const;
 const SUBMISSION_OPTIONAL_KEYS = ["context"] as const;
@@ -639,7 +638,6 @@ function isValidContextOptionalFields(value: object): boolean {
   const modes = optionalDataProperty(value, "modes");
   const fullFrame = optionalDataProperty(value, "fullFrame");
   const recoveryOfTransaction = optionalDataProperty(value, "recoveryOfTransaction");
-  const graphics = optionalDataProperty(value, "graphics");
   return (
     (frame === undefined || isNonEmptyString(frame)) &&
     (targetBindings === undefined || isBoundedArray(targetBindings)) &&
@@ -658,8 +656,7 @@ function isValidContextOptionalFields(value: object): boolean {
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||
-      (isNonEmptyString(recoveryOfTransaction) && fullFrame === true)) &&
-    (graphics === undefined || isPlainRecord(graphics))
+      (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
   );
 }
 

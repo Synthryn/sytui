@@ -10,12 +10,13 @@ use crate::node::RetainedNode;
 use crate::render;
 use crate::{
     AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
-    FramePipelineError, FramePipelineOptions, GraphicsFramePlan, HandleArena, HitRegion,
-    HitTestIndex, HitTestResult, IntrinsicMeasurementCache, IntrinsicMeasurementLimits,
-    IntrinsicMeasurementStats, InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache,
-    LayoutError, LayoutLimits, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
-    LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot, RenderCache, RenderCacheKey,
-    RenderCacheStats, ScreenBuffer,
+    FramePipelineError, FramePipelineOptions, GraphicsFramePlan, GraphicsFramePlanError,
+    HandleArena, HitRegion, HitTestIndex, HitTestResult, IntrinsicMeasurementCache,
+    IntrinsicMeasurementLimits, IntrinsicMeasurementStats, InvalidationRevision, InvalidationState,
+    LayoutAdapter, LayoutCache, LayoutError, LayoutLimits, LayoutOverlay, LayoutRequest,
+    LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
+    PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey, RenderCacheStats,
+    ScreenBuffer,
 };
 
 /// Opaque retained engine state.
@@ -383,7 +384,99 @@ impl Engine {
             &options,
         )?;
         self.state.last_screen = Some(frame.screen().clone());
+        self.state.last_graphics = None;
         Ok(frame)
+    }
+
+    /// Assemble a frame and derive graphics from the same retained layout.
+    ///
+    /// The geometry is an engine-owned projection built from a current
+    /// observed terminal witness. Callers provide no paint, resource, or
+    /// placement data; those products are derived from the retained scene.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the geometry is stale or retained graphics work
+    /// cannot be bounded.
+    pub fn commit_frame_with_pixel_geometry(
+        &mut self,
+        options: FramePipelineOptions,
+        geometry: PixelGeometry,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_pixel_geometry_profile(
+            options,
+            geometry,
+            RasterPromotionProfile::conservative(),
+        )
+    }
+
+    /// Assemble a frame and derive graphics using an explicit promotion
+    /// profile selected by the trusted renderer boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the geometry is stale or retained graphics work
+    /// cannot be bounded.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "The public frame boundary consumes one immutable geometry snapshot."
+    )]
+    pub fn commit_frame_with_pixel_geometry_profile(
+        &mut self,
+        options: FramePipelineOptions,
+        geometry: PixelGeometry,
+        profile: RasterPromotionProfile,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_state(
+                "graphics frame requires a current retained layout",
+            ))
+        })?;
+        geometry.require_layout(&layout).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "graphics frame geometry is stale: {error}"
+            )))
+        })?;
+        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
+        let composite = if let Some(composite) = self.state.render_cache.get(key) {
+            composite
+        } else {
+            let composite = crate::frame_pipeline::build_composite(&self.state, &options)?;
+            self.state.render_cache.insert(key, composite.clone());
+            composite
+        };
+        let graphics = crate::retained_render::derive_graphics_plan(
+            &self.state,
+            &layout,
+            &geometry,
+            self.state.last_graphics.as_ref(),
+            profile,
+            self.state.revision,
+        )?;
+        let frame = crate::frame_pipeline::finish_frame(
+            self.state.last_screen.as_ref(),
+            self.state.revision,
+            composite,
+            &options,
+        )?
+        .with_graphics(graphics);
+        self.state.last_screen = Some(frame.screen().clone());
+        self.state.last_graphics = Some(frame.graphics().clone());
+        Ok(frame)
+    }
+
+    /// Compatibility spelling for [`Self::commit_frame_with_pixel_geometry`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the geometry is stale or retained graphics work
+    /// cannot be bounded.
+    pub fn commit_frame_with_geometry(
+        &mut self,
+        options: FramePipelineOptions,
+        geometry: PixelGeometry,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_pixel_geometry(options, geometry)
     }
 
     /// Assemble a cell frame and retain one independently validated graphics
@@ -401,7 +494,32 @@ impl Engine {
         graphics: GraphicsFramePlan,
     ) -> Result<CommittedFrame, FramePipelineError> {
         graphics.validate()?;
-        Ok(self.commit_frame_with_options(options)?.with_graphics(graphics))
+        if graphics.revision() != self.state.revision {
+            return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
+                "manual graphics frame revision does not match the retained revision",
+            )));
+        }
+        if !graphics.is_empty() && graphics.pixel_geometry().is_none() {
+            return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
+                "manual graphics frame requires current pixel geometry",
+            )));
+        }
+        if let Some(layout) = self.state.current_layout_for_columns(options.columns) {
+            if let Some(pixel_geometry) = graphics.pixel_geometry() {
+                pixel_geometry.require_layout(&layout).map_err(|error| {
+                    FramePipelineError::Graphics(GraphicsFramePlanError::stale(format!(
+                        "manual graphics frame geometry is stale: {error}"
+                    )))
+                })?;
+            }
+        } else if graphics.pixel_geometry().is_some() && !self.state.nodes.is_empty() {
+            return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
+                "manual graphics frame requires the current retained layout",
+            )));
+        }
+        let frame = self.commit_frame_with_options(options)?.with_graphics(graphics);
+        self.state.last_graphics = Some(frame.graphics().clone());
+        Ok(frame)
     }
 
     /// Compatibility spelling for [`Self::commit_frame_with_graphics_plan`].
@@ -523,6 +641,7 @@ pub(crate) struct EngineState {
     layout_revision: InvalidationRevision,
     render_cache: RenderCache,
     last_screen: Option<ScreenBuffer>,
+    last_graphics: Option<GraphicsFramePlan>,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
 }
@@ -550,6 +669,7 @@ impl EngineState {
             layout_revision: 0,
             render_cache: RenderCache::default(),
             last_screen: None,
+            last_graphics: None,
             last_transaction: None,
             revision: 0,
         }

@@ -25,6 +25,7 @@ mod raster_shadow;
 mod raster_solid;
 mod render;
 mod render_cache;
+mod retained_render;
 mod rgba_surface;
 mod screen;
 mod style_ir;

@@ -1,0 +1,1236 @@
+//! Retained-scene lowering for the renderer-neutral graphics artifact.
+//!
+//! The cell compositor and this module consume the same solved placements.
+//! Rich retained paint is kept in `PaintIR`; only the bounded pixel surfaces
+//! required by the selected styles are copied into the frame plan.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use sytui_protocol::{NodeId, PropertyValue};
+
+use crate::style_ir::{
+    OpacityIntent, StyleBorder, StyleGradient, StyleGradientStop, StyleIR, StyleLayout, StylePaint,
+    StyleShadow,
+};
+use crate::{
+    EngineError, EngineState, FramePipelineError, GradientStop, GraphicsFramePlacement,
+    GraphicsFramePlan, GraphicsFrameResource, LayoutAxis, LayoutInsets, LayoutLength,
+    LayoutOverflow, LayoutResult, NativeTextPolicy, NativeTextSource, PaintColor, PaintNode,
+    PaintOrder, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext, PixelGeometry,
+    RasterPromotionContext, RasterPromotionProfile, RgbaSurface, StackingMetadata,
+};
+
+const STYLE_DIRECTION: &str = "direction";
+const STYLE_WIDTH: &str = "width";
+const STYLE_HEIGHT: &str = "height";
+const STYLE_GAP: &str = "gap";
+const STYLE_PADDING: &str = "padding";
+const STYLE_OVERFLOW: &str = "overflow";
+const STYLE_RADIUS: &str = "radius";
+const STYLE_OPACITY: &str = "opacity";
+const STYLE_SHADOW: &str = "shadow";
+const STYLE_GRADIENT: &str = "gradient";
+const STYLE_TEXT_POLICY: &str = "textPolicy";
+
+/// Build the graphics artifact for one solved retained scene.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
+)]
+pub(crate) fn derive_graphics_plan(
+    state: &EngineState,
+    layout: &LayoutResult,
+    geometry: &PixelGeometry,
+    previous: Option<&GraphicsFramePlan>,
+    profile: RasterPromotionProfile,
+    revision: u64,
+) -> Result<GraphicsFramePlan, FramePipelineError> {
+    geometry.require_layout(layout).map_err(|error| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "graphics geometry does not match the retained layout: {error}"
+        )))
+    })?;
+
+    let mut records = Vec::new();
+    for placement in &layout.placements {
+        let Some(pixel_placement) = geometry.placements().get(placement.source_order) else {
+            return Err(FramePipelineError::Engine(EngineError::internal(
+                "graphics geometry placement disappeared during retained frame build",
+            )));
+        };
+        let Some(source_id) = placement.paint_source_id() else { continue };
+        let Ok(node_id) = NodeId::new(source_id) else {
+            continue;
+        };
+        let Some(node) = state.nodes.get(&node_id) else {
+            continue;
+        };
+        let bounds = paint_rect(pixel_placement.content_rect().device());
+        if bounds.width == 0 || bounds.height == 0 {
+            continue;
+        }
+        let Some(clip) = pixel_placement.clipped_rect().map(|value| paint_rect(value.device()))
+        else {
+            continue;
+        };
+        let style = computed_style(node, placement)?;
+        let clip = style_clip(&style, bounds, clip)?;
+        records.push(PlacementPaint { placement: *placement, node_id, style, bounds, clip });
+    }
+    let normal_ids = records
+        .iter()
+        .filter(|record| !record.placement.is_overlay)
+        .map(|record| record.placement.id)
+        .collect::<BTreeSet<_>>();
+    let mut children = BTreeMap::<u64, Vec<usize>>::new();
+    for (index, record) in records.iter().enumerate() {
+        if record.placement.is_overlay {
+            continue;
+        }
+        if let Some(owner_id) = record.placement.owner_id {
+            if normal_ids.contains(&owner_id) {
+                children.entry(owner_id).or_default().push(index);
+            }
+        }
+    }
+    let mut paint_nodes = Vec::new();
+    for (index, record) in records.iter().enumerate() {
+        let is_child =
+            record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
+        if !is_child || record.placement.is_overlay {
+            paint_nodes.extend(build_paint_nodes(&state.nodes, &records, &children, index)?);
+        }
+    }
+
+    let paint = crate::PaintIR::from_nodes(paint_nodes)
+        .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+    let promotion = paint.plan_raster_promotions_with_profile(profile).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::promotion(&error))
+    })?;
+    let order = paint.analyze_stacking().map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
+    })?;
+    preflight_raster_promotions(&promotion)?;
+    let mut raster_items = Vec::new();
+    if profile.raster.is_supported() {
+        for context in promotion.promotions() {
+            // A context is atomic at the graphics boundary.  If any native
+            // text in its source span fell back, retaining only the graphical
+            // subset would reorder or hide the exact cell fallback.
+            if context.source_orders().iter().any(|source_order| {
+                promotion
+                    .fallbacks()
+                    .iter()
+                    .any(|fallback| fallback.source_order() == *source_order)
+            }) {
+                continue;
+            }
+            if !context_has_raster_output(context, &order) {
+                continue;
+            }
+            let Some(surface) = raster_promotion_context(context, &order)? else { continue };
+            let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
+            let visible = context_visible_bounds(
+                &order,
+                context.context(),
+                surface.absolute_bounds(),
+                paint_rect(geometry.device_bounds()),
+            )?;
+            raster_items.push(RasterizedContext {
+                source_order: context.source_order(),
+                z_index,
+                visible,
+                surface,
+            });
+        }
+    }
+
+    let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile(geometry, paint, profile)
+        .map_err(FramePipelineError::Graphics)?
+        .with_revision(revision);
+
+    for item in raster_items {
+        let bounds = item.surface.absolute_bounds();
+        let resource_id = u64::try_from(item.source_order)
+            .ok()
+            .and_then(|value| value.checked_add(1))
+            .unwrap_or(u64::MAX);
+        let generation = resource_generation(&item.surface);
+        let reference = PaintResourceRef::image(resource_id, generation)
+            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+        plan.push_resource(
+            GraphicsFrameResource::from_surface_owned(reference, item.surface)
+                .map_err(FramePipelineError::Graphics)?,
+        )
+        .map_err(FramePipelineError::Graphics)?;
+        let visible = item.visible;
+        let crop = visible.and_then(|value| source_crop(bounds, value));
+        let placement = GraphicsFramePlacement::new(resource_id, reference, bounds)
+            .with_visible_destination(visible)
+            .with_z_index(item.z_index)
+            .with_source_order(item.source_order);
+        let placement = match crop {
+            Some(crop) => placement.with_crop(crop),
+            None => placement,
+        };
+        plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
+    }
+
+    let damage = damage_regions(previous, &plan);
+    plan.set_damage(damage).map_err(FramePipelineError::Graphics)?;
+    plan.validate().map_err(FramePipelineError::Graphics)?;
+    Ok(plan)
+}
+
+#[derive(Clone, Debug)]
+struct PlacementPaint {
+    placement: crate::LayoutPlacement,
+    node_id: NodeId,
+    style: StyleIR,
+    bounds: PaintRect,
+    clip: Option<PaintRect>,
+}
+
+fn build_paint_nodes(
+    nodes: &BTreeMap<NodeId, crate::node::RetainedNode>,
+    records: &[PlacementPaint],
+    children: &BTreeMap<u64, Vec<usize>>,
+    index: usize,
+) -> Result<Vec<PaintNode>, FramePipelineError> {
+    let Some(record) = records.get(index) else {
+        return Err(FramePipelineError::Engine(EngineError::internal(
+            "retained graphics placement index disappeared",
+        )));
+    };
+    let node = nodes.get(&record.node_id).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::internal(
+            "retained graphics paint source disappeared",
+        ))
+    })?;
+    let bounds = record.bounds;
+    let style = &record.style;
+    let stacking = StackingMetadata::new(
+        record.placement.z_index,
+        u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
+        false,
+    );
+    let mut body = Vec::new();
+    if let Some(shadow) = style.paint().shadow() {
+        body.push(
+            PaintNode::shadow(
+                bounds,
+                shadow.offset(),
+                shadow.blur_radius(),
+                shadow.spread(),
+                shadow.color(),
+            )
+            .with_stacking(stacking),
+        );
+    }
+    if let Some(gradient) = style.paint().gradient() {
+        let end = end_point(bounds, "gradient", "graphics paint")?;
+        body.push(
+            PaintNode::gradient(
+                bounds,
+                PaintPoint::new(bounds.x, bounds.y),
+                end,
+                gradient
+                    .stops()
+                    .iter()
+                    .map(|stop| GradientStop::new(stop.position(), stop.color()))
+                    .collect(),
+            )
+            .with_stacking(stacking),
+        );
+    } else if style.paint().background().alpha != 0 {
+        let background = if style.paint().radius() == 0 {
+            PaintNode::rect(bounds, style.paint().background())
+        } else {
+            PaintNode::rounded_rect(bounds, style.paint().radius(), style.paint().background())
+        };
+        body.push(background.with_stacking(stacking));
+    }
+    body.extend(border_nodes(style, bounds, stacking));
+    if let Some(text) = text_for_node(node) {
+        if !text.is_empty() {
+            let source = native_text_source(node, text)?;
+            let resource = PaintResourceRef::native_text(
+                node.handle.node().get(),
+                node.handle.generation().get(),
+            )
+            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+            body.push(
+                PaintNode::native_text_with_source(resource, bounds, source)
+                    .with_policy(style.text())
+                    .with_stacking(stacking),
+            );
+        }
+    }
+    if let Some(child_indices) = children.get(&record.placement.id) {
+        for child_index in child_indices {
+            body.extend(build_paint_nodes(nodes, records, children, *child_index)?);
+        }
+    }
+    if body.is_empty() {
+        return Ok(Vec::new());
+    }
+    let body = if style.paint().opacity().value() == u8::MAX {
+        body
+    } else {
+        vec![
+            PaintNode::opacity_group(bounds, style.paint().opacity().value(), body)
+                .with_stacking(stacking),
+        ]
+    };
+    if let Some(clip) = record.clip {
+        Ok(vec![PaintNode::clip(clip, body).with_stacking(stacking)])
+    } else {
+        Ok(body)
+    }
+}
+
+struct RasterizedContext {
+    source_order: usize,
+    z_index: i32,
+    visible: Option<PaintRect>,
+    surface: RgbaSurface,
+}
+
+fn preflight_raster_promotions(
+    promotion: &crate::RasterPromotionPlan,
+) -> Result<(), FramePipelineError> {
+    let mut pixels = 0_usize;
+    let mut bytes = 0_usize;
+    let mut work = 0_usize;
+    for context in promotion.promotions() {
+        let context_pixels = usize::try_from(context.bounds().width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(context.bounds().height)
+                    .ok()
+                    .and_then(|height| width.checked_mul(height))
+            })
+            .ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
+                    "retained raster pixel count overflowed",
+                ))
+            })?;
+        pixels = pixels.checked_add(context_pixels).ok_or_else(|| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
+                "retained raster pixel count overflowed",
+            ))
+        })?;
+        bytes = bytes
+            .checked_add(context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(
+                || {
+                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
+                        "retained raster byte count overflowed",
+                    ))
+                },
+            )?)
+            .ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
+                    "retained raster byte count overflowed",
+                ))
+            })?;
+        let context_work =
+            context_pixels.checked_mul(context.source_orders().len().max(1)).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
+                    "retained raster work count overflowed",
+                ))
+            })?;
+        work = work.checked_add(context_work).ok_or_else(|| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
+                "retained raster work count overflowed",
+            ))
+        })?;
+    }
+    if promotion.promotions().len() > crate::MAX_GRAPHICS_FRAME_RESOURCES {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster resource count exceeds the graphics frame bound",
+        )));
+    }
+    if pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster pixel count exceeds the promotion bound",
+        )));
+    }
+    if bytes > crate::MAX_GRAPHICS_FRAME_BYTES {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster bytes exceed the graphics frame bound",
+        )));
+    }
+    if work > crate::MAX_RASTER_PROMOTION_WORK {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster work exceeds the promotion bound",
+        )));
+    }
+    Ok(())
+}
+
+fn context_has_raster_output(context: &RasterPromotionContext, order: &PaintOrder<'_>) -> bool {
+    context.source_orders().iter().any(|source_order| {
+        order.entries().iter().any(|entry| {
+            entry.source_order == *source_order
+                && match entry.node {
+                    PaintNode::Rect(rect) => rect.fill.alpha != 0,
+                    PaintNode::RoundedRect(rect) => rect.fill.alpha != 0,
+                    PaintNode::Gradient(gradient) => {
+                        gradient.stops.iter().any(|stop| stop.color.alpha != 0)
+                    }
+                    PaintNode::Shadow(shadow) => shadow.color.alpha != 0,
+                    PaintNode::Image(_)
+                    | PaintNode::CellSurface(_)
+                    | PaintNode::NativeTextAnchor(_)
+                    | PaintNode::Clip(_)
+                    | PaintNode::ClipChain(_)
+                    | PaintNode::Transform(_)
+                    | PaintNode::OpacityGroup(_) => false,
+                }
+        })
+    })
+}
+
+fn computed_style(
+    node: &crate::node::RetainedNode,
+    placement: &crate::LayoutPlacement,
+) -> Result<StyleIR, FramePipelineError> {
+    let layout = StyleLayout::try_new(
+        style_axis(node, STYLE_DIRECTION)?,
+        style_length(node, STYLE_WIDTH)?,
+        style_length(node, STYLE_HEIGHT)?,
+        style_u32(node, STYLE_GAP)?,
+        LayoutInsets {
+            top: style_u32(node, STYLE_PADDING)?,
+            right: style_u32(node, STYLE_PADDING)?,
+            bottom: style_u32(node, STYLE_PADDING)?,
+            left: style_u32(node, STYLE_PADDING)?,
+        },
+    )
+    .map_err(style_error)?;
+    let background = style_color(node, "background")?;
+    let foreground = style_color(node, "foreground")?;
+    let border_widths = if node.styles.contains_key("border") {
+        LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 }
+    } else {
+        LayoutInsets::default()
+    };
+    let border =
+        StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
+    let gradient = style_gradient(node, placement)?;
+    let shadow = style_shadow(node)?;
+    let opacity = match node.styles.get(STYLE_OPACITY) {
+        None => OpacityIntent::default(),
+        Some(PropertyValue::Integer(value)) => {
+            let value = u8::try_from(*value).map_err(|_| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "style opacity must be an integer from 0 through 255",
+                ))
+            })?;
+            OpacityIntent::alpha(value)
+        }
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "style opacity must be an integer from 0 through 255",
+            )));
+        }
+    };
+    let paint = StylePaint::try_new(
+        foreground,
+        background,
+        border,
+        style_u32(node, STYLE_RADIUS)?,
+        gradient,
+        shadow,
+        opacity,
+    )
+    .map_err(style_error)?;
+    let overflow = match node.styles.get(STYLE_OVERFLOW) {
+        Some(PropertyValue::Text(value)) => match value.as_str() {
+            "clip" => LayoutOverflow::Clip,
+            "scroll" => LayoutOverflow::Scroll,
+            "visible" => LayoutOverflow::Visible,
+            _ => return Err(invalid_style(STYLE_OVERFLOW, "clip, scroll, or visible")),
+        },
+        None => LayoutOverflow::Visible,
+        Some(_) => return Err(invalid_style(STYLE_OVERFLOW, "clip, scroll, or visible")),
+    };
+    StyleIR::try_new(
+        layout,
+        paint,
+        overflow,
+        StackingMetadata::new(
+            placement.z_index,
+            u64::try_from(placement.source_order).unwrap_or(u64::MAX),
+            false,
+        ),
+        style_text_policy(node)?,
+    )
+    .map_err(style_error)
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Style construction errors are consumed by Result::map_err."
+)]
+fn style_error(error: crate::style_ir::StyleError) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+}
+
+fn invalid_style(key: &str, expected: &str) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(format!(
+        "style {key} must be {expected}"
+    )))
+}
+
+fn style_clip(
+    style: &StyleIR,
+    bounds: PaintRect,
+    clip: PaintRect,
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    let output_bounds = if let Some(shadow) = style.paint().shadow() {
+        crate::raster_shadow::shadow_effect_bounds(
+            bounds,
+            shadow.offset(),
+            shadow.blur_radius(),
+            shadow.spread(),
+        )
+        .map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+        })?
+    } else {
+        bounds
+    };
+    if contains_rect(clip, output_bounds) { Ok(None) } else { Ok(Some(clip)) }
+}
+
+fn style_axis(
+    node: &crate::node::RetainedNode,
+    key: &str,
+) -> Result<LayoutAxis, FramePipelineError> {
+    match node.styles.get(key) {
+        None => Ok(LayoutAxis::Row),
+        Some(PropertyValue::Text(value)) => match value.as_str() {
+            "column" => Ok(LayoutAxis::Column),
+            "row" => Ok(LayoutAxis::Row),
+            _ => Err(invalid_style(key, "row or column")),
+        },
+        Some(_) => Err(invalid_style(key, "row or column")),
+    }
+}
+
+fn style_length(
+    node: &crate::node::RetainedNode,
+    key: &str,
+) -> Result<LayoutLength, FramePipelineError> {
+    match node.styles.get(key) {
+        None => Ok(LayoutLength::auto()),
+        Some(PropertyValue::Integer(value)) => u32::try_from(*value)
+            .map(LayoutLength::fixed)
+            .map_err(|_| invalid_style(key, "a non-negative integer or a length token")),
+        Some(PropertyValue::Text(value)) => {
+            let value = value.as_str();
+            if value == "auto" {
+                return Ok(LayoutLength::auto());
+            }
+            let (kind, raw) = value
+                .split_once(':')
+                .ok_or_else(|| invalid_style(key, "auto or kind:value length"))?;
+            let value =
+                raw.parse::<u32>().map_err(|_| invalid_style(key, "auto or kind:value length"))?;
+            match kind {
+                "cells" => Ok(LayoutLength::fixed(value)),
+                "percent" => Ok(LayoutLength::percent(value)),
+                "fraction" => Ok(LayoutLength::flex(value, 1)),
+                _ => Err(invalid_style(key, "auto or kind:value length")),
+            }
+        }
+        Some(_) => Err(invalid_style(key, "a non-negative integer or a length token")),
+    }
+}
+
+fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
+    match node.styles.get(key) {
+        None => Ok(0),
+        Some(PropertyValue::Integer(value)) => {
+            u32::try_from(*value).map_err(|_| invalid_style(key, "a non-negative integer"))
+        }
+        Some(_) => Err(invalid_style(key, "a non-negative integer")),
+    }
+}
+
+fn style_color(
+    node: &crate::node::RetainedNode,
+    key: &str,
+) -> Result<PaintColor, FramePipelineError> {
+    match node.styles.get(key) {
+        None => Ok(PaintColor::default()),
+        Some(PropertyValue::Text(value)) => {
+            parse_color(value.as_str()).ok_or_else(|| invalid_style(key, "a supported color token"))
+        }
+        Some(_) => Err(invalid_style(key, "a supported color token")),
+    }
+}
+
+fn parse_color(value: &str) -> Option<PaintColor> {
+    let value = value.trim().to_ascii_lowercase();
+    if let Some(hex) = value
+        .strip_prefix("truecolor:")
+        .or_else(|| value.strip_prefix("truecolor-"))
+        .or_else(|| value.strip_prefix("rgb:"))
+        .or_else(|| value.strip_prefix("rgb-"))
+    {
+        return parse_hex_color(hex);
+    }
+    if let Some(index) = value
+        .strip_prefix("ansi256:")
+        .or_else(|| value.strip_prefix("ansi256-"))
+        .and_then(|value| value.parse::<u8>().ok())
+    {
+        let (red, green, blue) = ansi256_rgb(index);
+        return Some(PaintColor::rgb(red, green, blue));
+    }
+    if let Some(name) = value.strip_prefix("ansi16:").or_else(|| value.strip_prefix("ansi16-")) {
+        return parse_color(name);
+    }
+    let color = match value.as_str() {
+        "default" | "inherit" | "transparent" => return Some(PaintColor::default()),
+        "black" => (0, 0, 0),
+        "red" => (205, 49, 49),
+        "green" => (13, 188, 121),
+        "yellow" => (229, 229, 16),
+        "blue" => (36, 114, 200),
+        "magenta" | "purple" => (188, 63, 188),
+        "cyan" => (17, 168, 205),
+        "white" => (229, 229, 229),
+        "bright-black" | "gray" | "grey" => (102, 102, 102),
+        "bright-red" => (241, 76, 76),
+        "bright-green" => (35, 209, 139),
+        "bright-yellow" => (255, 255, 85),
+        "bright-blue" => (59, 142, 234),
+        "bright-magenta" => (214, 112, 214),
+        "bright-cyan" => (41, 184, 219),
+        "bright-white" => (255, 255, 255),
+        _ => return parse_hex_color(&value),
+    };
+    Some(PaintColor::rgb(color.0, color.1, color.2))
+}
+
+fn ansi256_rgb(index: u8) -> (u8, u8, u8) {
+    const ANSI16: [(u8, u8, u8); 16] = [
+        (0, 0, 0),
+        (205, 49, 49),
+        (13, 188, 121),
+        (229, 229, 16),
+        (36, 114, 200),
+        (188, 63, 188),
+        (17, 168, 205),
+        (229, 229, 229),
+        (102, 102, 102),
+        (241, 76, 76),
+        (35, 209, 139),
+        (255, 255, 85),
+        (59, 142, 234),
+        (214, 112, 214),
+        (41, 184, 219),
+        (255, 255, 255),
+    ];
+    if let Some(color) = ANSI16.get(usize::from(index)) {
+        return *color;
+    }
+    if index >= 232 {
+        let value = 8_u16.saturating_add(u16::from(index - 232).saturating_mul(10));
+        let value = u8::try_from(value).unwrap_or(u8::MAX);
+        return (value, value, value);
+    }
+    let value = index - 16;
+    let red = value / 36;
+    let green = (value % 36) / 6;
+    let blue = value % 6;
+    let channel = |channel: u8| if channel == 0 { 0 } else { 55 + channel * 40 };
+    (channel(red), channel(green), channel(blue))
+}
+
+fn parse_hex_color(value: &str) -> Option<PaintColor> {
+    let value = value.strip_prefix('#').unwrap_or(value);
+    let (rgb, alpha) = match value.len() {
+        6 => (value, u8::MAX),
+        8 => (&value[..6], u8::from_str_radix(&value[6..], 16).ok()?),
+        _ => return None,
+    };
+    Some(PaintColor::rgba(
+        u8::from_str_radix(&rgb[..2], 16).ok()?,
+        u8::from_str_radix(&rgb[2..4], 16).ok()?,
+        u8::from_str_radix(&rgb[4..6], 16).ok()?,
+        alpha,
+    ))
+}
+
+fn style_gradient(
+    node: &crate::node::RetainedNode,
+    placement: &crate::LayoutPlacement,
+) -> Result<Option<StyleGradient>, FramePipelineError> {
+    let value = match node.styles.get(STYLE_GRADIENT) {
+        None => return Ok(None),
+        Some(PropertyValue::Text(value)) => value,
+        Some(_) => return Err(invalid_style(STYLE_GRADIENT, "position:color stops")),
+    };
+    let mut stops = Vec::new();
+    for (index, token) in value.as_str().split(';').enumerate() {
+        let (position, color) = token.split_once(':').ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "gradient stop {index} must use position:color"
+            )))
+        })?;
+        let position = position.parse::<u16>().map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "gradient stop position must be an integer",
+            ))
+        })?;
+        let color = parse_color(color).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "gradient stop color is unsupported",
+            ))
+        })?;
+        stops.push(StyleGradientStop::try_new(position, color).map_err(style_error)?);
+    }
+    if stops.is_empty() {
+        return Err(invalid_style(STYLE_GRADIENT, "at least one position:color stop"));
+    }
+    let start = PaintPoint::new(placement.content_rect.x, placement.content_rect.y);
+    let end = PaintPoint::new(
+        placement
+            .content_rect
+            .x
+            .saturating_add(i32::try_from(placement.content_rect.width).unwrap_or(i32::MAX)),
+        placement
+            .content_rect
+            .y
+            .saturating_add(i32::try_from(placement.content_rect.height).unwrap_or(i32::MAX)),
+    );
+    StyleGradient::try_new(start, end, stops).map(Some).map_err(style_error)
+}
+
+fn style_shadow(
+    node: &crate::node::RetainedNode,
+) -> Result<Option<StyleShadow>, FramePipelineError> {
+    let value = match node.styles.get(STYLE_SHADOW) {
+        None => return Ok(None),
+        Some(PropertyValue::Text(value)) => value,
+        Some(_) => return Err(invalid_style(STYLE_SHADOW, "x,y,blur,spread,color")),
+    };
+    let mut fields = value.as_str().split(',');
+    let x = parse_i32(fields.next(), "shadow x")?;
+    let y = parse_i32(fields.next(), "shadow y")?;
+    let blur = parse_u32(fields.next(), "shadow blur")?;
+    let spread = parse_u32(fields.next(), "shadow spread")?;
+    let color = parse_color(
+        fields.next().ok_or_else(|| invalid_style(STYLE_SHADOW, "x,y,blur,spread,color"))?,
+    )
+    .ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::invalid_input("shadow color is unsupported"))
+    })?;
+    if fields.next().is_some() {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "shadow has too many fields",
+        )));
+    }
+    StyleShadow::try_new(PaintPoint::new(x, y), blur, spread, color).map(Some).map_err(style_error)
+}
+
+fn parse_i32(value: Option<&str>, label: &str) -> Result<i32, FramePipelineError> {
+    value
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is missing")))
+        })?
+        .parse::<i32>()
+        .map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is invalid")))
+        })
+}
+
+fn parse_u32(value: Option<&str>, label: &str) -> Result<u32, FramePipelineError> {
+    value
+        .ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is missing")))
+        })?
+        .parse::<u32>()
+        .map_err(|_| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is invalid")))
+        })
+}
+
+fn style_text_policy(
+    node: &crate::node::RetainedNode,
+) -> Result<NativeTextPolicy, FramePipelineError> {
+    match node.styles.get(STYLE_TEXT_POLICY) {
+        Some(PropertyValue::Text(value)) => match value.as_str() {
+            "required" => Ok(NativeTextPolicy::Required),
+            "allowed" => Ok(NativeTextPolicy::Allowed),
+            "preferred" => Ok(NativeTextPolicy::Preferred),
+            _ => Err(invalid_style(STYLE_TEXT_POLICY, "required, preferred, or allowed")),
+        },
+        None => Ok(NativeTextPolicy::Preferred),
+        Some(_) => Err(invalid_style(STYLE_TEXT_POLICY, "required, preferred, or allowed")),
+    }
+}
+
+fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
+    match node.kind {
+        crate::NodeKind::Text => Some(node.text.as_deref().unwrap_or_default()),
+        crate::NodeKind::Root => node.text.as_deref(),
+        crate::NodeKind::View => node.properties.get("text").and_then(|value| match value {
+            PropertyValue::Text(value) => Some(value.as_str()),
+            _ => None,
+        }),
+    }
+}
+
+fn native_text_source(
+    node: &crate::node::RetainedNode,
+    text: &str,
+) -> Result<NativeTextSource, FramePipelineError> {
+    let run = crate::frame_pipeline::text_run_for_node(node, text)?;
+    let semantic = std::str::from_utf8(run.source_bytes()).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "native source text is not valid UTF-8",
+        ))
+    })?;
+    let ranges = run.source_map().into_iter().flatten().map(|range| {
+        crate::PaintTextRange::new(
+            range.display_start,
+            range.display_end,
+            range.source_start,
+            range.source_end,
+        )
+        .map_err(|error| FramePipelineError::Graphics(error.into()))
+    });
+    let ranges = ranges.collect::<Result<Vec<_>, _>>()?;
+    NativeTextSource::from_parts(text, semantic, semantic, semantic, ranges)
+        .map_err(|error| FramePipelineError::Graphics(error.into()))
+}
+
+fn paint_rect(rect: crate::PixelRect) -> PaintRect {
+    PaintRect::new(rect.x(), rect.y(), rect.width(), rect.height())
+}
+
+fn border_nodes(style: &StyleIR, bounds: PaintRect, stacking: StackingMetadata) -> Vec<PaintNode> {
+    let color = style.paint().border().color();
+    border_rects(style, bounds)
+        .into_iter()
+        .map(|edge| PaintNode::rect(edge, color).with_stacking(stacking))
+        .collect()
+}
+
+fn raster_promotion_context(
+    context: &RasterPromotionContext,
+    order: &PaintOrder<'_>,
+) -> Result<Option<RgbaSurface>, FramePipelineError> {
+    let bounds = context.bounds();
+    let mut surface = RgbaSurface::with_origin(bounds.width, bounds.height, bounds.x, bounds.y)
+        .map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+        })?;
+    let source_orders = context.source_orders();
+    for entry in order.entries() {
+        if !source_orders.contains(&entry.source_order) {
+            continue;
+        }
+        let alpha = effective_context_opacity(order, entry.context);
+        match entry.node {
+            PaintNode::Rect(rect) => {
+                crate::raster_solid::fill_rect(
+                    &mut surface,
+                    rect.bounds,
+                    scale_alpha(rect.fill, alpha),
+                );
+            }
+            PaintNode::RoundedRect(rect) => {
+                crate::raster_solid::fill_rounded_rect(
+                    &mut surface,
+                    rect.bounds,
+                    rect.radius,
+                    scale_alpha(rect.fill, alpha),
+                );
+            }
+            PaintNode::Gradient(gradient) => {
+                let gradient = crate::raster_gradient::GradientRaster::linear(
+                    gradient.start,
+                    gradient.end,
+                    gradient.stops.iter().map(|stop| {
+                        GradientStop::new(stop.position, scale_alpha(stop.color, alpha))
+                    }),
+                )
+                .map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?;
+                let Some(local) = surface.to_local_rect(entry.node.bounds()) else {
+                    continue;
+                };
+                let clip = crate::RgbaSurfaceRect::new(
+                    u32::try_from(local.x).map_err(|_| {
+                        FramePipelineError::Engine(EngineError::invalid_input(
+                            "promoted gradient bounds are outside the raster surface",
+                        ))
+                    })?,
+                    u32::try_from(local.y).map_err(|_| {
+                        FramePipelineError::Engine(EngineError::invalid_input(
+                            "promoted gradient bounds are outside the raster surface",
+                        ))
+                    })?,
+                    local.width,
+                    local.height,
+                );
+                gradient.rasterize(&mut surface, Some(clip)).map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?;
+            }
+            PaintNode::Shadow(shadow) => {
+                crate::raster_shadow::raster_shadow(
+                    &mut surface,
+                    shadow.bounds,
+                    shadow.offset,
+                    shadow.blur_radius,
+                    shadow.spread,
+                    scale_alpha(shadow.color, alpha),
+                    Some(bounds),
+                )
+                .map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?;
+            }
+            PaintNode::NativeTextAnchor(_)
+            | PaintNode::CellSurface(_)
+            | PaintNode::Image(_)
+            | PaintNode::Clip(_)
+            | PaintNode::ClipChain(_)
+            | PaintNode::Transform(_)
+            | PaintNode::OpacityGroup(_) => {}
+        }
+    }
+    if let Some(scope) = context_clip(order, context.context())? {
+        let visibility = scope.resolve_with_mask(bounds).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+        })?;
+        if visibility.is_empty() {
+            return Ok(None);
+        }
+        if let Some(mask) = visibility.mask() {
+            mask.apply(&mut surface).map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+            })?;
+        } else if let Some(visible) = visibility.visible_bounds() {
+            clear_outside(&mut surface, visible);
+        }
+    }
+    if surface.data().iter().all(|byte| *byte == 0) { Ok(None) } else { Ok(Some(surface)) }
+}
+
+fn effective_context_opacity(order: &PaintOrder<'_>, context: crate::PaintContextId) -> u8 {
+    let mut current = Some(context);
+    let mut alpha = u16::from(u8::MAX);
+    while let Some(id) = current {
+        let Some(context) = order.context(id) else { break };
+        alpha = alpha.saturating_mul(u16::from(context.opacity())).saturating_add(127) / 255;
+        current = context.parent();
+    }
+    u8::try_from(alpha).unwrap_or(u8::MAX)
+}
+
+fn intersect_rect(left: PaintRect, right: PaintRect) -> Option<PaintRect> {
+    let left_right = i64::from(left.x).checked_add(i64::from(left.width))?;
+    let right_right = i64::from(right.x).checked_add(i64::from(right.width))?;
+    let left_bottom = i64::from(left.y).checked_add(i64::from(left.height))?;
+    let right_bottom = i64::from(right.y).checked_add(i64::from(right.height))?;
+    let x = left.x.max(right.x);
+    let y = left.y.max(right.y);
+    let max_x = left_right.min(right_right);
+    let max_y = left_bottom.min(right_bottom);
+    if max_x <= i64::from(x) || max_y <= i64::from(y) {
+        return None;
+    }
+    Some(PaintRect::new(
+        x,
+        y,
+        u32::try_from(max_x.checked_sub(i64::from(x))?).ok()?,
+        u32::try_from(max_y.checked_sub(i64::from(y))?).ok()?,
+    ))
+}
+
+fn contains_rect(container: PaintRect, value: PaintRect) -> bool {
+    let container_right = i64::from(container.x) + i64::from(container.width);
+    let container_bottom = i64::from(container.y) + i64::from(container.height);
+    let value_right = i64::from(value.x) + i64::from(value.width);
+    let value_bottom = i64::from(value.y) + i64::from(value.height);
+    i64::from(value.x) >= i64::from(container.x)
+        && i64::from(value.y) >= i64::from(container.y)
+        && value_right <= container_right
+        && value_bottom <= container_bottom
+}
+
+fn source_crop(bounds: PaintRect, visible: PaintRect) -> Option<crate::GraphicsFrameCrop> {
+    if visible == bounds {
+        return None;
+    }
+    let x = u32::try_from(i64::from(visible.x).checked_sub(i64::from(bounds.x))?).ok()?;
+    let y = u32::try_from(i64::from(visible.y).checked_sub(i64::from(bounds.y))?).ok()?;
+    Some(crate::GraphicsFrameCrop::new(x, y, visible.width, visible.height))
+}
+
+fn clear_outside(surface: &mut RgbaSurface, visible: PaintRect) {
+    let (origin_x, origin_y) = surface.origin();
+    let right = i64::from(visible.x) + i64::from(visible.width);
+    let bottom = i64::from(visible.y) + i64::from(visible.height);
+    for y in 0..surface.height() {
+        for x in 0..surface.width() {
+            let absolute_x = i64::from(origin_x) + i64::from(x);
+            let absolute_y = i64::from(origin_y) + i64::from(y);
+            if absolute_x < i64::from(visible.x)
+                || absolute_x >= right
+                || absolute_y < i64::from(visible.y)
+                || absolute_y >= bottom
+            {
+                if let Some(pixel) = surface.pixel_mut(x, y) {
+                    *pixel = [0; crate::RGBA_BYTES_PER_PIXEL];
+                }
+            }
+        }
+    }
+}
+
+fn scale_alpha(color: PaintColor, opacity: u8) -> PaintColor {
+    let alpha = u16::from(color.alpha).saturating_mul(u16::from(opacity));
+    PaintColor::rgba(
+        color.red,
+        color.green,
+        color.blue,
+        u8::try_from((alpha + 127) / 255).unwrap_or(u8::MAX),
+    )
+}
+
+fn end_point(bounds: PaintRect, axis: &str, label: &str) -> Result<PaintPoint, FramePipelineError> {
+    let width = i32::try_from(bounds.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{label} {axis} width exceeds the admitted coordinate range"
+        )))
+    })?;
+    let height = i32::try_from(bounds.height).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(format!(
+            "{label} {axis} height exceeds the admitted coordinate range"
+        )))
+    })?;
+    let x =
+        bounds.x.checked_add(width).and_then(|value| value.checked_sub(1)).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "{label} {axis} width exceeds the admitted coordinate range"
+            )))
+        })?;
+    let y =
+        bounds.y.checked_add(height).and_then(|value| value.checked_sub(1)).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "{label} {axis} height exceeds the admitted coordinate range"
+            )))
+        })?;
+    Ok(PaintPoint::new(x, y))
+}
+
+fn context_clip(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+) -> Result<Option<crate::CrossPlaneClipChain>, FramePipelineError> {
+    let mut scopes = Vec::new();
+    let mut current = Some(context);
+    while let Some(id) = current {
+        let Some(context) = order.context(id) else { break };
+        if let Some(scope) = context.scope() {
+            scopes.push(scope);
+        }
+        current = context.parent();
+    }
+    if scopes.is_empty() {
+        return Ok(None);
+    }
+    let mut chain = crate::CrossPlaneClipChain::new();
+    for scope in scopes.into_iter().rev() {
+        chain = match scope {
+            crate::PaintStackingScope::Clip(rect) => chain.with_rect(rect).map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+            })?,
+            crate::PaintStackingScope::ClipChain(value) => {
+                let mut output = chain;
+                for clip in value {
+                    output = output.with_paint_clip(*clip).map_err(|error| {
+                        FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+                    })?;
+                }
+                output
+            }
+        };
+    }
+    Ok(Some(chain))
+}
+
+fn context_visible_bounds(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    bounds: PaintRect,
+    viewport: PaintRect,
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    let visible = intersect_rect(bounds, viewport);
+    let Some(scope) = context_clip(order, context)? else { return Ok(visible) };
+    let visibility = scope
+        .resolve_with_mask(bounds)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    Ok(visible
+        .and_then(|value| visibility.visible_bounds().and_then(|clip| intersect_rect(value, clip))))
+}
+
+fn border_rects(style: &StyleIR, bounds: PaintRect) -> Vec<PaintRect> {
+    let border = style.paint().border();
+    let widths = border.widths();
+    if border.color().alpha == 0
+        || (widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0)
+    {
+        return Vec::new();
+    }
+    let right = i32::try_from(bounds.width).ok().and_then(|width| bounds.x.checked_add(width));
+    let bottom = i32::try_from(bounds.height).ok().and_then(|height| bounds.y.checked_add(height));
+    let Some(right) = right else { return Vec::new() };
+    let Some(bottom) = bottom else { return Vec::new() };
+    [
+        PaintRect::new(bounds.x, bounds.y, bounds.width, widths.top.min(bounds.height)),
+        PaintRect::new(
+            bounds.x,
+            bottom.saturating_sub(i32::try_from(widths.bottom).unwrap_or(i32::MAX)),
+            bounds.width,
+            widths.bottom.min(bounds.height),
+        ),
+        PaintRect::new(bounds.x, bounds.y, widths.left.min(bounds.width), bounds.height),
+        PaintRect::new(
+            right.saturating_sub(i32::try_from(widths.right).unwrap_or(i32::MAX)),
+            bounds.y,
+            widths.right.min(bounds.width),
+            bounds.height,
+        ),
+    ]
+    .into_iter()
+    .filter(|edge| edge.width != 0 && edge.height != 0)
+    .collect()
+}
+
+fn resource_generation(surface: &RgbaSurface) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    for byte in surface.data() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+    let hash = hash ^ u64::from(surface.width()).rotate_left(17) ^ u64::from(surface.height());
+    if hash == 0 { 1 } else { hash }
+}
+
+fn damage_regions(
+    previous: Option<&GraphicsFramePlan>,
+    current: &GraphicsFramePlan,
+) -> Vec<PaintRect> {
+    let mut damage = Vec::new();
+    let previous = previous.map_or(&[][..], GraphicsFramePlan::placements);
+    for old in previous {
+        let next = current.placements().iter().find(|placement| placement.id() == old.id());
+        if next.is_none_or(|next| {
+            next.resource() != old.resource()
+                || next.destination() != old.destination()
+                || next.visible_destination() != old.visible_destination()
+                || next.crop() != old.crop()
+                || next.z_index() != old.z_index()
+                || next.source_order() != old.source_order()
+        }) {
+            if let Some(bounds) = old.visible_destination() {
+                push_damage(&mut damage, bounds);
+            }
+        }
+    }
+    for next in current.placements() {
+        let old = previous.iter().find(|placement| placement.id() == next.id());
+        if old.is_none_or(|old| {
+            old.resource() != next.resource()
+                || old.destination() != next.destination()
+                || old.visible_destination() != next.visible_destination()
+                || old.crop() != next.crop()
+                || old.z_index() != next.z_index()
+                || old.source_order() != next.source_order()
+        }) {
+            if let Some(bounds) = next.visible_destination() {
+                push_damage(&mut damage, bounds);
+            }
+        }
+    }
+    coalesce_damage(damage)
+}
+
+fn push_damage(damage: &mut Vec<PaintRect>, rect: PaintRect) {
+    if !damage.contains(&rect) {
+        damage.push(rect);
+    }
+}
+
+fn coalesce_damage(mut damage: Vec<PaintRect>) -> Vec<PaintRect> {
+    damage.sort_by_key(|rect| (rect.y, rect.x, rect.width, rect.height));
+    let mut index = 0;
+    while index < damage.len() {
+        let mut merged = false;
+        for next in index.saturating_add(1)..damage.len() {
+            if damage_touches(damage[index], damage[next]) {
+                damage[index] = union_damage(damage[index], damage[next]);
+                damage.remove(next);
+                merged = true;
+                break;
+            }
+        }
+        if !merged {
+            index = index.saturating_add(1);
+        }
+    }
+    while damage.len() > crate::MAX_GRAPHICS_FRAME_DAMAGE_REGIONS {
+        let mut best = (0_usize, 1_usize, u128::MAX);
+        for left in 0..damage.len() {
+            for right in left.saturating_add(1)..damage.len() {
+                let merged = union_damage(damage[left], damage[right]);
+                let area = u128::from(merged.width) * u128::from(merged.height);
+                if area < best.2 {
+                    best = (left, right, area);
+                }
+            }
+        }
+        let (left, right, _) = best;
+        damage[left] = union_damage(damage[left], damage[right]);
+        damage.remove(right);
+    }
+    damage.sort_by_key(|rect| (rect.y, rect.x, rect.width, rect.height));
+    damage
+}
+
+fn damage_touches(left: PaintRect, right: PaintRect) -> bool {
+    let left_right = i64::from(left.x) + i64::from(left.width);
+    let right_right = i64::from(right.x) + i64::from(right.width);
+    let left_bottom = i64::from(left.y) + i64::from(left.height);
+    let right_bottom = i64::from(right.y) + i64::from(right.height);
+    i64::from(left.x) <= right_right
+        && i64::from(right.x) <= left_right
+        && i64::from(left.y) <= right_bottom
+        && i64::from(right.y) <= left_bottom
+}
+
+fn union_damage(left: PaintRect, right: PaintRect) -> PaintRect {
+    let x = i64::from(left.x).min(i64::from(right.x));
+    let y = i64::from(left.y).min(i64::from(right.y));
+    let right_edge = (i64::from(left.x) + i64::from(left.width))
+        .max(i64::from(right.x) + i64::from(right.width));
+    let bottom = (i64::from(left.y) + i64::from(left.height))
+        .max(i64::from(right.y) + i64::from(right.height));
+    PaintRect::new(
+        i32::try_from(x).unwrap_or(if x.is_negative() { i32::MIN } else { i32::MAX }),
+        i32::try_from(y).unwrap_or(if y.is_negative() { i32::MIN } else { i32::MAX }),
+        u32::try_from(right_edge.saturating_sub(x)).unwrap_or(u32::MAX),
+        u32::try_from(bottom.saturating_sub(y)).unwrap_or(u32::MAX),
+    )
+}

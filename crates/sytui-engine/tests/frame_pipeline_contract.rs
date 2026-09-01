@@ -6,6 +6,8 @@
 use sytui_engine::{
     AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind, FramePipelineError,
     FramePipelineOptions, LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -877,4 +879,87 @@ fn native_pipeline_handles_text_root_with_child_text() {
     let updated = engine.commit_frame(20).expect("updated frame");
     assert_eq!(updated.screen().text_at(0, 0), Some("a"));
     assert_eq!(updated.screen().text_at(0, 4), Some("r"));
+}
+
+#[test]
+fn retained_commit_derives_graphics_from_the_current_layout() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("paint") },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "background", PropertyValue::Text(text("blue"))),
+            style(root, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+            style(root, "opacity", PropertyValue::Integer(128)),
+            Mutation::Append { parent: root, child: text_node },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
+    let cell = PixelDimensions::try_new(8, 16).expect("cell");
+    let window = PixelDimensions::try_new(32, 16).expect("window");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(cell, generation.clone()),
+        PixelGeometryEvidence::observed(window, generation.clone()),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("observed geometry");
+
+    let first = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry.clone())
+        .expect("graphics frame");
+    assert_eq!(first.graphics().revision(), first.revision());
+    assert!(first.graphics().paint().is_some());
+    assert!(!first.graphics().resources().is_empty());
+    assert!(first.graphics().paint().is_some_and(|paint| {
+        paint.native_text_sources().any(|(_, source)| source.copy() == "paint")
+    }));
+    assert!(!first.graphics().damage().is_empty());
+
+    let second = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+        .expect("unchanged graphics frame");
+    assert_eq!(second.graphics().revision(), second.revision());
+    assert!(second.graphics().damage().is_empty());
+
+    let update = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            style(root, "background", PropertyValue::Text(text("red"))),
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("style update");
+    engine.apply_batch(&update).expect("style update applies");
+    let updated_layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
+    let cell = PixelDimensions::try_new(8, 16).expect("cell");
+    let window = PixelDimensions::try_new(32, 16).expect("window");
+    let witness = PixelGeometryWitness::try_new(
+        updated_layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(cell, generation.clone()),
+        PixelGeometryEvidence::observed(window, generation.clone()),
+    )
+    .expect("witness");
+    let updated_geometry =
+        PixelGeometry::from_observed(&updated_layout, Some(&witness), &generation)
+            .expect("projection")
+            .expect("geometry");
+    let updated = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), updated_geometry)
+        .expect("updated graphics frame");
+    assert!(!updated.graphics().damage().is_empty());
 }

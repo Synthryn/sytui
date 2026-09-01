@@ -2630,14 +2630,16 @@ mod tests {
 
     fn local_plan(
         pixels: &PixelGeometry,
+        revision: u64,
         bounds: PaintRect,
         paint: sytui_engine::PaintIR,
         image: PaintResourceRef,
         surface: &RgbaSurface,
         damage: &[PaintRect],
     ) -> GraphicsFramePlan {
-        let mut plan =
-            GraphicsFramePlan::for_geometry_with_paint(pixels, paint).expect("graphics plan paint");
+        let mut plan = GraphicsFramePlan::for_geometry_with_paint(pixels, paint)
+            .expect("graphics plan paint")
+            .with_revision(revision);
         plan.push_resource(GraphicsFrameResource::from_surface(image, surface).expect("resource"))
             .expect("resource admission");
         let window = ClipRect::new(
@@ -2798,7 +2800,7 @@ mod tests {
         let native_baseline = native
             .commit_frame_with_graphics_plan(
                 FramePipelineOptions::new(LOCAL_COLUMNS),
-                GraphicsFramePlan::empty(),
+                GraphicsFramePlan::empty().with_revision(native.revision()),
             )
             .expect("native baseline");
         assert!(native_baseline.graphics().is_empty());
@@ -2816,7 +2818,7 @@ mod tests {
         let native_frame = native
             .commit_frame_with_graphics_plan(
                 FramePipelineOptions::new(LOCAL_COLUMNS),
-                GraphicsFramePlan::empty(),
+                GraphicsFramePlan::empty().with_revision(native.revision()),
             )
             .expect("native hover frame");
         assert_eq!(native_frame.revision(), native_revision);
@@ -2924,6 +2926,7 @@ mod tests {
 
         let old_plan = local_plan(
             &pixels,
+            raster.revision(),
             old_bounds,
             local_paint(old_bounds, 2, PaintResourceRef::native_text(92, 1).expect("old text")),
             image_old,
@@ -2932,6 +2935,7 @@ mod tests {
         );
         let new_plan = local_plan(
             &pixels,
+            raster.revision().saturating_add(1),
             new_bounds,
             local_paint(new_bounds, 3, PaintResourceRef::native_text(92, 2).expect("new text")),
             image_new,
@@ -3056,6 +3060,7 @@ mod tests {
         .expect("repeat observed geometry");
         let repeat_old = local_plan(
             &repeat_pixels,
+            repeat_raster.revision(),
             old_bounds,
             local_paint(old_bounds, 2, PaintResourceRef::native_text(92, 1).expect("repeat text")),
             image_old,

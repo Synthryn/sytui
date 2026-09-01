@@ -216,7 +216,7 @@ impl TextRun {
         }
     }
 
-    fn source_map(&self) -> Option<&[SourceMapRange]> {
+    pub(crate) fn source_map(&self) -> Option<&[SourceMapRange]> {
         match &self.source {
             TextRunSource::SelfText { .. } => None,
             TextRunSource::Mapped { ranges, .. } => Some(ranges),

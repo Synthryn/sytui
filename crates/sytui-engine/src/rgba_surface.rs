@@ -432,6 +432,23 @@ impl RgbaSurface {
         Ok(Self { layout, data, origin_x: 0, origin_y: 0 })
     }
 
+    /// Allocate a surface whose pixels represent an absolute paint origin.
+    pub(crate) fn with_origin<W, H>(
+        width: W,
+        height: H,
+        origin_x: i32,
+        origin_y: i32,
+    ) -> Result<Self, RgbaSurfaceError>
+    where
+        W: TryInto<u64>,
+        H: TryInto<u64>,
+    {
+        let mut surface = Self::new(width, height)?;
+        surface.origin_x = origin_x;
+        surface.origin_y = origin_y;
+        Ok(surface)
+    }
+
     /// Allocate a surface only when cross-plane visibility is non-empty.
     ///
     /// The returned surface is local to the resolved visible bounds; callers
@@ -621,6 +638,11 @@ impl RgbaSurface {
     #[must_use]
     pub fn data(&self) -> &[u8] {
         &self.data
+    }
+
+    /// Consume the surface and return its bounded backing storage.
+    pub(crate) fn into_data(self) -> Vec<u8> {
+        self.data
     }
 
     /// Return all pixels mutably in row-major RGBA byte order.

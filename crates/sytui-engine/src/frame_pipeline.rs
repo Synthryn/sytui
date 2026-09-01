@@ -103,7 +103,7 @@ impl CommittedFrame {
 
     /// Attach a validated graphics plan without changing the cell artifact.
     #[must_use]
-    pub fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {
+    pub(crate) fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {
         self.graphics = graphics;
         self
     }
@@ -639,7 +639,7 @@ fn materialize_surface_for_node(
     Ok(Some(surface_for_frame(frame, placement, visibility, layer)))
 }
 
-fn text_run_for_node(
+pub(crate) fn text_run_for_node(
     node: &crate::node::RetainedNode,
     text: &str,
 ) -> Result<TextRun, FramePipelineError> {
@@ -806,7 +806,7 @@ fn surface_for_frame(
         .with_logical_visibility(visibility)
 }
 
-fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
+pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
     match node.kind {
         NodeKind::Text => Some(node.text.as_deref().unwrap_or_default()),
         NodeKind::Root => node.text.as_deref(),
@@ -857,5 +857,11 @@ pub(crate) fn finish_frame(
         ansi_options.full_frame = true;
     }
     let ansi = crate::encode_frame_diff_with_options(&diff, &ansi_options)?;
-    Ok(CommittedFrame { revision, composite, diff, ansi, graphics: GraphicsFramePlan::empty() })
+    Ok(CommittedFrame {
+        revision,
+        composite,
+        diff,
+        ansi,
+        graphics: GraphicsFramePlan::empty().with_revision(revision),
+    })
 }

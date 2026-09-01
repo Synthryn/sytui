@@ -6,7 +6,6 @@ import type {
   NativeTargetBinding,
   NativeTerminalModes,
 } from "./native.ts";
-import type { NativeGraphicsPlan } from "./native-graphics.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 
 /** Public scene metadata carried with an admitted native mutation. */
@@ -27,5 +26,4 @@ export interface NativeCommitContext {
   readonly modes?: NativeTerminalModes;
   readonly fullFrame?: boolean;
   readonly recoveryOfTransaction?: string;
-  readonly graphics?: NativeGraphicsPlan;
 }
