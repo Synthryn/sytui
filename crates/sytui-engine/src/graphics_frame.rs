@@ -839,8 +839,20 @@ fn promotion_memory_bytes(
     promotion: &crate::RasterPromotionPlan,
 ) -> Result<usize, GraphicsFramePlanError> {
     promotion.promotions().iter().try_fold(0_usize, |bytes, context| {
+        let bounds = context.bounds();
+        let pixels = usize::try_from(bounds.width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(bounds.height).ok().and_then(|height| width.checked_mul(height))
+            })
+            .ok_or_else(|| {
+                GraphicsFramePlanError::arithmetic("promotion pixel count overflowed")
+            })?;
+        let context_bytes = pixels
+            .checked_mul(crate::RGBA_BYTES_PER_PIXEL)
+            .ok_or_else(|| GraphicsFramePlanError::arithmetic("promotion byte count overflowed"))?;
         let total = bytes
-            .checked_add(context.allocation().memory_bytes())
+            .checked_add(context_bytes)
             .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
         if total > MAX_GRAPHICS_FRAME_BYTES {
             return Err(GraphicsFramePlanError::limit(format!(

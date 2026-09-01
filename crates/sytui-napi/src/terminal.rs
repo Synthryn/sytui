@@ -856,8 +856,6 @@ fn graphics_signature(plan: &sytui_engine::GraphicsFramePlan) -> u64 {
             add(u64::from_ne_bytes(i64::from(bounds.y).to_ne_bytes()));
             add(u64::from(bounds.width));
             add(u64::from(bounds.height));
-            add(u64::try_from(context.allocation().byte_len()).unwrap_or(u64::MAX));
-            add(u64::try_from(context.allocation().memory_bytes()).unwrap_or(u64::MAX));
             add(u64::try_from(context.reasons().reasons().len()).unwrap_or(u64::MAX));
             for reason in context.reasons().reasons() {
                 add(u64::from(reason.numeric_code()));
