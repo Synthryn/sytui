@@ -215,6 +215,8 @@ export interface NativeOverlay {
   readonly height: number;
   readonly zIndex: number;
   readonly clipToOwner: boolean;
+  /** Explicit stacking evidence identifying a passive backdrop. */
+  readonly backdrop?: boolean;
 }
 /** Witness emitted only after a native frame was applied and output admitted. */
 export interface NativeAppliedCommit {

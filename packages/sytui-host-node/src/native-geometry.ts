@@ -46,6 +46,7 @@ export interface NativeGeometryPlacement {
   readonly isOverlay: boolean;
   readonly zIndex: number;
   readonly sourceOrder: number;
+  readonly backdrop?: boolean;
 }
 
 export interface NativeGeometryHitRegion {
@@ -57,6 +58,7 @@ export interface NativeGeometryHitRegion {
   readonly scrollOffset: NativeGeometryScroll;
   readonly visible: boolean;
   readonly paintOrder: number;
+  readonly backdrop?: boolean;
 }
 
 /** Bounded native placement geometry captured by one applied frame. */
@@ -229,7 +231,13 @@ function nativeGeometryHitRegion(
   const columns = scrollValue.columns ?? scrollValue.column;
   const rows = scrollValue.rows ?? scrollValue.row;
   const paintOrder = value.paint_order ?? value.paintOrder;
-  if (!isUint32(columns) || !isUint32(rows) || !isUint32(paintOrder)) {
+  const backdrop = value.backdrop;
+  if (
+    !isUint32(columns) ||
+    !isUint32(rows) ||
+    !isUint32(paintOrder) ||
+    (backdrop !== undefined && typeof backdrop !== "boolean")
+  ) {
     throw fail(`native hit region ${index} has malformed bounded metadata`, artifactPath);
   }
   return Object.freeze({
@@ -262,6 +270,7 @@ function nativeGeometryHitRegion(
     scrollOffset: Object.freeze({ columns, rows }),
     visible: value.visible,
     paintOrder,
+    backdrop: backdrop ?? false,
   });
 }
 
@@ -276,6 +285,7 @@ interface NativeGeometryPlacementFields {
   readonly isOverlay: boolean;
   readonly zIndex: number;
   readonly sourceOrder: number;
+  readonly backdrop: boolean;
 }
 
 function nativeGeometryPlacementFields(
@@ -292,6 +302,7 @@ function nativeGeometryPlacementFields(
   const isOverlay = value.is_overlay ?? value.isOverlay;
   const zIndex = value.z_index ?? value.zIndex;
   const sourceOrder = value.source_order ?? value.sourceOrder;
+  const backdrop = value.backdrop;
   const extentWidth = isRecord(scrollExtent) ? scrollExtent.width : undefined;
   const extentHeight = isRecord(scrollExtent) ? scrollExtent.height : undefined;
   const scrollColumns = isRecord(scrollOffset)
@@ -305,7 +316,8 @@ function nativeGeometryPlacementFields(
     typeof visible !== "boolean" ||
     typeof isOverlay !== "boolean" ||
     !isInt32(zIndex) ||
-    !isUint32(sourceOrder)
+    !isUint32(sourceOrder) ||
+    (backdrop !== undefined && typeof backdrop !== "boolean")
   ) {
     throw fail(
       `the artifact returned malformed native geometry placement fields at index ${index}`,
@@ -335,6 +347,7 @@ function nativeGeometryPlacementFields(
     isOverlay,
     zIndex,
     sourceOrder,
+    backdrop: backdrop ?? false,
   };
 }
 
@@ -419,6 +432,7 @@ function nativeGeometryPlacement(
     isOverlay: fields.isOverlay,
     zIndex: fields.zIndex,
     sourceOrder: fields.sourceOrder,
+    backdrop: fields.backdrop,
   });
 }
 

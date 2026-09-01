@@ -306,6 +306,7 @@ function outsideCloseSurface(options: {
     cleanProps({
       id: options.id,
       label: closeLabel,
+      stacking: "backdrop",
       children: Text({ text: "" }),
       style: {
         ...style,

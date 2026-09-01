@@ -207,6 +207,7 @@ function closeSurface(options: {
     cleanProps({
       id: options.id,
       label: closeLabel,
+      stacking: "backdrop",
       children: "",
       style: {
         ...mergeInteraction(layout, { disabled: options.disabled, focusable: false }),

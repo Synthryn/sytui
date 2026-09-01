@@ -27,6 +27,7 @@ describe("native overlay planning", () => {
   it("orders a modal backdrop before its content without changing the semantic tree", () => {
     const plan = modalOverlayPlan();
     expect(plan.overlays.map((overlay) => overlay.owner)).toEqual(["2", "4", "3"]);
+    expect(plan.overlays.map((overlay) => overlay.backdrop)).toEqual([false, true, false]);
     expect(plan.overlays.every((overlay) => overlay.zIndex === 2)).toBe(true);
   });
 
@@ -63,6 +64,7 @@ function modalOverlayPlan(): NativeOverlayPlan {
         Text({ id: 12n, text: "content" }),
         View({
           id: 13n,
+          stacking: "backdrop",
           semantics: { role: "region", name: "close modal" },
           bindings: [{ commandId: "modal.close" }],
           style: { interaction: { focusable: false, pointerEvents: "auto" } },

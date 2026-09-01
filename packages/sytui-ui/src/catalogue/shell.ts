@@ -456,6 +456,7 @@ function narrowDrawerBody(options: {
   const backdrop = NativeView(
     cleanProps({
       label: `close ${options.label}`,
+      stacking: "backdrop",
       style: {
         layout: {
           direction: "column",

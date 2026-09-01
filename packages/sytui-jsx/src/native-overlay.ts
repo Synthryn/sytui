@@ -16,6 +16,8 @@ export interface NativeOverlayDescriptor {
   readonly height: number;
   readonly zIndex: number;
   readonly clipToOwner: boolean;
+  /** Explicit stacking evidence identifying a passive backdrop. */
+  readonly backdrop: boolean;
 }
 
 export interface NativeOverlayGeometryRect {
@@ -59,6 +61,7 @@ export interface NativeOverlayGeometryPlacement {
   readonly isOverlay: boolean;
   readonly zIndex: number;
   readonly sourceOrder: number;
+  readonly backdrop?: boolean;
 }
 
 export interface NativeOverlayGeometryTarget {
@@ -76,6 +79,7 @@ export interface NativeOverlayGeometryHitRegion {
   readonly scrollOffset: NativeOverlayGeometryScroll;
   readonly visible: boolean;
   readonly paintOrder: number;
+  readonly backdrop?: boolean;
 }
 
 export interface NativeOverlayGeometry {
@@ -153,6 +157,7 @@ export function buildNativeOverlayPlan(
   const entries = collectNativeOverlayEntries(element, scene, syntheticNodeIds, admitted.handles);
   const roots = entries.filter((entry) => entry.element.kind === "overlay");
   if (roots.length === 0) return null;
+  validateStackingEvidence(entries);
   const entriesByOverlayRoot = groupOverlayEntries(entries);
 
   const placementsByNative = new Map(
@@ -218,6 +223,7 @@ export function buildNativeOverlayPlan(
         height: placement.rect.height,
         zIndex: layer,
         clipToOwner: false,
+        backdrop: isOverlayBackdrop(entry, root, parentBySemantic),
       });
       bindings.set(descriptor.id, binding);
       overlays.push(descriptor);
@@ -244,6 +250,9 @@ function paintOrderedOverlayEntries(
 ): readonly NativeOverlayEntry[] {
   const backdrops = entries.filter((entry) => isOverlayBackdrop(entry, root, parentBySemantic));
   if (backdrops.length === 0) return entries;
+  if (backdrops.length > 1) {
+    throw new Error(`native overlay ${root.node.id} has multiple backdrop entries`);
+  }
   const backdropIdentities = new Set(backdrops.map((entry) => entry.identity));
   return [
     ...entries.filter((entry) => entry.identity === root.identity),
@@ -254,19 +263,39 @@ function paintOrderedOverlayEntries(
   ];
 }
 
+function validateStackingEvidence(entries: readonly NativeOverlayEntry[]): void {
+  for (const entry of entries) {
+    const stacking = entry.element.props.stacking;
+    if (stacking !== undefined && stacking !== "content" && stacking !== "backdrop") {
+      throw new Error(`native overlay ${entry.node.id} has invalid stacking evidence`);
+    }
+    if (stacking === "backdrop" && entry.overlayRootIdentity === null) {
+      throw new Error(`native overlay ${entry.node.id} backdrop evidence is outside an overlay`);
+    }
+  }
+}
+
 function isOverlayBackdrop(
   entry: NativeOverlayEntry,
   root: NativeOverlayEntry,
   parentBySemantic: ReadonlyMap<string, string | null>,
 ): boolean {
-  return (
-    entry.identity !== root.identity &&
-    entry.element.kind !== "overlay" &&
-    parentBySemantic.get(entry.node.id) === root.node.id &&
-    entry.node.semantics?.role === "region" &&
-    !entry.node.style.interaction.focusable &&
-    entry.node.bindings.length > 0
-  );
+  const stacking = entry.element.props.stacking;
+  if (stacking === undefined || stacking === "content") return false;
+  if (stacking !== "backdrop") {
+    throw new Error(`native overlay ${entry.node.id} has invalid stacking evidence`);
+  }
+  if (
+    entry.identity === root.identity ||
+    entry.element.kind === "overlay" ||
+    parentBySemantic.get(entry.node.id) !== root.node.id
+  ) {
+    throw new Error(`native overlay ${entry.node.id} backdrop evidence is not a direct child`);
+  }
+  if (entry.node.style.interaction.focusable) {
+    throw new Error(`native overlay ${entry.node.id} backdrop must be non-focusable`);
+  }
+  return true;
 }
 
 function groupOverlayEntries(

@@ -1,6 +1,6 @@
 //! Lifecycle and wake coordination for one native session.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::mpsc::sync_channel;
 use std::sync::{
     Arc, Condvar, Mutex,
@@ -137,6 +137,7 @@ pub(super) struct CommitContext {
     pub(super) frame: Option<String>,
     pub(super) target_bindings: Vec<TargetBinding>,
     pub(super) overlays: Vec<LayoutOverlay>,
+    pub(super) overlay_backdrops: BTreeSet<u64>,
     pub(super) color_depth: Option<AnsiColorDepth>,
     pub(super) no_color: bool,
     profile: Option<ParsedOutputProfile>,
@@ -199,6 +200,7 @@ impl Default for CommitContext {
             frame: None,
             target_bindings: Vec::new(),
             overlays: Vec::new(),
+            overlay_backdrops: BTreeSet::new(),
             color_depth: None,
             no_color: false,
             profile: None,
@@ -278,6 +280,7 @@ impl CommitContext {
             ));
         }
         let mut overlay_ids = std::collections::BTreeSet::new();
+        let mut overlay_backdrops = BTreeSet::new();
         let overlays = overlays
             .into_iter()
             .map(|overlay| {
@@ -288,6 +291,9 @@ impl CommitContext {
                         "commit context overlays contain duplicate IDs",
                     ));
                 }
+                if overlay.backdrop.unwrap_or(false) {
+                    overlay_backdrops.insert(id);
+                }
                 let width = overlay.width;
                 let height = overlay.height;
                 if width > sytui_engine::MAX_LAYOUT_DIMENSION
@@ -295,6 +301,11 @@ impl CommitContext {
                 {
                     return Err(BindingError::invalid_input(
                         "commit context overlay dimensions exceed the native layout bound",
+                    ));
+                }
+                if overlay.backdrop.unwrap_or(false) && overlay.z_index < 0 {
+                    return Err(BindingError::invalid_input(
+                        "commit context backdrop stacking z-index must be non-negative",
                     ));
                 }
                 Ok(LayoutOverlay {
@@ -344,6 +355,7 @@ impl CommitContext {
             frame,
             target_bindings,
             overlays,
+            overlay_backdrops,
             color_depth,
             no_color,
             profile,
@@ -3542,6 +3554,7 @@ fn apply_pending_commit(
         pending.context.session_generation,
         pending.context.scene_revision,
         pending.context.root_epoch,
+        &pending.context.overlay_backdrops,
     )?
     .bind_targets(&pending.context.target_bindings)?;
     let hit_regions = native_hit_regions(&geometry)?;
@@ -3623,6 +3636,7 @@ fn native_hit_region(region: &NativeGeometryHitRegion) -> BindingResult<HitRegio
     hit.paint_order = u64::from(region.paint_order);
     hit.visible = region.visible;
     hit.pointer_events = PointerEvents::Auto;
+    hit.modal_backdrop = region.backdrop;
     Ok(hit)
 }
 

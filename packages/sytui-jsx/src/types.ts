@@ -371,6 +371,8 @@ export interface UICommonProps {
   /** Tailwind-like utility shorthand lowered by the canonical style compiler. */
   readonly className?: StyleClassName;
   readonly id?: UIKey;
+  /** Explicit native overlay stacking evidence for a passive backdrop. */
+  readonly stacking?: "content" | "backdrop";
   readonly style?: UIStyle;
   readonly semantics?: UISemantics;
   readonly bindings?: readonly UIActionBinding[];

@@ -152,6 +152,8 @@ pub struct NativeOverlay {
     pub height: u32,
     pub z_index: i32,
     pub clip_to_owner: bool,
+    /// Explicit stacking evidence identifying a passive backdrop.
+    pub backdrop: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,6 +228,8 @@ pub struct NativeGeometryPlacement {
     pub is_overlay: bool,
     pub z_index: i32,
     pub source_order: u32,
+    /// Explicit stacking evidence identifying a passive backdrop.
+    pub backdrop: bool,
 }
 
 /// Native hit geometry derived from one applied layout solve.
@@ -240,6 +244,8 @@ pub struct NativeGeometryHitRegion {
     pub scroll_offset: NativeGeometryScroll,
     pub visible: bool,
     pub paint_order: u32,
+    /// Explicit stacking evidence identifying a passive backdrop.
+    pub backdrop: bool,
 }
 
 /// Native layout evidence captured with an applied frame.
@@ -260,11 +266,12 @@ impl NativeInteractionGeometry {
         session_generation: u64,
         scene_revision: u64,
         root_epoch: u64,
+        backdrop_ids: &BTreeSet<u64>,
     ) -> BindingResult<Self> {
         let placements = layout
             .placements
             .iter()
-            .map(native_geometry_placement)
+            .map(|placement| native_geometry_placement(placement, backdrop_ids))
             .collect::<BindingResult<Vec<_>>>()?;
         Ok(Self {
             geometry_hash: layout.geometry_hash().to_string(),
@@ -677,6 +684,7 @@ fn bound_placements(
                 is_overlay: placement.is_overlay,
                 z_index: placement.z_index,
                 source_order: placement.source_order,
+                backdrop: placement.backdrop,
             })
         })
         .collect()
@@ -688,7 +696,8 @@ fn bound_hit_regions(
     placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
 ) -> Vec<NativeGeometryHitRegion> {
     let mut paint_order = placements.iter().collect::<Vec<_>>();
-    paint_order.sort_by_key(|placement| (placement.z_index, placement.source_order));
+    paint_order
+        .sort_by_key(|placement| (placement.z_index, !placement.backdrop, placement.source_order));
     let paint_order = paint_order
         .into_iter()
         .enumerate()
@@ -739,6 +748,7 @@ fn bound_hit_regions(
                 scroll_offset: placement.scroll_offset.clone(),
                 visible: placement.visible,
                 paint_order: paint_order.get(&placement.native_node).copied().unwrap_or(0),
+                backdrop: placement.backdrop,
             })
         })
         .collect()
@@ -746,6 +756,7 @@ fn bound_hit_regions(
 
 fn native_geometry_placement(
     placement: &LayoutPlacement,
+    backdrop_ids: &BTreeSet<u64>,
 ) -> BindingResult<NativeGeometryPlacement> {
     Ok(NativeGeometryPlacement {
         node: placement.id.to_string(),
@@ -770,6 +781,7 @@ fn native_geometry_placement(
         source_order: u32::try_from(placement.source_order).map_err(|_| {
             BindingError::internal("native layout source order exceeds Node-API range")
         })?,
+        backdrop: backdrop_ids.contains(&placement.id),
     })
 }
 

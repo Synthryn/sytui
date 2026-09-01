@@ -658,7 +658,6 @@ export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIE
   } = props;
   const label = props.label ?? "drawer";
   const closeCommandId = props.closeCommandId ?? "popover.close";
-  const backdropCommandId = sourceBackdropCommandId ?? closeCommandId;
   const bindings =
     props.bindings ??
     (props.dismissible === false ? undefined : defaultDrawerBindings(closeCommandId, label));
@@ -677,6 +676,7 @@ export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIE
   const backdrop = NativeView(
     cleanProps({
       label: sourceBackdropLabel ?? `close ${label}`,
+      stacking: "backdrop",
       style: {
         layout: {
           direction: "column",
@@ -691,7 +691,7 @@ export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIE
           ? undefined
           : [
               createActionBinding({
-                commandId: backdropCommandId,
+                commandId: sourceBackdropCommandId ?? closeCommandId,
                 title: `close ${label}`,
                 pointerRoutes: Object.freeze([
                   { gesture: "activate", button: "primary" },
@@ -838,5 +838,4 @@ export const ResponsiveShell: CatalogueComponent<ResponsiveShellProps> = (
     semantics,
   });
 };
-
 registerCatalogueComponents({ Dialog, Drawer, ResponsiveShell });

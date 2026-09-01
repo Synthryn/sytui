@@ -551,6 +551,7 @@ function compactDrawer(options: {
   const backdrop = NativeView(
     cleanProps({
       label: closeLabel,
+      stacking: "backdrop",
       style: {
         layout: {
           direction: "column",
