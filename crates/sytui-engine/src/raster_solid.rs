@@ -68,9 +68,6 @@ impl CornerRadii {
     }
 }
 
-/// Alias matching the paint terminology used by later lowerers.
-pub(crate) type RoundedRectRadii = CornerRadii;
-
 impl From<i32> for CornerRadii {
     fn from(radius: i32) -> Self {
         Self::uniform(radius)
@@ -124,18 +121,6 @@ pub(crate) fn fill_rounded_rect<R>(
     paint_clipped_if(surface, clip, color, |x, y| {
         rounded_rect_contains(x - left, y - top, width, height, radii)
     });
-}
-
-/// Paint a rounded rectangle using explicitly named per-corner radii.
-pub(crate) fn fill_rounded_rect_corners<R>(
-    surface: &mut RgbaSurface,
-    bounds: PaintRect,
-    radii: R,
-    color: PaintColor,
-) where
-    R: Into<CornerRadii>,
-{
-    fill_rounded_rect(surface, bounds, radii, color);
 }
 
 #[derive(Clone, Copy)]
