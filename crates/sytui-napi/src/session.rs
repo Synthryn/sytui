@@ -17,10 +17,10 @@ use napi::{
 use napi_derive::napi;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
-    FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile, VisualLayer,
-    default_unicode_profile, render_custom_surface, unicode_profile,
+    FramePipelineOptions, GraphicsFramePlan, HitRegion, InteractionRect, LayoutOverlay,
+    LayoutResult, LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile,
+    VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -744,6 +744,8 @@ pub(super) struct SessionState {
     next_input_admission: u64,
     last_frame_revision: Option<u64>,
     last_applied_commit: Option<AppliedCommit>,
+    #[cfg(test)]
+    last_graphics: Option<GraphicsFramePlan>,
     last_failed_commit_transaction: Option<u64>,
     last_failed_commit_requires_recovery: bool,
     output: VecDeque<OutputRecord>,
@@ -781,6 +783,8 @@ impl SessionState {
             next_input_admission: 1,
             last_frame_revision: None,
             last_applied_commit: None,
+            #[cfg(test)]
+            last_graphics: None,
             last_failed_commit_transaction: None,
             last_failed_commit_requires_recovery: false,
             output: VecDeque::new(),
@@ -806,6 +810,10 @@ impl SessionState {
         self.assembler = None;
         self.last_frame_revision = None;
         self.last_applied_commit = None;
+        #[cfg(test)]
+        {
+            self.last_graphics = None;
+        }
         self.next_input_timestamp = 1;
         self.next_input_admission = 1;
         self.output.clear();
@@ -966,6 +974,7 @@ impl WorkerRuntime {
         #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
         #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
         #[cfg(test)] startup_error: Option<BindingError>,
+        #[cfg(test)] trusted_graphics: bool,
     ) -> BindingResult<Self> {
         #[cfg(test)]
         if let Some(error) = startup_error {
@@ -978,6 +987,14 @@ impl WorkerRuntime {
             NativeTerminalMode::Headless => {
                 NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
             }
+        };
+        #[cfg(test)]
+        let terminal = if trusted_graphics {
+            let mut terminal = terminal;
+            terminal.enable_trusted_graphics_for_worker()?;
+            terminal
+        } else {
+            terminal
         };
         #[cfg(test)]
         if let Some(hook) = restoration_hook {
@@ -1052,6 +1069,7 @@ impl WorkerHandle {
         #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
         #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
         #[cfg(test)] startup_error: Option<BindingError>,
+        #[cfg(test)] trusted_graphics: bool,
     ) -> Self {
         let signal = Arc::new(Condvar::new());
         let cancel = Arc::new(AtomicBool::new(false));
@@ -1075,6 +1093,8 @@ impl WorkerHandle {
                 restoration_hook,
                 #[cfg(test)]
                 startup_error,
+                #[cfg(test)]
+                trusted_graphics,
             );
             match runtime {
                 Ok(runtime) => {
@@ -1462,6 +1482,10 @@ fn execute_commit(
                 native_frame: applied.native_frame,
                 ansi_spans,
             });
+            #[cfg(test)]
+            {
+                guard.last_graphics = Some(frame.graphics().clone());
+            }
         }
         if recovery_for.is_some() {
             guard.output_desynchronized = false;
@@ -2219,6 +2243,39 @@ impl NativeSession {
         Self::with_event_limit_and_mode(event_limit, NativeTerminalMode::Physical)
     }
 
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_trusted_graphics(event_limit: usize) -> Self {
+        Self::with_event_limit_and_hook(
+            NativeTerminalMode::Headless,
+            event_limit,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            true,
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_trusted_graphics_and_output_failure_hook(
+        event_limit: usize,
+        output_failure_hook: Arc<OutputFailureHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            NativeTerminalMode::Headless,
+            event_limit,
+            None,
+            None,
+            Some(output_failure_hook),
+            None,
+            None,
+            None,
+            true,
+        )
+    }
+
     fn with_event_limit_and_mode(event_limit: usize, terminal_mode: NativeTerminalMode) -> Self {
         Self::with_event_limit_and_hook(
             terminal_mode,
@@ -2235,6 +2292,8 @@ impl NativeSession {
             None,
             #[cfg(test)]
             None,
+            #[cfg(test)]
+            false,
         )
     }
 
@@ -2254,6 +2313,7 @@ impl NativeSession {
         #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
         #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
         #[cfg(test)] startup_error: Option<BindingError>,
+        #[cfg(test)] trusted_graphics: bool,
     ) -> Self {
         let state = Arc::new(Mutex::new(SessionState::with_event_limit(event_limit)));
         let wake_handler = Arc::new(Mutex::new(None));
@@ -2279,6 +2339,8 @@ impl NativeSession {
                 restoration_hook,
                 #[cfg(test)]
                 startup_error,
+                #[cfg(test)]
+                trusted_graphics,
             ),
             state,
             wake_count: Arc::new(AtomicU64::new(0)),
@@ -2309,6 +2371,8 @@ impl NativeSession {
             None,
             #[cfg(test)]
             None,
+            #[cfg(test)]
+            false,
         )
     }
 
@@ -2326,6 +2390,7 @@ impl NativeSession {
             None,
             None,
             None,
+            false,
         )
     }
 
@@ -2343,6 +2408,7 @@ impl NativeSession {
             None,
             None,
             None,
+            false,
         )
     }
 
@@ -2361,6 +2427,7 @@ impl NativeSession {
             None,
             None,
             None,
+            false,
         )
     }
 
@@ -2379,6 +2446,7 @@ impl NativeSession {
             None,
             None,
             None,
+            false,
         )
     }
 
@@ -2396,6 +2464,7 @@ impl NativeSession {
             None,
             None,
             Some(startup_error),
+            false,
         )
     }
 
@@ -2414,6 +2483,7 @@ impl NativeSession {
             Some(output_delay_hook),
             Some(restoration_hook),
             None,
+            false,
         )
     }
 
@@ -3446,6 +3516,14 @@ impl NativeSession {
     pub(super) fn output_desynchronized_for_test(&self) -> bool {
         self.state.lock().map_or(true, |state| state.output_desynchronized)
     }
+
+    #[cfg(test)]
+    pub(super) fn last_graphics_plan_for_test(&self) -> BindingResult<Option<GraphicsFramePlan>> {
+        self.state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))
+            .map(|state| state.last_graphics.clone())
+    }
 }
 
 fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
@@ -4369,5 +4447,653 @@ mod viewport_tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].transaction, "1");
         assert_eq!(events[1].transaction, "2");
+    }
+}
+
+#[cfg(test)]
+mod retained_hybrid_scene_tests {
+    use std::sync::atomic::AtomicBool;
+
+    use super::{NativeSession, OutputFailureHook};
+    use crate::{BindingError, NativeCommitContext, NativeOverlay, NativeTargetBinding};
+    use sytui_engine::GraphicsFramePlan;
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
+        NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    };
+    use sytui_terminal::{
+        KittyImageId, KittyTransferFrame, KittyTransferPayload, TransferLimits, TransferMedia,
+    };
+
+    const INITIAL_COLUMNS: u32 = 10;
+    const INITIAL_ROWS: u32 = 5;
+    const REFLOW_COLUMNS: u32 = 12;
+    const REFLOW_ROWS: u32 = 6;
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("bounded text")
+    }
+
+    fn style(node: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+        Mutation::SetStyle { handle: node, name: text(name), value }
+    }
+
+    fn property(node: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+        Mutation::SetProperty { handle: node, name: text(name), value }
+    }
+
+    fn initial_scene(transaction: u64) -> Vec<u8> {
+        let root = handle(1);
+        let panel = handle(2);
+        let content = handle(3);
+        let label = handle(4);
+        let modal = handle(5);
+        let modal_content = handle(6);
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: panel, parent: root },
+                Mutation::CreateView { handle: content, parent: panel },
+                Mutation::CreateText { handle: label, parent: content, text: text("SCROLLABLE") },
+                Mutation::CreateView { handle: modal, parent: root },
+                Mutation::CreateView { handle: modal_content, parent: modal },
+                property(modal_content, "text", PropertyValue::Text(text("MODAL"))),
+                style(root, "direction", PropertyValue::Text(text("column"))),
+                style(root, "width", PropertyValue::Integer(i64::from(INITIAL_COLUMNS))),
+                style(root, "height", PropertyValue::Integer(i64::from(INITIAL_ROWS))),
+                style(root, "overflow", PropertyValue::Text(text("clip"))),
+                style(root, "background", PropertyValue::Text(text("black"))),
+                style(panel, "direction", PropertyValue::Text(text("row"))),
+                style(panel, "width", PropertyValue::Integer(i64::from(INITIAL_COLUMNS))),
+                style(panel, "height", PropertyValue::Integer(3)),
+                style(panel, "overflow", PropertyValue::Text(text("scroll"))),
+                style(content, "direction", PropertyValue::Text(text("row"))),
+                style(content, "width", PropertyValue::Integer(14)),
+                style(content, "height", PropertyValue::Integer(3)),
+                style(content, "background", PropertyValue::Text(text("blue"))),
+                style(content, "radius", PropertyValue::Integer(2)),
+                style(content, "opacity", PropertyValue::Integer(128)),
+                style(content, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+                style(content, "textPolicy", PropertyValue::Text(text("preferred"))),
+                style(label, "width", PropertyValue::Integer(14)),
+                style(label, "foreground", PropertyValue::Text(text("white"))),
+                property(panel, "offsetColumn", PropertyValue::Integer(0)),
+                property(label, "inputFocused", PropertyValue::Bool(false)),
+                property(label, "hovered", PropertyValue::Bool(false)),
+                style(modal, "width", PropertyValue::Integer(i64::from(INITIAL_COLUMNS))),
+                style(modal, "height", PropertyValue::Integer(2)),
+                style(modal, "background", PropertyValue::Text(text("red"))),
+                style(modal, "radius", PropertyValue::Integer(2)),
+                style(modal, "opacity", PropertyValue::Integer(128)),
+                style(modal, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+                style(modal_content, "width", PropertyValue::Integer(6)),
+                style(modal_content, "height", PropertyValue::Integer(2)),
+                style(modal_content, "background", PropertyValue::Text(text("red"))),
+                style(modal_content, "radius", PropertyValue::Integer(2)),
+                style(modal_content, "opacity", PropertyValue::Integer(128)),
+                Mutation::Append { parent: content, child: label },
+                Mutation::Append { parent: panel, child: content },
+                Mutation::Append { parent: root, child: panel },
+                Mutation::Append { parent: modal, child: modal_content },
+                Mutation::Append { parent: root, child: modal },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("initial scene batch")
+        .encode()
+        .expect("initial scene encoding")
+    }
+
+    fn update_scene(transaction: u64, offset_column: u32, focused: bool) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                property(
+                    handle(2),
+                    "offsetColumn",
+                    PropertyValue::Integer(i64::from(offset_column)),
+                ),
+                property(handle(4), "inputFocused", PropertyValue::Bool(focused)),
+                property(handle(4), "hovered", PropertyValue::Bool(focused)),
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("scene update batch")
+        .encode()
+        .expect("scene update encoding")
+    }
+
+    fn forced_cell_scene(transaction: u64, focused: bool) -> Vec<u8> {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                property(handle(2), "offsetColumn", PropertyValue::Integer(0)),
+                property(handle(4), "inputFocused", PropertyValue::Bool(focused)),
+                property(handle(4), "hovered", PropertyValue::Bool(focused)),
+                Mutation::RemoveStyle { handle: handle(3), name: text("background") },
+                Mutation::RemoveStyle { handle: handle(3), name: text("radius") },
+                Mutation::RemoveStyle { handle: handle(3), name: text("opacity") },
+                Mutation::RemoveStyle { handle: handle(3), name: text("shadow") },
+                Mutation::RemoveStyle { handle: handle(5), name: text("background") },
+                Mutation::RemoveStyle { handle: handle(5), name: text("radius") },
+                Mutation::RemoveStyle { handle: handle(5), name: text("opacity") },
+                Mutation::RemoveStyle { handle: handle(5), name: text("shadow") },
+                Mutation::RemoveStyle { handle: handle(6), name: text("background") },
+                Mutation::RemoveStyle { handle: handle(6), name: text("radius") },
+                Mutation::RemoveStyle { handle: handle(6), name: text("opacity") },
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("forced cell batch")
+        .encode()
+        .expect("forced cell encoding")
+    }
+
+    fn target_bindings() -> Vec<NativeTargetBinding> {
+        (1..=6)
+            .map(|node| NativeTargetBinding {
+                public_node: node.to_string(),
+                native_node: node.to_string(),
+                generation: String::from("1"),
+            })
+            .collect()
+    }
+
+    fn overlays(dismissed: bool, modal_x: i32) -> Option<Vec<NativeOverlay>> {
+        (!dismissed).then(|| {
+            vec![
+                NativeOverlay {
+                    id: String::from("90"),
+                    owner: String::from("5"),
+                    x: 0,
+                    y: 0,
+                    width: INITIAL_COLUMNS,
+                    height: INITIAL_ROWS,
+                    z_index: 2,
+                    clip_to_owner: false,
+                    backdrop: Some(true),
+                },
+                NativeOverlay {
+                    id: String::from("91"),
+                    owner: String::from("6"),
+                    x: modal_x,
+                    y: 3,
+                    width: 6,
+                    height: 2,
+                    z_index: 2,
+                    clip_to_owner: true,
+                    backdrop: Some(false),
+                },
+            ]
+        })
+    }
+
+    fn context(
+        transaction: u64,
+        session_generation: u64,
+        columns: u32,
+        rows: u32,
+        dismissed: bool,
+        modal_x: i32,
+        full_frame: bool,
+        recovery_of_transaction: Option<u64>,
+    ) -> NativeCommitContext {
+        NativeCommitContext {
+            session_generation: session_generation.to_string(),
+            scene_revision: transaction.to_string(),
+            root_epoch: String::from("1"),
+            columns,
+            rows,
+            frame: Some(format!("hybrid-{transaction}")),
+            target_bindings: Some(target_bindings()),
+            overlays: overlays(dismissed, modal_x),
+            color_depth: None,
+            no_color: None,
+            profile: None,
+            unicode_profile: None,
+            capability_snapshot: None,
+            modes: None,
+            full_frame: Some(full_frame),
+            recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),
+        }
+    }
+
+    fn wait_for_ready_commit(session: &NativeSession) -> Vec<crate::NativeEvent> {
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") > 0 {
+                return session.drain_events_handle(1).expect("ready event drain");
+            }
+            std::thread::yield_now();
+        }
+        panic!("native worker did not publish commit completion");
+    }
+
+    fn wait_for_commit_failure(session: &NativeSession) -> BindingError {
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") > 0 {
+                return session
+                    .drain_events_handle(1)
+                    .expect_err("failed commit must publish an error");
+            }
+            std::thread::yield_now();
+        }
+        panic!("native worker did not publish commit failure");
+    }
+
+    fn wait_for_ready_input(session: &NativeSession) {
+        for _ in 0..100_000 {
+            if session.pending_ready_input_events_handle().expect("ready input query") > 0 {
+                let _ = session
+                    .drain_input_events_with_provenance_handle(u32::MAX)
+                    .expect("resize input drain");
+                return;
+            }
+            std::thread::yield_now();
+        }
+        panic!("native worker did not publish resize completion");
+    }
+
+    fn pointer_target(session: &NativeSession, column: u32, row: u32) -> String {
+        let input = format!("\x1b[<0;{};{}M", column.saturating_add(1), row.saturating_add(1));
+        assert_eq!(session.feed_input_handle(input.as_bytes()).expect("pointer admission"), 1);
+        for _ in 0..100_000 {
+            if session.pending_ready_input_events_handle().expect("pointer ready query") > 0 {
+                let drain =
+                    session.drain_input_events_with_provenance_handle(1).expect("pointer drain");
+                let event = drain.events.first().expect("pointer event");
+                return event
+                    .target
+                    .as_ref()
+                    .map(|target| target.node.clone())
+                    .unwrap_or_else(|| panic!("pointer target missing: {event:?}"));
+            }
+            std::thread::yield_now();
+        }
+        panic!("native worker did not publish pointer completion");
+    }
+
+    fn apc_frames(bytes: &[u8]) -> Vec<Vec<u8>> {
+        let mut frames = Vec::new();
+        let mut start = 0;
+        while start < bytes.len() {
+            let offset = bytes[start..]
+                .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
+                .position(|window| window == sytui_terminal::KITTY_APC_TERMINATOR)
+                .expect("APC terminator");
+            let end = start + offset + sytui_terminal::KITTY_APC_TERMINATOR.len();
+            frames.push(bytes[start..end].to_vec());
+            start = end;
+        }
+        frames
+    }
+
+    fn split_output(output: &[u8]) -> (Vec<Vec<u8>>, &[u8]) {
+        let split = output
+            .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
+            .rposition(|window| window == b"\x1b\\")
+            .map_or(output.len(), |offset| offset + 2);
+        let (graphics, cells) = output.split_at(split);
+        (apc_frames(graphics), cells)
+    }
+
+    fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<Vec<u8>> {
+        let mut frames = Vec::new();
+        for (index, resource) in plan.resources().iter().enumerate() {
+            let payload =
+                KittyTransferPayload::rgba(resource.width(), resource.height(), resource.rgba())
+                    .expect("transfer payload");
+            let transfer = KittyTransferFrame::new(
+                &payload,
+                TransferLimits::default_for(TransferMedia::Chunked),
+            )
+            .expect("transfer frame")
+            .with_image_id(
+                KittyImageId::new(*image_ids.get(index).expect("image id")).expect("image id"),
+            )
+            .expect("image transfer");
+            frames.extend(transfer.chunks().map(ToOwned::to_owned));
+        }
+        frames
+    }
+
+    fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
+        let mut frames = expected_transfer_chunks(plan, &[1, 2]);
+        frames.extend([
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5\x1b\\".to_vec(),
+            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,z=2\x1b\\".to_vec(),
+        ]);
+        frames
+    }
+
+    fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
+        let mut frames = vec![
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec(),
+        ];
+        frames.extend(expected_transfer_chunks(plan, &[3, 4]));
+        frames.extend([
+            b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=80,c=10,r=5\x1b\\".to_vec(),
+            b"\x1b[4;4H\x1b_Ga=p,i=4,p=4,x=0,y=0,w=24,h=32,c=3,r=2,z=2\x1b\\".to_vec(),
+        ]);
+        frames
+    }
+
+    fn graphics_resource_ids(session: &NativeSession) -> Vec<u64> {
+        session
+            .last_graphics_plan_for_test()
+            .expect("graphics plan")
+            .expect("applied graphics plan")
+            .resources()
+            .iter()
+            .map(|resource| resource.resource().get())
+            .collect()
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "One production scene trace intentionally exercises every retained output phase."
+    )]
+    fn production_native_session_derives_one_hybrid_scene_end_to_end() {
+        let session = NativeSession::with_event_limit_and_trusted_graphics(32);
+        session.resize_handle(INITIAL_COLUMNS, INITIAL_ROWS).expect("initial resize");
+        wait_for_ready_input(&session);
+
+        let initial_batch = initial_scene(1);
+        session
+            .commit_with_context_handle(
+                &initial_batch,
+                context(1, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 2, false, None),
+            )
+            .expect("initial commit admission");
+        let initial_event = wait_for_ready_commit(&session);
+        let initial_applied = initial_event[0].applied.as_ref().expect("initial applied commit");
+        assert_eq!(initial_applied.transaction, "1");
+        assert_eq!(
+            (initial_applied.columns, initial_applied.rows),
+            (INITIAL_COLUMNS, INITIAL_ROWS)
+        );
+        assert!(initial_applied.native_frame.spans.iter().any(|span| span.text == "S"));
+        assert_eq!(initial_applied.geometry.hit_regions.len(), 8);
+        let initial_modal = initial_applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.native_node == "91")
+            .expect("modal placement");
+        assert_eq!(initial_modal.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("1"));
+        let initial_backdrop = initial_applied
+            .geometry
+            .hit_regions
+            .iter()
+            .find(|region| region.backdrop)
+            .expect("modal backdrop hit region");
+        assert_eq!(
+            initial_backdrop.modal_scope.as_ref().map(|scope| scope.node.as_str()),
+            Some("1")
+        );
+        assert_eq!(
+            (
+                initial_backdrop.rect.column,
+                initial_backdrop.rect.row,
+                initial_backdrop.rect.width,
+                initial_backdrop.rect.height,
+            ),
+            (0, 0, INITIAL_COLUMNS, INITIAL_ROWS)
+        );
+        let background_hit = initial_applied
+            .geometry
+            .hit_regions
+            .iter()
+            .find(|region| region.target.native_node == "2")
+            .expect("background hit region");
+        assert!(background_hit.modal_scope.is_none());
+        assert!(!background_hit.backdrop);
+
+        let initial_output = session.drain_output_handle(u32::MAX).expect("initial output");
+        assert!(initial_output.windows(3).any(|window| window == b"\x1b_G"));
+        let (initial_graphics, initial_cells) = split_output(&initial_output);
+        let initial_plan = session
+            .last_graphics_plan_for_test()
+            .expect("graphics plan")
+            .expect("applied graphics plan");
+        assert_eq!(initial_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+        let expected_initial = expected_initial_graphics(&initial_plan);
+        assert_eq!(initial_graphics.len(), expected_initial.len());
+        for (index, (actual, expected)) in
+            initial_graphics.iter().zip(expected_initial.iter()).enumerate()
+        {
+            assert_eq!(
+                actual,
+                expected,
+                "initial graphics frame {index}: actual len {}, expected len {}, actual prefix {:?}, expected prefix {:?}",
+                actual.len(),
+                expected.len(),
+                &actual[..actual.len().min(96)],
+                &expected[..expected.len().min(96)]
+            );
+        }
+        assert_eq!(initial_graphics[0].get(0..3), Some(b"\x1b_G".as_slice()));
+        assert!(initial_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
+        assert_eq!(initial_cells, b"SCROLLABLE\n\n\nMOMODA");
+        let initial_resource_ids = graphics_resource_ids(&session);
+        assert_eq!(initial_resource_ids.len(), 2);
+        assert_eq!(pointer_target(&session, 3, 4), "6");
+        assert_eq!(pointer_target(&session, 1, 4), "5");
+
+        session
+            .commit_with_context_handle(
+                &update_scene(2, 2, true),
+                context(2, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 3, false, None),
+            )
+            .expect("movement commit admission");
+        let movement_event = wait_for_ready_commit(&session);
+        let movement_applied = movement_event[0].applied.as_ref().expect("movement applied commit");
+        let movement_label = movement_applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.native_node == "4")
+            .expect("movement label geometry");
+        assert_eq!(movement_label.scroll_offset.columns, 0);
+        assert_eq!(movement_label.rect.column, -2);
+        let movement_output = session.drain_output_handle(u32::MAX).expect("movement output");
+        let (movement_graphics, movement_cells) = split_output(&movement_output);
+        let movement_plan = session
+            .last_graphics_plan_for_test()
+            .expect("movement graphics plan")
+            .expect("movement plan");
+        assert_eq!(movement_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+        let expected_movement = expected_replacement_graphics(&movement_plan);
+        assert_eq!(movement_graphics.len(), expected_movement.len());
+        for (index, (actual, expected)) in
+            movement_graphics.iter().zip(expected_movement.iter()).enumerate()
+        {
+            assert_eq!(
+                actual,
+                expected,
+                "movement graphics frame {index}: actual len {}, expected len {}, actual prefix {:?}, expected prefix {:?}",
+                actual.len(),
+                expected.len(),
+                &actual[..actual.len().min(96)],
+                &expected[..expected.len().min(96)]
+            );
+        }
+        assert!(movement_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
+        assert!(!movement_cells.is_empty());
+        assert_eq!(graphics_resource_ids(&session), initial_resource_ids);
+
+        session
+            .commit_with_context_handle(
+                &update_scene(3, 2, true),
+                context(3, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 3, false, None),
+            )
+            .expect("cached idle admission");
+        let idle_event = wait_for_ready_commit(&session);
+        assert!(idle_event[0].applied.is_some());
+        assert!(session.drain_output_handle(u32::MAX).expect("idle output").is_empty());
+        assert_eq!(graphics_resource_ids(&session), initial_resource_ids);
+
+        session
+            .commit_with_context_handle(
+                &update_scene(4, 2, true),
+                context(4, 8, INITIAL_COLUMNS, INITIAL_ROWS, true, 3, false, None),
+            )
+            .expect("modal dismissal admission");
+        let dismissed_event = wait_for_ready_commit(&session);
+        let dismissed_applied =
+            dismissed_event[0].applied.as_ref().expect("dismissed applied commit");
+        assert!(
+            dismissed_applied
+                .geometry
+                .placements
+                .iter()
+                .all(|placement| placement.modal_scope.is_none())
+        );
+        assert!(
+            dismissed_applied
+                .geometry
+                .hit_regions
+                .iter()
+                .all(|region| region.modal_scope.is_none())
+        );
+        let dismissed_output = session.drain_output_handle(u32::MAX).expect("dismissed output");
+        let dismissed_graphics = split_output(&dismissed_output).0;
+        let dismissed_plan = session
+            .last_graphics_plan_for_test()
+            .expect("dismissed graphics plan")
+            .expect("dismissed plan");
+        assert_eq!(dismissed_plan.resources().len(), 2);
+        assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+        let mut expected_dismissed = vec![
+            b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=4,p=4,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
+        ];
+        expected_dismissed.extend(expected_transfer_chunks(&dismissed_plan, &[5, 6]));
+        expected_dismissed.extend([
+            b"\x1b[1;1H\x1b_Ga=p,i=5,p=5,x=0,y=0,w=80,h=48,c=10,r=3\x1b\\".to_vec(),
+            b"\x1b[4;1H\x1b_Ga=p,i=6,p=6,x=0,y=0,w=80,h=32,c=10,r=2\x1b\\".to_vec(),
+        ]);
+        assert_eq!(dismissed_graphics, expected_dismissed);
+        assert_eq!(pointer_target(&session, 1, 1), "4");
+
+        session.resize_handle(REFLOW_COLUMNS, REFLOW_ROWS).expect("reflow resize");
+        wait_for_ready_input(&session);
+        session
+            .commit_with_context_handle(
+                &update_scene(5, 0, false),
+                context(5, 9, REFLOW_COLUMNS, REFLOW_ROWS, false, 2, false, None),
+            )
+            .expect("reflow commit admission");
+        let reflow_event = wait_for_ready_commit(&session);
+        let reflow_applied = reflow_event[0].applied.as_ref().expect("reflow applied commit");
+        assert_eq!((reflow_applied.columns, reflow_applied.rows), (REFLOW_COLUMNS, REFLOW_ROWS));
+        let reflow_output = session.drain_output_handle(u32::MAX).expect("reflow output");
+        let (reflow_graphics, reflow_cells) = split_output(&reflow_output);
+        assert!(!reflow_cells.is_empty());
+        let reflow_plan = session
+            .last_graphics_plan_for_test()
+            .expect("reflow graphics plan")
+            .expect("reflow plan");
+        assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+        let mut expected_reflow = vec![
+            b"\x1b_Ga=d,i=5,p=5,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=6,p=6,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=5,d=I\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=6,d=I\x1b\\".to_vec(),
+        ];
+        expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1, 2]));
+        expected_reflow.extend([
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5\x1b\\".to_vec(),
+            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,z=2\x1b\\".to_vec(),
+        ]);
+        assert_eq!(reflow_graphics, expected_reflow);
+
+        session
+            .commit_with_context_handle(
+                &forced_cell_scene(6, false),
+                context(6, 9, REFLOW_COLUMNS, REFLOW_ROWS, true, 2, false, None),
+            )
+            .expect("forced cell commit admission");
+        let forced_event = wait_for_ready_commit(&session);
+        assert!(forced_event[0].applied.is_some());
+        let forced_output = session.drain_output_handle(u32::MAX).expect("forced cell output");
+        let (forced_graphics, forced_cells) = split_output(&forced_output);
+        let forced_plan = session
+            .last_graphics_plan_for_test()
+            .expect("forced graphics plan")
+            .expect("forced plan");
+        assert_eq!(
+            forced_graphics,
+            vec![
+                b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(),
+                b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(),
+                b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),
+                b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec(),
+            ]
+        );
+        assert_eq!(forced_cells, b"SCROLLABLE\n\n\nMODAL");
+        assert!(forced_plan.resources().is_empty());
+        assert!(forced_plan.placements().is_empty());
+        assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+
+        let failure_hook = std::sync::Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
+        let failed = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
+            32,
+            std::sync::Arc::clone(&failure_hook),
+        );
+        failed.resize_handle(INITIAL_COLUMNS, INITIAL_ROWS).expect("failure resize");
+        wait_for_ready_input(&failed);
+        failed
+            .commit_with_context_handle(
+                &initial_scene(1),
+                context(1, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 2, false, None),
+            )
+            .expect("failure setup admission");
+        let failure = wait_for_commit_failure(&failed);
+        assert_eq!(failure.kind(), crate::BindingErrorKind::InvalidState);
+        assert!(failed.output_desynchronized_for_test());
+        assert_eq!(
+            failed.output_recovery_transaction_handle().expect("recovery witness"),
+            Some(String::from("1"))
+        );
+        assert!(failed.drain_output_handle(u32::MAX).is_err());
+
+        failed
+            .commit_with_context_handle(
+                &initial_scene(2),
+                context(2, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 2, true, Some(1)),
+            )
+            .expect("recovery admission");
+        let recovery_event = wait_for_ready_commit(&failed);
+        assert!(recovery_event[0].applied.is_some());
+        assert!(!failed.output_desynchronized_for_test());
+        let recovery_output = failed.drain_output_handle(u32::MAX).expect("recovery output");
+        let (recovery_graphics, recovery_cells) = split_output(&recovery_output);
+        let recovery_plan = failed
+            .last_graphics_plan_for_test()
+            .expect("recovery graphics plan")
+            .expect("recovery plan");
+        assert_eq!(recovery_graphics, expected_initial_graphics(&recovery_plan));
+        assert_eq!(recovery_cells, b"SCROLLABLE\n\n\nMOMODA");
     }
 }

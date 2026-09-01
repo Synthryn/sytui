@@ -766,6 +766,8 @@ pub(super) struct NativeTerminal {
     geometry_probe: Option<GeometryProbe>,
     kitty_probe: Option<KittyGraphicsProbe>,
     resize_generation: u64,
+    #[cfg(test)]
+    test_graphics: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -844,6 +846,8 @@ impl NativeTerminal {
             geometry_probe: None,
             kitty_probe: None,
             resize_generation: 0,
+            #[cfg(test)]
+            test_graphics: false,
         };
         if terminal.start_real_graphics_probes().is_err() {
             terminal.disable_graphics_probes();
@@ -868,6 +872,8 @@ impl NativeTerminal {
             geometry_probe: None,
             kitty_probe: None,
             resize_generation: 0,
+            #[cfg(test)]
+            test_graphics: false,
         })
     }
 
@@ -1193,6 +1199,76 @@ impl NativeTerminal {
         );
         self.trusted_graphics =
             Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn enable_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
+        self.test_graphics = true;
+        let generation = sytui_terminal::ProbeGeneration::new(7, "kitty")
+            .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation, 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        self.refresh_trusted_graphics_for_worker()
+    }
+
+    #[cfg(test)]
+    fn refresh_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
+        let generation = self.probe_generation();
+        let size = self.session_size();
+        let mut geometry = TerminalTextGeometryCapabilities::new(generation.session());
+        geometry.observe_cell_dimensions(sytui_terminal::CellDimensions::new(8, 16));
+        geometry.observe_window_pixels(sytui_terminal::WindowPixels::new(
+            u32::from(size.columns).saturating_mul(8),
+            u32::from(size.rows).saturating_mul(16),
+        ));
+        let _ = geometry.reconcile_with_size(size);
+        let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
+            sytui_terminal::CapabilityEvidence::Supported,
+            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+            sytui_terminal::CapabilityConfidence::Confirmed,
+            generation.session(),
+            1,
+        );
+        let graphics = KittyGraphicsCapabilities::supported(
+            generation.clone(),
+            sytui_terminal::TransferRouteEvidence::new(
+                sytui_terminal::TransferRoute::Local,
+                evidence,
+            ),
+        );
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        self.trusted_graphics = Some(TrustedGraphicsEvidence {
+            geometry,
+            graphics: {
+                let mut graphics = graphics;
+                graphics.composition =
+                    sytui_terminal::CompositionCapabilities::supported(generation.session());
+                graphics
+            },
+            resize_generation: self.resize_generation,
+        });
         Ok(())
     }
 
@@ -1545,6 +1621,10 @@ impl NativeTerminal {
             self.trusted_graphics = None;
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
+            #[cfg(test)]
+            if self.test_graphics {
+                self.refresh_trusted_graphics_for_worker()?;
+            }
             if (self.geometry_probe.is_some() || self.kitty_probe.is_some())
                 && self.reset_graphics_probes_after_resize().is_err()
             {
