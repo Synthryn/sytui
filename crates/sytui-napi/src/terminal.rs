@@ -1209,7 +1209,7 @@ impl NativeTerminal {
             .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
-                session.reconnect_probes(generation, 0).map_err(|error| {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }

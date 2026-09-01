@@ -908,9 +908,17 @@ fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #![expect(
+        clippy::too_many_lines,
+        reason = "The reference scene keeps graphics-plan and cell assertions together."
+    )]
+
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::style_ir::{
+        OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint, StyleShadow,
+    };
     use crate::{
         CellSurface, Engine, FramePipelineOptions, LayoutResult, LayoutViewport, NativeTextSource,
         PaintClip, PaintClipChain, PaintColor, PaintNode, PaintNodeKind, PaintRect,
@@ -954,6 +962,42 @@ mod tests {
         PixelGeometry::from_observed(&layout, Some(&witness), &generation)
             .expect("pixel geometry")
             .expect("observed geometry")
+    }
+
+    fn reference_style() -> StyleIR {
+        let layout = StyleLayout::try_new(
+            crate::LayoutAxis::Column,
+            crate::LayoutLength::Fixed(10),
+            crate::LayoutLength::Fixed(6),
+            1,
+            crate::LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 },
+        )
+        .expect("style layout");
+        let shadow = StyleShadow::try_new(
+            crate::PaintPoint::new(1, 1),
+            0,
+            0,
+            PaintColor::rgba(0, 0, 0, 128),
+        )
+        .expect("style shadow");
+        let paint = StylePaint::try_new(
+            PaintColor::rgb(220, 230, 240),
+            PaintColor::rgb(20, 48, 90),
+            StyleBorder::none(),
+            2,
+            None,
+            Some(shadow),
+            OpacityIntent::group(192),
+        )
+        .expect("style paint");
+        StyleIR::try_new(
+            layout,
+            paint,
+            crate::LayoutOverflow::Scroll,
+            crate::StackingMetadata::isolated(2, 3),
+            crate::NativeTextPolicy::Preferred,
+        )
+        .expect("style ir")
     }
 
     fn reference_paint() -> PaintIR {
@@ -1220,6 +1264,14 @@ mod tests {
         let image = PaintResourceRef::image(7, 1).expect("image resource");
         let cells = PaintResourceRef::cell_surface(9, 1).expect("cell resource");
         let text = PaintResourceRef::native_text(8, 1).expect("text resource");
+        let style = reference_style();
+        let fallback = crate::cell_lowering::lower(Some(&style), &paint).expect("style fallback");
+        let fallback = fallback.style().expect("style fallback artifact");
+        assert_eq!(fallback.layout(), style.layout());
+        assert_eq!(fallback.overflow(), crate::LayoutOverflow::Scroll);
+        assert_eq!(fallback.paint().background(), PaintColor::rgb(20, 48, 90));
+        assert_eq!(fallback.paint().radius(), 2);
+        assert_eq!(fallback.stacking(), crate::StackingMetadata::isolated(2, 3));
 
         assert_reference_paint(&paint);
 
