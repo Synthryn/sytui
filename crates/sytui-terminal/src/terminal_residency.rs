@@ -757,6 +757,44 @@ impl TerminalImageResidencyLedger {
         self.transition(token, TerminalImageResidencyState::Lost)
     }
 
+    /// Remove a current residency after its terminal cleanup has completed.
+    ///
+    /// Unlike [`Self::mark_lost`], this drops the local tombstone and permits
+    /// the bounded ledger to reclaim the residency slot. The complete token
+    /// is still required so an older session cannot remove a reused image id.
+    ///
+    /// # Errors
+    ///
+    /// Returns a stale-session, stale-generation, identity, or missing error
+    /// when `token` is not current.
+    pub fn remove(
+        &mut self,
+        token: TerminalImageResidency,
+    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
+        if token.session_generation != self.session_generation {
+            return Err(TerminalImageResidencyError::StaleSession {
+                expected: self.session_generation,
+                actual: token.session_generation,
+            });
+        }
+        self.check_lookup_generation(token.resource())?;
+        let current = self
+            .entries
+            .get(&token.key)
+            .copied()
+            .ok_or(TerminalImageResidencyError::Missing { key: token.key })?;
+        if current.image_id != token.image_id {
+            return Err(TerminalImageResidencyError::IdentityCollision { id: token.resource_id() });
+        }
+        self.entries.remove(&token.key);
+        self.by_id.remove(&token.image_id);
+        let keep_resource = self.entries.keys().any(|key| key.resource_id() == token.resource_id());
+        if !keep_resource {
+            self.active_resources.remove(&token.resource_id());
+        }
+        Ok(self.snapshot(token.key, current))
+    }
+
     /// Compatibility spelling for [`Self::mark_lost`].
     ///
     /// # Errors
@@ -1194,6 +1232,18 @@ mod tests {
                 .state(),
             TerminalImageResidencyState::Confirmed
         );
+    }
+
+    #[test]
+    fn remove_reclaims_lost_residency_without_accepting_stale_token() {
+        let mut resources = resource_ledger();
+        let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::new();
+        let image = ledger.upload(key, KittyFormat::Rgba).expect("image");
+        let lost = ledger.mark_lost(image).expect("lost");
+        ledger.remove(lost).expect("remove");
+        assert!(ledger.is_empty());
+        assert!(matches!(ledger.mark_lost(lost), Err(TerminalImageResidencyError::Missing { .. })));
     }
 
     #[test]
