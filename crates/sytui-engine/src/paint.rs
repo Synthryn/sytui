@@ -34,6 +34,14 @@ pub const PAINT_TRANSFORM_IDENTITY: i32 = 1;
 pub const MAX_GRADIENT_POSITION: u16 = 10_000;
 /// Maximum bytes returned by paint debug serialization.
 pub const MAX_PAINT_DEBUG_BYTES: usize = 16 * 1024;
+/// Maximum UTF-8 bytes in one native-text metadata channel or source text.
+pub const MAX_PAINT_TEXT_BYTES: usize = crate::unicode::MAX_UNICODE_INPUT_BYTES;
+/// Maximum source ranges retained by one native-text anchor.
+pub const MAX_PAINT_TEXT_RANGES: usize = crate::unicode::MAX_UNICODE_CLUSTERS;
+/// Maximum UTF-8 bytes across semantic, copy, and search text channels.
+pub const MAX_PAINT_TEXT_METADATA_BYTES: usize = MAX_PAINT_TEXT_BYTES.saturating_mul(3);
+/// Maximum distinct reasons attached to one promoted text anchor.
+pub const MAX_PAINT_PROMOTION_REASONS: usize = 4;
 const PAINT_DEBUG_TRUNCATION_MARKER: &str = "...[truncated]";
 
 /// Classification for paint admission failures.
@@ -389,6 +397,454 @@ impl PaintResourceTable {
 pub type ResourceRef = PaintResourceRef;
 /// Identity spelling for `PaintResourceRef`.
 pub type PaintResourceId = PaintResourceRef;
+
+/// Policy describing whether native terminal text must be retained.
+///
+/// Native text is preferred by default. Raster promotion is a later lowering
+/// decision and is only represented here when a lowering rule has supplied an
+/// explicit reason.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum NativeTextPolicy {
+    /// Native terminal text is required; raster promotion is not allowed.
+    Required,
+    /// Native terminal text is preferred and may be promoted when necessary.
+    #[default]
+    Preferred,
+    /// Native terminal text may be replaced by a raster representation.
+    Allowed,
+}
+
+impl NativeTextPolicy {
+    /// Return whether the policy permits a raster fallback.
+    #[must_use]
+    pub const fn allows_raster(self) -> bool {
+        !matches!(self, Self::Required)
+    }
+
+    /// Return whether native text is the preferred representation.
+    #[must_use]
+    pub const fn prefers_native(self) -> bool {
+        !matches!(self, Self::Allowed)
+    }
+
+    /// Return whether native text is mandatory.
+    #[must_use]
+    pub const fn requires_native(self) -> bool {
+        matches!(self, Self::Required)
+    }
+}
+
+/// Alias for callers that describe this field as a text preference.
+pub type NativeTextPreference = NativeTextPolicy;
+/// Alias for callers that describe this field as a rendering policy.
+pub type TextRenderingPolicy = NativeTextPolicy;
+
+/// Stable reason supplied when native text is promoted to raster output.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum RasterPromotionReason {
+    /// The text is under a transform that native cells cannot reproduce.
+    Transform = 1,
+    /// The text participates in non-native alpha compositing.
+    Opacity = 2,
+    /// The text intersects a clip that native cells cannot reproduce.
+    Clipping = 3,
+    /// The text must be ordered between incompatible native/raster siblings.
+    InterleavedStacking = 4,
+}
+
+impl RasterPromotionReason {
+    /// Every supported reason in deterministic inspector order.
+    pub const ALL: [Self; MAX_PAINT_PROMOTION_REASONS] =
+        [Self::Transform, Self::Opacity, Self::Clipping, Self::InterleavedStacking];
+
+    /// Return the stable numeric reason code.
+    #[must_use]
+    pub const fn numeric_code(self) -> u8 {
+        self as u8
+    }
+
+    /// Return the stable human-readable reason code.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Transform => "transform",
+            Self::Opacity => "opacity",
+            Self::Clipping => "clipping",
+            Self::InterleavedStacking => "interleaved_stacking",
+        }
+    }
+
+    /// Alias for [`Self::code`].
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        self.code()
+    }
+
+    /// Resolve a numeric reason code.
+    #[must_use]
+    pub const fn from_numeric_code(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::Transform),
+            2 => Some(Self::Opacity),
+            3 => Some(Self::Clipping),
+            4 => Some(Self::InterleavedStacking),
+            _ => None,
+        }
+    }
+}
+
+impl TryFrom<u8> for RasterPromotionReason {
+    type Error = PaintError;
+
+    fn try_from(code: u8) -> Result<Self, Self::Error> {
+        Self::from_numeric_code(code)
+            .ok_or_else(|| PaintError::invalid("unknown raster promotion reason code"))
+    }
+}
+
+/// Alias for the reason code used by a text lowerer.
+pub type PromotionReason = RasterPromotionReason;
+/// Alias for callers using the text-specific spelling.
+pub type TextPromotionReason = RasterPromotionReason;
+/// Alias for callers using the paint-specific spelling.
+pub type PaintPromotionReason = RasterPromotionReason;
+
+/// Bounded, canonical set of reasons for promoting one native text anchor.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct RasterPromotionMetadata {
+    reasons: Vec<RasterPromotionReason>,
+}
+
+impl RasterPromotionMetadata {
+    /// Construct metadata containing one promotion reason.
+    #[must_use]
+    pub fn new(reason: RasterPromotionReason) -> Self {
+        Self { reasons: vec![reason] }
+    }
+
+    /// Construct metadata from reasons, removing duplicates and sorting codes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when more than [`MAX_PAINT_PROMOTION_REASONS`] unique
+    /// reasons are supplied.
+    pub fn from_reasons<I>(reasons: I) -> Result<Self, PaintError>
+    where
+        I: IntoIterator<Item = RasterPromotionReason>,
+    {
+        let mut metadata = Self::default();
+        for reason in reasons {
+            metadata.add_reason(reason)?;
+        }
+        Ok(metadata)
+    }
+
+    /// Add one reason while preserving canonical order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bounded reason capacity is exhausted.
+    pub fn add_reason(&mut self, reason: RasterPromotionReason) -> Result<(), PaintError> {
+        if self.reasons.contains(&reason) {
+            return Ok(());
+        }
+        if self.reasons.len() >= MAX_PAINT_PROMOTION_REASONS {
+            return Err(PaintError::limit(format!(
+                "raster promotion reasons exceed maximum {MAX_PAINT_PROMOTION_REASONS}"
+            )));
+        }
+        self.reasons.push(reason);
+        self.reasons.sort_unstable();
+        Ok(())
+    }
+
+    /// Add one reason without introducing duplicates.
+    #[must_use]
+    pub fn with_reason(mut self, reason: RasterPromotionReason) -> Self {
+        let _ = self.add_reason(reason);
+        self
+    }
+
+    /// Return reasons in stable numeric-code order.
+    #[must_use]
+    pub fn reasons(&self) -> &[RasterPromotionReason] {
+        &self.reasons
+    }
+
+    /// Return stable string reason codes in canonical order.
+    pub fn reason_codes(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.reasons.iter().copied().map(RasterPromotionReason::code)
+    }
+
+    /// Return the number of retained reasons.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.reasons.len()
+    }
+
+    /// Return whether no promotion reason is retained.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.reasons.is_empty()
+    }
+
+    /// Return whether this metadata requests raster promotion.
+    #[must_use]
+    pub fn is_promoted(&self) -> bool {
+        !self.is_empty()
+    }
+
+    /// Return whether one reason is present.
+    #[must_use]
+    pub fn contains(&self, reason: RasterPromotionReason) -> bool {
+        self.reasons.contains(&reason)
+    }
+
+    fn validate(&self) -> Result<(), PaintError> {
+        if self.reasons.len() > MAX_PAINT_PROMOTION_REASONS {
+            return Err(PaintError::limit(format!(
+                "raster promotion reasons exceed maximum {MAX_PAINT_PROMOTION_REASONS}"
+            )));
+        }
+        if self.reasons.windows(2).any(|reasons| reasons[0] >= reasons[1]) {
+            return Err(PaintError::invalid("raster promotion reasons must be unique and ordered"));
+        }
+        Ok(())
+    }
+}
+
+/// Alias for the promotion metadata retained by a paint node.
+pub type PromotionMetadata = RasterPromotionMetadata;
+/// Alias for callers using the text-specific spelling.
+pub type TextPromotionMetadata = RasterPromotionMetadata;
+/// Alias for callers using the paint-specific spelling.
+pub type PaintPromotionMetadata = RasterPromotionMetadata;
+
+/// One display-to-source mapping retained with native or promoted text.
+///
+/// Offsets are UTF-8 byte offsets, matching [`crate::UnicodeCluster`] and the
+/// existing text-run source map. The display side identifies text represented
+/// by the native resource or raster pixels; the source side identifies the
+/// semantic text retained for copy and search.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct PaintTextRange {
+    /// Inclusive display-text byte offset.
+    pub display_start: usize,
+    /// Exclusive display-text byte offset.
+    pub display_end: usize,
+    /// Inclusive semantic-source byte offset.
+    pub source_start: usize,
+    /// Exclusive semantic-source byte offset.
+    pub source_end: usize,
+}
+
+impl PaintTextRange {
+    /// Construct a display-to-source range without applying admission limits.
+    #[must_use]
+    pub const fn new(
+        display_start: usize,
+        display_end: usize,
+        source_start: usize,
+        source_end: usize,
+    ) -> Self {
+        Self { display_start, display_end, source_start, source_end }
+    }
+
+    /// Construct and validate a non-empty bounded range.
+    ///
+    /// UTF-8 boundary validation is performed when the range is admitted with
+    /// its semantic source text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either side is empty or exceeds the text bound.
+    pub fn try_new(
+        display_start: usize,
+        display_end: usize,
+        source_start: usize,
+        source_end: usize,
+    ) -> Result<Self, PaintError> {
+        let range = Self::new(display_start, display_end, source_start, source_end);
+        if display_end <= display_start || source_end <= source_start {
+            return Err(PaintError::invalid("native text source range must be non-empty"));
+        }
+        if display_end > MAX_PAINT_TEXT_BYTES || source_end > MAX_PAINT_TEXT_BYTES {
+            return Err(PaintError::limit(format!(
+                "native text source range exceeds maximum {MAX_PAINT_TEXT_BYTES} bytes"
+            )));
+        }
+        Ok(range)
+    }
+
+    /// Return the display-text byte range.
+    #[must_use]
+    pub const fn display_range(self) -> (usize, usize) {
+        (self.display_start, self.display_end)
+    }
+
+    /// Return the semantic-source byte range.
+    #[must_use]
+    pub const fn source_range(self) -> (usize, usize) {
+        (self.source_start, self.source_end)
+    }
+}
+
+/// Alias matching the source-range terminology used by text runs.
+pub type TextSourceRange = PaintTextRange;
+/// Alias for a native-text source range.
+pub type NativeTextSourceRange = PaintTextRange;
+/// Alias for callers using the shorter range spelling.
+pub type SourceRange = PaintTextRange;
+
+/// Semantic text retained independently from native glyphs or raster pixels.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct NativeTextSource {
+    /// Text exposed to semantic consumers.
+    pub semantic_text: String,
+    /// Text returned by an explicit framework copy command.
+    pub copy_text: String,
+    /// Text indexed by an explicit framework search command.
+    pub search_text: String,
+    /// Ordered display-to-source UTF-8 byte mappings.
+    pub source_ranges: Vec<PaintTextRange>,
+}
+
+impl NativeTextSource {
+    /// Construct semantic metadata with copy and search text inherited from it.
+    #[must_use]
+    pub fn new<T: Into<String>>(semantic_text: T) -> Self {
+        let semantic_text = semantic_text.into();
+        Self {
+            copy_text: semantic_text.clone(),
+            search_text: semantic_text.clone(),
+            semantic_text,
+            source_ranges: Vec::new(),
+        }
+    }
+
+    /// Replace semantic text.
+    #[must_use]
+    pub fn with_semantic_text<T: Into<String>>(mut self, semantic_text: T) -> Self {
+        self.semantic_text = semantic_text.into();
+        self
+    }
+
+    /// Replace copy-command text.
+    #[must_use]
+    pub fn with_copy_text<T: Into<String>>(mut self, copy_text: T) -> Self {
+        self.copy_text = copy_text.into();
+        self
+    }
+
+    /// Replace search-index text.
+    #[must_use]
+    pub fn with_search_text<T: Into<String>>(mut self, search_text: T) -> Self {
+        self.search_text = search_text.into();
+        self
+    }
+
+    /// Replace source mappings.
+    #[must_use]
+    pub fn with_source_ranges<I>(mut self, source_ranges: I) -> Self
+    where
+        I: IntoIterator<Item = PaintTextRange>,
+    {
+        self.source_ranges = source_ranges.into_iter().collect();
+        self
+    }
+
+    /// Alias for [`Self::with_source_ranges`].
+    #[must_use]
+    pub fn with_ranges<I>(self, source_ranges: I) -> Self
+    where
+        I: IntoIterator<Item = PaintTextRange>,
+    {
+        self.with_source_ranges(source_ranges)
+    }
+
+    /// Return semantic text.
+    #[must_use]
+    pub fn semantic(&self) -> &str {
+        &self.semantic_text
+    }
+
+    /// Return semantic text using the explicit channel spelling.
+    #[must_use]
+    pub fn semantic_text(&self) -> &str {
+        self.semantic()
+    }
+
+    /// Return copy-command text.
+    #[must_use]
+    pub fn copy(&self) -> &str {
+        &self.copy_text
+    }
+
+    /// Return copy-command text using the explicit channel spelling.
+    #[must_use]
+    pub fn copy_text(&self) -> &str {
+        self.copy()
+    }
+
+    /// Return search-index text.
+    #[must_use]
+    pub fn search(&self) -> &str {
+        &self.search_text
+    }
+
+    /// Return search-index text using the explicit channel spelling.
+    #[must_use]
+    pub fn search_text(&self) -> &str {
+        self.search()
+    }
+
+    /// Return semantic source text used by source ranges.
+    #[must_use]
+    pub fn source_text(&self) -> &str {
+        &self.semantic_text
+    }
+
+    /// Return source mappings in source order.
+    #[must_use]
+    pub fn ranges(&self) -> &[PaintTextRange] {
+        &self.source_ranges
+    }
+
+    /// Return source mappings using the explicit channel spelling.
+    #[must_use]
+    pub fn source_ranges(&self) -> &[PaintTextRange] {
+        self.ranges()
+    }
+
+    /// Return one source range in the existing UTF-16 offset space.
+    #[must_use]
+    pub fn source_utf16_range(&self, index: usize) -> Option<(usize, usize)> {
+        let range = *self.source_ranges.get(index)?;
+        let start = self.semantic_text.get(..range.source_start)?;
+        let source = self.semantic_text.get(range.source_start..range.source_end)?;
+        let utf16_start = start.encode_utf16().count();
+        let utf16_end = utf16_start.checked_add(source.encode_utf16().count())?;
+        Some((utf16_start, utf16_end))
+    }
+
+    /// Validate text channels and source mappings against paint bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when text, metadata, or offsets exceed a retained
+    /// bound or are not ordered UTF-8 boundaries.
+    pub fn validate(&self) -> Result<(), PaintError> {
+        validate_native_text_source(self)
+    }
+}
+
+/// Alias for semantic text metadata attached to a paint anchor.
+pub type NativeTextMetadata = NativeTextSource;
+/// Alias for callers using the generic text-source spelling.
+pub type TextSource = NativeTextSource;
+/// Alias for callers using the semantic metadata spelling.
+pub type SemanticTextMetadata = NativeTextSource;
 
 /// A signed point in renderer-neutral coordinates.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -1331,6 +1787,12 @@ pub struct NativeTextAnchor {
     pub bounds: PaintRect,
     /// Baseline in paint coordinates.
     pub baseline: i32,
+    /// Native-versus-raster policy for this text.
+    pub policy: NativeTextPolicy,
+    /// Semantic text retained separately from native glyphs or raster pixels.
+    pub source: Option<NativeTextSource>,
+    /// Explicit reason data supplied when this text is raster-promoted.
+    pub promotion: Option<RasterPromotionMetadata>,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -1343,6 +1805,9 @@ impl NativeTextAnchor {
             resource,
             bounds,
             baseline: 0,
+            policy: NativeTextPolicy::Preferred,
+            source: None,
+            promotion: None,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -1354,11 +1819,120 @@ impl NativeTextAnchor {
         self
     }
 
+    /// Replace the native-versus-raster policy.
+    #[must_use]
+    pub const fn with_policy(mut self, policy: NativeTextPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// Alias for [`Self::with_policy`].
+    #[must_use]
+    pub const fn with_native_policy(self, policy: NativeTextPolicy) -> Self {
+        self.with_policy(policy)
+    }
+
+    /// Alias for [`Self::with_policy`].
+    #[must_use]
+    pub const fn with_preference(self, preference: NativeTextPolicy) -> Self {
+        self.with_policy(preference)
+    }
+
+    /// Attach semantic/source text metadata.
+    #[must_use]
+    pub fn with_source(mut self, source: NativeTextSource) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    /// Alias for [`Self::with_source`].
+    #[must_use]
+    pub fn with_text_source(self, source: NativeTextSource) -> Self {
+        self.with_source(source)
+    }
+
+    /// Attach semantic, copy, and search text inherited from one source string.
+    #[must_use]
+    pub fn with_source_text<T: Into<String>>(mut self, source_text: T) -> Self {
+        self.source = Some(NativeTextSource::new(source_text));
+        self
+    }
+
+    /// Attach explicit raster-promotion metadata.
+    #[must_use]
+    pub fn with_promotion(mut self, promotion: RasterPromotionMetadata) -> Self {
+        self.promotion = Some(promotion);
+        self
+    }
+
+    /// Alias for [`Self::with_promotion`].
+    #[must_use]
+    pub fn with_raster_promotion(self, promotion: RasterPromotionMetadata) -> Self {
+        self.with_promotion(promotion)
+    }
+
+    /// Attach one raster-promotion reason.
+    #[must_use]
+    pub fn with_promotion_reason(mut self, reason: RasterPromotionReason) -> Self {
+        let promotion = self.promotion.take().unwrap_or_default().with_reason(reason);
+        self.promotion = Some(promotion);
+        self
+    }
+
+    /// Attach bounded promotion metadata from a reason sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reason sequence exceeds its bound.
+    pub fn with_promotion_reasons<I>(mut self, reasons: I) -> Result<Self, PaintError>
+    where
+        I: IntoIterator<Item = RasterPromotionReason>,
+    {
+        self.promotion = Some(RasterPromotionMetadata::from_reasons(reasons)?);
+        Ok(self)
+    }
+
     /// Replace stacking metadata.
     #[must_use]
     pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
         self.stacking = stacking;
         self
+    }
+
+    /// Return this text's native-versus-raster policy.
+    #[must_use]
+    pub const fn policy(&self) -> NativeTextPolicy {
+        self.policy
+    }
+
+    /// Alias for [`Self::policy`].
+    #[must_use]
+    pub const fn native_policy(&self) -> NativeTextPolicy {
+        self.policy()
+    }
+
+    /// Return semantic/source text metadata, if supplied.
+    #[must_use]
+    pub const fn source(&self) -> Option<&NativeTextSource> {
+        self.source.as_ref()
+    }
+
+    /// Return explicit raster-promotion metadata, if supplied.
+    #[must_use]
+    pub const fn promotion(&self) -> Option<&RasterPromotionMetadata> {
+        self.promotion.as_ref()
+    }
+
+    /// Alias for [`Self::promotion`].
+    #[must_use]
+    pub const fn raster_promotion(&self) -> Option<&RasterPromotionMetadata> {
+        self.promotion()
+    }
+
+    /// Return whether this anchor carries an explicit raster-promotion reason.
+    #[must_use]
+    pub fn is_promoted(&self) -> bool {
+        self.promotion.as_ref().is_some_and(RasterPromotionMetadata::is_promoted)
     }
 }
 
@@ -1775,6 +2349,67 @@ impl PaintNode {
         Self::NativeTextAnchor(NativeTextAnchor::new(resource, bounds))
     }
 
+    /// Construct a native text anchor with semantic/source metadata.
+    #[must_use]
+    pub fn native_text_with_source(
+        resource: PaintResourceRef,
+        bounds: PaintRect,
+        source: NativeTextSource,
+    ) -> Self {
+        Self::NativeTextAnchor(NativeTextAnchor::new(resource, bounds).with_source(source))
+    }
+
+    /// Replace the policy on a native text anchor, leaving other nodes intact.
+    #[must_use]
+    pub fn with_native_text_policy(mut self, policy: NativeTextPolicy) -> Self {
+        if let Self::NativeTextAnchor(node) = &mut self {
+            node.policy = policy;
+        }
+        self
+    }
+
+    /// Alias for [`Self::with_native_text_policy`].
+    #[must_use]
+    pub fn with_policy(self, policy: NativeTextPolicy) -> Self {
+        self.with_native_text_policy(policy)
+    }
+
+    /// Attach semantic/source metadata to a native text anchor, leaving other nodes intact.
+    #[must_use]
+    pub fn with_text_source(mut self, source: NativeTextSource) -> Self {
+        if let Self::NativeTextAnchor(node) = &mut self {
+            node.source = Some(source);
+        }
+        self
+    }
+
+    /// Attach one source string to a native text anchor, leaving other nodes intact.
+    #[must_use]
+    pub fn with_source_text<T: Into<String>>(mut self, source_text: T) -> Self {
+        if let Self::NativeTextAnchor(node) = &mut self {
+            node.source = Some(NativeTextSource::new(source_text));
+        }
+        self
+    }
+
+    /// Attach promotion metadata to a native text anchor, leaving other nodes intact.
+    #[must_use]
+    pub fn with_raster_promotion(mut self, promotion: RasterPromotionMetadata) -> Self {
+        if let Self::NativeTextAnchor(node) = &mut self {
+            node.promotion = Some(promotion);
+        }
+        self
+    }
+
+    /// Attach one promotion reason to a native text anchor, leaving other nodes intact.
+    #[must_use]
+    pub fn with_promotion_reason(mut self, reason: RasterPromotionReason) -> Self {
+        if let Self::NativeTextAnchor(node) = &mut self {
+            node.promotion = Some(node.promotion.take().unwrap_or_default().with_reason(reason));
+        }
+        self
+    }
+
     /// Construct a native cell surface node.
     #[must_use]
     pub const fn cell_surface(resource: PaintResourceRef, bounds: PaintRect) -> Self {
@@ -1994,6 +2629,39 @@ impl PaintNode {
             Self::OpacityGroup(node) => &node.children,
             _ => &[],
         }
+    }
+
+    /// Return native text policy when this is a text anchor.
+    #[must_use]
+    pub const fn native_text_policy(&self) -> Option<NativeTextPolicy> {
+        match self {
+            Self::NativeTextAnchor(node) => Some(node.policy),
+            _ => None,
+        }
+    }
+
+    /// Return semantic/source metadata when this is a text anchor.
+    #[must_use]
+    pub const fn text_source(&self) -> Option<&NativeTextSource> {
+        match self {
+            Self::NativeTextAnchor(node) => node.source(),
+            _ => None,
+        }
+    }
+
+    /// Return raster-promotion metadata when this is a text anchor.
+    #[must_use]
+    pub const fn raster_promotion(&self) -> Option<&RasterPromotionMetadata> {
+        match self {
+            Self::NativeTextAnchor(node) => node.promotion(),
+            _ => None,
+        }
+    }
+
+    /// Return whether this node is an explicitly promoted native text anchor.
+    #[must_use]
+    pub fn is_text_promoted(&self) -> bool {
+        self.raster_promotion().is_some_and(RasterPromotionMetadata::is_promoted)
     }
 
     /// Validate this node and descendants against default limits.
@@ -3184,6 +3852,54 @@ fn admit_resource(
     Ok(())
 }
 
+fn validate_native_text_source(source: &NativeTextSource) -> Result<(), PaintError> {
+    let text_bytes = source
+        .semantic_text
+        .len()
+        .checked_add(source.copy_text.len())
+        .and_then(|bytes| bytes.checked_add(source.search_text.len()))
+        .ok_or_else(|| PaintError::overflow("native text metadata byte count overflowed"))?;
+    if text_bytes > MAX_PAINT_TEXT_METADATA_BYTES {
+        return Err(PaintError::limit(format!(
+            "native text metadata exceeds maximum {MAX_PAINT_TEXT_METADATA_BYTES} bytes"
+        )));
+    }
+    for (label, text) in [
+        ("semantic", source.semantic_text.as_str()),
+        ("copy", source.copy_text.as_str()),
+        ("search", source.search_text.as_str()),
+    ] {
+        if text.len() > MAX_PAINT_TEXT_BYTES {
+            return Err(PaintError::limit(format!(
+                "native {label} text exceeds maximum {MAX_PAINT_TEXT_BYTES} bytes"
+            )));
+        }
+    }
+    if source.source_ranges.len() > MAX_PAINT_TEXT_RANGES {
+        return Err(PaintError::limit(format!(
+            "native text source ranges exceed maximum {MAX_PAINT_TEXT_RANGES}"
+        )));
+    }
+    let mut previous_display_end = 0;
+    let mut previous_source_end = 0;
+    for range in &source.source_ranges {
+        if range.display_start < previous_display_end
+            || range.display_end <= range.display_start
+            || range.display_end > MAX_PAINT_TEXT_BYTES
+            || range.source_start < previous_source_end
+            || range.source_end <= range.source_start
+            || range.source_end > source.semantic_text.len()
+            || !source.semantic_text.is_char_boundary(range.source_start)
+            || !source.semantic_text.is_char_boundary(range.source_end)
+        {
+            return Err(PaintError::invalid("native text source ranges are invalid"));
+        }
+        previous_display_end = range.display_end;
+        previous_source_end = range.source_end;
+    }
+    Ok(())
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "one depth-first traversal keeps validation, counts, resources, and bounds atomic"
@@ -3217,6 +3933,26 @@ fn admit_node(
             admit_resource(value.resource, PaintResourceKind::NativeText, resources)?;
             validate_rect(value.bounds, dimension, "native text bounds")?;
             validate_coordinate(value.baseline, dimension, "native text baseline")?;
+            if value.policy.requires_native()
+                && value.promotion.as_ref().is_some_and(RasterPromotionMetadata::is_promoted)
+            {
+                return Err(PaintError::invalid(
+                    "native-required text cannot carry raster promotion metadata",
+                ));
+            }
+            if value.promotion.as_ref().is_some_and(RasterPromotionMetadata::is_promoted)
+                && value.source.is_none()
+            {
+                return Err(PaintError::invalid(
+                    "raster-promoted text requires semantic source metadata",
+                ));
+            }
+            if let Some(source) = &value.source {
+                validate_native_text_source(source)?;
+            }
+            if let Some(promotion) = &value.promotion {
+                promotion.validate()?;
+            }
             Ok(Some(value.bounds))
         }
         PaintNode::CellSurface(value) => {
@@ -3964,6 +4700,89 @@ mod tests {
                 .kind(),
             PaintErrorKind::InvalidResource
         );
+    }
+
+    #[test]
+    fn native_text_defaults_to_preferred_without_promotion() {
+        let node = PaintNode::native_text_anchor(resource(1), rect());
+        assert_eq!(node.native_text_policy(), Some(NativeTextPolicy::Preferred));
+        assert!(node.raster_promotion().is_none());
+
+        assert!(NativeTextPolicy::Required.requires_native());
+        assert!(!NativeTextPolicy::Required.allows_raster());
+        assert!(NativeTextPolicy::Preferred.prefers_native());
+        assert!(NativeTextPolicy::Preferred.allows_raster());
+        assert!(!NativeTextPolicy::Allowed.prefers_native());
+    }
+
+    #[test]
+    fn promotion_reasons_are_bounded_and_canonical() {
+        let promotion = RasterPromotionMetadata::from_reasons([
+            RasterPromotionReason::InterleavedStacking,
+            RasterPromotionReason::Transform,
+            RasterPromotionReason::Clipping,
+            RasterPromotionReason::Opacity,
+            RasterPromotionReason::Opacity,
+        ])
+        .expect("known reasons fit the bound");
+        assert_eq!(
+            promotion.reasons(),
+            &[
+                RasterPromotionReason::Transform,
+                RasterPromotionReason::Opacity,
+                RasterPromotionReason::Clipping,
+                RasterPromotionReason::InterleavedStacking,
+            ]
+        );
+        assert_eq!(
+            promotion.reason_codes().collect::<Vec<_>>(),
+            ["transform", "opacity", "clipping", "interleaved_stacking"]
+        );
+        assert_eq!(RasterPromotionReason::Transform.numeric_code(), 1);
+        assert_eq!(
+            RasterPromotionReason::try_from(4).expect("known reason"),
+            RasterPromotionReason::InterleavedStacking
+        );
+        assert!(RasterPromotionReason::try_from(5).is_err());
+    }
+
+    #[test]
+    fn promoted_text_retains_source_channels_and_unicode_byte_ranges() {
+        let source = NativeTextSource::new("界面")
+            .with_copy_text("界面 copy")
+            .with_search_text("界面 search")
+            .with_source_ranges(vec![PaintTextRange::new(0, 2, 0, 3)]);
+        assert_eq!(source.semantic(), "界面");
+        assert_eq!(source.copy(), "界面 copy");
+        assert_eq!(source.search(), "界面 search");
+        assert_eq!(source.ranges()[0].source_range(), (0, 3));
+        source.validate().expect("Unicode byte range is valid");
+
+        let emoji =
+            NativeTextSource::new("a😀b").with_source_ranges([PaintTextRange::new(0, 1, 1, 5)]);
+        assert_eq!(emoji.source_utf16_range(0), Some((1, 3)));
+
+        let promotion = RasterPromotionMetadata::new(RasterPromotionReason::Transform);
+        let node = PaintNode::native_text_with_source(resource(2), rect(), source)
+            .with_native_text_policy(NativeTextPolicy::Allowed)
+            .with_raster_promotion(promotion.clone());
+        assert_eq!(node.raster_promotion(), Some(&promotion));
+        assert_eq!(node.text_source().expect("source").copy(), "界面 copy");
+        PaintList::from_nodes(vec![node]).expect("promoted source is admitted");
+    }
+
+    #[test]
+    fn required_native_text_rejects_promotion_and_invalid_source_ranges() {
+        let node = PaintNode::native_text_anchor(resource(3), rect())
+            .with_policy(NativeTextPolicy::Required)
+            .with_promotion_reason(RasterPromotionReason::Opacity);
+        let error = PaintList::from_nodes(vec![node]).expect_err("required text cannot promote");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
+
+        let source =
+            NativeTextSource::new("界").with_source_ranges(vec![PaintTextRange::new(0, 1, 0, 1)]);
+        let error = source.validate().expect_err("range must end on a UTF-8 boundary");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
     }
 
     #[test]
