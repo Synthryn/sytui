@@ -28,26 +28,23 @@ impl CompositeClip {
     }
 
     fn contains_span(self, row: usize, column: usize, width: usize) -> bool {
-        let Ok(row) = i32::try_from(row) else { return false };
-        let Ok(column) = i32::try_from(column) else { return false };
-        let Ok(width) = i32::try_from(width) else { return false };
-        let Ok(clip_width) = i32::try_from(self.width) else { return false };
-        let Ok(clip_height) = i32::try_from(self.height) else { return false };
-        let Some(right) = column.checked_add(width) else { return false };
-        let Some(bottom) = row.checked_add(1) else { return false };
-        let Some(clip_right) = self.x.checked_add(clip_width) else { return false };
-        let Some(clip_bottom) = self.y.checked_add(clip_height) else { return false };
-        column >= self.x && right <= clip_right && row >= self.y && bottom <= clip_bottom
+        crate::cross_plane_clip::cell_span_fits(
+            Some(crate::PaintRect::new(self.x, self.y, self.width, self.height)),
+            row,
+            column,
+            width,
+            (0, 0),
+        )
     }
 
     fn contains_cursor(self, cursor: CursorLocation) -> bool {
-        let Ok(row) = i32::try_from(cursor.row()) else { return false };
-        let Ok(column) = i32::try_from(cursor.column()) else { return false };
-        let Ok(clip_width) = i32::try_from(self.width) else { return false };
-        let Ok(clip_height) = i32::try_from(self.height) else { return false };
-        let Some(right) = self.x.checked_add(clip_width) else { return false };
-        let Some(bottom) = self.y.checked_add(clip_height) else { return false };
-        column >= self.x && column < right && row >= self.y && row < bottom
+        crate::cross_plane_clip::cell_span_fits(
+            Some(crate::PaintRect::new(self.x, self.y, self.width, self.height)),
+            cursor.row(),
+            cursor.column(),
+            1,
+            (0, 0),
+        )
     }
 }
 
@@ -63,6 +60,7 @@ impl From<LayoutRect> for CompositeClip {
 pub struct PaintSurface {
     frame: TextFrame,
     clip: Option<CompositeClip>,
+    empty: bool,
     layer: VisualLayer,
     z_index: i32,
     paint_order: u64,
@@ -77,6 +75,7 @@ impl PaintSurface {
         Self {
             frame,
             clip: None,
+            empty: false,
             layer,
             z_index: 0,
             paint_order,
@@ -90,6 +89,28 @@ impl PaintSurface {
     #[must_use]
     pub const fn with_clip(mut self, clip: CompositeClip) -> Self {
         self.clip = Some(clip);
+        self.empty = clip.width == 0 || clip.height == 0;
+        self
+    }
+
+    /// Attach one already resolved cross-plane visibility result.
+    #[must_use]
+    pub fn with_cross_plane_visibility(mut self, visibility: crate::CrossPlaneClipResult) -> Self {
+        self.clip = visibility
+            .visible_bounds()
+            .map(|rect| CompositeClip::new(rect.x, rect.y, rect.width, rect.height));
+        self.empty = visibility.is_empty();
+        self
+    }
+
+    /// Attach one typed logical-cell visibility result.
+    #[must_use]
+    pub fn with_logical_visibility(
+        mut self,
+        visibility: crate::CrossPlaneLogicalVisibility,
+    ) -> Self {
+        self.clip = visibility.visible_bounds().map(CompositeClip::from);
+        self.empty = visibility.is_empty();
         self
     }
 
@@ -133,6 +154,12 @@ impl PaintSurface {
     /// Return the optional clip.
     pub const fn clip(&self) -> Option<CompositeClip> {
         self.clip
+    }
+
+    /// Return whether the surface has no visible cross-plane intersection.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.empty
     }
 
     /// Return the surface's viewport-relative origin.
@@ -225,6 +252,9 @@ pub fn compose(
     let mut cursor = None;
     for index in order {
         let surface = &surfaces[index];
+        if surface.is_empty() {
+            continue;
+        }
         if !surface.is_positioned()
             && (surface.frame().columns() != columns || surface.frame().rows() != rows)
         {

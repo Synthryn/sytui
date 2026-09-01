@@ -20,6 +20,17 @@ pub(crate) fn fill_rect(surface: &mut RgbaSurface, bounds: PaintRect, color: Pai
     paint_clipped(surface, clip, color);
 }
 
+/// Paint only the already resolved cross-plane raster visibility.
+pub(crate) fn fill_rect_with_visibility(
+    surface: &mut RgbaSurface,
+    visibility: crate::CrossPlaneClipResult,
+    color: PaintColor,
+) {
+    if let Some(bounds) = visibility.raster_bounds() {
+        fill_rect(surface, bounds, color);
+    }
+}
+
 /// Per-corner radii for [`fill_rounded_rect`]. Negative values are accepted at
 /// this small raster boundary and normalize to zero; this keeps malformed
 /// style input from becoming a panic or an out-of-bounds write.
@@ -310,18 +321,20 @@ struct ClippedRect {
 }
 
 fn clip_rect(surface: &RgbaSurface, bounds: PaintRect) -> Option<ClippedRect> {
-    let left = i64::from(bounds.x).max(0);
-    let top = i64::from(bounds.y).max(0);
-    let right = (i64::from(bounds.x) + i64::from(bounds.width)).min(i64::from(surface.width()));
-    let bottom = (i64::from(bounds.y) + i64::from(bounds.height)).min(i64::from(surface.height()));
-    if left >= right || top >= bottom {
-        return None;
-    }
+    let destination = PaintRect::new(0, 0, surface.width(), surface.height());
+    let visible =
+        crate::cross_plane_clip::intersect_paint_rects(bounds, destination).ok().flatten()?;
     Some(ClippedRect {
-        left: u32::try_from(left).ok()?,
-        top: u32::try_from(top).ok()?,
-        right: u32::try_from(right).ok()?,
-        bottom: u32::try_from(bottom).ok()?,
+        left: u32::try_from(visible.x).ok()?,
+        top: u32::try_from(visible.y).ok()?,
+        right: visible
+            .x
+            .checked_add(i32::try_from(visible.width).ok()?)
+            .and_then(|value| u32::try_from(value).ok())?,
+        bottom: visible
+            .y
+            .checked_add(i32::try_from(visible.height).ok()?)
+            .and_then(|value| u32::try_from(value).ok())?,
     })
 }
 
@@ -419,6 +432,20 @@ mod tests {
         assert_eq!(surface.pixel(3, 1), Some([0, 0, 0, 0]));
         fill_rect(&mut surface, PaintRect::new(0, 0, 0, 3), rgba(255, 0, 0, 255));
         assert_eq!(surface.pixel(0, 0), Some([0, 0, 0, 0]));
+        Ok(())
+    }
+
+    #[test]
+    fn resolved_visibility_bounds_solid_raster_work() -> Result<(), RgbaSurfaceError> {
+        let mut surface = RgbaSurface::new(4, 1)?;
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(1, 0, 2, 1)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(0, 0, 4, 1)).expect("visibility");
+        fill_rect_with_visibility(&mut surface, visibility, rgba(8, 9, 10, 255));
+        assert_eq!(surface.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(surface.pixel(1, 0), Some([8, 9, 10, 255]));
+        assert_eq!(surface.pixel(2, 0), Some([8, 9, 10, 255]));
+        assert_eq!(surface.pixel(3, 0), Some([0, 0, 0, 0]));
         Ok(())
     }
 

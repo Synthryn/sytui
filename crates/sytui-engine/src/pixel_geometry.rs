@@ -6,6 +6,9 @@
 
 use std::fmt;
 
+use sytui_protocol::ClipRect;
+
+use crate::cross_plane_clip::CrossPlaneLogicalVisibility;
 use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport};
 
 /// The largest placement list accepted by one pixel projection.
@@ -365,6 +368,129 @@ impl PixelBounds {
     }
 }
 
+/// A generation-checked device projection of one logical cross-plane clip.
+///
+/// Logical visibility is retained separately from device pixels. The
+/// projection is valid only for the layout placement and observed terminal
+/// generation recorded here.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PixelClipVisibility {
+    placement_id: u64,
+    placement_generation: u64,
+    placement_source_order: usize,
+    layout_geometry_hash: u64,
+    generation: PixelGeometryGeneration,
+    logical: CrossPlaneLogicalVisibility,
+    visible: Option<PixelBounds>,
+}
+
+impl PixelClipVisibility {
+    /// Return the bound layout placement identity.
+    #[must_use]
+    pub const fn placement_id(&self) -> u64 {
+        self.placement_id
+    }
+
+    /// Return the bound placement generation.
+    #[must_use]
+    pub const fn placement_generation(&self) -> u64 {
+        self.placement_generation
+    }
+
+    /// Return the bound placement traversal identity.
+    #[must_use]
+    pub const fn placement_source_order(&self) -> usize {
+        self.placement_source_order
+    }
+
+    /// Return the source layout geometry hash used by this projection.
+    #[must_use]
+    pub const fn layout_geometry_hash(&self) -> u64 {
+        self.layout_geometry_hash
+    }
+
+    /// Return the observed terminal generation used by this projection.
+    #[must_use]
+    pub const fn generation(&self) -> &PixelGeometryGeneration {
+        &self.generation
+    }
+
+    /// Return the typed logical visibility.
+    #[must_use]
+    pub const fn logical(&self) -> CrossPlaneLogicalVisibility {
+        self.logical
+    }
+
+    /// Return the visible logical/device bounds, if any.
+    #[must_use]
+    pub const fn visible(&self) -> Option<PixelBounds> {
+        self.visible
+    }
+
+    /// Return the visible logical bounds, if any.
+    #[must_use]
+    pub const fn logical_bounds(&self) -> Option<LayoutRect> {
+        match self.visible {
+            Some(bounds) => Some(bounds.logical()),
+            None => None,
+        }
+    }
+
+    /// Return the visible device-pixel bounds, if any.
+    #[must_use]
+    pub const fn device_bounds(&self) -> Option<PixelRect> {
+        match self.visible {
+            Some(bounds) => Some(bounds.device()),
+            None => None,
+        }
+    }
+
+    /// Return visible device bounds as a terminal-independent wire rectangle.
+    #[must_use]
+    pub fn wire_visible(&self) -> Option<ClipRect> {
+        self.device_bounds().map(|rect| ClipRect::new(rect.x, rect.y, rect.width, rect.height))
+    }
+
+    /// Return whether the projection has no visible output.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.visible.is_none()
+    }
+
+    /// Require this projection to match the current layout placement and
+    /// terminal generation before it is reused.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any identity or generation differs.
+    pub fn require_current(
+        &self,
+        layout: &LayoutResult,
+        placement: &LayoutPlacement,
+        current_generation: &PixelGeometryGeneration,
+    ) -> Result<(), PixelGeometryError> {
+        if self.layout_geometry_hash != layout.geometry_hash() {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane pixel visibility belongs to another layout",
+            ));
+        }
+        if self.placement_id != placement.id
+            || self.placement_generation != placement.generation
+            || self.placement_source_order != placement.source_order
+        {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane pixel visibility belongs to another placement",
+            ));
+        }
+        if &self.generation != current_generation {
+            return Err(PixelGeometryError::invalid_witness(
+                "cross-plane pixel visibility belongs to another terminal generation",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// One layout placement with both logical and device geometry.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PixelPlacement {
@@ -558,6 +684,83 @@ impl PixelGeometry {
                 "pixel geometry does not match the current layout result",
             ))
         }
+    }
+
+    /// Project one retained logical visibility through a current layout
+    /// placement and observed terminal witness.
+    ///
+    /// The layout hash, placement identity/generation, and terminal witness
+    /// generation are checked before any device rectangle is produced.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the layout, placement, visibility, or observed
+    /// generation is stale or inconsistent.
+    pub fn project_cross_plane_visibility(
+        &self,
+        layout: &LayoutResult,
+        placement: &LayoutPlacement,
+        visibility: CrossPlaneLogicalVisibility,
+        current_generation: &PixelGeometryGeneration,
+    ) -> Result<PixelClipVisibility, PixelGeometryError> {
+        self.require_layout(layout)?;
+        if self.witness.generation() != current_generation {
+            return Err(PixelGeometryError::invalid_witness(
+                "cross-plane visibility uses a stale terminal geometry witness",
+            ));
+        }
+        let Some(layout_placement) = layout.placements.iter().find(|candidate| {
+            candidate.id == placement.id
+                && candidate.generation == placement.generation
+                && candidate.source_order == placement.source_order
+        }) else {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane visibility placement is not part of the current layout",
+            ));
+        };
+        if layout_placement != placement {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane visibility placement geometry does not match the current layout",
+            ));
+        }
+        let source = visibility.source_bounds();
+        if source != placement.rect
+            && source != placement.content_rect
+            && placement.clipped_rect != Some(source)
+        {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane visibility source is not owned by the current placement",
+            ));
+        }
+        let Some(projected_placement) = self.placements.iter().find(|candidate| {
+            candidate.id == placement.id
+                && candidate.generation == placement.generation
+                && candidate.source_order == placement.source_order
+        }) else {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane visibility placement is not part of the current pixel projection",
+            ));
+        };
+        if projected_placement.rect.logical() != placement.rect {
+            return Err(PixelGeometryError::invalid(
+                "cross-plane visibility placement projection is stale",
+            ));
+        }
+        let visible = placement
+            .visible
+            .then(|| visibility.visible_bounds())
+            .flatten()
+            .map(|rect| project_bounds(rect, &self.witness))
+            .transpose()?;
+        Ok(PixelClipVisibility {
+            placement_id: placement.id,
+            placement_generation: placement.generation,
+            placement_source_order: placement.source_order,
+            layout_geometry_hash: self.source_geometry_hash,
+            generation: self.witness.generation.clone(),
+            logical: visibility,
+            visible,
+        })
     }
 }
 
@@ -1058,6 +1261,76 @@ mod tests {
         assert!(!pixels.matches_layout(&current));
         assert_eq!(
             pixels.require_layout(&current).expect_err("composition must reject old layout").kind(),
+            PixelGeometryErrorKind::InvalidLayout
+        );
+    }
+
+    #[test]
+    fn cross_plane_visibility_projects_one_logical_clip_with_identity() {
+        let viewport = LayoutViewport { columns: 5, rows: 3 };
+        let generation = generation(4, "pty-1", 0);
+        let target = placement(1, LayoutRect { x: 1, y: 1, width: 3, height: 1 });
+        let result = layout(viewport, vec![target]);
+        let observed = witness(viewport, 8, 16, &generation);
+        let pixels = map_layout_to_pixels(&result, Some(&observed), &generation)
+            .expect("projection should succeed")
+            .expect("witness should enable projection");
+        let chain = crate::CrossPlaneClipChain::from_rect(crate::PaintRect::new(2, 1, 1, 1))
+            .expect("rectangular clip");
+        let visibility =
+            chain.resolve_logical(target.content_rect).expect("logical visibility should resolve");
+        let projected = pixels
+            .project_cross_plane_visibility(&result, &target, visibility, &generation)
+            .expect("current identity should project");
+        assert_eq!(projected.placement_id(), target.id);
+        assert_eq!(projected.placement_generation(), target.generation);
+        assert_eq!(
+            projected.logical().visible_bounds(),
+            Some(LayoutRect { x: 2, y: 1, width: 1, height: 1 })
+        );
+        assert_eq!(
+            projected.device_bounds().map(|rect| (rect.x(), rect.y(), rect.width(), rect.height())),
+            Some((16, 16, 8, 16))
+        );
+        let surface = crate::RgbaSurface::from_pixel_clip_visibility(
+            &projected,
+            crate::RgbaSurfaceLimits::default(),
+        )
+        .expect("visible device allocation")
+        .expect("visible device bounds");
+        assert_eq!((surface.width(), surface.height()), (8, 16));
+        projected
+            .require_current(&result, &target, &generation)
+            .expect("retained projection remains current");
+    }
+
+    #[test]
+    fn cross_plane_visibility_rejects_stale_witness_and_wrong_placement() {
+        let viewport = LayoutViewport { columns: 5, rows: 3 };
+        let initial_generation = generation(4, "pty-1", 0);
+        let target = placement(1, LayoutRect { x: 1, y: 1, width: 3, height: 1 });
+        let result = layout(viewport, vec![target]);
+        let observed = witness(viewport, 8, 16, &initial_generation);
+        let pixels = map_layout_to_pixels(&result, Some(&observed), &initial_generation)
+            .expect("projection should succeed")
+            .expect("witness should enable projection");
+        let chain = crate::CrossPlaneClipChain::from_rect(crate::PaintRect::new(2, 1, 1, 1))
+            .expect("rectangular clip");
+        let visibility = chain.resolve_logical(target.content_rect).expect("visibility");
+        let stale = generation(4, "pty-1", 1);
+        assert_eq!(
+            pixels
+                .project_cross_plane_visibility(&result, &target, visibility, &stale)
+                .expect_err("stale witness must fail")
+                .kind(),
+            PixelGeometryErrorKind::InvalidWitness
+        );
+        let wrong = placement(2, target.rect);
+        assert_eq!(
+            pixels
+                .project_cross_plane_visibility(&result, &wrong, visibility, &initial_generation)
+                .expect_err("wrong placement must fail")
+                .kind(),
             PixelGeometryErrorKind::InvalidLayout
         );
     }

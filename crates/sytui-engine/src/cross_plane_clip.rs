@@ -8,13 +8,17 @@
 
 use std::fmt;
 
+use sytui_protocol::ClipRect;
+
 use crate::{
-    CellSpan, InteractionRect, LayoutRect, PaintClipChain, PaintClipKind, PaintError,
-    PaintErrorKind, PaintRect,
+    CellSpan, InteractionRect, LayoutPlacement, LayoutRect, PaintClipChain, PaintClipKind,
+    PaintError, PaintErrorKind, PaintRect,
 };
 
 /// The largest rectangular clip chain accepted by this cross-plane adapter.
 pub const MAX_CROSS_PLANE_CLIPS: usize = crate::MAX_PAINT_CLIPS;
+/// The bounded number of old/new regions retained by one damage result.
+pub const MAX_CROSS_PLANE_DAMAGE_REGIONS: usize = 2;
 
 /// Classification for cross-plane clip admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -25,6 +29,8 @@ pub enum CrossPlaneClipErrorKind {
     InvalidGeometry,
     /// The chain contains a clip shape deferred to the rounded-clip lowerer.
     UnsupportedShape,
+    /// The chain contains a shear or rotation that is not rectangular.
+    UnsupportedTransform,
     /// A clip or conversion bound was exceeded.
     LimitExceeded,
     /// Checked rectangle arithmetic overflowed.
@@ -65,6 +71,10 @@ impl CrossPlaneClipError {
 
     fn unsupported(message: impl Into<String>) -> Self {
         Self::new(CrossPlaneClipErrorKind::UnsupportedShape, message)
+    }
+
+    fn unsupported_transform(message: impl Into<String>) -> Self {
+        Self::new(CrossPlaneClipErrorKind::UnsupportedTransform, message)
     }
 
     fn overflow(message: impl Into<String>) -> Self {
@@ -236,19 +246,8 @@ impl CrossPlaneClipChain {
     /// Returns an error when a non-empty source rectangle is outside the
     /// bounded `PaintIR` coordinate domain.
     pub fn resolve(&self, source: PaintRect) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-        let source_is_empty = source.width == 0 || source.height == 0;
-        if !source_is_empty {
-            source.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
-        }
         let clip = (!self.is_unbounded()).then_some(self.effective_bounds()).flatten();
-        let visible = if source_is_empty {
-            None
-        } else if self.is_unbounded() {
-            Some(source)
-        } else {
-            intersect_paint(source, clip)?
-        };
-        Ok(CrossPlaneClipResult { source, clip, visible, unbounded: self.is_unbounded() })
+        resolve_rect_visibility(source, clip, self.is_effectively_empty())
     }
 
     /// Resolve one layout rectangle using the same canonical intersection.
@@ -264,6 +263,32 @@ impl CrossPlaneClipChain {
         self.resolve(paint_rect_from_layout(source)?)
     }
 
+    /// Resolve one layout rectangle into typed logical visibility.
+    ///
+    /// Unlike [`Self::resolve`], this result cannot be mistaken for device
+    /// pixels and is the input expected by cell and pixel projection adapters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the layout rectangle cannot be represented in the
+    /// `PaintIR` coordinate domain.
+    pub fn resolve_logical(
+        &self,
+        source: LayoutRect,
+    ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
+        let clip = (!self.is_unbounded()).then_some(self.effective_bounds()).flatten();
+        resolve_logical_visibility(
+            source,
+            clip.map(|rect| LayoutRect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            }),
+            self.is_effectively_empty(),
+        )
+    }
+
     /// Resolve one interaction rectangle using the same canonical intersection.
     ///
     /// # Errors
@@ -275,6 +300,38 @@ impl CrossPlaneClipChain {
         source: InteractionRect,
     ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
         self.resolve(paint_rect_from_interaction(source)?)
+    }
+
+    /// Resolve one admitted layout placement, including its layout clip.
+    ///
+    /// The returned logical visibility is suitable for both cell output and
+    /// generation-checked pixel projection.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the placement geometry cannot be represented in
+    /// the `PaintIR` coordinate domain.
+    pub fn resolve_placement(
+        &self,
+        placement: &LayoutPlacement,
+    ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
+        let visibility = self.resolve_logical(placement.content_rect)?;
+        let visible = if placement.visible {
+            match placement.clipped_rect {
+                Some(clipped) => visibility
+                    .visible_bounds()
+                    .and_then(|visible| intersect_layout_rects(visible, clipped)),
+                None => visibility.visible_bounds(),
+            }
+        } else {
+            None
+        };
+        Ok(CrossPlaneLogicalVisibility::from_resolved(
+            visibility.source_bounds(),
+            visibility.clip_bounds(),
+            visible,
+            visibility.is_unbounded(),
+        ))
     }
 
     /// Resolve a source rectangle under this chain.
@@ -339,6 +396,44 @@ impl CrossPlaneClipResult {
         self.visible_bounds()
     }
 
+    /// Return this result as typed logical cell visibility.
+    #[must_use]
+    pub const fn logical_visibility(self) -> CrossPlaneLogicalVisibility {
+        CrossPlaneLogicalVisibility {
+            source: LayoutRect {
+                x: self.source.x,
+                y: self.source.y,
+                width: self.source.width,
+                height: self.source.height,
+            },
+            clip: match self.clip {
+                Some(rect) => Some(LayoutRect {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                }),
+                None => None,
+            },
+            visible: match self.visible {
+                Some(rect) => Some(LayoutRect {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                }),
+                None => None,
+            },
+            unbounded: self.unbounded,
+        }
+    }
+
+    /// Return the visible rectangle as a lower-layer wire value.
+    #[must_use]
+    pub fn wire_visible(self) -> Option<ClipRect> {
+        self.visible.map(|rect| ClipRect::new(rect.x, rect.y, rect.width, rect.height))
+    }
+
     /// Return whether at least one source point remains visible.
     #[must_use]
     pub const fn is_visible(self) -> bool {
@@ -398,9 +493,7 @@ impl CrossPlaneClipResult {
     /// Return the visible bounds in interaction coordinates.
     #[must_use]
     pub fn hit_bounds(self) -> Option<InteractionRect> {
-        self.visible.map(|rect| {
-            InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
-        })
+        self.logical_visibility().hit_bounds()
     }
 
     /// Intersect another `PaintIR` rectangle with the same canonical visibility.
@@ -450,21 +543,7 @@ impl CrossPlaneClipResult {
     /// rectangle after translating its frame by `(x, y)` cells.
     #[must_use]
     pub fn contains_cell_span_at(self, span: &CellSpan, origin: (i32, i32)) -> bool {
-        let Some(visible) = self.visible else { return false };
-        if span.width() == 0 {
-            return false;
-        }
-        let Ok(column) = i64::try_from(span.column()) else { return false };
-        let Ok(row) = i64::try_from(span.row()) else { return false };
-        let Ok(width) = i64::try_from(span.width()) else { return false };
-        let Some(column) = column.checked_add(i64::from(origin.0)) else { return false };
-        let Some(row) = row.checked_add(i64::from(origin.1)) else { return false };
-        let Some(right) = column.checked_add(width) else { return false };
-        let Some(bottom) = row.checked_add(1) else { return false };
-        let Some((left, top, clip_right, clip_bottom)) = edges_paint(visible) else {
-            return false;
-        };
-        column >= left && right <= clip_right && row >= top && bottom <= clip_bottom
+        cell_span_fits(self.visible, span.row(), span.column(), span.width(), origin)
     }
 
     /// Return the source-space crop corresponding to the visible destination.
@@ -562,12 +641,171 @@ impl CrossPlaneClipResult {
     }
 }
 
+/// One resolved rectangular visibility in logical cell coordinates.
+///
+/// Device-pixel bounds are intentionally not stored here. A current
+/// [`PixelGeometryWitness`](crate::PixelGeometryWitness) and layout identity
+/// must be supplied to the pixel adapter before a device rectangle is made.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CrossPlaneLogicalVisibility {
+    source: LayoutRect,
+    clip: Option<LayoutRect>,
+    visible: Option<LayoutRect>,
+    unbounded: bool,
+}
+
+impl CrossPlaneLogicalVisibility {
+    pub(crate) const fn from_resolved(
+        source: LayoutRect,
+        clip: Option<LayoutRect>,
+        visible: Option<LayoutRect>,
+        unbounded: bool,
+    ) -> Self {
+        Self { source, clip, visible, unbounded }
+    }
+
+    /// Return the un-clipped logical source bounds.
+    #[must_use]
+    pub const fn source_bounds(self) -> LayoutRect {
+        self.source
+    }
+
+    /// Return the effective logical clip, when one is present.
+    #[must_use]
+    pub const fn clip_bounds(self) -> Option<LayoutRect> {
+        self.clip
+    }
+
+    /// Return the canonical logical visible rectangle.
+    #[must_use]
+    pub const fn visible_bounds(self) -> Option<LayoutRect> {
+        self.visible
+    }
+
+    /// Return the canonical logical visible rectangle.
+    #[must_use]
+    pub const fn visible_rect(self) -> Option<LayoutRect> {
+        self.visible_bounds()
+    }
+
+    /// Return whether any logical cell remains visible.
+    #[must_use]
+    pub const fn is_visible(self) -> bool {
+        self.visible.is_some()
+    }
+
+    /// Return whether no logical cell remains visible.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.visible.is_none()
+    }
+
+    /// Return whether the source is visible without clipping.
+    #[must_use]
+    pub fn is_fully_visible(self) -> bool {
+        self.visible == Some(self.source)
+    }
+
+    /// Return whether the clip chain is unbounded.
+    #[must_use]
+    pub const fn is_unbounded(self) -> bool {
+        self.unbounded
+    }
+
+    /// Return the visible logical bounds used by cell lowering.
+    #[must_use]
+    pub const fn cell_bounds(self) -> Option<LayoutRect> {
+        self.visible
+    }
+
+    /// Return the visible logical bounds used by placement geometry.
+    #[must_use]
+    pub const fn placement_bounds(self) -> Option<LayoutRect> {
+        self.visible
+    }
+
+    /// Return the visible logical bounds before device-pixel projection.
+    #[must_use]
+    pub const fn raster_bounds(self) -> Option<LayoutRect> {
+        self.visible
+    }
+
+    /// Return the visible logical bounds used for resource planning.
+    #[must_use]
+    pub const fn resource_bounds(self) -> Option<LayoutRect> {
+        self.visible
+    }
+
+    /// Return the visible logical bounds used by hit testing.
+    #[must_use]
+    pub fn hit_bounds(self) -> Option<InteractionRect> {
+        self.visible.map(|rect| {
+            InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
+        })
+    }
+
+    /// Return the visible logical bounds as a renderer-neutral rectangle.
+    #[must_use]
+    pub const fn raster_logical_bounds(self) -> Option<PaintRect> {
+        match self.visible {
+            Some(rect) => Some(PaintRect::new(rect.x, rect.y, rect.width, rect.height)),
+            None => None,
+        }
+    }
+
+    /// Return the visible logical bounds as the lower-layer wire rectangle.
+    #[must_use]
+    pub fn wire_visible(self) -> Option<ClipRect> {
+        self.visible.map(|rect| ClipRect::new(rect.x, rect.y, rect.width, rect.height))
+    }
+
+    /// Return whether a complete grapheme span fits inside the logical clip.
+    #[must_use]
+    pub fn contains_cell_span(self, span: &CellSpan) -> bool {
+        self.contains_cell_span_at(span, (0, 0))
+    }
+
+    /// Return whether a complete grapheme span fits after a frame translation.
+    #[must_use]
+    pub fn contains_cell_span_at(self, span: &CellSpan, origin: (i32, i32)) -> bool {
+        cell_span_fits(
+            self.visible.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height)),
+            span.row(),
+            span.column(),
+            span.width(),
+            origin,
+        )
+    }
+
+    /// Compute logical damage needed to move to `next`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the old/new region union cannot be represented.
+    pub fn damage_to(self, next: Self) -> Result<CrossPlaneDamage, CrossPlaneClipError> {
+        CrossPlaneDamage::between_logical(self, next)
+    }
+
+    /// Return a stable logical geometry fingerprint.
+    #[must_use]
+    pub fn geometry_hash(self) -> u64 {
+        let mut hash = 14_695_981_039_346_656_037_u64;
+        fingerprint_layout_rect(&mut hash, self.source);
+        fingerprint_option_layout_rect(&mut hash, self.clip);
+        fingerprint_option_layout_rect(&mut hash, self.visible);
+        hash ^= u64::from(self.unbounded);
+        hash.wrapping_mul(1_099_511_628_211)
+    }
+}
+
 /// Damage resulting from replacing one resolved visible rectangle with another.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CrossPlaneDamage {
     previous: Option<PaintRect>,
     current: Option<PaintRect>,
     bounds: Option<PaintRect>,
+    regions: [PaintRect; MAX_CROSS_PLANE_DAMAGE_REGIONS],
+    region_count: u8,
 }
 
 impl CrossPlaneDamage {
@@ -581,7 +819,45 @@ impl CrossPlaneDamage {
         current: CrossPlaneClipResult,
     ) -> Result<Self, CrossPlaneClipError> {
         let bounds = damage_from_visible(previous.visible, current.visible)?;
-        Ok(Self { previous: previous.visible, current: current.visible, bounds })
+        Ok(Self::new(previous.visible, current.visible, bounds))
+    }
+
+    /// Compute damage between two typed logical visibility results.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the logical region union cannot be represented in
+    /// the renderer-neutral rectangle type.
+    pub fn between_logical(
+        previous: CrossPlaneLogicalVisibility,
+        current: CrossPlaneLogicalVisibility,
+    ) -> Result<Self, CrossPlaneClipError> {
+        let previous =
+            previous.visible.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height));
+        let current =
+            current.visible.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height));
+        let bounds = damage_from_visible(previous, current)?;
+        Ok(Self::new(previous, current, bounds))
+    }
+
+    fn new(
+        previous: Option<PaintRect>,
+        current: Option<PaintRect>,
+        bounds: Option<PaintRect>,
+    ) -> Self {
+        let mut regions = [PaintRect::default(); MAX_CROSS_PLANE_DAMAGE_REGIONS];
+        let mut region_count = 0_u8;
+        if previous != current {
+            if let Some(previous) = previous {
+                regions[usize::from(region_count)] = previous;
+                region_count = region_count.saturating_add(1);
+            }
+            if let Some(current) = current {
+                regions[usize::from(region_count)] = current;
+                region_count = region_count.saturating_add(1);
+            }
+        }
+        Self { previous, current, bounds, regions, region_count }
     }
 
     /// Return the previous visible bounds.
@@ -600,6 +876,26 @@ impl CrossPlaneDamage {
     #[must_use]
     pub const fn bounds(self) -> Option<PaintRect> {
         self.bounds
+    }
+
+    /// Return the bounded old/new repaint regions in deterministic order.
+    #[must_use]
+    pub fn regions(&self) -> &[PaintRect] {
+        &self.regions[..usize::from(self.region_count)]
+    }
+
+    /// Return the bounded old/new regions as terminal-neutral wire values.
+    pub fn wire_regions(&self) -> impl Iterator<Item = ClipRect> + '_ {
+        self.regions()
+            .iter()
+            .copied()
+            .map(|rect| ClipRect::new(rect.x, rect.y, rect.width, rect.height))
+    }
+
+    /// Return the number of bounded old/new repaint regions.
+    #[must_use]
+    pub const fn region_count(self) -> usize {
+        self.region_count as usize
     }
 
     /// Return whether the replacement produces no damage.
@@ -635,7 +931,9 @@ pub fn resolve_cross_plane_clip(
     chain: &PaintClipChain,
     source: PaintRect,
 ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-    CrossPlaneClipChain::from_chain(chain)?.resolve(source)
+    reject_non_rectangular(chain)?;
+    let clip = (!chain.is_unbounded()).then_some(chain.effective_bounds()).flatten();
+    resolve_rect_visibility(source, clip, chain.is_effectively_empty())
 }
 
 /// Alias for [`resolve_cross_plane_clip`].
@@ -664,6 +962,24 @@ pub fn damage_bounds(
     previous: Option<PaintRect>,
     current: Option<PaintRect>,
 ) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    Ok(damage_regions(previous, current)?.bounds())
+}
+
+/// Compute bounded old/new regions for a visibility replacement.
+///
+/// The returned region set contains at most the previous and current visible
+/// rectangles. Keeping them separate avoids turning a far move into one huge
+/// repaint rectangle; [`CrossPlaneDamage::bounds`] remains available as a
+/// conservative union for callers that explicitly need it.
+///
+/// # Errors
+///
+/// Returns an error when a non-empty bound is malformed or the union cannot be
+/// represented in the bounded `PaintIR` coordinate domain.
+pub fn damage_regions(
+    previous: Option<PaintRect>,
+    current: Option<PaintRect>,
+) -> Result<CrossPlaneDamage, CrossPlaneClipError> {
     for rect in [previous, current].into_iter().flatten() {
         if rect.width == 0 || rect.height == 0 {
             return Err(CrossPlaneClipError::geometry(
@@ -672,15 +988,8 @@ pub fn damage_bounds(
         }
         rect.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
     }
-    if previous == current {
-        return Ok(None);
-    }
-    match (previous, current) {
-        (None, None) => Ok(None),
-        (Some(previous), None) => Ok(Some(previous)),
-        (None, Some(current)) => Ok(Some(current)),
-        (Some(previous), Some(current)) => union_paint(previous, current).map(Some),
-    }
+    let bounds = damage_from_visible(previous, current)?;
+    Ok(CrossPlaneDamage::new(previous, current, bounds))
 }
 
 /// Alias for [`damage_bounds`].
@@ -696,11 +1005,105 @@ pub fn cross_plane_damage(
     damage_bounds(previous, current)
 }
 
+pub(crate) fn intersect_paint_rects(
+    left: PaintRect,
+    right: PaintRect,
+) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    intersect_paint(left, Some(right))
+}
+
+pub(crate) fn resolve_rect_visibility(
+    source: PaintRect,
+    clip: Option<PaintRect>,
+    empty_clip: bool,
+) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
+    let source_is_empty = source.width == 0 || source.height == 0;
+    if !source_is_empty {
+        source.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
+    }
+    let visible = if source_is_empty || empty_clip {
+        None
+    } else {
+        match clip {
+            Some(clip) => intersect_paint(source, Some(clip))?,
+            None => Some(source),
+        }
+    };
+    Ok(CrossPlaneClipResult { source, clip, visible, unbounded: clip.is_none() && !empty_clip })
+}
+
+pub(crate) fn resolve_logical_visibility(
+    source: LayoutRect,
+    clip: Option<LayoutRect>,
+    empty_clip: bool,
+) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
+    let source = source_to_paint(source)?;
+    let clip = clip.map(source_to_paint).transpose()?;
+    resolve_rect_visibility(source, clip, empty_clip).map(CrossPlaneClipResult::logical_visibility)
+}
+
+pub(crate) fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
+    intersect_edges(edges_layout(left)?, edges_layout(right)?).and_then(layout_from_edges)
+}
+
+pub(crate) fn intersect_interaction_rects(
+    left: InteractionRect,
+    right: InteractionRect,
+) -> crate::EngineResult<InteractionRect> {
+    let left_edges = edges_interaction(left)
+        .ok_or_else(|| crate::EngineError::invalid_input("hit rectangle edge overflows"))?;
+    let right_edges = edges_interaction(right)
+        .ok_or_else(|| crate::EngineError::invalid_input("hit rectangle edge overflows"))?;
+    let Some((column, row, right_column, bottom_row)) = intersect_edges(left_edges, right_edges)
+    else {
+        return Ok(InteractionRect::new(
+            left.column.max(right.column),
+            left.row.max(right.row),
+            0,
+            0,
+        ));
+    };
+    Ok(InteractionRect::new(
+        column,
+        row,
+        u32::try_from(right_column - column).unwrap_or(u32::MAX),
+        u32::try_from(bottom_row - row).unwrap_or(u32::MAX),
+    ))
+}
+
+pub(crate) fn cell_span_fits(
+    visible: Option<PaintRect>,
+    row: usize,
+    column: usize,
+    width: usize,
+    origin: (i32, i32),
+) -> bool {
+    let Some(visible) = visible else { return false };
+    if width == 0 {
+        return false;
+    }
+    let Ok(column) = i64::try_from(column) else { return false };
+    let Ok(row) = i64::try_from(row) else { return false };
+    let Ok(width) = i64::try_from(width) else { return false };
+    let Some(column) = column.checked_add(i64::from(origin.0)) else { return false };
+    let Some(row) = row.checked_add(i64::from(origin.1)) else { return false };
+    let Some(right) = column.checked_add(width) else { return false };
+    let Some(bottom) = row.checked_add(1) else { return false };
+    let Some((left, top, clip_right, clip_bottom)) = edges_paint(visible) else { return false };
+    column >= left && right <= clip_right && row >= top && bottom <= clip_bottom
+}
+
 fn reject_non_rectangular(chain: &PaintClipChain) -> Result<(), CrossPlaneClipError> {
     for clip in chain.clips() {
         if clip.kind() == PaintClipKind::RoundedRect {
             return Err(CrossPlaneClipError::unsupported(
                 "rounded clips require the rounded cross-plane lowerer",
+            ));
+        }
+        let transform = clip.transform();
+        if transform.m12 != 0 || transform.m21 != 0 {
+            return Err(CrossPlaneClipError::unsupported_transform(
+                "cross-plane rectangular clips require translation or axis-aligned scale",
             ));
         }
     }
@@ -804,6 +1207,10 @@ fn paint_rect_from_layout(rect: LayoutRect) -> Result<PaintRect, CrossPlaneClipE
     Ok(result)
 }
 
+fn source_to_paint(rect: LayoutRect) -> Result<PaintRect, CrossPlaneClipError> {
+    paint_rect_from_layout(rect)
+}
+
 fn paint_rect_from_interaction(rect: InteractionRect) -> Result<PaintRect, CrossPlaneClipError> {
     if rect.width == 0 || rect.height == 0 {
         let x = i32::try_from(rect.column)
@@ -821,28 +1228,37 @@ fn intersect_paint(
     left: PaintRect,
     right: Option<PaintRect>,
 ) -> Result<Option<PaintRect>, CrossPlaneClipError> {
-    let Some(right) = right else { return Ok(None) };
-    let Some(edges) = intersect_edges(
-        edges_paint(left)
-            .ok_or_else(|| CrossPlaneClipError::geometry("cross-plane source is empty"))?,
-        edges_paint(right)
-            .ok_or_else(|| CrossPlaneClipError::geometry("cross-plane clip is empty"))?,
-    ) else {
+    if left.width == 0 || left.height == 0 {
         return Ok(None);
-    };
-    paint_from_edges(edges.0, edges.1, edges.2, edges.3, "cross-plane visibility").map(Some)
+    }
+    let Some(right) = right else { return Ok(None) };
+    if right.width == 0 || right.height == 0 {
+        return Ok(None);
+    }
+    let left = ClipRect::new(left.x, left.y, left.width, left.height);
+    let right = ClipRect::new(right.x, right.y, right.width, right.height);
+    let Some(intersection) = left.intersect(right) else { return Ok(None) };
+    paint_from_edges(
+        i64::from(intersection.x),
+        i64::from(intersection.y),
+        i64::from(intersection.x) + i64::from(intersection.width),
+        i64::from(intersection.y) + i64::from(intersection.height),
+        "cross-plane visibility",
+    )
+    .map(Some)
 }
 
 fn union_paint(left: PaintRect, right: PaintRect) -> Result<PaintRect, CrossPlaneClipError> {
-    let left = edges_paint(left)
-        .ok_or_else(|| CrossPlaneClipError::geometry("cross-plane damage source is empty"))?;
-    let right = edges_paint(right)
-        .ok_or_else(|| CrossPlaneClipError::geometry("cross-plane damage source is empty"))?;
+    let left = ClipRect::new(left.x, left.y, left.width, left.height);
+    let right = ClipRect::new(right.x, right.y, right.width, right.height);
+    let union = left.union(right).map_err(|_| {
+        CrossPlaneClipError::overflow("cross-plane damage union is not representable")
+    })?;
     paint_from_edges(
-        left.0.min(right.0),
-        left.1.min(right.1),
-        left.2.max(right.2),
-        left.3.max(right.3),
+        i64::from(union.x),
+        i64::from(union.y),
+        i64::from(union.x) + i64::from(union.width),
+        i64::from(union.y) + i64::from(union.height),
         "cross-plane damage",
     )
 }
@@ -900,6 +1316,10 @@ fn fingerprint_rect(hash: &mut u64, rect: PaintRect) {
     }
 }
 
+fn fingerprint_layout_rect(hash: &mut u64, rect: LayoutRect) {
+    fingerprint_rect(hash, PaintRect::new(rect.x, rect.y, rect.width, rect.height));
+}
+
 fn fingerprint_option_rect(hash: &mut u64, rect: Option<PaintRect>) {
     if let Some(rect) = rect {
         *hash ^= 1;
@@ -908,6 +1328,13 @@ fn fingerprint_option_rect(hash: &mut u64, rect: Option<PaintRect>) {
     } else {
         *hash = hash.wrapping_mul(1_099_511_628_211);
     }
+}
+
+fn fingerprint_option_layout_rect(hash: &mut u64, rect: Option<LayoutRect>) {
+    fingerprint_option_rect(
+        hash,
+        rect.map(|rect| PaintRect::new(rect.x, rect.y, rect.width, rect.height)),
+    );
 }
 
 /// Alias emphasizing that the clip result is the shared visible geometry.
@@ -919,8 +1346,8 @@ pub type ResolvedCrossPlaneClip = CrossPlaneClipResult;
 mod tests {
     use super::*;
     use crate::{
-        CellRole, PaintClip, PaintClipChain, PaintClipShape, TextRun, TextRunBuffer, TextStyle,
-        UnicodeProfile, default_unicode_profile,
+        CellRole, PaintClip, PaintClipChain, PaintClipShape, PaintTransform, TextRun,
+        TextRunBuffer, TextStyle, UnicodeProfile, default_unicode_profile,
     };
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
@@ -983,6 +1410,8 @@ mod tests {
         assert_eq!(damage.previous(), Some(rect(4, 2, 6, 4)));
         assert_eq!(damage.current(), Some(rect(6, 3, 4, 3)));
         assert_eq!(damage.bounds(), Some(rect(4, 2, 6, 4)));
+        assert_eq!(damage.regions(), &[rect(4, 2, 6, 4), rect(6, 3, 4, 3)]);
+        assert_eq!(damage.region_count(), 2);
         assert!(damage.clears_stale_pixels());
     }
 
@@ -1011,9 +1440,33 @@ mod tests {
     }
 
     #[test]
+    fn shear_and_rotation_are_deferred_instead_of_using_conservative_bounds() {
+        for transform in
+            [PaintTransform::new(1, 1, 0, 1, 0, 0), PaintTransform::new(0, 1, -1, 0, 0, 0)]
+        {
+            let chain = PaintClipChain::from_clip(
+                PaintClip::rect(rect(0, 0, 4, 4)).with_transform(transform),
+            )
+            .expect("paint clip admission");
+            let error = CrossPlaneClipChain::from_paint_chain(chain)
+                .expect_err("non-axis-aligned transform must not be approximated");
+            assert_eq!(error.kind(), CrossPlaneClipErrorKind::UnsupportedTransform);
+        }
+    }
+
+    #[test]
     fn unchanged_visibility_has_no_damage() {
         let visible = Some(rect(1, 1, 2, 2));
         assert_eq!(damage_bounds(visible, visible), Ok(None));
         assert_eq!(cross_plane_damage(None, None), Ok(None));
+    }
+
+    #[test]
+    fn far_moves_keep_old_and_new_damage_regions_separate() {
+        let damage = damage_regions(Some(rect(0, 0, 1, 1)), Some(rect(100, 100, 1, 1)))
+            .expect("far move damage");
+        assert_eq!(damage.region_count(), 2);
+        assert_eq!(damage.regions(), &[rect(0, 0, 1, 1), rect(100, 100, 1, 1)]);
+        assert_eq!(damage.bounds(), Some(rect(0, 0, 101, 101)));
     }
 }

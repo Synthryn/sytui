@@ -430,6 +430,37 @@ impl RgbaSurface {
         Ok(Self { layout, data })
     }
 
+    /// Allocate a surface only when cross-plane visibility is non-empty.
+    ///
+    /// The returned surface is local to the resolved visible bounds; callers
+    /// retain the visibility result for placement and damage coordinates.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the visible bounds exceed the supplied surface
+    /// limits or allocation fails.
+    pub fn from_cross_plane_visibility(
+        visibility: crate::CrossPlaneClipResult,
+        limits: RgbaSurfaceLimits,
+    ) -> Result<Option<Self>, RgbaSurfaceError> {
+        let Some(bounds) = visibility.raster_bounds() else { return Ok(None) };
+        Self::with_limits(bounds.width, bounds.height, limits).map(Some)
+    }
+
+    /// Allocate a device-pixel surface from a generation-checked projection.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the projected bounds exceed the supplied limits
+    /// or allocation fails.
+    pub fn from_pixel_clip_visibility(
+        visibility: &crate::PixelClipVisibility,
+        limits: RgbaSurfaceLimits,
+    ) -> Result<Option<Self>, RgbaSurfaceError> {
+        let Some(bounds) = visibility.device_bounds() else { return Ok(None) };
+        Self::with_limits(bounds.width(), bounds.height(), limits).map(Some)
+    }
+
     /// Alias for [`Self::with_limits`].
     ///
     /// # Errors
@@ -1130,6 +1161,7 @@ pub type OffscreenSurfaceError = RgbaSurfaceError;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PaintRect;
 
     #[test]
     fn layout_and_new_are_transparent_and_exactly_sized() {
@@ -1144,6 +1176,27 @@ mod tests {
         assert_eq!(surface.data().len(), 24);
         assert_eq!(surface.capacity(), 24);
         assert!(surface.data().iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn cross_plane_visibility_is_resolved_before_surface_allocation() {
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(1, 1, 2, 2)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(0, 0, 4, 4)).expect("visibility");
+        let surface =
+            RgbaSurface::from_cross_plane_visibility(visibility, RgbaSurfaceLimits::default())
+                .expect("visible allocation")
+                .expect("non-empty visibility");
+        assert_eq!((surface.width(), surface.height()), (2, 2));
+
+        let empty =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(8, 8, 2, 2)).expect("empty clip");
+        let visibility = empty.resolve(PaintRect::new(0, 0, 4, 4)).expect("empty visibility");
+        assert!(
+            RgbaSurface::from_cross_plane_visibility(visibility, RgbaSurfaceLimits::default())
+                .expect("empty allocation")
+                .is_none()
+        );
     }
 
     #[test]

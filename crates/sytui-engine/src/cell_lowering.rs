@@ -16,6 +16,7 @@ use crate::{
     PaintStackingContextKind, PaintStackingScope, PaintSurface, PaintTransform,
     RasterPromotionMetadata, RasterPromotionReason, StackingMetadata, TextFrame, VisualLayer,
 };
+use crate::{CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneLogicalVisibility};
 
 /// Maximum nodes retained by one cell lowering result.
 pub(crate) const MAX_CELL_LOWERING_NODES: usize = crate::MAX_PAINT_NODES;
@@ -200,6 +201,7 @@ pub(crate) struct CellLoweredNode {
     source_order: usize,
     stacking: StackingMetadata,
     clip: Option<CompositeClip>,
+    visibility: CrossPlaneLogicalVisibility,
     visible: bool,
     operation: CellLoweredOperation,
 }
@@ -233,6 +235,11 @@ impl CellLoweredNode {
     /// Return whether this node has visible cell geometry after clipping.
     pub(crate) const fn visible(&self) -> bool {
         self.visible
+    }
+
+    /// Return the retained visibility shared by the cell and graphics paths.
+    pub(crate) const fn visibility(&self) -> CrossPlaneLogicalVisibility {
+        self.visibility
     }
 
     /// Return the explicit cell operation.
@@ -343,14 +350,14 @@ impl CellLoweringResult {
             let paint_order = u64::try_from(paint_order).map_err(|_| {
                 CellLoweringError::limit("cell paint order exceeds the surface order bound")
             })?;
-            let inherited =
-                node.clip().map(|clip| PaintRect::new(clip.x, clip.y, clip.width, clip.height));
-            let clip = intersect_rect(node.bounds(), inherited.unwrap_or(node.bounds()))?;
-            let Some(clip) = clip else { continue };
-            let clip = composite_clip(clip);
+            let Some(visible) = node.visibility().visible_bounds() else { continue };
             let output = PaintSurface::new(frame.clone(), VisualLayer::Content, paint_order)
                 .with_origin(node.bounds().x, node.bounds().y)
-                .with_clip(clip);
+                .with_logical_visibility(node.visibility());
+            debug_assert_eq!(
+                output.clip(),
+                Some(CompositeClip::new(visible.x, visible.y, visible.width, visible.height))
+            );
             surfaces.push(output);
         }
         Ok(surfaces)
@@ -410,14 +417,8 @@ pub(crate) fn lower(
         let context = analysis.context_for(source_order)?;
         let entry = analysis.entry_for(source_order);
         let operation = lower_node(node, entry, context, &analysis)?;
-        let visible = if context.empty_clip {
-            false
-        } else {
-            match context.clip {
-                Some(clip) => intersect_rect(node.bounds(), clip)?.is_some(),
-                None => true,
-            }
-        };
+        let visibility = resolve_visibility(node.bounds(), context)?;
+        let visible = visibility.is_visible();
         let index = nodes.len();
         if source_order >= node_indexes.len() {
             return Err(CellLoweringError::invalid(
@@ -438,7 +439,8 @@ pub(crate) fn lower(
             bounds: node.bounds(),
             source_order,
             stacking: node.stacking(),
-            clip: context.clip.map(composite_clip),
+            clip: visibility.clip_bounds().map(CompositeClip::from),
+            visibility,
             visible,
             operation,
         });
@@ -619,8 +621,35 @@ fn combine_alpha(color: u8, context: u8) -> u8 {
     u8::try_from(value).unwrap_or(u8::MAX)
 }
 
-fn composite_clip(rect: PaintRect) -> CompositeClip {
-    CompositeClip::new(rect.x, rect.y, rect.width, rect.height)
+fn cross_plane_error(error: &CrossPlaneClipError) -> CellLoweringError {
+    match error.kind() {
+        CrossPlaneClipErrorKind::LimitExceeded => CellLoweringError::limit(error.message()),
+        CrossPlaneClipErrorKind::InvalidInput
+        | CrossPlaneClipErrorKind::InvalidGeometry
+        | CrossPlaneClipErrorKind::UnsupportedShape
+        | CrossPlaneClipErrorKind::UnsupportedTransform
+        | CrossPlaneClipErrorKind::ArithmeticOverflow => {
+            CellLoweringError::invalid(error.message())
+        }
+    }
+}
+
+fn resolve_visibility(
+    bounds: PaintRect,
+    context: ContextFacts,
+) -> Result<CrossPlaneLogicalVisibility, CellLoweringError> {
+    let clip = context.clip.map(|rect| crate::LayoutRect {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+    });
+    crate::cross_plane_clip::resolve_logical_visibility(
+        crate::LayoutRect { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
+        clip,
+        context.empty_clip,
+    )
+    .map_err(|error| cross_plane_error(&error))
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -655,6 +684,12 @@ impl ContextFacts {
                     if chain.is_effectively_empty() {
                         self.empty_clip = true;
                     } else if let Some(bounds) = chain.effective_bounds() {
+                        if chain.clips().iter().any(|clip| {
+                            let transform = clip.transform();
+                            transform.m12 != 0 || transform.m21 != 0
+                        }) {
+                            self.transformed = true;
+                        }
                         self.add_clip(
                             bounds,
                             chain.clips().iter().any(|clip| {
@@ -672,50 +707,14 @@ impl ContextFacts {
         self.rounded_clip |= rounded;
         self.clip = match self.clip {
             None => Some(clip),
-            Some(previous) => intersect_rect(previous, clip)?,
+            Some(previous) => crate::cross_plane_clip::intersect_paint_rects(previous, clip)
+                .map_err(|error| cross_plane_error(&error))?,
         };
         if self.clip.is_none() {
             self.empty_clip = true;
         }
         Ok(())
     }
-}
-
-fn intersect_rect(
-    left: PaintRect,
-    right: PaintRect,
-) -> Result<Option<PaintRect>, CellLoweringError> {
-    let left_right = i64::from(left.x)
-        .checked_add(i64::from(left.width))
-        .ok_or_else(|| CellLoweringError::invalid("cell clip right edge overflowed"))?;
-    let right_right = i64::from(right.x)
-        .checked_add(i64::from(right.width))
-        .ok_or_else(|| CellLoweringError::invalid("cell clip right edge overflowed"))?;
-    let left_bottom = i64::from(left.y)
-        .checked_add(i64::from(left.height))
-        .ok_or_else(|| CellLoweringError::invalid("cell clip bottom edge overflowed"))?;
-    let right_bottom = i64::from(right.y)
-        .checked_add(i64::from(right.height))
-        .ok_or_else(|| CellLoweringError::invalid("cell clip bottom edge overflowed"))?;
-    let x = i64::from(left.x).max(i64::from(right.x));
-    let y = i64::from(left.y).max(i64::from(right.y));
-    let end_x = left_right.min(right_right);
-    let end_y = left_bottom.min(right_bottom);
-    if end_x <= x || end_y <= y {
-        return Ok(None);
-    }
-    let width = u32::try_from(end_x - x)
-        .map_err(|_| CellLoweringError::invalid("cell clip width is not representable"))?;
-    let height = u32::try_from(end_y - y)
-        .map_err(|_| CellLoweringError::invalid("cell clip height is not representable"))?;
-    Ok(Some(PaintRect::new(
-        i32::try_from(x)
-            .map_err(|_| CellLoweringError::invalid("cell clip x is not representable"))?,
-        i32::try_from(y)
-            .map_err(|_| CellLoweringError::invalid("cell clip y is not representable"))?,
-        width,
-        height,
-    )))
 }
 
 struct CellOrderAnalysis<'a> {

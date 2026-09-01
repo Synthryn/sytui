@@ -2,6 +2,129 @@ use alloc::{string::String, vec::Vec};
 
 use crate::{LimitError, LimitKind, ValueError};
 
+/// A validated half-open rectangle shared by independent native adapters.
+///
+/// The rectangle deliberately carries no renderer or terminal ownership. It
+/// is used only after a higher layer has resolved one canonical visibility
+/// result, so lower layers do not need to depend on the engine crate.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ClipRect {
+    /// Horizontal origin.
+    pub x: i32,
+    /// Vertical origin.
+    pub y: i32,
+    /// Horizontal extent.
+    pub width: u32,
+    /// Vertical extent.
+    pub height: u32,
+}
+
+/// Rejection returned by [`ClipRect::validate`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClipRectError {
+    /// The rectangle has an empty extent.
+    Empty,
+    /// A derived union cannot fit the wire representation.
+    Unrepresentable,
+}
+
+impl ClipRect {
+    /// Construct a rectangle without validation.
+    #[must_use]
+    pub const fn new(x: i32, y: i32, width: u32, height: u32) -> Self {
+        Self { x, y, width, height }
+    }
+
+    /// Construct a non-empty rectangle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClipRectError::Empty`] when either extent is zero.
+    pub const fn try_new(x: i32, y: i32, width: u32, height: u32) -> Result<Self, ClipRectError> {
+        if width == 0 || height == 0 {
+            return Err(ClipRectError::Empty);
+        }
+        Ok(Self::new(x, y, width, height))
+    }
+
+    /// Return whether this rectangle has visible area.
+    #[must_use]
+    pub const fn is_non_empty(self) -> bool {
+        self.width != 0 && self.height != 0
+    }
+
+    /// Validate this rectangle.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClipRectError::Empty`] when either extent is zero.
+    pub const fn validate(self) -> Result<(), ClipRectError> {
+        if self.is_non_empty() { Ok(()) } else { Err(ClipRectError::Empty) }
+    }
+
+    /// Return the exclusive right edge.
+    #[must_use]
+    pub fn right(self) -> Option<i64> {
+        i64::from(self.x).checked_add(i64::from(self.width))
+    }
+
+    /// Return the exclusive bottom edge.
+    #[must_use]
+    pub fn bottom(self) -> Option<i64> {
+        i64::from(self.y).checked_add(i64::from(self.height))
+    }
+
+    /// Return the non-empty intersection of two rectangles.
+    #[must_use]
+    pub fn intersect(self, other: Self) -> Option<Self> {
+        if !self.is_non_empty() || !other.is_non_empty() {
+            return None;
+        }
+        let left = i64::from(self.x).max(i64::from(other.x));
+        let top = i64::from(self.y).max(i64::from(other.y));
+        let right = self.right()?.min(other.right()?);
+        let bottom = self.bottom()?.min(other.bottom()?);
+        if left >= right || top >= bottom {
+            return None;
+        }
+        Some(Self::new(
+            i32::try_from(left).ok()?,
+            i32::try_from(top).ok()?,
+            u32::try_from(right - left).ok()?,
+            u32::try_from(bottom - top).ok()?,
+        ))
+    }
+
+    /// Return the non-empty union of two rectangles.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClipRectError::Empty`] for an empty input or
+    /// [`ClipRectError::Unrepresentable`] when the union exceeds this type.
+    pub fn union(self, other: Self) -> Result<Self, ClipRectError> {
+        self.validate().map_err(|_| ClipRectError::Empty)?;
+        other.validate().map_err(|_| ClipRectError::Empty)?;
+        let left = i64::from(self.x).min(i64::from(other.x));
+        let top = i64::from(self.y).min(i64::from(other.y));
+        let right = self
+            .right()
+            .ok_or(ClipRectError::Unrepresentable)?
+            .max(other.right().ok_or(ClipRectError::Unrepresentable)?);
+        let bottom = self
+            .bottom()
+            .ok_or(ClipRectError::Unrepresentable)?
+            .max(other.bottom().ok_or(ClipRectError::Unrepresentable)?);
+        let width = u32::try_from(right - left).map_err(|_| ClipRectError::Unrepresentable)?;
+        let height = u32::try_from(bottom - top).map_err(|_| ClipRectError::Unrepresentable)?;
+        Ok(Self::new(
+            i32::try_from(left).map_err(|_| ClipRectError::Unrepresentable)?,
+            i32::try_from(top).map_err(|_| ClipRectError::Unrepresentable)?,
+            width,
+            height,
+        ))
+    }
+}
+
 /// Maximum encoded mutation batch size.
 pub const MAX_BATCH_BYTES: u32 = 1_048_576;
 /// Maximum records in a mutation or event batch.

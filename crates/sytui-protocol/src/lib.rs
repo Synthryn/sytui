@@ -19,8 +19,9 @@ mod revision;
 mod value;
 
 pub use bounds::{
-    BoundedBytes, BoundedText, Limits, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES,
-    MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
+    BoundedBytes, BoundedText, ClipRect, ClipRectError, Limits, MAX_BATCH_BYTES,
+    MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS,
+    MAX_TEXT_BYTES,
 };
 pub use error::{
     CellSurfaceError, CellSurfaceErrorKind, CodecError, LimitError, LimitKind, ProtocolError,
@@ -89,6 +90,18 @@ mod tests {
         let error = BoundedBytes::try_from_slice(&[1, 2, 3], 2).expect_err("limit must apply");
 
         assert_eq!(error, LimitError::Exceeded { kind: LimitKind::Bytes, actual: 3, maximum: 2 });
+    }
+
+    #[test]
+    fn clip_rect_intersection_and_union_are_checked_and_deterministic() {
+        let outer = ClipRect::try_new(0, 0, 10, 8).expect("outer rectangle");
+        let inner = ClipRect::try_new(2, 1, 4, 3).expect("inner rectangle");
+        assert_eq!(outer.intersect(inner), Some(inner));
+        assert_eq!(
+            inner.union(ClipRect::try_new(8, 6, 2, 2).expect("sibling")),
+            Ok(ClipRect::new(2, 1, 8, 7))
+        );
+        assert_eq!(ClipRect::new(0, 0, 0, 1).intersect(outer), None);
     }
 
     #[test]

@@ -17,7 +17,7 @@ use std::{fmt, iter::IntoIterator};
 use super::{
     paint::{
         GradientStop, MAX_GRADIENT_POSITION, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS,
-        PaintColor, PaintPoint,
+        PaintColor, PaintPoint, PaintRect,
     },
     rgba_surface::{RGBA_BYTES_PER_PIXEL, RgbaSurface, RgbaSurfaceError, RgbaSurfaceRect},
     style_ir::StyleGradient,
@@ -262,6 +262,26 @@ impl GradientRaster {
         Ok(())
     }
 
+    /// Rasterize only the already resolved cross-plane visibility.
+    pub(crate) fn rasterize_with_visibility(
+        &self,
+        surface: &mut RgbaSurface,
+        visibility: crate::CrossPlaneClipResult,
+    ) -> Result<(), GradientRasterError> {
+        let Some(bounds) = visibility.raster_bounds() else { return Ok(()) };
+        let surface_bounds = PaintRect::new(0, 0, surface.width(), surface.height());
+        let Some(bounds) = crate::cross_plane_clip::intersect_paint_rects(bounds, surface_bounds)
+            .map_err(|_| GradientRasterError::ClipOutOfBounds {
+            rect: RgbaSurfaceRect::new(0, 0, 0, 0),
+        })?
+        else {
+            return Ok(());
+        };
+        let Some(x) = u32::try_from(bounds.x).ok() else { return Ok(()) };
+        let Some(y) = u32::try_from(bounds.y).ok() else { return Ok(()) };
+        self.rasterize(surface, Some(RgbaSurfaceRect::new(x, y, bounds.width, bounds.height)))
+    }
+
     fn normalized_position(&self, x: u32, y: u32) -> f64 {
         let (x, y) = (f64::from(x), f64::from(y));
         match self.geometry {
@@ -351,13 +371,15 @@ fn validate_point(point: PaintPoint) -> Result<(), GradientRasterError> {
 }
 
 fn validate_clip(surface: &RgbaSurface, clip: RgbaSurfaceRect) -> Result<(), GradientRasterError> {
-    let right = u64::from(clip.x).checked_add(u64::from(clip.width));
-    let bottom = u64::from(clip.y).checked_add(u64::from(clip.height));
-    if clip.width == 0
-        || clip.height == 0
-        || right.is_none_or(|right| right > u64::from(surface.width()))
-        || bottom.is_none_or(|bottom| bottom > u64::from(surface.height()))
-    {
+    let x =
+        i32::try_from(clip.x).map_err(|_| GradientRasterError::ClipOutOfBounds { rect: clip })?;
+    let y =
+        i32::try_from(clip.y).map_err(|_| GradientRasterError::ClipOutOfBounds { rect: clip })?;
+    let requested = PaintRect::new(x, y, clip.width, clip.height);
+    let bounds = PaintRect::new(0, 0, surface.width(), surface.height());
+    let visible = crate::cross_plane_clip::intersect_paint_rects(requested, bounds)
+        .map_err(|_| GradientRasterError::ClipOutOfBounds { rect: clip })?;
+    if visible != Some(requested) {
         return Err(GradientRasterError::ClipOutOfBounds { rect: clip });
     }
     Ok(())
@@ -489,6 +511,26 @@ mod tests {
         assert_eq!(surface.pixel(0, 0), Some([7, 7, 7, 7]));
         assert_eq!(surface.pixel(3, 0), Some([7, 7, 7, 7]));
         assert_ne!(surface.pixel(1, 0), Some([7, 7, 7, 7]));
+    }
+
+    #[test]
+    fn resolved_visibility_bounds_gradient_work() {
+        let gradient = GradientRaster::linear(
+            PaintPoint::new(0, 0),
+            PaintPoint::new(3, 0),
+            [stop(0, PaintColor::rgb(255, 0, 0)), stop(10_000, PaintColor::rgb(0, 0, 255))],
+        )
+        .expect("gradient");
+        let mut surface = RgbaSurface::new(4, 1).expect("surface");
+        surface.fill([7, 7, 7, 7]);
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(1, 0, 2, 1)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(0, 0, 4, 1)).expect("visibility");
+        gradient.rasterize_with_visibility(&mut surface, visibility).expect("raster");
+        assert_eq!(surface.pixel(0, 0), Some([7, 7, 7, 7]));
+        assert_ne!(surface.pixel(1, 0), Some([7, 7, 7, 7]));
+        assert_ne!(surface.pixel(2, 0), Some([7, 7, 7, 7]));
+        assert_eq!(surface.pixel(3, 0), Some([7, 7, 7, 7]));
     }
 
     #[test]

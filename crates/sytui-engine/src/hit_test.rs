@@ -174,6 +174,25 @@ impl HitRegion {
         }
     }
 
+    /// Restrict this region to one resolved cross-plane visibility result.
+    #[must_use]
+    pub fn with_cross_plane_visibility(mut self, visibility: crate::CrossPlaneClipResult) -> Self {
+        self.clip_rect = visibility.hit_bounds();
+        self.visible = visibility.is_visible();
+        self
+    }
+
+    /// Restrict this region to one typed logical-cell visibility result.
+    #[must_use]
+    pub fn with_logical_visibility(
+        mut self,
+        visibility: crate::CrossPlaneLogicalVisibility,
+    ) -> Self {
+        self.clip_rect = visibility.hit_bounds();
+        self.visible = visibility.is_visible();
+        self
+    }
+
     fn validate(&self) -> EngineResult<()> {
         self.rect.validate()?;
         if let Some(clip_rect) = self.clip_rect {
@@ -439,26 +458,15 @@ fn visible_rect(region: &HitRegion) -> EngineResult<InteractionRect> {
         region.rect
     };
     let clipped = match region.clip_rect {
-        Some(clip) => intersect(translated, clip)?,
+        Some(clip) => crate::cross_plane_clip::intersect_interaction_rects(translated, clip)?,
         None => translated,
     };
     match region.owner_span {
-        Some(owner_span) => intersect(clipped, owner_span),
+        Some(owner_span) => {
+            crate::cross_plane_clip::intersect_interaction_rects(clipped, owner_span)
+        }
         None => Ok(clipped),
     }
-}
-
-fn intersect(left: InteractionRect, right: InteractionRect) -> EngineResult<InteractionRect> {
-    let column = left.column.max(right.column);
-    let row = left.row.max(right.row);
-    let right_column = left.right()?.min(right.right()?);
-    let bottom_row = left.bottom()?.min(right.bottom()?);
-    Ok(InteractionRect::new(
-        column,
-        row,
-        u32::try_from(right_column.saturating_sub(column)).unwrap_or(u32::MAX),
-        u32::try_from(bottom_row.saturating_sub(row)).unwrap_or(u32::MAX),
-    ))
 }
 
 fn contains(rect: InteractionRect, column: i64, row: i64) -> bool {

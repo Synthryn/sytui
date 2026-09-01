@@ -7,48 +7,23 @@
 
 use core::fmt;
 
+use sytui_protocol::ClipRect;
+
 use crate::{
     CellDimensions, CropRect, KittyAction, KittyCommand, KittyCommandError, KittyField,
     TerminalPlacement, TerminalPlacementGeometry,
 };
 
-/// Maximum clip entries accepted for one lowered placement.
-pub(crate) const MAX_KITTY_CROP_CLIPS: usize = 1_024;
-
-/// A signed device-pixel rectangle from the current observed geometry.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct KittyPixelRect {
-    /// Horizontal origin in device pixels.
-    pub(crate) x: i32,
-    /// Vertical origin in device pixels.
-    pub(crate) y: i32,
-    /// Width in device pixels.
-    pub(crate) width: u32,
-    /// Height in device pixels.
-    pub(crate) height: u32,
-}
-
-impl KittyPixelRect {
-    /// Construct a device-pixel rectangle.
-    #[must_use]
-    pub(crate) const fn new(x: i32, y: i32, width: u32, height: u32) -> Self {
-        Self { x, y, width, height }
-    }
-
-    /// Return whether the rectangle has a visible area.
-    #[must_use]
-    pub(crate) const fn is_non_empty(self) -> bool {
-        self.width != 0 && self.height != 0
-    }
-}
+/// Validated device-pixel rectangle supplied by the terminal adapter.
+pub(crate) type KittyPixelRect = ClipRect;
 
 /// Pixel geometry captured for one placement and one terminal generation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct KittyPixelGeometry {
     /// Placement destination in device pixels.
     pub(crate) destination: KittyPixelRect,
-    /// All destination-space clips, in parent-to-child order.
-    pub(crate) clips: Vec<KittyPixelRect>,
+    /// Destination-space visibility resolved by the cross-plane adapter.
+    pub(crate) visible_destination: Option<KittyPixelRect>,
     /// Measured dimensions of one terminal cell.
     pub(crate) cell: CellDimensions,
     /// Generation that owns the measurement.
@@ -66,7 +41,7 @@ impl KittyPixelGeometry {
         cell: CellDimensions,
     ) -> Result<Self, KittyCropError> {
         validate_cell_dimensions(cell)?;
-        Ok(Self { destination, clips: Vec::new(), cell, generation: 0 })
+        Ok(Self { destination, visible_destination: Some(destination), cell, generation: 0 })
     }
 
     /// Set the generation owning these observed metrics.
@@ -76,25 +51,39 @@ impl KittyPixelGeometry {
         self
     }
 
-    /// Append one destination-space clip.
+    /// Replace destination visibility with one already resolved clip.
     ///
     /// # Errors
     ///
-    /// Returns [`KittyCropError::TooManyClips`] after the bounded clip limit.
+    /// A zero-area clip clears visibility; otherwise the clip is intersected
+    /// with the already retained destination visibility.
     pub(crate) fn with_clip(mut self, clip: KittyPixelRect) -> Result<Self, KittyCropError> {
-        if self.clips.len() >= MAX_KITTY_CROP_CLIPS {
-            return Err(KittyCropError::TooManyClips { maximum: MAX_KITTY_CROP_CLIPS });
+        if !clip.is_non_empty() {
+            self.visible_destination = None;
+            return Ok(self);
         }
-        self.clips.push(clip);
+        clip.validate().map_err(|_| KittyCropError::InvalidRectangle)?;
+        self.visible_destination =
+            self.visible_destination.and_then(|visible| visible.intersect(clip));
+        Ok(self)
+    }
+
+    /// Attach visibility resolved by the engine without importing the engine
+    /// crate into the terminal crate.
+    pub(crate) fn with_resolved_visibility(
+        mut self,
+        visible: Option<ClipRect>,
+    ) -> Result<Self, KittyCropError> {
+        self.visible_destination = if let Some(rect) = visible {
+            rect.validate().map_err(|_| KittyCropError::InvalidRectangle)?;
+            Some(rect)
+        } else {
+            None
+        };
         Ok(self)
     }
 
     /// Append a complete destination-space clip chain.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KittyCropError::TooManyClips`] when the chain exceeds the
-    /// bounded clip limit.
     pub(crate) fn with_clips<I>(mut self, clips: I) -> Result<Self, KittyCropError>
     where
         I: IntoIterator<Item = KittyPixelRect>,
@@ -166,8 +155,6 @@ pub(crate) enum KittyCropErrorKind {
     InvalidMetrics,
     /// Checked geometry arithmetic failed.
     ArithmeticOverflow,
-    /// A clip chain exceeded the bounded lowering budget.
-    TooManyClips,
     /// The placement and observed geometry belong to different generations.
     StaleGeometry,
     /// The checked Kitty command could not be assembled.
@@ -183,8 +170,6 @@ pub(crate) enum KittyCropError {
     InvalidMetrics,
     /// A checked edge or conversion overflowed.
     ArithmeticOverflow,
-    /// A clip chain exceeded the lowering bound.
-    TooManyClips { maximum: usize },
     /// Geometry was captured for a different placement session generation.
     StaleGeometry { placement: u64, geometry: u64 },
     /// Kitty command admission rejected a generated field.
@@ -199,7 +184,6 @@ impl KittyCropError {
             Self::InvalidRectangle => KittyCropErrorKind::InvalidRectangle,
             Self::InvalidMetrics => KittyCropErrorKind::InvalidMetrics,
             Self::ArithmeticOverflow => KittyCropErrorKind::ArithmeticOverflow,
-            Self::TooManyClips { .. } => KittyCropErrorKind::TooManyClips,
             Self::StaleGeometry { .. } => KittyCropErrorKind::StaleGeometry,
             Self::Command(_) => KittyCropErrorKind::Command,
         }
@@ -213,9 +197,6 @@ impl fmt::Display for KittyCropError {
             Self::InvalidMetrics => formatter.write_str("Kitty pixel geometry metrics are invalid"),
             Self::ArithmeticOverflow => {
                 formatter.write_str("Kitty crop geometry arithmetic overflowed")
-            }
-            Self::TooManyClips { maximum } => {
-                write!(formatter, "Kitty crop clip chain exceeds maximum {maximum} entries")
             }
             Self::StaleGeometry { placement, geometry } => write!(
                 formatter,
@@ -246,8 +227,7 @@ pub(crate) fn resolve_source_crop(
     crop: Option<CropRect>,
     geometry: &KittyPixelGeometry,
 ) -> Result<Option<CropRect>, KittyCropError> {
-    lower_crop(&KittyCropRequest { resource, crop, geometry: geometry.clone() })
-        .map(|result| result.map(|result| result.source))
+    lower_crop_parts(resource, crop, geometry).map(|result| result.map(|result| result.source))
 }
 
 /// Resolve one source crop and visible target footprint in one pass.
@@ -258,29 +238,43 @@ pub(crate) fn resolve_source_crop(
 pub(crate) fn lower_crop(
     request: &KittyCropRequest,
 ) -> Result<Option<KittyCropResult>, KittyCropError> {
-    validate_cell_dimensions(request.geometry.cell)?;
-    let Some(source) = clamp_source_crop(request.resource, request.crop)? else {
+    lower_crop_inner(request.resource, request.crop, &request.geometry)
+}
+
+fn lower_crop_inner(
+    resource: crate::GraphicsDimensions,
+    crop: Option<CropRect>,
+    geometry: &KittyPixelGeometry,
+) -> Result<Option<KittyCropResult>, KittyCropError> {
+    validate_cell_dimensions(geometry.cell)?;
+    let Some(source) = clamp_source_crop(resource, crop)? else {
         return Ok(None);
     };
-    let Some(visible_destination) =
-        clipped_destination(request.geometry.destination, &request.geometry.clips)?
+    let Some(visible_destination) = geometry.visible_destination else { return Ok(None) };
+    if !visible_destination.is_non_empty() {
+        return Ok(None);
+    }
+    let Some(source) = map_visible_to_source(source, geometry.destination, visible_destination)?
     else {
         return Ok(None);
     };
-    let Some(source) =
-        map_visible_to_source(source, request.geometry.destination, visible_destination)?
-    else {
-        return Ok(None);
-    };
-    let footprint = cell_footprint(visible_destination, request.geometry.cell)?;
+    let footprint = cell_footprint(visible_destination, geometry.cell)?;
     Ok(Some(KittyCropResult {
         source,
-        destination: request.geometry.destination,
+        destination: geometry.destination,
         visible_destination,
         footprint,
-        cell: request.geometry.cell,
-        generation: request.geometry.generation,
+        cell: geometry.cell,
+        generation: geometry.generation,
     }))
+}
+
+fn lower_crop_parts(
+    resource: crate::GraphicsDimensions,
+    crop: Option<CropRect>,
+    geometry: &KittyPixelGeometry,
+) -> Result<Option<KittyCropResult>, KittyCropError> {
+    lower_crop_inner(resource, crop, geometry)
 }
 
 /// Derive the target cell footprint from an observed destination rectangle.
@@ -293,9 +287,10 @@ pub(crate) fn target_cell_footprint(
     geometry: &KittyPixelGeometry,
 ) -> Result<Option<TerminalPlacementGeometry>, KittyCropError> {
     validate_cell_dimensions(geometry.cell)?;
-    let Some(visible) = clipped_destination(geometry.destination, &geometry.clips)? else {
+    let Some(visible) = geometry.visible_destination else { return Ok(None) };
+    if !visible.is_non_empty() {
         return Ok(None);
-    };
+    }
     Ok(Some(cell_footprint(visible, geometry.cell)?))
 }
 
@@ -346,50 +341,9 @@ fn edges(rect: KittyPixelRect) -> Result<(i64, i64, i64, i64), KittyCropError> {
     }
     let x = i64::from(rect.x);
     let y = i64::from(rect.y);
-    let right = x.checked_add(i64::from(rect.width)).ok_or(KittyCropError::ArithmeticOverflow)?;
-    let bottom = y.checked_add(i64::from(rect.height)).ok_or(KittyCropError::ArithmeticOverflow)?;
+    let right = rect.right().ok_or(KittyCropError::ArithmeticOverflow)?;
+    let bottom = rect.bottom().ok_or(KittyCropError::ArithmeticOverflow)?;
     Ok((x, y, right, bottom))
-}
-
-fn clipped_destination(
-    destination: KittyPixelRect,
-    clips: &[KittyPixelRect],
-) -> Result<Option<KittyPixelRect>, KittyCropError> {
-    if !destination.is_non_empty() {
-        return Ok(None);
-    }
-    if clips.len() > MAX_KITTY_CROP_CLIPS {
-        return Err(KittyCropError::TooManyClips { maximum: MAX_KITTY_CROP_CLIPS });
-    }
-    let mut visible = destination;
-    for clip in clips {
-        if !clip.is_non_empty() {
-            return Ok(None);
-        }
-        let Some(intersection) = intersect(visible, *clip)? else { return Ok(None) };
-        visible = intersection;
-    }
-    Ok(Some(visible))
-}
-
-fn intersect(
-    a: KittyPixelRect,
-    b: KittyPixelRect,
-) -> Result<Option<KittyPixelRect>, KittyCropError> {
-    let (a_left, a_top, a_right, a_bottom) = edges(a)?;
-    let (b_left, b_top, b_right, b_bottom) = edges(b)?;
-    let left = a_left.max(b_left);
-    let top = a_top.max(b_top);
-    let right = a_right.min(b_right);
-    let bottom = a_bottom.min(b_bottom);
-    if left >= right || top >= bottom {
-        return Ok(None);
-    }
-    let x = i32::try_from(left).map_err(|_| KittyCropError::ArithmeticOverflow)?;
-    let y = i32::try_from(top).map_err(|_| KittyCropError::ArithmeticOverflow)?;
-    let width = u32::try_from(right - left).map_err(|_| KittyCropError::ArithmeticOverflow)?;
-    let height = u32::try_from(bottom - top).map_err(|_| KittyCropError::ArithmeticOverflow)?;
-    Ok(Some(KittyPixelRect::new(x, y, width, height)))
 }
 
 fn clamp_source_crop(
@@ -518,7 +472,7 @@ mod tests {
     fn geometry(destination: KittyPixelRect) -> KittyPixelGeometry {
         KittyPixelGeometry {
             destination,
-            clips: Vec::new(),
+            visible_destination: Some(destination),
             cell: CellDimensions::new(8, 16),
             generation: 1,
         }
@@ -590,6 +544,21 @@ mod tests {
         assert_eq!(
             resolve_source_crop(crate::GraphicsDimensions { width: 16, height: 16 }, None, &empty,),
             Ok(None)
+        );
+    }
+
+    #[test]
+    fn resolved_wire_visibility_is_consumed_without_recomputing_a_clip_chain() {
+        let geometry = geometry(KittyPixelRect::new(0, 0, 16, 16))
+            .with_resolved_visibility(Some(ClipRect::new(4, 4, 8, 8)))
+            .expect("validated visibility");
+        assert_eq!(
+            resolve_source_crop(
+                crate::GraphicsDimensions { width: 16, height: 16 },
+                None,
+                &geometry,
+            ),
+            Ok(Some(CropRect::new(4, 4, 8, 8)))
         );
     }
 

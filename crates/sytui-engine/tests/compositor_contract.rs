@@ -4,8 +4,8 @@
 )]
 
 use sytui_engine::{
-    CompositeClip, PaintSurface, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    VisualLayer, compose, default_unicode_profile,
+    CompositeClip, CrossPlaneClipChain, LayoutRect, PaintSurface, TextCursor, TextLayoutOptions,
+    TextRun, TextRunBuffer, TextStyle, VisualLayer, compose, default_unicode_profile,
 };
 
 fn frame(
@@ -71,6 +71,48 @@ fn clipped_wide_surface_does_not_leave_a_hole_or_split_a_grapheme() {
     .expect("compose whole");
     assert_eq!(whole.screen().text_at(0, 0), Some("界"));
     assert_eq!(whole.screen().text_at(0, 1), Some("界"));
+}
+
+#[test]
+fn nested_cross_plane_visibility_drives_cell_surface_and_empty_output() {
+    let content = frame("abcd", 4, 1, None);
+    let wide = frame("界", 4, 2, None);
+    let chain = CrossPlaneClipChain::from_rects([
+        sytui_engine::PaintRect::new(0, 0, 4, 1),
+        sytui_engine::PaintRect::new(0, 0, 2, 1),
+    ])
+    .expect("nested rectangular chain");
+    let visibility = chain
+        .resolve_logical(LayoutRect { x: 0, y: 0, width: 4, height: 1 })
+        .expect("logical visibility");
+    let composed = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(content, VisualLayer::Content, 0),
+            PaintSurface::new(wide, VisualLayer::Popover, 0).with_logical_visibility(visibility),
+        ],
+    )
+    .expect("compose nested clip");
+    assert_eq!(composed.screen().text_at(0, 0), Some("界"));
+    assert_eq!(composed.screen().text_at(0, 1), Some("界"));
+
+    let empty = CrossPlaneClipChain::from_rect(sytui_engine::PaintRect::new(8, 0, 1, 1))
+        .expect("emptying clip");
+    let empty_visibility = empty
+        .resolve_logical(LayoutRect { x: 0, y: 0, width: 4, height: 1 })
+        .expect("empty visibility");
+    let composed = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(frame("abcd", 4, 1, None), VisualLayer::Content, 0),
+            PaintSurface::new(frame("界", 4, 2, None), VisualLayer::Popover, 0)
+                .with_logical_visibility(empty_visibility),
+        ],
+    )
+    .expect("compose empty clip");
+    assert_eq!(composed.screen().text_at(0, 0), Some("a"));
 }
 
 #[test]

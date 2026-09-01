@@ -206,6 +206,19 @@ pub(crate) fn raster_shadow(
     Ok(Some(output))
 }
 
+/// Rasterize a shadow through one already resolved cross-plane visibility.
+pub(crate) fn raster_shadow_with_visibility(
+    surface: &mut RgbaSurface,
+    bounds: PaintRect,
+    offset: PaintPoint,
+    blur_radius: u32,
+    spread: u32,
+    color: PaintColor,
+    visibility: crate::CrossPlaneClipResult,
+) -> Result<Option<PaintRect>, ShadowRasterError> {
+    raster_shadow(surface, bounds, offset, blur_radius, spread, color, visibility.raster_bounds())
+}
+
 /// Rasterize a validated `StyleIR` shadow without changing its layout intent.
 #[cfg_attr(
     test,
@@ -323,26 +336,8 @@ fn intersect(
     right: Option<PaintRect>,
 ) -> Result<Option<PaintRect>, ShadowRasterError> {
     let Some(right) = right else { return Ok(Some(left)) };
-    let left_right = i64::from(left.x)
-        .checked_add(i64::from(left.width))
-        .ok_or(ShadowRasterError::ArithmeticOverflow)?;
-    let left_bottom = i64::from(left.y)
-        .checked_add(i64::from(left.height))
-        .ok_or(ShadowRasterError::ArithmeticOverflow)?;
-    let right_right = i64::from(right.x)
-        .checked_add(i64::from(right.width))
-        .ok_or(ShadowRasterError::ArithmeticOverflow)?;
-    let right_bottom = i64::from(right.y)
-        .checked_add(i64::from(right.height))
-        .ok_or(ShadowRasterError::ArithmeticOverflow)?;
-    let x = i64::from(left.x).max(i64::from(right.x));
-    let y = i64::from(left.y).max(i64::from(right.y));
-    let end_x = left_right.min(right_right);
-    let end_y = left_bottom.min(right_bottom);
-    if end_x <= x || end_y <= y {
-        return Ok(None);
-    }
-    checked_rect_from_edges(x, y, end_x, end_y).map(Some)
+    crate::cross_plane_clip::intersect_paint_rects(left, right)
+        .map_err(|error| ShadowRasterError::InvalidGeometry(error.to_string()))
 }
 
 fn box_coverage(
@@ -423,6 +418,29 @@ mod tests {
         assert_eq!(output, PaintRect::new(3, 3, 1, 1));
         assert_eq!(surface.pixel(3, 3), Some([10, 20, 30, 255]));
         assert_eq!(surface.pixel(2, 2), Some([0, 0, 0, 0]));
+    }
+
+    #[test]
+    fn resolved_visibility_bounds_shadow_work() {
+        let mut surface = RgbaSurface::new(4_u32, 1_u32).expect("surface");
+        let chain =
+            crate::CrossPlaneClipChain::from_rect(PaintRect::new(1, 0, 2, 1)).expect("clip");
+        let visibility = chain.resolve(PaintRect::new(0, 0, 4, 1)).expect("visibility");
+        let output = raster_shadow_with_visibility(
+            &mut surface,
+            PaintRect::new(0, 0, 4, 1),
+            PaintPoint::default(),
+            0,
+            0,
+            PaintColor::rgba(10, 20, 30, 255),
+            visibility,
+        )
+        .expect("shadow");
+        assert_eq!(output, Some(PaintRect::new(1, 0, 2, 1)));
+        assert_eq!(surface.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(surface.pixel(1, 0), Some([10, 20, 30, 255]));
+        assert_eq!(surface.pixel(2, 0), Some([10, 20, 30, 255]));
+        assert_eq!(surface.pixel(3, 0), Some([0, 0, 0, 0]));
     }
 
     #[test]

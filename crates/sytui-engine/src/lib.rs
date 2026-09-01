@@ -35,8 +35,9 @@ mod unicode;
 pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
 pub use cross_plane_clip::{
     CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipResult,
-    CrossPlaneDamage, CrossPlaneVisibility, MAX_CROSS_PLANE_CLIPS, ResolvedCrossPlaneClip,
-    cross_plane_damage, damage_bounds, resolve_clip_chain, resolve_cross_plane_clip,
+    CrossPlaneDamage, CrossPlaneLogicalVisibility, CrossPlaneVisibility, MAX_CROSS_PLANE_CLIPS,
+    MAX_CROSS_PLANE_DAMAGE_REGIONS, ResolvedCrossPlaneClip, cross_plane_damage, damage_bounds,
+    damage_regions, resolve_clip_chain, resolve_cross_plane_clip,
 };
 pub use custom_surface::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,
@@ -106,10 +107,10 @@ pub use paint::{
     TextSourceRange, Transform,
 };
 pub use pixel_geometry::{
-    MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelDimensions, PixelGeometry,
-    PixelGeometryConfidence, PixelGeometryError, PixelGeometryErrorKind, PixelGeometryEvidence,
-    PixelGeometryEvidenceSource, PixelGeometryGeneration, PixelGeometryWitness, PixelPlacement,
-    PixelRect, map_layout_to_pixels,
+    MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelClipVisibility, PixelDimensions,
+    PixelGeometry, PixelGeometryConfidence, PixelGeometryError, PixelGeometryErrorKind,
+    PixelGeometryEvidence, PixelGeometryEvidenceSource, PixelGeometryGeneration,
+    PixelGeometryWitness, PixelPlacement, PixelRect, map_layout_to_pixels,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
@@ -133,6 +134,7 @@ pub use screen::{
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
 };
+pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
     TextCacheStats,

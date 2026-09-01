@@ -544,7 +544,9 @@ fn overlay_paint_key(
 }
 
 fn content_clip_for_placement(placement: &crate::layout::LayoutPlacement) -> Option<LayoutRect> {
-    placement.clipped_rect.and_then(|clipped| intersect_rect(clipped, placement.content_rect))
+    placement.clipped_rect.and_then(|clipped| {
+        crate::cross_plane_clip::intersect_layout_rects(clipped, placement.content_rect)
+    })
 }
 
 fn materialization_rows(
@@ -770,30 +772,16 @@ fn surface_for_frame(
     content_clip: LayoutRect,
     layer: VisualLayer,
 ) -> PaintSurface {
+    let visibility = crate::CrossPlaneLogicalVisibility::from_resolved(
+        placement.content_rect,
+        Some(content_clip),
+        Some(content_clip),
+        false,
+    );
     PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
         .with_z_index(placement.z_index)
         .with_origin(placement.content_rect.x, placement.content_rect.y)
-        .with_clip(content_clip.into())
-}
-
-fn intersect_rect(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
-    let left_right = i64::from(left.x).checked_add(i64::from(left.width))?;
-    let right_right = i64::from(right.x).checked_add(i64::from(right.width))?;
-    let left_bottom = i64::from(left.y).checked_add(i64::from(left.height))?;
-    let right_bottom = i64::from(right.y).checked_add(i64::from(right.height))?;
-    let x = i64::from(left.x).max(i64::from(right.x));
-    let y = i64::from(left.y).max(i64::from(right.y));
-    let end_x = left_right.min(right_right);
-    let end_y = left_bottom.min(right_bottom);
-    if end_x <= x || end_y <= y {
-        return None;
-    }
-    Some(LayoutRect {
-        x: i32::try_from(x).ok()?,
-        y: i32::try_from(y).ok()?,
-        width: u32::try_from(end_x.checked_sub(x)?).ok()?,
-        height: u32::try_from(end_y.checked_sub(y)?).ok()?,
-    })
+        .with_logical_visibility(visibility)
 }
 
 fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {

@@ -4,7 +4,8 @@
 )]
 
 use sytui_engine::{
-    Engine, HitRegion, HitTestIndex, InteractionRect, PointerEvents, ScrollOffset, VisualLayer,
+    CrossPlaneClipChain, Engine, HitRegion, HitTestIndex, InteractionRect, LayoutRect,
+    PointerEvents, ScrollOffset, VisualLayer,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -83,6 +84,26 @@ fn clipping_owner_span_and_scroll_translation_bound_visible_hit() {
     assert_eq!(hit.visible_rect(), InteractionRect::new(3, 3, 2, 2));
     assert!(index.hit_test(2, 3).expect("miss").is_none());
     assert!(index.hit_test(5, 3).expect("miss").is_none());
+}
+
+#[test]
+fn cross_plane_visibility_matches_hit_region_bounds() {
+    let target = handle(1, 1);
+    let chain = CrossPlaneClipChain::from_rects([
+        sytui_engine::PaintRect::new(0, 0, 8, 4),
+        sytui_engine::PaintRect::new(2, 1, 3, 2),
+    ])
+    .expect("nested rectangular chain");
+    let visibility = chain
+        .resolve_logical(LayoutRect { x: 0, y: 0, width: 8, height: 4 })
+        .expect("logical visibility");
+    let region = HitRegion::new(target, target, InteractionRect::new(0, 0, 8, 4))
+        .with_logical_visibility(visibility);
+    let mut index = HitTestIndex::new();
+    index.replace(&[region]).expect("region");
+    assert_eq!(index.hit_test(2, 1).expect("hit").expect("target").target(), target);
+    assert!(index.hit_test(1, 1).expect("miss").is_none());
+    assert!(index.hit_test(5, 2).expect("miss").is_none());
 }
 
 #[test]
