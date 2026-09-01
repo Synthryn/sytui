@@ -568,7 +568,8 @@ impl TerminalPlacementLedger {
         images: &TerminalImageResidencyLedger,
         spec: TerminalPlacementSpec,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
-        self.validate_image(images, spec.image)?;
+        self.invalidate_stale(images);
+        validate_image(images, self.session_generation, spec.image)?;
         validate_geometry(spec.geometry)?;
         validate_crop(spec.image, spec.crop)?;
         if self.entries.len() >= self.limits.max_placements {
@@ -613,7 +614,9 @@ impl TerminalPlacementLedger {
             .get(&token.id)
             .copied()
             .ok_or(TerminalPlacementError::Missing { placement_id: token.id })?;
-        if let Err(error) = self.validate_image(images, current.image) {
+        let image_validation = validate_image(images, self.session_generation, current.image);
+        self.invalidate_stale(images);
+        if let Err(error) = image_validation {
             self.entries.remove(&token.id);
             return Err(error);
         }
@@ -676,9 +679,11 @@ impl TerminalPlacementLedger {
     /// Returns [`TerminalPlacementError::Missing`] when no placement owns the
     /// supplied id.
     pub fn lookup(
-        &self,
+        &mut self,
+        images: &TerminalImageResidencyLedger,
         placement_id: KittyPlacementId,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
+        self.invalidate_stale(images);
         let entry = self
             .entries
             .get(&placement_id)
@@ -689,30 +694,54 @@ impl TerminalPlacementLedger {
 
     /// Return whether a placement id is currently retained.
     #[must_use]
-    pub fn contains(&self, placement_id: KittyPlacementId) -> bool {
+    pub fn contains(
+        &mut self,
+        images: &TerminalImageResidencyLedger,
+        placement_id: KittyPlacementId,
+    ) -> bool {
+        self.invalidate_stale(images);
         self.entries.contains_key(&placement_id)
     }
 
     /// Iterate current placements in stable Kitty-id order.
-    pub fn placements(&self) -> impl Iterator<Item = TerminalPlacement> + '_ {
-        self.entries.iter().map(move |(id, entry)| self.snapshot(*id, *entry))
+    pub fn placements<'a>(
+        &'a mut self,
+        images: &'a TerminalImageResidencyLedger,
+    ) -> impl Iterator<Item = TerminalPlacement> + 'a {
+        self.invalidate_stale(images);
+        let session_generation = self.session_generation;
+        self.entries.iter().map(move |(id, entry)| {
+            // Keep the live image ledger borrowed for the whole observation.
+            let _ = images.session_generation();
+            TerminalPlacement {
+                id: *id,
+                image: entry.image,
+                geometry: entry.geometry,
+                crop: entry.crop,
+                z_index: entry.z_index,
+                session_generation,
+            }
+        })
     }
 
     /// Return bounded placement accounting.
     #[must_use]
-    pub fn stats(&self) -> TerminalPlacementLedgerStats {
+    pub fn stats(&mut self, images: &TerminalImageResidencyLedger) -> TerminalPlacementLedgerStats {
+        self.invalidate_stale(images);
         TerminalPlacementLedgerStats { placements: self.entries.len() }
     }
 
     /// Return the number of current placements.
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub fn len(&mut self, images: &TerminalImageResidencyLedger) -> usize {
+        self.invalidate_stale(images);
         self.entries.len()
     }
 
     /// Return whether no current placements exist.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub fn is_empty(&mut self, images: &TerminalImageResidencyLedger) -> bool {
+        self.invalidate_stale(images);
         self.entries.is_empty()
     }
 
@@ -777,33 +806,10 @@ impl TerminalPlacementLedger {
         Ok(())
     }
 
-    fn validate_image(
-        &self,
-        images: &TerminalImageResidencyLedger,
-        image: TerminalImageResidency,
-    ) -> Result<(), TerminalPlacementError> {
-        if images.session_generation() != self.session_generation {
-            return Err(TerminalPlacementError::StaleSession {
-                expected: self.session_generation,
-                actual: images.session_generation(),
-            });
-        }
-        if image.session_generation() != self.session_generation {
-            return Err(TerminalPlacementError::StaleSession {
-                expected: self.session_generation,
-                actual: image.session_generation(),
-            });
-        }
-        let current = images.lookup(image.key()).map_err(TerminalPlacementError::ImageResidency)?;
-        if current.image_id() != image.image_id() {
-            return Err(TerminalPlacementError::IdentityCollision {
-                placement_id: image.image_id(),
-            });
-        }
-        if current.state() == TerminalImageResidencyState::Lost {
-            return Err(TerminalPlacementError::ImageLost { image_id: current.image_id() });
-        }
-        Ok(())
+    fn invalidate_stale(&mut self, images: &TerminalImageResidencyLedger) {
+        let session_generation = self.session_generation;
+        self.entries
+            .retain(|_, entry| validate_image(images, session_generation, entry.image).is_ok());
     }
 
     fn allocate_id(&mut self) -> Result<KittyPlacementId, TerminalPlacementError> {
@@ -824,6 +830,33 @@ impl TerminalPlacementLedger {
         }
         Ok(id)
     }
+}
+
+fn validate_image(
+    images: &TerminalImageResidencyLedger,
+    session_generation: u64,
+    image: TerminalImageResidency,
+) -> Result<(), TerminalPlacementError> {
+    if images.session_generation() != session_generation {
+        return Err(TerminalPlacementError::StaleSession {
+            expected: session_generation,
+            actual: images.session_generation(),
+        });
+    }
+    if image.session_generation() != session_generation {
+        return Err(TerminalPlacementError::StaleSession {
+            expected: session_generation,
+            actual: image.session_generation(),
+        });
+    }
+    let current = images.lookup(image.key()).map_err(TerminalPlacementError::ImageResidency)?;
+    if current.image_id() != image.image_id() {
+        return Err(TerminalPlacementError::IdentityCollision { placement_id: image.image_id() });
+    }
+    if current.state() == TerminalImageResidencyState::Lost {
+        return Err(TerminalPlacementError::ImageLost { image_id: current.image_id() });
+    }
+    Ok(())
 }
 
 fn validate_geometry(geometry: TerminalPlacementGeometry) -> Result<(), TerminalPlacementError> {
@@ -883,9 +916,25 @@ mod tests {
         Fixture { resources, images, image }
     }
 
+    fn second_image(fixture: &mut Fixture) -> TerminalImageResidency {
+        let bytes = [2_u8; 256];
+        let key = fixture
+            .resources
+            .insert(GraphicsResourceInput::new(
+                GraphicsResourceId::new(2).expect("resource id"),
+                GraphicsResourceKind::Media,
+                GraphicsEncoding::RawRgba,
+                8,
+                8,
+                &bytes,
+            ))
+            .expect("resource");
+        fixture.images.upload(key, crate::KittyFormat::Rgba).expect("image")
+    }
+
     #[test]
     fn create_update_move_and_delete_preserve_identity() {
-        let mut fixture = fixture();
+        let fixture = fixture();
         let mut ledger = TerminalPlacementLedger::new();
         let created = ledger
             .create(
@@ -916,7 +965,7 @@ mod tests {
         assert_eq!(moved.id(), created.id());
         assert_eq!(moved.geometry().size(), PlacementSize::new(3, 4));
         assert_eq!(ledger.delete(moved), Ok(moved));
-        assert!(ledger.is_empty());
+        assert!(ledger.is_empty(&fixture.images));
     }
 
     #[test]
@@ -944,7 +993,7 @@ mod tests {
         assert_ne!(first.id(), second.id());
         assert_eq!(first.image_id(), second.image_id());
         ledger.delete(first).expect("delete");
-        assert_eq!(ledger.lookup(second.id()), Ok(second));
+        assert_eq!(ledger.lookup(&fixture.images, second.id()), Ok(second));
         assert_eq!(fixture.images.lookup(fixture.image.key()), Ok(fixture.image));
     }
 
@@ -976,7 +1025,7 @@ mod tests {
         assert_eq!(old.id(), current.id());
         assert_ne!(old.session_generation(), current.session_generation());
         assert!(matches!(ledger.delete(old), Err(TerminalPlacementError::StaleSession { .. })));
-        assert_eq!(ledger.lookup(current.id()), Ok(current));
+        assert_eq!(ledger.lookup(&fixture.images, current.id()), Ok(current));
     }
 
     #[test]
@@ -1040,7 +1089,7 @@ mod tests {
             ),
             Err(TerminalPlacementError::IdExhausted)
         );
-        assert_eq!(ledger.lookup(first.id()), Ok(first));
+        assert_eq!(ledger.lookup(&fixture.images, first.id()), Ok(first));
     }
 
     #[test]
@@ -1099,7 +1148,7 @@ mod tests {
             ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
             Err(TerminalPlacementError::ImageLost { image_id: fixture.image.image_id() })
         );
-        assert!(!ledger.contains(placement.id()));
+        assert!(!ledger.contains(&fixture.images, placement.id()));
     }
 
     #[test]
@@ -1133,7 +1182,7 @@ mod tests {
                 TerminalImageResidencyError::StaleGeneration { .. }
             ))
         ));
-        assert!(!ledger.contains(placement.id()));
+        assert!(!ledger.contains(&fixture.images, placement.id()));
     }
 
     #[test]
@@ -1154,6 +1203,159 @@ mod tests {
             ledger.update(&fixture.images, placement, TerminalPlacementUpdate::empty()),
             Err(TerminalPlacementError::StaleSession { .. })
         ));
-        assert!(!ledger.contains(placement.id()));
+        assert!(!ledger.contains(&fixture.images, placement.id()));
+    }
+
+    #[test]
+    fn observations_remove_all_placements_for_a_lost_image() {
+        let mut fixture = fixture();
+        let mut ledger = TerminalPlacementLedger::new();
+        let first = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("first");
+        let second = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(1, 0, 1, 1),
+                ),
+            )
+            .expect("second");
+        fixture.images.mark_lost(fixture.image).expect("loss");
+
+        assert_eq!(ledger.stats(&fixture.images).placements, 0);
+        assert_eq!(ledger.len(&fixture.images), 0);
+        assert!(!ledger.contains(&fixture.images, first.id()));
+        assert!(ledger.placements(&fixture.images).next().is_none());
+        assert!(matches!(
+            ledger.lookup(&fixture.images, second.id()),
+            Err(TerminalPlacementError::Missing { .. })
+        ));
+
+        let replacement = fixture
+            .images
+            .upload(fixture.image.resource(), crate::KittyFormat::Rgba)
+            .expect("replacement image");
+        let current = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(replacement, TerminalPlacementGeometry::new(2, 0, 1, 1)),
+            )
+            .expect("replacement placement");
+        assert_eq!(current.id().get(), 3);
+    }
+
+    #[test]
+    fn observations_keep_unrelated_placements_when_an_image_is_replaced() {
+        let mut fixture = fixture();
+        let other_image = second_image(&mut fixture);
+        let mut ledger = TerminalPlacementLedger::new();
+        let first = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("first");
+        let second = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(1, 0, 1, 1),
+                ),
+            )
+            .expect("second");
+        let unrelated = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(other_image, TerminalPlacementGeometry::new(2, 0, 1, 1)),
+            )
+            .expect("unrelated");
+        let replacement = fixture
+            .resources
+            .replace(GraphicsResourceInput::new(
+                GraphicsResourceId::new(1).expect("resource id"),
+                GraphicsResourceKind::Media,
+                GraphicsEncoding::RawRgba,
+                8,
+                8,
+                &[3_u8; 256],
+            ))
+            .expect("replacement");
+        fixture.images.upload(replacement, crate::KittyFormat::Rgba).expect("replacement image");
+
+        assert!(!ledger.contains(&fixture.images, first.id()));
+        assert!(!ledger.contains(&fixture.images, second.id()));
+        assert_eq!(ledger.len(&fixture.images), 1);
+        assert_eq!(ledger.stats(&fixture.images).placements, 1);
+        assert_eq!(ledger.lookup(&fixture.images, unrelated.id()), Ok(unrelated));
+        let fresh_image = fixture
+            .images
+            .upload(replacement, crate::KittyFormat::Rgba)
+            .expect("reuse replacement image");
+        let fresh = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(fresh_image, TerminalPlacementGeometry::new(3, 0, 1, 1)),
+            )
+            .expect("fresh");
+        assert_eq!(fresh.id().get(), 4);
+    }
+
+    #[test]
+    fn reset_observation_invalidates_all_and_allows_fenced_id_reuse() {
+        let mut fixture = fixture();
+        let mut ledger = TerminalPlacementLedger::new();
+        let first = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                ),
+            )
+            .expect("first");
+        let second = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(
+                    fixture.image,
+                    TerminalPlacementGeometry::new(1, 0, 1, 1),
+                ),
+            )
+            .expect("second");
+        fixture.images.reset();
+        assert_eq!(ledger.len(&fixture.images), 0);
+        assert_eq!(ledger.stats(&fixture.images).placements, 0);
+        assert!(ledger.placements(&fixture.images).next().is_none());
+        assert!(matches!(
+            ledger.lookup(&fixture.images, first.id()),
+            Err(TerminalPlacementError::Missing { .. })
+        ));
+
+        ledger.reset();
+        let image = fixture
+            .images
+            .upload(fixture.image.resource(), crate::KittyFormat::Rgba)
+            .expect("current image");
+        let current = ledger
+            .create(
+                &fixture.images,
+                TerminalPlacementSpec::new(image, TerminalPlacementGeometry::new(0, 0, 1, 1)),
+            )
+            .expect("current");
+        assert_eq!(current.id(), first.id());
+        assert!(matches!(ledger.delete(second), Err(TerminalPlacementError::StaleSession { .. })));
+        assert_eq!(ledger.lookup(&fixture.images, current.id()), Ok(current));
     }
 }
