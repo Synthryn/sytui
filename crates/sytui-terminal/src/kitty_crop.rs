@@ -297,7 +297,7 @@ pub(crate) fn target_cell_footprint(
 /// Assemble one Kitty placement command from an already lowered crop result.
 ///
 /// `extra_fields` is the extension point for sub-cell offsets and future
-/// placement fields.  Base crop/footprint fields are emitted exactly once;
+/// placement fields. Base crop/footprint/z fields are emitted exactly once;
 /// duplicate keys from an extension are rejected before command construction.
 pub(crate) fn assemble_kitty_placement(
     placement: TerminalPlacement,
@@ -320,6 +320,12 @@ pub(crate) fn assemble_kitty_placement(
         KittyField::Columns(u64::from(result.footprint.columns)),
         KittyField::Rows(u64::from(result.footprint.rows)),
     ];
+    // A non-zero z-index is part of the placement's retained identity.  Keep
+    // the neutral value implicit, matching Kitty's default while preserving
+    // negative values used for under-text and under-cell-background output.
+    if placement.z_index() != 0 {
+        fields.push(KittyField::ZIndex(i64::from(placement.z_index())));
+    }
     for field in extra_fields {
         if fields.iter().any(|existing| existing.key() == field.key()) {
             return Err(KittyCropError::Command(KittyCommandError::DuplicateField {
@@ -626,6 +632,66 @@ mod tests {
         assert!(matches!(
             assemble_kitty_placement(placement, result, [KittyField::SourceX(1)]),
             Err(KittyCropError::Command(KittyCommandError::DuplicateField { key: b'x' }))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn command_assembly_preserves_negative_z_for_cell_background_lowering() -> Result<(), String> {
+        let mut resources = crate::GraphicsResourceLedger::new();
+        let resource = resources
+            .insert(crate::GraphicsResourceInput::new(
+                crate::GraphicsResourceId::new(1).map_err(|error| error.to_string())?,
+                crate::GraphicsResourceKind::Media,
+                crate::GraphicsEncoding::RawRgba,
+                4,
+                4,
+                &[0; 64],
+            ))
+            .map_err(|error| error.to_string())?;
+        let mut images = crate::TerminalImageResidencyLedger::new();
+        let image =
+            images.upload(resource, crate::KittyFormat::Rgba).map_err(|error| error.to_string())?;
+        let mut placements = crate::TerminalPlacementLedger::new();
+        let placement = placements
+            .create(
+                &images,
+                crate::TerminalPlacementSpec::new(
+                    image,
+                    TerminalPlacementGeometry::new(0, 0, 1, 1),
+                )
+                .with_z_index(crate::KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD.saturating_sub(1)),
+            )
+            .map_err(|error| error.to_string())?;
+        let request = KittyCropRequest::new(
+            crate::GraphicsDimensions { width: 4, height: 4 },
+            KittyPixelGeometry::new(KittyPixelRect::new(0, 0, 8, 16), CellDimensions::new(8, 16))
+                .map_err(|error| error.to_string())?,
+        );
+        let result = lower_crop(&request)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| String::from("expected visible crop"))?;
+        let command =
+            assemble_kitty_placement(placement, result, []).map_err(|error| error.to_string())?;
+        assert_eq!(
+            command.fields,
+            vec![
+                KittyField::ImageId(placement.image_id()),
+                KittyField::PlacementId(placement.id()),
+                KittyField::SourceX(0),
+                KittyField::SourceY(0),
+                KittyField::SourceWidth(4),
+                KittyField::SourceHeight(4),
+                KittyField::Columns(1),
+                KittyField::Rows(1),
+                KittyField::ZIndex(i64::from(
+                    crate::KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD.saturating_sub(1),
+                )),
+            ]
+        );
+        assert!(matches!(
+            assemble_kitty_placement(placement, result, [KittyField::ZIndex(-1)],),
+            Err(KittyCropError::Command(KittyCommandError::DuplicateField { key: b'z' }))
         ));
         Ok(())
     }

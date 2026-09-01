@@ -234,10 +234,17 @@ pub use kitty_recovery::{
     TerminalGraphicsRecovery,
 };
 pub use kitty_stacking::{
-    KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, KittyRasterPromotion, KittyRasterPromotionReason,
-    KittyStackingBounds, KittyStackingEntry, KittyStackingError, KittyStackingErrorKind,
-    KittyStackingKey, KittyStackingKind, KittyStackingPlan, MAX_KITTY_STACKING_COMPARISONS,
-    MAX_KITTY_STACKING_ENTRIES, MAX_KITTY_STACKING_PROMOTION_REFERENCES, lower_kitty_stacking,
+    CellBackgroundDecision, CellBackgroundIntent, CellBackgroundProfile,
+    KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, KittyCellBackgroundDecision,
+    KittyCellBackgroundIntent, KittyCellBackgroundProfile, KittyCellBackgroundProfileError,
+    KittyCellBackgroundPromotion, KittyCellBackgroundPromotionReason, KittyRasterPromotion,
+    KittyRasterPromotionReason, KittyStackingBounds, KittyStackingEntry, KittyStackingError,
+    KittyStackingErrorKind, KittyStackingKey, KittyStackingKind, KittyStackingPlan,
+    MAX_KITTY_STACKING_COMPARISONS, MAX_KITTY_STACKING_ENTRIES,
+    MAX_KITTY_STACKING_PROMOTION_REFERENCES, NativeCellBackgroundIntent,
+    NativeCellBackgroundProfile, lower_cell_background, lower_cell_background_z,
+    lower_kitty_stacking, lower_kitty_stacking_with_cell_background,
+    lower_kitty_stacking_with_profile, resolve_cell_background,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,

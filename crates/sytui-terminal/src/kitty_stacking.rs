@@ -3,12 +3,16 @@
 //! Kitty exposes one signed `z` value for an image placement.  It can order
 //! complete image placements, but it cannot reproduce a native-text node that
 //! is interleaved by graphics in the same footprint.  This module keeps the
-//! source order from the paint analysis, emits the signed z value unchanged,
-//! and reports those text nodes for raster promotion instead of reordering
-//! them silently.
+//! source order from the paint analysis, emits signed z values, and reports
+//! those text nodes for raster promotion instead of reordering them silently.
+//! Profile-aware lowering additionally preserves the distinction between
+//! default, intentional transparency, and authored cell backgrounds.
 use std::{cmp::Ordering, collections::BTreeSet, fmt};
 
-use crate::{KittyField, capability_composition::PlacementTextLayer};
+use crate::{
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    KittyField, capability_composition::PlacementTextLayer,
+};
 
 /// Maximum entries admitted by one Kitty stacking lowering.
 pub const MAX_KITTY_STACKING_ENTRIES: usize = 65_536;
@@ -19,6 +23,463 @@ pub const MAX_KITTY_STACKING_PROMOTION_REFERENCES: usize = 1024 * 1024;
 /// Kitty's signed z boundary below which images are drawn under cell
 /// backgrounds with non-default colors.
 pub const KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD: i32 = i32::MIN / 2;
+
+/// The authored relationship between a native cell and a graphics underlay.
+///
+/// Kitty treats the terminal's default cell background differently from an
+/// authored non-default background: only a z-index below
+/// [`KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD`] is drawn beneath the latter.
+/// `Transparent` is kept distinct from `Default` because an overlay that
+/// intentionally reveals its underlay must not be inferred from an absent
+/// style field.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub enum KittyCellBackgroundIntent {
+    /// No authored cell background was requested.
+    #[default]
+    Default,
+    /// The surface explicitly intends to reveal its underlay.
+    Transparent,
+    /// An authored non-default cell background must remain above underlays.
+    NonDefault,
+}
+
+impl KittyCellBackgroundIntent {
+    /// Compatibility spelling for the default intent.
+    pub const DEFAULT: Self = Self::Default;
+    /// Compatibility spelling for intentional transparency.
+    pub const TRANSPARENT: Self = Self::Transparent;
+    /// Compatibility spelling for an explicitly transparent intent.
+    pub const TRANSPARENT_INTENT: Self = Self::Transparent;
+    /// Compatibility spelling for an authored background.
+    pub const NON_DEFAULT: Self = Self::NonDefault;
+    /// Compatibility spelling for an authored non-default background.
+    pub const NON_DEFAULT_BACKGROUND: Self = Self::NonDefault;
+
+    /// Return whether the intent paints an authored cell background.
+    #[must_use]
+    pub const fn is_non_default(self) -> bool {
+        matches!(self, Self::NonDefault)
+    }
+
+    /// Return whether no authored cell background was requested.
+    #[must_use]
+    pub const fn is_default(self) -> bool {
+        matches!(self, Self::Default)
+    }
+
+    /// Return whether the intent deliberately reveals an underlay.
+    #[must_use]
+    pub const fn is_transparent(self) -> bool {
+        matches!(self, Self::Transparent)
+    }
+
+    /// Return a stable diagnostic spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Transparent => "transparent",
+            Self::NonDefault => "non-default",
+        }
+    }
+}
+
+impl fmt::Display for KittyCellBackgroundIntent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// Compatibility spelling for native cell background intent.
+pub type CellBackgroundIntent = KittyCellBackgroundIntent;
+/// Compatibility spelling that emphasizes the native cell owner.
+pub type NativeCellBackgroundIntent = KittyCellBackgroundIntent;
+
+/// Evidence that one terminal profile preserves Kitty cell-background rules.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct KittyCellBackgroundProfile {
+    /// Evidence for default-background behavior.
+    pub default: CapabilityEvidenceRecord,
+    /// Evidence for explicitly transparent surfaces.
+    pub transparent: CapabilityEvidenceRecord,
+    /// Evidence for non-default cell-background behavior.
+    pub non_default: CapabilityEvidenceRecord,
+    session_generation: u64,
+    revision: u64,
+}
+
+impl KittyCellBackgroundProfile {
+    /// Construct a profile with no behavior evidence.
+    #[must_use]
+    pub const fn unknown(session_generation: u64) -> Self {
+        let unknown = CapabilityEvidenceRecord::unknown(session_generation);
+        Self {
+            default: unknown,
+            transparent: unknown,
+            non_default: unknown,
+            session_generation,
+            revision: 0,
+        }
+    }
+
+    /// Construct an explicit protocol-profile fixture.
+    ///
+    /// This is an opt-in profile, not a terminal-name inference. Production
+    /// callers should prefer [`Self::unknown`] until a reference-terminal
+    /// capture or an equivalent trusted observation is available.
+    #[must_use]
+    pub const fn kitty_protocol(session_generation: u64) -> Self {
+        let supported = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::UserForce,
+            CapabilityConfidence::Confirmed,
+            session_generation,
+            1,
+        );
+        Self {
+            default: supported,
+            transparent: supported,
+            non_default: supported,
+            session_generation,
+            revision: 1,
+        }
+    }
+
+    /// Alias for the explicit Kitty protocol fixture.
+    #[must_use]
+    pub const fn standard(session_generation: u64) -> Self {
+        Self::kitty_protocol(session_generation)
+    }
+
+    /// Alias for the explicit supported profile fixture.
+    #[must_use]
+    pub const fn supported(session_generation: u64) -> Self {
+        Self::kitty_protocol(session_generation)
+    }
+
+    /// Return the session generation attached to this profile.
+    #[must_use]
+    pub const fn session_generation(&self) -> u64 {
+        self.session_generation
+    }
+
+    /// Return the latest profile evidence revision.
+    #[must_use]
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Return evidence for one authored cell-background intent.
+    #[must_use]
+    pub const fn evidence(&self, intent: KittyCellBackgroundIntent) -> CapabilityEvidenceRecord {
+        match intent {
+            KittyCellBackgroundIntent::Default => self.default,
+            KittyCellBackgroundIntent::Transparent => self.transparent,
+            KittyCellBackgroundIntent::NonDefault => self.non_default,
+        }
+    }
+
+    /// Return evidence for an unstyled/default cell background.
+    #[must_use]
+    pub const fn default_background(&self) -> CapabilityEvidenceRecord {
+        self.default
+    }
+
+    /// Return evidence for an explicitly transparent surface.
+    #[must_use]
+    pub const fn transparent_intent(&self) -> CapabilityEvidenceRecord {
+        self.transparent
+    }
+
+    /// Return evidence for an authored non-default background.
+    #[must_use]
+    pub const fn non_default_background(&self) -> CapabilityEvidenceRecord {
+        self.non_default
+    }
+
+    /// Return whether one intent's behavior is proven for this session.
+    #[must_use]
+    pub const fn supports(&self, intent: KittyCellBackgroundIntent) -> bool {
+        let evidence = self.evidence(intent);
+        evidence.is_current(self.session_generation) && evidence.enables()
+    }
+
+    /// Return whether default-background ordering is proven.
+    #[must_use]
+    pub const fn supports_default(&self) -> bool {
+        self.supports(KittyCellBackgroundIntent::Default)
+    }
+
+    /// Return whether transparent-intent ordering is proven.
+    #[must_use]
+    pub const fn supports_transparent(&self) -> bool {
+        self.supports(KittyCellBackgroundIntent::Transparent)
+    }
+
+    /// Return whether non-default ordering is proven.
+    #[must_use]
+    pub const fn supports_non_default(&self) -> bool {
+        self.supports(KittyCellBackgroundIntent::NonDefault)
+    }
+
+    /// Return a profile with one intent's evidence replaced.
+    #[must_use]
+    pub const fn with_evidence(
+        mut self,
+        intent: KittyCellBackgroundIntent,
+        evidence: CapabilityEvidenceRecord,
+    ) -> Self {
+        self.set_evidence(intent, evidence);
+        self
+    }
+
+    /// Record one profile observation without changing sibling intents.
+    pub fn observe(
+        &mut self,
+        intent: KittyCellBackgroundIntent,
+        state: CapabilityEvidence,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) -> CapabilityEvidenceRecord {
+        self.revision = self.revision.saturating_add(1);
+        let candidate = CapabilityEvidenceRecord::new(
+            state,
+            source,
+            confidence,
+            self.session_generation,
+            self.revision,
+        );
+        let record = self.evidence(intent).merge(candidate);
+        self.set_evidence(intent, record);
+        record
+    }
+
+    /// Merge one generation-scoped evidence record.
+    ///
+    /// Returns an error for stale evidence. This keeps a capture from another
+    /// terminal session from changing the active lowering policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyCellBackgroundProfileError::StaleEvidence`] when the
+    /// record belongs to another terminal session.
+    pub fn merge(
+        &mut self,
+        intent: KittyCellBackgroundIntent,
+        evidence: CapabilityEvidenceRecord,
+    ) -> Result<CapabilityEvidenceRecord, KittyCellBackgroundProfileError> {
+        if !evidence.is_current(self.session_generation) {
+            return Err(KittyCellBackgroundProfileError::StaleEvidence {
+                expected: self.session_generation,
+                actual: evidence.session_generation,
+            });
+        }
+        self.revision = self.revision.max(evidence.revision).saturating_add(1);
+        let record = self.evidence(intent).merge(evidence);
+        self.set_evidence(intent, record);
+        Ok(record)
+    }
+
+    /// Apply a pre-built generation-scoped observation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyCellBackgroundProfileError::StaleEvidence`] when the
+    /// record belongs to another terminal session.
+    pub fn observe_evidence(
+        &mut self,
+        intent: KittyCellBackgroundIntent,
+        evidence: CapabilityEvidenceRecord,
+    ) -> Result<CapabilityEvidenceRecord, KittyCellBackgroundProfileError> {
+        self.merge(intent, evidence)
+    }
+
+    const fn set_evidence(
+        &mut self,
+        intent: KittyCellBackgroundIntent,
+        evidence: CapabilityEvidenceRecord,
+    ) {
+        match intent {
+            KittyCellBackgroundIntent::Default => self.default = evidence,
+            KittyCellBackgroundIntent::Transparent => self.transparent = evidence,
+            KittyCellBackgroundIntent::NonDefault => self.non_default = evidence,
+        }
+    }
+}
+
+impl Default for KittyCellBackgroundProfile {
+    fn default() -> Self {
+        Self::unknown(0)
+    }
+}
+
+/// Compatibility spelling for a terminal cell-background profile.
+pub type CellBackgroundProfile = KittyCellBackgroundProfile;
+/// Compatibility spelling for a native cell-background profile.
+pub type NativeCellBackgroundProfile = KittyCellBackgroundProfile;
+
+/// Errors returned while merging cell-background profile evidence.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KittyCellBackgroundProfileError {
+    /// The evidence belongs to another terminal session generation.
+    StaleEvidence { expected: u64, actual: u64 },
+}
+
+impl fmt::Display for KittyCellBackgroundProfileError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StaleEvidence { expected, actual } => write!(
+                formatter,
+                "Kitty cell-background evidence is stale: expected generation {expected}, got {actual}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for KittyCellBackgroundProfileError {}
+
+/// Why a cell-background composition cannot stay native.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum KittyCellBackgroundPromotionReason {
+    /// No current behavior evidence exists for this profile/intent pair.
+    UnknownProfile,
+    /// The profile explicitly rejects this behavior.
+    UnsupportedProfile,
+}
+
+impl KittyCellBackgroundPromotionReason {
+    /// Return the stable diagnostic spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::UnknownProfile => "unknown_profile",
+            Self::UnsupportedProfile => "unsupported_profile",
+        }
+    }
+}
+
+impl fmt::Display for KittyCellBackgroundPromotionReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// Native/raster decision for one image placement around native cells.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum KittyCellBackgroundDecision {
+    /// Keep the image in the Kitty placement path with this effective z-index.
+    Native { z_index: i32 },
+    /// Do not rely on native cell-background ordering for this placement.
+    RasterPromotion { reason: KittyCellBackgroundPromotionReason },
+}
+
+impl KittyCellBackgroundDecision {
+    /// Return whether this decision keeps the placement native.
+    #[must_use]
+    pub const fn is_native(self) -> bool {
+        matches!(self, Self::Native { .. })
+    }
+
+    /// Return the effective z-index for a native decision.
+    #[must_use]
+    pub const fn z_index(self) -> Option<i32> {
+        match self {
+            Self::Native { z_index } => Some(z_index),
+            Self::RasterPromotion { .. } => None,
+        }
+    }
+
+    /// Return the promotion reason, if native placement is unsafe.
+    #[must_use]
+    pub const fn promotion_reason(self) -> Option<KittyCellBackgroundPromotionReason> {
+        match self {
+            Self::Native { .. } => None,
+            Self::RasterPromotion { reason } => Some(reason),
+        }
+    }
+}
+
+/// Compatibility spelling for a profile-aware cell-background decision.
+pub type CellBackgroundDecision = KittyCellBackgroundDecision;
+
+/// Lower one image z-index against an authored native cell background.
+///
+/// A zero-alpha image has no visible interaction with cells. Positive z
+/// values are already above both text and cell backgrounds. For a visible
+/// negative-z image, the profile must prove the relevant behavior; otherwise
+/// callers receive an explicit raster-promotion decision instead of relying on
+/// a terminal identity or an assumed palette. A proven non-default background
+/// lowers an under-text image below Kitty's cell-background threshold.
+#[must_use]
+pub fn lower_cell_background(
+    z_index: i32,
+    alpha: u8,
+    intent: KittyCellBackgroundIntent,
+    profile: &KittyCellBackgroundProfile,
+) -> KittyCellBackgroundDecision {
+    if alpha == 0 || z_index >= 0 {
+        return KittyCellBackgroundDecision::Native { z_index };
+    }
+    let evidence = profile.evidence(intent);
+    if !profile.supports(intent) {
+        let reason = if evidence.state.is_unsupported() {
+            KittyCellBackgroundPromotionReason::UnsupportedProfile
+        } else {
+            KittyCellBackgroundPromotionReason::UnknownProfile
+        };
+        return KittyCellBackgroundDecision::RasterPromotion { reason };
+    }
+    let z_index = if intent.is_non_default() && z_index >= KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD {
+        KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD.saturating_sub(1)
+    } else {
+        z_index
+    };
+    KittyCellBackgroundDecision::Native { z_index }
+}
+
+/// Alias emphasizing that this operation only changes the placement z-index.
+#[must_use]
+pub fn lower_cell_background_z(
+    z_index: i32,
+    alpha: u8,
+    intent: KittyCellBackgroundIntent,
+    profile: &KittyCellBackgroundProfile,
+) -> KittyCellBackgroundDecision {
+    lower_cell_background(z_index, alpha, intent, profile)
+}
+
+/// Compatibility spelling for the profile-aware cell-background lowering.
+#[must_use]
+pub fn resolve_cell_background(
+    z_index: i32,
+    alpha: u8,
+    intent: KittyCellBackgroundIntent,
+    profile: &KittyCellBackgroundProfile,
+) -> KittyCellBackgroundDecision {
+    lower_cell_background(z_index, alpha, intent, profile)
+}
+
+/// One image placement that must use a raster/cell fallback for background
+/// ordering.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct KittyCellBackgroundPromotion {
+    /// Stable image identity from the stacking input.
+    pub identity: u64,
+    /// Authored cell-background intent that could not be proven.
+    pub intent: KittyCellBackgroundIntent,
+    /// Original requested image z-index.
+    pub z_index: i32,
+    /// Stable reason for leaving native placement.
+    pub reason: KittyCellBackgroundPromotionReason,
+}
+
+impl KittyCellBackgroundPromotion {
+    /// Return the promoted image identity.
+    #[must_use]
+    pub const fn image_id(self) -> u64 {
+        self.identity
+    }
+}
 
 /// A bounded rectangular footprint used when checking text/graphics overlap.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -138,6 +599,9 @@ pub struct KittyStackingEntry {
     pub bounds: KittyStackingBounds,
     /// Explicit below/above-text placement relation for image entries.
     pub text_layer: PlacementTextLayer,
+    /// Cell-background intent used when this entry participates in a
+    /// profile-aware lowering. It is ignored for non-image entries.
+    pub cell_background: KittyCellBackgroundIntent,
 }
 
 impl KittyStackingEntry {
@@ -160,6 +624,7 @@ impl KittyStackingEntry {
             alpha: u8::MAX,
             bounds,
             text_layer: PlacementTextLayer::BelowText,
+            cell_background: KittyCellBackgroundIntent::Default,
         }
     }
 
@@ -189,6 +654,37 @@ impl KittyStackingEntry {
     pub const fn with_text_layer(mut self, text_layer: PlacementTextLayer) -> Self {
         self.text_layer = text_layer;
         self
+    }
+
+    /// Attach the authored cell-background intent for profile-aware lowering.
+    #[must_use]
+    pub const fn with_cell_background_intent(mut self, intent: KittyCellBackgroundIntent) -> Self {
+        self.cell_background = intent;
+        self
+    }
+
+    /// Alias for [`Self::with_cell_background_intent`].
+    #[must_use]
+    pub const fn with_background_intent(self, intent: KittyCellBackgroundIntent) -> Self {
+        self.with_cell_background_intent(intent)
+    }
+
+    /// Alias for [`Self::with_cell_background_intent`].
+    #[must_use]
+    pub const fn with_cell_background(self, intent: KittyCellBackgroundIntent) -> Self {
+        self.with_cell_background_intent(intent)
+    }
+
+    /// Alias for [`Self::with_cell_background_intent`].
+    #[must_use]
+    pub const fn with_native_cell_background(self, intent: KittyCellBackgroundIntent) -> Self {
+        self.with_cell_background_intent(intent)
+    }
+
+    /// Alias for [`Self::with_cell_background_intent`].
+    #[must_use]
+    pub const fn with_background(self, intent: KittyCellBackgroundIntent) -> Self {
+        self.with_cell_background_intent(intent)
     }
 
     /// Mark this image as below native text.
@@ -244,6 +740,21 @@ impl KittyStackingEntry {
     #[must_use]
     pub const fn has_text_layer_mismatch(self) -> bool {
         !self.preserves_text_layer()
+    }
+
+    /// Return the cell-background intent attached to this entry.
+    #[must_use]
+    pub const fn cell_background_intent(self) -> KittyCellBackgroundIntent {
+        self.cell_background
+    }
+
+    /// Resolve native versus raster lowering for this image entry.
+    #[must_use]
+    pub fn cell_background_decision(
+        self,
+        profile: &KittyCellBackgroundProfile,
+    ) -> KittyCellBackgroundDecision {
+        lower_cell_background(self.z_index, self.alpha, self.cell_background, profile)
     }
 
     /// Return whether this image is below non-default native cell backgrounds.
@@ -381,6 +892,7 @@ impl std::error::Error for KittyStackingError {}
 pub struct KittyStackingPlan {
     entries: Vec<KittyStackingEntry>,
     promotions: Vec<KittyRasterPromotion>,
+    cell_background_promotions: Vec<KittyCellBackgroundPromotion>,
 }
 
 impl KittyStackingPlan {
@@ -398,6 +910,17 @@ impl KittyStackingPlan {
     /// Return the image entries in deterministic order.
     pub fn images(&self) -> impl Iterator<Item = &KittyStackingEntry> {
         self.entries.iter().filter(|entry| entry.kind.is_image())
+    }
+
+    /// Return image entries that remain eligible for native Kitty placement.
+    pub fn native_images(&self) -> impl Iterator<Item = &KittyStackingEntry> {
+        self.entries.iter().filter(|entry| {
+            entry.kind.is_image()
+                && !self
+                    .cell_background_promotions
+                    .iter()
+                    .any(|promotion| promotion.identity == entry.identity)
+        })
     }
 
     /// Return signed z fields for image placements in placement order.
@@ -422,6 +945,31 @@ impl KittyStackingPlan {
         &self.promotions
     }
 
+    /// Return image entries whose cell-background ordering was not proven.
+    #[must_use]
+    pub fn cell_background_promotions(&self) -> &[KittyCellBackgroundPromotion] {
+        &self.cell_background_promotions
+    }
+
+    /// Return the identities of image entries requiring a cell-background
+    /// raster/cell fallback.
+    pub fn promoted_image_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.cell_background_promotions.iter().map(|promotion| promotion.identity)
+    }
+
+    /// Return whether any image requires a cell-background fallback.
+    #[must_use]
+    pub fn requires_cell_background_promotion(&self) -> bool {
+        !self.cell_background_promotions.is_empty()
+    }
+
+    /// Return whether the caller must retain the native cell fallback for one
+    /// or more image entries.
+    #[must_use]
+    pub fn requires_cell_fallback(&self) -> bool {
+        self.requires_cell_background_promotion()
+    }
+
     /// Return the identities of all text entries requiring raster promotion.
     pub fn promoted_text_ids(&self) -> impl Iterator<Item = u64> + '_ {
         self.promotions.iter().map(|promotion| promotion.text_identity)
@@ -436,7 +984,7 @@ impl KittyStackingPlan {
     /// Return whether every admitted image preserves its text-layer relation.
     #[must_use]
     pub fn is_representable(&self) -> bool {
-        self.promotions.is_empty()
+        self.promotions.is_empty() && self.cell_background_promotions.is_empty()
     }
 
     /// Return the number of ordered entries.
@@ -476,6 +1024,50 @@ impl<'a> IntoIterator for &'a KittyStackingPlan {
 pub fn lower_kitty_stacking(
     entries: impl IntoIterator<Item = KittyStackingEntry>,
 ) -> Result<KittyStackingPlan, KittyStackingError> {
+    lower_kitty_stacking_inner(entries, None)
+}
+
+/// Lower stacking while applying an explicit cell-background intent and
+/// behavior profile.
+///
+/// The profile is required only for visible negative-z images. Unknown or
+/// unsupported behavior is retained as bounded promotion metadata; no image
+/// is silently moved across a cell background and no readability claim is
+/// made for native text.
+///
+/// # Errors
+///
+/// Returns the same bounded duplicate, limit, and promotion-analysis errors as
+/// [`lower_kitty_stacking`].
+pub fn lower_kitty_stacking_with_cell_background(
+    entries: impl IntoIterator<Item = KittyStackingEntry>,
+    intent: KittyCellBackgroundIntent,
+    profile: &KittyCellBackgroundProfile,
+) -> Result<KittyStackingPlan, KittyStackingError> {
+    let entries = entries
+        .into_iter()
+        .map(|entry| entry.with_cell_background_intent(intent))
+        .collect::<Vec<_>>();
+    lower_kitty_stacking_inner(entries, Some(profile))
+}
+
+/// Lower stacking from per-entry cell-background intents and one profile.
+///
+/// # Errors
+///
+/// Returns the same bounded duplicate, limit, and promotion-analysis errors as
+/// [`lower_kitty_stacking`].
+pub fn lower_kitty_stacking_with_profile(
+    entries: impl IntoIterator<Item = KittyStackingEntry>,
+    profile: &KittyCellBackgroundProfile,
+) -> Result<KittyStackingPlan, KittyStackingError> {
+    lower_kitty_stacking_inner(entries, Some(profile))
+}
+
+fn lower_kitty_stacking_inner(
+    entries: impl IntoIterator<Item = KittyStackingEntry>,
+    profile: Option<&KittyCellBackgroundProfile>,
+) -> Result<KittyStackingPlan, KittyStackingError> {
     let mut ordered = Vec::new();
     let mut identities = BTreeSet::new();
     let mut source_orders = BTreeSet::new();
@@ -496,10 +1088,39 @@ pub fn lower_kitty_stacking(
         }
         ordered.push(entry);
     }
+    let mut cell_background_promotions = Vec::new();
+    if let Some(profile) = profile {
+        let inherited_intent = ordered
+            .iter()
+            .filter(|entry| entry.kind.is_native_cell())
+            .map(|entry| entry.cell_background)
+            .max()
+            .unwrap_or(KittyCellBackgroundIntent::Default);
+        for entry in &mut ordered {
+            if !entry.kind.is_image() {
+                continue;
+            }
+            if entry.cell_background == KittyCellBackgroundIntent::Default {
+                entry.cell_background = inherited_intent;
+            }
+            let decision = entry.cell_background_decision(profile);
+            match decision {
+                KittyCellBackgroundDecision::Native { z_index } => entry.z_index = z_index,
+                KittyCellBackgroundDecision::RasterPromotion { reason } => {
+                    cell_background_promotions.push(KittyCellBackgroundPromotion {
+                        identity: entry.identity,
+                        intent: entry.cell_background,
+                        z_index: entry.z_index,
+                        reason,
+                    });
+                }
+            }
+        }
+    }
     ordered.sort_by_key(|entry| entry.key());
 
     let promotions = text_promotions(&ordered)?;
-    Ok(KittyStackingPlan { entries: ordered, promotions })
+    Ok(KittyStackingPlan { entries: ordered, promotions, cell_background_promotions })
 }
 
 fn text_promotions(
@@ -688,6 +1309,123 @@ mod tests {
         ])?;
         assert!(!plan.requires_text_promotion());
         Ok(())
+    }
+
+    #[test]
+    fn profile_aware_lowering_keeps_default_and_transparent_underlays_native()
+    -> Result<(), KittyStackingError> {
+        let profile = KittyCellBackgroundProfile::kitty_protocol(7);
+        for intent in [KittyCellBackgroundIntent::Default, KittyCellBackgroundIntent::Transparent] {
+            let plan = lower_kitty_stacking_with_cell_background(
+                [
+                    entry(1, -1, 0),
+                    KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT),
+                ],
+                intent,
+                &profile,
+            )?;
+            assert_eq!(plan.images().next().map(|image| image.z_index), Some(-1));
+            assert!(plan.cell_background_promotions().is_empty());
+            assert!(plan.promotions().is_empty());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn profile_aware_lowering_places_non_default_background_below_cell_threshold()
+    -> Result<(), KittyStackingError> {
+        let profile = KittyCellBackgroundProfile::kitty_protocol(7);
+        let plan = lower_kitty_stacking_with_cell_background(
+            [
+                entry(1, -1, 0),
+                KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT),
+                KittyStackingEntry::new(3, KittyStackingKind::NativeCell, 0, 0, 2, FOOTPRINT),
+            ],
+            KittyCellBackgroundIntent::NonDefault,
+            &profile,
+        )?;
+        let image = plan.images().next().expect("image entry");
+        assert_eq!(image.z_index, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD - 1);
+        assert!(image.is_below_cell_background());
+        assert!(plan.cell_background_promotions().is_empty());
+        assert!(plan.promotions().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn profile_aware_lowering_inherits_native_cell_background_intent()
+    -> Result<(), KittyStackingError> {
+        let profile = KittyCellBackgroundProfile::kitty_protocol(7);
+        let plan = lower_kitty_stacking_with_profile(
+            [
+                entry(1, -1, 0),
+                KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT),
+                KittyStackingEntry::new(3, KittyStackingKind::NativeCell, 0, 0, 2, FOOTPRINT)
+                    .with_cell_background_intent(KittyCellBackgroundIntent::NonDefault),
+            ],
+            &profile,
+        )?;
+        let image = plan.images().next().expect("image entry");
+        assert_eq!(image.cell_background_intent(), KittyCellBackgroundIntent::NonDefault);
+        assert_eq!(image.z_index, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD - 1);
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_profile_promotes_visible_negative_images_without_contrast_claims()
+    -> Result<(), KittyStackingError> {
+        let profile = KittyCellBackgroundProfile::unknown(7);
+        let plan = lower_kitty_stacking_with_cell_background(
+            [
+                entry(1, -1, 0).with_alpha(127),
+                KittyStackingEntry::new(2, KittyStackingKind::NativeText, 0, 0, 1, FOOTPRINT),
+            ],
+            KittyCellBackgroundIntent::Transparent,
+            &profile,
+        )?;
+        assert_eq!(plan.promoted_image_ids().collect::<Vec<_>>(), [1]);
+        assert_eq!(
+            plan.cell_background_promotions()[0].reason,
+            KittyCellBackgroundPromotionReason::UnknownProfile
+        );
+        assert_eq!(plan.images().next().map(|image| image.z_index), Some(-1));
+        assert!(plan.native_images().next().is_none());
+        assert!(plan.promotions().is_empty());
+        assert!(!plan.is_representable());
+        Ok(())
+    }
+
+    #[test]
+    fn unsupported_intent_and_stale_profile_evidence_fail_closed() {
+        let mut profile = KittyCellBackgroundProfile::unknown(7);
+        let record = profile.observe(
+            KittyCellBackgroundIntent::NonDefault,
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+        );
+        assert!(!profile.supports(KittyCellBackgroundIntent::NonDefault));
+        assert!(matches!(
+            lower_cell_background(-1, 127, KittyCellBackgroundIntent::NonDefault, &profile),
+            KittyCellBackgroundDecision::RasterPromotion {
+                reason: KittyCellBackgroundPromotionReason::UnsupportedProfile
+            }
+        ));
+        assert!(
+            profile
+                .merge(
+                    KittyCellBackgroundIntent::NonDefault,
+                    CapabilityEvidenceRecord::new(
+                        CapabilityEvidence::Supported,
+                        CapabilityEvidenceSource::Capture,
+                        CapabilityConfidence::Observed,
+                        8,
+                        record.revision,
+                    )
+                )
+                .is_err()
+        );
+        assert!(!profile.supports(KittyCellBackgroundIntent::NonDefault));
     }
 
     #[test]

@@ -117,7 +117,7 @@ pub(crate) fn lower_geometry(
 
 /// Assemble a complete Kitty placement after lowering sub-cell offsets.
 ///
-/// Crop, source, and footprint fields are emitted exactly once by
+/// Crop, source, footprint, and z-index fields are emitted exactly once by
 /// [`crate::kitty_crop::assemble_kitty_placement`].  This wrapper contributes
 /// only the geometry fields returned by [`lower_geometry`].
 pub(crate) fn assemble_kitty_geometry(
