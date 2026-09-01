@@ -1795,8 +1795,9 @@ impl PaintNode {
     pub fn effective_bounds(&self) -> Result<Option<PaintRect>, PaintError> {
         let limits = PaintLimits::default();
         let mut node_count = 0;
+        let mut clip_count = 0;
         let mut resources = BTreeMap::new();
-        admit_node(self, &limits, 1, &mut node_count, &mut resources)
+        admit_node(self, &limits, 1, &mut node_count, &mut clip_count, &mut resources)
     }
 
     /// Return this node's stacking metadata.
@@ -1843,6 +1844,7 @@ pub struct PaintList {
     nodes: Vec<PaintNode>,
     limits: PaintLimits,
     node_count: usize,
+    clip_count: usize,
     resources: BTreeMap<ResourceIdentity, NonZeroU64>,
     effective_bounds: Option<PaintRect>,
 }
@@ -1860,6 +1862,7 @@ impl PaintList {
             nodes: Vec::new(),
             limits: PaintLimits::default(),
             node_count: 0,
+            clip_count: 0,
             resources: BTreeMap::new(),
             effective_bounds: None,
         }
@@ -1876,6 +1879,7 @@ impl PaintList {
             nodes: Vec::new(),
             limits,
             node_count: 0,
+            clip_count: 0,
             resources: BTreeMap::new(),
             effective_bounds: None,
         })
@@ -1950,8 +1954,10 @@ impl PaintList {
     /// Returns an error when the node or resulting list exceeds a bound.
     pub fn push(&mut self, node: PaintNode) -> Result<usize, PaintError> {
         let mut node_count = self.node_count;
+        let mut clip_count = self.clip_count;
         let mut resources = BTreeMap::new();
-        let output = admit_node(&node, &self.limits, 1, &mut node_count, &mut resources)?;
+        let output =
+            admit_node(&node, &self.limits, 1, &mut node_count, &mut clip_count, &mut resources)?;
         for (identity, generation) in &resources {
             if let Some(active) = self.resources.get(identity) {
                 if active != generation {
@@ -1964,6 +1970,7 @@ impl PaintList {
         let index = self.nodes.len();
         self.nodes.push(node);
         self.node_count = node_count;
+        self.clip_count = clip_count;
         self.effective_bounds = effective_bounds;
         self.resources.extend(resources);
         Ok(index)
@@ -1987,6 +1994,18 @@ impl PaintList {
         self.node_count
     }
 
+    /// Return the number of immutable clip entries in canonical list order.
+    #[must_use]
+    pub fn clip_count(&self) -> usize {
+        self.clip_count
+    }
+
+    /// Return the number of immutable clip entries in canonical list order.
+    #[must_use]
+    pub fn clip_entry_count(&self) -> usize {
+        self.clip_count()
+    }
+
     /// Return the number of distinct resource references.
     #[must_use]
     pub fn resource_count(&self) -> usize {
@@ -2001,14 +2020,23 @@ impl PaintList {
     pub fn validate(&self) -> Result<(), PaintError> {
         self.limits.validate()?;
         let mut node_count = 0;
+        let mut clip_count = 0;
         let mut resources = BTreeMap::new();
         let mut effective_bounds = None;
         for node in &self.nodes {
-            let output = admit_node(node, &self.limits, 1, &mut node_count, &mut resources)?;
+            let output = admit_node(
+                node,
+                &self.limits,
+                1,
+                &mut node_count,
+                &mut clip_count,
+                &mut resources,
+            )?;
             effective_bounds =
                 union_bounds(effective_bounds, output, self.limits.max_dimension, "paint list")?;
         }
         if node_count != self.node_count
+            || clip_count != self.clip_count
             || resources != self.resources
             || effective_bounds != self.effective_bounds
         {
@@ -2281,6 +2309,7 @@ fn admit_node(
     limits: &PaintLimits,
     depth: usize,
     node_count: &mut usize,
+    clip_count: &mut usize,
     resources: &mut BTreeMap<ResourceIdentity, NonZeroU64>,
 ) -> Result<Option<PaintRect>, PaintError> {
     if depth > limits.max_depth {
@@ -2298,7 +2327,6 @@ fn admit_node(
             *node_count, limits.max_nodes
         )));
     }
-
     let dimension = limits.max_dimension;
     match node {
         PaintNode::NativeTextAnchor(value) => {
@@ -2377,18 +2405,39 @@ fn admit_node(
             validate_rect(value.rect, dimension, "clip bounds")?;
             let mut output = None;
             for child in &value.children {
-                let child_output =
-                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                let child_output = admit_node(
+                    child,
+                    limits,
+                    depth.saturating_add(1),
+                    node_count,
+                    clip_count,
+                    resources,
+                )?;
                 output = union_bounds(output, child_output, dimension, "clip output")?;
             }
             intersect_bounds(output, Some(value.rect), dimension, "clip output")
         }
         PaintNode::ClipChain(value) => {
+            *clip_count = clip_count
+                .checked_add(value.chain.len())
+                .ok_or_else(|| PaintError::overflow("paint clip count overflowed"))?;
+            if *clip_count > MAX_PAINT_CLIPS {
+                return Err(PaintError::limit(format!(
+                    "paint list has {} clip entries; maximum is {}",
+                    *clip_count, MAX_PAINT_CLIPS
+                )));
+            }
             let clip_bounds = value.chain.effective_bounds_for_limits(*limits)?;
             let mut output = None;
             for child in &value.children {
-                let child_output =
-                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                let child_output = admit_node(
+                    child,
+                    limits,
+                    depth.saturating_add(1),
+                    node_count,
+                    clip_count,
+                    resources,
+                )?;
                 output = union_bounds(output, child_output, dimension, "clip chain output")?;
             }
             if value.chain.is_unbounded() {
@@ -2402,8 +2451,14 @@ fn admit_node(
             validate_transform(value.transform, dimension)?;
             let mut output = Some(value.bounds);
             for child in &value.children {
-                let child_output =
-                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                let child_output = admit_node(
+                    child,
+                    limits,
+                    depth.saturating_add(1),
+                    node_count,
+                    clip_count,
+                    resources,
+                )?;
                 output = union_bounds(output, child_output, dimension, "transform input")?;
             }
             output
@@ -2472,7 +2527,7 @@ fn admit_clip_entries(
 }
 
 fn validate_clip(clip: PaintClip, dimension: u32) -> Result<(), PaintError> {
-    clip.transform.validate()?;
+    validate_transform(clip.transform(), dimension)?;
     match clip.shape {
         PaintClipShape::Rect(bounds) => validate_rect(bounds, dimension, "paint clip bounds"),
         PaintClipShape::RoundedRect { bounds, radius } => {
@@ -3155,5 +3210,47 @@ mod tests {
         assert_eq!(events[1].depth(), 1);
         assert_eq!(events[2].source_order(), events[1].source_order());
         assert_eq!(events[3].source_order(), events[0].source_order());
+    }
+
+    #[test]
+    fn paint_list_rejects_clip_work_after_the_aggregate_budget() {
+        let chain = PaintClipChain::from_clips([
+            PaintClip::rect(rect()),
+            PaintClip::rect(rect()).with_parent(0),
+        ])
+        .expect("two-entry chain is valid");
+        let mut list = PaintList::new();
+        let node = || PaintNode::clip_chain(chain.clone(), Vec::new());
+        let accepted = MAX_PAINT_CLIPS / 2;
+        for _ in 0..accepted {
+            list.push(node()).expect("clip work fits aggregate budget");
+        }
+        assert_eq!(list.clip_count(), MAX_PAINT_CLIPS);
+        let error = list.push(node()).expect_err("aggregate clip work is bounded");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+        assert_eq!(list.len(), accepted);
+        assert_eq!(list.clip_count(), MAX_PAINT_CLIPS);
+    }
+
+    #[test]
+    fn clip_transforms_use_the_supplied_dimension_before_empty_output() {
+        let limits = PaintLimits::new(8, 2, 8).expect("small limits");
+        let empty = PaintClipChain::from_clip(
+            PaintClip::empty().with_transform(PaintTransform::translation(9, 0)),
+        )
+        .expect("default limits admit the empty shape");
+        let error = empty
+            .effective_bounds_for_limits(limits)
+            .expect_err("empty clip transform exceeds the supplied dimension");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
+
+        let collapsed = PaintClipChain::from_clip(
+            PaintClip::rect(rect()).with_transform(PaintTransform::new(0, 0, 0, 0, 9, 0)),
+        )
+        .expect("default limits admit the degenerate transform");
+        let error = collapsed
+            .effective_bounds_for_limits(limits)
+            .expect_err("collapsed clip validates translation before early return");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
     }
 }
