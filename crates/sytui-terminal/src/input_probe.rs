@@ -12,8 +12,8 @@ use std::collections::VecDeque;
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     InputCapabilities, InputEvent, MouseAction, ProbeCoordinationError, ProbeEvent, ProbeEventSink,
-    ProbeGeneration, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart,
-    ProbeSubmission, ProbeToken,
+    ProbeGeneration, ProbeLimits, ProbeMatcher, ProbeObservationKind, ProbeRequest, ProbeSpec,
+    ProbeStart, ProbeSubmission, ProbeToken,
 };
 
 /// Enable focus-in/focus-out reports.
@@ -38,7 +38,6 @@ pub const MOUSE_PIXEL_MODE_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1016h";
 pub const MOUSE_PIXEL_MODE_DISABLE: &[u8] = b"\x1b[?1016l\x1b[?1000l";
 /// Pixel-coordinate mode control without the required tracking mode.
 pub const MOUSE_PIXEL_MODE_CONTROL: &[u8] = b"\x1b[?1016h";
-const MOUSE_PIXEL_MODE_RESET: &[u8] = b"\x1b[?1016l";
 
 /// Compatibility names for callers that describe the controls as queries.
 pub const FOCUS_MODE_QUERY: &[u8] = FOCUS_MODE_ENABLE;
@@ -152,14 +151,38 @@ impl InputProbeKind {
     #[must_use]
     pub fn accepts(self, event: &InputEvent) -> bool {
         match (self, event) {
-            (Self::Focus, InputEvent::Focus(_))
-            | (Self::BracketedPaste, InputEvent::Paste(_))
-            | (Self::MouseCell | Self::MousePixel, InputEvent::Mouse(_)) => true,
+            (Self::Focus, InputEvent::Focus(_)) | (Self::BracketedPaste, InputEvent::Paste(_)) => {
+                true
+            }
+            (Self::MousePixel, InputEvent::Mouse(mouse))
+                if mouse.encoding.is_pixel() && mouse.coordinate_unit.is_pixel() =>
+            {
+                true
+            }
+            (Self::MouseCell, InputEvent::Mouse(mouse)) => {
+                mouse.encoding.is_cell() && mouse.coordinate_unit.is_cell()
+            }
             (Self::MouseMotion, InputEvent::Mouse(mouse)) => {
-                mouse.motion || matches!(mouse.action, MouseAction::Motion)
+                mouse.encoding.is_cell()
+                    && mouse.coordinate_unit.is_cell()
+                    && (mouse.motion || matches!(mouse.action, MouseAction::Motion))
             }
             _ => false,
         }
+    }
+
+    fn observation_kind(self) -> ProbeObservationKind {
+        match self {
+            Self::Focus => ProbeObservationKind::Focus,
+            Self::BracketedPaste => ProbeObservationKind::BracketedPaste,
+            Self::MouseCell => ProbeObservationKind::MouseCell,
+            Self::MouseMotion => ProbeObservationKind::MouseMotion,
+            Self::MousePixel => ProbeObservationKind::MousePixel,
+        }
+    }
+
+    fn is_mouse(self) -> bool {
+        matches!(self, Self::MouseCell | Self::MouseMotion | Self::MousePixel)
     }
 
     fn index(self) -> usize {
@@ -197,6 +220,22 @@ impl InputProbeKind {
     /// Alias for [`Self::MousePixel`].
     pub const PixelMouse: Self = Self::MousePixel;
 }
+
+/// Evidence about a mode before an input probe starts changing terminal
+/// state.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum InputModePriorState {
+    /// The probe owns a known-reset mode and may restore it after mutation.
+    Disabled,
+    /// The application or an outer owner already enabled the mode.
+    Enabled,
+    /// The prior state was not observed and must not be changed by cleanup.
+    #[default]
+    Unknown,
+}
+
+/// Compatibility spelling for callers naming prior state as mode evidence.
+pub type InputModeState = InputModePriorState;
 
 /// A lifecycle/evidence event produced by [`InputProbe`].
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -269,23 +308,20 @@ impl InputModeControl {
             Self::MousePixel => 5,
         }
     }
-
-    const fn disable_query(self) -> &'static [u8] {
-        match self {
-            Self::Focus => FOCUS_MODE_DISABLE,
-            Self::BracketedPaste => BRACKETED_PASTE_MODE_DISABLE,
-            Self::MouseCell => b"\x1b[?1000l",
-            Self::MouseMotion => b"\x1b[?1003l",
-            Self::MouseSgr => b"\x1b[?1006l",
-            Self::MousePixel => MOUSE_PIXEL_MODE_RESET,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct ActiveInputProbe {
     token: ProbeToken,
-    generation: ProbeGeneration,
+    write_acknowledged: bool,
+    changed: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct PendingRestoration {
+    kind: InputProbeKind,
+    control: InputModeControl,
+    query: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -295,11 +331,13 @@ struct InputProbeState {
     pending: VecDeque<InputProbeKind>,
     active: [Option<ActiveInputProbe>; 5],
     attempts: [u64; 5],
+    prior: [InputModePriorState; 5],
     control_refs: [u8; 6],
     capabilities: InputCapabilities,
     deadline_ms: u64,
     events: VecDeque<InputProbeEvent>,
-    restorations: VecDeque<Vec<u8>>,
+    restorations: VecDeque<PendingRestoration>,
+    in_flight_restorations: VecDeque<PendingRestoration>,
 }
 
 /// Passive dispatcher adapter for focus, paste, and mouse capability probes.
@@ -326,7 +364,6 @@ impl InputProbe {
     ///
     /// Duplicate kinds are ignored, and an empty subset is valid. Classic
     /// keyboard and mouse paths remain available in every projection.
-    ///
     /// # Errors
     ///
     /// Returns [`InputProbeError::InvalidLimits`] when `limits` is invalid.
@@ -388,10 +425,12 @@ impl InputProbe {
                 pending,
                 active: std::array::from_fn(|_| None),
                 attempts: [0; 5],
+                prior: [InputModePriorState::Disabled; 5],
                 control_refs: [0; 6],
                 deadline_ms: deadline_ms.max(1),
                 events: VecDeque::new(),
                 restorations: VecDeque::new(),
+                in_flight_restorations: VecDeque::new(),
             },
         }
     }
@@ -442,6 +481,91 @@ impl InputProbe {
         }
     }
 
+    /// Return the evidence supplied for one mode's prior state.
+    #[must_use]
+    pub fn prior_state(&self, kind: InputProbeKind) -> InputModePriorState {
+        self.state.prior[kind.index()]
+    }
+
+    /// Return the bounded evidence represented by one mode's prior state.
+    #[must_use]
+    pub fn prior_evidence(&self, kind: InputProbeKind) -> CapabilityEvidenceRecord {
+        let state = match self.prior_state(kind) {
+            InputModePriorState::Disabled => CapabilityEvidence::Unsupported,
+            InputModePriorState::Enabled => CapabilityEvidence::Supported,
+            InputModePriorState::Unknown => CapabilityEvidence::Unknown,
+        };
+        CapabilityEvidenceRecord::new(
+            state,
+            CapabilityEvidenceSource::Configuration,
+            CapabilityConfidence::Confirmed,
+            self.state.generation.session(),
+            0,
+        )
+    }
+
+    /// Set one mode's prior-state evidence before starting a probe.
+    pub fn set_prior_state(&mut self, kind: InputProbeKind, state: InputModePriorState) {
+        if !self.is_active(kind) {
+            self.state.prior[kind.index()] = state;
+            if state == InputModePriorState::Enabled {
+                self.mark_supported_with(
+                    kind,
+                    CapabilityEvidenceSource::Configuration,
+                    CapabilityConfidence::Confirmed,
+                );
+            }
+        }
+    }
+
+    /// Set one mode's prior state from existing capability evidence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::InputCapabilityError::StaleGeneration`] when the
+    /// evidence belongs to another input session.
+    pub fn set_prior_evidence(
+        &mut self,
+        kind: InputProbeKind,
+        evidence: CapabilityEvidenceRecord,
+    ) -> Result<(), crate::InputCapabilityError> {
+        if evidence.session_generation != self.state.generation.session() {
+            return Err(crate::InputCapabilityError::StaleGeneration {
+                expected: self.state.generation.session(),
+                actual: evidence.session_generation,
+            });
+        }
+        let state = match evidence.state {
+            CapabilityEvidence::Supported => InputModePriorState::Enabled,
+            CapabilityEvidence::Unsupported => InputModePriorState::Disabled,
+            CapabilityEvidence::Unknown => InputModePriorState::Unknown,
+        };
+        self.set_prior_state(kind, state);
+        Ok(())
+    }
+
+    /// Return a copy with one mode's prior-state evidence supplied.
+    #[must_use]
+    pub fn with_prior_state(mut self, kind: InputProbeKind, state: InputModePriorState) -> Self {
+        self.set_prior_state(kind, state);
+        self
+    }
+
+    /// Return a copy with one mode's prior evidence supplied.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::InputCapabilityError::StaleGeneration`] when the
+    /// evidence belongs to another input session.
+    pub fn with_prior_evidence(
+        mut self,
+        kind: InputProbeKind,
+        evidence: CapabilityEvidenceRecord,
+    ) -> Result<Self, crate::InputCapabilityError> {
+        self.set_prior_evidence(kind, evidence)?;
+        Ok(self)
+    }
+
     /// Return the generation that owns current evidence.
     #[must_use]
     pub const fn generation(&self) -> &ProbeGeneration {
@@ -460,6 +584,29 @@ impl InputProbe {
         self.state.active[kind.index()].as_ref().map(|active| active.token)
     }
 
+    /// Acknowledge the bytes accepted by the terminal output owner for one
+    /// activation. A complete write is required before an input observation
+    /// can settle the probe; a partial write marks the mode as changed so the
+    /// dispatcher can cancel it and restore the known prior state.
+    pub fn acknowledge_write(&mut self, token: ProbeToken, accepted_bytes: usize) -> bool {
+        let Some(kind) = self.kind_for_token(token) else { return false };
+        let expected_bytes = kind.enable_query().len();
+        if accepted_bytes > expected_bytes {
+            return false;
+        }
+        let changed = accepted_bytes > 0 && self.prior_state(kind) == InputModePriorState::Disabled;
+        let Some(active) = self.state.active[kind.index()].as_mut() else { return false };
+        if active.write_acknowledged {
+            return accepted_bytes == expected_bytes;
+        }
+        active.write_acknowledged = true;
+        active.changed = changed;
+        if changed {
+            self.acquire_kind_controls(kind);
+        }
+        accepted_bytes == expected_bytes
+    }
+
     /// Return whether at least one selected mode has not settled.
     #[must_use]
     pub fn has_pending_queries(&self) -> bool {
@@ -473,19 +620,29 @@ impl InputProbe {
     /// Returns a coordination error when constructing the fixed matcher
     /// exceeds a shared bound.
     pub fn submissions(&self) -> Result<Vec<ProbeSubmission>, InputProbeError> {
-        self.state
-            .pending
-            .iter()
-            .copied()
-            .filter(|kind| self.token(*kind).is_none())
-            .map(|kind| self.submission(kind))
-            .collect()
+        let mut submissions = Vec::new();
+        let mut mouse_selected = false;
+        for kind in self.state.pending.iter().copied() {
+            if self.token(kind).is_some() || !self.can_start(kind) {
+                continue;
+            }
+            if kind.is_mouse() {
+                if mouse_selected {
+                    continue;
+                }
+                mouse_selected = true;
+            }
+            submissions.push(self.submission(kind)?);
+        }
+        Ok(submissions)
     }
 
     /// Start all available selected modes through a shared dispatcher.
     ///
     /// A full coordinator is a normal partial-admission result; callers can
-    /// call this again after another shared probe settles.
+    /// call this again after another shared probe settles. The output owner
+    /// must acknowledge each returned query through
+    /// [`crate::ProbeDispatcher::acknowledge_write`] before reports are accepted.
     ///
     /// # Errors
     ///
@@ -498,7 +655,15 @@ impl InputProbe {
     ) -> Result<Vec<ProbeStart>, InputProbeError> {
         let submissions = self.submissions()?;
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
-        dispatcher.start_available(submissions, at_ms, &mut sinks).map_err(InputProbeError::from)
+        let mut starts = Vec::new();
+        for submission in submissions {
+            match dispatcher.start_owned(submission, at_ms, 0, &mut sinks) {
+                Ok(start) => starts.push(start),
+                Err(ProbeCoordinationError::Limits(crate::ProbeLimitError::Outstanding)) => break,
+                Err(error) => return Err(InputProbeError::from(error)),
+            }
+        }
+        Ok(starts)
     }
 
     /// Alias for [`Self::start`].
@@ -540,14 +705,22 @@ impl InputProbe {
     /// Return reset bytes waiting for the terminal output owner.
     #[must_use]
     pub fn drain_restoration_queries(&mut self) -> Vec<Vec<u8>> {
-        self.state.restorations.drain(..).collect()
+        let pending = self.state.restorations.drain(..).collect::<Vec<_>>();
+        let queries = pending.iter().map(|item| item.query.clone()).collect();
+        self.state.in_flight_restorations.extend(pending);
+        queries
     }
 
     /// Return reset bytes waiting for the terminal output owner without
     /// removing them from the queue.
     #[must_use]
     pub fn restoration_queries(&self) -> Vec<Vec<u8>> {
-        self.state.restorations.iter().cloned().collect()
+        self.state
+            .restorations
+            .iter()
+            .chain(self.state.in_flight_restorations.iter())
+            .map(|item| item.query.clone())
+            .collect()
     }
 
     /// Alias for [`Self::drain_restoration_queries`].
@@ -571,7 +744,36 @@ impl InputProbe {
     /// Return whether reset work is waiting.
     #[must_use]
     pub fn has_restoration_queries(&self) -> bool {
-        !self.state.restorations.is_empty()
+        !self.state.restorations.is_empty() || !self.state.in_flight_restorations.is_empty()
+    }
+
+    /// Acknowledge one reset write after the output owner accepts all bytes.
+    ///
+    /// A short or failed write remains in flight so the caller can retry it;
+    /// mutually exclusive mouse probes stay blocked until this succeeds.
+    #[must_use]
+    pub fn acknowledge_restoration(&mut self, query: &[u8], accepted_bytes: usize) -> bool {
+        if accepted_bytes != query.len() {
+            return false;
+        }
+        if let Some(index) =
+            self.state.in_flight_restorations.iter().position(|pending| pending.query == query)
+        {
+            let _ = self.state.in_flight_restorations.remove(index);
+            return true;
+        }
+        let Some(index) = self.state.restorations.iter().position(|pending| pending.query == query)
+        else {
+            return false;
+        };
+        let _ = self.state.restorations.remove(index);
+        true
+    }
+
+    /// Alias for [`Self::acknowledge_restoration`].
+    #[must_use]
+    pub fn acknowledge_restore(&mut self, query: &[u8], accepted_bytes: usize) -> bool {
+        self.acknowledge_restoration(query, accepted_bytes)
     }
 
     /// Reset the adapter for a new generation without owning the dispatcher.
@@ -586,6 +788,20 @@ impl InputProbe {
         self.release_all_controls();
         self.state.generation = generation.clone();
         self.state.capabilities = InputCapabilities::classic_for_session(generation.session());
+        let enabled = self
+            .state
+            .selected
+            .iter()
+            .copied()
+            .filter(|kind| self.prior_state(*kind) == InputModePriorState::Enabled)
+            .collect::<Vec<_>>();
+        for kind in enabled {
+            self.mark_supported_with(
+                kind,
+                CapabilityEvidenceSource::Configuration,
+                CapabilityConfidence::Confirmed,
+            );
+        }
         self.state.pending = self.state.selected.iter().copied().collect();
         self.state.active = std::array::from_fn(|_| None);
         self.state.attempts = [0; 5];
@@ -611,6 +827,32 @@ impl InputProbe {
         self.state.pending = self.state.selected.iter().copied().collect();
     }
 
+    /// Cancel all active tokens through the shared dispatcher.
+    ///
+    /// Unlike [`Self::abort`], this method releases coordinator slots as well
+    /// as local mode ownership and is the safe path for an output/drop error.
+    ///
+    /// # Errors
+    ///
+    /// Returns an input-probe error when one cancellation cannot be admitted.
+    pub fn cancel_active(
+        &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
+    ) -> Result<Vec<ProbeEvent>, InputProbeError> {
+        let tokens = self
+            .state
+            .active
+            .iter()
+            .filter_map(|active| active.as_ref().map(|item| item.token))
+            .collect::<Vec<_>>();
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        let mut events = Vec::with_capacity(tokens.len());
+        for token in tokens {
+            events.push(dispatcher.cancel(token, &mut sinks).map_err(InputProbeError::from)?);
+        }
+        Ok(events)
+    }
+
     fn submission(&self, kind: InputProbeKind) -> Result<ProbeSubmission, InputProbeError> {
         let matcher = ProbeMatcher::new(
             crate::InputReplyKind::Csi,
@@ -626,35 +868,29 @@ impl InputProbe {
         Ok(ProbeSubmission::new(spec, kind.enable_query()))
     }
 
-    fn observed_tokens(&self, record: &crate::TerminalInputEvent) -> Vec<ProbeToken> {
-        if record.session_generation != self.state.generation.session()
-            || record.route_generation != self.state.generation.route()
+    fn can_start(&self, kind: InputProbeKind) -> bool {
+        if self.prior_state(kind) != InputModePriorState::Disabled
+            || self.restoration_pending_for(kind)
         {
-            return Vec::new();
+            return false;
         }
-        self.state
-            .selected
-            .iter()
-            .copied()
-            .filter(|kind| kind.accepts(&record.event))
-            .filter_map(|kind| self.token(kind))
-            .collect()
+        if !kind.is_mouse() {
+            return true;
+        }
+        if self.state.selected.iter().copied().any(|other| {
+            other.is_mouse() && self.prior_state(other) != InputModePriorState::Disabled
+        }) {
+            return false;
+        }
+        !self.state.selected.iter().copied().any(|other| other.is_mouse() && self.is_active(other))
     }
 
-    fn failed_tokens(&self, record: &crate::TerminalInputEvent) -> Vec<ProbeToken> {
-        if record.session_generation != self.state.generation.session()
-            || record.route_generation != self.state.generation.route()
-        {
-            return Vec::new();
-        }
-        if !matches!(record.event, InputEvent::Error(_) | InputEvent::Eof) {
-            return Vec::new();
-        }
+    fn restoration_pending_for(&self, kind: InputProbeKind) -> bool {
         self.state
-            .active
+            .restorations
             .iter()
-            .filter_map(|active| active.as_ref().map(|item| item.token))
-            .collect()
+            .chain(self.state.in_flight_restorations.iter())
+            .any(|pending| pending.kind == kind || (kind.is_mouse() && pending.kind.is_mouse()))
     }
 
     fn apply_probe_event(&mut self, event: &ProbeEvent) {
@@ -662,11 +898,20 @@ impl InputProbe {
         let token = event_token(event);
         let Some(kind) = self.kind_for_token(token) else { return };
         match event {
-            ProbeEvent::Completed { generation, .. } if generation == &self.state.generation => {
+            ProbeEvent::Completed { generation, .. }
+                if generation == &self.state.generation
+                    && self.state.active[kind.index()]
+                        .as_ref()
+                        .is_some_and(|active| active.write_acknowledged) =>
+            {
+                let changed =
+                    self.state.active[kind.index()].as_ref().is_some_and(|active| active.changed);
                 self.state.active[kind.index()] = None;
                 self.mark_supported(kind);
                 self.push_event(InputProbeEvent::Observed { kind });
-                self.release_kind_controls(kind);
+                if changed {
+                    self.release_kind_controls(kind);
+                }
             }
             ProbeEvent::Completed { .. }
             | ProbeEvent::TimedOut { .. }
@@ -679,16 +924,32 @@ impl InputProbe {
     }
 
     fn fail_kind(&mut self, kind: InputProbeKind) {
+        let changed = self.state.active[kind.index()].as_ref().is_some_and(|active| active.changed);
         self.state.active[kind.index()] = None;
         self.enqueue_pending(kind);
-        self.release_kind_controls(kind);
+        if changed {
+            self.release_kind_controls(kind);
+        }
     }
 
     fn mark_supported(&mut self, kind: InputProbeKind) {
-        let record = CapabilityEvidenceRecord::new(
-            CapabilityEvidence::Supported,
+        self.mark_supported_with(
+            kind,
             CapabilityEvidenceSource::LiveBehavior,
             CapabilityConfidence::Observed,
+        );
+    }
+
+    fn mark_supported_with(
+        &mut self,
+        kind: InputProbeKind,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        let record = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            source,
+            confidence,
             self.state.generation.session(),
             0,
         );
@@ -732,56 +993,52 @@ impl InputProbe {
     }
 
     fn release_kind_controls(&mut self, kind: InputProbeKind) {
-        for control in kind.controls().iter().rev() {
+        let mut changed = false;
+        for control in kind.controls() {
             let index = control.index();
-            if self.state.control_refs[index] == 0 {
-                continue;
+            if self.state.control_refs[index] != 0 {
+                self.state.control_refs[index] = 0;
+                changed = true;
             }
-            self.state.control_refs[index] -= 1;
-            if self.state.control_refs[index] == 0 {
-                self.queue_restoration(kind, control.disable_query());
-            }
+        }
+        if changed {
+            let control = kind.controls().first().copied().unwrap_or(InputModeControl::Focus);
+            self.queue_restoration(kind, control, kind.disable_query());
         }
     }
 
     fn release_all_controls(&mut self) {
-        let mut controls = Vec::new();
-        for (index, references) in self.state.control_refs.iter_mut().enumerate().rev() {
-            if *references == 0 {
-                continue;
-            }
-            *references = 0;
-            let control = match index {
-                0 => InputModeControl::Focus,
-                1 => InputModeControl::BracketedPaste,
-                2 => InputModeControl::MouseCell,
-                3 => InputModeControl::MouseMotion,
-                4 => InputModeControl::MouseSgr,
-                5 => InputModeControl::MousePixel,
-                _ => continue,
-            };
-            controls.push(control);
-        }
-        for control in controls {
-            let kind = self
-                .state
-                .selected
-                .iter()
-                .copied()
-                .find(|selected| selected.controls().contains(&control))
-                .unwrap_or(InputProbeKind::Focus);
-            self.queue_restoration(kind, control.disable_query());
+        let active = self
+            .state
+            .selected
+            .iter()
+            .copied()
+            .filter(|kind| {
+                self.state.active[kind.index()].as_ref().is_some_and(|active| active.changed)
+            })
+            .collect::<Vec<_>>();
+        for kind in active {
+            self.release_kind_controls(kind);
         }
     }
 
-    fn queue_restoration(&mut self, kind: InputProbeKind, query: &[u8]) {
-        if self.state.restorations.iter().any(|queued| queued == query)
+    fn queue_restoration(&mut self, kind: InputProbeKind, control: InputModeControl, query: &[u8]) {
+        if self
+            .state
+            .restorations
+            .iter()
+            .chain(self.state.in_flight_restorations.iter())
+            .any(|queued| queued.control == control)
             || self.state.restorations.len() >= MAX_RESTORATION_QUERIES
         {
             return;
         }
         let query = query.to_vec();
-        self.state.restorations.push_back(query.clone());
+        self.state.restorations.push_back(PendingRestoration {
+            kind,
+            control,
+            query: query.clone(),
+        });
         self.push_event(InputProbeEvent::Restored { kind, query });
     }
 
@@ -807,24 +1064,35 @@ impl ProbeEventSink for InputProbe {
         }) else {
             return;
         };
-        if self.state.active[kind.index()].is_some() {
+        if self.state.active[kind.index()].is_some() || !self.can_start(kind) {
             return;
         }
-        self.state.active[kind.index()] =
-            Some(ActiveInputProbe { token: start.token, generation: start.generation.clone() });
+        self.state.active[kind.index()] = Some(ActiveInputProbe {
+            token: start.token,
+            write_acknowledged: false,
+            changed: false,
+        });
         self.state.attempts[kind.index()] = self.state.attempts[kind.index()].saturating_add(1);
         if let Some(index) = self.state.pending.iter().position(|pending| *pending == kind) {
             let _ = self.state.pending.remove(index);
         }
-        self.acquire_kind_controls(kind);
     }
 
-    fn probe_input(&mut self, record: &crate::TerminalInputEvent) -> Vec<ProbeToken> {
-        self.observed_tokens(record)
+    fn probe_claim(&mut self, start: &ProbeStart) -> Option<ProbeObservationKind> {
+        let kind = self.state.selected.iter().copied().find(|kind| {
+            start.name == kind.name()
+                && start.query == kind.enable_query()
+                && start.generation == self.state.generation
+                && self.prior_state(*kind) == InputModePriorState::Disabled
+                && self.can_start(*kind)
+        })?;
+        Some(kind.observation_kind())
     }
 
-    fn probe_input_error(&mut self, record: &crate::TerminalInputEvent) -> Vec<ProbeToken> {
-        self.failed_tokens(record)
+    fn probe_input(&mut self, _record: &crate::TerminalInputEvent) {}
+
+    fn probe_write_acknowledged(&mut self, token: ProbeToken, accepted_bytes: usize) {
+        let _ = self.acknowledge_write(token, accepted_bytes);
     }
 
     fn probe_event(&mut self, event: &ProbeEvent) {
@@ -862,10 +1130,23 @@ fn event_token(event: &ProbeEvent) -> ProbeToken {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{InputParser, InputReplyKind, ProbeDispatcher, TerminalInputEvent};
+    use crate::{InputParser, InputReplyKind, MouseEncoding, ProbeDispatcher, TerminalInputEvent};
 
     fn record(event: InputEvent) -> TerminalInputEvent {
         TerminalInputEvent { session_generation: 0, route_generation: String::from("0"), event }
+    }
+
+    fn acknowledge(
+        dispatcher: &mut ProbeDispatcher,
+        probe: &mut InputProbe,
+        starts: &[ProbeStart],
+    ) {
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [probe];
+        for start in starts {
+            dispatcher
+                .acknowledge_write(start.token, start.query.len(), &mut sinks)
+                .expect("write acknowledgement");
+        }
     }
 
     #[test]
@@ -891,6 +1172,7 @@ mod tests {
         let starts = probe.start(&mut dispatcher, 0).expect("start");
         assert_eq!(starts.len(), 1);
         assert_eq!(starts[0].query, BRACKETED_PASTE_MODE_ENABLE);
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         let events = probe
             .poll(&mut dispatcher, [record(InputEvent::Paste(String::from("secret")))], 1)
             .expect("observation");
@@ -908,6 +1190,113 @@ mod tests {
     }
 
     #[test]
+    fn observation_waits_for_write_acknowledgement() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let starts = probe.start(&mut dispatcher, 0).expect("start");
+        let records = [record(InputEvent::Focus(true))];
+        assert!(probe.poll(&mut dispatcher, records, 1).expect("before ack").is_empty());
+        assert!(!probe.supports(InputProbeKind::Focus));
+        assert_eq!(dispatcher.outstanding(), 1);
+        acknowledge(&mut dispatcher, &mut probe, &starts);
+        probe.poll(&mut dispatcher, [record(InputEvent::Focus(true))], 2).expect("after ack");
+        assert!(probe.supports(InputProbeKind::Focus));
+        assert_eq!(dispatcher.outstanding(), 0);
+    }
+
+    #[test]
+    fn prior_owned_modes_are_not_activated_or_reset() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
+            .expect("probe")
+            .with_prior_state(InputProbeKind::Focus, InputModePriorState::Enabled);
+        assert!(probe.start(&mut dispatcher, 0).expect("no owned start").is_empty());
+        dispatcher.close(&mut [&mut probe]);
+        assert!(!probe.has_restoration_queries());
+        assert!(probe.supports(InputProbeKind::Focus));
+    }
+
+    #[test]
+    fn short_activation_write_cancels_and_restores_only_accepted_mode() {
+        let limits = ProbeLimits { max_outstanding_probes: 2, ..ProbeLimits::DEFAULT };
+        let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus, InputProbeKind::BracketedPaste], limits)
+                .expect("probe");
+        let starts = probe.start(&mut dispatcher, 0).expect("starts");
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+        let _ = dispatcher
+            .acknowledge_write(starts[0].token, 1, &mut sinks)
+            .expect("partial write cancellation");
+        assert_eq!(dispatcher.outstanding(), 1);
+        let restores = probe.drain_restoration_queries();
+        assert_eq!(restores, vec![FOCUS_MODE_DISABLE.to_vec()]);
+        assert!(probe.acknowledge_restoration(&restores[0], restores[0].len()));
+        assert!(!probe.supports(InputProbeKind::Focus));
+    }
+
+    #[test]
+    fn zero_byte_activation_failure_releases_token_without_reset() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let starts = probe.start(&mut dispatcher, 0).expect("start");
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+        let events = dispatcher
+            .acknowledge_write(starts[0].token, 0, &mut sinks)
+            .expect("failed write cancellation");
+        assert!(events.iter().any(|event| matches!(event, ProbeEvent::Cancelled { .. })));
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert!(!probe.has_restoration_queries());
+    }
+
+    #[test]
+    fn over_limit_write_acknowledgement_cancels_before_returning_error() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let starts = probe.start(&mut dispatcher, 0).expect("start");
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
+        assert_eq!(
+            dispatcher.acknowledge_write(starts[0].token, starts[0].query.len() + 1, &mut sinks),
+            Err(ProbeCoordinationError::InvalidWriteAcknowledgement)
+        );
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert!(!probe.has_restoration_queries());
+    }
+
+    #[test]
+    fn dispatcher_timestamp_error_cleans_owned_mode_tokens() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let starts = probe.start(&mut dispatcher, 1).expect("start");
+        acknowledge(&mut dispatcher, &mut probe, &starts);
+        let result = probe.poll(&mut dispatcher, [], 0);
+        assert!(matches!(
+            result,
+            Err(InputProbeError::Coordination(ProbeCoordinationError::InvalidTimestamp))
+        ));
+        assert_eq!(dispatcher.outstanding(), 0);
+        assert!(!probe.drain_restoration_queries().is_empty());
+    }
+
+    #[test]
+    fn cancel_active_releases_dispatcher_slot_before_probe_drop() {
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe =
+            InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
+        let starts = probe.start(&mut dispatcher, 0).expect("start");
+        acknowledge(&mut dispatcher, &mut probe, &starts);
+        let events = probe.cancel_active(&mut dispatcher).expect("cancel active");
+        assert!(events.iter().any(|event| matches!(event, ProbeEvent::Cancelled { .. })));
+        assert_eq!(dispatcher.outstanding(), 0);
+        let restores = probe.drain_restoration_queries();
+        assert_eq!(restores, vec![FOCUS_MODE_DISABLE.to_vec()]);
+    }
+
+    #[test]
     fn mouse_observations_enable_each_selected_feature() {
         let mut dispatcher =
             ProbeDispatcher::new(ProbeLimits { max_outstanding_probes: 3, ..ProbeLimits::DEFAULT })
@@ -917,7 +1306,9 @@ mod tests {
             ProbeLimits { max_outstanding_probes: 3, ..ProbeLimits::DEFAULT },
         )
         .expect("probe");
-        assert_eq!(probe.start(&mut dispatcher, 0).expect("starts").len(), 3);
+        let starts = probe.start(&mut dispatcher, 0).expect("starts");
+        assert_eq!(starts.len(), 1);
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         let mouse = crate::MouseEvent {
             button: crate::MouseButton::Primary,
             action: MouseAction::Press,
@@ -925,15 +1316,40 @@ mod tests {
             row: 3,
             motion: false,
             modifiers: sytui_protocol::Modifiers::empty(),
+            encoding: MouseEncoding::Sgr,
+            coordinate_unit: crate::MouseCoordinateUnit::Cell,
         };
         probe.poll(&mut dispatcher, [record(InputEvent::Mouse(mouse))], 1).expect("cell/pixel");
         assert!(probe.capabilities().mouse.supports_cell());
-        assert!(probe.capabilities().mouse.supports_pixel());
         assert!(!probe.capabilities().mouse.supports_motion());
+        assert!(probe.start(&mut dispatcher, 1).expect("blocked motion").is_empty());
 
+        let mut restores = probe.drain_restoration_queries();
+        for query in &restores {
+            assert!(probe.acknowledge_restoration(query, query.len()));
+        }
+        restores.clear();
+        let starts = probe.start(&mut dispatcher, 2).expect("motion start");
+        assert_eq!(starts.len(), 1);
+        assert_eq!(starts[0].name, InputProbeKind::MouseMotion.name());
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         let motion = crate::MouseEvent { action: MouseAction::Motion, motion: true, ..mouse };
         probe.poll(&mut dispatcher, [record(InputEvent::Mouse(motion))], 2).expect("motion");
         assert!(probe.capabilities().mouse.supports_motion());
+        for query in probe.drain_restoration_queries() {
+            assert!(probe.acknowledge_restoration(&query, query.len()));
+        }
+        let starts = probe.start(&mut dispatcher, 3).expect("pixel start");
+        assert_eq!(starts.len(), 1);
+        assert_eq!(starts[0].name, InputProbeKind::MousePixel.name());
+        acknowledge(&mut dispatcher, &mut probe, &starts);
+        let pixel = crate::MouseEvent {
+            encoding: MouseEncoding::SgrPixels,
+            coordinate_unit: crate::MouseCoordinateUnit::Pixel,
+            ..mouse
+        };
+        probe.poll(&mut dispatcher, [record(InputEvent::Mouse(pixel))], 3).expect("pixel");
+        assert!(probe.capabilities().mouse.supports_pixel());
         assert_eq!(dispatcher.outstanding(), 0);
     }
 
@@ -944,15 +1360,20 @@ mod tests {
         let mut dispatcher = ProbeDispatcher::new(limits).expect("dispatcher");
         let mut probe = InputProbe::new([InputProbeKind::Focus, InputProbeKind::MouseCell], limits)
             .expect("probe");
-        assert_eq!(probe.start(&mut dispatcher, 0).expect("starts").len(), 2);
+        let starts = probe.start(&mut dispatcher, 0).expect("starts");
+        assert_eq!(starts.len(), 2);
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         probe.poll(&mut dispatcher, [], 11).expect("timeout");
         assert_eq!(dispatcher.outstanding(), 0);
         let first_restore = probe.drain_restoration_queries();
         assert!(first_restore.iter().any(|query| query == FOCUS_MODE_DISABLE));
-        assert!(first_restore.iter().any(|query| query == b"\x1b[?1006l"));
-        assert!(first_restore.iter().any(|query| query == b"\x1b[?1000l"));
+        assert!(first_restore.iter().any(|query| query == MOUSE_CELL_MODE_DISABLE));
+        for query in &first_restore {
+            assert!(probe.acknowledge_restoration(query, query.len()));
+        }
 
-        let _ = probe.start(&mut dispatcher, 12).expect("retry");
+        let starts = probe.start(&mut dispatcher, 12).expect("retry");
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         assert_eq!(dispatcher.outstanding(), 2);
         dispatcher.close(&mut [&mut probe]);
         assert_eq!(dispatcher.outstanding(), 0);
@@ -966,7 +1387,8 @@ mod tests {
         let mut probe =
             InputProbe::new([InputProbeKind::Focus, InputProbeKind::BracketedPaste], limits)
                 .expect("probe");
-        assert_eq!(probe.start(&mut dispatcher, 0).expect("starts").len(), 2);
+        let starts = probe.start(&mut dispatcher, 0).expect("starts");
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         let events = probe
             .poll(
                 &mut dispatcher,
@@ -1001,15 +1423,22 @@ mod tests {
         let mut dispatcher = ProbeDispatcher::default();
         let mut probe =
             InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
-        assert_eq!(probe.start(&mut dispatcher, 0).expect("start").len(), 1);
+        let starts = probe.start(&mut dispatcher, 0).expect("start");
+        assert_eq!(starts.len(), 1);
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         let next = ProbeGeneration::new(1, "route-2").expect("generation");
         dispatcher.reconnect(next.clone(), 1, &mut [&mut probe]).expect("reconnect");
         assert_eq!(probe.generation(), &next);
         assert_eq!(probe.capabilities().session_generation(), 1);
         assert!(!probe.capabilities().supports_focus());
-        assert_eq!(probe.drain_restoration_queries(), vec![FOCUS_MODE_DISABLE.to_vec()]);
+        let restores = probe.drain_restoration_queries();
+        assert_eq!(restores, vec![FOCUS_MODE_DISABLE.to_vec()]);
+        for query in &restores {
+            assert!(probe.acknowledge_restoration(query, query.len()));
+        }
         assert_eq!(dispatcher.outstanding(), 0);
-        let _ = probe.start(&mut dispatcher, 2).expect("new start");
+        let starts = probe.start(&mut dispatcher, 2).expect("new start");
+        acknowledge(&mut dispatcher, &mut probe, &starts);
         let stale = TerminalInputEvent {
             session_generation: 0,
             route_generation: String::from("0"),
@@ -1032,5 +1461,24 @@ mod tests {
                 InputEvent::Reply { kind: InputReplyKind::Csi, .. }
             )) || result.events.iter().any(|record| matches!(record.event, InputEvent::Mouse(_)))
         );
+    }
+
+    #[test]
+    fn pixel_probe_stays_unknown_without_parser_pixel_provenance() {
+        let limits = ProbeLimits::DEFAULT;
+        let mut dispatcher = ProbeDispatcher::default();
+        let mut probe = InputProbe::new([InputProbeKind::MousePixel], limits).expect("probe");
+        let starts = probe.start(&mut dispatcher, 0).expect("start");
+        acknowledge(&mut dispatcher, &mut probe, &starts);
+        let mut parser = InputParser::new();
+        let records = parser.feed(b"\x1b[<0;240;120M", 1).events;
+        probe.poll(&mut dispatcher, records, 1).expect("cell report");
+        assert!(!probe.supports(InputProbeKind::MousePixel));
+        assert_eq!(dispatcher.outstanding(), 1);
+
+        parser.set_mouse_encoding(MouseEncoding::SgrPixels);
+        let records = parser.feed(b"\x1b[<0;240;120M", 2).events;
+        probe.poll(&mut dispatcher, records, 2).expect("pixel report");
+        assert!(probe.supports(InputProbeKind::MousePixel));
     }
 }

@@ -268,6 +268,10 @@ pub enum ProbeCoordinationError {
     UnknownProbe,
     /// The coordinator is closed.
     Closed,
+    /// A write acknowledgement exceeds the admitted query bytes.
+    InvalidWriteAcknowledgement,
+    /// A probe owner is not present in the sink set or claimed the wrong kind.
+    InvalidOwnership,
 }
 
 impl fmt::Display for ProbeCoordinationError {
@@ -281,6 +285,10 @@ impl fmt::Display for ProbeCoordinationError {
             Self::InvalidTimestamp => formatter.write_str("probe timestamp moved backwards"),
             Self::UnknownProbe => formatter.write_str("probe token is not active"),
             Self::Closed => formatter.write_str("probe coordinator is closed"),
+            Self::InvalidWriteAcknowledgement => {
+                formatter.write_str("probe write acknowledgement is invalid")
+            }
+            Self::InvalidOwnership => formatter.write_str("probe owner is invalid"),
         }
     }
 }
