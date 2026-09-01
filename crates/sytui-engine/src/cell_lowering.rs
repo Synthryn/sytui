@@ -200,6 +200,7 @@ pub(crate) struct CellLoweredNode {
     source_order: usize,
     stacking: StackingMetadata,
     clip: Option<CompositeClip>,
+    visible: bool,
     operation: CellLoweredOperation,
 }
 
@@ -227,6 +228,11 @@ impl CellLoweredNode {
     /// Return the conservative cell clip, if one is inherited.
     pub(crate) const fn clip(&self) -> Option<CompositeClip> {
         self.clip
+    }
+
+    /// Return whether this node has visible cell geometry after clipping.
+    pub(crate) const fn visible(&self) -> bool {
+        self.visible
     }
 
     /// Return the explicit cell operation.
@@ -275,6 +281,7 @@ impl CellOmission {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct CellLoweringResult {
     style: Option<CellFallback>,
+    style_omissions: Vec<CellOmissionReason>,
     nodes: Vec<CellLoweredNode>,
     paint_order: Vec<usize>,
     omissions: Vec<CellOmission>,
@@ -284,6 +291,12 @@ impl CellLoweringResult {
     /// Return the style's complete cell fallback, if a style was supplied.
     pub(crate) const fn style(&self) -> Option<CellFallback> {
         self.style
+    }
+
+    /// Return style-level omissions that are not represented by
+    /// [`CellFallback`], such as a blurred or spread shadow.
+    pub(crate) fn style_omissions(&self) -> &[CellOmissionReason] {
+        &self.style_omissions
     }
 
     /// Return all nodes in canonical source order, including structural nodes.
@@ -312,6 +325,9 @@ impl CellLoweringResult {
     ) -> Result<Vec<PaintSurface>, CellLoweringError> {
         let mut surfaces = Vec::new();
         for (paint_order, node) in self.ordered_nodes().enumerate() {
+            if !node.visible() {
+                continue;
+            }
             let (CellLoweredOperation::NativeCell { surface }
             | CellLoweredOperation::NativeText { surface, .. }) = node.operation()
             else {
@@ -327,12 +343,14 @@ impl CellLoweringResult {
             let paint_order = u64::try_from(paint_order).map_err(|_| {
                 CellLoweringError::limit("cell paint order exceeds the surface order bound")
             })?;
-            let mut output = PaintSurface::new(frame.clone(), VisualLayer::Content, paint_order)
-                .with_z_index(node.stacking().z_index)
-                .with_origin(node.bounds().x, node.bounds().y);
-            if let Some(clip) = node.clip() {
-                output = output.with_clip(clip);
-            }
+            let inherited =
+                node.clip().map(|clip| PaintRect::new(clip.x, clip.y, clip.width, clip.height));
+            let clip = intersect_rect(node.bounds(), inherited.unwrap_or(node.bounds()))?;
+            let Some(clip) = clip else { continue };
+            let clip = composite_clip(clip);
+            let output = PaintSurface::new(frame.clone(), VisualLayer::Content, paint_order)
+                .with_origin(node.bounds().x, node.bounds().y)
+                .with_clip(clip);
             surfaces.push(output);
         }
         Ok(surfaces)
@@ -356,6 +374,19 @@ pub(crate) fn lower(
     style: Option<&StyleIR>,
     paint: &PaintIR,
 ) -> Result<CellLoweringResult, CellLoweringError> {
+    let mut style_omissions = Vec::new();
+    if let Some(style) = style {
+        // `StylePaint::cell_fallback` intentionally collapses a rich shadow
+        // to `None`; retain the reason here so no-shadow and omitted-shadow
+        // remain distinguishable without widening `style_ir`.
+        if style
+            .paint()
+            .shadow()
+            .is_some_and(|shadow| shadow.blur_radius() != 0 || shadow.spread() != 0)
+        {
+            style_omissions.push(CellOmissionReason::BlurredShadow);
+        }
+    }
     let style = style.map(lower_style).transpose()?;
     paint.validate().map_err(|error| paint_error(&error))?;
     if paint.node_count() > MAX_CELL_LOWERING_NODES {
@@ -379,6 +410,14 @@ pub(crate) fn lower(
         let context = analysis.context_for(source_order)?;
         let entry = analysis.entry_for(source_order);
         let operation = lower_node(node, entry, context, &analysis)?;
+        let visible = if context.empty_clip {
+            false
+        } else {
+            match context.clip {
+                Some(clip) => intersect_rect(node.bounds(), clip)?.is_some(),
+                None => true,
+            }
+        };
         let index = nodes.len();
         if source_order >= node_indexes.len() {
             return Err(CellLoweringError::invalid(
@@ -400,6 +439,7 @@ pub(crate) fn lower(
             source_order,
             stacking: node.stacking(),
             clip: context.clip.map(composite_clip),
+            visible,
             operation,
         });
     }
@@ -416,7 +456,7 @@ pub(crate) fn lower(
             })?;
         paint_order.push(index);
     }
-    Ok(CellLoweringResult { style, nodes, paint_order, omissions })
+    Ok(CellLoweringResult { style, style_omissions, nodes, paint_order, omissions })
 }
 
 #[expect(clippy::too_many_lines, reason = "one node-kind match keeps cell fallbacks exhaustive")]
@@ -426,9 +466,6 @@ fn lower_node(
     context: ContextFacts,
     analysis: &CellOrderAnalysis<'_>,
 ) -> Result<CellLoweredOperation, CellLoweringError> {
-    if context.empty_clip {
-        return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
-    }
     match node {
         PaintNode::NativeTextAnchor(anchor) => {
             let mut promotion = anchor.promotion.clone().unwrap_or_default();
@@ -466,6 +503,9 @@ fn lower_node(
             })
         }
         PaintNode::CellSurface(surface) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
@@ -475,6 +515,9 @@ fn lower_node(
             Ok(CellLoweredOperation::NativeCell { surface: surface.clone() })
         }
         PaintNode::Rect(rect) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
@@ -485,6 +528,9 @@ fn lower_node(
             })
         }
         PaintNode::RoundedRect(rect) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
@@ -495,6 +541,9 @@ fn lower_node(
             })
         }
         PaintNode::Gradient(gradient) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
@@ -505,6 +554,9 @@ fn lower_node(
             })
         }
         PaintNode::Shadow(shadow) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
@@ -520,12 +572,21 @@ fn lower_node(
             })
         }
         PaintNode::Image(_) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Image })
         }
         PaintNode::Clip(_) | PaintNode::ClipChain(_) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             Ok(CellLoweredOperation::Clip { rounded: context.rounded_clip })
         }
         PaintNode::Transform(transform) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if transform.transform == PaintTransform::identity() {
                 Ok(CellLoweredOperation::Structural)
             } else {
@@ -533,6 +594,9 @@ fn lower_node(
             }
         }
         PaintNode::OpacityGroup(group) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
             if group.opacity == u8::MAX {
                 Ok(CellLoweredOperation::Structural)
             } else {
@@ -797,8 +861,9 @@ mod tests {
         StyleGradientStop, StyleLayout, StylePaint,
     };
     use crate::{
-        LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow, PaintClip, PaintClipChainBuilder,
-        TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, compose, default_unicode_profile,
+        CursorShape, LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow, PaintClip,
+        PaintClipChainBuilder, TextCursor, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
+        compose, default_unicode_profile,
     };
 
     fn rect() -> PaintRect {
@@ -888,6 +953,55 @@ mod tests {
             }
         );
         assert_eq!(fallback.paint().opacity(), CellOpacityFallback::Preblend(128));
+    }
+
+    #[test]
+    fn style_shadow_omission_does_not_conflate_with_no_shadow() {
+        let no_shadow = StyleIR::try_new(
+            StyleLayout::default(),
+            StylePaint::default(),
+            LayoutOverflow::Visible,
+            StackingMetadata::default(),
+            NativeTextPolicy::Preferred,
+        )
+        .expect("style");
+        let shadow = crate::style_ir::StyleShadow::try_new(
+            PaintPoint::new(0, 0),
+            1,
+            0,
+            PaintColor::rgb(1, 2, 3),
+        )
+        .expect("shadow");
+        let paint = StylePaint::try_new(
+            PaintColor::default(),
+            PaintColor::default(),
+            StyleBorder::none(),
+            0,
+            None,
+            Some(shadow),
+            OpacityIntent::Opaque,
+        )
+        .expect("paint");
+        let blurred = StyleIR::try_new(
+            StyleLayout::default(),
+            paint,
+            LayoutOverflow::Visible,
+            StackingMetadata::default(),
+            NativeTextPolicy::Preferred,
+        )
+        .expect("style");
+        let no_shadow_result = lower(Some(&no_shadow), &PaintIR::default()).expect("lower");
+        let blurred_result = lower(Some(&blurred), &PaintIR::default()).expect("lower");
+        assert!(no_shadow_result.style_omissions().is_empty());
+        assert_eq!(blurred_result.style_omissions(), &[CellOmissionReason::BlurredShadow]);
+        assert_eq!(
+            no_shadow_result.style().expect("fallback").paint().shadow(),
+            CellShadowFallback::None
+        );
+        assert_eq!(
+            blurred_result.style().expect("fallback").paint().shadow(),
+            CellShadowFallback::None
+        );
     }
 
     #[test]
@@ -1017,6 +1131,43 @@ mod tests {
     }
 
     #[test]
+    fn empty_visual_clip_keeps_promoted_text_metadata_but_materializes_no_surface() {
+        let mut builder = PaintClipChainBuilder::new();
+        builder.push(PaintClip::rect(PaintRect::new(0, 0, 1, 1))).expect("first clip");
+        builder.push(PaintClip::rect(PaintRect::new(3, 0, 1, 1))).expect("second clip");
+        let chain = builder.finish().expect("clip chain");
+        let source = NativeTextSource::new("semantic").expect("source");
+        let resource = native_resource(12);
+        let text = PaintNode::NativeTextAnchor(
+            crate::NativeTextAnchor::new(resource, PaintRect::new(0, 0, 1, 1))
+                .with_baseline(1)
+                .with_source(source.clone())
+                .with_policy(NativeTextPolicy::Allowed)
+                .with_promotion_reason(RasterPromotionReason::Opacity),
+        );
+        let list = PaintIR::from_nodes(vec![PaintNode::clip_chain(chain, vec![text])])
+            .expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let text = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("text node");
+        assert!(!text.visible());
+        let CellLoweredOperation::NativeText { text, .. } = text.operation() else {
+            panic!("empty clip must retain the native text fallback")
+        };
+        assert_eq!(text.baseline(), 1);
+        assert_eq!(text.source(), Some(&source));
+        assert!(
+            text.promotion()
+                .is_some_and(|promotion| promotion.contains(RasterPromotionReason::Opacity))
+        );
+        let frames = BTreeMap::new();
+        assert!(lowered.native_surfaces(&frames).expect("no visual surface").is_empty());
+    }
+
+    #[test]
     fn rounded_clip_propagates_conservative_bounds_and_clipping_reason() {
         let mut builder = PaintClipChainBuilder::new();
         builder.push(PaintClip::rounded_rect(rect(), 1)).expect("clip entry");
@@ -1060,6 +1211,66 @@ mod tests {
         let composed = compose(1, 1, &surfaces).expect("compose");
         assert_eq!(composed.screen().text_at(0, 0), Some("X"));
         assert_eq!(composed.screen().cell(0, 0).expect("cell").style().id(), 9);
+    }
+
+    #[test]
+    fn native_surfaces_clip_oversized_frames_and_cursors_to_node_bounds() {
+        let resource = native_resource(13);
+        let list = PaintIR::from_nodes(vec![PaintNode::native_text_anchor(
+            resource,
+            PaintRect::new(0, 0, 1, 1),
+        )])
+        .expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let run = TextRun::new("XYZ", TextStyle::new(10)).expect("run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("buffer")
+            .layout(
+                4,
+                TextLayoutOptions {
+                    cursor: Some(TextCursor::new(2, CursorShape::Bar, true)),
+                    ..TextLayoutOptions::default()
+                },
+            )
+            .expect("frame");
+        let mut frames = BTreeMap::new();
+        frames.insert(resource, frame);
+        let surfaces = lowered.native_surfaces(&frames).expect("surface");
+        let composed = compose(4, 1, &surfaces).expect("compose");
+        assert_eq!(composed.screen().text_at(0, 0), Some("X"));
+        assert_eq!(composed.screen().text_at(0, 1), None);
+        assert_eq!(composed.screen().text_at(0, 2), None);
+        assert_eq!(composed.cursor(), None);
+    }
+
+    #[test]
+    fn resolved_paint_order_wins_over_leaf_z_index_in_surface_materialization() {
+        let child_resource = native_resource(14);
+        let sibling_resource = native_resource(15);
+        let child = PaintNode::native_text_anchor(child_resource, PaintRect::new(0, 0, 1, 1))
+            .with_stacking(StackingMetadata::new(-10, 0, false));
+        let grouped = PaintNode::clip(PaintRect::new(0, 0, 1, 1), vec![child])
+            .with_stacking(StackingMetadata::isolated(10, 0));
+        let sibling = PaintNode::native_text_anchor(sibling_resource, PaintRect::new(0, 0, 1, 1))
+            .with_stacking(StackingMetadata::new(0, 1, false));
+        let list = PaintIR::from_nodes(vec![grouped, sibling]).expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let child_run = TextRun::new("C", TextStyle::new(14)).expect("run");
+        let sibling_run = TextRun::new("S", TextStyle::new(15)).expect("run");
+        let child_frame = TextRunBuffer::new(&[child_run], default_unicode_profile())
+            .expect("buffer")
+            .layout(1, TextLayoutOptions::default())
+            .expect("frame");
+        let sibling_frame = TextRunBuffer::new(&[sibling_run], default_unicode_profile())
+            .expect("buffer")
+            .layout(1, TextLayoutOptions::default())
+            .expect("frame");
+        let mut frames = BTreeMap::new();
+        frames.insert(child_resource, child_frame);
+        frames.insert(sibling_resource, sibling_frame);
+        let surfaces = lowered.native_surfaces(&frames).expect("surfaces");
+        let composed = compose(1, 1, &surfaces).expect("compose");
+        assert_eq!(composed.screen().text_at(0, 0), Some("C"));
     }
 
     #[test]
