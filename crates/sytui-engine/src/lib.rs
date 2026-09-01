@@ -18,6 +18,7 @@ mod paint;
 mod pixel_geometry;
 mod render;
 mod render_cache;
+mod rgba_surface;
 mod screen;
 mod text_cache;
 mod text_delta;
@@ -109,6 +110,14 @@ pub use render::{
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
     RenderCacheKey, RenderCacheStats,
+};
+pub use rgba_surface::{
+    MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
+    MAX_RGBA_SURFACE_PIXELS, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
+    OffscreenSurfaceView, OffscreenSurfaceViewMut, RGBA_BYTES_PER_PIXEL, RgbaSurface,
+    RgbaSurfaceArithmetic, RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind,
+    RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView,
+    RgbaSurfaceViewMut,
 };
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
