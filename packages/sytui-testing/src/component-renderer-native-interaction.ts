@@ -213,10 +213,6 @@ function fallbackHitRegions(
           paintOrder: placement.sourceOrder ?? index,
           pointerEvents: target.pointerEvents,
           rect: interactionRect(placement.rect),
-          scrollOffset: Object.freeze({
-            column: placement.scrollOffset.columns,
-            row: placement.scrollOffset.rows,
-          }),
           targetId: target.nodeId,
           visible: nativePlacementVisible(placement),
         }),
@@ -291,9 +287,10 @@ function nativeScrollOffset(
   if (nativeRegion !== undefined) {
     return { column: nativeRegion.scrollOffset.columns, row: nativeRegion.scrollOffset.rows };
   }
-  if (placement !== undefined) {
-    return { column: placement.scrollOffset.columns, row: placement.scrollOffset.rows };
-  }
+  // Native placement rectangles are already in viewport coordinates after
+  // all ancestor scroll transforms. Applying the placement's own offset here
+  // would translate the hit region a second time.
+  if (placement !== undefined) return undefined;
   return region.scrollOffset;
 }
 

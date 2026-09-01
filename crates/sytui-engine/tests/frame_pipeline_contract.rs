@@ -400,6 +400,109 @@ fn native_pipeline_intersects_text_with_an_ancestor_clip() {
 }
 
 #[test]
+fn native_pipeline_applies_app_scroll_to_text_and_clears_the_previous_position() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("abcdef") },
+            style(root, "direction", PropertyValue::Text(text("row"))),
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "overflow", PropertyValue::Text(text("scroll"))),
+            style(text_node, "width", PropertyValue::Integer(6)),
+            property(root, "offsetColumn", PropertyValue::Integer(2)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("scroll layout");
+    let text_placement = layout
+        .placements
+        .iter()
+        .find(|placement| placement.id == text_node.node().get())
+        .copied()
+        .expect("scrolled text placement");
+    assert_eq!(text_placement.rect.x, -2);
+    assert_eq!(text_placement.clipped_rect, Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 }));
+
+    let scrolled = engine.commit_frame(4).expect("scrolled frame");
+    assert_eq!(scrolled.screen().text_at(0, 0), Some("c"));
+    assert_eq!(scrolled.screen().text_at(0, 3), Some("f"));
+
+    let reset = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            property(root, "offsetColumn", PropertyValue::Integer(0)),
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("reset batch");
+    engine.apply_batch(&reset).expect("reset applies");
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("reset layout");
+    let reset_frame = engine.commit_frame(4).expect("reset frame");
+    assert_eq!(reset_frame.screen().text_at(0, 0), Some("a"));
+    assert_eq!(reset_frame.screen().text_at(0, 3), Some("d"));
+}
+
+#[test]
+fn native_pipeline_composes_nested_scroll_offsets_once() {
+    let root = handle(1);
+    let inner = handle(2);
+    let text_node = handle(3);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: inner, parent: root },
+            Mutation::CreateText { handle: text_node, parent: inner, text: text("abcdefgh") },
+            style(root, "direction", PropertyValue::Text(text("row"))),
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "overflow", PropertyValue::Text(text("scroll"))),
+            style(inner, "direction", PropertyValue::Text(text("row"))),
+            style(inner, "width", PropertyValue::Integer(6)),
+            style(inner, "height", PropertyValue::Integer(1)),
+            style(inner, "overflow", PropertyValue::Text(text("scroll"))),
+            style(text_node, "width", PropertyValue::Integer(8)),
+            property(root, "offsetColumn", PropertyValue::Integer(2)),
+            property(inner, "offsetColumn", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("nested layout");
+
+    assert_eq!(
+        layout
+            .placements
+            .iter()
+            .find(|placement| placement.id == inner.node().get())
+            .map(|placement| placement.rect.x),
+        Some(-2),
+    );
+    assert_eq!(
+        layout
+            .placements
+            .iter()
+            .find(|placement| placement.id == text_node.node().get())
+            .map(|placement| placement.rect.x),
+        Some(-3),
+    );
+
+    let frame = engine.commit_frame(4).expect("nested frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("d"));
+    assert_eq!(frame.screen().text_at(0, 3), Some("g"));
+}
+
+#[test]
 fn native_pipeline_does_not_materialize_invisible_layout_placements() {
     let root = handle(1);
     let view = handle(2);

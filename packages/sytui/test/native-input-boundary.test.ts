@@ -157,6 +157,40 @@ describe("native input evidence", () => {
     expect(evidence.commit.geometry?.geometryHash).toBe("71");
   });
 
+  it("does not reapply a native placement scroll offset to absolute geometry", () => {
+    const source = geometry();
+    const target = source.placements[0];
+    const evidence = nativeEvidence(
+      {
+        acknowledged: true,
+        transaction: "5",
+        sessionGeneration: "9",
+        sceneRevision: "4",
+        rootEpoch: "2",
+        viewport: { columns: 80, rows: 24 },
+      },
+      artifacts(),
+      {
+        ...source,
+        hitRegions: undefined,
+        placements: [
+          {
+            ...target,
+            clippedRect: { column: 0, row: 2, width: 4, height: 3 },
+            rect: { column: -2, row: 2, width: 5, height: 3 },
+            scrollOffset: { columns: 2, rows: 0 },
+          },
+          source.placements[1],
+        ],
+      },
+    );
+
+    expect(evidence.hitRegions?.[0]).toMatchObject({
+      rect: { column: -2, row: 2, width: 5, height: 3 },
+    });
+    expect(evidence.hitRegions?.[0]?.scrollOffset).toBeUndefined();
+  });
+
   it("binds native handles to public targets for pointer and focus evidence", () => {
     const bindings: readonly NativeTargetBinding[] = [
       { publicNode: "11", nativeNode: "101", generation: "3" },

@@ -95,6 +95,30 @@ describe("native component interaction projection", () => {
     expect(projected.hitRegions).toEqual([]);
   });
 
+  it("does not apply a native placement scroll offset twice", () => {
+    const source = interactionFor([interactionTarget(1n)]);
+    const artifacts = projectNativeArtifacts(
+      artifactSnapshot(source, [hitRegion(1n, 1n, 0)]),
+      source,
+      geometry([
+        Object.freeze({
+          ...placement("1", null),
+          clippedRect: { column: 0, height: 1, row: 0, width: 4 },
+          rect: { column: -2, height: 1, row: 0, width: 8 },
+          scrollOffset: { columns: 2, rows: 0 },
+        }),
+      ]),
+    );
+
+    expect(artifacts.hitRegions[0]?.rect).toEqual({
+      column: -2,
+      height: 1,
+      row: 0,
+      width: 8,
+    });
+    expect(artifacts.hitRegions[0]?.scrollOffset).toBeUndefined();
+  });
+
   it("rejects native hit regions that name no semantic target", () => {
     const source = interactionFor([interactionTarget(1n)]);
 

@@ -808,7 +808,11 @@ fn bound_hit_regions(
                 rect: placement.rect.clone(),
                 clip_rect: placement.clipped_rect.clone(),
                 owner_span: owner_placement.and_then(|owner| owner.clipped_rect.clone()),
-                scroll_offset: placement.scroll_offset.clone(),
+                // Layout placements already contain every ancestor scroll
+                // translation. Reapplying this placement's own offset at the
+                // hit-test boundary would move the region twice (and would
+                // also move a scroll container's own hit box).
+                scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
                 visible: placement.visible,
                 paint_order: paint_order.get(&placement.native_node).copied().unwrap_or(0),
                 backdrop: placement.backdrop,
@@ -1583,7 +1587,8 @@ mod tests {
     use napi::{Error as NapiError, Status};
     use sytui_engine::{
         CustomSurfaceCellInput, CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect,
-        CustomSurfaceRenderInput, DEFAULT_UNICODE_PROFILE, Engine,
+        CustomSurfaceRenderInput, DEFAULT_UNICODE_PROFILE, Engine, LayoutPlacement, LayoutRect,
+        LayoutResult, LayoutScroll, LayoutSize, LayoutViewport,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
@@ -2449,6 +2454,72 @@ mod tests {
         assert_eq!(hit.rect.column, 0);
         assert_eq!(hit.rect.height, 24);
         assert!(!hit.visible);
+    }
+
+    #[test]
+    fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
+        let viewport = LayoutViewport { columns: 4, rows: 1 };
+        let visible = Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 });
+        let layout = LayoutResult {
+            viewport,
+            placements: vec![
+                LayoutPlacement {
+                    id: 1,
+                    generation: 1,
+                    owner_id: None,
+                    rect: LayoutRect { x: 0, y: 0, width: 4, height: 1 },
+                    content_rect: LayoutRect { x: 0, y: 0, width: 4, height: 1 },
+                    clipped_rect: visible,
+                    scroll_extent: LayoutSize { width: 6, height: 1 },
+                    scroll_offset: LayoutScroll { columns: 2, rows: 0 },
+                    visible: true,
+                    is_overlay: false,
+                    z_index: 0,
+                    source_order: 0,
+                },
+                LayoutPlacement {
+                    id: 2,
+                    generation: 1,
+                    owner_id: Some(1),
+                    rect: LayoutRect { x: -2, y: 0, width: 6, height: 1 },
+                    content_rect: LayoutRect { x: -2, y: 0, width: 6, height: 1 },
+                    clipped_rect: visible,
+                    scroll_extent: LayoutSize { width: 6, height: 1 },
+                    scroll_offset: LayoutScroll::default(),
+                    visible: true,
+                    is_overlay: false,
+                    z_index: 0,
+                    source_order: 1,
+                },
+            ],
+            active_conditions: Vec::new(),
+        };
+        let geometry = super::NativeInteractionGeometry::from_layout(&layout, 1, 1, 1, 1)
+            .expect("layout geometry")
+            .bind_targets(&[
+                super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
+                super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
+            ])
+            .expect("bound geometry");
+
+        for hit in &geometry.hit_regions {
+            assert_eq!(hit.scroll_offset.columns, 0);
+            assert_eq!(hit.scroll_offset.rows, 0);
+        }
+        let root_hit = geometry
+            .hit_regions
+            .iter()
+            .find(|hit| hit.target.node == "1")
+            .expect("root hit geometry");
+        assert_eq!(root_hit.rect.column, 0);
+        assert_eq!(root_hit.clip_rect.as_ref().map(|rect| rect.column), Some(0));
+        let child_hit = geometry
+            .hit_regions
+            .iter()
+            .find(|hit| hit.target.node == "2")
+            .expect("child hit geometry");
+        assert_eq!(child_hit.rect.column, -2);
+        assert_eq!(child_hit.clip_rect.as_ref().map(|rect| rect.column), Some(0));
     }
 
     #[test]

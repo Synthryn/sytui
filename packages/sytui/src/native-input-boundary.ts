@@ -276,6 +276,9 @@ function nativeHitRegions(
           : ownerPlacement === undefined
             ? region.ownerSpan
             : geometryRect(ownerPlacement, "clippedRect");
+      // Native placement rectangles are already translated into the viewport
+      // by the layout solver. Reapplying the placement's own offset would
+      // double-translate this interaction region.
       const nativeScrollOffset =
         nativeHitRegion !== undefined
           ? Object.freeze({
@@ -284,10 +287,7 @@ function nativeHitRegions(
             })
           : targetPlacement === undefined
             ? region.scrollOffset
-            : Object.freeze({
-                column: targetPlacement.scrollOffset.columns,
-                row: targetPlacement.scrollOffset.rows,
-              });
+            : undefined;
       return [
         Object.freeze({
           target: nativeTarget,
