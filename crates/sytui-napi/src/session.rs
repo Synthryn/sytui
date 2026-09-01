@@ -15,12 +15,14 @@ use napi::{
     threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode},
 };
 use napi_derive::napi;
+#[cfg(test)]
+use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
-    FramePipelineOptions, GraphicsFramePlan, HitRegion, InteractionRect, LayoutOverlay,
-    LayoutResult, LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
-    PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile,
-    VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
+    FramePipelineOptions, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile, VisualLayer,
+    default_unicode_profile, render_custom_surface, unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, Limits, MAX_BATCH_BYTES,
@@ -4646,13 +4648,13 @@ mod retained_hybrid_scene_tests {
     fn context(
         transaction: u64,
         session_generation: u64,
-        columns: u32,
-        rows: u32,
-        dismissed: bool,
-        modal_x: i32,
+        viewport: (u32, u32),
+        modal: (bool, i32),
         full_frame: bool,
         recovery_of_transaction: Option<u64>,
     ) -> NativeCommitContext {
+        let (columns, rows) = viewport;
+        let (dismissed, modal_x) = modal;
         NativeCommitContext {
             session_generation: session_generation.to_string(),
             scene_revision: transaction.to_string(),
@@ -4716,11 +4718,10 @@ mod retained_hybrid_scene_tests {
                 let drain =
                     session.drain_input_events_with_provenance_handle(1).expect("pointer drain");
                 let event = drain.events.first().expect("pointer event");
-                return event
-                    .target
-                    .as_ref()
-                    .map(|target| target.node.clone())
-                    .unwrap_or_else(|| panic!("pointer target missing: {event:?}"));
+                return event.target.as_ref().map_or_else(
+                    || panic!("pointer target missing: {event:?}"),
+                    |target| target.node.clone(),
+                );
             }
             std::thread::yield_now();
         }
@@ -4820,7 +4821,7 @@ mod retained_hybrid_scene_tests {
         session
             .commit_with_context_handle(
                 &initial_batch,
-                context(1, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 2, false, None),
+                context(1, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 2), false, None),
             )
             .expect("initial commit admission");
         let initial_event = wait_for_ready_commit(&session);
@@ -4901,7 +4902,7 @@ mod retained_hybrid_scene_tests {
         session
             .commit_with_context_handle(
                 &update_scene(2, 2, true),
-                context(2, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 3, false, None),
+                context(2, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 3), false, None),
             )
             .expect("movement commit admission");
         let movement_event = wait_for_ready_commit(&session);
@@ -4943,7 +4944,7 @@ mod retained_hybrid_scene_tests {
         session
             .commit_with_context_handle(
                 &update_scene(3, 2, true),
-                context(3, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 3, false, None),
+                context(3, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 3), false, None),
             )
             .expect("cached idle admission");
         let idle_event = wait_for_ready_commit(&session);
@@ -4954,7 +4955,7 @@ mod retained_hybrid_scene_tests {
         session
             .commit_with_context_handle(
                 &update_scene(4, 2, true),
-                context(4, 8, INITIAL_COLUMNS, INITIAL_ROWS, true, 3, false, None),
+                context(4, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (true, 3), false, None),
             )
             .expect("modal dismissal admission");
         let dismissed_event = wait_for_ready_commit(&session);
@@ -5001,7 +5002,7 @@ mod retained_hybrid_scene_tests {
         session
             .commit_with_context_handle(
                 &update_scene(5, 0, false),
-                context(5, 9, REFLOW_COLUMNS, REFLOW_ROWS, false, 2, false, None),
+                context(5, 9, (REFLOW_COLUMNS, REFLOW_ROWS), (false, 2), false, None),
             )
             .expect("reflow commit admission");
         let reflow_event = wait_for_ready_commit(&session);
@@ -5031,7 +5032,7 @@ mod retained_hybrid_scene_tests {
         session
             .commit_with_context_handle(
                 &forced_cell_scene(6, false),
-                context(6, 9, REFLOW_COLUMNS, REFLOW_ROWS, true, 2, false, None),
+                context(6, 9, (REFLOW_COLUMNS, REFLOW_ROWS), (true, 2), false, None),
             )
             .expect("forced cell commit admission");
         let forced_event = wait_for_ready_commit(&session);
@@ -5066,7 +5067,7 @@ mod retained_hybrid_scene_tests {
         failed
             .commit_with_context_handle(
                 &initial_scene(1),
-                context(1, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 2, false, None),
+                context(1, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 2), false, None),
             )
             .expect("failure setup admission");
         let failure = wait_for_commit_failure(&failed);
@@ -5081,7 +5082,7 @@ mod retained_hybrid_scene_tests {
         failed
             .commit_with_context_handle(
                 &initial_scene(2),
-                context(2, 8, INITIAL_COLUMNS, INITIAL_ROWS, false, 2, true, Some(1)),
+                context(2, 8, (INITIAL_COLUMNS, INITIAL_ROWS), (false, 2), true, Some(1)),
             )
             .expect("recovery admission");
         let recovery_event = wait_for_ready_commit(&failed);
