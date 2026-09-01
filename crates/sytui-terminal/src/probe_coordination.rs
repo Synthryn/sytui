@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 
 use crate::{
     InputEvent, InputReplyKind, ProbeCoordinator, ProbeLimitError, ProbeLimits, ProbeMode,
-    ProbeRequest, ProbeToken, TerminalInputEvent,
+    ProbeRequest, ProbeToken, TerminalInputEvent, TerminalSize,
 };
 
 const MAX_GENERATION_BYTES: usize = 64;
@@ -49,6 +49,42 @@ impl ProbeGeneration {
     #[must_use]
     pub fn route(&self) -> &str {
         &self.route
+    }
+
+    /// Advance this generation for a parser resize record.
+    ///
+    /// Parser resize records carry the session and route stamp from before
+    /// the parser advances its session generation. A record is admissible only
+    /// when that complete stamp still names this generation; otherwise it is
+    /// stale or belongs to another route and cannot rotate probe state.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProbeCoordinationError::InvalidGeneration`] when the record
+    /// does not carry this generation or the next session value overflows.
+    pub fn next_after_resize(
+        &self,
+        session_generation: u64,
+        route_generation: &str,
+    ) -> Result<Self, ProbeCoordinationError> {
+        if session_generation != self.session || route_generation != self.route {
+            return Err(ProbeCoordinationError::InvalidGeneration);
+        }
+        let session =
+            self.session.checked_add(1).ok_or(ProbeCoordinationError::InvalidGeneration)?;
+        Self::new(session, self.route.clone())
+    }
+
+    /// Advance this generation for a direct resize admission.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProbeCoordinationError::InvalidGeneration`] when the next
+    /// session value cannot be represented.
+    pub fn next_resize(&self) -> Result<Self, ProbeCoordinationError> {
+        let session =
+            self.session.checked_add(1).ok_or(ProbeCoordinationError::InvalidGeneration)?;
+        Self::new(session, self.route.clone())
     }
 }
 
@@ -254,7 +290,7 @@ pub enum ProbeEvent {
 pub enum ProbeCoordinationError {
     /// Existing bounded resource admission rejected the operation.
     Limits(ProbeLimitError),
-    /// A generation route is empty or over its bound.
+    /// A generation route is invalid or moved backwards.
     InvalidGeneration,
     /// A matcher command or prefix is over its bound.
     InvalidMatcher,
@@ -272,6 +308,8 @@ pub enum ProbeCoordinationError {
     InvalidWriteAcknowledgement,
     /// A probe owner is not present in the sink set or claimed the wrong kind.
     InvalidOwnership,
+    /// A resize record carries an unusable terminal size.
+    InvalidSize(TerminalSize),
 }
 
 impl fmt::Display for ProbeCoordinationError {
@@ -289,6 +327,7 @@ impl fmt::Display for ProbeCoordinationError {
                 formatter.write_str("probe write acknowledgement is invalid")
             }
             Self::InvalidOwnership => formatter.write_str("probe owner is invalid"),
+            Self::InvalidSize(size) => write!(formatter, "probe resize size is invalid: {size:?}"),
         }
     }
 }
@@ -387,6 +426,10 @@ impl AsyncProbeCoordinator {
     #[must_use]
     pub fn is_idle(&self) -> bool {
         self.bounded.is_idle()
+    }
+
+    pub(crate) const fn last_at_ms(&self) -> u64 {
+        self.last_at_ms
     }
 
     /// Return whether no new work can be admitted.
@@ -507,7 +550,9 @@ impl AsyncProbeCoordinator {
     }
 
     /// Consume one queued terminal event and correlate replies without parsing
-    /// or allocating another copy of the raw input.
+    /// or allocating another copy of the raw input. A current resize record
+    /// rotates the generation and retires probes from the prior viewport;
+    /// stale resize records are rejected.
     ///
     /// # Errors
     ///
@@ -520,6 +565,10 @@ impl AsyncProbeCoordinator {
         let received_generation =
             ProbeGeneration::new(record.session_generation, record.route_generation.clone())?;
         let mut events = self.poll(at_ms)?;
+        if matches!(&record.event, InputEvent::Resize(_)) {
+            events.extend(self.resize_record(&record, at_ms)?);
+            return Ok(events);
+        }
         let InputEvent::Reply { kind, command, payload } = record.event else {
             return Ok(events);
         };
@@ -655,6 +704,10 @@ impl AsyncProbeCoordinator {
         if self.is_closed() {
             return Err(ProbeCoordinationError::Closed);
         }
+        if generation.session() < self.generation.session() {
+            return Err(ProbeCoordinationError::InvalidGeneration);
+        }
+        self.bounded.use_cell_mode();
         let mut events = Vec::with_capacity(self.active.len());
         while let Some(token) = self.active.last().map(|probe| probe.token) {
             self.bounded.cancel(token).map_err(ProbeCoordinationError::from)?;
@@ -806,6 +859,28 @@ impl AsyncProbeCoordinator {
         }
         self.last_at_ms = at_ms;
         Ok(())
+    }
+
+    pub(crate) fn resize(&mut self, at_ms: u64) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        let generation = self.generation.next_resize()?;
+        self.reconnect(generation, at_ms)
+    }
+
+    pub(crate) fn resize_record(
+        &mut self,
+        record: &TerminalInputEvent,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        let InputEvent::Resize(size) = &record.event else {
+            return Err(ProbeCoordinationError::InvalidGeneration);
+        };
+        if !size.is_valid() {
+            return Err(ProbeCoordinationError::InvalidSize(*size));
+        }
+        let generation = self
+            .generation
+            .next_after_resize(record.session_generation, &record.route_generation)?;
+        self.reconnect(generation, at_ms)
     }
 
     fn remove_active(&mut self, token: ProbeToken) -> Option<ActiveProbe> {

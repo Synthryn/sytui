@@ -413,9 +413,11 @@ impl ProbeDispatcher {
     /// Poll deadlines and consume records once, borrowing each input record to
     /// sinks before correlating owned observations.
     ///
-    /// Resize records rotate the generation even when the parser preserved the
-    /// same session number. This fences replies admitted before the resize and
-    /// lets adapters safely start the same matcher again.
+    /// Resize records carry the parser's pre-resize session/route stamp. A
+    /// matching record rotates the generation even when the parser preserved
+    /// the same session number; stale records are rejected before sinks are
+    /// changed. This fences replies admitted before the resize and lets
+    /// adapters safely start the same matcher again.
     ///
     /// # Errors
     ///
@@ -437,7 +439,13 @@ impl ProbeDispatcher {
         let mut events = self.take(initial, sinks);
         for record in records {
             if let InputEvent::Resize(size) = record.event {
-                let generation = self.rotated_generation(&record)?;
+                if !size.is_valid() {
+                    return Err(ProbeCoordinationError::InvalidSize(size));
+                }
+                let generation = self
+                    .coordinator
+                    .generation()
+                    .next_after_resize(record.session_generation, &record.route_generation)?;
                 events.extend(self.reconnect(generation, at_ms, sinks)?);
                 for sink in sinks.iter_mut() {
                     sink.probe_resized(size);
@@ -543,10 +551,10 @@ impl ProbeDispatcher {
         at_ms: u64,
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        let current = self.coordinator.generation();
-        let session =
-            current.session().checked_add(1).ok_or(ProbeCoordinationError::InvalidGeneration)?;
-        let generation = ProbeGeneration::new(session, current.route().to_owned())?;
+        if !size.is_valid() {
+            return Err(ProbeCoordinationError::InvalidSize(size));
+        }
+        let generation = self.coordinator.generation().next_resize()?;
         let events = self.reconnect(generation, at_ms, sinks)?;
         for sink in sinks.iter_mut() {
             sink.probe_resized(size);
@@ -661,19 +669,6 @@ impl ProbeDispatcher {
             let _ = self.retired_owners.pop_front();
         }
         self.retired_owners.push_back(owner);
-    }
-
-    fn rotated_generation(
-        &self,
-        record: &TerminalInputEvent,
-    ) -> Result<ProbeGeneration, ProbeCoordinationError> {
-        let current = self.coordinator.generation();
-        let session = if record.session_generation > current.session() {
-            record.session_generation
-        } else {
-            current.session().checked_add(1).ok_or(ProbeCoordinationError::InvalidGeneration)?
-        };
-        ProbeGeneration::new(session, record.route_generation.clone())
     }
 }
 

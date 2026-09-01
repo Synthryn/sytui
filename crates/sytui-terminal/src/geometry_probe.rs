@@ -360,6 +360,18 @@ impl GeometryProbe {
         !self.state.pending.is_empty()
     }
 
+    /// Return whether a query of `kind` is currently admitted.
+    #[must_use]
+    pub fn is_active(&self, kind: GeometryProbeKind) -> bool {
+        self.token(kind).is_some()
+    }
+
+    /// Return the dispatcher token for a currently admitted query.
+    #[must_use]
+    pub fn token(&self, kind: GeometryProbeKind) -> Option<ProbeToken> {
+        self.token_for_kind(kind)
+    }
+
     /// Return pending query submissions in deterministic order.
     ///
     /// # Errors
@@ -381,7 +393,7 @@ impl GeometryProbe {
     ///
     /// Returns an error when the coordinator rejects the timestamp or query.
     #[cfg(test)]
-    pub(crate) fn start(
+    fn start(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         at_ms: u64,
@@ -395,7 +407,7 @@ impl GeometryProbe {
     ///
     /// Returns an error when the dispatcher rejects a non-capacity operation.
     #[cfg(test)]
-    pub(crate) fn start_pending(
+    fn start_pending(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         at_ms: u64,
@@ -412,7 +424,7 @@ impl GeometryProbe {
     /// Returns an error when a timestamp, generation, or coordinator operation
     /// is invalid.
     #[cfg(test)]
-    pub(crate) fn poll(
+    fn poll(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
         records: impl IntoIterator<Item = TerminalInputEvent>,
@@ -429,31 +441,9 @@ impl GeometryProbe {
     ///
     /// Returns an error when the new size or generation cannot be admitted.
     #[cfg(test)]
-    pub(crate) fn resize(
+    fn resize(
         &mut self,
         dispatcher: &mut crate::ProbeDispatcher,
-        size: TerminalSize,
-        at_ms: u64,
-    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        let current = dispatcher.generation();
-        let session = current
-            .session()
-            .checked_add(1)
-            .ok_or(GeometryProbeError::Coordination(ProbeCoordinationError::InvalidGeneration))?;
-        let generation = ProbeGeneration::new(session, current.route().to_owned())?;
-        self.reconnect(dispatcher, generation, size, at_ms)
-    }
-
-    /// Invalidate geometry for an explicit session/route generation change.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the new size or generation cannot be admitted.
-    #[cfg(test)]
-    pub(crate) fn reconnect(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        generation: ProbeGeneration,
         size: TerminalSize,
         at_ms: u64,
     ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
@@ -461,9 +451,25 @@ impl GeometryProbe {
             return Err(GeometryProbeError::InvalidSize(size));
         }
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
-        dispatcher.reconnect(generation, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
-        self.state.size = size;
+        dispatcher.resize(size, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
         Ok(self.drain_events())
+    }
+
+    /// Reset the adapter for a new generation without taking ownership of the
+    /// shared dispatcher. The dispatcher must cancel old starts before this
+    /// method is called, or the old starts will be ignored by the adapter.
+    fn set_generation(&mut self, generation: &ProbeGeneration) {
+        if generation.session() < self.state.generation.session()
+            || self.state.generation == *generation
+        {
+            return;
+        }
+        self.state.generation = generation.clone();
+        self.state.capabilities = TerminalTextGeometryCapabilities::new(generation.session());
+        self.state.pending = GeometryProbeKind::ALL.into_iter().collect();
+        self.state.cell_token = None;
+        self.state.window_token = None;
+        self.state.events.clear();
     }
 
     /// Drain adapter events produced by the last dispatcher operation.
@@ -527,6 +533,14 @@ impl GeometryProbe {
             return;
         }
         let mut output = vec![GeometryProbeEvent::Probe(event.clone())];
+        if !event_belongs_to_generation(event, &self.state.generation) {
+            if matches!(event, ProbeEvent::StaleGeneration { .. }) {
+                self.state.capabilities.invalidate_geometry();
+                output.push(GeometryProbeEvent::Snapshot(self.snapshot()));
+            }
+            self.push_events(output);
+            return;
+        }
         match event {
             ProbeEvent::Completed { token, name, payload, .. } => {
                 let Some(kind) = kind_from_name(name) else {
@@ -574,7 +588,7 @@ impl GeometryProbe {
         self.snapshot()
     }
 
-    fn token(&self, kind: GeometryProbeKind) -> Option<ProbeToken> {
+    fn token_for_kind(&self, kind: GeometryProbeKind) -> Option<ProbeToken> {
         match kind {
             GeometryProbeKind::CellDimensions => self.state.cell_token,
             GeometryProbeKind::WindowPixels => self.state.window_token,
@@ -623,15 +637,7 @@ impl ProbeEventSink for GeometryProbe {
     }
 
     fn probe_generation_changed(&mut self, generation: &ProbeGeneration) {
-        if &self.state.generation == generation {
-            return;
-        }
-        self.state.generation = generation.clone();
-        self.state.capabilities = TerminalTextGeometryCapabilities::new(generation.session());
-        self.state.pending = GeometryProbeKind::ALL.into_iter().collect();
-        self.state.cell_token = None;
-        self.state.window_token = None;
-        self.state.events.clear();
+        self.set_generation(generation);
     }
 
     fn probe_resized(&mut self, size: TerminalSize) {
@@ -651,6 +657,19 @@ fn event_token(event: &ProbeEvent) -> ProbeToken {
         | ProbeEvent::StaleGeneration { token, .. }
         | ProbeEvent::Duplicate { token, .. }
         | ProbeEvent::Late { token, .. } => *token,
+    }
+}
+
+fn event_belongs_to_generation(event: &ProbeEvent, generation: &ProbeGeneration) -> bool {
+    match event {
+        ProbeEvent::Completed { generation: event_generation, .. }
+        | ProbeEvent::TimedOut { generation: event_generation, .. }
+        | ProbeEvent::Cancelled { generation: event_generation, .. }
+        | ProbeEvent::Closed { generation: event_generation, .. }
+        | ProbeEvent::Duplicate { generation: event_generation, .. }
+        | ProbeEvent::Late { generation: event_generation, .. } => event_generation == generation,
+        ProbeEvent::Rejected { .. } => true,
+        ProbeEvent::StaleGeneration { expected, .. } => expected == generation,
     }
 }
 

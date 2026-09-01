@@ -200,6 +200,8 @@ pub enum SessionError {
     Io(TerminalIoError),
     /// The injected platform query failed.
     Platform(PlatformError),
+    /// The platform or parser supplied an unusable terminal size.
+    InvalidSize(TerminalSize),
     /// The bounded input record was not one supported key.
     Input(KeyParseError),
     /// A repaint exceeded its explicit byte or write-call budget.
@@ -264,6 +266,9 @@ impl fmt::Display for SessionError {
             }
             Self::Io(error) => write!(formatter, "terminal IO failed: {error:?}"),
             Self::Platform(error) => write!(formatter, "terminal platform failed: {error:?}"),
+            Self::InvalidSize(size) => {
+                write!(formatter, "terminal size is invalid: {size:?}")
+            }
             Self::Input(error) => write!(formatter, "terminal key failed: {error}"),
             Self::WriteLimitExceeded { bytes, writes } => {
                 write!(
@@ -516,8 +521,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp or
-    /// inactive session.
+    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp,
+    /// mismatched resize provenance, or inactive session.
     pub fn poll_async_probes(
         &mut self,
         records: impl IntoIterator<Item = crate::TerminalInputEvent>,
@@ -526,6 +531,10 @@ where
         self.ensure_probe_active()?;
         let mut events = self.probes.poll(at_ms).map_err(SessionError::ProbeCoordination)?;
         for record in records {
+            if let crate::InputEvent::Resize(size) = &record.event {
+                events.extend(self.admit_resize(*size, Some(&record), at_ms)?);
+                continue;
+            }
             events.extend(
                 self.probes.receive(record, at_ms).map_err(SessionError::ProbeCoordination)?,
             );
@@ -591,7 +600,8 @@ where
     /// # Errors
     ///
     /// Returns [`SessionError::ProbeCoordination`] when polling cannot advance
-    /// the coordinator timestamp or the session is inactive.
+    /// the coordinator timestamp, resize provenance is stale, or the session
+    /// is inactive.
     pub fn poll_queued_async_probes(
         &mut self,
         at_ms: u64,
@@ -601,6 +611,10 @@ where
         while let Some(record) = self.probe_input.pop_front() {
             self.probe_input_bytes =
                 self.probe_input_bytes.saturating_sub(terminal_input_bytes(&record));
+            if let crate::InputEvent::Resize(size) = &record.event {
+                events.extend(self.admit_resize(*size, Some(&record), at_ms)?);
+                continue;
+            }
             events.extend(
                 self.probes.receive(record, at_ms).map_err(SessionError::ProbeCoordination)?,
             );
@@ -1125,12 +1139,12 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`SessionError`] when the session is not active or the platform
-    /// size query fails.
+    /// Returns [`SessionError`] when the session is not active, the platform
+    /// size query fails, or resize admission rejects the size/generation.
     pub fn resize(&mut self) -> Result<TerminalSize, SessionError> {
         self.ensure_active(Operation::Resize)?;
         let size = self.platform.size().map_err(SessionError::Platform)?;
-        self.size = size;
+        let _ = self.admit_resize(size, None, self.probes.last_at_ms())?;
         Ok(size)
     }
 
@@ -1209,6 +1223,25 @@ where
             self.probes.use_cell_mode();
             Err(SessionError::InvalidState { operation: Operation::Probe, state: self.state })
         }
+    }
+
+    fn admit_resize(
+        &mut self,
+        size: TerminalSize,
+        record: Option<&crate::TerminalInputEvent>,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeEvent>, SessionError> {
+        self.ensure_probe_active()?;
+        if !size.is_valid() {
+            return Err(SessionError::InvalidSize(size));
+        }
+        let events = if let Some(record) = record {
+            self.probes.resize_record(record, at_ms).map_err(SessionError::ProbeCoordination)?
+        } else {
+            self.probes.resize(at_ms).map_err(SessionError::ProbeCoordination)?
+        };
+        self.size = size;
+        Ok(events)
     }
 
     fn ensure_output_ready(&mut self, operation: Operation) -> Result<(), SessionError> {
