@@ -127,7 +127,8 @@ pub use raster_promotion::{
     PromotionProfile, RasterPromotionCapability, RasterPromotionContext, RasterPromotionError,
     RasterPromotionErrorKind, RasterPromotionFallback, RasterPromotionFallbackReason,
     RasterPromotionLimits, RasterPromotionModalMarker, RasterPromotionPlan, RasterPromotionPlanner,
-    RasterPromotionProfile, RasterPromotionSupport, RasterPromotionText, plan_raster_promotions,
+    RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
+    RasterPromotionSupport, RasterPromotionText, plan_raster_promotions,
     plan_raster_promotions_with_modal_marker, plan_raster_promotions_with_profile,
 };
 pub use render::{

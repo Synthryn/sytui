@@ -18,7 +18,7 @@ use crate::{
     NativeTextSource, PaintContextId, PaintError, PaintErrorKind, PaintIR, PaintNode, PaintOrder,
     PaintOrderEntry, PaintOrderError, PaintOrderErrorKind, PaintRect, PaintResourceRef,
     PaintStackingContextKind, PaintStackingScope, PaintTransform, RasterPromotionMetadata,
-    RasterPromotionReason,
+    RasterPromotionReason, TextSelection,
 };
 
 /// Maximum promoted contexts retained by one plan.
@@ -471,6 +471,109 @@ impl RasterPromotionText {
     pub const fn requires_explicit_copy(&self) -> bool {
         true
     }
+
+    /// Resolve one framework source selection without consulting raster pixels.
+    ///
+    /// The returned range retains the display-to-source mapping when the
+    /// supplied source metadata can prove one.  Source UTF-8 and UTF-16
+    /// offsets are always computed from the retained semantic source.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the selection is outside the semantic UTF-8
+    /// source boundaries.
+    pub fn resolve_selection(
+        &self,
+        selection: TextSelection,
+    ) -> Result<RasterPromotionSelection, RasterPromotionError> {
+        resolve_source_selection(self.source_order, &self.source, selection)
+    }
+
+    /// Return the selected semantic text for one framework source selection.
+    ///
+    /// A complete-anchor selection uses the explicit copy channel.  Partial
+    /// selections use the semantic source slice because an independently
+    /// supplied copy channel has no declared partial-range mapping.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the selection is outside the semantic UTF-8
+    /// source boundaries.
+    pub fn copy_selection(&self, selection: TextSelection) -> Result<String, RasterPromotionError> {
+        let resolved = self.resolve_selection(selection)?;
+        Ok(selected_copy_text(&self.source, resolved.source_range())?.to_owned())
+    }
+}
+
+/// One source selection resolved against a promoted text anchor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RasterPromotionSelection {
+    source_order: usize,
+    display_range: Option<(usize, usize)>,
+    source_range: (usize, usize),
+    source_utf16_range: (usize, usize),
+}
+
+impl RasterPromotionSelection {
+    /// Return the canonical paint source order of the selected anchor.
+    #[must_use]
+    pub const fn source_order(self) -> usize {
+        self.source_order
+    }
+
+    /// Return the mapped display-text byte range, when it is provable.
+    #[must_use]
+    pub const fn display_range(self) -> Option<(usize, usize)> {
+        self.display_range
+    }
+
+    /// Return the selected semantic-source UTF-8 byte range.
+    #[must_use]
+    pub const fn source_range(self) -> (usize, usize) {
+        self.source_range
+    }
+
+    /// Return the selected semantic-source UTF-16 range.
+    #[must_use]
+    pub const fn source_utf16_range(self) -> (usize, usize) {
+        self.source_utf16_range
+    }
+}
+
+/// One bounded literal search match in promoted semantic text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RasterPromotionSearchMatch {
+    source_order: usize,
+    search_range: (usize, usize),
+    source_range: Option<(usize, usize)>,
+    source_utf16_range: Option<(usize, usize)>,
+}
+
+impl RasterPromotionSearchMatch {
+    /// Return the canonical paint source order containing the match.
+    #[must_use]
+    pub const fn source_order(self) -> usize {
+        self.source_order
+    }
+
+    /// Return the UTF-8 byte range in the retained search channel.
+    #[must_use]
+    pub const fn search_range(self) -> (usize, usize) {
+        self.search_range
+    }
+
+    /// Return the corresponding semantic UTF-8 range when search text maps to
+    /// the semantic source channel.
+    #[must_use]
+    pub const fn source_range(self) -> Option<(usize, usize)> {
+        self.source_range
+    }
+
+    /// Return the corresponding semantic UTF-16 range when it is available.
+    #[must_use]
+    pub const fn source_utf16_range(self) -> Option<(usize, usize)> {
+        self.source_utf16_range
+    }
 }
 
 /// One context selected for raster promotion.
@@ -664,6 +767,184 @@ impl RasterPromotionPlan {
         self.promoted_texts()
             .find(|text| text.source_order() == source_order)
             .map(RasterPromotionText::search_text)
+    }
+
+    /// Resolve bounded source selections in canonical anchor order.
+    ///
+    /// Each source order may occur at most once.  This keeps one semantic
+    /// publication per anchor even when a caller retries a command with
+    /// repeated selections.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the selection list or a selected range exceeds
+    /// its bound, names an unavailable source, or repeats an anchor.
+    pub fn resolve_selections(
+        &self,
+        selections: &[(usize, TextSelection)],
+    ) -> Result<Vec<RasterPromotionSelection>, RasterPromotionError> {
+        if selections.len() > MAX_RASTER_PROMOTION_TEXT {
+            return Err(RasterPromotionError::limit("raster promotion selection limit exceeded"));
+        }
+        let mut selections = selections.to_vec();
+        selections.sort_by_key(|(source_order, selection)| {
+            (*source_order, selection.start(), selection.end())
+        });
+        let mut resolved = Vec::with_capacity(selections.len());
+        let mut previous = None;
+        for (source_order, selection) in selections {
+            if previous == Some(source_order) {
+                return Err(RasterPromotionError::invalid(
+                    "raster promotion selections must publish each anchor once",
+                ));
+            }
+            previous = Some(source_order);
+            if let Some(text) =
+                self.promoted_texts().find(|text| text.source_order() == source_order)
+            {
+                resolved.push(text.resolve_selection(selection)?);
+                continue;
+            }
+            let Some(source) = self
+                .fallbacks
+                .iter()
+                .find(|fallback| fallback.source_order == source_order)
+                .and_then(|fallback| fallback.source.as_ref())
+            else {
+                return Err(RasterPromotionError::invalid(
+                    "raster promotion selection references a missing semantic anchor",
+                ));
+            };
+            resolved.push(resolve_source_selection(source_order, source, selection)?);
+        }
+        Ok(resolved)
+    }
+
+    /// Copy selected promoted or native-required anchors through semantic
+    /// source text, never through the raster representation.
+    ///
+    /// Results are ordered by canonical source order and separated by one
+    /// newline when more than one anchor contributes text.  The output is
+    /// bounded by [`MAX_RASTER_PROMOTION_TEXT_BYTES`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a selection is invalid, an anchor is unavailable,
+    /// or the resulting text exceeds its bound.
+    pub fn copy_selection(
+        &self,
+        selections: &[(usize, TextSelection)],
+    ) -> Result<String, RasterPromotionError> {
+        let selections = self.resolve_selections(selections)?;
+        let mut output = String::new();
+        for selection in selections {
+            let source = self
+                .source_for(selection.source_order())
+                .ok_or_else(|| RasterPromotionError::invalid("selected source disappeared"))?;
+            let text = selected_copy_text(source, selection.source_range())?;
+            if text.is_empty() {
+                continue;
+            }
+            let separator = usize::from(!output.is_empty());
+            let total = output
+                .len()
+                .checked_add(separator)
+                .and_then(|length| length.checked_add(text.len()))
+                .ok_or_else(|| RasterPromotionError::limit("raster promotion copy overflowed"))?;
+            if total > MAX_RASTER_PROMOTION_TEXT_BYTES {
+                return Err(RasterPromotionError::limit(
+                    "raster promotion copy text limit exceeded",
+                ));
+            }
+            if separator != 0 {
+                output.push('\n');
+            }
+            output.push_str(text);
+        }
+        Ok(output)
+    }
+
+    /// Return literal search matches from promoted and native-required source
+    /// channels in canonical source order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query or match output exceeds its bound.
+    pub fn search(
+        &self,
+        query: &str,
+    ) -> Result<Vec<RasterPromotionSearchMatch>, RasterPromotionError> {
+        if query.len() > crate::MAX_PAINT_TEXT_BYTES {
+            return Err(RasterPromotionError::limit(
+                "raster promotion search query exceeds the text bound",
+            ));
+        }
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut matches = Vec::new();
+        for (source_order, source) in self.sources() {
+            for (start, matched) in source.search().match_indices(query) {
+                if matches.len() >= MAX_RASTER_PROMOTION_TEXT {
+                    return Err(RasterPromotionError::limit(
+                        "raster promotion search match limit exceeded",
+                    ));
+                }
+                let end = start.saturating_add(matched.len());
+                let (source_range, source_utf16_range) = if source.search() == source.semantic() {
+                    let source_range = (start, end);
+                    let utf16_start = source
+                        .semantic_text()
+                        .get(..start)
+                        .map(|prefix| prefix.encode_utf16().count());
+                    let utf16_length = source
+                        .semantic_text()
+                        .get(start..end)
+                        .map(|value| value.encode_utf16().count());
+                    let utf16_range =
+                        utf16_start.zip(utf16_length).and_then(|(utf16_start, utf16_length)| {
+                            utf16_start
+                                .checked_add(utf16_length)
+                                .map(|utf16_end| (utf16_start, utf16_end))
+                        });
+                    (Some(source_range), utf16_range)
+                } else {
+                    (None, None)
+                };
+                matches.push(RasterPromotionSearchMatch {
+                    source_order,
+                    search_range: (start, end),
+                    source_range,
+                    source_utf16_range,
+                });
+            }
+        }
+        Ok(matches)
+    }
+
+    fn source_for(&self, source_order: usize) -> Option<&NativeTextSource> {
+        self.promoted_texts()
+            .find(|text| text.source_order() == source_order)
+            .map(RasterPromotionText::source)
+            .or_else(|| {
+                self.fallbacks
+                    .iter()
+                    .find(|fallback| fallback.source_order == source_order)
+                    .and_then(|fallback| fallback.source.as_ref())
+            })
+    }
+
+    fn sources(&self) -> Vec<(usize, &NativeTextSource)> {
+        let mut sources = self
+            .promoted_texts()
+            .map(|text| (text.source_order(), text.source()))
+            .chain(self.fallbacks.iter().filter_map(|fallback| {
+                fallback.source.as_ref().map(|source| (fallback.source_order, source))
+            }))
+            .collect::<Vec<_>>();
+        sources.sort_by_key(|(source_order, _)| *source_order);
+        sources.dedup_by_key(|(source_order, _)| *source_order);
+        sources
     }
 
     /// Return selected contexts as a compatibility alias for [`Self::promotions`].
@@ -1178,6 +1459,75 @@ pub fn plan_raster_promotions_with_modal_marker(
     modal: &RasterPromotionModalMarker,
 ) -> Result<RasterPromotionPlan, RasterPromotionError> {
     RasterPromotionPlanner::for_profile(profile).plan_with_modal_marker(paint, modal)
+}
+
+fn resolve_source_selection(
+    source_order: usize,
+    source: &NativeTextSource,
+    selection: TextSelection,
+) -> Result<RasterPromotionSelection, RasterPromotionError> {
+    let (start, end) = (selection.start(), selection.end());
+    if end > source.semantic_text().len()
+        || !source.semantic_text().is_char_boundary(start)
+        || !source.semantic_text().is_char_boundary(end)
+    {
+        return Err(RasterPromotionError::invalid(
+            "raster promotion selection is outside semantic UTF-8 boundaries",
+        ));
+    }
+    let semantic_prefix = source.semantic_text().get(..start).ok_or_else(|| {
+        RasterPromotionError::invalid("raster promotion selection has an invalid source start")
+    })?;
+    let semantic_selection = source.semantic_text().get(start..end).ok_or_else(|| {
+        RasterPromotionError::invalid("raster promotion selection has an invalid source end")
+    })?;
+    let source_utf16_start = semantic_prefix.encode_utf16().count();
+    let source_utf16_end = source_utf16_start
+        .checked_add(semantic_selection.encode_utf16().count())
+        .ok_or_else(|| RasterPromotionError::limit("raster promotion UTF-16 range overflowed"))?;
+    let display_range = display_range_for_source(source, start, end);
+    Ok(RasterPromotionSelection {
+        source_order,
+        display_range,
+        source_range: (start, end),
+        source_utf16_range: (source_utf16_start, source_utf16_end),
+    })
+}
+
+fn display_range_for_source(
+    source: &NativeTextSource,
+    source_start: usize,
+    source_end: usize,
+) -> Option<(usize, usize)> {
+    if source.ranges().is_empty() {
+        return (source.display_text() == source.semantic_text())
+            .then_some((source_start, source_end));
+    }
+    let mut display_start: Option<usize> = None;
+    let mut display_end: Option<usize> = None;
+    for range in source.ranges() {
+        if range.source_end <= source_start || range.source_start >= source_end {
+            continue;
+        }
+        display_start =
+            Some(display_start.map_or(range.display_start, |value| value.min(range.display_start)));
+        display_end =
+            Some(display_end.map_or(range.display_end, |value| value.max(range.display_end)));
+    }
+    display_start.zip(display_end)
+}
+
+fn selected_copy_text(
+    source: &NativeTextSource,
+    source_range: (usize, usize),
+) -> Result<&str, RasterPromotionError> {
+    let (start, end) = source_range;
+    if start == 0 && end == source.semantic_text().len() {
+        return Ok(source.copy());
+    }
+    source.semantic_text().get(start..end).ok_or_else(|| {
+        RasterPromotionError::invalid("raster promotion copy selection is not valid UTF-8")
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -1701,6 +2051,7 @@ fn order_error(error: PaintOrderError) -> RasterPromotionError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PaintNodeKind;
 
     fn text_resource(id: u64) -> PaintResourceRef {
         PaintResourceRef::native_text(id, 1)
@@ -1862,6 +2213,132 @@ mod tests {
             promotion.texts().iter().map(RasterPromotionText::source_order).collect::<Vec<_>>(),
             [2, 3]
         );
+    }
+
+    #[test]
+    fn selection_resolves_source_utf8_utf16_and_display_ranges() {
+        let source = NativeTextSource::from_parts(
+            "x",
+            "a界😀",
+            "copy",
+            "search",
+            [crate::PaintTextRange::new(0, 1, 1, 4).expect("range")],
+        )
+        .expect("source");
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![PaintNode::native_text_with_source(text_resource(41), bounds(), source)],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        let selection = TextSelection::new(1, 4).expect("selection");
+        let resolved = plan
+            .promoted_texts()
+            .next()
+            .expect("promoted text")
+            .resolve_selection(selection)
+            .expect("resolved selection");
+
+        assert_eq!(resolved.source_range(), (1, 4));
+        assert_eq!(resolved.source_utf16_range(), (1, 2));
+        assert_eq!(resolved.display_range(), Some((0, 1)));
+    }
+
+    #[test]
+    fn partial_and_multi_anchor_copy_use_semantic_source_once_in_source_order() {
+        let first = PaintNode::native_text_with_source(
+            text_resource(42),
+            bounds(),
+            NativeTextSource::from_parts("a😀b", "a😀b", "first copy", "a😀b", std::iter::empty())
+                .expect("first source"),
+        );
+        let second = PaintNode::native_text_with_source(
+            text_resource(43),
+            bounds(),
+            NativeTextSource::from_parts(
+                "界",
+                "界",
+                "second copy",
+                "界 second",
+                std::iter::empty(),
+            )
+            .expect("second source"),
+        );
+        let paint =
+            PaintIR::from_nodes(vec![PaintNode::opacity_group(bounds(), 128, vec![first, second])])
+                .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        let selections = [
+            (2, TextSelection::new(0, 3).expect("second selection")),
+            (1, TextSelection::new(1, 5).expect("first selection")),
+        ];
+        let resolved = plan.resolve_selections(&selections).expect("selections");
+        assert_eq!(
+            resolved.iter().map(|selection| selection.source_order()).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        assert_eq!(plan.copy_selection(&selections).expect("copy"), "😀\nsecond copy");
+
+        let duplicate = [
+            (1, TextSelection::new(1, 5).expect("selection")),
+            (1, TextSelection::new(1, 5).expect("selection")),
+        ];
+        assert_eq!(
+            plan.resolve_selections(&duplicate)
+                .expect_err("duplicate anchor must not publish twice")
+                .kind(),
+            RasterPromotionErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn required_native_fallback_remains_copyable_without_duplicate_cell_text() {
+        let required = PaintNode::native_text_with_source(
+            text_resource(44),
+            bounds(),
+            NativeTextSource::new("required").expect("source"),
+        )
+        .with_native_text_policy(NativeTextPolicy::Required);
+        let paint =
+            PaintIR::from_nodes(vec![PaintNode::opacity_group(bounds(), 128, vec![required])])
+                .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert!(plan.promotions().is_empty());
+        let source_order = plan.fallbacks()[0].source_order();
+        let selection = TextSelection::new(0, "required".len()).expect("selection");
+        assert_eq!(plan.copy_selection(&[(source_order, selection)]).expect("copy"), "required");
+        assert_eq!(plan.search("required").expect("search").len(), 1);
+
+        let lowered = crate::cell_lowering::lower_paint(&paint).expect("cell lowering");
+        assert_eq!(
+            lowered
+                .nodes()
+                .iter()
+                .filter(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn search_reports_unicode_source_and_utf16_ranges() {
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![PaintNode::native_text_with_source(
+                text_resource(45),
+                bounds(),
+                NativeTextSource::new("a😀界").expect("source"),
+            )],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        let matches = plan.search("😀界").expect("search");
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].search_range(), (1, 8));
+        assert_eq!(matches[0].source_range(), Some((1, 8)));
+        assert_eq!(matches[0].source_utf16_range(), Some((1, 4)));
     }
 
     #[test]
