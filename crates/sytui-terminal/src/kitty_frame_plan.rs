@@ -1818,6 +1818,18 @@ mod tests {
         let prefix = &bytes[..start];
         let mut remaining = &bytes[start..];
         while !remaining.is_empty() {
+            if remaining.starts_with(b"\x1b[") {
+                let end = remaining[2..]
+                    .iter()
+                    .position(|byte| *byte == b'H')
+                    .map(|offset| offset + 2)
+                    .expect("cursor-position terminator");
+                assert!(
+                    remaining[2..end].iter().all(|byte| byte.is_ascii_digit() || *byte == b';'),
+                    "graphics envelope contains an invalid cursor position"
+                );
+                remaining = &remaining[end + 1..];
+            }
             assert!(
                 remaining.starts_with(b"\x1b_G"),
                 "graphics envelope must not contain undecoded bytes"

@@ -1890,8 +1890,8 @@ mod tests {
         assert_eq!(initial.resources()[0].byte_len(), 16 * 8 * 4);
         let transfer = expected_transfer();
         let placements = [
-            b"\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,z=1\x1b\\".as_slice(),
-            b"\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,z=2\x1b\\".as_slice(),
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,z=1\x1b\\".as_slice(),
+            b"\x1b[2;3H\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,z=2\x1b\\".as_slice(),
         ];
         terminal
             .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
@@ -1966,9 +1966,7 @@ mod tests {
             .write_committed_graphics_frame(b"", Some(&nested), 8, &AtomicBool::new(false))
             .expect("nested graphics frame");
         let initial = terminal.take_output(usize::MAX).expect("initial output");
-        assert!(initial.ends_with(
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1\x1b\\"
-        ));
+        assert!(initial.ends_with(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1\x1b\\"));
 
         let moved = committed_graphics_fixture_at(
             0,
