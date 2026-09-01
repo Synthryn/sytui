@@ -652,6 +652,9 @@ impl InputParser {
     }
 
     /// Admit a native viewport resize event.
+    ///
+    /// The resize record keeps the generation that observed the event; the
+    /// parser advances before accepting any following terminal replies.
     pub fn resize(&mut self, columns: u16, rows: u16, at_ms: u64) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
         if at_ms < self.last_timestamp {
@@ -677,6 +680,9 @@ impl InputParser {
             self.last_timestamp = at_ms;
             self.flush_text(&mut events);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
+            // Keep the resize record's provenance, then fence replies emitted
+            // after the viewport changes under the next generation.
+            self.session_generation = self.session_generation.saturating_add(1);
         }
         events
     }
@@ -1293,6 +1299,17 @@ impl InputParser {
         let parsed = parse_csi(&raw);
         let intermediates = !self.csi_intermediates.is_empty();
         self.abort_pending();
+        if final_byte == 't' && !intermediates && (raw.starts_with("4;") || raw.starts_with("6;")) {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: String::from("t"),
+                    payload: raw,
+                },
+            );
+            return true;
+        }
         let Some(parsed) = parsed else {
             self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
             return true;
