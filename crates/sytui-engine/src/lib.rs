@@ -81,8 +81,10 @@ pub use paint::{
     Transform,
 };
 pub use pixel_geometry::{
-    MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelGeometry, PixelGeometryError,
-    PixelGeometryErrorKind, PixelGeometryMetrics, PixelPlacement, PixelRect, map_layout_to_pixels,
+    MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelDimensions, PixelGeometry,
+    PixelGeometryConfidence, PixelGeometryError, PixelGeometryErrorKind, PixelGeometryEvidence,
+    PixelGeometryEvidenceSource, PixelGeometryGeneration, PixelGeometryWitness, PixelPlacement,
+    PixelRect, map_layout_to_pixels,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
