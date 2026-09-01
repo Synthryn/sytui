@@ -18,6 +18,7 @@ mod clock;
 mod enhanced_keyboard_probe;
 mod events;
 mod geometry_probe;
+mod graphics_resource;
 mod input_probe;
 mod io;
 mod key;
@@ -122,6 +123,19 @@ pub use geometry_probe::{
     GeometryProbe, GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport,
     GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
     WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
+};
+pub use graphics_resource::{
+    ApplicationGraphicsResource, ApplicationGraphicsResourceInput,
+    ApplicationGraphicsResourceLedger, ContentHash, GRAPHICS_CONTENT_HASH_BYTES,
+    GraphicsContentHash, GraphicsLedger, GraphicsResourceArithmetic, GraphicsResourceDescriptor,
+    GraphicsResourceError, GraphicsResourceErrorKind, GraphicsResourceFormat,
+    GraphicsResourceGeneration, GraphicsResourceHandle, GraphicsResourceInput, GraphicsResourceKey,
+    GraphicsResourceLedger, GraphicsResourceLedgerStats, GraphicsResourceLimit,
+    GraphicsResourceLimits, GraphicsResourceRecord, GraphicsResourceRef,
+    MAX_APPLICATION_GRAPHICS_BYTES, MAX_APPLICATION_GRAPHICS_DIMENSION,
+    MAX_APPLICATION_GRAPHICS_MEMORY_BYTES, MAX_APPLICATION_GRAPHICS_PIXELS,
+    MAX_APPLICATION_GRAPHICS_RESOURCE_BYTES, MAX_APPLICATION_GRAPHICS_RESOURCES,
+    MAX_GRAPHICS_RESOURCE_BYTES, MAX_GRAPHICS_RESOURCE_COUNT, MAX_GRAPHICS_RESOURCE_MEMORY_BYTES,
 };
 pub use input_probe::{
     BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, BRACKETED_PASTE_MODE_QUERY,

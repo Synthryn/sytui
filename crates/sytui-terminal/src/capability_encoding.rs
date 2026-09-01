@@ -19,7 +19,7 @@ pub const MAX_GRAPHICS_DIMENSION: u32 = 4_096;
 pub const MAX_GRAPHICS_PIXELS: u64 = 16 * 1024 * 1024;
 
 /// Image encodings that a terminal may understand independently.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum GraphicsEncoding {
     /// 24-bit sRGB pixels, stored as three bytes per pixel.
     RawRgb,
@@ -81,7 +81,7 @@ impl GraphicsCompression {
 }
 
 /// Bounded image dimensions supplied alongside an encoded payload.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct GraphicsDimensions {
     /// Width in pixels.
     pub width: u32,

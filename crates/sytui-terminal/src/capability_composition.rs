@@ -347,7 +347,7 @@ impl fmt::Display for CompositionCapabilityError {
 impl std::error::Error for CompositionCapabilityError {}
 
 /// The kind of resource retained by a composition.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum GraphicsResourceKind {
     /// One media asset, without any implied composition behavior.
     Media,
