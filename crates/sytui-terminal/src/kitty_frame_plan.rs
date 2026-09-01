@@ -124,6 +124,7 @@ pub struct KittyFrameBridge {
     resource_ids: BTreeSet<u64>,
     placement_tokens: BTreeMap<u64, crate::TerminalPlacement>,
     placement_geometry: BTreeMap<u64, KittyCropResult>,
+    last_cell_bytes: Option<Vec<u8>>,
 }
 
 impl Default for KittyFrameBridge {
@@ -146,6 +147,7 @@ impl KittyFrameBridge {
             resource_ids: BTreeSet::new(),
             placement_tokens: BTreeMap::new(),
             placement_geometry: BTreeMap::new(),
+            last_cell_bytes: None,
         }
     }
 
@@ -192,7 +194,7 @@ impl KittyFrameBridge {
     /// Prepare one frame after checking the caller's terminal output budget.
     ///
     /// The byte preflight runs before candidate cloning, resource reservation,
-    /// or transfer framing. Unsupported/stale evidence returns the exact cell
+    /// or transfer framing. Unsupported/stale evidence returns changed cell
     /// bytes and shares the immutable resident resource ledger.
     ///
     /// # Errors
@@ -218,14 +220,14 @@ impl KittyFrameBridge {
                 && generation.1 == plan.geometry.route_generation
                 && plan.geometry.resize_generation < self.resize_generation
         }) {
-            return Ok((self.clone(), KittyFrameEnvelope::new(cell_bytes.to_vec())));
+            return Ok(self.prepare_cell_only(cell_bytes));
         }
         if self
             .generation
             .as_ref()
             .is_some_and(|generation| generation.0 > plan.geometry.session_generation)
         {
-            return Ok((self.clone(), KittyFrameEnvelope::new(cell_bytes.to_vec())));
+            return Ok(self.prepare_cell_only(cell_bytes));
         }
         if !proof_matches(plan, geometry, graphics) {
             return Ok(self.prepare_without_proof(cell_bytes, plan));
@@ -272,14 +274,18 @@ impl KittyFrameBridge {
         maximum_output: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
         if self.resources.is_empty() && self.images.is_empty() && self.placement_tokens.is_empty() {
-            return Ok((self.clone(), KittyFrameEnvelope::new(cell_bytes.to_vec())));
+            return Ok(self.prepare_cell_only(cell_bytes));
         }
         preflight_cleanup_budget(cell_bytes.len(), self, maximum_output)?;
         let mut candidate = self.clone();
+        let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         candidate.retire_missing_resources(&BTreeMap::new(), &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
-        envelope.push_cells_after_graphics(cell_bytes);
+        if cells_changed {
+            envelope.push_cells_after_graphics(cell_bytes);
+            candidate.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
         if maximum_output != usize::MAX && envelope.len() > maximum_output {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
@@ -325,8 +331,9 @@ impl KittyFrameBridge {
                     "Kitty failure cleanup cell bytes exceed the terminal output budget",
                 ));
             }
-            let replacement =
-                Self::for_generation(endpoint.0, endpoint.1.to_owned()).without_state();
+            let replacement = Self::for_generation(endpoint.0, endpoint.1.to_owned())
+                .without_state()
+                .with_cell_bytes(cell_bytes);
             return Ok((replacement, KittyFrameEnvelope::new(cell_bytes.to_vec())));
         }
         let graphics = if source_matches(self) {
@@ -340,13 +347,16 @@ impl KittyFrameBridge {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
             })?;
         }
-        envelope.push_cells_after_graphics(cell_bytes);
+        if self.last_cell_bytes.as_deref() != Some(cell_bytes) {
+            envelope.push_cells_after_graphics(cell_bytes);
+        }
         ensure_output_budget(
             &envelope,
             maximum_output,
             "Kitty failure cleanup exceeds the terminal output budget",
         )?;
-        let replacement = Self::for_generation(endpoint.0, endpoint.1.to_owned()).without_state();
+        let replacement =
+            Self::for_generation(endpoint.0, endpoint.1.to_owned()).with_cell_bytes(cell_bytes);
         Ok((replacement, envelope))
     }
 
@@ -386,7 +396,8 @@ impl KittyFrameBridge {
             KittyFrameEnvelope::new(Vec::new())
         };
         let candidate = Self::for_generation(generation.session(), generation.route().to_owned())
-            .without_state();
+            .without_state()
+            .with_cell_bytes(cell_bytes);
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         envelope.push_graphics(old_cleanup.into_bytes());
         envelope.push_cells_after_graphics(cell_bytes);
@@ -407,6 +418,14 @@ impl KittyFrameBridge {
             || !self.placement_geometry.is_empty()
     }
 
+    /// Record a successfully written cell frame for idle-frame suppression.
+    ///
+    /// Cell-only callers bypass graphics preparation, so they use this small
+    /// commit hook to keep the bridge's output cache aligned with the terminal.
+    pub fn commit_cell_bytes(&mut self, cell_bytes: &[u8]) {
+        self.last_cell_bytes = Some(cell_bytes.to_vec());
+    }
+
     fn prepare_without_proof(
         &self,
         cell_bytes: &[u8],
@@ -421,12 +440,30 @@ impl KittyFrameBridge {
             // owns these ids. Do not emit stale deletes on the new route; the
             // empty candidate is published only after its cell envelope
             // succeeds.
-            return (
-                self.for_plan_generation(plan).without_state(),
-                KittyFrameEnvelope::new(cell_bytes.to_vec()),
-            );
+            let candidate =
+                self.for_plan_generation(plan).without_state().with_cell_bytes(cell_bytes);
+            return (candidate, KittyFrameEnvelope::new(cell_bytes.to_vec()));
         }
-        (self.clone(), KittyFrameEnvelope::new(cell_bytes.to_vec()))
+        self.prepare_cell_only(cell_bytes)
+    }
+
+    fn prepare_cell_only(&self, cell_bytes: &[u8]) -> (Self, KittyFrameEnvelope) {
+        let changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
+        let mut candidate = self.clone();
+        if changed {
+            candidate.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
+        let envelope = if changed {
+            KittyFrameEnvelope::new(cell_bytes.to_vec())
+        } else {
+            KittyFrameEnvelope::new(Vec::new())
+        };
+        (candidate, envelope)
+    }
+
+    fn with_cell_bytes(mut self, cell_bytes: &[u8]) -> Self {
+        self.last_cell_bytes = Some(cell_bytes.to_vec());
+        self
     }
 
     fn without_state(mut self) -> Self {
@@ -438,6 +475,7 @@ impl KittyFrameBridge {
         self.resource_ids.clear();
         self.placement_tokens.clear();
         self.placement_geometry.clear();
+        self.last_cell_bytes = None;
         self
     }
 
@@ -460,6 +498,7 @@ impl KittyFrameBridge {
             resource_ids: BTreeSet::new(),
             placement_tokens: BTreeMap::new(),
             placement_geometry: BTreeMap::new(),
+            last_cell_bytes: None,
         }
     }
 
@@ -488,6 +527,7 @@ impl KittyFrameBridge {
         })?;
         self.resize_generation = plan.geometry.resize_generation;
         let allow_in_place_update = supports_in_place_update(plan, graphics);
+        let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
@@ -647,7 +687,10 @@ impl KittyFrameBridge {
             })?;
         }
         self.cleanup_unreferenced_images(&mut envelope)?;
-        envelope.push_cells_after_graphics(cell_bytes);
+        if cells_changed {
+            envelope.push_cells_after_graphics(cell_bytes);
+            self.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
         Ok(envelope)
     }
 
@@ -1711,6 +1754,69 @@ mod tests {
         assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=d,"));
         assert!(movement.as_bytes().windows(5).any(|window| window == b"p=1,x"));
         assert!(!movement.as_bytes().windows(5).any(|window| window == b"p=2,x"));
+    }
+
+    #[test]
+    fn unchanged_frame_emits_no_cell_or_graphics_bytes() {
+        let (text, graphics) = proof();
+        let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (bridge, first) = KittyFrameBridge::new()
+            .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+            .expect("initial frame");
+        assert!(!first.is_empty());
+
+        let (mut candidate, repeat) =
+            bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("unchanged frame");
+        assert!(repeat.is_empty());
+        assert!(!repeat.has_graphics());
+        assert_eq!(candidate.resource_count(), 1);
+        assert_eq!(candidate.residency_count(), 1);
+        assert_eq!(candidate.placement_count(), 1);
+    }
+
+    #[test]
+    fn interactive_movement_reuses_resource_and_updates_placement_in_place() {
+        let (text, graphics) = interactive_proof();
+        let initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (bridge, _) = KittyFrameBridge::new()
+            .prepare(b"cells", &initial, Some(&text), Some(&graphics))
+            .expect("initial frame");
+
+        let moved = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
+        let (mut candidate, movement) =
+            bridge.prepare(b"cells", &moved, Some(&text), Some(&graphics)).expect("movement frame");
+        assert_eq!(
+            movement.as_bytes(),
+            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\"
+        );
+        assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
+        assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=d,"));
+        assert_eq!(candidate.resource_count(), 1);
+        assert_eq!(candidate.residency_count(), 1);
+        assert_eq!(candidate.placement_count(), 1);
+    }
+
+    #[test]
+    fn cleanup_is_idempotent_after_the_first_successful_retirement() {
+        let (text, graphics) = proof();
+        let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (bridge, _) = KittyFrameBridge::new()
+            .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+            .expect("initial frame");
+        let generation = ProbeGeneration::new(7, "kitty").expect("generation");
+        let (mut clean, cleanup) = bridge
+            .prepare_cleanup_for_generation(b"cells", usize::MAX, &generation)
+            .expect("cleanup");
+        assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\");
+        assert_eq!(clean.resource_count(), 0);
+        assert_eq!(clean.residency_count(), 0);
+        assert_eq!(clean.placement_count(), 0);
+
+        let (repeat, idle) = clean
+            .prepare_cleanup_for_generation(b"cells", usize::MAX, &generation)
+            .expect("idempotent cleanup");
+        assert!(idle.is_empty());
+        assert!(!repeat.has_state());
     }
 
     #[test]

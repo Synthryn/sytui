@@ -761,6 +761,7 @@ pub(super) struct NativeTerminal {
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     last_graphics_signature: Option<u64>,
+    last_cell_bytes: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug)]
@@ -937,6 +938,7 @@ impl NativeTerminal {
             trusted_graphics: None,
             graphics_cleanup: None,
             last_graphics_signature: None,
+            last_cell_bytes: None,
         })
     }
 
@@ -955,6 +957,7 @@ impl NativeTerminal {
             trusted_graphics: None,
             graphics_cleanup: None,
             last_graphics_signature: None,
+            last_cell_bytes: None,
         })
     }
 
@@ -1090,6 +1093,8 @@ impl NativeTerminal {
         );
         self.trusted_graphics =
             Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
+        self.last_graphics_signature = None;
+        self.last_cell_bytes = None;
         Ok(())
     }
 
@@ -1099,6 +1104,12 @@ impl NativeTerminal {
 
     pub(super) fn has_graphics_state(&self) -> bool {
         self.graphics.has_state() || self.graphics_cleanup.is_some()
+    }
+
+    pub(super) fn commit_cell_bytes(&mut self, cell_bytes: &[u8]) {
+        self.graphics.commit_cell_bytes(cell_bytes);
+        self.last_graphics_signature = None;
+        self.last_cell_bytes = Some(cell_bytes.to_vec());
     }
 
     #[cfg(test)]
@@ -1298,6 +1309,8 @@ impl NativeTerminal {
                     ))
                 })?;
             self.graphics = candidate;
+            self.last_graphics_signature = None;
+            self.last_cell_bytes = None;
             return Ok(());
         }
         if let Err(error) = self.clear_output_fence_after_cleanup() {
@@ -1308,6 +1321,8 @@ impl NativeTerminal {
         match result {
             Ok(_) => {
                 self.graphics = cleanup.candidate;
+                self.last_graphics_signature = None;
+                self.last_cell_bytes = None;
                 Ok(())
             }
             Err(error) => {
@@ -1323,6 +1338,8 @@ impl NativeTerminal {
         maximum_output: usize,
     ) -> BindingResult<()> {
         if !candidate.has_state() && !self.graphics.has_state() {
+            self.last_graphics_signature = None;
+            self.last_cell_bytes = None;
             return Ok(());
         }
         let generation = self.probe_generation();
@@ -1334,6 +1351,8 @@ impl NativeTerminal {
                     "native graphics failure cleanup could not be retained: {error}"
                 ))
             })?;
+        self.last_graphics_signature = None;
+        self.last_cell_bytes = None;
         self.graphics_cleanup = Some(KittyGraphicsCleanup {
             source_route_generation: generation.route().to_owned(),
             candidate: cleanup_candidate,
@@ -1375,11 +1394,14 @@ impl NativeTerminal {
                         candidate,
                         envelope,
                     });
+                    self.last_graphics_signature = None;
+                    self.last_cell_bytes = None;
                     return Err(error);
                 }
             };
             self.graphics = candidate;
             self.last_graphics_signature = None;
+            self.last_cell_bytes = Some(cell_bytes.to_vec());
             return Ok(receipt);
         };
         let Some(trusted) = self.trusted_graphics_evidence() else {
@@ -1390,9 +1412,13 @@ impl NativeTerminal {
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
         let signature = graphics.map(graphics_signature);
-        if signature.is_some() && signature == self.last_graphics_signature {
-            let envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
-            return self.write_frame_envelope(&envelope, None, maximum_writes, cancel);
+        if signature.is_some()
+            && signature == self.last_graphics_signature
+            && self.last_cell_bytes.as_deref() == Some(cell_bytes)
+        {
+            let envelope = KittyFrameEnvelope::new(Vec::new());
+            let receipt = self.write_frame_envelope(&envelope, None, maximum_writes, cancel)?;
+            return Ok(receipt);
         }
         let (candidate, envelope) = self
             .graphics
@@ -1421,6 +1447,7 @@ impl NativeTerminal {
         };
         self.graphics = candidate;
         self.last_graphics_signature = signature;
+        self.last_cell_bytes = Some(cell_bytes.to_vec());
         Ok(receipt)
     }
 
@@ -1445,6 +1472,8 @@ impl NativeTerminal {
         };
         if result.is_ok() {
             self.trusted_graphics = None;
+            self.last_graphics_signature = None;
+            self.last_cell_bytes = None;
         }
         result
     }
@@ -1779,13 +1808,79 @@ mod tests {
             .expect("trusted test evidence");
         let plan = committed_graphics_fixture(0);
         terminal
-            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
             .expect("initial frame");
         let _ = terminal.take_output(usize::MAX).expect("initial output");
         terminal
-            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
             .expect("unchanged frame");
         assert!(terminal.take_output(usize::MAX).expect("unchanged output").is_empty());
+    }
+
+    #[test]
+    fn proven_interactive_movement_reuses_resource_and_placement() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        allow_static_composition(&mut terminal, 7);
+
+        let initial = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
+            .expect("initial frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        let moved = committed_graphics_fixture_at(
+            0,
+            sytui_engine::PaintRect::new(8, 0, 8, 16),
+            Some(sytui_engine::PaintRect::new(8, 0, 8, 16)),
+        );
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&moved), 8, &AtomicBool::new(false))
+            .expect("movement frame");
+        assert_eq!(
+            terminal.take_output(usize::MAX).expect("movement output"),
+            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1\x1b\\"
+        );
+        assert_eq!(terminal.graphics.resource_count(), 1);
+        assert_eq!(terminal.graphics.residency_count(), 1);
+        assert_eq!(terminal.graphics.placement_count(), 1);
+    }
+
+    #[test]
+    fn changed_cells_update_the_idle_cache_before_later_graphics_movement() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        allow_static_composition(&mut terminal, 7);
+
+        let initial = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
+            .expect("initial frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        terminal
+            .write_committed_graphics_frame(b"changed", Some(&initial), 8, &AtomicBool::new(false))
+            .expect("changed cells");
+        assert_eq!(terminal.take_output(usize::MAX).expect("changed output"), b"changed");
+
+        let moved = committed_graphics_fixture_at(
+            0,
+            sytui_engine::PaintRect::new(8, 0, 8, 16),
+            Some(sytui_engine::PaintRect::new(8, 0, 8, 16)),
+        );
+        terminal
+            .write_committed_graphics_frame(b"changed", Some(&moved), 8, &AtomicBool::new(false))
+            .expect("movement frame");
+        assert_eq!(
+            terminal.take_output(usize::MAX).expect("movement output"),
+            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1\x1b\\"
+        );
     }
 
     fn reference_graphics_plan(session_generation: u64) -> sytui_engine::GraphicsFramePlan {
@@ -1975,9 +2070,8 @@ mod tests {
             .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
             .expect("graphics cleanup");
         let cleanup_output = terminal.take_output(usize::MAX).expect("cleanup output");
-        assert!(cleanup_output.ends_with(b"cells"));
         assert_eq!(
-            apc_frames(&cleanup_output[..cleanup_output.len() - 5]),
+            apc_frames(&cleanup_output),
             vec![
                 b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".as_slice(),
                 b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\".as_slice(),

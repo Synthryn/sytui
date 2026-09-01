@@ -1655,7 +1655,12 @@ fn write_commit_output(
         return Err(());
     }
     match runtime.terminal.take_output(usize::MAX) {
-        Ok(output) => Ok(output),
+        Ok(output) => {
+            if expected_bytes.is_some() {
+                runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
+            }
+            Ok(output)
+        }
         Err(error) => {
             publish_output_failure(
                 state,
