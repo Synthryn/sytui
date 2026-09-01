@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,6 +26,32 @@ function withRustExecution(fixture, callback) {
 
 function metadata(fixture) {
   return JSON.parse(readFileSync(join(fixture, "packages/sytui/release-metadata.json"), "utf8"));
+}
+
+function canonicalJson(value) {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  return `{${Object.keys(value)
+    .toSorted()
+    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+    .join(",")}}`;
+}
+
+function rehashManifest(manifest) {
+  const payload = Object.fromEntries(
+    Object.entries(manifest).filter(([key]) => key !== "manifestDigest"),
+  );
+  return {
+    ...manifest,
+    manifestDigest: createHash("sha256").update(canonicalJson(payload), "utf8").digest("hex"),
+  };
 }
 
 void test("accepts canonical spec and extension release contracts", () => {
@@ -98,7 +125,29 @@ void test("rejects a stale child VT surface manifest", () => {
     writeFileSync(path, `${JSON.stringify(manifest)}\n`);
     assert.throws(
       () => assertReleaseSpecContracts(fixture, metadata(fixture)),
-      /child VT surface manifest digest is invalid/u,
+      /child VT surface manifest digest is (?:invalid|not in lockstep)/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a rehashed semantic mutation at the same child VT surface revision", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const manifestPath = join(fixture, "spec/sytui/child-vt-surface-manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.limits.defaultInputBytes -= 1;
+    const mutated = rehashManifest(manifest);
+    assert.equal(mutated.revision, "0.1");
+    assert.notEqual(mutated.manifestDigest, manifest.manifestDigest);
+    writeFileSync(manifestPath, `${JSON.stringify(mutated)}\n`);
+
+    const releaseMetadata = metadata(fixture);
+    releaseMetadata.childVtSurfaceContract.manifestDigest = mutated.manifestDigest;
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, releaseMetadata),
+      /child VT surface metadata is not in the trusted revision history/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });

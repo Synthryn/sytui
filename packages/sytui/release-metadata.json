@@ -40,6 +40,13 @@
     "manifestDigest": "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
     "migrationKey": "contract-major-minor"
   },
+  "childVtSurfaceContract": {
+    "id": "sytui.child.vt.surface",
+    "revision": "0.1",
+    "manifest": "spec/sytui/child-vt-surface-manifest.json",
+    "manifestDigest": "3f152316acef167ef7acd114174eff1b69df358e27347b2b5bb2a3c34c8ce724",
+    "migrationKey": "contract-major-minor"
+  },
   "runtimeEvidence": {
     "node": {
       "versions": ["22.x"],

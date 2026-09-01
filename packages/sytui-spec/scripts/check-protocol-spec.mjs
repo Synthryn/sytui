@@ -8,13 +8,15 @@ import {
   TRUSTED_NATIVE_SLICE_REVISION_LEDGER,
   verifyNativeSliceManifest,
 } from "../src/native-ledger.ts";
+import { assertChildVtSurfaceManifestContract } from "../../../scripts/release-contract.mjs";
 import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
-import { isSha256Digest, sha256Text, verifyManifest } from "../src/manifest.ts";
+import { verifyManifest } from "../src/manifest.ts";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
 const contractManifestPath = resolve(repositoryRoot, "spec/sytui/manifest.json");
 const manifestPath = resolve(repositoryRoot, "spec/sytui/native-slice-manifest.json");
 const ledgerPath = resolve(repositoryRoot, "spec/sytui/native-revision-ledger.json");
+const releaseMetadataPath = resolve(repositoryRoot, "packages/sytui/release-metadata.json");
 const childSurfaceManifestPath = resolve(
   repositoryRoot,
   "spec/sytui/child-vt-surface-manifest.json",
@@ -53,20 +55,16 @@ if (
 }
 
 const childSurfaceManifest = readJson(childSurfaceManifestPath, "child VT surface manifest");
+const releaseMetadata = readJson(releaseMetadataPath, "release metadata");
+const trustedChildSurfaceManifest = assertChildVtSurfaceManifestContract(
+  repositoryRoot,
+  releaseMetadata.childVtSurfaceContract,
+);
 if (
-  childSurfaceManifest === null ||
-  typeof childSurfaceManifest !== "object" ||
-  Array.isArray(childSurfaceManifest) ||
-  childSurfaceManifest.contractId !== "sytui.child.vt.surface" ||
-  childSurfaceManifest.revision !== "0.1" ||
-  childSurfaceManifest.hashAlgorithm !== "sha256" ||
-  !isSha256Digest(childSurfaceManifest.manifestDigest)
+  serializeCanonicalJson(childSurfaceManifest) !==
+  serializeCanonicalJson(trustedChildSurfaceManifest)
 ) {
-  throw new Error("child VT surface manifest identity or digest is invalid");
-}
-const { manifestDigest: childSurfaceDigest, ...childSurfacePayload } = childSurfaceManifest;
-if (sha256Text(serializeCanonicalJson(childSurfacePayload)) !== childSurfaceDigest) {
-  throw new Error("child VT surface manifest digest is invalid");
+  throw new Error("child VT surface manifest disagrees with the release contract");
 }
 
 execFileSync(

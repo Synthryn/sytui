@@ -440,6 +440,16 @@ test("documents the current incubation-alpha contract", () => {
     migrationKey: "contract-major-minor",
   });
   assert.equal(metadata.nativeContract.specRevision, metadata.contract.revision);
+  const childVtSurfaceManifest = readJson(
+    join(REPOSITORY_ROOT, "spec/sytui/child-vt-surface-manifest.json"),
+  );
+  assert.deepEqual(metadata.childVtSurfaceContract, {
+    id: childVtSurfaceManifest.contractId,
+    revision: childVtSurfaceManifest.revision,
+    manifest: "spec/sytui/child-vt-surface-manifest.json",
+    manifestDigest: childVtSurfaceManifest.manifestDigest,
+    migrationKey: "contract-major-minor",
+  });
   assert.deepEqual(Object.keys(metadata.channels), ["incubation-alpha"]);
   assert.deepEqual(metadata.channels["incubation-alpha"], {
     version: "0.0.0",

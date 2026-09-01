@@ -314,6 +314,7 @@ version = "0.0.0"
 dependencies = [
  "miniz_oxide",
  "rustix",
+ "serde_json",
  "sytui-protocol",
  "unicode-segmentation",
  "unicode-width",

@@ -13,6 +13,14 @@ const NATIVE_SPEC_LEDGER = "spec/sytui/native-revision-ledger.json";
 const CHILD_VT_SURFACE_SPEC_MANIFEST = "spec/sytui/child-vt-surface-manifest.json";
 const CHILD_VT_SURFACE_CONTRACT_ID = "sytui.child.vt.surface";
 const CHILD_VT_SURFACE_REVISION = "0.1";
+const CHILD_VT_SURFACE_REVISION_HISTORY = Object.freeze([
+  Object.freeze({
+    contractId: CHILD_VT_SURFACE_CONTRACT_ID,
+    revision: CHILD_VT_SURFACE_REVISION,
+    manifest: CHILD_VT_SURFACE_SPEC_MANIFEST,
+    manifestDigest: "3f152316acef167ef7acd114174eff1b69df358e27347b2b5bb2a3c34c8ce724",
+  }),
+]);
 const EXTENSION_API_SOURCE = "packages/sytui-extension-sdk/src/extension-api.ts";
 const RELEASE_EXTENSION_API = Object.freeze({
   version: "0.4",
@@ -107,6 +115,26 @@ const NATIVE_LEDGER_ENTRY_KEYS = Object.freeze([
   "protocolRevision",
   "manifestDigest",
 ]);
+const CHILD_VT_SURFACE_MANIFEST_KEYS = Object.freeze([
+  "cellSurfaceProjection",
+  "contractId",
+  "errorCodes",
+  "hashAlgorithm",
+  "limits",
+  "revision",
+  "manifestDigest",
+]);
+const CHILD_VT_SURFACE_PROJECTION_KEYS = Object.freeze(["arithmeticOverflow", "invalidRegion"]);
+const CHILD_VT_SURFACE_ERROR_KEYS = Object.freeze(["code", "kind"]);
+const CHILD_VT_SURFACE_LIMIT_KEYS = Object.freeze([
+  "defaultInputBytes",
+  "defaultRegionCells",
+  "maxInputBytes",
+  "maxRegionCells",
+]);
+const CHILD_VT_SURFACE_ERROR_CODE_PATTERN = /^child_vt_surface\.[a-z0-9_]+$/u;
+const CHILD_VT_SURFACE_ERROR_KIND_PATTERN = /^[a-z][A-Za-z0-9]*$/u;
+const CHILD_VT_SURFACE_ERROR_COUNT = 8;
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -411,14 +439,34 @@ function canonicalManifest(root, metadataRecord, expectedPath, label, expectedCo
   return manifest;
 }
 
-function childVtSurfaceManifest(root) {
+export function assertChildVtSurfaceManifestContract(root, metadataRecord) {
+  if (!isRecord(metadataRecord)) {
+    throw new Error("release child VT surface metadata is malformed");
+  }
+  assertExactKeys(
+    metadataRecord,
+    ["id", "revision", "manifest", "manifestDigest", "migrationKey"],
+    "child VT surface metadata contract",
+  );
+  const trusted = CHILD_VT_SURFACE_REVISION_HISTORY.at(-1);
+  if (
+    trusted === undefined ||
+    metadataRecord.id !== CHILD_VT_SURFACE_CONTRACT_ID ||
+    metadataRecord.revision !== trusted.revision ||
+    metadataRecord.manifest !== trusted.manifest ||
+    metadataRecord.manifestDigest !== trusted.manifestDigest ||
+    metadataRecord.migrationKey !== "contract-major-minor"
+  ) {
+    throw new Error("release child VT surface metadata is not in the trusted revision history");
+  }
+  assertSha256Digest(metadataRecord.manifestDigest, "child VT surface metadata manifest digest");
   const manifest = readJson(
     join(root, CHILD_VT_SURFACE_SPEC_MANIFEST),
     "child VT surface manifest",
     root,
   );
+  assertExactKeys(manifest, CHILD_VT_SURFACE_MANIFEST_KEYS, "child VT surface manifest");
   if (
-    !isRecord(manifest) ||
     manifest.contractId !== CHILD_VT_SURFACE_CONTRACT_ID ||
     manifest.revision !== CHILD_VT_SURFACE_REVISION ||
     manifest.hashAlgorithm !== "sha256"
@@ -426,10 +474,57 @@ function childVtSurfaceManifest(root) {
     throw new Error("release child VT surface manifest identity is stale");
   }
   assertSha256Digest(manifest.manifestDigest, "child VT surface manifest digest");
+  assertChildVtSurfaceManifestShape(manifest);
+  if (manifest.manifestDigest !== metadataRecord.manifestDigest) {
+    throw new Error("release child VT surface manifest digest is not in lockstep");
+  }
   if (manifestDigest(manifest) !== manifest.manifestDigest) {
     throw new Error("release child VT surface manifest digest is invalid");
   }
   return manifest;
+}
+
+function assertChildVtSurfaceManifestShape(manifest) {
+  assertExactKeys(
+    manifest.cellSurfaceProjection,
+    CHILD_VT_SURFACE_PROJECTION_KEYS,
+    "child VT surface projection",
+  );
+  if (
+    manifest.cellSurfaceProjection.arithmeticOverflow !== "cell_surface.arithmetic_overflow" ||
+    manifest.cellSurfaceProjection.invalidRegion !== "cell_surface.invalid_bounds"
+  ) {
+    throw new Error("release child VT surface projection is not canonical");
+  }
+  if (
+    !Array.isArray(manifest.errorCodes) ||
+    manifest.errorCodes.length !== CHILD_VT_SURFACE_ERROR_COUNT
+  ) {
+    throw new Error("release child VT surface error codes are malformed");
+  }
+  const codes = new Set();
+  const kinds = new Set();
+  for (const entry of manifest.errorCodes) {
+    assertExactKeys(entry, CHILD_VT_SURFACE_ERROR_KEYS, "child VT surface error code");
+    if (
+      typeof entry.code !== "string" ||
+      !CHILD_VT_SURFACE_ERROR_CODE_PATTERN.test(entry.code) ||
+      codes.has(entry.code) ||
+      typeof entry.kind !== "string" ||
+      !CHILD_VT_SURFACE_ERROR_KIND_PATTERN.test(entry.kind) ||
+      kinds.has(entry.kind)
+    ) {
+      throw new Error("release child VT surface error codes are not unique");
+    }
+    codes.add(entry.code);
+    kinds.add(entry.kind);
+  }
+  assertExactKeys(manifest.limits, CHILD_VT_SURFACE_LIMIT_KEYS, "child VT surface limits");
+  for (const [name, value] of Object.entries(manifest.limits)) {
+    if (!Number.isSafeInteger(value) || value <= 0) {
+      throw new Error(`release child VT surface limit is invalid: ${name}`);
+    }
+  }
 }
 
 export function assertReleaseSpecContracts(root, metadata) {
@@ -457,7 +552,7 @@ export function assertReleaseSpecContracts(root, metadata) {
   if (native.specRevision !== core.revision) {
     throw new Error("release native manifest is bound to a different core revision");
   }
-  const child = childVtSurfaceManifest(root);
+  const child = assertChildVtSurfaceManifestContract(root, metadata.childVtSurfaceContract);
   return Object.freeze({ core, native, child });
 }
 
