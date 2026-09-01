@@ -4,6 +4,8 @@
 //! probe records. Adapters receive starts and lifecycle events through
 //! [`ProbeEventSink`] and therefore cannot consume another adapter's replies.
 
+use std::collections::VecDeque;
+
 use crate::{
     AsyncProbeCoordinator, InputEvent, ProbeCoordinationError, ProbeEvent, ProbeGeneration,
     ProbeLimitError, ProbeLimits, ProbeMode, ProbeSpec, ProbeStart, TerminalInputEvent,
@@ -17,6 +19,43 @@ pub struct ProbeSubmission {
     pub spec: ProbeSpec,
     /// Bytes written to the terminal after admission.
     pub query: Vec<u8>,
+}
+
+/// Parser observation that can settle a temporary input-mode probe.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProbeObservationKind {
+    /// Enhanced-keyboard capability reply observed by the keyboard adapter.
+    EnhancedKeyboard,
+    /// Focus-in or focus-out report.
+    Focus,
+    /// Bracketed-paste report.
+    BracketedPaste,
+    /// Cell-coordinate button or wheel report.
+    MouseCell,
+    /// Cell-coordinate motion report.
+    MouseMotion,
+    /// Pixel-coordinate mouse report.
+    MousePixel,
+}
+
+/// Compatibility spelling for callers naming the observation as input.
+pub type ProbeInputKind = ProbeObservationKind;
+
+/// Bounded ownership metadata retained for an active input probe.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProbeOwnershipSnapshot {
+    /// Correlated probe token.
+    pub token: crate::ProbeToken,
+    /// Probe name admitted by the coordinator.
+    pub name: String,
+    /// Generation that owns the probe.
+    pub generation: ProbeGeneration,
+    /// Input record kind that can settle the probe.
+    pub kind: ProbeObservationKind,
+    /// Maximum activation bytes that may be acknowledged.
+    pub query_bytes: usize,
+    /// Whether the complete activation write was acknowledged.
+    pub write_acknowledged: bool,
 }
 
 impl ProbeSubmission {
@@ -35,8 +74,24 @@ pub trait ProbeEventSink {
     /// Observe a start admitted for any adapter-owned probe.
     fn probe_started(&mut self, _start: &ProbeStart) {}
 
+    /// Claim a start for this adapter and, optionally, one input observation.
+    ///
+    /// A claim is bounded metadata; the adapter never returns a token or
+    /// another allocation. The shared dispatcher records the token owner and
+    /// validates the claimed kind against the fixed start contract.
+    fn probe_claim(&mut self, _start: &ProbeStart) -> Option<ProbeObservationKind> {
+        None
+    }
+
     /// Observe one lifecycle event from the shared coordinator.
     fn probe_event(&mut self, event: &ProbeEvent);
+
+    /// Observe one parser record by borrow without consuming application
+    /// input. The dispatcher invokes this exactly once per sink per record.
+    fn probe_input(&mut self, _record: &TerminalInputEvent) {}
+
+    /// Observe the acknowledged write outcome for an owned probe start.
+    fn probe_write_acknowledged(&mut self, _token: crate::ProbeToken, _accepted_bytes: usize) {}
 
     /// Observe a new session/route generation before cancellation events for
     /// the previous generation are fanned out.
@@ -53,6 +108,21 @@ pub use ProbeEventSink as ProbeAdapter;
 #[derive(Debug)]
 pub struct ProbeDispatcher {
     coordinator: AsyncProbeCoordinator,
+    owners: Vec<ProbeOwnership>,
+    retired_owners: VecDeque<ProbeOwnership>,
+}
+
+const MAX_RETIRED_OWNERS: usize = 64;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ProbeOwnership {
+    token: crate::ProbeToken,
+    sink_id: usize,
+    name: String,
+    generation: ProbeGeneration,
+    kind: ProbeObservationKind,
+    query_bytes: usize,
+    write_acknowledged: bool,
 }
 
 /// Compatibility spelling that makes session ownership explicit.
@@ -65,13 +135,17 @@ impl ProbeDispatcher {
     ///
     /// Returns the coordinator policy error when `limits` is invalid.
     pub fn new(limits: ProbeLimits) -> Result<Self, ProbeCoordinationError> {
-        Ok(Self { coordinator: AsyncProbeCoordinator::new(limits)? })
+        Ok(Self {
+            coordinator: AsyncProbeCoordinator::new(limits)?,
+            owners: Vec::new(),
+            retired_owners: VecDeque::new(),
+        })
     }
 
     /// Construct a dispatcher around an existing coordinator.
     #[must_use]
     pub const fn with_coordinator(coordinator: AsyncProbeCoordinator) -> Self {
-        Self { coordinator }
+        Self { coordinator, owners: Vec::new(), retired_owners: VecDeque::new() }
     }
 
     /// Return the coordinator's bounded policy.
@@ -120,6 +194,92 @@ impl ProbeDispatcher {
         self.coordinator.use_cell_mode();
     }
 
+    /// Return whether one token has an input-observation owner.
+    #[must_use]
+    pub fn owns(&self, token: crate::ProbeToken) -> bool {
+        self.owners.iter().any(|owner| owner.token == token)
+    }
+
+    /// Return the observation kind owned by one token, when registered.
+    #[must_use]
+    pub fn observation_kind(&self, token: crate::ProbeToken) -> Option<ProbeObservationKind> {
+        self.owner(token).map(|owner| owner.kind)
+    }
+
+    /// Return bounded ownership metadata for one active input probe.
+    #[must_use]
+    pub fn ownership(&self, token: crate::ProbeToken) -> Option<ProbeOwnershipSnapshot> {
+        self.owner(token).map(|owner| ProbeOwnershipSnapshot {
+            token: owner.token,
+            name: owner.name.clone(),
+            generation: owner.generation.clone(),
+            kind: owner.kind,
+            query_bytes: owner.query_bytes,
+            write_acknowledged: owner.write_acknowledged,
+        })
+    }
+
+    /// Acknowledge bytes accepted for an owned probe activation.
+    ///
+    /// Only the registered sink receives the acknowledgement. A short write
+    /// is cancelled through the same owner route so adapters can restore a
+    /// partially changed mode; a zero-byte write leaves no mode to restore.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `token` is not registered or the acknowledged
+    /// byte count exceeds the admitted query size. An over-limit acknowledgement
+    /// cancels the token before returning.
+    pub fn acknowledge_write(
+        &mut self,
+        token: crate::ProbeToken,
+        accepted_bytes: usize,
+        sinks: &mut [&mut dyn ProbeEventSink],
+    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        let Some(owner) = self.owner(token).cloned() else {
+            return Err(ProbeCoordinationError::UnknownProbe);
+        };
+        if accepted_bytes > owner.query_bytes {
+            if let Ok(cancelled) = self.coordinator.cancel(token) {
+                let _ = self.take(vec![cancelled], sinks);
+            }
+            return Err(ProbeCoordinationError::InvalidWriteAcknowledgement);
+        }
+        let Some(index) = sink_index(sinks, owner.sink_id) else {
+            if let Ok(cancelled) = self.coordinator.cancel(token) {
+                let _ = self.take(vec![cancelled], sinks);
+            }
+            return Err(ProbeCoordinationError::InvalidOwnership);
+        };
+        sinks[index].probe_write_acknowledged(token, accepted_bytes);
+        if accepted_bytes == owner.query_bytes {
+            if let Some(owner) = self.owners.iter_mut().find(|item| item.token == token) {
+                owner.write_acknowledged = true;
+            }
+            return Ok(Vec::new());
+        }
+        let cancelled = match self.coordinator.cancel(token) {
+            Ok(event) => event,
+            Err(ProbeCoordinationError::UnknownProbe) => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        Ok(self.take(vec![cancelled], sinks))
+    }
+
+    /// Alias for [`Self::acknowledge_write`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the same ownership or bounds error as [`Self::acknowledge_write`].
+    pub fn acknowledge_probe_write(
+        &mut self,
+        token: crate::ProbeToken,
+        accepted_bytes: usize,
+        sinks: &mut [&mut dyn ProbeEventSink],
+    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        self.acknowledge_write(token, accepted_bytes, sinks)
+    }
+
     /// Admit one query and notify passive sinks of its token.
     ///
     /// # Errors
@@ -132,9 +292,80 @@ impl ProbeDispatcher {
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<ProbeStart, ProbeCoordinationError> {
         let start = self.coordinator.start(submission.spec, &submission.query, at_ms)?;
+        let mut owner = None;
         for sink in sinks.iter_mut() {
-            sink.probe_started(&start);
+            let Some(kind) = sink.probe_claim(&start) else { continue };
+            if input_observation_kind_from_name(&start.name) != Some(kind) {
+                continue;
+            }
+            if owner.is_some() {
+                let _ = self.coordinator.cancel(start.token);
+                return Err(ProbeCoordinationError::InvalidOwnership);
+            }
+            owner = Some(ProbeOwnership {
+                token: start.token,
+                sink_id: sink_identity(&**sink),
+                name: start.name.clone(),
+                generation: start.generation.clone(),
+                kind,
+                query_bytes: start.query.len(),
+                write_acknowledged: false,
+            });
         }
+        if let Some(owner) = owner {
+            if let Some(index) = sink_index(sinks, owner.sink_id) {
+                sinks[index].probe_started(&start);
+            }
+            self.owners.push(owner);
+        } else {
+            for sink in sinks.iter_mut() {
+                sink.probe_started(&start);
+            }
+        }
+        Ok(start)
+    }
+
+    /// Admit an observation probe for an explicitly selected sink.
+    ///
+    /// This ownership path avoids claim races when several adapters share a
+    /// dispatcher. The owner must be present in `sinks`, and its fixed input
+    /// kind is derived from the submitted probe name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when bounded admission fails or `owner_index` does
+    /// not identify the matching input sink.
+    pub fn start_owned(
+        &mut self,
+        submission: ProbeSubmission,
+        at_ms: u64,
+        owner_index: usize,
+        sinks: &mut [&mut dyn ProbeEventSink],
+    ) -> Result<ProbeStart, ProbeCoordinationError> {
+        let start = self.coordinator.start(submission.spec, &submission.query, at_ms)?;
+        let Some(kind) = input_observation_kind_from_name(&start.name) else {
+            let _ = self.coordinator.cancel(start.token);
+            return Err(ProbeCoordinationError::InvalidOwnership);
+        };
+        let Some(sink) = sinks.get(owner_index) else {
+            let _ = self.coordinator.cancel(start.token);
+            return Err(ProbeCoordinationError::InvalidOwnership);
+        };
+        let sink_id = sink_identity(&**sink);
+        if sinks[owner_index].probe_claim(&start) != Some(kind) {
+            let _ = self.coordinator.cancel(start.token);
+            return Err(ProbeCoordinationError::InvalidOwnership);
+        }
+        sinks[owner_index].probe_started(&start);
+        self.owners.push(ProbeOwnership {
+            token: start.token,
+            sink_id,
+            name: start.name.clone(),
+            generation: start.generation.clone(),
+            kind,
+            query_bytes: start.query.len(),
+            write_acknowledged: false,
+        });
         Ok(start)
     }
 
@@ -179,7 +410,8 @@ impl ProbeDispatcher {
         Ok(starts)
     }
 
-    /// Poll deadlines and consume records once, fanning every event to sinks.
+    /// Poll deadlines and consume records once, borrowing each input record to
+    /// sinks before correlating owned observations.
     ///
     /// Resize records rotate the generation even when the parser preserved the
     /// same session number. This fences replies admitted before the resize and
@@ -195,8 +427,14 @@ impl ProbeDispatcher {
         at_ms: u64,
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        let initial = self.coordinator.poll(at_ms)?;
-        let mut events = Self::take(initial, sinks);
+        let initial = match self.coordinator.poll(at_ms) {
+            Ok(events) => events,
+            Err(error) => {
+                let _ = self.cancel_owned(sinks);
+                return Err(error);
+            }
+        };
+        let mut events = self.take(initial, sinks);
         for record in records {
             if let InputEvent::Resize(size) = record.event {
                 let generation = self.rotated_generation(&record)?;
@@ -206,8 +444,52 @@ impl ProbeDispatcher {
                 }
                 continue;
             }
-            let received = self.coordinator.receive(record, at_ms)?;
-            events.extend(Self::take(received, sinks));
+            for sink in sinks.iter_mut() {
+                sink.probe_input(&record);
+            }
+            let observation = input_observation_kind(&record);
+            let mut matching_tokens = Vec::new();
+            for owner in &self.owners {
+                if owner.generation.session() != record.session_generation
+                    || owner.generation.route() != record.route_generation
+                    || (observation != Some(owner.kind)
+                        && !matches!(record.event, InputEvent::Error(_) | InputEvent::Eof))
+                {
+                    continue;
+                }
+                if matches!(record.event, InputEvent::Error(_) | InputEvent::Eof)
+                    || (observation == Some(owner.kind)
+                        && !observation_within_limits(&record, self.limits()))
+                {
+                    matching_tokens.push((owner.token, false));
+                } else if owner.write_acknowledged && observation == Some(owner.kind) {
+                    matching_tokens.push((owner.token, true));
+                }
+            }
+            let received = match self.coordinator.receive(record, at_ms) {
+                Ok(events) => events,
+                Err(error) => {
+                    let _ = self.cancel_owned(sinks);
+                    return Err(error);
+                }
+            };
+            events.extend(self.take(received, sinks));
+            for (token, complete) in matching_tokens {
+                let lifecycle = if complete {
+                    self.coordinator.complete_observation(token, at_ms)
+                } else {
+                    self.coordinator.cancel(token)
+                };
+                let lifecycle = match lifecycle {
+                    Ok(event) => event,
+                    Err(ProbeCoordinationError::UnknownProbe) => continue,
+                    Err(error) => {
+                        let _ = self.cancel_owned(sinks);
+                        return Err(error);
+                    }
+                };
+                events.extend(self.take(vec![lifecycle], sinks));
+            }
         }
         Ok(events)
     }
@@ -225,6 +507,25 @@ impl ProbeDispatcher {
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
         self.poll([record], at_ms, sinks)
+    }
+
+    /// Dispatch one parser observation through the shared coordinator.
+    ///
+    /// This is an explicit alias for [`Self::receive`] for adapters whose
+    /// completion signal is a focus, paste, or mouse record rather than a
+    /// terminal reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when timestamp or generation coordination cannot
+    /// advance.
+    pub fn observe(
+        &mut self,
+        record: TerminalInputEvent,
+        at_ms: u64,
+        sinks: &mut [&mut dyn ProbeEventSink],
+    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        self.receive(record, at_ms, sinks)
     }
 
     /// Rotate the probe generation for a known viewport resize.
@@ -264,12 +565,18 @@ impl ProbeDispatcher {
         at_ms: u64,
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        let events = self.coordinator.reconnect(generation, at_ms)?;
+        let events = match self.coordinator.reconnect(generation, at_ms) {
+            Ok(events) => events,
+            Err(error) => {
+                let _ = self.cancel_owned(sinks);
+                return Err(error);
+            }
+        };
         let generation = self.coordinator.generation();
         for sink in sinks.iter_mut() {
             sink.probe_generation_changed(generation);
         }
-        Ok(Self::take(events, sinks))
+        Ok(self.take(events, sinks))
     }
 
     /// Cancel one active probe and fan out its cancellation event.
@@ -284,25 +591,76 @@ impl ProbeDispatcher {
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<ProbeEvent, ProbeCoordinationError> {
         let event = self.coordinator.cancel(token)?;
-        for sink in sinks.iter_mut() {
-            sink.probe_event(&event);
-        }
+        let _ = self.take(vec![event.clone()], sinks);
         Ok(event)
     }
 
     /// Close once and fan out all closed events.
     pub fn close(&mut self, sinks: &mut [&mut dyn ProbeEventSink]) -> Vec<ProbeEvent> {
         let events = self.coordinator.close_with_events();
-        Self::take(events, sinks)
+        self.take(events, sinks)
     }
 
-    fn take(events: Vec<ProbeEvent>, sinks: &mut [&mut dyn ProbeEventSink]) -> Vec<ProbeEvent> {
+    fn take(
+        &mut self,
+        events: Vec<ProbeEvent>,
+        sinks: &mut [&mut dyn ProbeEventSink],
+    ) -> Vec<ProbeEvent> {
         for event in &events {
-            for sink in sinks.iter_mut() {
-                sink.probe_event(event);
+            let token = event_token(event);
+            if let Some(owner) =
+                self.owner(token).cloned().or_else(|| self.retired_owner(token).cloned())
+            {
+                if let Some(index) = sink_index(sinks, owner.sink_id) {
+                    sinks[index].probe_event(event);
+                }
+            } else if matches!(event, ProbeEvent::Duplicate { .. } | ProbeEvent::Late { .. }) {
+                continue;
+            } else {
+                for sink in sinks.iter_mut() {
+                    sink.probe_event(event);
+                }
+            }
+            if is_terminal_event(event) {
+                if let Some(owner) = self.remove_owner(token) {
+                    self.retire_owner(owner);
+                }
             }
         }
         events
+    }
+
+    fn owner(&self, token: crate::ProbeToken) -> Option<&ProbeOwnership> {
+        self.owners.iter().find(|owner| owner.token == token)
+    }
+
+    fn remove_owner(&mut self, token: crate::ProbeToken) -> Option<ProbeOwnership> {
+        if let Some(index) = self.owners.iter().position(|owner| owner.token == token) {
+            return Some(self.owners.swap_remove(index));
+        }
+        None
+    }
+
+    fn cancel_owned(&mut self, sinks: &mut [&mut dyn ProbeEventSink]) -> Vec<ProbeEvent> {
+        let tokens = self.owners.iter().map(|owner| owner.token).collect::<Vec<_>>();
+        let mut events = Vec::new();
+        for token in tokens {
+            if let Ok(event) = self.coordinator.cancel(token) {
+                events.extend(self.take(vec![event], sinks));
+            }
+        }
+        events
+    }
+
+    fn retired_owner(&self, token: crate::ProbeToken) -> Option<&ProbeOwnership> {
+        self.retired_owners.iter().rev().find(|owner| owner.token == token)
+    }
+
+    fn retire_owner(&mut self, owner: ProbeOwnership) {
+        if self.retired_owners.len() >= MAX_RETIRED_OWNERS {
+            let _ = self.retired_owners.pop_front();
+        }
+        self.retired_owners.push_back(owner);
     }
 
     fn rotated_generation(
@@ -326,6 +684,90 @@ impl Default for ProbeDispatcher {
             Err(_) => Self::with_coordinator(AsyncProbeCoordinator::default()),
         }
     }
+}
+
+fn event_token(event: &ProbeEvent) -> crate::ProbeToken {
+    match event {
+        ProbeEvent::Completed { token, .. }
+        | ProbeEvent::TimedOut { token, .. }
+        | ProbeEvent::Cancelled { token, .. }
+        | ProbeEvent::Closed { token, .. }
+        | ProbeEvent::Rejected { token, .. }
+        | ProbeEvent::StaleGeneration { token, .. }
+        | ProbeEvent::Duplicate { token, .. }
+        | ProbeEvent::Late { token, .. } => *token,
+    }
+}
+
+fn is_terminal_event(event: &ProbeEvent) -> bool {
+    matches!(
+        event,
+        ProbeEvent::Completed { .. }
+            | ProbeEvent::TimedOut { .. }
+            | ProbeEvent::Cancelled { .. }
+            | ProbeEvent::Closed { .. }
+            | ProbeEvent::Rejected { .. }
+    )
+}
+
+fn input_observation_kind_from_name(name: &str) -> Option<ProbeObservationKind> {
+    match name {
+        "input.keyboard" => Some(ProbeObservationKind::EnhancedKeyboard),
+        "input.focus" => Some(ProbeObservationKind::Focus),
+        "input.bracketed-paste" => Some(ProbeObservationKind::BracketedPaste),
+        "input.mouse.cell" => Some(ProbeObservationKind::MouseCell),
+        "input.mouse.motion" => Some(ProbeObservationKind::MouseMotion),
+        "input.mouse.pixel" => Some(ProbeObservationKind::MousePixel),
+        _ => None,
+    }
+}
+
+fn input_observation_kind(record: &TerminalInputEvent) -> Option<ProbeObservationKind> {
+    match &record.event {
+        InputEvent::Reply { kind: crate::InputReplyKind::Csi, command, .. } if command == "u" => {
+            Some(ProbeObservationKind::EnhancedKeyboard)
+        }
+        InputEvent::Focus(_) => Some(ProbeObservationKind::Focus),
+        InputEvent::Paste(_) => Some(ProbeObservationKind::BracketedPaste),
+        InputEvent::Mouse(mouse)
+            if mouse.encoding.is_pixel() && mouse.coordinate_unit.is_pixel() =>
+        {
+            Some(ProbeObservationKind::MousePixel)
+        }
+        InputEvent::Mouse(mouse)
+            if mouse.encoding.is_cell()
+                && mouse.coordinate_unit.is_cell()
+                && (mouse.motion || matches!(mouse.action, crate::MouseAction::Motion)) =>
+        {
+            Some(ProbeObservationKind::MouseMotion)
+        }
+        InputEvent::Mouse(mouse) if mouse.encoding.is_cell() && mouse.coordinate_unit.is_cell() => {
+            Some(ProbeObservationKind::MouseCell)
+        }
+        _ => None,
+    }
+}
+
+fn observation_within_limits(record: &TerminalInputEvent, limits: ProbeLimits) -> bool {
+    let bytes = match &record.event {
+        InputEvent::Paste(text) => text.len(),
+        InputEvent::Reply { command, payload, .. } => command.len().saturating_add(payload.len()),
+        InputEvent::Error(error) => error
+            .expected
+            .len()
+            .saturating_add(error.received.len())
+            .saturating_add(error.remedy.len()),
+        _ => 0,
+    };
+    bytes <= limits.max_reply_bytes
+}
+
+fn sink_identity(sink: &dyn ProbeEventSink) -> usize {
+    std::ptr::from_ref(sink).cast::<()>() as usize
+}
+
+fn sink_index(sinks: &[&mut dyn ProbeEventSink], identity: usize) -> Option<usize> {
+    sinks.iter().position(|sink| sink_identity(&**sink) == identity)
 }
 
 #[cfg(test)]

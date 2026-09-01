@@ -32,21 +32,84 @@ pub enum MouseAction {
     Wheel { delta: i8 },
 }
 
-/// One bounded mouse report in zero-based cell coordinates.
+/// Wire encoding used by one mouse report.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MouseEncoding {
+    /// Legacy six-byte X10 report.
+    X10,
+    /// SGR report with cell coordinates (mode 1006).
+    Sgr,
+    /// SGR report with pixel coordinates (mode 1016).
+    SgrPixels,
+    /// The parser could not establish the wire encoding.
+    #[default]
+    Unknown,
+}
+
+impl MouseEncoding {
+    /// Return whether this encoding carries pixel coordinates.
+    #[must_use]
+    pub const fn is_pixel(self) -> bool {
+        matches!(self, Self::SgrPixels)
+    }
+
+    /// Return whether this encoding carries cell coordinates.
+    #[must_use]
+    pub const fn is_cell(self) -> bool {
+        matches!(self, Self::X10 | Self::Sgr)
+    }
+}
+
+/// Coordinate unit carried by a mouse report.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MouseCoordinateUnit {
+    /// Zero-based terminal cell coordinates.
+    Cell,
+    /// Pixel coordinates in the terminal window.
+    Pixel,
+    /// Coordinate units were not proven.
+    #[default]
+    Unknown,
+}
+
+impl MouseCoordinateUnit {
+    /// Return whether this unit is pixel-based.
+    #[must_use]
+    pub const fn is_pixel(self) -> bool {
+        matches!(self, Self::Pixel)
+    }
+
+    /// Return whether this unit is cell-based.
+    #[must_use]
+    pub const fn is_cell(self) -> bool {
+        matches!(self, Self::Cell)
+    }
+}
+
+/// Compatibility spelling for callers that call the unit a coordinate space.
+pub type MouseCoordinateSpace = MouseCoordinateUnit;
+/// Compatibility spelling for callers that name the wire encoding explicitly.
+pub type MouseReportEncoding = MouseEncoding;
+
+/// One bounded mouse report with explicit coordinate provenance.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MouseEvent {
     /// Button or contact owner.
     pub button: MouseButton,
     /// Semantic action.
     pub action: MouseAction,
-    /// Zero-based column.
+    /// Zero-based horizontal coordinate in [`Self::coordinate_unit`].
     pub column: u16,
-    /// Zero-based row.
+    /// Zero-based vertical coordinate in [`Self::coordinate_unit`].
     pub row: u16,
     /// Whether the report carries the terminal motion bit.
     pub motion: bool,
     /// Modifier bits carried by an SGR/X10 report.
     pub modifiers: Modifiers,
+    /// Wire encoding that produced this report.
+    pub encoding: MouseEncoding,
+    /// Coordinate unit proven for this report.
+    pub coordinate_unit: MouseCoordinateUnit,
 }
 
 /// Errors returned by bounded mouse/resize decoders.
@@ -81,6 +144,22 @@ impl std::error::Error for RecordParseError {}
 ///
 /// Returns an error when `bytes` is empty, too long, or malformed.
 pub fn parse_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
+    parse_mouse_with_encoding(bytes, MouseEncoding::Sgr)
+}
+
+/// Decode a mouse record while retaining an externally established encoding.
+///
+/// Pixel-coordinate reports use the same SGR wire shape as cell-coordinate
+/// reports, so the caller must supply [`MouseEncoding::SgrPixels`] only after
+/// the active terminal mode has been acknowledged.
+///
+/// # Errors
+///
+/// Returns the same bounded decoding errors as [`parse_mouse`].
+pub fn parse_mouse_with_encoding(
+    bytes: &[u8],
+    encoding: MouseEncoding,
+) -> Result<MouseEvent, RecordParseError> {
     if bytes.is_empty() {
         return Err(RecordParseError::Empty);
     }
@@ -88,7 +167,7 @@ pub fn parse_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
         return Err(RecordParseError::TooLong);
     }
     if bytes.starts_with(b"\x1b[<") {
-        return parse_sgr_mouse(bytes);
+        return parse_sgr_mouse(bytes, encoding);
     }
     if bytes.starts_with(b"\x1b[M") {
         return parse_x10_mouse(bytes);
@@ -121,7 +200,7 @@ pub fn parse_resize(bytes: &[u8]) -> Result<TerminalSize, RecordParseError> {
     Ok(TerminalSize::new(columns, rows))
 }
 
-fn parse_sgr_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
+fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, RecordParseError> {
     let release = bytes.last().copied().ok_or(RecordParseError::Empty)?;
     if !matches!(release, b'M' | b'm') {
         return Err(RecordParseError::Unsupported);
@@ -157,7 +236,22 @@ fn parse_sgr_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     } else {
         MouseAction::Press
     };
-    Ok(MouseEvent { button, action, column, row, motion, modifiers: mouse_modifiers(code) })
+    Ok(MouseEvent {
+        button,
+        action,
+        column,
+        row,
+        motion,
+        modifiers: mouse_modifiers(code),
+        encoding,
+        coordinate_unit: if encoding.is_pixel() {
+            MouseCoordinateUnit::Pixel
+        } else if encoding.is_cell() {
+            MouseCoordinateUnit::Cell
+        } else {
+            MouseCoordinateUnit::Unknown
+        },
+    })
 }
 
 fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
@@ -189,6 +283,8 @@ fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
         row: u16::from(row),
         motion,
         modifiers: mouse_modifiers(u16::from(code)),
+        encoding: MouseEncoding::X10,
+        coordinate_unit: MouseCoordinateUnit::Cell,
     })
 }
 

@@ -268,6 +268,10 @@ pub enum ProbeCoordinationError {
     UnknownProbe,
     /// The coordinator is closed.
     Closed,
+    /// A write acknowledgement exceeds the admitted query bytes.
+    InvalidWriteAcknowledgement,
+    /// A probe owner is not present in the sink set or claimed the wrong kind.
+    InvalidOwnership,
 }
 
 impl fmt::Display for ProbeCoordinationError {
@@ -281,6 +285,10 @@ impl fmt::Display for ProbeCoordinationError {
             Self::InvalidTimestamp => formatter.write_str("probe timestamp moved backwards"),
             Self::UnknownProbe => formatter.write_str("probe token is not active"),
             Self::Closed => formatter.write_str("probe coordinator is closed"),
+            Self::InvalidWriteAcknowledgement => {
+                formatter.write_str("probe write acknowledgement is invalid")
+            }
+            Self::InvalidOwnership => formatter.write_str("probe owner is invalid"),
         }
     }
 }
@@ -582,6 +590,37 @@ impl AsyncProbeCoordinator {
             payload,
         });
         Ok(events)
+    }
+
+    /// Complete one probe from an input observation rather than a reply.
+    ///
+    /// Input capability probes are enabled temporarily and settle when the
+    /// parser accepts the corresponding focus, paste, or mouse record. The
+    /// observation itself is delivered to the passive adapter separately, so
+    /// the completion carries an empty payload and cannot retain user text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the timestamp is invalid or `token` is not an
+    /// active probe.
+    pub fn complete_observation(
+        &mut self,
+        token: ProbeToken,
+        at_ms: u64,
+    ) -> Result<ProbeEvent, ProbeCoordinationError> {
+        self.ensure_time(at_ms)?;
+        let Some(index) = self.active.iter().position(|probe| probe.token == token) else {
+            return Err(ProbeCoordinationError::UnknownProbe);
+        };
+        self.bounded.complete(token).map_err(ProbeCoordinationError::from)?;
+        let probe = self.active.swap_remove(index);
+        self.retire(&probe, RetiredKind::Completed);
+        Ok(ProbeEvent::Completed {
+            token,
+            name: probe.name,
+            generation: probe.generation,
+            payload: String::new(),
+        })
     }
 
     /// Cancel one active probe.

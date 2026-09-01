@@ -2,7 +2,10 @@ use core::fmt;
 
 use sytui_protocol::{KeyPhase, Modifiers};
 
-use crate::{MouseAction, MouseButton, MouseEvent, TerminalSignal, TerminalSize};
+use crate::{
+    KeyboardProtocol, MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent,
+    TerminalSignal, TerminalSize,
+};
 
 /// Maximum raw bytes retained while an escape or UTF-8 record is split.
 pub const MAX_INPUT_BUFFER_BYTES: usize = 64;
@@ -51,6 +54,12 @@ pub struct KeyEvent {
     pub key: Key,
     /// Modifier bits preserved from the report.
     pub modifiers: Modifiers,
+    /// Encoding that produced this key report.
+    ///
+    /// Enhanced phase, modifier, alternate-key, and associated-text evidence
+    /// is valid only for [`KeyboardProtocol::Kitty`] reports. Legacy CSI/SS3
+    /// reports retain their parsed fields but cannot claim enhanced support.
+    pub protocol: KeyboardProtocol,
     /// Kitty key phase.
     pub phase: KeyPhase,
     /// Shifted physical key, when reported by Kitty.
@@ -66,11 +75,24 @@ impl KeyEvent {
         Self {
             key,
             modifiers: Modifiers::empty(),
+            protocol: KeyboardProtocol::Classic,
             phase: KeyPhase::Press,
             shifted_key: None,
             base_layout_key: None,
             text: None,
         }
+    }
+
+    /// Return whether this event came from the enhanced Kitty encoding.
+    #[must_use]
+    pub const fn is_enhanced(&self) -> bool {
+        matches!(self.protocol, KeyboardProtocol::Kitty)
+    }
+
+    /// Return the parser encoding provenance for this event.
+    #[must_use]
+    pub const fn encoding(&self) -> KeyboardProtocol {
+        self.protocol
     }
 }
 
@@ -331,6 +353,7 @@ pub struct InputParser {
     csi_parameters: Vec<u8>,
     csi_intermediates: Vec<u8>,
     x10_bytes: Vec<u8>,
+    mouse_encoding: MouseEncoding,
     paste_bytes: Vec<u8>,
     paste_candidate: Vec<u8>,
     utf8_bytes: Vec<u8>,
@@ -372,6 +395,7 @@ impl InputParser {
             csi_parameters: Vec::new(),
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
+            mouse_encoding: MouseEncoding::Sgr,
             paste_bytes: Vec::new(),
             paste_candidate: Vec::new(),
             utf8_bytes: Vec::new(),
@@ -404,6 +428,7 @@ impl InputParser {
             csi_parameters: Vec::new(),
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
+            mouse_encoding: MouseEncoding::Sgr,
             paste_bytes: Vec::new(),
             paste_candidate: Vec::new(),
             utf8_bytes: Vec::new(),
@@ -421,6 +446,29 @@ impl InputParser {
     #[must_use]
     pub const fn limits(&self) -> InputParserLimits {
         self.limits
+    }
+
+    /// Return the encoding and coordinate unit assigned to parsed mouse
+    /// reports.
+    #[must_use]
+    pub const fn mouse_encoding(&self) -> MouseEncoding {
+        self.mouse_encoding
+    }
+
+    /// Assign the acknowledged terminal mouse encoding for subsequent SGR
+    /// reports. Pixel units are never inferred from coordinates alone.
+    pub fn set_mouse_encoding(&mut self, encoding: MouseEncoding) {
+        self.mouse_encoding = encoding;
+    }
+
+    /// Return the parser's current mouse coordinate unit.
+    #[must_use]
+    pub const fn mouse_coordinate_unit(&self) -> crate::MouseCoordinateUnit {
+        match self.mouse_encoding {
+            MouseEncoding::X10 | MouseEncoding::Sgr => crate::MouseCoordinateUnit::Cell,
+            MouseEncoding::SgrPixels => crate::MouseCoordinateUnit::Pixel,
+            MouseEncoding::Unknown => crate::MouseCoordinateUnit::Unknown,
+        }
     }
 
     /// Return the active route generation.
@@ -648,6 +696,7 @@ impl InputParser {
         self.emit_composition_cancel(&mut events);
         self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
+        self.mouse_encoding = MouseEncoding::Sgr;
         events
     }
 
@@ -683,6 +732,7 @@ impl InputParser {
             // Keep the resize record's provenance, then fence replies emitted
             // after the viewport changes under the next generation.
             self.session_generation = self.session_generation.saturating_add(1);
+            self.mouse_encoding = MouseEncoding::Sgr;
         }
         events
     }
@@ -816,6 +866,7 @@ impl InputParser {
         self.quarantined_bytes = 0;
         self.timeout_recovery = None;
         self.composition_active = false;
+        self.mouse_encoding = MouseEncoding::Sgr;
     }
 
     fn process_byte(
@@ -956,6 +1007,7 @@ impl InputParser {
         KeyEvent {
             key: Key::Control(key),
             modifiers: Modifiers::new(Modifiers::CONTROL).unwrap_or_else(|_| Modifiers::empty()),
+            protocol: KeyboardProtocol::Classic,
             phase: KeyPhase::Press,
             shifted_key: None,
             base_layout_key: None,
@@ -1007,6 +1059,7 @@ impl InputParser {
                     KeyEvent {
                         key: Key::Character(char::from(byte)),
                         modifiers,
+                        protocol: KeyboardProtocol::Classic,
                         phase: KeyPhase::Press,
                         shifted_key: None,
                         base_layout_key: None,
@@ -1213,6 +1266,8 @@ impl InputParser {
                 row: u16::from(row - 1),
                 motion: code & 32 != 0,
                 modifiers: mouse_modifiers(u32::from(code)),
+                encoding: MouseEncoding::X10,
+                coordinate_unit: MouseCoordinateUnit::Cell,
             },
         );
         true
@@ -1375,7 +1430,9 @@ impl InputParser {
             if parsed.private_marker == Some('<')
                 && parsed.subparameters.iter().all(|field| field.len() == 1)
             {
-                if let Some(mouse) = parse_sgr_mouse(&parsed.parameters, final_byte == 'm') {
+                if let Some(mouse) =
+                    parse_sgr_mouse(&parsed.parameters, final_byte == 'm', self.mouse_encoding)
+                {
                     self.emit_mouse(events, mouse);
                     return true;
                 }
@@ -1410,6 +1467,7 @@ impl InputParser {
                             KeyEvent {
                                 key,
                                 modifiers,
+                                protocol: KeyboardProtocol::Classic,
                                 phase,
                                 shifted_key: None,
                                 base_layout_key: None,
@@ -1427,6 +1485,21 @@ impl InputParser {
                 return true;
             }
         }
+        // Kitty keyboard capability replies use the private `?` marker and
+        // carry the active enhancement flags as a decimal payload. Keep the
+        // marker out of the payload so the shared probe matcher can correlate
+        // the reply without mistaking it for a key report.
+        if final_byte == 'u' && parsed.private_marker == Some('?') {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: String::from("u"),
+                    payload: raw.chars().skip(1).collect(),
+                },
+            );
+            return true;
+        }
         if let Some(key) = csi_key(final_byte) {
             if parsed.subparameters.first().is_none_or(|field| field.len() == 1)
                 && parsed.subparameters.len() <= 2
@@ -1441,6 +1514,7 @@ impl InputParser {
                         KeyEvent {
                             key,
                             modifiers,
+                            protocol: KeyboardProtocol::Classic,
                             phase,
                             shifted_key: None,
                             base_layout_key: None,
@@ -1868,7 +1942,15 @@ fn modify_other_keys(parsed: &ParsedCsi) -> Option<KeyEvent> {
     }
     let key = key_from_codepoint(parsed.parameters[2]?)?;
     let (modifiers, phase) = csi_modifiers(parsed)?;
-    Some(KeyEvent { key, modifiers, phase, shifted_key: None, base_layout_key: None, text: None })
+    Some(KeyEvent {
+        key,
+        modifiers,
+        protocol: KeyboardProtocol::Classic,
+        phase,
+        shifted_key: None,
+        base_layout_key: None,
+        text: None,
+    })
 }
 
 fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
@@ -1907,7 +1989,15 @@ fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
             field.iter().copied().flatten().map(kitty_text_char).collect::<Option<String>>()
         }
     };
-    Some(KeyEvent { key, modifiers, phase, shifted_key, base_layout_key, text })
+    Some(KeyEvent {
+        key,
+        modifiers,
+        protocol: KeyboardProtocol::Kitty,
+        phase,
+        shifted_key,
+        base_layout_key,
+        text,
+    })
 }
 
 fn key_from_codepoint(code: u32) -> Option<Key> {
@@ -2019,7 +2109,11 @@ fn tilde_key(value: u32) -> Option<Key> {
     }
 }
 
-fn parse_sgr_mouse(parameters: &[Option<u32>], release: bool) -> Option<MouseEvent> {
+fn parse_sgr_mouse(
+    parameters: &[Option<u32>],
+    release: bool,
+    encoding: MouseEncoding,
+) -> Option<MouseEvent> {
     if parameters.len() != 3 {
         return None;
     }
@@ -2042,6 +2136,14 @@ fn parse_sgr_mouse(parameters: &[Option<u32>], release: bool) -> Option<MouseEve
         row,
         motion: code & 32 != 0,
         modifiers: mouse_modifiers(code),
+        encoding,
+        coordinate_unit: if encoding.is_pixel() {
+            MouseCoordinateUnit::Pixel
+        } else if encoding.is_cell() {
+            MouseCoordinateUnit::Cell
+        } else {
+            MouseCoordinateUnit::Unknown
+        },
     })
 }
 fn mouse_button(code: u32) -> MouseButton {
@@ -2105,6 +2207,41 @@ mod tests {
     }
 
     #[test]
+    fn parser_keeps_mouse_encoding_and_coordinate_provenance() {
+        let mut parser = InputParser::new();
+        let cell = parser.feed(b"\x1b[<0;2;3M", 1);
+        assert!(matches!(
+            cell.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Mouse(MouseEvent {
+                    encoding: MouseEncoding::Sgr,
+                    coordinate_unit: MouseCoordinateUnit::Cell,
+                    ..
+                }),
+                ..
+            }]
+        ));
+
+        parser.set_mouse_encoding(MouseEncoding::SgrPixels);
+        let pixels = parser.feed(b"\x1b[<0;240;120M", 2);
+        assert!(matches!(
+            pixels.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Mouse(MouseEvent {
+                    encoding: MouseEncoding::SgrPixels,
+                    coordinate_unit: MouseCoordinateUnit::Pixel,
+                    column: 239,
+                    row: 119,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        parser.begin_route("route-2", 3);
+        assert_eq!(parser.mouse_encoding(), MouseEncoding::Sgr);
+    }
+
+    #[test]
     fn kitty_named_keys_and_associated_text_are_preserved() {
         let mut parser = InputParser::new();
         let result = parser.feed(b"\x1b[57358;1u\x1b[97;1;9u", 1);
@@ -2115,6 +2252,40 @@ mod tests {
         assert!(matches!(
             result.events[1].event,
             InputEvent::Key(KeyEvent { text: Some(ref text), .. }) if text == "\t"
+        ));
+        assert!(matches!(
+            result.events[1].event,
+            InputEvent::Key(KeyEvent { protocol: KeyboardProtocol::Kitty, .. })
+        ));
+    }
+
+    #[test]
+    fn classic_csi_key_reports_retain_classic_provenance() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[1;5A", 1);
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Key(KeyEvent { protocol: KeyboardProtocol::Classic, .. }),
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn kitty_keyboard_query_reply_keeps_flags_typed_and_strips_private_marker() {
+        let mut parser = InputParser::new();
+        let result = parser.feed(b"\x1b[?31u", 1);
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command,
+                    payload,
+                },
+                ..
+            }] if command == "u" && payload == "31"
         ));
     }
 

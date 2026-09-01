@@ -13,8 +13,10 @@ mod capability_text_geometry;
 mod capability_transfer;
 mod child_vt;
 mod clock;
+mod enhanced_keyboard_probe;
 mod events;
 mod geometry_probe;
+mod input_probe;
 mod io;
 mod key;
 mod kitty_command;
@@ -54,8 +56,9 @@ pub use capability_encoding::{
     GraphicsPayloadError, MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PAYLOAD_BYTES, MAX_GRAPHICS_PIXELS,
 };
 pub use capability_input::{
-    INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U,
-    INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT,
+    INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_ALTERNATES, INPUT_KEYBOARD_ASSOCIATED_TEXT,
+    INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U, INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_MODIFIERS,
+    INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT, INPUT_KEYBOARD_TEXT,
     INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION, INPUT_MOUSE_PIXEL,
     InputCapabilities, InputCapabilityError, KeyPhaseCapabilities, KeyboardCapabilities,
     KeyboardFlags, KeyboardPhaseCapabilities, KeyboardProtocol, KeyboardProtocolVersion,
@@ -81,12 +84,37 @@ pub use child_vt::{
     parse_child_vt,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
+pub use enhanced_keyboard_probe::{
+    DEFAULT_ENHANCED_KEYBOARD_PROBE_DEADLINE_MS, DEFAULT_KEYBOARD_PROBE_DEADLINE_MS,
+    ENHANCED_KEYBOARD_PROBE_NAME, ENHANCED_KEYBOARD_QUERY, EnhancedKeyboardCapabilities,
+    EnhancedKeyboardProbe, EnhancedKeyboardProbeError, EnhancedKeyboardProbeReply,
+    EnhancedKeyboardProbeRequest, EnhancedKeyboardProbeStart, EnhancedKeyboardProbeStatus,
+    KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_POP, KITTY_KEYBOARD_PROBE_QUERY,
+    KITTY_KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESTORE,
+    KeyboardModeRestoration, KeyboardProbe, KeyboardProbeCapabilities, KeyboardProbeError,
+    KeyboardProbeEvent, KeyboardProbeReply, KeyboardProbeRequest, KeyboardProbeStart,
+    KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES, MAX_KEYBOARD_PROBE_REPLY_BYTES,
+    MAX_KEYBOARD_RESTORATION_QUERIES, encode_keyboard_flags, keyboard_probe_query,
+    kitty_keyboard_query, parse_keyboard_probe_payload, parse_keyboard_probe_reply,
+    parse_keyboard_probe_reply_payload, parse_keyboard_reply, parse_keyboard_reply_payload,
+    parse_kitty_keyboard_reply,
+};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
 pub use geometry_probe::{
     CELL_DIMENSIONS_QUERY, CELL_DIMENSIONS_REPORT, DEFAULT_GEOMETRY_DEADLINE_MS, GeometryDiscovery,
     GeometryProbe, GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport,
     GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
     WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
+};
+pub use input_probe::{
+    BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, BRACKETED_PASTE_MODE_QUERY,
+    DEFAULT_INPUT_PROBE_DEADLINE_MS, FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, FOCUS_MODE_QUERY,
+    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeState, InputProbe,
+    InputProbeError, InputProbeEvent, InputProbeKind, MOUSE_CELL_MODE_DISABLE,
+    MOUSE_CELL_MODE_ENABLE, MOUSE_CELL_MODE_QUERY, MOUSE_MOTION_MODE_DISABLE,
+    MOUSE_MOTION_MODE_ENABLE, MOUSE_MOTION_MODE_QUERY, MOUSE_PIXEL_MODE_CONTROL,
+    MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE, MOUSE_PIXEL_MODE_QUERY,
+    TerminalInputCapabilityProbe, TerminalInputProbe,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{
@@ -131,7 +159,8 @@ pub use probe_coordination::{
     ProbeSpec, ProbeStart,
 };
 pub use probe_dispatcher::{
-    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeSubmission, SessionProbeDispatcher,
+    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeInputKind, ProbeObservationKind,
+    ProbeOwnershipSnapshot, ProbeSubmission, SessionProbeDispatcher,
 };
 pub use probe_limits::{
     DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
@@ -142,7 +171,8 @@ pub use probe_limits::{
     ProbeRequest, ProbeToken, StartupBudget,
 };
 pub use records::{
-    MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
+    MouseAction, MouseButton, MouseCoordinateSpace, MouseCoordinateUnit, MouseEncoding, MouseEvent,
+    MouseReportEncoding, RecordParseError, parse_mouse, parse_mouse_with_encoding, parse_resize,
 };
 pub use route::{
     CAPABILITY_IMAGES, MAX_TERMINAL_ROUTE_HOPS, PlacementResidency, TerminalGraphicsCapabilities,

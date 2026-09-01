@@ -68,6 +68,7 @@ fn key_assembly_preserves_modifiers_and_phase() {
         .key_event(&KeyEvent {
             key: Key::Up,
             modifiers: Modifiers::new(Modifiers::SHIFT | Modifiers::CONTROL).expect("modifiers"),
+            protocol: sytui_terminal::KeyboardProtocol::Classic,
             phase: KeyPhase::Repeat,
             shifted_key: None,
             base_layout_key: None,
