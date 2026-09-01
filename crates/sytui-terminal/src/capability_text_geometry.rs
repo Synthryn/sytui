@@ -5,8 +5,8 @@
 //! cannot silently become proof of pixel geometry.
 
 use crate::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceSource, CapabilityLedger,
-    CapabilityState, TerminalColorDepth,
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CapabilityLedger, CapabilityState, TerminalColorDepth, TerminalSize,
 };
 
 /// Ledger feature key for the resolved color-depth capability.
@@ -147,6 +147,9 @@ pub struct TerminalTextGeometryCapabilities {
     pub observed: TerminalTextGeometryObservation,
     ledger: CapabilityLedger,
     conflicts: CapabilityConflicts,
+    /// Whether the observed pixel dimensions agree with the current cell
+    /// viewport. `Some(false)` is a fail-closed contradiction.
+    geometry_consistent: Option<bool>,
 }
 
 impl TerminalTextGeometryCapabilities {
@@ -168,6 +171,7 @@ impl TerminalTextGeometryCapabilities {
             },
             ledger: CapabilityLedger::new(session_generation),
             conflicts: CapabilityConflicts(0),
+            geometry_consistent: None,
         }
     }
 
@@ -276,16 +280,46 @@ impl TerminalTextGeometryCapabilities {
 
     /// Records observed synchronized-output behavior.
     pub fn observe_synchronized_output(&mut self, value: bool) {
+        self.observe_synchronized_output_with_evidence(
+            value,
+            CapabilityEvidenceSource::Observation,
+            CapabilityConfidence::Observed,
+        );
+    }
+
+    /// Records synchronized-output behavior with explicit evidence provenance.
+    pub fn observe_synchronized_output_with_evidence(
+        &mut self,
+        value: bool,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) -> CapabilityEvidenceRecord {
         set_value(
             &mut self.observed.synchronized_output,
             &mut self.conflicts,
             CONFLICT_OBSERVED_SYNCHRONIZED_OUTPUT,
             value,
         );
-        self.reconcile_synchronization_ledger(
-            CapabilityEvidenceSource::Observation,
-            CapabilityConfidence::Observed,
-        );
+        self.reconcile_synchronization_ledger(source, confidence);
+        self.ledger.get(SYNCHRONIZED_OUTPUT_FEATURE)
+    }
+
+    /// Applies a generation-scoped synchronized-output evidence record.
+    ///
+    /// Stale or unknown records are ignored so an absent or malformed probe
+    /// reply cannot become a positive capability claim.
+    pub fn observe_synchronized_output_evidence(
+        &mut self,
+        evidence: CapabilityEvidenceRecord,
+    ) -> CapabilityEvidenceRecord {
+        if !evidence.is_current(self.session_generation()) || evidence.state.is_unknown() {
+            return self.ledger.get(SYNCHRONIZED_OUTPUT_FEATURE);
+        }
+        self.observe_synchronized_output_with_evidence(
+            evidence.state.is_supported(),
+            evidence.source,
+            evidence.confidence,
+        )
     }
 
     /// Returns synchronized-output support without inferring it from color.
@@ -307,6 +341,7 @@ impl TerminalTextGeometryCapabilities {
 
     /// Records declared cell dimensions.
     pub fn declare_cell_dimensions(&mut self, value: CellDimensions) {
+        self.geometry_consistent = None;
         set_value(
             &mut self.declared.cell_dimensions,
             &mut self.conflicts,
@@ -323,6 +358,29 @@ impl TerminalTextGeometryCapabilities {
 
     /// Records observed cell dimensions.
     pub fn observe_cell_dimensions(&mut self, value: CellDimensions) {
+        self.observe_cell_dimensions_with(
+            value,
+            CapabilityEvidenceSource::Observation,
+            CapabilityConfidence::Observed,
+        );
+    }
+
+    /// Records cell dimensions returned by a bounded terminal probe.
+    pub fn observe_cell_dimensions_from_probe(&mut self, value: CellDimensions) {
+        self.observe_cell_dimensions_with(
+            value,
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Observed,
+        );
+    }
+
+    fn observe_cell_dimensions_with(
+        &mut self,
+        value: CellDimensions,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        self.geometry_consistent = None;
         set_value(
             &mut self.observed.cell_dimensions,
             &mut self.conflicts,
@@ -332,8 +390,8 @@ impl TerminalTextGeometryCapabilities {
         self.reconcile_geometry_ledger(
             CELL_DIMENSIONS_FEATURE,
             self.cell_dimensions(),
-            CapabilityEvidenceSource::Observation,
-            CapabilityConfidence::Observed,
+            source,
+            confidence,
         );
     }
 
@@ -347,10 +405,12 @@ impl TerminalTextGeometryCapabilities {
                 || self.conflicts.contains(CONFLICT_OBSERVED_CELL_DIMENSIONS),
         )
         .filter(|value| value.is_valid())
+        .filter(|_| self.geometry_consistent != Some(false))
     }
 
     /// Records declared window pixel dimensions.
     pub fn declare_window_pixels(&mut self, value: WindowPixels) {
+        self.geometry_consistent = None;
         set_value(
             &mut self.declared.window_pixels,
             &mut self.conflicts,
@@ -367,6 +427,29 @@ impl TerminalTextGeometryCapabilities {
 
     /// Records observed window pixel dimensions.
     pub fn observe_window_pixels(&mut self, value: WindowPixels) {
+        self.observe_window_pixels_with(
+            value,
+            CapabilityEvidenceSource::Observation,
+            CapabilityConfidence::Observed,
+        );
+    }
+
+    /// Records window pixel dimensions returned by a bounded terminal probe.
+    pub fn observe_window_pixels_from_probe(&mut self, value: WindowPixels) {
+        self.observe_window_pixels_with(
+            value,
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Observed,
+        );
+    }
+
+    fn observe_window_pixels_with(
+        &mut self,
+        value: WindowPixels,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) {
+        self.geometry_consistent = None;
         set_value(
             &mut self.observed.window_pixels,
             &mut self.conflicts,
@@ -376,8 +459,8 @@ impl TerminalTextGeometryCapabilities {
         self.reconcile_geometry_ledger(
             WINDOW_PIXELS_FEATURE,
             self.window_pixels(),
-            CapabilityEvidenceSource::Observation,
-            CapabilityConfidence::Observed,
+            source,
+            confidence,
         );
     }
 
@@ -391,6 +474,59 @@ impl TerminalTextGeometryCapabilities {
                 || self.conflicts.contains(CONFLICT_OBSERVED_WINDOW_PIXELS),
         )
         .filter(|value| value.is_valid())
+        .filter(|_| self.geometry_consistent != Some(false))
+    }
+
+    /// Reconciles observed pixel dimensions against the current cell viewport.
+    ///
+    /// A terminal may report individually valid dimensions that do not belong
+    /// to the current viewport. Such a report is retained as diagnostic state
+    /// but cannot enable pixel output until a later observation is consistent.
+    #[must_use]
+    pub fn reconcile_with_size(&mut self, size: TerminalSize) -> GeometryConfidence {
+        self.geometry_consistent = None;
+        let cell = self.cell_dimensions();
+        let window = self.window_pixels();
+        let consistent = match (size.is_valid(), cell, window) {
+            (true, Some(cell), Some(window)) => {
+                let expected_width = u64::from(size.columns) * u64::from(cell.width);
+                let expected_height = u64::from(size.rows) * u64::from(cell.height);
+                expected_width == u64::from(window.width)
+                    && expected_height == u64::from(window.height)
+            }
+            (false, Some(_), Some(_)) => false,
+            _ => return self.geometry_confidence(),
+        };
+        self.geometry_consistent = Some(consistent);
+        if !consistent {
+            let _ = self.ledger.clear(CELL_DIMENSIONS_FEATURE);
+            let _ = self.ledger.clear(WINDOW_PIXELS_FEATURE);
+        }
+        self.geometry_confidence()
+    }
+
+    /// Alias for [`Self::reconcile_with_size`].
+    #[must_use]
+    pub fn reconcile(&mut self, size: TerminalSize) -> GeometryConfidence {
+        self.reconcile_with_size(size)
+    }
+
+    /// Discards current observed pixel dimensions without touching text or
+    /// synchronized-output evidence.
+    pub fn clear_observed_geometry(&mut self) {
+        self.observed.cell_dimensions = None;
+        self.observed.window_pixels = None;
+        self.geometry_consistent = None;
+        self.conflicts.clear(CONFLICT_OBSERVED_CELL_DIMENSIONS);
+        self.conflicts.clear(CONFLICT_OBSERVED_WINDOW_PIXELS);
+        let _ = self.ledger.clear(CELL_DIMENSIONS_FEATURE);
+        let _ = self.ledger.clear(WINDOW_PIXELS_FEATURE);
+    }
+
+    /// Invalidates pixel geometry after a malformed or contradictory report.
+    pub fn invalidate_geometry(&mut self) {
+        self.clear_observed_geometry();
+        self.geometry_consistent = Some(false);
     }
 
     /// Returns the confidence of the current geometry evidence.
@@ -409,7 +545,8 @@ impl TerminalTextGeometryCapabilities {
             || self.declared.cell_dimensions.is_some_and(|value| !value.is_valid())
             || self.observed.cell_dimensions.is_some_and(|value| !value.is_valid())
             || self.declared.window_pixels.is_some_and(|value| !value.is_valid())
-            || self.observed.window_pixels.is_some_and(|value| !value.is_valid());
+            || self.observed.window_pixels.is_some_and(|value| !value.is_valid())
+            || self.geometry_consistent == Some(false);
 
         if contradictory {
             GeometryConfidence::Contradictory
@@ -444,16 +581,11 @@ impl TerminalTextGeometryCapabilities {
     /// Invalidates geometry evidence after a resize while preserving text,
     /// color, and synchronized-output declarations and observations.
     pub fn resize(&mut self) {
-        self.observed.cell_dimensions = None;
-        self.observed.window_pixels = None;
+        self.clear_observed_geometry();
         self.declared.cell_dimensions = None;
         self.declared.window_pixels = None;
         self.conflicts.clear(CONFLICT_DECLARED_CELL_DIMENSIONS);
-        self.conflicts.clear(CONFLICT_OBSERVED_CELL_DIMENSIONS);
         self.conflicts.clear(CONFLICT_DECLARED_WINDOW_PIXELS);
-        self.conflicts.clear(CONFLICT_OBSERVED_WINDOW_PIXELS);
-        let _ = self.ledger.clear(CELL_DIMENSIONS_FEATURE);
-        let _ = self.ledger.clear(WINDOW_PIXELS_FEATURE);
         self.reconcile_color_ledger(
             CapabilityEvidenceSource::Configuration,
             CapabilityConfidence::Confirmed,
@@ -530,12 +662,13 @@ impl TerminalTextGeometryCapabilities {
         let (state, source, confidence) = if let Some(state) = state {
             (state, source, confidence)
         } else {
+            // Contradictory observations must not leave the previous ledger
+            // state enabled. Clear it before recording conservative unknown.
             let current = self.ledger.get(feature);
-            (opposite_state(current.state), current.source, current.confidence)
+            let _ = self.ledger.clear(feature);
+            (CapabilityEvidence::Unknown, current.source, current.confidence)
         };
-        if !state.is_unknown() {
-            self.record(feature, state, source, confidence);
-        }
+        self.record(feature, state, source, confidence);
     }
 }
 
@@ -594,14 +727,6 @@ fn color_state(value: TerminalColorDepth) -> CapabilityState {
 
 fn bool_state(value: bool) -> CapabilityState {
     if value { CapabilityEvidence::Supported } else { CapabilityEvidence::Unsupported }
-}
-
-fn opposite_state(state: CapabilityState) -> CapabilityState {
-    match state {
-        CapabilityEvidence::Supported => CapabilityEvidence::Unsupported,
-        CapabilityEvidence::Unsupported => CapabilityEvidence::Supported,
-        CapabilityEvidence::Unknown => CapabilityEvidence::Unknown,
-    }
 }
 
 #[cfg(test)]

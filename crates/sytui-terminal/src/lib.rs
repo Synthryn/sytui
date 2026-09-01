@@ -13,16 +13,20 @@ mod capability_text_geometry;
 mod capability_transfer;
 mod clock;
 mod events;
+mod geometry_probe;
 mod io;
 mod key;
+mod kitty_probe;
 mod lifecycle;
 mod output;
 mod platform;
 mod probe_coordination;
+mod probe_dispatcher;
 mod probe_limits;
 mod records;
 mod route;
 mod signals;
+mod synchronized_output_probe;
 
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -67,6 +71,12 @@ pub use capability_transfer::{
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
+pub use geometry_probe::{
+    CELL_DIMENSIONS_QUERY, CELL_DIMENSIONS_REPORT, DEFAULT_GEOMETRY_DEADLINE_MS, GeometryDiscovery,
+    GeometryProbe, GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport,
+    GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
+    WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
+};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
@@ -74,6 +84,17 @@ pub use key::{
     InputFeedResult, InputParser, InputParserError, InputParserLimits, InputParserState,
     InputReplyKind, InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES,
     TerminalInputEvent, parse_key,
+};
+pub use kitty_probe::{
+    DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
+    KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
+    KITTY_QUERY, KittyDeviceAttributes, KittyGraphicsCapabilities, KittyGraphicsProbe,
+    KittyGraphicsProbeResult, KittyGraphicsReply, KittyProbe, KittyProbeCapabilities,
+    KittyProbeError, KittyProbeId, KittyProbeIdAllocator, KittyProbeReply, KittyProbeRequest,
+    KittyProbeResult, KittyProbeStart, KittyProbeStatus, KittyQueryId, MAX_KITTY_DA_FIELDS,
+    MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes, kitty_graphics_query,
+    kitty_probe_query, parse_device_attributes, parse_kitty_graphics_reply, parse_kitty_reply,
+    parse_kitty_reply_payload,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
@@ -86,6 +107,9 @@ pub use platform::{
 pub use probe_coordination::{
     AsyncProbeCoordinator, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
     ProbeSpec, ProbeStart,
+};
+pub use probe_dispatcher::{
+    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeSubmission, SessionProbeDispatcher,
 };
 pub use probe_limits::{
     DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
@@ -104,6 +128,13 @@ pub use route::{
     TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
 };
 pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
+pub use synchronized_output_probe::{
+    ProbeEventApplier, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_PROBE_NAME,
+    SYNCHRONIZED_OUTPUT_PROBE_REQUEST, SYNCHRONIZED_OUTPUT_QUERY,
+    SYNCHRONIZED_OUTPUT_REPLY_COMMAND, SYNCHRONIZED_OUTPUT_REPLY_PREFIX,
+    SYNCHRONIZED_OUTPUT_ROUTE_FEATURE, SynchronizedOutputCapability, SynchronizedOutputProbe,
+    SynchronizedOutputRouteEvidence, parse_synchronized_output_reply,
+};
 pub use sytui_protocol::KeyPhase;
 
 /// Bytes read from a terminal input stream before parser interpretation.

@@ -652,6 +652,9 @@ impl InputParser {
     }
 
     /// Admit a native viewport resize event.
+    ///
+    /// The resize record keeps the generation that observed the event; the
+    /// parser advances before accepting any following terminal replies.
     pub fn resize(&mut self, columns: u16, rows: u16, at_ms: u64) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
         if at_ms < self.last_timestamp {
@@ -677,6 +680,9 @@ impl InputParser {
             self.last_timestamp = at_ms;
             self.flush_text(&mut events);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
+            // Keep the resize record's provenance, then fence replies emitted
+            // after the viewport changes under the next generation.
+            self.session_generation = self.session_generation.saturating_add(1);
         }
         events
     }
@@ -1292,11 +1298,48 @@ impl InputParser {
         let raw = String::from_utf8_lossy(&self.csi_parameters).to_string();
         let parsed = parse_csi(&raw);
         let intermediates = !self.csi_intermediates.is_empty();
+        // DECRQM replies use `$` as an intermediate and `y` as the final
+        // byte. Keep this one report family typed so capability probes can
+        // correlate it without treating arbitrary CSI intermediates as input.
+        let synchronized_output_reply = matches!(
+            parsed.as_ref(),
+            Some(parsed)
+                if final_byte == 'y'
+                    && self.csi_intermediates.as_slice() == [b'$']
+                    && parsed.private_marker == Some('?')
+                    && parsed
+                        .parameters
+                        .first()
+                        .is_some_and(|parameter| *parameter == Some(2026))
+                    && parsed.subparameters.iter().all(|field| field.len() == 1)
+        );
         self.abort_pending();
+        if final_byte == 't' && !intermediates && (raw.starts_with("4;") || raw.starts_with("6;")) {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: String::from("t"),
+                    payload: raw,
+                },
+            );
+            return true;
+        }
         let Some(parsed) = parsed else {
             self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
             return true;
         };
+        if synchronized_output_reply {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: final_byte.to_string(),
+                    payload: raw.chars().skip(1).collect(),
+                },
+            );
+            return true;
+        }
         if intermediates {
             self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
             return true;
