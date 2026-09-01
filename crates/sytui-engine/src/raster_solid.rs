@@ -26,30 +26,44 @@ pub(crate) fn fill_rect(surface: &mut RgbaSurface, bounds: PaintRect, color: Pai
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct CornerRadii {
     /// Radius at the top-left corner.
-    pub top_left: i32,
+    pub top_left: i64,
     /// Radius at the top-right corner.
-    pub top_right: i32,
+    pub top_right: i64,
     /// Radius at the bottom-right corner.
-    pub bottom_right: i32,
+    pub bottom_right: i64,
     /// Radius at the bottom-left corner.
-    pub bottom_left: i32,
+    pub bottom_left: i64,
 }
 
 impl CornerRadii {
     /// Construct four corner radii in clockwise order.
     #[must_use]
-    pub(crate) const fn new(
-        top_left: i32,
-        top_right: i32,
-        bottom_right: i32,
-        bottom_left: i32,
-    ) -> Self {
-        Self { top_left, top_right, bottom_right, bottom_left }
+    pub(crate) fn new<TL, TR, BR, BL>(
+        top_left: TL,
+        top_right: TR,
+        bottom_right: BR,
+        bottom_left: BL,
+    ) -> Self
+    where
+        TL: Into<i64>,
+        TR: Into<i64>,
+        BR: Into<i64>,
+        BL: Into<i64>,
+    {
+        Self {
+            top_left: top_left.into(),
+            top_right: top_right.into(),
+            bottom_right: bottom_right.into(),
+            bottom_left: bottom_left.into(),
+        }
     }
 
     /// Construct one radius shared by all corners.
     #[must_use]
-    pub(crate) const fn uniform(radius: i32) -> Self {
+    pub(crate) fn uniform<R>(radius: R) -> Self
+    where
+        R: Into<i64> + Copy,
+    {
         Self::new(radius, radius, radius, radius)
     }
 }
@@ -65,7 +79,7 @@ impl From<i32> for CornerRadii {
 
 impl From<u32> for CornerRadii {
     fn from(radius: u32) -> Self {
-        Self::uniform(i32::try_from(radius).unwrap_or(i32::MAX))
+        Self::uniform(radius)
     }
 }
 
@@ -77,12 +91,7 @@ impl From<[i32; 4]> for CornerRadii {
 
 impl From<[u32; 4]> for CornerRadii {
     fn from([top_left, top_right, bottom_right, bottom_left]: [u32; 4]) -> Self {
-        Self::new(
-            i32::try_from(top_left).unwrap_or(i32::MAX),
-            i32::try_from(top_right).unwrap_or(i32::MAX),
-            i32::try_from(bottom_right).unwrap_or(i32::MAX),
-            i32::try_from(bottom_left).unwrap_or(i32::MAX),
-        )
+        Self::new(top_left, top_right, bottom_right, bottom_left)
     }
 }
 
@@ -204,47 +213,45 @@ fn rounded_rect_contains(
 
     if center_x < i64::try_from(2 * radii.top_left).unwrap_or(i64::MAX)
         && center_y < i64::try_from(2 * radii.top_left).unwrap_or(i64::MAX)
+        && !in_corner_circle(center_x, center_y, radii.top_left, radii.top_left, radii.top_left)
     {
-        return in_corner_circle(
-            center_x,
-            center_y,
-            radii.top_left,
-            radii.top_left,
-            radii.top_left,
-        );
+        return false;
     }
     if center_x >= i64::try_from(width_center - 2 * radii.top_right).unwrap_or(i64::MIN)
         && center_y < i64::try_from(2 * radii.top_right).unwrap_or(i64::MAX)
-    {
-        return in_corner_circle(
+        && !in_corner_circle(
             center_x,
             center_y,
             width - radii.top_right,
             radii.top_right,
             radii.top_right,
-        );
+        )
+    {
+        return false;
     }
     if center_x >= i64::try_from(width_center - 2 * radii.bottom_right).unwrap_or(i64::MIN)
         && center_y >= i64::try_from(height_center - 2 * radii.bottom_right).unwrap_or(i64::MIN)
-    {
-        return in_corner_circle(
+        && !in_corner_circle(
             center_x,
             center_y,
             width - radii.bottom_right,
             height - radii.bottom_right,
             radii.bottom_right,
-        );
+        )
+    {
+        return false;
     }
     if center_x < i64::try_from(2 * radii.bottom_left).unwrap_or(i64::MAX)
         && center_y >= i64::try_from(height_center - 2 * radii.bottom_left).unwrap_or(i64::MIN)
-    {
-        return in_corner_circle(
+        && !in_corner_circle(
             center_x,
             center_y,
             radii.bottom_left,
             height - radii.bottom_left,
             radii.bottom_left,
-        );
+        )
+    {
+        return false;
     }
     true
 }
@@ -498,6 +505,156 @@ mod tests {
         assert_eq!(normalized.bottom_left, 4);
         assert!(normalized.top_right + normalized.bottom_right <= 8);
         assert!(normalized.top_left + normalized.top_right <= 10);
+    }
+
+    #[test]
+    fn diagonal_corner_constraints_are_conjunctive() -> Result<(), RgbaSurfaceError> {
+        let mut surface = RgbaSurface::new(2, 2)?;
+        fill_rounded_rect(
+            &mut surface,
+            PaintRect::new(0, 0, 2, 2),
+            CornerRadii::new(2, 0, 2, 0),
+            rgba(7, 8, 9, 255),
+        );
+        assert_eq!(surface.pixel(1, 1), Some([0, 0, 0, 0]));
+
+        surface.fill([0, 0, 0, 0]);
+        fill_rounded_rect(
+            &mut surface,
+            PaintRect::new(0, 0, 2, 2),
+            CornerRadii::new(0, 2, 0, 2),
+            rgba(7, 8, 9, 255),
+        );
+        assert_eq!(surface.pixel(0, 1), Some([0, 0, 0, 0]));
+        Ok(())
+    }
+
+    fn expected_rounded_rect_contains(
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+        radii: NormalizedRadii,
+    ) -> bool {
+        let center_x = i64::from(2 * x + 1);
+        let center_y = i64::from(2 * y + 1);
+        let width_center = u64::from(2 * width);
+        let height_center = u64::from(2 * height);
+        [
+            (
+                center_x < i64::try_from(2 * radii.top_left).unwrap_or(i64::MAX)
+                    && center_y < i64::try_from(2 * radii.top_left).unwrap_or(i64::MAX),
+                in_corner_circle(
+                    center_x,
+                    center_y,
+                    radii.top_left,
+                    radii.top_left,
+                    radii.top_left,
+                ),
+            ),
+            (
+                center_x >= i64::try_from(width_center - 2 * radii.top_right).unwrap_or(i64::MIN)
+                    && center_y < i64::try_from(2 * radii.top_right).unwrap_or(i64::MAX),
+                in_corner_circle(
+                    center_x,
+                    center_y,
+                    u64::from(width) - radii.top_right,
+                    radii.top_right,
+                    radii.top_right,
+                ),
+            ),
+            (
+                center_x
+                    >= i64::try_from(width_center - 2 * radii.bottom_right).unwrap_or(i64::MIN)
+                    && center_y
+                        >= i64::try_from(height_center - 2 * radii.bottom_right)
+                            .unwrap_or(i64::MIN),
+                in_corner_circle(
+                    center_x,
+                    center_y,
+                    u64::from(width) - radii.bottom_right,
+                    u64::from(height) - radii.bottom_right,
+                    radii.bottom_right,
+                ),
+            ),
+            (
+                center_x < i64::try_from(2 * radii.bottom_left).unwrap_or(i64::MAX)
+                    && center_y
+                        >= i64::try_from(height_center - 2 * radii.bottom_left).unwrap_or(i64::MIN),
+                in_corner_circle(
+                    center_x,
+                    center_y,
+                    radii.bottom_left,
+                    u64::from(height) - radii.bottom_left,
+                    radii.bottom_left,
+                ),
+            ),
+        ]
+        .into_iter()
+        .filter(|(matches, _)| *matches)
+        .all(|(_, inside)| inside)
+    }
+
+    #[test]
+    fn rounded_rect_contains_matches_all_corner_constraints_for_small_geometry() {
+        for width in 1_u32..=6 {
+            for height in 1_u32..=6 {
+                for top_left in 0_i32..=5 {
+                    for top_right in 0_i32..=5 {
+                        for bottom_right in 0_i32..=5 {
+                            for bottom_left in 0_i32..=5 {
+                                let radii = normalize_radii(
+                                    CornerRadii::new(
+                                        top_left,
+                                        top_right,
+                                        bottom_right,
+                                        bottom_left,
+                                    ),
+                                    width,
+                                    height,
+                                );
+                                for y in 0..height {
+                                    for x in 0..width {
+                                        assert_eq!(
+                                            rounded_rect_contains(
+                                                i64::from(x),
+                                                i64::from(y),
+                                                i64::from(width),
+                                                i64::from(height),
+                                                radii,
+                                            ),
+                                            expected_rounded_rect_contains(
+                                                x, y, width, height, radii,
+                                            ),
+                                            "geometry {width}x{height}, radii {top_left},{top_right},{bottom_right},{bottom_left}, pixel {x},{y}",
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn full_u32_radius_is_retained_and_large_clipped_geometry_is_bounded()
+    -> Result<(), RgbaSurfaceError> {
+        let radii = CornerRadii::new(u32::MAX, 0, 0, 0);
+        assert_eq!(radii.top_left, i64::from(u32::MAX));
+        assert_eq!(normalize_radii(radii, u32::MAX, u32::MAX).top_left, u64::from(u32::MAX));
+
+        let mut surface = RgbaSurface::new(2, 2)?;
+        let capacity = surface.capacity();
+        fill_rounded_rect(
+            &mut surface,
+            PaintRect::new(-2, -2, u32::MAX, u32::MAX),
+            radii,
+            rgba(4, 5, 6, 255),
+        );
+        assert_eq!(surface.capacity(), capacity);
+        Ok(())
     }
 
     #[test]
