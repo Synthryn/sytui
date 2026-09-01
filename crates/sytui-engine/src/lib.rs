@@ -123,14 +123,6 @@ pub use screen::{
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
 };
-pub use style_ir::{
-    BorderStyle, CellFallback, CellFallbackStyle, CellGradientFallback, CellOpacityFallback,
-    CellPaintFallback, CellShadowFallback, LayoutStyle, LayoutStyleRef, MAX_STYLE_DIMENSION,
-    MAX_STYLE_FLEX_WEIGHT, MAX_STYLE_GRADIENT_STOPS, MAX_STYLE_PERCENT_BASIS_POINTS,
-    MAX_STYLE_RADIUS, MAX_STYLE_SHADOW_BLUR_RADIUS, MAX_STYLE_SHADOW_SPREAD, MAX_STYLE_Z_INDEX,
-    OpacityIntent, PaintStyle, StyleBorder, StyleCellFallback, StyleError, StyleErrorKind, StyleIR,
-    StyleLayout, StyleOpacityIntent, StylePaint,
-};
 pub use text_cache::{
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
     TextCacheStats,
