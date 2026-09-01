@@ -1064,7 +1064,8 @@ fn encode_mouse(
     }
     let motion = matches!(event.action, MouseAction::Motion) || event.motion;
     let tracking = if motion {
-        model.mode(true, 1002) || model.mode(true, 1003)
+        model.mode(true, 1003)
+            || (model.mode(true, 1002) && !matches!(event.button, MouseButton::None))
     } else {
         model.mode(true, 1000) || model.mode(true, 1002) || model.mode(true, 1003)
     };
@@ -1087,7 +1088,7 @@ fn encode_mouse(
 fn encode_sgr_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, ChildPtyInputError> {
     let column = event.column.checked_add(1).ok_or(ChildPtyInputError::MouseCoordinateLimit)?;
     let row = event.row.checked_add(1).ok_or(ChildPtyInputError::MouseCoordinateLimit)?;
-    let code = mouse_code(event);
+    let code = mouse_code(event, button_code(event.button));
     let final_byte = if matches!(event.action, MouseAction::Release) { 'm' } else { 'M' };
     let encoded = format!("\x1b[<{code};{column};{row}{final_byte}");
     bounded(encoded.into_bytes(), maximum)
@@ -1097,7 +1098,7 @@ fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
     if event.column > 222 || event.row > 222 {
         return Err(ChildPtyInputError::MouseCoordinateLimit);
     }
-    let code = mouse_code(event);
+    let code = mouse_code(event, 3);
     let Some(code) = code.checked_add(32) else {
         return Err(ChildPtyInputError::MouseCoordinateLimit);
     };
@@ -1113,16 +1114,11 @@ fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
     bounded(encoded, maximum)
 }
 
-fn mouse_code(event: &MouseEvent) -> u16 {
+fn mouse_code(event: &MouseEvent, release_code: u16) -> u16 {
     let mut code = match event.action {
         MouseAction::Wheel { delta } => 64 | u16::from(delta.is_negative()),
-        MouseAction::Release => 3,
-        _ => match event.button {
-            MouseButton::Primary => 0,
-            MouseButton::Middle => 1,
-            MouseButton::Secondary => 2,
-            MouseButton::None => 3,
-        },
+        MouseAction::Release => release_code,
+        _ => button_code(event.button),
     };
     if matches!(event.action, MouseAction::Motion) || event.motion {
         code |= 32;
@@ -1137,6 +1133,15 @@ fn mouse_code(event: &MouseEvent) -> u16 {
         code |= 16;
     }
     code
+}
+
+fn button_code(button: MouseButton) -> u16 {
+    match button {
+        MouseButton::Primary => 0,
+        MouseButton::Middle => 1,
+        MouseButton::Secondary => 2,
+        MouseButton::None => 3,
+    }
 }
 
 fn bounded(bytes: Vec<u8>, maximum: usize) -> Result<Vec<u8>, ChildPtyInputError> {
@@ -1243,7 +1248,10 @@ mod tests {
             .expect("tracking mode");
         let mut release = mouse(MouseAction::Release);
         release.encoding = MouseEncoding::X10;
-        assert_eq!(encode_mouse(&release, &model, 64).expect("release"), b"\x1b[M#%#");
+        for button in [MouseButton::Primary, MouseButton::Middle, MouseButton::Secondary] {
+            release.button = button;
+            assert_eq!(encode_mouse(&release, &model, 64).expect("release"), b"\x1b[M#%#");
+        }
         model
             .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1015, enabled: true }))
             .expect("urxvt mode");
@@ -1258,6 +1266,64 @@ mod tests {
             encode_mouse(&release, &model, 64),
             Err(ChildPtyInputError::UnsupportedMouseEncoding)
         );
+    }
+
+    #[test]
+    fn mouse_encoding_preserves_sgr_release_button_and_modifiers() {
+        let mut model = ChildVtModel::new(20, 4).expect("model");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1000, enabled: true }))
+            .expect("tracking mode");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1006, enabled: true }))
+            .expect("sgr mode");
+        let modifiers = Modifiers::new(Modifiers::SHIFT | Modifiers::ALT | Modifiers::CONTROL)
+            .expect("known modifiers");
+        for (button, code) in
+            [(MouseButton::Primary, 0), (MouseButton::Middle, 1), (MouseButton::Secondary, 2)]
+        {
+            let mut release = mouse(MouseAction::Release);
+            release.button = button;
+            release.modifiers = modifiers;
+            assert_eq!(
+                encode_mouse(&release, &model, 64).expect("sgr release"),
+                format!("\x1b[<{};5;3m", code + 28).into_bytes()
+            );
+        }
+    }
+
+    #[test]
+    fn mouse_motion_modes_distinguish_pressed_motion_from_hover() {
+        let mut model = ChildVtModel::new(20, 4).expect("model");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1002, enabled: true }))
+            .expect("button motion mode");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1006, enabled: true }))
+            .expect("sgr mode");
+
+        let mut hover = mouse(MouseAction::Motion);
+        hover.button = MouseButton::None;
+        hover.motion = true;
+        assert_eq!(encode_mouse(&hover, &model, 64), Err(ChildPtyInputError::MouseUnavailable));
+
+        let pressed_motion = mouse(MouseAction::Motion);
+        assert_eq!(
+            encode_mouse(&pressed_motion, &model, 64).expect("pressed motion"),
+            b"\x1b[<32;5;3M"
+        );
+
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode {
+                private: true,
+                mode: 1002,
+                enabled: false,
+            }))
+            .expect("disable button motion mode");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1003, enabled: true }))
+            .expect("all motion mode");
+        assert_eq!(encode_mouse(&hover, &model, 64).expect("hover motion"), b"\x1b[<35;5;3M");
     }
 
     #[test]
