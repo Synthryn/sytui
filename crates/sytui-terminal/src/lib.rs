@@ -16,6 +16,7 @@ mod events;
 mod geometry_probe;
 mod io;
 mod key;
+mod kitty_probe;
 mod lifecycle;
 mod output;
 mod platform;
@@ -83,6 +84,17 @@ pub use key::{
     InputFeedResult, InputParser, InputParserError, InputParserLimits, InputParserState,
     InputReplyKind, InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES,
     TerminalInputEvent, parse_key,
+};
+pub use kitty_probe::{
+    DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
+    KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
+    KITTY_QUERY, KittyDeviceAttributes, KittyGraphicsCapabilities, KittyGraphicsProbe,
+    KittyGraphicsProbeResult, KittyGraphicsReply, KittyProbe, KittyProbeCapabilities,
+    KittyProbeError, KittyProbeId, KittyProbeIdAllocator, KittyProbeReply, KittyProbeRequest,
+    KittyProbeResult, KittyProbeStart, KittyProbeStatus, KittyQueryId, MAX_KITTY_DA_FIELDS,
+    MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes, kitty_graphics_query,
+    kitty_probe_query, parse_device_attributes, parse_kitty_graphics_reply, parse_kitty_reply,
+    parse_kitty_reply_payload,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
