@@ -1473,7 +1473,9 @@ impl ChildVtModel {
     }
 
     fn line_feed(&mut self, wrapped: bool) {
-        let (row, rows) = self.active_screen().cursor_position();
+        let screen = self.active_screen();
+        let row = screen.cursor_position().0;
+        let rows = screen.rows();
         if row + 1 < rows {
             let screen = self.active_mut();
             screen.cursor_row += 1;

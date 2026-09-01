@@ -1,9 +1,11 @@
 //! Framework-neutral terminal lifecycle primitives.
 //!
-//! The crate deliberately does not select an operating-system implementation.
-//! Callers inject byte IO and platform operations through [`TerminalIo`] and
-//! [`TerminalPlatform`], which keeps lifecycle tests deterministic and keeps
-//! Node and rendering concerns outside this crate.
+//! The ordinary terminal lifecycle deliberately does not select an
+//! operating-system implementation. Callers inject byte IO and platform
+//! operations through [`TerminalIo`] and [`TerminalPlatform`], which keeps
+//! lifecycle tests deterministic and keeps Node and rendering concerns outside
+//! this crate. The optional [`ChildPty`] owner is the explicit POSIX child
+//! process boundary and remains isolated from the parent terminal stream.
 
 mod capabilities;
 mod capability_composition;
@@ -12,6 +14,7 @@ mod capability_input;
 mod capability_text_geometry;
 mod capability_tiers;
 mod capability_transfer;
+mod child_pty;
 mod child_vt;
 mod child_vt_model;
 mod clock;
@@ -82,6 +85,17 @@ pub use capability_transfer::{
     MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,
     TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
     TransferRoute, TransferRouteEvidence,
+};
+#[cfg(unix)]
+pub use child_pty::PosixChildPtySpawner;
+pub use child_pty::{
+    ChildPty, ChildPtyCommand, ChildPtyError, ChildPtyExit, ChildPtyKiller, ChildPtyLimits,
+    ChildPtyOptions, ChildPtyParts, ChildPtyPoll, ChildPtyProcess, ChildPtySession,
+    ChildPtySnapshot, ChildPtySpawner, ChildPtyState, ChildPtyStopReason,
+    DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES, DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES,
+    DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES, MAX_CHILD_PTY_ARGUMENTS,
+    MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS, MAX_CHILD_PTY_EXECUTABLE_BYTES,
+    MAX_CHILD_PTY_OUTPUT_BYTES, MAX_CHILD_PTY_READ_BYTES,
 };
 pub use child_vt::{
     ChildVt, ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic,
