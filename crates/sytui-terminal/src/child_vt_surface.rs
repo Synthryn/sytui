@@ -23,6 +23,10 @@ pub const DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES: usize = DEFAULT_CHILD_VT_MAX_INP
 pub const MAX_CHILD_VT_SURFACE_REGION_CELLS: usize = MAX_CHILD_VT_CELLS;
 /// Default cells copied by one isolated region.
 pub const DEFAULT_CHILD_VT_SURFACE_REGION_CELLS: usize = DEFAULT_CHILD_VT_MAX_CELLS;
+/// Revision of the bridge-specific error contract.
+pub const CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION: &str = "0.1";
+/// Alias for [`CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION`].
+pub const CHILD_VT_SURFACE_ERROR_REVISION: &str = CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION;
 
 /// State of one child cell-surface bridge.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -49,6 +53,54 @@ pub enum ChildVtSurfaceOperation {
     Input,
     /// Copy a visible frame region.
     Region,
+}
+
+/// Stable error category for the child-surface bridge contract.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChildVtSurfaceErrorKind {
+    /// Bridge limits or dimensions are not admitted.
+    InvalidConfiguration,
+    /// Child parser configuration or state was rejected.
+    Parser,
+    /// Child model admission rejected a typed operation.
+    Model,
+    /// The bridge lifecycle does not allow the requested operation.
+    InvalidState,
+    /// Caller-owned child input exceeded its handoff budget.
+    InputLimitExceeded,
+    /// A requested visible region is outside the child frame.
+    InvalidRegion,
+    /// A requested visible region exceeded its copy budget.
+    RegionLimitExceeded,
+    /// Checked bridge arithmetic overflowed.
+    ArithmeticOverflow,
+}
+
+impl ChildVtSurfaceErrorKind {
+    /// Return the stable bridge error code.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::InvalidConfiguration => "child_vt_surface.invalid_configuration",
+            Self::Parser => "child_vt_surface.parser",
+            Self::Model => "child_vt_surface.model",
+            Self::InvalidState => "child_vt_surface.invalid_state",
+            Self::InputLimitExceeded => "child_vt_surface.input_limit_exceeded",
+            Self::InvalidRegion => "child_vt_surface.invalid_region",
+            Self::RegionLimitExceeded => "child_vt_surface.region_limit_exceeded",
+            Self::ArithmeticOverflow => "child_vt_surface.arithmetic_overflow",
+        }
+    }
+
+    /// Return the version of the bridge error contract defining this code.
+    pub const fn revision(self) -> &'static str {
+        CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION
+    }
+}
+
+impl fmt::Display for ChildVtSurfaceErrorKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.code())
+    }
 }
 
 impl fmt::Display for ChildVtSurfaceOperation {
@@ -236,43 +288,73 @@ pub enum ChildVtSurfaceError {
     InvalidRegion(ChildVtSurfaceRect),
     /// A region exceeded the configured copy bound.
     RegionLimitExceeded { actual: usize, maximum: usize },
+    /// Checked region arithmetic overflowed.
+    ArithmeticOverflow,
 }
 
 impl ChildVtSurfaceError {
-    /// Return the stable `CellSurface` error category for this failure.
-    pub const fn kind(&self) -> CellSurfaceErrorKind {
+    /// Return the stable bridge error category for this failure.
+    pub const fn kind(&self) -> ChildVtSurfaceErrorKind {
         match self {
-            Self::InvalidConfiguration | Self::Parser(_) => CellSurfaceErrorKind::InvalidLimit,
-            Self::InvalidState { .. } => CellSurfaceErrorKind::InvalidShape,
-            Self::Model(error) => match error {
-                ChildVtModelError::InvalidConfiguration => CellSurfaceErrorKind::InvalidLimit,
-                ChildVtModelError::InvalidDimensions { .. } => CellSurfaceErrorKind::InvalidShape,
-                ChildVtModelError::StyleLimitExceeded { .. }
-                | ChildVtModelError::StyleParametersExceeded { .. }
-                | ChildVtModelError::CellLimitExceeded { .. }
-                | ChildVtModelError::ByteLimitExceeded { .. }
-                | ChildVtModelError::TextLimitExceeded { .. }
-                | ChildVtModelError::OperationLimitExceeded { .. }
-                | ChildVtModelError::ModeLimitExceeded { .. } => {
-                    CellSurfaceErrorKind::LimitExceeded
-                }
-                ChildVtModelError::UnsupportedMode { .. } => CellSurfaceErrorKind::InvalidStyle,
-            },
-            Self::InputLimitExceeded { .. } | Self::RegionLimitExceeded { .. } => {
-                CellSurfaceErrorKind::LimitExceeded
-            }
-            Self::InvalidRegion(_) => CellSurfaceErrorKind::InvalidBounds,
+            Self::InvalidConfiguration => ChildVtSurfaceErrorKind::InvalidConfiguration,
+            Self::Parser(_) => ChildVtSurfaceErrorKind::Parser,
+            Self::Model(_) => ChildVtSurfaceErrorKind::Model,
+            Self::InvalidState { .. } => ChildVtSurfaceErrorKind::InvalidState,
+            Self::InputLimitExceeded { .. } => ChildVtSurfaceErrorKind::InputLimitExceeded,
+            Self::InvalidRegion(_) => ChildVtSurfaceErrorKind::InvalidRegion,
+            Self::RegionLimitExceeded { .. } => ChildVtSurfaceErrorKind::RegionLimitExceeded,
+            Self::ArithmeticOverflow => ChildVtSurfaceErrorKind::ArithmeticOverflow,
         }
     }
 
-    /// Return the stable `CellSurface` error code for this failure.
+    /// Return the stable bridge error code for this failure.
     pub const fn code(&self) -> &'static str {
         self.kind().code()
     }
 
-    /// Return the language-neutral `CellSurface` error value.
-    pub const fn protocol_error(&self) -> CellSurfaceError {
-        CellSurfaceError::new(self.kind())
+    /// Return the bridge error-contract revision for this failure.
+    pub const fn revision(&self) -> &'static str {
+        self.kind().revision()
+    }
+
+    /// Return a raw `CellSurface` category when this is genuine cell admission.
+    ///
+    /// Lifecycle, child-input, parser, and bridge copy-budget failures do not
+    /// masquerade as raw cell-surface errors and return `None`.
+    pub const fn cell_surface_kind(&self) -> Option<CellSurfaceErrorKind> {
+        match self {
+            Self::Model(error) => match error {
+                ChildVtModelError::InvalidConfiguration => Some(CellSurfaceErrorKind::InvalidLimit),
+                ChildVtModelError::InvalidDimensions { .. } => {
+                    Some(CellSurfaceErrorKind::InvalidShape)
+                }
+                ChildVtModelError::StyleLimitExceeded { .. }
+                | ChildVtModelError::StyleParametersExceeded { .. }
+                | ChildVtModelError::CellLimitExceeded { .. }
+                | ChildVtModelError::ByteLimitExceeded { .. }
+                | ChildVtModelError::TextLimitExceeded { .. } => {
+                    Some(CellSurfaceErrorKind::LimitExceeded)
+                }
+                ChildVtModelError::UnsupportedMode { .. }
+                | ChildVtModelError::OperationLimitExceeded { .. }
+                | ChildVtModelError::ModeLimitExceeded { .. } => None,
+            },
+            Self::InvalidRegion(_) => Some(CellSurfaceErrorKind::InvalidBounds),
+            Self::InvalidConfiguration
+            | Self::Parser(_)
+            | Self::InvalidState { .. }
+            | Self::InputLimitExceeded { .. }
+            | Self::RegionLimitExceeded { .. }
+            | Self::ArithmeticOverflow => None,
+        }
+    }
+
+    /// Return a raw `CellSurface` error only for genuine cell admission.
+    pub const fn cell_surface_error(&self) -> Option<CellSurfaceError> {
+        match self.cell_surface_kind() {
+            Some(kind) => Some(CellSurfaceError::new(kind)),
+            None => None,
+        }
     }
 }
 
@@ -297,6 +379,9 @@ impl fmt::Display for ChildVtSurfaceError {
             ),
             Self::RegionLimitExceeded { actual, maximum } => {
                 write!(formatter, "child VT region exceeds {maximum} cells (got {actual})")
+            }
+            Self::ArithmeticOverflow => {
+                formatter.write_str("child VT surface arithmetic overflowed")
             }
         }
     }
@@ -519,12 +604,21 @@ impl ChildVtSurface {
                 state: self.state,
             });
         }
-        let cells = region.cell_count().ok_or(ChildVtSurfaceError::InvalidRegion(region))?;
+        let right = region
+            .column
+            .checked_add(region.width)
+            .ok_or(ChildVtSurfaceError::ArithmeticOverflow)?;
+        let bottom =
+            region.row.checked_add(region.height).ok_or(ChildVtSurfaceError::ArithmeticOverflow)?;
+        let cells = region.cell_count().ok_or(ChildVtSurfaceError::ArithmeticOverflow)?;
         if cells > self.limits.max_region_cells {
             return Err(ChildVtSurfaceError::RegionLimitExceeded {
                 actual: cells,
                 maximum: self.limits.max_region_cells,
             });
+        }
+        if right > self.model.columns() || bottom > self.model.rows() {
+            return Err(ChildVtSurfaceError::InvalidRegion(region));
         }
         self.model
             .frame()

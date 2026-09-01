@@ -135,11 +135,12 @@ pub use child_vt_model::{
     MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
 };
 pub use child_vt_surface::{
-    AnsiCellSurfaceBridge, ChildVtEmbedding, ChildVtInput, ChildVtSurface, ChildVtSurfaceError,
-    ChildVtSurfaceFrame, ChildVtSurfaceLimits, ChildVtSurfaceOperation, ChildVtSurfaceRect,
-    ChildVtSurfaceState, ChildVtSurfaceUpdate, DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES,
-    DEFAULT_CHILD_VT_SURFACE_REGION_CELLS, MAX_CHILD_VT_SURFACE_INPUT_BYTES,
-    MAX_CHILD_VT_SURFACE_REGION_CELLS,
+    AnsiCellSurfaceBridge, CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION,
+    CHILD_VT_SURFACE_ERROR_REVISION, ChildVtEmbedding, ChildVtInput, ChildVtSurface,
+    ChildVtSurfaceError, ChildVtSurfaceErrorKind, ChildVtSurfaceFrame, ChildVtSurfaceLimits,
+    ChildVtSurfaceOperation, ChildVtSurfaceRect, ChildVtSurfaceState, ChildVtSurfaceUpdate,
+    DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES, DEFAULT_CHILD_VT_SURFACE_REGION_CELLS,
+    MAX_CHILD_VT_SURFACE_INPUT_BYTES, MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use enhanced_keyboard_probe::{

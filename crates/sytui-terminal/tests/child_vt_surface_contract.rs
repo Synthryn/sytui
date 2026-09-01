@@ -1,6 +1,8 @@
+use sytui_protocol::CellSurfaceError;
 use sytui_terminal::{
-    ChildVtCellRole, ChildVtModelLimits, ChildVtStyle, ChildVtSurface, ChildVtSurfaceError,
-    ChildVtSurfaceLimits, ChildVtSurfaceRect, ChildVtSurfaceState,
+    CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION, ChildVtCellRole, ChildVtModelLimits, ChildVtStyle,
+    ChildVtSurface, ChildVtSurfaceError, ChildVtSurfaceErrorKind, ChildVtSurfaceLimits,
+    ChildVtSurfaceRect, ChildVtSurfaceState,
 };
 
 #[test]
@@ -54,6 +56,10 @@ fn resize_input_exit_and_cleanup_are_deterministic() {
     assert_eq!(update.frame.columns(), 2);
     assert!(matches!(surface.feed(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
     assert!(matches!(surface.input(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
+    let error = surface.input(b"late").expect_err("input after exit is rejected");
+    assert_eq!(error.kind(), ChildVtSurfaceErrorKind::InvalidState);
+    assert_eq!(error.revision(), CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION);
+    assert!(error.cell_surface_error().is_none());
     surface.cleanup();
     surface.cleanup();
     assert_eq!(surface.state(), ChildVtSurfaceState::Closed);
@@ -72,19 +78,28 @@ fn input_and_style_limits_are_admitted_before_mutation() {
         ..ChildVtSurfaceLimits::DEFAULT
     };
     let mut surface = ChildVtSurface::with_limits(2, 1, limits).expect("surface limits");
-    assert!(matches!(
-        surface.input(b"abc"),
-        Err(ChildVtSurfaceError::InputLimitExceeded { actual: 3, maximum: 2 })
-    ));
+    let error = surface.input(b"abc").expect_err("input limit");
+    assert!(matches!(&error, ChildVtSurfaceError::InputLimitExceeded { actual: 3, maximum: 2 }));
+    assert_eq!(error.kind(), ChildVtSurfaceErrorKind::InputLimitExceeded);
+    assert!(error.cell_surface_error().is_none());
     surface.feed(b"\x1b[31mred").expect("one retained style");
     let before = surface.frame();
     assert!(matches!(surface.feed(b"\x1b[32mgreen"), Err(ChildVtSurfaceError::Model(_))));
     let error = surface.feed(b"\x1b[32mgreen").expect_err("style limit remains bounded");
-    assert_eq!(error.code(), "cell_surface.limit_exceeded");
+    assert_eq!(error.code(), "child_vt_surface.model");
+    assert_eq!(
+        error.cell_surface_error().map(CellSurfaceError::code),
+        Some("cell_surface.limit_exceeded")
+    );
     assert_eq!(surface.frame(), before);
     assert!(matches!(
         surface.copy_region(ChildVtSurfaceRect::new(0, 0, 3, 1)),
         Err(ChildVtSurfaceError::RegionLimitExceeded { actual: 3, maximum: 2 })
     ));
+    let error = surface
+        .copy_region(ChildVtSurfaceRect::new(usize::MAX, 0, 1, 1))
+        .expect_err("overflowing region is rejected");
+    assert_eq!(error.kind(), ChildVtSurfaceErrorKind::ArithmeticOverflow);
+    assert!(error.cell_surface_error().is_none());
     assert_eq!(surface.model().style_at(0, 0), Some(&ChildVtStyle { params: vec![31] }));
 }

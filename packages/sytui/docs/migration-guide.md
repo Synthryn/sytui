@@ -64,6 +64,8 @@ It is not a conversion to SyTUI components or semantic styling. Migrate a
 panel when it needs SyTUI focus, commands, accessibility, or theme/restyling;
 use embedding when preserving the existing pane is the smaller compatibility
 step. Do not describe an embedded pane as a migrated or restyled application.
+Bridge failures use the versioned `child_vt_surface` error contract (`0.1`);
+only genuine cell-surface admission failures expose a `CellSurface` category.
 
 ## Runtime and package support
 
