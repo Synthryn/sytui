@@ -174,10 +174,10 @@ pub use kitty_command::{
     KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyGraphicsCommand,
     KittyGraphicsCommandEncoder, KittyGraphicsId, KittyGraphicsPayloadDeclaration, KittyId,
     KittyImageId, KittyImageNumber, KittyPayloadDeclaration, KittyPlacementId, KittyQuiet,
-    KittyTransmission, MAX_KITTY_APC_BYTES, MAX_KITTY_COMMAND_BYTES, MAX_KITTY_COMMAND_FIELDS,
-    MAX_KITTY_CONTROL_BYTES, MAX_KITTY_CONTROL_DATA_BYTES, MAX_KITTY_ENVELOPE_BYTES,
-    MAX_KITTY_FIELD_BYTES, MAX_KITTY_FIELD_VALUE_BYTES, MAX_KITTY_PAYLOAD_BYTES,
-    encode_kitty_command,
+    KittyReplyPolicy, KittyTransmission, MAX_KITTY_APC_BYTES, MAX_KITTY_COMMAND_BYTES,
+    MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES, MAX_KITTY_CONTROL_DATA_BYTES,
+    MAX_KITTY_ENVELOPE_BYTES, MAX_KITTY_FIELD_BYTES, MAX_KITTY_FIELD_VALUE_BYTES,
+    MAX_KITTY_PAYLOAD_BYTES, encode_kitty_command,
 };
 pub use kitty_framing::{
     KittyBase64Framer, KittyFramingError, KittyTransferFrame, KittyTransferFramer,
@@ -196,8 +196,8 @@ pub use kitty_probe::{
     KittyProbeError, KittyProbeId, KittyProbeIdAllocator, KittyProbeReply, KittyProbeRequest,
     KittyProbeResult, KittyProbeStart, KittyProbeStatus, KittyQueryId, MAX_KITTY_DA_FIELDS,
     MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes, kitty_graphics_query,
-    kitty_probe_query, parse_device_attributes, parse_kitty_graphics_reply, parse_kitty_reply,
-    parse_kitty_reply_payload,
+    kitty_probe_query, kitty_probe_query_with_reply_policy, parse_device_attributes,
+    parse_kitty_graphics_reply, parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,

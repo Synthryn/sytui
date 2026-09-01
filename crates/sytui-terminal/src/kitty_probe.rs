@@ -9,10 +9,11 @@ use core::{fmt, num::NonZeroU32};
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CompositionCapabilities, GraphicsCapabilityProfile, GraphicsEncoding, InputEvent,
-    InputReplyKind, ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration,
-    ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent,
-    TerminalRouteCapabilities, TransferCapabilities, TransferCapabilityObservation, TransferLimits,
-    TransferMedia, TransferReplyExpectation, TransferRouteEvidence,
+    InputReplyKind, KittyReplyPolicy, ProbeCoordinationError, ProbeEvent, ProbeEventSink,
+    ProbeGeneration, ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken,
+    TerminalInputEvent, TerminalRouteCapabilities, TransferCapabilities,
+    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
+    TransferRouteEvidence,
 };
 
 /// The image id used by the fixed Kitty probe fixture.
@@ -363,6 +364,8 @@ pub struct KittyProbeRequest {
     pub query: Vec<u8>,
     /// Matcher/specification to pass to [`crate::AsyncProbeCoordinator::start`].
     pub spec: ProbeSpec,
+    /// Reply verbosity requested by the query.
+    pub reply_policy: KittyReplyPolicy,
 }
 
 impl KittyProbeRequest {
@@ -418,6 +421,7 @@ pub struct KittyGraphicsProbe {
     request: Option<KittyProbeRequest>,
     token: Option<ProbeToken>,
     force_new_id: bool,
+    reply_policy: KittyReplyPolicy,
     saw_device_attributes: bool,
     device_attributes: Option<KittyDeviceAttributes>,
     status: KittyProbeStatus,
@@ -447,6 +451,7 @@ impl KittyGraphicsProbe {
             request: None,
             token: None,
             force_new_id: false,
+            reply_policy: KittyReplyPolicy::Normal,
             saw_device_attributes: false,
             device_attributes: None,
             status: KittyProbeStatus::Pending,
@@ -469,6 +474,7 @@ impl KittyGraphicsProbe {
             request: None,
             token: None,
             force_new_id: false,
+            reply_policy: KittyReplyPolicy::Normal,
             saw_device_attributes: false,
             device_attributes: None,
             status: KittyProbeStatus::Pending,
@@ -485,9 +491,26 @@ impl KittyGraphicsProbe {
     ///
     /// The output is bounded by [`MAX_KITTY_QUERY_BYTES`].
     pub fn encode_query(id: KittyQueryId) -> Vec<u8> {
+        Self::encode_query_with_reply_policy(id, KittyReplyPolicy::Normal)
+    }
+
+    /// Encode a complete query with an explicit bounded reply policy.
+    ///
+    /// The normal form remains byte-for-byte compatible with the fixed query
+    /// fixture. Non-normal policies add the KGP `q` field while retaining the
+    /// same matcher and bounded payload.
+    #[must_use]
+    pub fn encode_query_with_reply_policy(
+        id: KittyQueryId,
+        reply_policy: KittyReplyPolicy,
+    ) -> Vec<u8> {
         let mut query = Vec::with_capacity(DEFAULT_KITTY_QUERY_BYTES);
         query.extend_from_slice(b"\x1b_Gi=");
         query.extend_from_slice(id.get().to_string().as_bytes());
+        if !matches!(reply_policy, KittyReplyPolicy::Normal) {
+            query.extend_from_slice(b",q=");
+            query.push(b'0' + reply_policy.quiet().wire());
+        }
         query.extend_from_slice(b",s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
         debug_assert!(query.len() <= MAX_KITTY_QUERY_BYTES);
         query
@@ -496,7 +519,13 @@ impl KittyGraphicsProbe {
     /// Return the query bytes for this probe's current id.
     #[must_use]
     pub fn query_bytes(&self) -> Vec<u8> {
-        Self::encode_query(self.id)
+        Self::encode_query_with_reply_policy(self.id, self.reply_policy)
+    }
+
+    /// Return the reply verbosity used by the next query.
+    #[must_use]
+    pub const fn reply_policy(&self) -> KittyReplyPolicy {
+        self.reply_policy
     }
 
     /// Return the current wire id.
@@ -552,9 +581,27 @@ impl KittyGraphicsProbe {
         &mut self,
         generation: ProbeGeneration,
     ) -> Result<KittyProbeRequest, KittyProbeError> {
+        self.start_with_reply_policy(generation, KittyReplyPolicy::Normal)
+    }
+
+    /// Prepare a query with an explicit bounded reply-verbosity policy.
+    ///
+    /// Query mode suppresses successful acknowledgements, so the existing
+    /// probe deadline settles a silent terminal without an unbounded wait.
+    /// Terminal errors remain observable because query mode uses `q=1`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::start`].
+    pub fn start_with_reply_policy(
+        &mut self,
+        generation: ProbeGeneration,
+        reply_policy: KittyReplyPolicy,
+    ) -> Result<KittyProbeRequest, KittyProbeError> {
         if self.request.is_some() || self.token.is_some() {
             return Err(KittyProbeError::AlreadyPending);
         }
+        self.reply_policy = reply_policy;
         if self.generation.as_ref() != Some(&generation) {
             self.clear_evidence();
             self.id = self.allocator.allocate()?;
@@ -581,7 +628,7 @@ impl KittyGraphicsProbe {
             image_query_bytes: KITTY_GRAPHICS_QUERY_PAYLOAD.len(),
         };
         let spec = ProbeSpec::new(KITTY_PROBE_NAME, request, matcher)?;
-        let prepared = KittyProbeRequest { id: self.id, generation, query, spec };
+        let prepared = KittyProbeRequest { id: self.id, generation, query, spec, reply_policy };
         self.request = Some(prepared.clone());
         self.saw_device_attributes = false;
         self.device_attributes = None;
@@ -599,6 +646,19 @@ impl KittyGraphicsProbe {
         generation: ProbeGeneration,
     ) -> Result<KittyProbeRequest, KittyProbeError> {
         self.start(generation)
+    }
+
+    /// Prepare a query with an explicit reply-verbosity policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same error as [`Self::start_with_reply_policy`].
+    pub fn prepare_with_reply_policy(
+        &mut self,
+        generation: ProbeGeneration,
+        reply_policy: KittyReplyPolicy,
+    ) -> Result<KittyProbeRequest, KittyProbeError> {
+        self.start_with_reply_policy(generation, reply_policy)
     }
 
     /// Associate a dispatcher-issued start with the prepared query.
@@ -938,6 +998,15 @@ pub fn kitty_probe_query(id: KittyQueryId) -> Vec<u8> {
     KittyGraphicsProbe::encode_query(id)
 }
 
+/// Build a complete bounded KGP + DA query with an explicit reply policy.
+#[must_use]
+pub fn kitty_probe_query_with_reply_policy(
+    id: KittyQueryId,
+    reply_policy: KittyReplyPolicy,
+) -> Vec<u8> {
+    KittyGraphicsProbe::encode_query_with_reply_policy(id, reply_policy)
+}
+
 /// Build only the KGP APC query for a positive wire id.
 pub fn kitty_graphics_query(id: KittyQueryId) -> Vec<u8> {
     let mut query = Vec::with_capacity(DEFAULT_KITTY_QUERY_BYTES);
@@ -1028,6 +1097,19 @@ mod tests {
         assert_eq!(kitty_graphics_query(KittyQueryId::default()), KITTY_GRAPHICS_QUERY);
         assert!(request.query.len() <= MAX_KITTY_QUERY_BYTES);
         assert_eq!(probe.start(generation), Err(KittyProbeError::AlreadyPending));
+    }
+
+    #[test]
+    fn reply_policy_is_explicit_and_query_mode_stays_bounded() {
+        let generation = ProbeGeneration::default();
+        let mut probe = KittyGraphicsProbe::new(route(0));
+        let request = probe
+            .start_with_reply_policy(generation, KittyReplyPolicy::Query)
+            .expect("query policy");
+        assert_eq!(request.reply_policy, KittyReplyPolicy::Query);
+        assert_eq!(request.query, b"\x1b_Gi=31,q=1,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
+        assert_eq!(probe.reply_policy(), KittyReplyPolicy::Query);
+        assert!(KittyReplyPolicy::Query.preserves_errors());
     }
 
     #[test]

@@ -2,12 +2,15 @@
 //!
 //! This module owns only the control envelope. Payload bytes supplied to the
 //! encoder are already wire-safe (for example, base64 encoded by a transfer
-//! layer); chunking, compression, and rendering policy live above it.
+//! layer); chunking and rendering policy live above it.
 
 use core::fmt;
 use std::collections::BTreeSet;
 
-use crate::{GraphicsEncoding, GraphicsPayloadDeclaration, GraphicsPayloadError, KittyQueryId};
+use crate::{
+    GraphicsCompression, GraphicsEncoding, GraphicsPayloadDeclaration, GraphicsPayloadError,
+    KittyQueryId,
+};
 
 /// The APC introducer used by the Kitty graphics protocol.
 pub const KITTY_APC_PREFIX: &[u8] = b"\x1b_G";
@@ -104,9 +107,43 @@ pub enum KittyQuiet {
     SuppressFailure,
 }
 
+/// Reply verbosity policy for a Kitty command.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub enum KittyReplyPolicy {
+    /// Keep both successful and failed replies.
+    #[default]
+    Normal,
+    /// Suppress successful replies while retaining terminal errors.
+    Query,
+    /// Suppress terminal errors while retaining successful replies.
+    Quiet,
+}
+
+impl KittyReplyPolicy {
+    /// Return the KGP quiet value represented by this policy.
+    #[must_use]
+    pub const fn quiet(self) -> KittyQuiet {
+        match self {
+            Self::Normal => KittyQuiet::None,
+            Self::Query => KittyQuiet::SuppressSuccess,
+            Self::Quiet => KittyQuiet::SuppressFailure,
+        }
+    }
+
+    /// Return whether terminal errors remain visible under this policy.
+    #[must_use]
+    pub const fn preserves_errors(self) -> bool {
+        !matches!(self, Self::Quiet)
+    }
+}
+
 impl KittyQuiet {
     /// Compatibility spelling for the normal reply mode.
     pub const NORMAL: Self = Self::None;
+    /// Suppress successful replies while retaining terminal errors.
+    pub const QUERY: Self = Self::SuppressSuccess;
+    /// Suppress failure replies while retaining successful replies.
+    pub const QUIET: Self = Self::SuppressFailure;
     /// Compatibility spelling for suppressing successful replies.
     pub const SUCCESS: Self = Self::SuppressSuccess;
     /// Compatibility spelling for suppressing failure replies.
@@ -337,6 +374,8 @@ pub enum KittyField {
     Transmission(KittyTransmission),
     /// Indicates that more payload chunks follow this command.
     More(bool),
+    /// Payload compression.  Kitty currently defines zlib (`o=z`).
+    Compression(GraphicsCompression),
     /// Image width in pixels.
     Width(u64),
     /// Image height in pixels.
@@ -484,6 +523,7 @@ impl KittyField {
             Self::Quiet(_) => b'q',
             Self::Format(_) => b'f',
             Self::Transmission(_) => b't',
+            Self::Compression(_) => b'o',
             Self::More(_) => b'm',
             Self::Width(_) => b's',
             Self::Height(_) => b'v',
@@ -546,9 +586,13 @@ impl KittyField {
             | Self::Format(_)
             | Self::Transmission(_)
             | Self::More(_)
+            | Self::Compression(GraphicsCompression::Zlib)
             | Self::CursorMovement(_)
             | Self::VirtualPlacement(_)
             | Self::Delete(_) => Ok(()),
+            Self::Compression(GraphicsCompression::None | GraphicsCompression::Unknown) => {
+                Err(KittyCommandError::InvalidCompression)
+            }
             Self::Custom { key, value } => validate_custom(*key, value),
         }
     }
@@ -562,6 +606,10 @@ impl KittyField {
             Self::More(value) | Self::VirtualPlacement(value) => {
                 decimal_len(u64::from(u8::from(*value)))
             }
+            Self::Compression(compression) => match compression {
+                GraphicsCompression::Zlib => 1,
+                GraphicsCompression::None | GraphicsCompression::Unknown => 0,
+            },
             Self::Width(value)
             | Self::Height(value)
             | Self::DataSize(value)
@@ -611,6 +659,8 @@ impl KittyField {
             Self::More(value) | Self::VirtualPlacement(value) => {
                 output.push(if *value { b'1' } else { b'0' });
             }
+            Self::Compression(GraphicsCompression::Zlib) => output.push(b'z'),
+            Self::Compression(GraphicsCompression::None | GraphicsCompression::Unknown) => {}
             Self::Width(value)
             | Self::Height(value)
             | Self::DataSize(value)
@@ -643,31 +693,32 @@ impl KittyField {
             b'q' => 0,
             b'f' => 1,
             b't' => 2,
-            b'm' => 27,
-            b's' => 3,
-            b'v' => 4,
-            b'S' => 5,
-            b'O' => 6,
-            b'i' => 7,
-            b'I' => 8,
-            b'p' => 9,
-            b'N' => 10,
-            b'x' => 11,
-            b'y' => 12,
-            b'w' => 13,
-            b'h' => 14,
-            b'X' => 15,
-            b'Y' => 16,
-            b'c' => 17,
-            b'r' => 18,
-            b'C' => 19,
-            b'U' => 20,
-            b'z' => 21,
-            b'P' => 22,
-            b'Q' => 23,
-            b'H' => 24,
-            b'V' => 25,
-            b'd' => 26,
+            b'o' => 3,
+            b's' => 4,
+            b'v' => 5,
+            b'S' => 6,
+            b'O' => 7,
+            b'i' => 8,
+            b'I' => 9,
+            b'p' => 10,
+            b'N' => 11,
+            b'x' => 12,
+            b'y' => 13,
+            b'w' => 14,
+            b'h' => 15,
+            b'X' => 16,
+            b'Y' => 17,
+            b'c' => 18,
+            b'r' => 19,
+            b'C' => 20,
+            b'U' => 21,
+            b'z' => 22,
+            b'P' => 23,
+            b'Q' => 24,
+            b'H' => 25,
+            b'V' => 26,
+            b'd' => 27,
+            b'm' => 28,
             _ => u8::MAX,
         }
     }
@@ -763,6 +814,33 @@ impl KittyCommand {
         self
     }
 
+    /// Set the reply verbosity policy, replacing any existing `q` field.
+    #[must_use]
+    pub fn with_reply_policy(self, policy: KittyReplyPolicy) -> Self {
+        self.with_quiet(policy.quiet())
+    }
+
+    /// Add or replace a zlib compression field.
+    ///
+    /// `None` removes compression. PNG callers should leave compression off;
+    /// the payload policy rejects attempts to wrap an already-compressed PNG.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyCommandError::InvalidCompression`] for unknown modes.
+    pub fn with_compression(
+        mut self,
+        compression: GraphicsCompression,
+    ) -> Result<Self, KittyCommandError> {
+        self.fields.retain(|field| field.key() != b'o');
+        if matches!(compression, GraphicsCompression::Zlib) {
+            self.fields.push(KittyField::Compression(compression));
+        } else if matches!(compression, GraphicsCompression::Unknown) {
+            return Err(KittyCommandError::InvalidCompression);
+        }
+        Ok(self)
+    }
+
     /// Add an image id field.
     #[must_use]
     pub fn with_image_id(self, id: KittyQueryId) -> Self {
@@ -818,16 +896,13 @@ impl KittyCommand {
     ///
     /// # Errors
     ///
-    /// Returns an error when the declaration is malformed, compressed, too
-    /// large for a KGP integer, or uses a format outside KGP's direct formats.
+    /// Returns an error when the declaration is malformed, too large for a
+    /// KGP integer, or uses a format outside KGP's direct formats.
     pub fn with_payload_declaration(
         mut self,
         declaration: GraphicsPayloadDeclaration,
     ) -> Result<Self, KittyCommandError> {
         declaration.validate().map_err(KittyCommandError::PayloadDeclaration)?;
-        if !matches!(declaration.compression, crate::GraphicsCompression::None) {
-            return Err(KittyCommandError::CompressionUnsupported);
-        }
         if declaration.payload_bytes > u64::from(u32::MAX) {
             return Err(KittyCommandError::IntegerOverflow {
                 key: b'S',
@@ -837,14 +912,15 @@ impl KittyCommand {
         let format = KittyFormat::try_from(declaration.encoding)?;
         self.fields.retain(|field| !matches!(field.key(), b'f' | b's' | b'v'));
         if matches!(format, KittyFormat::Rgb | KittyFormat::Rgba) {
-            self.with_fields([
+            self = self.with_fields([
                 KittyField::Format(format),
                 KittyField::Width(u64::from(declaration.dimensions.width)),
                 KittyField::Height(u64::from(declaration.dimensions.height)),
-            ])
+            ])?;
         } else {
-            self.with_fields([KittyField::Format(format)])
+            self = self.with_fields([KittyField::Format(format)])?;
         }
+        self.with_compression(declaration.compression)
     }
 
     /// Compatibility spelling for [`Self::with_payload_declaration`].
@@ -976,6 +1052,8 @@ pub enum KittyCommandError {
     CompressionUnsupported,
     /// The declaration's encoding is not one of KGP's direct formats.
     UnsupportedEncoding { encoding: GraphicsEncoding },
+    /// The requested compression mode cannot be represented by KGP.
+    InvalidCompression,
     /// The shared graphics declaration was invalid.
     PayloadDeclaration(GraphicsPayloadError),
 }
@@ -1024,6 +1102,9 @@ impl fmt::Display for KittyCommandError {
             }
             Self::UnsupportedEncoding { encoding } => {
                 write!(formatter, "graphics encoding {encoding:?} is not supported by KGP")
+            }
+            Self::InvalidCompression => {
+                formatter.write_str("Kitty command compression mode is invalid")
             }
             Self::PayloadDeclaration(error) => error.fmt(formatter),
         }
@@ -1133,6 +1214,17 @@ fn validate_complete(
     payload: &[u8],
 ) -> Result<(), KittyCommandError> {
     let control_bytes = control_bytes(fields)?;
+    let format = fields.iter().find_map(|field| match field {
+        KittyField::Format(format) => Some(*format),
+        _ => None,
+    });
+    if fields
+        .iter()
+        .any(|field| matches!(field, KittyField::Compression(GraphicsCompression::Zlib)))
+        && matches!(format, Some(KittyFormat::Png))
+    {
+        return Err(KittyCommandError::InvalidCompression);
+    }
     if payload.len() > MAX_KITTY_PAYLOAD_BYTES {
         return Err(KittyCommandError::PayloadTooLarge {
             bytes: payload.len(),
@@ -1204,6 +1296,7 @@ fn is_known_key(key: u8) -> bool {
         key,
         b'q' | b'f'
             | b't'
+            | b'o'
             | b'm'
             | b's'
             | b'v'
@@ -1247,6 +1340,7 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
             "0" | "1" | "2" => Ok(()),
             _ => Err(KittyCommandError::InvalidField { key }),
         },
+        b'o' if text == "z" => Ok(()),
         b'f' => match text {
             "24" | "32" | "100" => Ok(()),
             _ => Err(KittyCommandError::InvalidField { key }),
@@ -1456,6 +1550,33 @@ mod tests {
     }
 
     #[test]
+    fn declaration_emits_zlib_only_for_raw_payloads() {
+        let declaration = GraphicsPayloadDeclaration::new(
+            GraphicsEncoding::RawRgb,
+            GraphicsCompression::Zlib,
+            2,
+            1,
+            5,
+        )
+        .expect("valid compressed declaration");
+        let command = KittyCommand::new(KittyAction::Transmit)
+            .with_payload_declaration(declaration)
+            .expect("declaration fields");
+        assert_eq!(command.encode(), Ok(b"\x1b_Ga=t,f=24,o=z,s=2,v=1\x1b\\".to_vec()));
+
+        assert!(
+            GraphicsPayloadDeclaration::new(
+                GraphicsEncoding::Png,
+                GraphicsCompression::Zlib,
+                1,
+                1,
+                5,
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn custom_unknown_and_non_printable_fields_fail_closed() {
         let unknown =
             KittyCommand::new(KittyAction::Put).with_field(KittyField::custom(b'!', b"1".to_vec()));
@@ -1463,5 +1584,30 @@ mod tests {
         let control =
             KittyCommand::new(KittyAction::Put).with_field(KittyField::custom(b'x', vec![0]));
         assert!(matches!(control.encode(), Err(KittyCommandError::InvalidField { key: b'x' })));
+    }
+
+    #[test]
+    fn compression_and_reply_policy_have_canonical_wire_fields() {
+        let command = KittyCommand::new(KittyAction::Transmit)
+            .with_format(KittyFormat::Rgb)
+            .with_compression(GraphicsCompression::Zlib)
+            .expect("zlib field")
+            .with_reply_policy(KittyReplyPolicy::Query);
+        assert_eq!(command.encode(), Ok(b"\x1b_Ga=t,q=1,f=24,o=z\x1b\\".to_vec()));
+        assert!(KittyReplyPolicy::Query.preserves_errors());
+        assert!(!KittyReplyPolicy::Quiet.preserves_errors());
+    }
+
+    #[test]
+    fn png_compression_is_rejected_at_the_command_boundary() {
+        let command = KittyCommand::new(KittyAction::Transmit)
+            .with_format(KittyFormat::Png)
+            .with_compression(GraphicsCompression::Zlib)
+            .expect("zlib field");
+        assert_eq!(command.encode(), Err(KittyCommandError::InvalidCompression));
+        assert_eq!(
+            KittyCommand::new(KittyAction::Transmit).with_compression(GraphicsCompression::Unknown),
+            Err(KittyCommandError::InvalidCompression)
+        );
     }
 }

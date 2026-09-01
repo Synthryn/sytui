@@ -1,14 +1,14 @@
 //! Bounded direct payloads for the Kitty graphics protocol.
 //!
 //! Raw pixels are packed before they reach the transfer layer. PNG bytes stay
-//! opaque here; decoding and base64 framing belong to later layers.
+//! opaque here; base64 framing belongs to a later layer.
 
 use core::fmt;
 
 use crate::{
-    DimensionAxis, GraphicsCapabilityProfile, GraphicsDimensions, GraphicsEncoding,
-    GraphicsPayloadError, KittyAction, KittyCommand, KittyCommandError, KittyField, KittyFormat,
-    KittyTransmission,
+    DimensionAxis, GraphicsCapabilityProfile, GraphicsCompression, GraphicsDimensions,
+    GraphicsEncoding, GraphicsPayloadError, KittyAction, KittyCommand, KittyCommandError,
+    KittyField, KittyFormat, KittyTransmission,
 };
 
 /// Maximum bytes retained by one direct Kitty payload.
@@ -46,6 +46,12 @@ pub enum KittyPayloadErrorKind {
     AllocationFailed,
     /// Capability evidence did not prove the requested format.
     EncodingUnavailable,
+    /// Compression was not valid for the payload format.
+    InvalidCompression,
+    /// Compression capability evidence was unavailable.
+    CompressionUnavailable,
+    /// Compressed bytes were malformed or exceeded the decoded bound.
+    CompressionMalformed,
 }
 
 /// Error returned while constructing or admitting a direct Kitty payload.
@@ -110,6 +116,12 @@ pub enum KittyPayloadError {
     },
     /// The requested format has no current positive capability evidence.
     EncodingUnavailable { format: KittyFormat },
+    /// The requested compression mode is not valid for this payload format.
+    InvalidCompression { format: KittyFormat, compression: GraphicsCompression },
+    /// The requested compression mode has no current positive evidence.
+    CompressionUnavailable { compression: GraphicsCompression },
+    /// The zlib stream was malformed or did not decode to the exact raw size.
+    CompressionMalformed,
 }
 
 impl KittyPayloadError {
@@ -130,6 +142,9 @@ impl KittyPayloadError {
             Self::PayloadLimitExceeded { .. } => KittyPayloadErrorKind::PayloadLimitExceeded,
             Self::AllocationFailed { .. } => KittyPayloadErrorKind::AllocationFailed,
             Self::EncodingUnavailable { .. } => KittyPayloadErrorKind::EncodingUnavailable,
+            Self::InvalidCompression { .. } => KittyPayloadErrorKind::InvalidCompression,
+            Self::CompressionUnavailable { .. } => KittyPayloadErrorKind::CompressionUnavailable,
+            Self::CompressionMalformed => KittyPayloadErrorKind::CompressionMalformed,
         }
     }
 }
@@ -173,6 +188,17 @@ impl fmt::Display for KittyPayloadError {
             Self::EncodingUnavailable { format } => {
                 write!(formatter, "Kitty payload format capability is unavailable: {format:?}")
             }
+            Self::InvalidCompression { format, compression } => write!(
+                formatter,
+                "Kitty payload compression {compression:?} is invalid for {format:?}"
+            ),
+            Self::CompressionUnavailable { compression } => {
+                write!(
+                    formatter,
+                    "Kitty payload compression capability is unavailable: {compression:?}"
+                )
+            }
+            Self::CompressionMalformed => formatter.write_str("Kitty zlib payload is malformed"),
         }
     }
 }
@@ -192,6 +218,8 @@ pub struct KittyPayloadMetadata {
     stride: Option<usize>,
     /// Number of packed or opaque payload bytes.
     payload_bytes: usize,
+    /// Compression applied to the payload bytes.
+    compression: GraphicsCompression,
 }
 
 impl KittyPayloadMetadata {
@@ -211,6 +239,9 @@ impl KittyPayloadMetadata {
             KittyField::Format(self.format),
             KittyField::Transmission(KittyTransmission::Direct),
         ];
+        if !matches!(self.compression, GraphicsCompression::None) {
+            fields.push(KittyField::Compression(self.compression));
+        }
         if let (Some(width), Some(height)) = (self.width, self.height) {
             fields.extend([
                 KittyField::Width(u64::from(width)),
@@ -224,6 +255,12 @@ impl KittyPayloadMetadata {
     #[must_use]
     pub const fn byte_len(self) -> usize {
         self.payload_bytes
+    }
+
+    /// Return the compression applied to the payload bytes.
+    #[must_use]
+    pub const fn compression(self) -> GraphicsCompression {
+        self.compression
     }
 
     /// Build a payload-free command containing only this transmission metadata.
@@ -344,6 +381,7 @@ impl KittyTransferPayload {
                 height: None,
                 stride: None,
                 payload_bytes: owned.len(),
+                compression: GraphicsCompression::None,
             },
             bytes: owned,
         })
@@ -421,6 +459,7 @@ impl KittyTransferPayload {
                 height: Some(dimensions.height),
                 stride: Some(row_bytes),
                 payload_bytes: packed_bytes,
+                compression: GraphicsCompression::None,
             },
             bytes: owned,
         })
@@ -442,6 +481,12 @@ impl KittyTransferPayload {
     #[must_use]
     pub const fn format(&self) -> KittyFormat {
         self.metadata.format
+    }
+
+    /// Return the compression applied to the payload bytes.
+    #[must_use]
+    pub const fn compression(&self) -> GraphicsCompression {
+        self.metadata.compression
     }
 
     /// Return the capability encoding represented by this payload.
@@ -498,6 +543,87 @@ impl KittyTransferPayload {
         self.bytes
     }
 
+    /// Select zlib only when it is valid and makes the payload smaller.
+    ///
+    /// Raw RGB and RGBA bytes are compressed with Kitty's zlib wrapper. PNG
+    /// bytes are already compressed and are returned unchanged. Calling this
+    /// on an already compressed payload is also a no-op.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyPayloadError`] when the source is outside the bounded
+    /// payload contract or compression cannot be represented safely.
+    pub fn compress(&self) -> Result<Self, KittyPayloadError> {
+        if !matches!(self.compression(), GraphicsCompression::None)
+            || matches!(self.format(), KittyFormat::Png)
+        {
+            return Ok(self.clone());
+        }
+        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&self.bytes, 6);
+        if compressed.len() >= self.bytes.len() {
+            return Ok(self.clone());
+        }
+        validate_opaque_len(compressed.len())?;
+        let mut metadata = self.metadata;
+        metadata.compression = GraphicsCompression::Zlib;
+        metadata.payload_bytes = compressed.len();
+        Ok(Self { metadata, bytes: compressed })
+    }
+
+    /// Select compression using capability evidence.
+    ///
+    /// Missing zlib evidence is a normal downgrade to uncompressed bytes;
+    /// malformed payloads and stale encoding evidence still return errors.
+    /// This keeps optional compression from suppressing required failures.
+    ///
+    /// # Errors
+    ///
+    /// Returns an encoding admission error when the profile does not prove
+    /// support for this payload's format.
+    pub fn choose_compression(
+        &self,
+        profile: &GraphicsCapabilityProfile,
+    ) -> Result<Self, KittyPayloadError> {
+        if !profile.supports_encoding(self.encoding()) {
+            return Err(KittyPayloadError::EncodingUnavailable { format: self.format() });
+        }
+        if !matches!(self.compression(), GraphicsCompression::None) {
+            return self.clone().admit(profile);
+        }
+        if matches!(self.format(), KittyFormat::Png)
+            || !profile.supports_compression(GraphicsCompression::Zlib)
+        {
+            return Ok(self.clone());
+        }
+        self.compress()
+    }
+
+    /// Decompress the payload to its exact original bytes.
+    ///
+    /// The decoded size is derived from the checked raw dimensions and is
+    /// passed to the inflater before it allocates output storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyPayloadError::CompressionMalformed`] for invalid zlib
+    /// bytes or a decoded length that does not match the original payload.
+    pub fn decompress(&self) -> Result<Vec<u8>, KittyPayloadError> {
+        if self.metadata.payload_bytes != self.bytes.len() {
+            return Err(KittyPayloadError::CompressionMalformed);
+        }
+        if matches!(self.compression(), GraphicsCompression::None) {
+            return clone_bounded(&self.bytes);
+        }
+        let expected = expected_raw_bytes(self.metadata)?;
+        let decoded =
+            miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&self.bytes, expected)
+                .map_err(|_| KittyPayloadError::CompressionMalformed)?;
+        if decoded.len() != expected {
+            return Err(KittyPayloadError::CompressionMalformed);
+        }
+        Ok(decoded)
+    }
+
     /// Return the exact typed KGP fields for this direct payload.
     #[must_use]
     pub fn fields(&self) -> Vec<KittyField> {
@@ -532,7 +658,11 @@ impl KittyTransferPayload {
     /// does not prove support for this payload format.
     pub fn admit(self, profile: &GraphicsCapabilityProfile) -> Result<Self, KittyPayloadError> {
         if profile.supports_encoding(self.format().encoding()) {
-            Ok(self)
+            if profile.supports_compression(self.compression()) {
+                Ok(self)
+            } else {
+                Err(KittyPayloadError::CompressionUnavailable { compression: self.compression() })
+            }
         } else {
             Err(KittyPayloadError::EncodingUnavailable { format: self.format() })
         }
@@ -593,6 +723,33 @@ fn validate_opaque_len(bytes: usize) -> Result<(), KittyPayloadError> {
         });
     }
     Ok(())
+}
+
+fn expected_raw_bytes(metadata: KittyPayloadMetadata) -> Result<usize, KittyPayloadError> {
+    let (Some(stride), Some(height)) = (metadata.stride, metadata.height) else {
+        return Err(KittyPayloadError::CompressionMalformed);
+    };
+    let expected =
+        stride.checked_mul(height as usize).ok_or(KittyPayloadError::ArithmeticOverflow {
+            operation: KittyPayloadArithmetic::PayloadBytes,
+        })?;
+    if expected > MAX_KITTY_TRANSFER_PAYLOAD_BYTES {
+        return Err(KittyPayloadError::PayloadLimitExceeded {
+            actual: expected,
+            maximum: MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
+        });
+    }
+    Ok(expected)
+}
+
+fn clone_bounded(bytes: &[u8]) -> Result<Vec<u8>, KittyPayloadError> {
+    validate_opaque_len(bytes.len())?;
+    let mut owned = Vec::new();
+    owned
+        .try_reserve_exact(bytes.len())
+        .map_err(|_| KittyPayloadError::AllocationFailed { bytes: bytes.len() })?;
+    owned.extend_from_slice(bytes);
+    Ok(owned)
 }
 
 #[cfg(test)]
@@ -678,5 +835,65 @@ mod tests {
             KittyTransferPayload::png([1, 2, 3]).unwrap_or_else(|_| panic!("valid payload"));
         assert!(payload.clone().admit(&GraphicsCapabilityProfile::unknown(0)).is_err());
         assert!(payload.admit(&GraphicsCapabilityProfile::partial(0)).is_ok());
+    }
+
+    #[test]
+    fn zlib_selection_is_beneficial_and_round_trips_exactly() {
+        let original = vec![0; 64 * 64 * 4];
+        let payload = KittyTransferPayload::rgba(64, 64, &original)
+            .unwrap_or_else(|_| panic!("valid RGBA payload"));
+        let compressed = payload
+            .choose_compression(&GraphicsCapabilityProfile::partial(0))
+            .unwrap_or_else(|_| panic!("compression selection"));
+        assert_eq!(compressed.compression(), GraphicsCompression::Zlib);
+        assert!(compressed.len() < payload.len());
+        assert_eq!(compressed.decompress(), Ok(original));
+        assert!(compressed.fields().contains(&KittyField::Compression(GraphicsCompression::Zlib)));
+        assert!(compressed.clone().admit(&GraphicsCapabilityProfile::partial(0)).is_ok());
+        let mut no_zlib = GraphicsCapabilityProfile::partial(0);
+        no_zlib.zlib = crate::CapabilityEvidenceRecord::unknown(0);
+        assert_eq!(
+            compressed.admit(&no_zlib),
+            Err(KittyPayloadError::CompressionUnavailable {
+                compression: GraphicsCompression::Zlib
+            })
+        );
+    }
+
+    #[test]
+    fn zlib_selection_downgrades_when_not_beneficial_and_never_wraps_png() {
+        let source = (0..=u8::MAX).cycle().take(192).collect::<Vec<_>>();
+        let raw = KittyTransferPayload::rgb(64, 1, &source)
+            .unwrap_or_else(|_| panic!("valid RGB payload"));
+        let selected = raw
+            .choose_compression(&GraphicsCapabilityProfile::partial(0))
+            .unwrap_or_else(|_| panic!("compression selection"));
+        assert_eq!(selected.compression(), GraphicsCompression::None);
+        assert_eq!(selected.bytes(), raw.bytes());
+
+        let png =
+            KittyTransferPayload::png(vec![0; 256]).unwrap_or_else(|_| panic!("valid PNG payload"));
+        let selected = png
+            .choose_compression(&GraphicsCapabilityProfile::partial(0))
+            .unwrap_or_else(|_| panic!("PNG compression selection"));
+        assert_eq!(selected.compression(), GraphicsCompression::None);
+        assert_eq!(selected.bytes(), png.bytes());
+        assert_eq!(selected.decompress(), Ok(vec![0; 256]));
+    }
+
+    #[test]
+    fn malformed_zlib_is_rejected_before_unbounded_inflate() {
+        let payload = KittyTransferPayload {
+            metadata: KittyPayloadMetadata {
+                format: KittyFormat::Rgb,
+                width: Some(2),
+                height: Some(1),
+                stride: Some(6),
+                payload_bytes: 3,
+                compression: GraphicsCompression::Zlib,
+            },
+            bytes: vec![0xff, 0xff, 0xff],
+        };
+        assert_eq!(payload.decompress(), Err(KittyPayloadError::CompressionMalformed));
     }
 }

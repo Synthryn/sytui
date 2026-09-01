@@ -224,6 +224,15 @@ impl GraphicsPayloadDeclaration {
                 actual: payload_bytes,
             });
         }
+        if matches!(compression, GraphicsCompression::Zlib)
+            && payload_bytes >= raw_bytes
+            && encoding.bytes_per_pixel().is_some()
+        {
+            return Err(GraphicsPayloadError::CompressionNotBeneficial {
+                uncompressed: raw_bytes,
+                compressed: payload_bytes,
+            });
+        }
 
         Ok(())
     }
@@ -562,6 +571,13 @@ pub enum GraphicsPayloadError {
         /// The declared raw byte count.
         actual: u64,
     },
+    /// A compressed declaration is not smaller than its raw representation.
+    CompressionNotBeneficial {
+        /// Raw byte count implied by dimensions and format.
+        uncompressed: u64,
+        /// Declared compressed byte count.
+        compressed: u64,
+    },
     /// The implied raw decoded data exceeded the hard byte limit.
     DecodedPayloadLimitExceeded {
         /// The implied decoded byte count.
@@ -603,6 +619,10 @@ impl fmt::Display for GraphicsPayloadError {
             Self::RawPayloadMismatch { expected, actual } => write!(
                 formatter,
                 "raw graphics payload does not match dimensions: expected {expected}, got {actual}"
+            ),
+            Self::CompressionNotBeneficial { uncompressed, compressed } => write!(
+                formatter,
+                "compressed graphics payload is not beneficial: {compressed} >= {uncompressed}"
             ),
             Self::DecodedPayloadLimitExceeded { actual, maximum } => {
                 write!(formatter, "decoded graphics payload limit exceeded: {actual} > {maximum}")
@@ -654,10 +674,10 @@ fn valid_compression(encoding: GraphicsEncoding, compression: GraphicsCompressio
     match compression {
         GraphicsCompression::None => true,
         GraphicsCompression::Zlib => {
-            matches!(
-                encoding,
-                GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba | GraphicsEncoding::Png
-            )
+            // PNG is already a compressed container.  Applying the Kitty
+            // zlib wrapper would waste bytes and makes the payload contract
+            // ambiguous, so only fixed-width raw pixels may request it.
+            matches!(encoding, GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba)
         }
         GraphicsCompression::Unknown => false,
     }
@@ -694,11 +714,11 @@ mod tests {
         }
         assert!(
             GraphicsPayloadDeclaration::new(
-                GraphicsEncoding::Png,
+                GraphicsEncoding::RawRgb,
                 GraphicsCompression::Zlib,
                 1,
                 1,
-                1,
+                2,
             )
             .is_ok_and(|payload| payload.admit(&profile).is_ok())
         );
@@ -813,6 +833,16 @@ mod tests {
             )
             .is_ok()
         );
+        assert!(matches!(
+            GraphicsPayloadDeclaration::new(
+                GraphicsEncoding::RawRgb,
+                GraphicsCompression::Zlib,
+                2,
+                1,
+                6,
+            ),
+            Err(GraphicsPayloadError::CompressionNotBeneficial { .. })
+        ));
     }
 
     #[test]
