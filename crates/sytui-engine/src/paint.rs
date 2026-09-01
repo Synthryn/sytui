@@ -38,8 +38,12 @@ pub const MAX_PAINT_DEBUG_BYTES: usize = 16 * 1024;
 pub const MAX_PAINT_TEXT_BYTES: usize = crate::unicode::MAX_UNICODE_INPUT_BYTES;
 /// Maximum source ranges retained by one native-text anchor.
 pub const MAX_PAINT_TEXT_RANGES: usize = crate::unicode::MAX_UNICODE_CLUSTERS;
-/// Maximum UTF-8 bytes across semantic, copy, and search text channels.
-pub const MAX_PAINT_TEXT_METADATA_BYTES: usize = MAX_PAINT_TEXT_BYTES.saturating_mul(3);
+/// Maximum UTF-8 bytes across display, semantic, copy, and search text channels.
+pub const MAX_PAINT_TEXT_METADATA_BYTES: usize = MAX_PAINT_TEXT_BYTES.saturating_mul(4);
+/// Maximum cumulative native-text metadata bytes admitted by one paint list.
+pub const MAX_PAINT_TEXT_LIST_BYTES: usize = MAX_PAINT_TEXT_METADATA_BYTES;
+/// Maximum cumulative native-text source ranges admitted by one paint list.
+pub const MAX_PAINT_TEXT_LIST_RANGES: usize = MAX_PAINT_TEXT_RANGES;
 /// Maximum distinct reasons attached to one promoted text anchor.
 pub const MAX_PAINT_PROMOTION_REASONS: usize = 4;
 const PAINT_DEBUG_TRUNCATION_MARKER: &str = "...[truncated]";
@@ -640,21 +644,33 @@ pub struct PaintTextRange {
 }
 
 impl PaintTextRange {
-    /// Construct a display-to-source range without applying admission limits.
-    #[must_use]
-    pub const fn new(
+    /// Construct and validate a non-empty bounded range.
+    ///
+    /// UTF-8 boundary validation is performed when the range is admitted with
+    /// its display and semantic source text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either side is empty or exceeds the text bound.
+    pub fn new(
         display_start: usize,
         display_end: usize,
         source_start: usize,
         source_end: usize,
-    ) -> Self {
-        Self { display_start, display_end, source_start, source_end }
+    ) -> Result<Self, PaintError> {
+        let range = Self { display_start, display_end, source_start, source_end };
+        if display_end <= display_start || source_end <= source_start {
+            return Err(PaintError::invalid("native text source range must be non-empty"));
+        }
+        if display_end > MAX_PAINT_TEXT_BYTES || source_end > MAX_PAINT_TEXT_BYTES {
+            return Err(PaintError::limit(format!(
+                "native text source range exceeds maximum {MAX_PAINT_TEXT_BYTES} bytes"
+            )));
+        }
+        Ok(range)
     }
 
-    /// Construct and validate a non-empty bounded range.
-    ///
-    /// UTF-8 boundary validation is performed when the range is admitted with
-    /// its semantic source text.
+    /// Alias for [`Self::new`].
     ///
     /// # Errors
     ///
@@ -665,16 +681,7 @@ impl PaintTextRange {
         source_start: usize,
         source_end: usize,
     ) -> Result<Self, PaintError> {
-        let range = Self::new(display_start, display_end, source_start, source_end);
-        if display_end <= display_start || source_end <= source_start {
-            return Err(PaintError::invalid("native text source range must be non-empty"));
-        }
-        if display_end > MAX_PAINT_TEXT_BYTES || source_end > MAX_PAINT_TEXT_BYTES {
-            return Err(PaintError::limit(format!(
-                "native text source range exceeds maximum {MAX_PAINT_TEXT_BYTES} bytes"
-            )));
-        }
-        Ok(range)
+        Self::new(display_start, display_end, source_start, source_end)
     }
 
     /// Return the display-text byte range.
@@ -700,6 +707,8 @@ pub type SourceRange = PaintTextRange;
 /// Semantic text retained independently from native glyphs or raster pixels.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct NativeTextSource {
+    /// Display text represented by native glyphs or raster pixels.
+    pub display_text: String,
     /// Text exposed to semantic consumers.
     pub semantic_text: String,
     /// Text returned by an explicit framework copy command.
@@ -711,62 +720,201 @@ pub struct NativeTextSource {
 }
 
 impl NativeTextSource {
-    /// Construct semantic metadata with copy and search text inherited from it.
-    #[must_use]
-    pub fn new<T: Into<String>>(semantic_text: T) -> Self {
-        let semantic_text = semantic_text.into();
-        Self {
-            copy_text: semantic_text.clone(),
-            search_text: semantic_text.clone(),
+    /// Construct metadata with display, semantic, copy, and search text equal.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text exceeds the retained metadata bound.
+    pub fn new<T: AsRef<str>>(semantic_text: T) -> Result<Self, PaintError> {
+        let semantic_text = semantic_text.as_ref();
+        Self::from_parts(
             semantic_text,
-            source_ranges: Vec::new(),
-        }
+            semantic_text,
+            semantic_text,
+            semantic_text,
+            std::iter::empty(),
+        )
+    }
+
+    /// Construct metadata with distinct display and semantic text.
+    ///
+    /// Copy and search channels initially inherit the semantic text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text exceeds the retained metadata bound.
+    pub fn new_with_display<D: AsRef<str>, S: AsRef<str>>(
+        display_text: D,
+        semantic_text: S,
+    ) -> Result<Self, PaintError> {
+        let semantic_text = semantic_text.as_ref();
+        Self::from_parts(
+            display_text,
+            semantic_text,
+            semantic_text,
+            semantic_text,
+            std::iter::empty(),
+        )
+    }
+
+    /// Construct metadata from all text channels and source ranges.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any text channel exceeds its bound, the combined
+    /// metadata exceeds its bound, or source ranges are invalid.
+    pub fn from_parts<D, S, C, Q, I>(
+        display_text: D,
+        semantic_text: S,
+        copy_text: C,
+        search_text: Q,
+        source_ranges: I,
+    ) -> Result<Self, PaintError>
+    where
+        D: AsRef<str>,
+        S: AsRef<str>,
+        C: AsRef<str>,
+        Q: AsRef<str>,
+        I: IntoIterator<Item = PaintTextRange>,
+    {
+        let display_text = display_text.as_ref();
+        let semantic_text = semantic_text.as_ref();
+        let copy_text = copy_text.as_ref();
+        let search_text = search_text.as_ref();
+        validate_text_channels(display_text, semantic_text, copy_text, search_text)?;
+        let source_ranges = collect_bounded_ranges(source_ranges)?;
+        validate_source_ranges(display_text, semantic_text, &source_ranges)?;
+        Ok(Self {
+            display_text: display_text.to_owned(),
+            semantic_text: semantic_text.to_owned(),
+            copy_text: copy_text.to_owned(),
+            search_text: search_text.to_owned(),
+            source_ranges,
+        })
     }
 
     /// Replace semantic text.
-    #[must_use]
-    pub fn with_semantic_text<T: Into<String>>(mut self, semantic_text: T) -> Self {
-        self.semantic_text = semantic_text.into();
-        self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text or resulting metadata exceeds a bound,
+    /// or existing source ranges no longer match the semantic text.
+    pub fn with_semantic_text<T: AsRef<str>>(
+        mut self,
+        semantic_text: T,
+    ) -> Result<Self, PaintError> {
+        let semantic_text = semantic_text.as_ref();
+        validate_text_channels(
+            &self.display_text,
+            semantic_text,
+            &self.copy_text,
+            &self.search_text,
+        )?;
+        semantic_text.clone_into(&mut self.semantic_text);
+        self.validate()?;
+        Ok(self)
     }
 
     /// Replace copy-command text.
-    #[must_use]
-    pub fn with_copy_text<T: Into<String>>(mut self, copy_text: T) -> Self {
-        self.copy_text = copy_text.into();
-        self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text or resulting metadata exceeds a bound.
+    pub fn with_copy_text<T: AsRef<str>>(mut self, copy_text: T) -> Result<Self, PaintError> {
+        let copy_text = copy_text.as_ref();
+        validate_text_channels(
+            &self.display_text,
+            &self.semantic_text,
+            copy_text,
+            &self.search_text,
+        )?;
+        copy_text.clone_into(&mut self.copy_text);
+        self.validate()?;
+        Ok(self)
     }
 
     /// Replace search-index text.
-    #[must_use]
-    pub fn with_search_text<T: Into<String>>(mut self, search_text: T) -> Self {
-        self.search_text = search_text.into();
-        self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text or resulting metadata exceeds a bound.
+    pub fn with_search_text<T: AsRef<str>>(mut self, search_text: T) -> Result<Self, PaintError> {
+        let search_text = search_text.as_ref();
+        validate_text_channels(
+            &self.display_text,
+            &self.semantic_text,
+            &self.copy_text,
+            search_text,
+        )?;
+        search_text.clone_into(&mut self.search_text);
+        self.validate()?;
+        Ok(self)
     }
 
     /// Replace source mappings.
-    #[must_use]
-    pub fn with_source_ranges<I>(mut self, source_ranges: I) -> Self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the range iterator exceeds its bound or a range
+    /// is outside a display/source UTF-8 boundary.
+    pub fn with_source_ranges<I>(mut self, source_ranges: I) -> Result<Self, PaintError>
     where
         I: IntoIterator<Item = PaintTextRange>,
     {
-        self.source_ranges = source_ranges.into_iter().collect();
-        self
+        let source_ranges = collect_bounded_ranges(source_ranges)?;
+        validate_source_ranges(&self.display_text, &self.semantic_text, &source_ranges)?;
+        self.source_ranges = source_ranges;
+        Ok(self)
     }
 
     /// Alias for [`Self::with_source_ranges`].
-    #[must_use]
-    pub fn with_ranges<I>(self, source_ranges: I) -> Self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the range iterator exceeds its bound or a range
+    /// is outside a display/source UTF-8 boundary.
+    pub fn with_ranges<I>(self, source_ranges: I) -> Result<Self, PaintError>
     where
         I: IntoIterator<Item = PaintTextRange>,
     {
         self.with_source_ranges(source_ranges)
     }
 
+    /// Replace display text represented by native glyphs or raster pixels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text or resulting metadata exceeds a bound,
+    /// or existing display ranges no longer match the display text.
+    pub fn with_display_text<T: AsRef<str>>(mut self, display_text: T) -> Result<Self, PaintError> {
+        let display_text = display_text.as_ref();
+        validate_text_channels(
+            display_text,
+            &self.semantic_text,
+            &self.copy_text,
+            &self.search_text,
+        )?;
+        display_text.clone_into(&mut self.display_text);
+        self.validate()?;
+        Ok(self)
+    }
+
     /// Return semantic text.
     #[must_use]
     pub fn semantic(&self) -> &str {
         &self.semantic_text
+    }
+
+    /// Return display text represented by native glyphs or raster pixels.
+    #[must_use]
+    pub fn display_text(&self) -> &str {
+        &self.display_text
+    }
+
+    /// Return the display-text UTF-8 byte length.
+    #[must_use]
+    pub fn display_len(&self) -> usize {
+        self.display_text.len()
     }
 
     /// Return semantic text using the explicit channel spelling.
@@ -836,6 +984,15 @@ impl NativeTextSource {
     /// bound or are not ordered UTF-8 boundaries.
     pub fn validate(&self) -> Result<(), PaintError> {
         validate_native_text_source(self)
+    }
+
+    fn metadata_bytes(&self) -> Result<usize, PaintError> {
+        validate_text_channels(
+            &self.display_text,
+            &self.semantic_text,
+            &self.copy_text,
+            &self.search_text,
+        )
     }
 }
 
@@ -1852,10 +2009,14 @@ impl NativeTextAnchor {
     }
 
     /// Attach semantic, copy, and search text inherited from one source string.
-    #[must_use]
-    pub fn with_source_text<T: Into<String>>(mut self, source_text: T) -> Self {
-        self.source = Some(NativeTextSource::new(source_text));
-        self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the source text exceeds the retained metadata
+    /// bound.
+    pub fn with_source_text<T: AsRef<str>>(mut self, source_text: T) -> Result<Self, PaintError> {
+        self.source = Some(NativeTextSource::new(source_text)?);
+        Ok(self)
     }
 
     /// Attach explicit raster-promotion metadata.
@@ -2384,12 +2545,16 @@ impl PaintNode {
     }
 
     /// Attach one source string to a native text anchor, leaving other nodes intact.
-    #[must_use]
-    pub fn with_source_text<T: Into<String>>(mut self, source_text: T) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the source text exceeds the retained metadata
+    /// bound.
+    pub fn with_source_text<T: AsRef<str>>(mut self, source_text: T) -> Result<Self, PaintError> {
         if let Self::NativeTextAnchor(node) = &mut self {
-            node.source = Some(NativeTextSource::new(source_text));
+            node.source = Some(NativeTextSource::new(source_text)?);
         }
-        self
+        Ok(self)
     }
 
     /// Attach promotion metadata to a native text anchor, leaving other nodes intact.
@@ -2598,7 +2763,16 @@ impl PaintNode {
         let mut node_count = 0;
         let mut clip_count = 0;
         let mut resources = BTreeMap::new();
-        admit_node(self, &limits, 1, &mut node_count, &mut clip_count, &mut resources)
+        let mut text_budget = PaintTextBudget::default();
+        admit_node(
+            self,
+            &limits,
+            1,
+            &mut node_count,
+            &mut clip_count,
+            &mut resources,
+            &mut text_budget,
+        )
     }
 
     /// Return this node's stacking metadata.
@@ -2682,6 +2856,8 @@ pub struct PaintList {
     node_count: usize,
     clip_count: usize,
     resources: BTreeMap<ResourceIdentity, NonZeroU64>,
+    text_bytes: usize,
+    text_ranges: usize,
     effective_bounds: Option<PaintRect>,
 }
 
@@ -2700,6 +2876,8 @@ impl PaintList {
             node_count: 0,
             clip_count: 0,
             resources: BTreeMap::new(),
+            text_bytes: 0,
+            text_ranges: 0,
             effective_bounds: None,
         }
     }
@@ -2717,6 +2895,8 @@ impl PaintList {
             node_count: 0,
             clip_count: 0,
             resources: BTreeMap::new(),
+            text_bytes: 0,
+            text_ranges: 0,
             effective_bounds: None,
         })
     }
@@ -2848,8 +3028,16 @@ impl PaintList {
         let mut node_count = self.node_count;
         let mut clip_count = self.clip_count;
         let mut resources = BTreeMap::new();
-        let output =
-            admit_node(&node, &self.limits, 1, &mut node_count, &mut clip_count, &mut resources)?;
+        let mut text_budget = PaintTextBudget { bytes: self.text_bytes, ranges: self.text_ranges };
+        let output = admit_node(
+            &node,
+            &self.limits,
+            1,
+            &mut node_count,
+            &mut clip_count,
+            &mut resources,
+            &mut text_budget,
+        )?;
         for (identity, generation) in &resources {
             if let Some(active) = self.resources.get(identity) {
                 if active != generation {
@@ -2864,6 +3052,8 @@ impl PaintList {
         self.node_count = node_count;
         self.clip_count = clip_count;
         self.effective_bounds = effective_bounds;
+        self.text_bytes = text_budget.bytes;
+        self.text_ranges = text_budget.ranges;
         self.resources.extend(resources);
         Ok(index)
     }
@@ -2904,6 +3094,18 @@ impl PaintList {
         self.resources.len()
     }
 
+    /// Return cumulative UTF-8 bytes retained by native-text metadata.
+    #[must_use]
+    pub const fn text_bytes(&self) -> usize {
+        self.text_bytes
+    }
+
+    /// Return cumulative source ranges retained by native-text metadata.
+    #[must_use]
+    pub const fn text_range_count(&self) -> usize {
+        self.text_ranges
+    }
+
     /// Validate every node and list budget without mutation.
     ///
     /// # Errors
@@ -2914,6 +3116,7 @@ impl PaintList {
         let mut node_count = 0;
         let mut clip_count = 0;
         let mut resources = BTreeMap::new();
+        let mut text_budget = PaintTextBudget::default();
         let mut effective_bounds = None;
         for node in &self.nodes {
             let output = admit_node(
@@ -2923,6 +3126,7 @@ impl PaintList {
                 &mut node_count,
                 &mut clip_count,
                 &mut resources,
+                &mut text_budget,
             )?;
             effective_bounds =
                 union_bounds(effective_bounds, output, self.limits.max_dimension, "paint list")?;
@@ -2930,6 +3134,8 @@ impl PaintList {
         if node_count != self.node_count
             || clip_count != self.clip_count
             || resources != self.resources
+            || text_budget.bytes != self.text_bytes
+            || text_budget.ranges != self.text_ranges
             || effective_bounds != self.effective_bounds
         {
             return Err(PaintError::invalid("paint list admission metadata is inconsistent"));
@@ -3852,45 +4058,121 @@ fn admit_resource(
     Ok(())
 }
 
-fn validate_native_text_source(source: &NativeTextSource) -> Result<(), PaintError> {
-    let text_bytes = source
-        .semantic_text
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct PaintTextBudget {
+    bytes: usize,
+    ranges: usize,
+}
+
+impl PaintTextBudget {
+    fn add_source(&mut self, source: &NativeTextSource) -> Result<(), PaintError> {
+        let bytes = source.metadata_bytes()?;
+        let total_bytes = self
+            .bytes
+            .checked_add(bytes)
+            .ok_or_else(|| PaintError::overflow("paint text metadata byte count overflowed"))?;
+        if total_bytes > MAX_PAINT_TEXT_LIST_BYTES {
+            return Err(PaintError::limit(format!(
+                "paint text metadata exceeds maximum {MAX_PAINT_TEXT_LIST_BYTES} bytes"
+            )));
+        }
+        let total_ranges = self
+            .ranges
+            .checked_add(source.source_ranges.len())
+            .ok_or_else(|| PaintError::overflow("paint text source range count overflowed"))?;
+        if total_ranges > MAX_PAINT_TEXT_LIST_RANGES {
+            return Err(PaintError::limit(format!(
+                "paint text source ranges exceed maximum {MAX_PAINT_TEXT_LIST_RANGES}"
+            )));
+        }
+        self.bytes = total_bytes;
+        self.ranges = total_ranges;
+        Ok(())
+    }
+}
+
+fn validate_text_channel(text: &str, label: &str) -> Result<(), PaintError> {
+    if text.len() > MAX_PAINT_TEXT_BYTES {
+        return Err(PaintError::limit(format!(
+            "native {label} text exceeds maximum {MAX_PAINT_TEXT_BYTES} bytes"
+        )));
+    }
+    Ok(())
+}
+
+fn checked_text_metadata_bytes(
+    display_text: &str,
+    semantic_text: &str,
+    copy_text: &str,
+    search_text: &str,
+) -> Result<usize, PaintError> {
+    display_text
         .len()
-        .checked_add(source.copy_text.len())
-        .and_then(|bytes| bytes.checked_add(source.search_text.len()))
-        .ok_or_else(|| PaintError::overflow("native text metadata byte count overflowed"))?;
-    if text_bytes > MAX_PAINT_TEXT_METADATA_BYTES {
+        .checked_add(semantic_text.len())
+        .and_then(|bytes| bytes.checked_add(copy_text.len()))
+        .and_then(|bytes| bytes.checked_add(search_text.len()))
+        .ok_or_else(|| PaintError::overflow("native text metadata byte count overflowed"))
+}
+
+fn validate_text_channels(
+    display_text: &str,
+    semantic_text: &str,
+    copy_text: &str,
+    search_text: &str,
+) -> Result<usize, PaintError> {
+    for (label, text) in [
+        ("display", display_text),
+        ("semantic", semantic_text),
+        ("copy", copy_text),
+        ("search", search_text),
+    ] {
+        validate_text_channel(text, label)?;
+    }
+    let bytes = checked_text_metadata_bytes(display_text, semantic_text, copy_text, search_text)?;
+    if bytes > MAX_PAINT_TEXT_METADATA_BYTES {
         return Err(PaintError::limit(format!(
             "native text metadata exceeds maximum {MAX_PAINT_TEXT_METADATA_BYTES} bytes"
         )));
     }
-    for (label, text) in [
-        ("semantic", source.semantic_text.as_str()),
-        ("copy", source.copy_text.as_str()),
-        ("search", source.search_text.as_str()),
-    ] {
-        if text.len() > MAX_PAINT_TEXT_BYTES {
-            return Err(PaintError::limit(format!(
-                "native {label} text exceeds maximum {MAX_PAINT_TEXT_BYTES} bytes"
-            )));
-        }
+    Ok(bytes)
+}
+
+fn collect_bounded_ranges<I>(ranges: I) -> Result<Vec<PaintTextRange>, PaintError>
+where
+    I: IntoIterator<Item = PaintTextRange>,
+{
+    let mut iterator = ranges.into_iter();
+    let mut collected = Vec::with_capacity(iterator.size_hint().0.min(MAX_PAINT_TEXT_RANGES));
+    for _ in 0..MAX_PAINT_TEXT_RANGES {
+        let Some(range) = iterator.next() else { return Ok(collected) };
+        collected.push(range);
     }
-    if source.source_ranges.len() > MAX_PAINT_TEXT_RANGES {
+    if iterator.next().is_some() {
         return Err(PaintError::limit(format!(
             "native text source ranges exceed maximum {MAX_PAINT_TEXT_RANGES}"
         )));
     }
+    Ok(collected)
+}
+
+fn validate_source_ranges(
+    display_text: &str,
+    semantic_text: &str,
+    ranges: &[PaintTextRange],
+) -> Result<(), PaintError> {
     let mut previous_display_end = 0;
     let mut previous_source_end = 0;
-    for range in &source.source_ranges {
+    for range in ranges {
         if range.display_start < previous_display_end
             || range.display_end <= range.display_start
-            || range.display_end > MAX_PAINT_TEXT_BYTES
+            || range.display_end > display_text.len()
+            || !display_text.is_char_boundary(range.display_start)
+            || !display_text.is_char_boundary(range.display_end)
             || range.source_start < previous_source_end
             || range.source_end <= range.source_start
-            || range.source_end > source.semantic_text.len()
-            || !source.semantic_text.is_char_boundary(range.source_start)
-            || !source.semantic_text.is_char_boundary(range.source_end)
+            || range.source_end > semantic_text.len()
+            || !semantic_text.is_char_boundary(range.source_start)
+            || !semantic_text.is_char_boundary(range.source_end)
         {
             return Err(PaintError::invalid("native text source ranges are invalid"));
         }
@@ -3898,6 +4180,21 @@ fn validate_native_text_source(source: &NativeTextSource) -> Result<(), PaintErr
         previous_source_end = range.source_end;
     }
     Ok(())
+}
+
+fn validate_native_text_source(source: &NativeTextSource) -> Result<(), PaintError> {
+    validate_text_channels(
+        &source.display_text,
+        &source.semantic_text,
+        &source.copy_text,
+        &source.search_text,
+    )?;
+    if source.source_ranges.len() > MAX_PAINT_TEXT_RANGES {
+        return Err(PaintError::limit(format!(
+            "native text source ranges exceed maximum {MAX_PAINT_TEXT_RANGES}"
+        )));
+    }
+    validate_source_ranges(&source.display_text, &source.semantic_text, &source.source_ranges)
 }
 
 #[expect(
@@ -3911,6 +4208,7 @@ fn admit_node(
     node_count: &mut usize,
     clip_count: &mut usize,
     resources: &mut BTreeMap<ResourceIdentity, NonZeroU64>,
+    text_budget: &mut PaintTextBudget,
 ) -> Result<Option<PaintRect>, PaintError> {
     if depth > limits.max_depth {
         return Err(PaintError::limit(format!(
@@ -3949,6 +4247,7 @@ fn admit_node(
             }
             if let Some(source) = &value.source {
                 validate_native_text_source(source)?;
+                text_budget.add_source(source)?;
             }
             if let Some(promotion) = &value.promotion {
                 promotion.validate()?;
@@ -4032,6 +4331,7 @@ fn admit_node(
                     node_count,
                     clip_count,
                     resources,
+                    text_budget,
                 )?;
                 output = union_bounds(output, child_output, dimension, "clip output")?;
             }
@@ -4057,6 +4357,7 @@ fn admit_node(
                     node_count,
                     clip_count,
                     resources,
+                    text_budget,
                 )?;
                 output = union_bounds(output, child_output, dimension, "clip chain output")?;
             }
@@ -4078,6 +4379,7 @@ fn admit_node(
                     node_count,
                     clip_count,
                     resources,
+                    text_budget,
                 )?;
                 output = union_bounds(output, child_output, dimension, "transform input")?;
             }
@@ -4091,8 +4393,15 @@ fn admit_node(
             validate_rect(value.bounds, dimension, "opacity group bounds")?;
             let mut output = Some(value.bounds);
             for child in &value.children {
-                let child_output =
-                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                let child_output = admit_node(
+                    child,
+                    limits,
+                    depth.saturating_add(1),
+                    node_count,
+                    clip_count,
+                    resources,
+                    text_budget,
+                )?;
                 output = union_bounds(output, child_output, dimension, "opacity group output")?;
             }
             Ok(output)
@@ -4749,17 +5058,25 @@ mod tests {
     #[test]
     fn promoted_text_retains_source_channels_and_unicode_byte_ranges() {
         let source = NativeTextSource::new("界面")
+            .expect("source")
+            .with_display_text("xy")
+            .expect("display text")
             .with_copy_text("界面 copy")
+            .expect("copy text")
             .with_search_text("界面 search")
-            .with_source_ranges(vec![PaintTextRange::new(0, 2, 0, 3)]);
+            .expect("search text")
+            .with_source_ranges(vec![PaintTextRange::new(0, 2, 0, 3).expect("range")])
+            .expect("source range");
         assert_eq!(source.semantic(), "界面");
         assert_eq!(source.copy(), "界面 copy");
         assert_eq!(source.search(), "界面 search");
         assert_eq!(source.ranges()[0].source_range(), (0, 3));
         source.validate().expect("Unicode byte range is valid");
 
-        let emoji =
-            NativeTextSource::new("a😀b").with_source_ranges([PaintTextRange::new(0, 1, 1, 5)]);
+        let emoji = NativeTextSource::new("a😀b")
+            .expect("emoji source")
+            .with_source_ranges([PaintTextRange::new(0, 1, 1, 5).expect("emoji range")])
+            .expect("emoji range");
         assert_eq!(emoji.source_utf16_range(0), Some((1, 3)));
 
         let promotion = RasterPromotionMetadata::new(RasterPromotionReason::Transform);
@@ -4779,10 +5096,63 @@ mod tests {
         let error = PaintList::from_nodes(vec![node]).expect_err("required text cannot promote");
         assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
 
-        let source =
-            NativeTextSource::new("界").with_source_ranges(vec![PaintTextRange::new(0, 1, 0, 1)]);
-        let error = source.validate().expect_err("range must end on a UTF-8 boundary");
+        let source = NativeTextSource::new("界")
+            .expect("source")
+            .with_source_ranges(vec![PaintTextRange::new(0, 1, 0, 1).expect("range")]);
+        let error = source.expect_err("range must end on a UTF-8 boundary");
         assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn text_metadata_builders_are_fallible_and_bounded() {
+        let oversized = "x".repeat(MAX_PAINT_TEXT_BYTES + 1);
+        let error = NativeTextSource::new(&oversized).expect_err("oversized text is rejected");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+
+        let range = PaintTextRange::new(0, 1, 0, 1).expect("range");
+        let error = NativeTextSource::new("x")
+            .expect("source")
+            .with_source_ranges(std::iter::repeat(range).take(MAX_PAINT_TEXT_RANGES + 1))
+            .expect_err("range iterator is capped before collection");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+    }
+
+    #[test]
+    fn source_ranges_require_display_utf8_boundaries_and_end_within_display_text() {
+        let range = PaintTextRange::new(0, 1, 0, 1).expect("range");
+        let error = NativeTextSource::new_with_display("界", "x")
+            .expect("source")
+            .with_source_ranges([range])
+            .expect_err("display range splits a codepoint");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
+
+        let range = PaintTextRange::new(0, 4, 0, 1).expect("range");
+        let error = NativeTextSource::new_with_display("abc", "x")
+            .expect("source")
+            .with_source_ranges([range])
+            .expect_err("display range exceeds the display text");
+        assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn paint_list_rejects_cumulative_native_text_metadata_exhaustion() {
+        let text = "x".repeat(MAX_PAINT_TEXT_METADATA_BYTES / 8);
+        let source = NativeTextSource::new(text).expect("source");
+        let source_bytes = source.display_len() * 4;
+        assert_eq!(source_bytes * 2, MAX_PAINT_TEXT_LIST_BYTES);
+        let mut list = PaintList::new();
+        for id in [10, 11] {
+            let node = PaintNode::native_text_with_source(resource(id), rect(), source.clone());
+            list.push(node).expect("two anchors fit the aggregate budget");
+        }
+        assert_eq!(list.text_bytes(), MAX_PAINT_TEXT_LIST_BYTES);
+        assert_eq!(list.text_range_count(), 0);
+
+        let third = PaintNode::native_text_with_source(resource(12), rect(), source);
+        let error = list.push(third).expect_err("aggregate text budget is bounded");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+        assert_eq!(list.len(), 2);
+        assert_eq!(list.text_bytes(), MAX_PAINT_TEXT_LIST_BYTES);
     }
 
     #[test]
