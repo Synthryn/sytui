@@ -200,10 +200,15 @@ impl GraphicsFramePlacement {
             destination.width(),
             destination.height(),
         );
-        let visible_destination = placement.clipped_rect().map(|bounds| {
-            let device = bounds.device();
-            PaintRect::new(device.x(), device.y(), device.width(), device.height())
-        });
+        let visible_destination = placement
+            .visible()
+            .then(|| {
+                placement.clipped_rect().map(|bounds| {
+                    let device = bounds.device();
+                    PaintRect::new(device.x(), device.y(), device.width(), device.height())
+                })
+            })
+            .flatten();
         Self {
             id: placement.id(),
             resource,
@@ -1086,6 +1091,62 @@ mod tests {
         assert_eq!(generation.session(), 1);
         let plan = GraphicsFramePlan::empty();
         assert!(plan.geometry().is_none());
+    }
+
+    #[test]
+    fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
+        let viewport = crate::LayoutViewport { columns: 4, rows: 1 };
+        let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+        let cell = crate::PixelDimensions::try_new(8, 16).expect("cell dimensions");
+        let window = crate::PixelDimensions::try_new(32, 16).expect("window dimensions");
+        let witness = crate::PixelGeometryWitness::try_new(
+            viewport,
+            generation.clone(),
+            crate::PixelGeometryEvidence::observed(cell, generation.clone()),
+            crate::PixelGeometryEvidence::observed(window, generation.clone()),
+        )
+        .expect("geometry witness");
+        let layout = crate::LayoutResult {
+            viewport,
+            placements: vec![crate::LayoutPlacement {
+                id: 1,
+                generation: 1,
+                owner_id: None,
+                rect: crate::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
+                content_rect: crate::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
+                clipped_rect: Some(crate::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
+                scroll_extent: crate::LayoutSize { width: 8, height: 1 },
+                scroll_offset: crate::LayoutScroll::default(),
+                visible: true,
+                is_overlay: false,
+                z_index: 0,
+                source_order: 0,
+            }],
+            active_conditions: Vec::new(),
+        };
+        let geometry = crate::PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+            .expect("pixel projection")
+            .expect("observed geometry");
+        let resource = resource();
+        let placement = GraphicsFramePlacement::from_pixel_placement(
+            resource.resource(),
+            &geometry.placements()[0],
+        );
+
+        assert_eq!(placement.destination(), PaintRect::new(-24, 0, 64, 16));
+        assert_eq!(placement.visible_destination(), Some(PaintRect::new(0, 0, 32, 16)));
+
+        let mut hidden_layout = layout;
+        hidden_layout.placements[0].visible = false;
+        let hidden_geometry =
+            crate::PixelGeometry::from_observed(&hidden_layout, Some(&witness), &generation)
+                .expect("hidden pixel projection")
+                .expect("observed hidden geometry");
+        let hidden = GraphicsFramePlacement::from_pixel_placement(
+            resource.resource(),
+            &hidden_geometry.placements()[0],
+        );
+        assert_eq!(hidden.visible_destination(), None);
     }
 
     #[test]

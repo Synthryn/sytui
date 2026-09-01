@@ -3724,6 +3724,13 @@ fn engine_graphics_plan(
             return Ok(None);
         }
         let mut value = GraphicsFramePlacement::from_pixel_placement(reference, projected);
+        // The layout projection owns translated destination and clip
+        // geometry. Preserve an explicit app-level retirement request while
+        // taking the current translated destination from the committed
+        // layout, so a stale visible flag cannot resurrect an offscreen item.
+        if placement.visible_destination.is_none() {
+            value = value.with_visible_destination(None);
+        }
         if let Some(crop) = placement.crop {
             value =
                 value.with_crop(GraphicsFrameCrop::new(crop.x, crop.y, crop.width, crop.height));
@@ -3736,6 +3743,94 @@ fn engine_graphics_plan(
         BindingError::invalid_input(format!("native graphics damage failed: {error}"))
     })?;
     Ok(Some(output))
+}
+
+#[cfg(test)]
+mod graphics_plan_tests {
+    use super::*;
+
+    fn trusted_geometry() -> KittyFrameGeometry {
+        KittyFrameGeometry {
+            session_generation: 7,
+            route_generation: String::from("kitty"),
+            resize_generation: 1,
+            columns: 4,
+            rows: 1,
+            cell_width: 8,
+            cell_height: 16,
+            window_width: 32,
+            window_height: 16,
+        }
+    }
+
+    fn layout(visible: bool) -> LayoutResult {
+        LayoutResult {
+            viewport: LayoutViewport { columns: 4, rows: 1 },
+            placements: vec![sytui_engine::LayoutPlacement {
+                id: 1,
+                generation: 1,
+                owner_id: None,
+                rect: sytui_engine::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
+                content_rect: sytui_engine::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
+                clipped_rect: Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
+                scroll_extent: sytui_engine::LayoutSize { width: 8, height: 1 },
+                scroll_offset: sytui_engine::LayoutScroll::default(),
+                visible,
+                is_overlay: false,
+                z_index: 0,
+                source_order: 0,
+            }],
+            active_conditions: Vec::new(),
+        }
+    }
+
+    fn input(
+        geometry: KittyFrameGeometry,
+        visible: Option<sytui_protocol::ClipRect>,
+    ) -> KittyFramePlan {
+        KittyFramePlan {
+            geometry,
+            resources: vec![KittyFrameResource {
+                id: 1,
+                generation: 1,
+                width: 1,
+                height: 1,
+                rgba: vec![255; 4],
+            }],
+            placements: vec![KittyFramePlacement {
+                id: 1,
+                resource_id: 1,
+                resource_generation: 1,
+                destination: sytui_protocol::ClipRect::new(0, 0, 8, 16),
+                visible_destination: visible,
+                crop: None,
+                z_index: 0,
+                source_order: 0,
+                alpha: 255,
+                text_layer: sytui_terminal::PlacementTextLayer::BelowText,
+            }],
+        }
+    }
+
+    #[test]
+    fn engine_graphics_plan_uses_one_current_scroll_projection_and_visibility() {
+        let trusted = trusted_geometry();
+        let input = input(trusted.clone(), Some(sytui_protocol::ClipRect::new(0, 0, 8, 16)));
+        let output = engine_graphics_plan(&layout(true), &input, &trusted)
+            .expect("graphics projection")
+            .expect("current geometry");
+        let placement = output.placements()[0];
+        assert_eq!(placement.destination(), sytui_engine::PaintRect::new(-24, 0, 64, 16));
+        assert_eq!(
+            placement.visible_destination(),
+            Some(sytui_engine::PaintRect::new(0, 0, 32, 16))
+        );
+
+        let hidden = engine_graphics_plan(&layout(false), &input, &trusted)
+            .expect("hidden graphics projection")
+            .expect("current hidden geometry");
+        assert_eq!(hidden.placements()[0].visible_destination(), None);
+    }
 }
 
 fn apply_pending_commit(

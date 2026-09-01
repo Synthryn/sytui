@@ -118,6 +118,9 @@ pub struct KittyFrameBridge {
     placements: TerminalPlacementLedger,
     resource_keys: BTreeMap<(u64, u64), GraphicsResourceKey>,
     placement_tokens: BTreeMap<u64, crate::TerminalPlacement>,
+    // The ledger footprint is cell-granular; retain the lowered pixels so a
+    // sub-cell scroll still emits a fresh placement command.
+    placement_results: BTreeMap<u64, KittyCropResult>,
 }
 
 impl Default for KittyFrameBridge {
@@ -138,6 +141,7 @@ impl KittyFrameBridge {
             placements: TerminalPlacementLedger::new(),
             resource_keys: BTreeMap::new(),
             placement_tokens: BTreeMap::new(),
+            placement_results: BTreeMap::new(),
         }
     }
 
@@ -271,7 +275,10 @@ impl KittyFrameBridge {
     /// Return whether the bridge retains any terminal-side identity.
     #[must_use]
     pub fn has_state(&self) -> bool {
-        !self.resources.is_empty() || !self.images.is_empty() || !self.placement_tokens.is_empty()
+        !self.resources.is_empty()
+            || !self.images.is_empty()
+            || !self.placement_tokens.is_empty()
+            || !self.placement_results.is_empty()
     }
 
     fn prepare_without_proof(
@@ -307,6 +314,7 @@ impl KittyFrameBridge {
         self.placements = TerminalPlacementLedger::for_session(session_generation);
         self.resource_keys.clear();
         self.placement_tokens.clear();
+        self.placement_results.clear();
         self
     }
 
@@ -327,6 +335,7 @@ impl KittyFrameBridge {
             placements: TerminalPlacementLedger::for_session(session_generation),
             resource_keys: BTreeMap::new(),
             placement_tokens: BTreeMap::new(),
+            placement_results: BTreeMap::new(),
         }
     }
 
@@ -357,6 +366,7 @@ impl KittyFrameBridge {
         let mut envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
+        let visible_resource_keys = visible_resource_keys(plan);
         for resource in &plan.resources {
             if !desired_resource_ids.insert(resource.id) {
                 return Err(KittyFramePlanError::new(
@@ -364,11 +374,8 @@ impl KittyFrameBridge {
                     "Kitty frame resource identities must be unique per application id",
                 ));
             }
-            if desired_resources.insert((resource.id, resource.generation), resource).is_some() {
-                return Err(KittyFramePlanError::new(
-                    KittyFramePlanErrorKind::InvalidInput,
-                    "Kitty frame resource identities must be unique",
-                ));
+            if visible_resource_keys.contains(&(resource.id, resource.generation)) {
+                desired_resources.insert((resource.id, resource.generation), resource);
             }
         }
         self.retire_missing_resources(&desired_resources, &mut envelope)?;
@@ -488,8 +495,9 @@ impl KittyFrameBridge {
                     "Kitty geometry proof was not usable for a supported frame",
                 )
             })?;
+            self.placement_results.insert(placement.id, result);
             if changed {
-                placement_commands.push((entry.key(), command));
+                placement_commands.push((entry.key(), result.footprint.position(), command));
             }
         }
 
@@ -522,11 +530,9 @@ impl KittyFrameBridge {
                 )
             })?;
         }
-        placement_commands.sort_by_key(|(key, _)| *key);
-        for (_, command) in placement_commands {
-            envelope.push_command(&command).map_err(|error| {
-                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-            })?;
+        placement_commands.sort_by_key(|(key, _, _)| *key);
+        for (_, position, command) in placement_commands {
+            push_positioned_command(&mut envelope, position, &command)?;
         }
         self.cleanup_unreferenced_images(&mut envelope)?;
         Ok(envelope)
@@ -681,7 +687,8 @@ impl KittyFrameBridge {
             result.footprint.rows,
         );
         self.placement_tokens.get(&id).is_some_and(|current| {
-            current.image().key() == image.key()
+            self.placement_results.get(&id) == Some(&result)
+                && current.image().key() == image.key()
                 && current.geometry() == geometry
                 && current.crop() == Some(result.source)
                 && current.z_index() == z_index
@@ -693,7 +700,11 @@ impl KittyFrameBridge {
         id: u64,
         envelope: &mut KittyFrameEnvelope,
     ) -> Result<(), KittyFramePlanError> {
-        let Some(token) = self.placement_tokens.remove(&id) else { return Ok(()) };
+        let Some(token) = self.placement_tokens.remove(&id) else {
+            self.placement_results.remove(&id);
+            return Ok(());
+        };
+        self.placement_results.remove(&id);
         let plan = KittyDeletePlan::for_placement(token).map_err(|error| {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
@@ -813,6 +824,43 @@ impl KittyFrameBridge {
         }
         Ok(())
     }
+}
+
+fn push_positioned_command(
+    envelope: &mut KittyFrameEnvelope,
+    position: crate::PlacementOffset,
+    command: &crate::KittyCommand,
+) -> Result<(), KittyFramePlanError> {
+    // KGP anchors a placement at the terminal cursor; the cell frame may
+    // leave that cursor anywhere, so use the already-lowered viewport origin.
+    if position.x < 0 || position.y < 0 {
+        return Err(KittyFramePlanError::new(
+            KittyFramePlanErrorKind::Geometry,
+            "Kitty visible placement has a negative cell origin",
+        ));
+    }
+    let row = u32::try_from(position.y)
+        .map_err(|_| {
+            KittyFramePlanError::new(
+                KittyFramePlanErrorKind::Geometry,
+                "Kitty placement row overflowed",
+            )
+        })?
+        .saturating_add(1);
+    let column = u32::try_from(position.x)
+        .map_err(|_| {
+            KittyFramePlanError::new(
+                KittyFramePlanErrorKind::Geometry,
+                "Kitty placement column overflowed",
+            )
+        })?
+        .saturating_add(1);
+    let mut bytes = format!("\x1b[{row};{column}H").into_bytes();
+    command.write_to(&mut bytes).map_err(|error| {
+        KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+    })?;
+    envelope.push_graphics(bytes);
+    Ok(())
 }
 
 /// Stable classifications for frame-plan lowering failures.
@@ -980,7 +1028,11 @@ fn preflight_output_budget(
     // the conservative two-byte-per-input estimate. Account for command
     // headers before any resource bytes are cloned into a terminal ledger.
     let mut estimate = cell_bytes;
+    let visible_resource_keys = visible_resource_keys(plan);
     for resource in &plan.resources {
+        if !visible_resource_keys.contains(&(resource.id, resource.generation)) {
+            continue;
+        }
         let encoded = resource
             .rgba
             .len()
@@ -999,12 +1051,18 @@ fn preflight_output_budget(
             )
         })?;
     }
-    let placement_bytes = plan.placements.len().checked_mul(512).ok_or_else(|| {
-        KittyFramePlanError::new(
-            KittyFramePlanErrorKind::LimitExceeded,
-            "Kitty frame placement byte estimate overflowed",
-        )
-    })?;
+    let placement_bytes = plan
+        .placements
+        .iter()
+        .filter(|placement| placement.visible_destination.is_some())
+        .count()
+        .checked_mul(512)
+        .ok_or_else(|| {
+            KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty frame placement byte estimate overflowed",
+            )
+        })?;
     estimate = estimate.checked_add(placement_bytes).ok_or_else(|| {
         KittyFramePlanError::new(
             KittyFramePlanErrorKind::LimitExceeded,
@@ -1018,6 +1076,17 @@ fn preflight_output_budget(
         ));
     }
     Ok(())
+}
+
+fn visible_resource_keys(plan: &KittyFramePlan) -> std::collections::BTreeSet<(u64, u64)> {
+    plan.placements
+        .iter()
+        .filter_map(|placement| {
+            placement
+                .visible_destination
+                .map(|_| (placement.resource_id, placement.resource_generation))
+        })
+        .collect()
 }
 
 fn preflight_cleanup_budget(
@@ -1243,6 +1312,9 @@ mod tests {
             .expect("initial frame");
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(first.as_bytes().windows(4).any(|window| window == b"a=p,"));
+        assert!(
+            first.as_bytes().ends_with(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\")
+        );
         let mut session = crate::TerminalSession::open_headless(
             crate::testing::FakeTerminalIo::default(),
             crate::testing::FakeTerminalPlatform::default(),
@@ -1256,6 +1328,10 @@ mod tests {
             bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("movement frame");
         assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
         assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
+        assert_eq!(
+            movement.as_bytes(),
+            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\"
+        );
         movement.write_to(&mut session, None).expect("movement write");
         bridge = next;
 
@@ -1263,10 +1339,71 @@ mod tests {
         let (next, cleanup) =
             bridge.prepare(b"", &retired, Some(&text), Some(&graphics)).expect("retirement frame");
         assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+        assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\");
         cleanup.write_to(&mut session, None).expect("retirement write");
         bridge = next;
         assert_eq!(bridge.placement_count(), 0);
         assert_eq!(bridge.residency_count(), 0);
+    }
+
+    #[test]
+    fn bridge_uses_the_current_visible_origin_after_nested_negative_scroll() {
+        let (text, graphics) = proof();
+        let nested = bridge_plan(ClipRect::new(-24, -16, 32, 32), Some(ClipRect::new(0, 0, 8, 16)));
+        let (_, frame) = KittyFrameBridge::new()
+            .prepare(b"", &nested, Some(&text), Some(&graphics))
+            .expect("negative nested placement");
+        assert!(
+            frame.as_bytes().ends_with(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1\x1b\\")
+        );
+        assert!(!frame.as_bytes().windows(5).any(|window| window == b"-24"));
+        assert!(!frame.as_bytes().windows(4).any(|window| window == b"-16"));
+    }
+
+    #[test]
+    fn fully_offscreen_plan_does_not_retain_or_transfer_resources() {
+        let (text, graphics) = proof();
+        let hidden = bridge_plan(ClipRect::new(8, 0, 8, 16), None);
+        let (bridge, frame) = KittyFrameBridge::new()
+            .prepare(b"cells", &hidden, Some(&text), Some(&graphics))
+            .expect("offscreen frame");
+        assert_eq!(frame.as_bytes(), b"cells");
+        assert!(!frame.has_graphics());
+        assert!(!bridge.has_state());
+    }
+
+    #[test]
+    fn stale_resize_plan_preserves_the_published_graphics_candidate() {
+        let (text, graphics) = proof();
+        let current = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (mut bridge, _) = KittyFrameBridge::new()
+            .prepare(b"", &current, Some(&text), Some(&graphics))
+            .expect("current frame");
+        let mut stale = current;
+        stale.geometry.resize_generation = 0;
+        let (mut candidate, frame) = bridge
+            .prepare(b"cells", &stale, Some(&text), Some(&graphics))
+            .expect("stale frame is held");
+        assert_eq!(frame.as_bytes(), b"cells");
+        assert!(!frame.has_graphics());
+        assert_eq!(candidate.placement_count(), bridge.placement_count());
+        assert_eq!(candidate.residency_count(), bridge.residency_count());
+    }
+
+    #[test]
+    fn subcell_scroll_reissues_the_placement_for_a_changed_pixel_offset() {
+        let (text, graphics) = proof();
+        let initial = bridge_plan(ClipRect::new(0, 0, 7, 16), Some(ClipRect::new(0, 0, 7, 16)));
+        let (bridge, _) = KittyFrameBridge::new()
+            .prepare(b"", &initial, Some(&text), Some(&graphics))
+            .expect("initial subcell placement");
+        let moved = bridge_plan(ClipRect::new(1, 0, 7, 16), Some(ClipRect::new(1, 0, 7, 16)));
+        let (_, frame) =
+            bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("subcell movement");
+        assert_eq!(
+            frame.as_bytes(),
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,X=1,c=1,r=1\x1b\\"
+        );
     }
 
     #[test]

@@ -1322,7 +1322,7 @@ impl NativeTerminal {
         self.recover_graphics_cleanup(maximum_writes, cancel)?;
         let maximum_output = self.maximum_output()?;
         let plan = graphics.and_then(|graphics| {
-            if graphics.is_empty() {
+            if graphics.is_noop() {
                 None
             } else {
                 self.lower_committed_graphics(graphics, cell_bytes.len(), maximum_output)
@@ -1500,6 +1500,18 @@ mod tests {
     }
 
     fn committed_graphics_fixture(source_order: usize) -> sytui_engine::GraphicsFramePlan {
+        committed_graphics_fixture_at(
+            source_order,
+            sytui_engine::PaintRect::new(0, 0, 8, 16),
+            Some(sytui_engine::PaintRect::new(0, 0, 8, 16)),
+        )
+    }
+
+    fn committed_graphics_fixture_at(
+        source_order: usize,
+        destination: sytui_engine::PaintRect,
+        visible_destination: Option<sytui_engine::PaintRect>,
+    ) -> sytui_engine::GraphicsFramePlan {
         let layout = sytui_engine::LayoutResult {
             viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
             placements: Vec::new(),
@@ -1539,15 +1551,10 @@ mod tests {
         let reference = resource.resource();
         let mut plan = sytui_engine::GraphicsFramePlan::for_geometry(&geometry);
         plan.push_resource(resource).expect("resource admission");
-        plan.push_placement(
-            sytui_engine::GraphicsFramePlacement::new(
-                1,
-                reference,
-                sytui_engine::PaintRect::new(0, 0, 8, 16),
-            )
-            .with_source_order(source_order),
-        )
-        .expect("placement admission");
+        let placement = sytui_engine::GraphicsFramePlacement::new(1, reference, destination)
+            .with_source_order(source_order)
+            .with_visible_destination(visible_destination);
+        plan.push_placement(placement).expect("placement admission");
         plan
     }
 
@@ -1566,6 +1573,27 @@ mod tests {
 
         assert_eq!(terminal.resize(100, 30).expect("resize"), TerminalSize::new(100, 30));
         assert_eq!(terminal.resize(120, 40).expect("second resize"), TerminalSize::new(120, 40));
+    }
+
+    #[test]
+    fn committed_graphics_resize_abandons_stale_placements_before_cells() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("initial graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        assert_eq!(terminal.resize(12, 6).expect("resize"), TerminalSize::new(12, 6));
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("resize cleanup frame");
+        assert_eq!(terminal.take_output(usize::MAX).expect("resize cleanup output"), b"cells");
+        assert!(!terminal.has_graphics_state());
     }
 
     #[test]
@@ -1919,5 +1947,51 @@ mod tests {
             .write_committed_graphics_frame(b"forced-cells", None, 8, &AtomicBool::new(false))
             .expect("forced-cell frame");
         assert_eq!(terminal.take_output(usize::MAX).expect("forced-cell output"), b"forced-cells");
+    }
+
+    #[test]
+    fn committed_graphics_scroll_uses_translated_origin_once_and_retires_exactly() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+
+        let nested = committed_graphics_fixture_at(
+            0,
+            sytui_engine::PaintRect::new(-24, -16, 32, 32),
+            Some(sytui_engine::PaintRect::new(0, 0, 8, 16)),
+        );
+        terminal
+            .write_committed_graphics_frame(b"", Some(&nested), 8, &AtomicBool::new(false))
+            .expect("nested graphics frame");
+        let initial = terminal.take_output(usize::MAX).expect("initial output");
+        assert!(initial.ends_with(
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1\x1b\\"
+        ));
+
+        let moved = committed_graphics_fixture_at(
+            0,
+            sytui_engine::PaintRect::new(8, 0, 8, 16),
+            Some(sytui_engine::PaintRect::new(8, 0, 8, 16)),
+        );
+        terminal
+            .write_committed_graphics_frame(b"", Some(&moved), 8, &AtomicBool::new(false))
+            .expect("moved graphics frame");
+        assert_eq!(
+            terminal.take_output(usize::MAX).expect("movement output"),
+            b"\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1\x1b\\"
+        );
+
+        let retired =
+            committed_graphics_fixture_at(0, sytui_engine::PaintRect::new(8, 0, 8, 16), None);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&retired), 8, &AtomicBool::new(false))
+            .expect("retired graphics frame");
+        assert_eq!(
+            terminal.take_output(usize::MAX).expect("retirement output"),
+            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=d,i=1,d=I\x1b\\"
+        );
+        assert!(!terminal.has_graphics_state());
     }
 }

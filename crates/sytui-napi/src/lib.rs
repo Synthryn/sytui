@@ -1576,6 +1576,7 @@ pub fn create(options: Option<NativeSessionOptions>) -> NativeSession {
 #[cfg(test)]
 mod tests {
     use std::{
+        collections::BTreeSet,
         panic::{AssertUnwindSafe, catch_unwind},
         sync::{
             Arc, Barrier, Mutex,
@@ -2494,13 +2495,14 @@ mod tests {
             ],
             active_conditions: Vec::new(),
         };
-        let geometry = super::NativeInteractionGeometry::from_layout(&layout, 1, 1, 1, 1)
-            .expect("layout geometry")
-            .bind_targets(&[
-                super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
-                super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
-            ])
-            .expect("bound geometry");
+        let geometry =
+            super::NativeInteractionGeometry::from_layout(&layout, 1, 1, 1, 1, &BTreeSet::new())
+                .expect("layout geometry")
+                .bind_targets(&[
+                    super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
+                    super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
+                ])
+                .expect("bound geometry");
 
         for hit in &geometry.hit_regions {
             assert_eq!(hit.scroll_offset.columns, 0);
