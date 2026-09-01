@@ -4,7 +4,10 @@
 //! enough for the first raster path and lets this module avoid a temporary
 //! surface: coverage is calculated from the overlap of the blur kernel and
 //! the expanded source rectangle.
-#![expect(dead_code, reason = "the isolated raster POC is consumed by later engine tickets")]
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the isolated raster POC is consumed by later engine tickets")
+)]
 
 use std::fmt;
 
@@ -204,6 +207,10 @@ pub(crate) fn raster_shadow(
 }
 
 /// Rasterize a validated `StyleIR` shadow without changing its layout intent.
+#[cfg_attr(
+    test,
+    expect(dead_code, reason = "the StyleIR adapter is exercised by the later lowerer")
+)]
 pub(crate) fn raster_style_shadow(
     surface: &mut RgbaSurface,
     bounds: PaintRect,
@@ -222,6 +229,10 @@ pub(crate) fn raster_style_shadow(
 }
 
 /// Rasterize a public `PaintIR` shadow node without retaining a second surface.
+#[cfg_attr(
+    test,
+    expect(dead_code, reason = "the PaintIR adapter is exercised by the later lowerer")
+)]
 pub(crate) fn raster_paint_shadow(
     surface: &mut RgbaSurface,
     shadow: &PaintShadow,

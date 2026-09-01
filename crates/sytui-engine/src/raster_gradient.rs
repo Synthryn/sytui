@@ -1,13 +1,16 @@
 //! Bounded CPU rasterization for renderer-neutral gradient intent.
 //!
-//! This proof-of-concept deliberately writes straight (unpremultiplied) RGBA
-//! values to an existing [`RgbaSurface`]. Cell renderers do not call it:
+//! This proof-of-concept source-over composites straight (unpremultiplied)
+//! RGBA values onto an existing [`RgbaSurface`]. Cell renderers do not call it:
 //! [`StylePaint::cell_fallback`] retains the declared solid background for
 //! gradient intent instead.
 //!
 //! The module is reserved for the later paint lowerer, so its crate-private
 //! API is intentionally not wired into the engine entry point yet.
-#![allow(dead_code, reason = "the reserved POC API is wired by a later lowerer")]
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the reserved POC API is wired by a later lowerer")
+)]
 
 use std::{fmt, iter::IntoIterator};
 

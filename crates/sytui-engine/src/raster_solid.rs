@@ -3,7 +3,10 @@
 //! Geometry is expressed in integer device pixels using [`PaintRect`]. The
 //! half-open rectangle edges are clipped to the destination before any pixel
 //! work, so an offscreen or overflowing paint command is harmless.
-#![expect(dead_code, reason = "the isolated POC is consumed by later raster lowering tickets")]
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the isolated POC is consumed by later raster lowering tickets")
+)]
 
 use crate::{LayoutInsets, PaintColor, PaintRect, RGBA_BYTES_PER_PIXEL, RgbaSurface};
 
