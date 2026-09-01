@@ -20,6 +20,242 @@ pub(crate) fn fill_rect(surface: &mut RgbaSurface, bounds: PaintRect, color: Pai
     paint_clipped(surface, clip, color);
 }
 
+/// Per-corner radii for [`fill_rounded_rect`]. Negative values are accepted at
+/// this small raster boundary and normalize to zero; this keeps malformed
+/// style input from becoming a panic or an out-of-bounds write.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct CornerRadii {
+    /// Radius at the top-left corner.
+    pub top_left: i32,
+    /// Radius at the top-right corner.
+    pub top_right: i32,
+    /// Radius at the bottom-right corner.
+    pub bottom_right: i32,
+    /// Radius at the bottom-left corner.
+    pub bottom_left: i32,
+}
+
+impl CornerRadii {
+    /// Construct four corner radii in clockwise order.
+    #[must_use]
+    pub(crate) const fn new(
+        top_left: i32,
+        top_right: i32,
+        bottom_right: i32,
+        bottom_left: i32,
+    ) -> Self {
+        Self { top_left, top_right, bottom_right, bottom_left }
+    }
+
+    /// Construct one radius shared by all corners.
+    #[must_use]
+    pub(crate) const fn uniform(radius: i32) -> Self {
+        Self::new(radius, radius, radius, radius)
+    }
+}
+
+/// Alias matching the paint terminology used by later lowerers.
+pub(crate) type RoundedRectRadii = CornerRadii;
+
+impl From<i32> for CornerRadii {
+    fn from(radius: i32) -> Self {
+        Self::uniform(radius)
+    }
+}
+
+impl From<u32> for CornerRadii {
+    fn from(radius: u32) -> Self {
+        Self::uniform(i32::try_from(radius).unwrap_or(i32::MAX))
+    }
+}
+
+impl From<[i32; 4]> for CornerRadii {
+    fn from([top_left, top_right, bottom_right, bottom_left]: [i32; 4]) -> Self {
+        Self::new(top_left, top_right, bottom_right, bottom_left)
+    }
+}
+
+impl From<[u32; 4]> for CornerRadii {
+    fn from([top_left, top_right, bottom_right, bottom_left]: [u32; 4]) -> Self {
+        Self::new(
+            i32::try_from(top_left).unwrap_or(i32::MAX),
+            i32::try_from(top_right).unwrap_or(i32::MAX),
+            i32::try_from(bottom_right).unwrap_or(i32::MAX),
+            i32::try_from(bottom_left).unwrap_or(i32::MAX),
+        )
+    }
+}
+
+/// Paint a solid rounded rectangle with binary pixel coverage.
+///
+/// The rectangle uses half-open edges and is clipped to the destination.
+/// `radii` may be one signed radius, four signed radii in clockwise order, or
+/// [`CornerRadii`]. Negative values become zero. Adjacent radii are scaled
+/// together when they intersect, preserving their proportions without a
+/// temporary mask or allocation.
+pub(crate) fn fill_rounded_rect<R>(
+    surface: &mut RgbaSurface,
+    bounds: PaintRect,
+    radii: R,
+    color: PaintColor,
+) where
+    R: Into<CornerRadii>,
+{
+    let Some(clip) = clip_rect(surface, bounds) else { return };
+    let radii = normalize_radii(radii.into(), bounds.width, bounds.height);
+    if radii.is_zero() {
+        paint_clipped(surface, clip, color);
+        return;
+    }
+
+    let left = i64::from(bounds.x);
+    let top = i64::from(bounds.y);
+    let width = i64::from(bounds.width);
+    let height = i64::from(bounds.height);
+    paint_clipped_if(surface, clip, color, |x, y| {
+        rounded_rect_contains(x - left, y - top, width, height, radii)
+    });
+}
+
+/// Paint a rounded rectangle using explicitly named per-corner radii.
+pub(crate) fn fill_rounded_rect_corners<R>(
+    surface: &mut RgbaSurface,
+    bounds: PaintRect,
+    radii: R,
+    color: PaintColor,
+) where
+    R: Into<CornerRadii>,
+{
+    fill_rounded_rect(surface, bounds, radii, color);
+}
+
+#[derive(Clone, Copy)]
+struct NormalizedRadii {
+    top_left: u64,
+    top_right: u64,
+    bottom_right: u64,
+    bottom_left: u64,
+}
+
+impl NormalizedRadii {
+    const fn is_zero(self) -> bool {
+        self.top_left == 0 && self.top_right == 0 && self.bottom_right == 0 && self.bottom_left == 0
+    }
+}
+
+fn normalize_radii(radii: CornerRadii, width: u32, height: u32) -> NormalizedRadii {
+    let raw = [
+        u64::try_from(radii.top_left.max(0)).unwrap_or(0),
+        u64::try_from(radii.top_right.max(0)).unwrap_or(0),
+        u64::try_from(radii.bottom_right.max(0)).unwrap_or(0),
+        u64::try_from(radii.bottom_left.max(0)).unwrap_or(0),
+    ];
+    let mut scale_numerator = 1_u64;
+    let mut scale_denominator = 1_u64;
+
+    for (sum, limit) in [
+        (raw[0] + raw[1], u64::from(width)),
+        (raw[3] + raw[2], u64::from(width)),
+        (raw[0] + raw[3], u64::from(height)),
+        (raw[1] + raw[2], u64::from(height)),
+    ] {
+        if sum > limit
+            && u128::from(limit) * u128::from(scale_denominator)
+                < u128::from(scale_numerator) * u128::from(sum)
+        {
+            scale_numerator = limit;
+            scale_denominator = sum;
+        }
+    }
+
+    let scale = |radius| {
+        u64::try_from(
+            (u128::from(radius) * u128::from(scale_numerator)) / u128::from(scale_denominator),
+        )
+        .unwrap_or(u64::MAX)
+    };
+    NormalizedRadii {
+        top_left: scale(raw[0]),
+        top_right: scale(raw[1]),
+        bottom_right: scale(raw[2]),
+        bottom_left: scale(raw[3]),
+    }
+}
+
+fn rounded_rect_contains(
+    local_x: i64,
+    local_y: i64,
+    width: i64,
+    height: i64,
+    radii: NormalizedRadii,
+) -> bool {
+    if local_x < 0 || local_y < 0 || local_x >= width || local_y >= height {
+        return false;
+    }
+
+    // Twice the pixel center keeps the circle test exact without floating
+    // point and avoids boundary seams between the four corner branches.
+    let center_x = 2 * local_x + 1;
+    let center_y = 2 * local_y + 1;
+    let width = u64::try_from(width).unwrap_or(0);
+    let height = u64::try_from(height).unwrap_or(0);
+    let width_center = 2 * width;
+    let height_center = 2 * height;
+
+    if center_x < i64::try_from(2 * radii.top_left).unwrap_or(i64::MAX)
+        && center_y < i64::try_from(2 * radii.top_left).unwrap_or(i64::MAX)
+    {
+        return in_corner_circle(
+            center_x,
+            center_y,
+            radii.top_left,
+            radii.top_left,
+            radii.top_left,
+        );
+    }
+    if center_x >= i64::try_from(width_center - 2 * radii.top_right).unwrap_or(i64::MIN)
+        && center_y < i64::try_from(2 * radii.top_right).unwrap_or(i64::MAX)
+    {
+        return in_corner_circle(
+            center_x,
+            center_y,
+            width - radii.top_right,
+            radii.top_right,
+            radii.top_right,
+        );
+    }
+    if center_x >= i64::try_from(width_center - 2 * radii.bottom_right).unwrap_or(i64::MIN)
+        && center_y >= i64::try_from(height_center - 2 * radii.bottom_right).unwrap_or(i64::MIN)
+    {
+        return in_corner_circle(
+            center_x,
+            center_y,
+            width - radii.bottom_right,
+            height - radii.bottom_right,
+            radii.bottom_right,
+        );
+    }
+    if center_x < i64::try_from(2 * radii.bottom_left).unwrap_or(i64::MAX)
+        && center_y >= i64::try_from(height_center - 2 * radii.bottom_left).unwrap_or(i64::MIN)
+    {
+        return in_corner_circle(
+            center_x,
+            center_y,
+            radii.bottom_left,
+            height - radii.bottom_left,
+            radii.bottom_left,
+        );
+    }
+    true
+}
+
+fn in_corner_circle(pixel_x: i64, pixel_y: i64, corner_x: u64, corner_y: u64, radius: u64) -> bool {
+    let radius = i128::from(radius) * 2;
+    let dx = i128::from(pixel_x) - i128::from(corner_x) * 2;
+    let dy = i128::from(pixel_y) - i128::from(corner_y) * 2;
+    dx * dx + dy * dy <= radius * radius
+}
+
 /// Paint a uniform border around a rectangle.
 ///
 /// A border is inset from the rectangle's outer edge. When its width exceeds
@@ -237,6 +473,82 @@ mod tests {
         fill_rect(&mut surface, PaintRect::new(1, 0, 1, 1), rgba(1, 2, 3, 0));
         assert_eq!(surface.pixel(0, 0), Some([255, 127, 127, 255]));
         assert_eq!(surface.pixel(1, 0), Some([255, 255, 255, 255]));
+        Ok(())
+    }
+
+    #[test]
+    fn rounded_rect_has_symmetric_binary_corner_coverage() -> Result<(), RgbaSurfaceError> {
+        let mut surface = RgbaSurface::new(5, 5)?;
+        fill_rounded_rect(&mut surface, PaintRect::new(0, 0, 5, 5), 2_u32, rgba(1, 2, 3, 255));
+        for y in 0..5 {
+            for x in 0..5 {
+                let corner = (x == 0 || x == 4) && (y == 0 || y == 4);
+                assert_eq!(surface.pixel(x, y).is_some_and(|pixel| pixel[3] != 0), !corner);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn per_corner_radii_clamp_negative_values_and_scale_intersections() {
+        let normalized = normalize_radii(CornerRadii::new(-1, 9, 9, 9), 10, 8);
+        assert_eq!(normalized.top_left, 0);
+        assert_eq!(normalized.top_right, 4);
+        assert_eq!(normalized.bottom_right, 4);
+        assert_eq!(normalized.bottom_left, 4);
+        assert!(normalized.top_right + normalized.bottom_right <= 8);
+        assert!(normalized.top_left + normalized.top_right <= 10);
+    }
+
+    #[test]
+    fn per_corner_radii_keep_unrounded_corners_filled() -> Result<(), RgbaSurfaceError> {
+        let mut surface = RgbaSurface::new(6, 4)?;
+        fill_rounded_rect(
+            &mut surface,
+            PaintRect::new(0, 0, 6, 4),
+            CornerRadii::new(2, 0, 0, 2),
+            rgba(7, 8, 9, 255),
+        );
+        assert_eq!(surface.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(surface.pixel(5, 0), Some([7, 8, 9, 255]));
+        assert_eq!(surface.pixel(0, 3), Some([0, 0, 0, 0]));
+        assert_eq!(surface.pixel(5, 3), Some([7, 8, 9, 255]));
+        Ok(())
+    }
+
+    #[test]
+    fn rounded_rect_is_clipped_and_zero_sized_geometry_is_empty() -> Result<(), RgbaSurfaceError> {
+        let mut surface = RgbaSurface::new(4, 3)?;
+        fill_rounded_rect(
+            &mut surface,
+            PaintRect::new(-2, -1, 6, 4),
+            CornerRadii::new(2, 3, 4, -5),
+            rgba(4, 5, 6, 255),
+        );
+        assert_eq!(surface.pixel(0, 0), Some([4, 5, 6, 255]));
+        assert_eq!(surface.pixel(2, 2), Some([4, 5, 6, 255]));
+
+        let before = surface.clone();
+        fill_rounded_rect(
+            &mut surface,
+            PaintRect::new(0, 0, 0, u32::MAX),
+            u32::MAX,
+            rgba(9, 8, 7, 255),
+        );
+        assert_eq!(surface, before);
+        Ok(())
+    }
+
+    #[test]
+    fn rounded_rect_preserves_source_over_alpha_and_surface_capacity()
+    -> Result<(), RgbaSurfaceError> {
+        let mut surface = RgbaSurface::new(2, 1)?;
+        surface.fill([255, 255, 255, 255]);
+        let capacity = surface.capacity();
+        fill_rounded_rect(&mut surface, PaintRect::new(0, 0, 2, 1), 1_u32, rgba(255, 0, 0, 128));
+        assert_eq!(surface.pixel(0, 0), Some([255, 127, 127, 255]));
+        assert_eq!(surface.pixel(1, 0), Some([255, 127, 127, 255]));
+        assert_eq!(surface.capacity(), capacity);
         Ok(())
     }
 
