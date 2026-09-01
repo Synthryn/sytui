@@ -1894,6 +1894,10 @@ impl PaintNode {
                 node.stacking = stacking;
                 Self::Clip(node)
             }
+            Self::ClipChain(mut node) => {
+                node.stacking = stacking;
+                Self::ClipChain(node)
+            }
             Self::Transform(mut node) => {
                 node.stacking = stacking;
                 Self::Transform(node)
@@ -2498,10 +2502,26 @@ pub enum PaintStackingContextKind {
     Opacity,
     /// A context whose children are painted under an affine transform.
     Transform,
+    /// A context whose children are restricted by one rectangular clip.
+    Clip,
+    /// A context whose children are restricted by an immutable clip chain.
+    ClipChain,
 }
 
 /// Short spelling for [`PaintStackingContextKind`].
 pub type StackingContextKind = PaintStackingContextKind;
+
+/// Structural clipping scope retained by an analyzed stacking context.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PaintStackingScope<'a> {
+    /// One ordinary rectangular clip.
+    Clip(PaintRect),
+    /// One immutable clip chain, including its parent and coordinate metadata.
+    ClipChain(&'a PaintClipChain),
+}
+
+/// Short spelling for [`PaintStackingScope`].
+pub type StackingScope<'a> = PaintStackingScope<'a>;
 
 /// Stable identity for one analyzed stacking context.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -2684,10 +2704,11 @@ pub struct PaintStackingContext<'a> {
     opacity: u8,
     transform: PaintTransform,
     isolated: bool,
+    scope: Option<PaintStackingScope<'a>>,
     items: Vec<PaintContextItem<'a>>,
 }
 
-impl PaintStackingContext<'_> {
+impl<'a> PaintStackingContext<'a> {
     /// Return this context's stable identity.
     #[must_use]
     pub const fn id(&self) -> PaintContextId {
@@ -2748,6 +2769,30 @@ impl PaintStackingContext<'_> {
         self.transform
     }
 
+    /// Return the retained structural clipping scope, if any.
+    #[must_use]
+    pub const fn scope(&self) -> Option<PaintStackingScope<'a>> {
+        self.scope
+    }
+
+    /// Return the ordinary clip rectangle, if this is a clipped context.
+    #[must_use]
+    pub const fn clip_rect(&self) -> Option<PaintRect> {
+        match self.scope {
+            Some(PaintStackingScope::Clip(rect)) => Some(rect),
+            Some(PaintStackingScope::ClipChain(_)) | None => None,
+        }
+    }
+
+    /// Return the retained immutable clip chain, if this is a chain context.
+    #[must_use]
+    pub const fn clip_chain(&self) -> Option<&PaintClipChain> {
+        match self.scope {
+            Some(PaintStackingScope::ClipChain(chain)) => Some(chain),
+            Some(PaintStackingScope::Clip(_)) | None => None,
+        }
+    }
+
     /// Return whether this context isolates its children from its parent.
     #[must_use]
     pub const fn is_isolated(&self) -> bool {
@@ -2766,7 +2811,8 @@ impl PaintStackingContext<'_> {
         self.kind != PaintStackingContextKind::Root
             && (self.isolated
                 || self.opacity != u8::MAX
-                || self.transform != PaintTransform::identity())
+                || self.transform != PaintTransform::identity()
+                || self.scope.is_some())
     }
 
     /// Return direct child items in resolved context order.
@@ -2908,11 +2954,12 @@ pub type PaintStack<'a> = PaintOrder<'a>;
 pub type PaintContext<'a> = PaintStackingContext<'a>;
 
 #[derive(Clone, Copy)]
-struct PaintContextDescriptor {
+struct PaintContextDescriptor<'a> {
     kind: PaintStackingContextKind,
     opacity: u8,
     transform: PaintTransform,
     isolated: bool,
+    scope: Option<PaintStackingScope<'a>>,
 }
 
 fn analyze_stacking(list: &PaintList) -> Result<PaintOrder<'_>, PaintOrderError> {
@@ -2928,6 +2975,7 @@ fn analyze_stacking(list: &PaintList) -> Result<PaintOrder<'_>, PaintOrderError>
         opacity: u8::MAX,
         transform: PaintTransform::identity(),
         isolated: false,
+        scope: None,
         items: Vec::new(),
     }];
     let mut context_stack: Vec<PaintContextId> = Vec::new();
@@ -2962,6 +3010,7 @@ fn analyze_stacking(list: &PaintList) -> Result<PaintOrder<'_>, PaintOrderError>
                         opacity: descriptor.opacity,
                         transform: descriptor.transform,
                         isolated: descriptor.isolated,
+                        scope: descriptor.scope,
                         items: Vec::new(),
                     });
                     context_stack.push(id);
@@ -3048,31 +3097,42 @@ fn flatten_context<'a>(
     Ok(())
 }
 
-fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor> {
+fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor<'_>> {
     match node {
+        PaintNode::Clip(clip) => Some(PaintContextDescriptor {
+            kind: PaintStackingContextKind::Clip,
+            opacity: u8::MAX,
+            transform: PaintTransform::identity(),
+            isolated: true,
+            scope: Some(PaintStackingScope::Clip(clip.rect)),
+        }),
+        PaintNode::ClipChain(clip) => Some(PaintContextDescriptor {
+            kind: PaintStackingContextKind::ClipChain,
+            opacity: u8::MAX,
+            transform: PaintTransform::identity(),
+            isolated: true,
+            scope: Some(PaintStackingScope::ClipChain(&clip.chain)),
+        }),
         PaintNode::OpacityGroup(group) => Some(PaintContextDescriptor {
             kind: PaintStackingContextKind::Opacity,
             opacity: group.opacity,
             transform: PaintTransform::identity(),
             isolated: true,
+            scope: None,
         }),
         PaintNode::Transform(transform) => Some(PaintContextDescriptor {
             kind: PaintStackingContextKind::Transform,
             opacity: u8::MAX,
             transform: transform.transform,
             isolated: true,
-        }),
-        PaintNode::Image(image) if image.opacity < u8::MAX => Some(PaintContextDescriptor {
-            kind: PaintStackingContextKind::Opacity,
-            opacity: image.opacity,
-            transform: PaintTransform::identity(),
-            isolated: true,
+            scope: None,
         }),
         _ if node.stacking().context => Some(PaintContextDescriptor {
             kind: PaintStackingContextKind::Explicit,
             opacity: u8::MAX,
             transform: PaintTransform::identity(),
             isolated: true,
+            scope: None,
         }),
         _ => None,
     }
@@ -4086,6 +4146,9 @@ mod tests {
             .effective_bounds_for_limits(limits)
             .expect_err("collapsed clip validates translation before early return");
         assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
+    }
+
+    #[test]
     fn stacking_order_sorts_signed_z_and_uses_source_order_for_ties() {
         let first = PaintNode::Rect(
             Rect::new(rect(), PaintColor::rgb(1, 0, 0))
@@ -4158,5 +4221,71 @@ mod tests {
         assert!(error.message().contains("Opacity"));
         assert_eq!(order.entries().len(), 1);
         assert_eq!(order.contexts()[1].opacity(), 127);
+    }
+
+    #[test]
+    fn clip_and_clip_chain_scopes_keep_descendants_atomic_with_siblings() {
+        let chain = PaintClipChain::from_clips([
+            PaintClip::rect(PaintRect::new(0, 0, 6, 4)),
+            PaintClip::rect(PaintRect::new(1, 1, 4, 2)).with_parent(0),
+        ])
+        .expect("clip chain is valid");
+        let clipped = PaintNode::clip(
+            PaintRect::new(0, 0, 8, 4),
+            vec![
+                PaintNode::rect(rect(), PaintColor::default())
+                    .with_stacking(StackingMetadata::new(3, 0, false)),
+            ],
+        )
+        .with_stacking(StackingMetadata::new(1, 0, false));
+        let chained = PaintNode::clip_chain(
+            chain,
+            vec![
+                PaintNode::rect(rect(), PaintColor::default())
+                    .with_stacking(StackingMetadata::new(-2, 0, false)),
+            ],
+        )
+        .with_stacking(StackingMetadata::new(-1, 0, false));
+        let sibling = PaintNode::rect(rect(), PaintColor::default())
+            .with_stacking(StackingMetadata::new(0, 0, false));
+        let list =
+            PaintList::from_nodes(vec![clipped, sibling, chained]).expect("scopes are valid");
+        let order = list.paint_order().expect("stacking analysis");
+
+        assert_eq!(order.contexts().len(), 3);
+        assert_eq!(
+            order.root().child_contexts().collect::<Vec<_>>(),
+            vec![PaintContextId::new(2), PaintContextId::new(1),]
+        );
+        let clip_context = order.context(PaintContextId::new(1)).expect("clip context");
+        assert_eq!(clip_context.kind(), PaintStackingContextKind::Clip);
+        assert_eq!(clip_context.clip_rect(), Some(PaintRect::new(0, 0, 8, 4)));
+        let chain_context = order.context(PaintContextId::new(2)).expect("chain context");
+        assert_eq!(chain_context.kind(), PaintStackingContextKind::ClipChain);
+        assert_eq!(chain_context.clip_chain().expect("chain scope").len(), 2);
+        assert_eq!(
+            order.nodes().map(PaintNode::kind).collect::<Vec<_>>(),
+            vec![PaintNodeKind::Rect, PaintNodeKind::Rect, PaintNodeKind::Rect]
+        );
+        assert_eq!(order.entries()[0].z_index, -2);
+        assert_eq!(order.entries()[1].z_index, 0);
+        assert_eq!(order.entries()[2].z_index, 3);
+        let error = order.flatten().expect_err("clip scopes cannot be dropped");
+        assert_eq!(error.kind(), PaintOrderErrorKind::Unsupported);
+        assert!(error.message().contains("Clip"));
+    }
+
+    #[test]
+    fn translucent_image_keeps_intrinsic_opacity_without_a_synthetic_group() {
+        let image = PaintNode::Image(Image::new(resource(12), rect()).with_opacity(127));
+        let list = PaintList::from_nodes(vec![image]).expect("image is valid");
+        let order = list.paint_order().expect("stacking analysis");
+
+        assert_eq!(order.contexts().len(), 1);
+        assert_eq!(order.entries().len(), 1);
+        assert_eq!(order.entries()[0].context, PaintContextId::new(0));
+        assert!(matches!(order.entries()[0].node, PaintNode::Image(image) if image.opacity == 127));
+        assert!(order.linearized().is_ok());
+        assert!(list.validate().is_ok());
     }
 }

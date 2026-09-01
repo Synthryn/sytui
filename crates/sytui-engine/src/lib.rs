@@ -84,9 +84,9 @@ pub use paint::{
     PaintList, PaintNode, PaintNodeIter, PaintNodeKind, PaintOrder, PaintOrderEntry, PaintOrderError,
     PaintOrderErrorKind, PaintOrderKey, PaintPoint, PaintRect,
     PaintResourceId, PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintShadow,
-    PaintStack, PaintStacking, PaintStackingContext, PaintStackingContextKind, PaintTransform,
-    PaintTraversalEvent, Rect, ResourceRef, RoundedRect, Shadow, StackingContextKind,
-    StackingMetadata, Transform,
+    PaintStack, PaintStacking, PaintStackingContext, PaintStackingContextKind, PaintStackingScope,
+    PaintTransform, PaintTraversalEvent, Rect, ResourceRef, RoundedRect, Shadow,
+    StackingContextKind, StackingMetadata, StackingScope, Transform,
 };
 pub use pixel_geometry::{
     MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelDimensions, PixelGeometry,
