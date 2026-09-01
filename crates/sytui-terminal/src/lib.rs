@@ -17,6 +17,7 @@ mod events;
 mod geometry_probe;
 mod io;
 mod key;
+mod kitty_command;
 mod kitty_probe;
 mod lifecycle;
 mod output;
@@ -94,6 +95,17 @@ pub use key::{
     InputFeedResult, InputParser, InputParserError, InputParserLimits, InputParserState,
     InputReplyKind, InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES,
     TerminalInputEvent, parse_key,
+};
+pub use kitty_command::{
+    KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandAction,
+    KittyCommandBuilder, KittyCommandError, KittyCommandField, KittyCommandQuiet,
+    KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyGraphicsCommand,
+    KittyGraphicsCommandEncoder, KittyGraphicsId, KittyGraphicsPayloadDeclaration, KittyId,
+    KittyImageId, KittyImageNumber, KittyPayloadDeclaration, KittyPlacementId, KittyQuiet,
+    KittyTransmission, MAX_KITTY_APC_BYTES, MAX_KITTY_COMMAND_BYTES, MAX_KITTY_COMMAND_FIELDS,
+    MAX_KITTY_CONTROL_BYTES, MAX_KITTY_CONTROL_DATA_BYTES, MAX_KITTY_ENVELOPE_BYTES,
+    MAX_KITTY_FIELD_BYTES, MAX_KITTY_FIELD_VALUE_BYTES, MAX_KITTY_PAYLOAD_BYTES,
+    encode_kitty_command,
 };
 pub use kitty_probe::{
     DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
