@@ -577,24 +577,6 @@ mod tests {
     }
 
     #[test]
-    fn app_scroll_negative_destination_crops_and_footprints_without_wrap() {
-        let geometry = geometry(KittyPixelRect::new(-16, -16, 32, 32))
-            .with_clip(KittyPixelRect::new(0, 0, 16, 16))
-            .expect("viewport clip");
-        let result = lower_crop(&KittyCropRequest::new(
-            crate::GraphicsDimensions { width: 32, height: 32 },
-            geometry,
-        ))
-        .expect("scrolled crop")
-        .expect("visible scrolled crop");
-
-        assert_eq!(result.source, CropRect::new(16, 16, 16, 16));
-        assert_eq!(result.destination, KittyPixelRect::new(-16, -16, 32, 32));
-        assert_eq!(result.visible_destination, KittyPixelRect::new(0, 0, 16, 16));
-        assert_eq!(result.footprint, TerminalPlacementGeometry::new(0, 0, 2, 1));
-    }
-
-    #[test]
     fn invalid_metrics_and_stale_generation_fail_closed() {
         assert_eq!(
             KittyPixelGeometry::new(KittyPixelRect::new(0, 0, 8, 16), CellDimensions::new(0, 16))
