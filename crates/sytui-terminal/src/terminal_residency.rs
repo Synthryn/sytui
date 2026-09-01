@@ -665,6 +665,41 @@ impl TerminalImageResidencyLedger {
         Ok(self.snapshot(key, entry))
     }
 
+    pub(crate) fn validate_upload(
+        &self,
+        resource: GraphicsResourceKey,
+        format: KittyFormat,
+    ) -> Result<(), TerminalImageResidencyError> {
+        let key = TerminalImageResidencyKey::new(resource, format);
+        self.check_upload_generation(resource)?;
+        if self.entries.get(&key).is_some_and(|entry| !entry.state.is_lost()) {
+            return Ok(());
+        }
+        let stale_count = self.stale_key_count(resource);
+        let replaces_lost = self.entries.get(&key).is_some_and(|entry| entry.state.is_lost());
+        let retained_after = self
+            .entries
+            .len()
+            .saturating_sub(stale_count)
+            .saturating_sub(usize::from(replaces_lost));
+        let projected = retained_after.saturating_add(1);
+        if projected > self.limits.max_residencies {
+            return Err(TerminalImageResidencyError::ResidencyLimitExceeded {
+                actual: projected,
+                maximum: self.limits.max_residencies,
+            });
+        }
+        if self.id_exhausted {
+            return Err(TerminalImageResidencyError::IdExhausted);
+        }
+        let image_id = KittyImageId::new(self.next_id)
+            .map_err(|_| TerminalImageResidencyError::IdExhausted)?;
+        if self.by_id.contains_key(&image_id) {
+            return Err(TerminalImageResidencyError::IdCollision { image_id });
+        }
+        Ok(())
+    }
+
     /// Admit or reuse a residency from an application graphics encoding.
     ///
     /// # Errors
@@ -757,7 +792,7 @@ impl TerminalImageResidencyLedger {
         self.transition(token, TerminalImageResidencyState::Lost)
     }
 
-    /// Remove a current residency after its terminal cleanup has completed.
+    /// Remove a lost residency after its terminal cleanup has completed.
     ///
     /// Unlike [`Self::mark_lost`], this drops the local tombstone and permits
     /// the bounded ledger to reclaim the residency slot. The complete token
@@ -767,7 +802,7 @@ impl TerminalImageResidencyLedger {
     ///
     /// Returns a stale-session, stale-generation, identity, or missing error
     /// when `token` is not current.
-    pub fn remove(
+    pub(crate) fn remove(
         &mut self,
         token: TerminalImageResidency,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
@@ -786,12 +821,14 @@ impl TerminalImageResidencyLedger {
         if current.image_id != token.image_id {
             return Err(TerminalImageResidencyError::IdentityCollision { id: token.resource_id() });
         }
+        if current.state != TerminalImageResidencyState::Lost || !token.is_lost() {
+            return Err(TerminalImageResidencyError::InvalidTransition {
+                from: current.state,
+                to: TerminalImageResidencyState::Lost,
+            });
+        }
         self.entries.remove(&token.key);
         self.by_id.remove(&token.image_id);
-        let keep_resource = self.entries.keys().any(|key| key.resource_id() == token.resource_id());
-        if !keep_resource {
-            self.active_resources.remove(&token.resource_id());
-        }
         Ok(self.snapshot(token.key, current))
     }
 
@@ -1240,10 +1277,41 @@ mod tests {
         let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
         let mut ledger = TerminalImageResidencyLedger::new();
         let image = ledger.upload(key, KittyFormat::Rgba).expect("image");
+        assert!(matches!(
+            ledger.remove(image),
+            Err(TerminalImageResidencyError::InvalidTransition { .. })
+        ));
         let lost = ledger.mark_lost(image).expect("lost");
         ledger.remove(lost).expect("remove");
         assert!(ledger.is_empty());
         assert!(matches!(ledger.mark_lost(lost), Err(TerminalImageResidencyError::Missing { .. })));
+    }
+
+    #[test]
+    fn removing_new_generation_keeps_resource_generation_high_water() {
+        let mut resources = resource_ledger();
+        let old = resource(&mut resources, 1, &[1, 2, 3, 4]);
+        let mut ledger = TerminalImageResidencyLedger::new();
+        let old_image = ledger.upload(old, KittyFormat::Rgba).expect("old image");
+        let old_lost = ledger.mark_lost(old_image).expect("old lost");
+        ledger.remove(old_lost).expect("old remove");
+        let new = resources
+            .replace(GraphicsResourceInput::new(
+                GraphicsResourceId::new(1).expect("resource id"),
+                GraphicsResourceKind::Media,
+                GraphicsEncoding::RawRgba,
+                1,
+                1,
+                &[5, 6, 7, 8],
+            ))
+            .expect("replacement");
+        let new_image = ledger.upload(new, KittyFormat::Rgba).expect("new image");
+        let new_lost = ledger.mark_lost(new_image).expect("new lost");
+        ledger.remove(new_lost).expect("new remove");
+        assert!(matches!(
+            ledger.upload(old, KittyFormat::Rgba),
+            Err(TerminalImageResidencyError::StaleGeneration { .. })
+        ));
     }
 
     #[test]

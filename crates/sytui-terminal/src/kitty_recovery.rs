@@ -184,53 +184,6 @@ pub enum KittyRecoveryOperation {
     Close,
 }
 
-/// Session-generation input accepted by reset/reconnect helpers.
-pub trait IntoKittyRecoveryGeneration {
-    /// Convert the input to a complete witness using the current route when
-    /// only a numeric session generation was supplied.
-    ///
-    /// # Errors
-    ///
-    /// Returns a witness error when the numeric or route generation cannot be
-    /// represented by the bounded probe-generation contract.
-    fn into_kitty_generation(
-        self,
-        current: &ProbeGeneration,
-    ) -> Result<ProbeGeneration, KittyRecoveryError>;
-}
-
-impl IntoKittyRecoveryGeneration for ProbeGeneration {
-    fn into_kitty_generation(
-        self,
-        _current: &ProbeGeneration,
-    ) -> Result<ProbeGeneration, KittyRecoveryError> {
-        Ok(self)
-    }
-}
-
-impl IntoKittyRecoveryGeneration for &ProbeGeneration {
-    fn into_kitty_generation(
-        self,
-        _current: &ProbeGeneration,
-    ) -> Result<ProbeGeneration, KittyRecoveryError> {
-        Ok(self.clone())
-    }
-}
-
-impl IntoKittyRecoveryGeneration for u64 {
-    fn into_kitty_generation(
-        self,
-        current: &ProbeGeneration,
-    ) -> Result<ProbeGeneration, KittyRecoveryError> {
-        ProbeGeneration::new(self, current.route()).map_err(|_| {
-            KittyRecoveryError::SessionMismatch {
-                expected: current.clone(),
-                actual: current.clone(),
-            }
-        })
-    }
-}
-
 /// Stable recovery failure categories.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KittyRecoveryErrorKind {
@@ -264,6 +217,8 @@ pub enum KittyRecoveryErrorKind {
     Session,
     /// A cleanup command could not be built or acknowledged.
     Cleanup,
+    /// An acknowledgement arrived before its exact transfer was written.
+    NotTransmitted,
     /// The requested encoding cannot be represented by Kitty.
     UnsupportedFormat,
     /// The requested Kitty format does not match the immutable resource.
@@ -309,6 +264,8 @@ pub enum KittyRecoveryError {
     Session(SessionError),
     /// A cleanup plan could not be completed.
     Cleanup,
+    /// An acknowledgement arrived before its exact transfer was written.
+    NotTransmitted { image_id: KittyImageId, session_generation: u64 },
     /// The resource encoding is not a Kitty direct format.
     UnsupportedFormat { encoding: GraphicsEncoding },
     /// The requested Kitty format does not match the immutable resource format.
@@ -343,6 +300,7 @@ impl KittyRecoveryError {
             Self::Command(_) => KittyRecoveryErrorKind::Command,
             Self::Session(_) => KittyRecoveryErrorKind::Session,
             Self::Cleanup => KittyRecoveryErrorKind::Cleanup,
+            Self::NotTransmitted { .. } => KittyRecoveryErrorKind::NotTransmitted,
             Self::UnsupportedFormat { .. } => KittyRecoveryErrorKind::UnsupportedFormat,
             Self::FormatMismatch { .. } => KittyRecoveryErrorKind::FormatMismatch,
             Self::MissingPlacement { .. } => KittyRecoveryErrorKind::MissingPlacement,
@@ -385,6 +343,10 @@ impl fmt::Display for KittyRecoveryError {
             Self::Command(error) => error.fmt(formatter),
             Self::Session(error) => error.fmt(formatter),
             Self::Cleanup => formatter.write_str("Kitty recovery cleanup failed"),
+            Self::NotTransmitted { image_id, session_generation } => write!(
+                formatter,
+                "Kitty image {image_id:?} acknowledgement arrived before transmission in session {session_generation}"
+            ),
             Self::UnsupportedFormat { encoding } => {
                 write!(
                     formatter,
@@ -604,6 +566,11 @@ struct PreparedAction {
     placements: Vec<(KittyRecoveryPlacementId, TerminalPlacement)>,
 }
 
+struct CleanupSelection {
+    images: Vec<TerminalImageResidency>,
+    placements: Vec<TerminalPlacement>,
+}
+
 #[derive(Clone, Debug)]
 struct EncodedTransfer {
     bytes: Vec<u8>,
@@ -804,7 +771,7 @@ impl KittyRecovery {
             self.check_session(session)?;
             return Ok(());
         }
-        self.reset_for_generation(generation.clone())
+        self.reset_for_generation_local(generation.clone())
     }
 
     /// Compatibility spelling for [`Self::bind_session`].
@@ -829,7 +796,7 @@ impl KittyRecovery {
     ///
     /// Returns the underlying resource or Kitty-format admission error before
     /// any coordinator state is changed.
-    pub fn insert_resource(
+    fn insert_resource_local(
         &mut self,
         input: GraphicsResourceInput<'_>,
     ) -> Result<GraphicsResourceKey, KittyRecoveryError> {
@@ -847,7 +814,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::insert_resource`].
-    pub fn insert_resource_for_session<IO, PLATFORM>(
+    pub fn insert_resource<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         input: GraphicsResourceInput<'_>,
@@ -857,7 +824,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.insert_resource(input)
+        self.insert_resource_local(input)
     }
 
     /// Insert one immutable resource and mark it visible for this session.
@@ -866,12 +833,12 @@ impl KittyRecovery {
     ///
     /// Returns the underlying resource or Kitty-format admission error before
     /// any coordinator state is changed.
-    pub fn insert_visible_resource(
+    fn insert_visible_resource_local(
         &mut self,
         input: GraphicsResourceInput<'_>,
     ) -> Result<GraphicsResourceKey, KittyRecoveryError> {
-        let key = self.insert_resource(input)?;
-        if let Err(error) = self.set_visible(key, true) {
+        let key = self.insert_resource_local(input)?;
+        if let Err(error) = self.set_visible_local(key, true) {
             let _ = self.resources.release(key);
             return Err(error);
         }
@@ -885,7 +852,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::insert_visible_resource`].
-    pub fn insert_visible_resource_for_session<IO, PLATFORM>(
+    pub fn insert_visible_resource<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         input: GraphicsResourceInput<'_>,
@@ -895,81 +862,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.insert_visible_resource(input)
-    }
-
-    /// Replace one resource generation while preserving its placement intents.
-    ///
-    /// Existing terminal identities are queued for bounded cleanup before the
-    /// replacement is transmitted. The resource ledger mutation is performed
-    /// only after all cleanup and format checks pass.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error before changing any ledger when the resource is stale,
-    /// the format is unsupported, or cleanup/action capacity is exhausted.
-    pub fn replace_resource(
-        &mut self,
-        input: GraphicsResourceInput<'_>,
-    ) -> Result<GraphicsResourceKey, KittyRecoveryError> {
-        self.ensure_mutation(KittyRecoveryOperation::Upload)?;
-        let requested = kitty_format(input.format)?;
-        let old = self.resource_key(input.id)?;
-        if self.retiring_resources.contains(&old) {
-            return Err(KittyRecoveryError::InvalidState {
-                operation: KittyRecoveryOperation::Upload,
-                state: self.state,
-            });
-        }
-        let requested_formats = self.requested_formats.get(&old).cloned().unwrap_or_default();
-        if requested_formats.iter().any(|format| *format != requested) {
-            return Err(KittyRecoveryError::FormatMismatch { encoding: input.format, requested });
-        }
-        for spec in self.intents.values().filter(|spec| spec.resource == old) {
-            if spec.format != requested {
-                return Err(KittyRecoveryError::FormatMismatch {
-                    encoding: input.format,
-                    requested: spec.format,
-                });
-            }
-            validate_geometry_for_replacement(spec.geometry)?;
-            validate_crop_for_replacement(
-                crate::GraphicsDimensions {
-                    width: input.dimensions.width,
-                    height: input.dimensions.height,
-                },
-                spec.crop,
-            )?;
-        }
-        let mut work = self.resource_cleanup(old, None, false)?;
-        self.ensure_action_capacity(work.iter().map(|work| work.plan.remaining()).sum())?;
-        let replacement = self.resources.replace(input)?;
-        if replacement == old {
-            return Ok(replacement);
-        }
-        self.requested_formats.remove(&old);
-        if !requested_formats.is_empty() {
-            self.requested_formats.insert(replacement, requested_formats);
-        }
-        for spec in self.intents.values_mut() {
-            if spec.resource == old {
-                spec.resource = replacement;
-            }
-        }
-        self.mark_resource_lost(old);
-        self.retire_transmissions(old);
-        self.retiring_resources.insert(old);
-        self.pending_replacements.insert(old, replacement);
-        for cleanup in &mut work {
-            cleanup.replacement = Some(replacement);
-        }
-        self.queue_cleanup(work);
-        if self.cleanup.is_empty() {
-            self.finish_resource_cleanup(old, Some(replacement), false)?;
-        } else {
-            self.invalidate_actions();
-        }
-        Ok(replacement)
+        self.insert_visible_resource_local(input)
     }
 
     /// Replace a resource after validating a live session witness.
@@ -979,9 +872,9 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::replace_resource`].
-    pub fn replace_resource_for_session<IO, PLATFORM>(
+    pub fn replace_resource<IO, PLATFORM>(
         &mut self,
-        session: &TerminalSession<IO, PLATFORM>,
+        session: &mut TerminalSession<IO, PLATFORM>,
         input: GraphicsResourceInput<'_>,
     ) -> Result<GraphicsResourceKey, KittyRecoveryError>
     where
@@ -989,7 +882,45 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.replace_resource(input)
+        self.ensure_mutation(KittyRecoveryOperation::Upload)?;
+        let (old, requested_formats, mut plans, predicted) = self.replacement_preflight(&input)?;
+        if predicted == old {
+            return Ok(old);
+        }
+        for plan in &mut plans {
+            if let Err(error) = write_cleanup_plan_commands(&plan.plan, session) {
+                if matches!(error, KittyRecoveryError::Session(SessionError::OutputFenced)) {
+                    self.mark_recovery_pending();
+                } else {
+                    self.invalidate_actions();
+                }
+                return Err(error);
+            }
+        }
+        for plan in &mut plans {
+            let steps = plan.plan.len();
+            for _ in 0..steps {
+                plan.plan
+                    .acknowledge_current(&mut self.images, &mut self.placements)
+                    .map_err(map_cleanup_error)?;
+            }
+        }
+        self.reclaim_resource_residencies(old);
+        self.current.retain(|_, placement| placement.resource() != old);
+        let replacement = self.resources.replace(input)?;
+        self.requested_formats.remove(&old);
+        if !requested_formats.is_empty() {
+            self.requested_formats.insert(replacement, requested_formats);
+        }
+        for spec in self.intents.values_mut() {
+            if spec.resource == old {
+                spec.resource = replacement;
+            }
+        }
+        self.retire_transmissions(old);
+        self.rebuild_resource(replacement)?;
+        self.invalidate_actions();
+        Ok(replacement)
     }
 
     /// Release one logical resource reference and reconcile terminal state.
@@ -998,7 +929,7 @@ impl KittyRecovery {
     ///
     /// Returns an error before releasing when the resource is stale or cleanup
     /// capacity is exhausted.
-    pub fn release_resource(
+    fn release_resource_local(
         &mut self,
         resource: GraphicsResourceKey,
     ) -> Result<(), KittyRecoveryError> {
@@ -1030,15 +961,6 @@ impl KittyRecovery {
         Ok(())
     }
 
-    /// Compatibility spelling for [`Self::release_resource`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::release_resource`].
-    pub fn release(&mut self, resource: GraphicsResourceKey) -> Result<(), KittyRecoveryError> {
-        self.release_resource(resource)
-    }
-
     /// Release a resource after validating a live session witness.
     ///
     /// # Errors
@@ -1046,7 +968,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::release_resource`].
-    pub fn release_resource_for_session<IO, PLATFORM>(
+    pub fn release_resource<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         resource: GraphicsResourceKey,
@@ -1056,7 +978,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.release_resource(resource)
+        self.release_resource_local(resource)
     }
 
     /// Return the terminal image residency ledger.
@@ -1124,12 +1046,13 @@ impl KittyRecovery {
     ///
     /// Returns an error when the resource is stale, its encoding is not a
     /// Kitty format, or the coordinator is waiting for reconnect/closing.
-    pub fn set_visible(
+    fn set_visible_local(
         &mut self,
         resource: GraphicsResourceKey,
         visible: bool,
     ) -> Result<(), KittyRecoveryError> {
         self.ensure_mutation(KittyRecoveryOperation::Upload)?;
+        let prior_visible = self.resources.lookup(resource)?.is_visible();
         let format = visible.then(|| kitty_format(resource.format())).transpose()?;
         if self.retiring_resources.contains(&resource) {
             return Err(KittyRecoveryError::InvalidState {
@@ -1147,7 +1070,7 @@ impl KittyRecovery {
         self.resources.set_visible(resource, visible)?;
         if let Some(format) = format {
             if let Err(error) = self.ensure_residency_internal(resource, format, false) {
-                let _ = self.resources.set_visible(resource, false);
+                let _ = self.resources.set_visible(resource, prior_visible);
                 return Err(error);
             }
         } else if !placement_uses_resource {
@@ -1173,7 +1096,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not the coordinator's bound witness, or the
     /// errors from [`Self::set_visible`].
-    pub fn set_visible_for_session<IO, PLATFORM>(
+    pub fn set_visible<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         resource: GraphicsResourceKey,
@@ -1184,20 +1107,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.set_visible(resource, visible)
-    }
-
-    /// Compatibility spelling for [`Self::set_visible`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::set_visible`].
-    pub fn mark_visible(
-        &mut self,
-        resource: GraphicsResourceKey,
-        visible: bool,
-    ) -> Result<(), KittyRecoveryError> {
-        self.set_visible(resource, visible)
+        self.set_visible_local(resource, visible)
     }
 
     /// Explicitly make one resource resident in the current session.
@@ -1206,7 +1116,7 @@ impl KittyRecovery {
     ///
     /// Returns an error when the resource or terminal residency is stale, or
     /// the coordinator is waiting for reconnect/closing.
-    pub fn ensure_residency(
+    fn ensure_residency_local(
         &mut self,
         resource: GraphicsResourceKey,
         format: KittyFormat,
@@ -1222,7 +1132,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::ensure_residency`].
-    pub fn ensure_residency_for_session<IO, PLATFORM>(
+    pub fn ensure_residency<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         resource: GraphicsResourceKey,
@@ -1233,20 +1143,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.ensure_residency(resource, format)
-    }
-
-    /// Compatibility spelling for [`Self::ensure_residency`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::ensure_residency`].
-    pub fn upload(
-        &mut self,
-        resource: GraphicsResourceKey,
-        format: KittyFormat,
-    ) -> Result<TerminalImageResidency, KittyRecoveryError> {
-        self.ensure_residency(resource, format)
+        self.ensure_residency_local(resource, format)
     }
 
     /// Return a current residency for an application resource and format.
@@ -1267,15 +1164,38 @@ impl KittyRecovery {
 
     /// Confirm a terminal upload using its generation-correlated token.
     ///
+    /// The token must have been written successfully by this coordinator in
+    /// the same live session and route. A premature acknowledgement is
+    /// rejected before the residency ledger is touched.
+    ///
     /// # Errors
     ///
-    /// Returns the underlying residency transition error when `residency` is
-    /// stale or missing.
-    pub fn confirm_residency(
+    /// Returns an error when `session` is stale/inactive, the token was not
+    /// written by this coordinator, or the residency transition is invalid.
+    pub fn confirm_residency<IO, PLATFORM>(
+        &mut self,
+        session: &TerminalSession<IO, PLATFORM>,
+        residency: TerminalImageResidency,
+    ) -> Result<TerminalImageResidency, KittyRecoveryError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        self.check_session(session)?;
+        self.confirm_residency_local(residency)
+    }
+
+    fn confirm_residency_local(
         &mut self,
         residency: TerminalImageResidency,
     ) -> Result<TerminalImageResidency, KittyRecoveryError> {
         self.ensure_not_closed()?;
+        if !self.transmitted.contains(&TransmissionToken::new(residency)) {
+            return Err(KittyRecoveryError::NotTransmitted {
+                image_id: residency.image_id(),
+                session_generation: residency.session_generation(),
+            });
+        }
         let confirmed = self.images.confirm(residency).map_err(KittyRecoveryError::Residency)?;
         self.transmitted.insert(TransmissionToken::new(confirmed));
         self.invalidate_actions();
@@ -1299,7 +1219,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.confirm_residency(residency)
+        self.confirm_residency_local(residency)
     }
 
     fn ensure_residency_internal(
@@ -1335,7 +1255,7 @@ impl KittyRecovery {
     ///
     /// Returns an error when the resource, image, geometry, crop, or recovery
     /// state is invalid.
-    pub fn create_placement(
+    fn create_placement_local(
         &mut self,
         spec: KittyRecoveryPlacementSpec,
     ) -> Result<KittyRecoveryPlacement, KittyRecoveryError> {
@@ -1375,7 +1295,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::create_placement`].
-    pub fn create_placement_for_session<IO, PLATFORM>(
+    pub fn create_placement<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         spec: KittyRecoveryPlacementSpec,
@@ -1385,19 +1305,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.create_placement(spec)
-    }
-
-    /// Compatibility spelling for [`Self::create_placement`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::create_placement`].
-    pub fn place(
-        &mut self,
-        spec: KittyRecoveryPlacementSpec,
-    ) -> Result<KittyRecoveryPlacement, KittyRecoveryError> {
-        self.create_placement(spec)
+        self.create_placement_local(spec)
     }
 
     /// Return the current token for an application placement handle.
@@ -1432,7 +1340,7 @@ impl KittyRecovery {
     ///
     /// Returns an error when the coordinator is closing/closed or the terminal
     /// placement token is stale.
-    pub fn delete_placement(
+    fn delete_placement_local(
         &mut self,
         id: KittyRecoveryPlacementId,
     ) -> Result<bool, KittyRecoveryError> {
@@ -1456,13 +1364,13 @@ impl KittyRecovery {
                 && other.image_id() == image.image_id()
         });
         let orphan = !other_placement && !self.image_is_desired_except(image, Some(id));
+        self.ensure_action_capacity(if orphan { 2 } else { 1 })?;
         let plan = if orphan {
             KittyDeletePlan::for_image(image, [placement])
         } else {
             KittyDeletePlan::for_placement(placement)
         }
         .map_err(|_| KittyRecoveryError::Cleanup)?;
-        self.ensure_action_capacity(plan.remaining())?;
         self.cleanup.push(CleanupWork {
             plan,
             placement: Some(id),
@@ -1486,7 +1394,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::delete_placement`].
-    pub fn delete_placement_for_session<IO, PLATFORM>(
+    pub fn delete_placement<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         id: KittyRecoveryPlacementId,
@@ -1496,7 +1404,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.delete_placement(id)
+        self.delete_placement_local(id)
     }
 
     /// Record a terminal-side residency loss and require a newer session.
@@ -1504,7 +1412,7 @@ impl KittyRecovery {
     /// # Errors
     ///
     /// Returns an error when `residency` is stale or the coordinator is closed.
-    pub fn mark_residency_lost(
+    fn mark_residency_lost_local(
         &mut self,
         residency: TerminalImageResidency,
     ) -> Result<(), KittyRecoveryError> {
@@ -1525,7 +1433,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::mark_residency_lost`].
-    pub fn mark_residency_lost_for_session<IO, PLATFORM>(
+    pub fn mark_residency_lost<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         residency: TerminalImageResidency,
@@ -1535,16 +1443,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.mark_residency_lost(residency)
-    }
-
-    /// Compatibility spelling for [`Self::mark_residency_lost`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::mark_residency_lost`].
-    pub fn lose(&mut self, residency: TerminalImageResidency) -> Result<(), KittyRecoveryError> {
-        self.mark_residency_lost(residency)
+        self.mark_residency_lost_local(residency)
     }
 
     /// Record an interrupted/partial upload and require a newer session.
@@ -1552,11 +1451,11 @@ impl KittyRecovery {
     /// # Errors
     ///
     /// Returns the errors from [`Self::mark_residency_lost`].
-    pub fn mark_partial_upload(
+    fn mark_partial_upload_local(
         &mut self,
         residency: TerminalImageResidency,
     ) -> Result<(), KittyRecoveryError> {
-        self.mark_residency_lost(residency)
+        self.mark_residency_lost_local(residency)
     }
 
     /// Record a partial upload after validating a live session witness.
@@ -1566,7 +1465,7 @@ impl KittyRecovery {
     /// Returns [`KittyRecoveryError::SessionMismatch`] before changing any
     /// ledger when `session` is not bound to this coordinator, or the errors
     /// from [`Self::mark_partial_upload`].
-    pub fn mark_partial_upload_for_session<IO, PLATFORM>(
+    pub fn mark_partial_upload<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
         residency: TerminalImageResidency,
@@ -1576,41 +1475,14 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.mark_partial_upload(residency)
-    }
-
-    /// Compatibility spelling for [`Self::mark_partial_upload`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::mark_partial_upload`].
-    pub fn partial_upload(
-        &mut self,
-        residency: TerminalImageResidency,
-    ) -> Result<(), KittyRecoveryError> {
-        self.mark_partial_upload(residency)
+        self.mark_partial_upload_local(residency)
     }
 
     /// Record a backend failure without discarding application resources.
-    pub fn mark_backend_error(&mut self) {
+    fn mark_backend_error_local(&mut self) {
         if !matches!(self.state, KittyRecoveryState::Closed) {
             self.mark_recovery_pending();
         }
-    }
-
-    /// Compatibility spelling for [`Self::mark_backend_error`].
-    pub fn backend_error(&mut self) {
-        self.mark_backend_error();
-    }
-
-    /// Record a backend error while retaining the error at the caller.
-    pub fn record_backend_error(&mut self, _error: SessionError) {
-        self.mark_backend_error();
-    }
-
-    /// Compatibility spelling for [`Self::mark_backend_error`].
-    pub fn on_backend_error(&mut self) {
-        self.mark_backend_error();
     }
 
     /// Record a backend error after validating a live session witness.
@@ -1619,7 +1491,7 @@ impl KittyRecovery {
     ///
     /// Returns [`KittyRecoveryError::SessionMismatch`] without changing
     /// coordinator state when `session` is not bound to this coordinator.
-    pub fn mark_backend_error_for_session<IO, PLATFORM>(
+    pub fn mark_backend_error<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
     ) -> Result<(), KittyRecoveryError>
@@ -1628,51 +1500,28 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         self.check_session(session)?;
-        self.mark_backend_error();
+        self.mark_backend_error_local();
         Ok(())
     }
 
-    /// Record a session failure and fence incremental recovery output.
-    pub fn on_session_error(&mut self, _error: SessionError) {
-        self.mark_backend_error();
-    }
-
-    /// Reset terminal-owned ledgers for the next session generation.
-    ///
-    /// This operation never clears immutable application bytes. Visible
-    /// resources and retained placement intents are rebuilt in stable order;
-    /// hidden resources without a placement remain lazy.
+    /// Record a session error after validating its live session witness.
     ///
     /// # Errors
     ///
-    /// Returns an error when the generation is not newer, the reset bound is
-    /// exhausted, or a dependency cannot be rebuilt.
-    pub fn reset(&mut self) -> Result<(), KittyRecoveryError> {
-        let next = self
-            .session_generation()
-            .checked_add(1)
-            .ok_or(KittyRecoveryError::GenerationExhausted)?;
-        let generation = ProbeGeneration::new(next, self.generation.route()).map_err(|_| {
-            KittyRecoveryError::SessionMismatch {
-                expected: self.generation.clone(),
-                actual: self.generation.clone(),
-            }
-        })?;
-        self.reset_for_generation(generation)
-    }
-
-    /// Reset terminal-owned ledgers for an explicitly newer generation.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the generation is not newer, the reset bound is
-    /// exhausted, or a dependency cannot be rebuilt.
-    pub fn reset_for<G>(&mut self, generation: G) -> Result<(), KittyRecoveryError>
+    /// Returns [`KittyRecoveryError::SessionMismatch`] without changing
+    /// coordinator state when `session` is not bound to this coordinator.
+    pub fn on_session_error<IO, PLATFORM>(
+        &mut self,
+        session: &TerminalSession<IO, PLATFORM>,
+        _error: SessionError,
+    ) -> Result<(), KittyRecoveryError>
     where
-        G: IntoKittyRecoveryGeneration,
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
     {
-        let generation = generation.into_kitty_generation(&self.generation)?;
-        self.reset_for_generation(generation)
+        self.check_session(session)?;
+        self.mark_backend_error_local();
+        Ok(())
     }
 
     /// Reset terminal-owned ledgers for a complete newer session/route witness.
@@ -1681,7 +1530,7 @@ impl KittyRecovery {
     ///
     /// Returns an error when the witness is not newer, the reset bound is
     /// exhausted, or a dependency cannot be rebuilt.
-    pub fn reset_for_generation(
+    fn reset_for_generation_local(
         &mut self,
         generation: ProbeGeneration,
     ) -> Result<(), KittyRecoveryError> {
@@ -1739,28 +1588,15 @@ impl KittyRecovery {
         Ok(())
     }
 
-    /// Compatibility spelling for [`Self::reset_for`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::reset_for`].
-    pub fn reconnect<G>(&mut self, generation: G) -> Result<(), KittyRecoveryError>
-    where
-        G: IntoKittyRecoveryGeneration,
-    {
-        self.reset_for(generation)
-    }
-
-    /// Reconnect using a complete session/route witness.
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::reset_for_generation`].
-    pub fn reconnect_generation(
-        &mut self,
-        generation: ProbeGeneration,
-    ) -> Result<(), KittyRecoveryError> {
-        self.reset_for_generation(generation)
+    #[cfg(test)]
+    fn reset_for_test(&mut self) -> Result<(), KittyRecoveryError> {
+        let session_generation = self
+            .session_generation()
+            .checked_add(1)
+            .ok_or(KittyRecoveryError::GenerationExhausted)?;
+        let generation = ProbeGeneration::new(session_generation, self.generation.route())
+            .unwrap_or_else(|_| panic!("generation"));
+        self.reset_for_generation_local(generation)
     }
 
     /// Reconnect from a live terminal session's current witness.
@@ -1777,7 +1613,7 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         Self::ensure_live_session(session)?;
-        self.reset_for_generation(session.probe_generation().clone())
+        self.reset_for_generation_local(session.probe_generation().clone())
     }
 
     /// Reset from a live terminal session's current witness.
@@ -1794,37 +1630,71 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         Self::ensure_live_session(session)?;
-        self.reset_for_generation(session.probe_generation().clone())
+        self.reset_for_generation_local(session.probe_generation().clone())
     }
 
-    /// Compatibility spelling for [`Self::reset`].
+    /// Reset from the current live terminal session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors from [`Self::reset_for_session`].
+    pub fn reset<IO, PLATFORM>(
+        &mut self,
+        session: &TerminalSession<IO, PLATFORM>,
+    ) -> Result<(), KittyRecoveryError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        self.reset_for_session(session)
+    }
+
+    /// Reconnect and rebuild from the current live terminal session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors from [`Self::reconnect_session`].
+    pub fn reconnect<IO, PLATFORM>(
+        &mut self,
+        session: &TerminalSession<IO, PLATFORM>,
+    ) -> Result<(), KittyRecoveryError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        self.reconnect_session(session)
+    }
+
+    /// Recover from the current live terminal session generation.
     ///
     /// # Errors
     ///
     /// Returns the errors from [`Self::reset`].
-    pub fn recover(&mut self) -> Result<(), KittyRecoveryError> {
-        self.reset()
+    pub fn recover<IO, PLATFORM>(
+        &mut self,
+        session: &TerminalSession<IO, PLATFORM>,
+    ) -> Result<(), KittyRecoveryError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        self.reset_for_session(session)
     }
 
-    /// Compatibility spelling for [`Self::reconnect`].
+    /// Reconnect using the current live terminal session generation.
     ///
     /// # Errors
     ///
     /// Returns the errors from [`Self::reconnect`].
-    pub fn on_reconnect<G>(&mut self, generation: G) -> Result<(), KittyRecoveryError>
+    pub fn on_reconnect<IO, PLATFORM>(
+        &mut self,
+        session: &TerminalSession<IO, PLATFORM>,
+    ) -> Result<(), KittyRecoveryError>
     where
-        G: IntoKittyRecoveryGeneration,
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
     {
-        self.reconnect(generation)
-    }
-
-    /// Reset using the next generation after a reconnect.
-    ///
-    /// # Errors
-    ///
-    /// Returns the errors from [`Self::reset`].
-    pub fn reconnect_next(&mut self) -> Result<(), KittyRecoveryError> {
-        self.reset()
+        self.reconnect_session(session)
     }
 
     /// Write one complete pending transfer/placement frame.
@@ -1904,7 +1774,7 @@ impl KittyRecovery {
     }
 
     /// Close without terminal writes, fencing all terminal tokens.
-    pub fn close(&mut self) -> KittyRecoveryCloseOutcome {
+    pub fn abandon_local(&mut self) -> KittyRecoveryCloseOutcome {
         if self.state == KittyRecoveryState::Closed {
             return KittyRecoveryCloseOutcome::AlreadyClosed;
         }
@@ -1934,6 +1804,8 @@ impl KittyRecovery {
         while self.write_cleanup_next(session)?.is_some() {}
         let images = self.images.residencies().collect::<Vec<_>>();
         let placements = self.placements.placements(&self.images).collect::<Vec<_>>();
+        let actions = cleanup_steps(&images, &placements)?;
+        self.ensure_action_capacity(actions)?;
         let mut plans = Vec::new();
         for image in images {
             plans.push(
@@ -1941,8 +1813,6 @@ impl KittyRecovery {
                     .map_err(|_| KittyRecoveryError::Cleanup)?,
             );
         }
-        let actions = plans.iter().map(KittyDeletePlan::remaining).sum();
-        self.ensure_action_capacity(actions)?;
         self.state = KittyRecoveryState::Closing;
         for mut plan in plans {
             plan.write_pending(session, &mut self.images, &mut self.placements)
@@ -1950,6 +1820,22 @@ impl KittyRecovery {
         }
         self.finalize_close();
         Ok(KittyRecoveryCloseOutcome::Closed)
+    }
+
+    /// Close after validating the live terminal session witness.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors from [`Self::close_with_session`].
+    pub fn close<IO, PLATFORM>(
+        &mut self,
+        session: &mut TerminalSession<IO, PLATFORM>,
+    ) -> Result<KittyRecoveryCloseOutcome, KittyRecoveryError>
+    where
+        IO: TerminalIo,
+        PLATFORM: TerminalPlatform,
+    {
+        self.close_with_session(session)
     }
 
     /// Compatibility spelling for [`Self::close_with_session`].
@@ -1979,6 +1865,97 @@ impl KittyRecovery {
             .ok_or(KittyRecoveryError::Resource(GraphicsResourceError::Missing { id }))
     }
 
+    fn replacement_preflight(
+        &mut self,
+        input: &GraphicsResourceInput<'_>,
+    ) -> Result<
+        (GraphicsResourceKey, BTreeSet<KittyFormat>, Vec<CleanupWork>, GraphicsResourceKey),
+        KittyRecoveryError,
+    > {
+        let predicted = self.resources.replacement_key(*input)?;
+        let requested = kitty_format(input.format)?;
+        let old = self.resource_key(input.id)?;
+        if self.retiring_resources.contains(&old) {
+            return Err(KittyRecoveryError::InvalidState {
+                operation: KittyRecoveryOperation::Upload,
+                state: self.state,
+            });
+        }
+        let requested_formats = self.requested_formats.get(&old).cloned().unwrap_or_default();
+        if let Some(format) = requested_formats.iter().copied().find(|format| *format != requested)
+        {
+            return Err(KittyRecoveryError::FormatMismatch {
+                encoding: input.format,
+                requested: format,
+            });
+        }
+        for spec in self.intents.values().filter(|spec| spec.resource == old) {
+            if spec.format != requested {
+                return Err(KittyRecoveryError::FormatMismatch {
+                    encoding: input.format,
+                    requested: spec.format,
+                });
+            }
+            validate_geometry_for_replacement(spec.geometry)?;
+            validate_crop_for_replacement(
+                crate::GraphicsDimensions {
+                    width: input.dimensions.width,
+                    height: input.dimensions.height,
+                },
+                spec.crop,
+            )?;
+        }
+        if predicted == old {
+            return Ok((old, requested_formats, Vec::new(), predicted));
+        }
+        let selection = self.select_resource_cleanup(old);
+        let cleanup_actions = cleanup_steps(&selection.images, &selection.placements)?;
+        if predicted != old
+            && (self.resources.lookup(old)?.is_visible()
+                || self.intents.values().any(|spec| spec.resource == old))
+        {
+            let placements = self.intents.values().filter(|spec| spec.resource == old).count();
+            let other_placements =
+                self.current.values().filter(|placement| placement.resource() != old).count();
+            let projected_placements = other_placements.checked_add(placements).ok_or(
+                KittyRecoveryError::Placement(TerminalPlacementError::PlacementLimitExceeded {
+                    actual: usize::MAX,
+                    maximum: self.placements.limits().max_placements,
+                }),
+            )?;
+            if projected_placements > self.placements.limits().max_placements {
+                return Err(KittyRecoveryError::Placement(
+                    TerminalPlacementError::PlacementLimitExceeded {
+                        actual: projected_placements,
+                        maximum: self.placements.limits().max_placements,
+                    },
+                ));
+            }
+            self.images.validate_upload(predicted, requested)?;
+            let transfer = transfer_chunk_count_for_bytes(
+                predicted,
+                requested,
+                input.bytes,
+                self.limits.transfer,
+            )?;
+            let replacement_actions = transfer.checked_add(placements).ok_or(
+                KittyRecoveryError::ActionLimitExceeded {
+                    actions: usize::MAX,
+                    maximum: self.limits.max_actions,
+                },
+            )?;
+            let actions = cleanup_actions.checked_add(replacement_actions).ok_or(
+                KittyRecoveryError::ActionLimitExceeded {
+                    actions: usize::MAX,
+                    maximum: self.limits.max_actions,
+                },
+            )?;
+            self.ensure_action_capacity(actions)?;
+        }
+        let plans = Self::build_cleanup(selection, None, false)?;
+        Ok((old, requested_formats, plans, predicted))
+    }
+
     fn ensure_action_capacity(&self, additional: usize) -> Result<(), KittyRecoveryError> {
         let existing = self.cleanup.iter().map(|work| work.plan.remaining()).sum::<usize>();
         let actions =
@@ -2001,20 +1978,35 @@ impl KittyRecovery {
         replacement: Option<GraphicsResourceKey>,
         remove_intents: bool,
     ) -> Result<Vec<CleanupWork>, KittyRecoveryError> {
+        let selection = self.select_resource_cleanup(resource);
+        let steps = cleanup_steps(&selection.images, &selection.placements)?;
+        self.ensure_action_capacity(steps)?;
+        Self::build_cleanup(selection, replacement, remove_intents)
+    }
+
+    fn select_resource_cleanup(&mut self, resource: GraphicsResourceKey) -> CleanupSelection {
         let images = self
             .images
             .residencies()
             .filter(|image| image.resource() == resource)
             .collect::<Vec<_>>();
         let placements = self.placements.placements(&self.images).collect::<Vec<_>>();
+        CleanupSelection { images, placements }
+    }
+
+    fn build_cleanup(
+        selection: CleanupSelection,
+        replacement: Option<GraphicsResourceKey>,
+        remove_intents: bool,
+    ) -> Result<Vec<CleanupWork>, KittyRecoveryError> {
         let mut work = Vec::new();
-        for image in images {
-            let plan = KittyDeletePlan::for_image(image, placements.iter().copied())
+        for image in selection.images {
+            let plan = KittyDeletePlan::for_image(image, selection.placements.iter().copied())
                 .map_err(map_cleanup_error)?;
             work.push(CleanupWork {
                 plan,
                 placement: None,
-                resource: Some(resource),
+                resource: Some(image.resource()),
                 replacement,
                 remove_intents,
             });
@@ -2371,32 +2363,22 @@ impl KittyRecovery {
             return Ok(());
         }
         let prepared = self.precompute_actions()?;
-        let mut grouped = BTreeMap::<
-            TerminalImageResidencyKey,
-            (
-                TerminalImageResidency,
-                Option<EncodedTransfer>,
-                Vec<(KittyRecoveryPlacementId, TerminalPlacement, KittyCommand)>,
-            ),
-        >::new();
-        for action in prepared {
-            let transfer = if action.transfer_chunks == 0 {
-                None
-            } else {
-                Some(encode_transfer(&self.resources, action.image, self.limits.transfer)?)
-            };
-            let placement_commands = action
-                .placements
-                .into_iter()
-                .map(|(id, placement)| Ok((id, placement, placement_command(placement)?)))
-                .collect::<Result<Vec<_>, KittyRecoveryError>>()?;
-            grouped.insert(action.image.key(), (action.image, transfer, placement_commands));
-        }
-        let actions = grouped
-            .into_values()
-            .map(|(image, transfer, placements)| RecoveryAction { image, transfer, placements })
-            .filter(|action| action.transfer.is_some() || !action.placements.is_empty())
-            .collect::<Vec<_>>();
+        let actions = prepared
+            .into_iter()
+            .map(|action| {
+                let transfer = if action.transfer_chunks == 0 {
+                    None
+                } else {
+                    Some(encode_transfer(&self.resources, action.image, self.limits.transfer)?)
+                };
+                let placement_commands = action
+                    .placements
+                    .into_iter()
+                    .map(|(id, placement)| Ok((id, placement, placement_command(placement)?)))
+                    .collect::<Result<Vec<_>, KittyRecoveryError>>()?;
+                Ok(RecoveryAction { image: action.image, transfer, placements: placement_commands })
+            })
+            .collect::<Result<Vec<_>, KittyRecoveryError>>()?;
         self.pending = actions;
         self.next_action = 0;
         Ok(())
@@ -2506,6 +2488,41 @@ fn map_cleanup_error(error: KittyDeleteError) -> KittyRecoveryError {
     }
 }
 
+fn write_cleanup_plan_commands<IO, PLATFORM>(
+    plan: &KittyDeletePlan,
+    session: &mut TerminalSession<IO, PLATFORM>,
+) -> Result<(), KittyRecoveryError>
+where
+    IO: TerminalIo,
+    PLATFORM: TerminalPlatform,
+{
+    for command in plan.commands() {
+        let bytes = command.encode().map_err(KittyRecoveryError::Command)?;
+        session.write_frame(&bytes).map_err(KittyRecoveryError::Session)?;
+    }
+    Ok(())
+}
+
+fn cleanup_steps(
+    images: &[TerminalImageResidency],
+    placements: &[TerminalPlacement],
+) -> Result<usize, KittyRecoveryError> {
+    images.iter().try_fold(0usize, |steps, image| {
+        let placements = placements
+            .iter()
+            .filter(|placement| {
+                placement.image().key() == image.key() && placement.image_id() == image.image_id()
+            })
+            .count();
+        steps.checked_add(placements).and_then(|steps| steps.checked_add(1)).ok_or(
+            KittyRecoveryError::ActionLimitExceeded {
+                actions: usize::MAX,
+                maximum: MAX_KITTY_RECOVERY_ACTIONS,
+            },
+        )
+    })
+}
+
 fn kitty_format(encoding: GraphicsEncoding) -> Result<KittyFormat, KittyRecoveryError> {
     match encoding {
         GraphicsEncoding::RawRgb => Ok(KittyFormat::Rgb),
@@ -2521,14 +2538,23 @@ fn transfer_chunk_count(
     limits: TransferLimits,
 ) -> Result<usize, KittyRecoveryError> {
     let key = image.resource();
+    let bytes = resources.bytes(key)?;
+    transfer_chunk_count_for_bytes(key, image.format(), bytes, limits)
+}
+
+fn transfer_chunk_count_for_bytes(
+    key: GraphicsResourceKey,
+    format: KittyFormat,
+    bytes: &[u8],
+    limits: TransferLimits,
+) -> Result<usize, KittyRecoveryError> {
     let encoding = key.format();
     let expected = kitty_format(encoding)?;
-    if image.format() != expected {
-        return Err(KittyRecoveryError::FormatMismatch { encoding, requested: image.format() });
+    if format != expected {
+        return Err(KittyRecoveryError::FormatMismatch { encoding, requested: format });
     }
-    let bytes = resources.bytes(key)?;
     let payload_bytes = bytes.len();
-    match image.format() {
+    match format {
         KittyFormat::Rgb => {
             let expected = u64::from(key.dimensions().width)
                 .checked_mul(u64::from(key.dimensions().height))
@@ -2798,14 +2824,14 @@ mod tests {
             ))
             .unwrap_or_else(|_| panic!("resource"));
         let mut recovery = KittyRecovery::new(resources);
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
         assert_eq!(recovery.residencies().len(), 1);
         assert_eq!(recovery.stats().resources, 2);
         let mut session = session_at(FakeTerminalIo::default(), 1);
         assert_eq!(recovery.write_pending(&mut session), Ok(1));
         assert_eq!(recovery.write_pending(&mut session), Ok(0));
         let lazy = recovery
-            .ensure_residency(hidden, KittyFormat::Rgba)
+            .ensure_residency_local(hidden, KittyFormat::Rgba)
             .unwrap_or_else(|_| panic!("lazy upload"));
         assert_eq!(lazy.image_id().get(), 2);
         assert!(recovery.resources().lookup(visible).is_ok());
@@ -2827,13 +2853,13 @@ mod tests {
         let (resources, key) = resource(1, false);
         let mut recovery = KittyRecovery::new(resources);
         recovery
-            .create_placement(KittyRecoveryPlacementSpec::new(
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgba,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
             ))
             .unwrap_or_else(|_| panic!("placement"));
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
         let mut session = session_at(FakeTerminalIo::default(), 1);
         recovery.write_pending(&mut session).unwrap_or_else(|_| panic!("write"));
         let output = session.io().output();
@@ -2851,13 +2877,15 @@ mod tests {
         let (resources, key) = resource(1, false);
         let mut recovery = KittyRecovery::new(resources);
         let placement = recovery
-            .create_placement(KittyRecoveryPlacementSpec::new(
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgba,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
             ))
             .unwrap_or_else(|_| panic!("placement"));
-        assert!(recovery.delete_placement(placement.id()).unwrap_or_else(|_| panic!("queue")));
+        assert!(
+            recovery.delete_placement_local(placement.id()).unwrap_or_else(|_| panic!("queue"))
+        );
         assert!(recovery.lookup_placement(placement.id()).is_ok());
         let mut session = session(FakeTerminalIo::default());
         assert_eq!(recovery.write_pending(&mut session), Ok(2));
@@ -2873,13 +2901,13 @@ mod tests {
         let (resources, key) = resource(1, false);
         let mut recovery = KittyRecovery::new(resources);
         let placement = recovery
-            .create_placement(KittyRecoveryPlacementSpec::new(
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgba,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
             ))
             .unwrap_or_else(|_| panic!("placement"));
-        recovery.delete_placement(placement.id()).unwrap_or_else(|_| panic!("queue"));
+        recovery.delete_placement_local(placement.id()).unwrap_or_else(|_| panic!("queue"));
         let mut session = session(FakeTerminalIo::default());
         session.io_mut_for_test().fail_write(crate::TerminalIoError::Failed);
         assert!(recovery.write_pending(&mut session).is_err());
@@ -2895,35 +2923,40 @@ mod tests {
     fn replacement_reconciles_intents_after_cleanup_and_fences_old_ack() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
-        let old_image =
-            recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        let old_image = recovery
+            .ensure_residency_local(key, KittyFormat::Rgba)
+            .unwrap_or_else(|_| panic!("image"));
         let old_placement = recovery
-            .create_placement(KittyRecoveryPlacementSpec::new(
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgba,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
             ))
             .unwrap_or_else(|_| panic!("placement"));
+        let mut session = session(FakeTerminalIo::default());
+        assert_eq!(recovery.write_pending(&mut session), Ok(1));
         let replacement = recovery
-            .replace_resource(GraphicsResourceInput::new(
-                GraphicsResourceId::new(1).unwrap_or_else(|_| panic!("resource id")),
-                GraphicsResourceKind::Media,
-                GraphicsEncoding::RawRgba,
-                1,
-                1,
-                &[5, 6, 7, 8],
-            ))
+            .replace_resource(
+                &mut session,
+                GraphicsResourceInput::new(
+                    GraphicsResourceId::new(1).unwrap_or_else(|_| panic!("resource id")),
+                    GraphicsResourceKind::Media,
+                    GraphicsEncoding::RawRgba,
+                    1,
+                    1,
+                    &[5, 6, 7, 8],
+                ),
+            )
             .unwrap_or_else(|_| panic!("replacement"));
         assert_ne!(replacement, key);
         assert!(matches!(
-            recovery.confirm_residency(old_image),
-            Err(KittyRecoveryError::Residency(_))
+            recovery.confirm_residency(&session, old_image),
+            Err(KittyRecoveryError::NotTransmitted { .. })
         ));
-        let mut session = session(FakeTerminalIo::default());
         let written = recovery.write_pending(&mut session);
         assert_eq!(
             written,
-            Ok(3),
+            Ok(1),
             "written={written:?}, stats={:?}, visible={}",
             recovery.stats(),
             recovery.resources().visible_resources().count()
@@ -2939,10 +2972,10 @@ mod tests {
     fn release_reclaims_terminal_residency_after_bounded_cleanup() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
         let mut session = session(FakeTerminalIo::default());
         assert_eq!(recovery.write_pending(&mut session), Ok(1));
-        recovery.release_resource(key).unwrap_or_else(|_| panic!("release"));
+        recovery.release_resource_local(key).unwrap_or_else(|_| panic!("release"));
         assert!(recovery.resources().lookup(key).is_err());
         assert_eq!(recovery.residencies().len(), 1);
         assert_eq!(recovery.write_pending(&mut session), Ok(1));
@@ -2958,7 +2991,7 @@ mod tests {
         let sent = recovery
             .lookup_residency(key, KittyFormat::Rgba)
             .unwrap_or_else(|_| panic!("residency"));
-        recovery.set_visible(key, false).unwrap_or_else(|_| panic!("hide"));
+        recovery.set_visible_local(key, false).unwrap_or_else(|_| panic!("hide"));
         assert!(
             recovery
                 .lookup_residency(key, KittyFormat::Rgba)
@@ -2967,7 +3000,7 @@ mod tests {
         );
         assert_eq!(recovery.write_pending(&mut session), Ok(1));
         assert_eq!(recovery.residencies().len(), 0);
-        recovery.set_visible(key, true).unwrap_or_else(|_| panic!("show"));
+        recovery.set_visible_local(key, true).unwrap_or_else(|_| panic!("show"));
         assert_eq!(recovery.write_pending(&mut session), Ok(1));
         let current = recovery
             .lookup_residency(key, KittyFormat::Rgba)
@@ -2980,14 +3013,14 @@ mod tests {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
         let placement = recovery
-            .create_placement(KittyRecoveryPlacementSpec::new(
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgba,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
             ))
             .unwrap_or_else(|_| panic!("placement"));
         let old = placement.terminal();
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
         let current =
             recovery.lookup_placement(placement.id()).unwrap_or_else(|_| panic!("lookup"));
         assert_ne!(old.session_generation(), current.terminal().session_generation());
@@ -2999,16 +3032,17 @@ mod tests {
     fn backend_error_and_partial_upload_wait_for_reconnect() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
-        let image =
-            recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
-        recovery.mark_partial_upload(image).unwrap_or_else(|_| panic!("partial"));
+        let image = recovery
+            .ensure_residency_local(key, KittyFormat::Rgba)
+            .unwrap_or_else(|_| panic!("image"));
+        recovery.mark_partial_upload_local(image).unwrap_or_else(|_| panic!("partial"));
         assert_eq!(recovery.state(), KittyRecoveryState::RecoveryPending);
         assert!(matches!(
-            recovery.ensure_residency(key, KittyFormat::Rgba),
+            recovery.ensure_residency_local(key, KittyFormat::Rgba),
             Err(KittyRecoveryError::InvalidState { .. })
         ));
-        recovery.backend_error();
-        recovery.reconnect(1).unwrap_or_else(|_| panic!("reconnect"));
+        recovery.mark_backend_error_local();
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reconnect"));
         assert_eq!(recovery.state(), KittyRecoveryState::Uploading);
     }
 
@@ -3016,8 +3050,8 @@ mod tests {
     fn partial_terminal_write_is_retryable_only_after_reset() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
         let mut io = FakeTerminalIo::default();
         io.fail_after_bytes(8, crate::TerminalIoError::Failed);
         let mut session = session_at(io, 1);
@@ -3030,7 +3064,7 @@ mod tests {
                 .unwrap_or_else(|_| panic!("residency"))
                 .is_lost()
         );
-        recovery.reconnect(2).unwrap_or_else(|_| panic!("reconnect"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reconnect"));
         assert_eq!(recovery.state(), KittyRecoveryState::Uploading);
     }
 
@@ -3054,8 +3088,8 @@ mod tests {
             .unwrap_or_else(|_| panic!("limits"));
         let mut recovery =
             KittyRecovery::with_limits(resources, limits).unwrap_or_else(|_| panic!("recovery"));
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
         let mut io = FakeTerminalIo::default();
         io.fail_after_bytes(100, crate::TerminalIoError::Failed);
         let mut session = session_at(io, 1);
@@ -3084,7 +3118,7 @@ mod tests {
             .unwrap_or_else(|_| panic!("limits"));
         let mut recovery =
             KittyRecovery::with_limits(resources, limits).unwrap_or_else(|_| panic!("recovery"));
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
         let mut session = session_at(FakeTerminalIo::default(), 1);
         assert!(matches!(
             recovery.write_next(&mut session),
@@ -3102,7 +3136,7 @@ mod tests {
         let witness = ProbeGeneration::new(0, "other-route").unwrap_or_else(|_| panic!("witness"));
         session.reconnect_probes(witness, 0).unwrap_or_else(|_| panic!("reconnect"));
         assert!(matches!(
-            recovery.ensure_residency_for_session(&session, key, KittyFormat::Rgba),
+            recovery.ensure_residency(&session, key, KittyFormat::Rgba),
             Err(KittyRecoveryError::SessionMismatch { .. })
         ));
         assert_eq!(recovery.residencies().len(), 0);
@@ -3118,12 +3152,12 @@ mod tests {
         let (resources, key) = resource(1, false);
         let mut recovery = KittyRecovery::new(resources);
         assert!(matches!(
-            recovery.ensure_residency(key, KittyFormat::Rgb),
+            recovery.ensure_residency_local(key, KittyFormat::Rgb),
             Err(KittyRecoveryError::FormatMismatch { .. })
         ));
         assert_eq!(recovery.residencies().len(), 0);
         assert!(matches!(
-            recovery.create_placement(KittyRecoveryPlacementSpec::new(
+            recovery.create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgb,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
@@ -3136,6 +3170,30 @@ mod tests {
                 .lookup_placement(KittyRecoveryPlacementId::new(1).unwrap_or_else(|| panic!("id")))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn premature_ack_is_nonmutating_until_exact_frame_write() {
+        let (resources, key) = resource(1, false);
+        let mut recovery = KittyRecovery::new(resources);
+        let image = recovery
+            .ensure_residency_local(key, KittyFormat::Rgba)
+            .unwrap_or_else(|_| panic!("image"));
+        let session = session(FakeTerminalIo::default());
+        assert!(matches!(
+            recovery.confirm_residency(&session, image),
+            Err(KittyRecoveryError::NotTransmitted { .. })
+        ));
+        assert!(
+            recovery
+                .residencies()
+                .lookup(crate::TerminalImageResidencyKey::new(key, KittyFormat::Rgba))
+                .unwrap_or_else(|_| panic!("residency"))
+                .is_unknown()
+        );
+        let mut session = session;
+        assert_eq!(recovery.write_pending(&mut session), Ok(1));
+        assert!(recovery.confirm_residency(&session, image).is_ok());
     }
 
     #[test]
@@ -3160,34 +3218,70 @@ mod tests {
         let mut recovery =
             KittyRecovery::with_limits(resources, limits).unwrap_or_else(|_| panic!("recovery"));
         recovery
-            .create_placement(KittyRecoveryPlacementSpec::new(
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
                 key,
                 KittyFormat::Rgba,
                 TerminalPlacementGeometry::new(0, 0, 1, 1),
             ))
             .unwrap_or_else(|_| panic!("placement"));
-        let result = recovery.replace_resource(GraphicsResourceInput::new(
+        let mut session = session(FakeTerminalIo::default());
+        let result = recovery.replace_resource(
+            &mut session,
+            GraphicsResourceInput::new(
+                GraphicsResourceId::new(1).unwrap_or_else(|_| panic!("resource id")),
+                GraphicsResourceKind::Media,
+                GraphicsEncoding::RawRgba,
+                1,
+                1,
+                &[8, 9, 10, 11],
+            ),
+        );
+        assert!(matches!(result, Err(KittyRecoveryError::ActionLimitExceeded { .. })));
+        assert!(recovery.resources().lookup(key).is_ok());
+    }
+
+    #[test]
+    fn replacement_cleanup_failure_rolls_back_without_exposing_new_generation() {
+        let (resources, key) = resource(1, true);
+        let mut recovery = KittyRecovery::new(resources);
+        let placement = recovery
+            .create_placement_local(KittyRecoveryPlacementSpec::new(
+                key,
+                KittyFormat::Rgba,
+                TerminalPlacementGeometry::new(0, 0, 1, 1),
+            ))
+            .unwrap_or_else(|_| panic!("placement"));
+        let mut session = session(FakeTerminalIo::default());
+        session.io_mut_for_test().fail_write(crate::TerminalIoError::Failed);
+        let input = GraphicsResourceInput::new(
             GraphicsResourceId::new(1).unwrap_or_else(|_| panic!("resource id")),
             GraphicsResourceKind::Media,
             GraphicsEncoding::RawRgba,
             1,
             1,
             &[8, 9, 10, 11],
-        ));
-        assert!(matches!(result, Err(KittyRecoveryError::ActionLimitExceeded { .. })));
+        );
+        assert!(recovery.replace_resource(&mut session, input).is_err());
         assert!(recovery.resources().lookup(key).is_ok());
+        assert!(recovery.lookup_placement(placement.id()).is_ok());
+        assert_eq!(recovery.residencies().len(), 1);
+        let replacement = recovery
+            .replace_resource(&mut session, input)
+            .unwrap_or_else(|_| panic!("retry replacement"));
+        assert_ne!(replacement, key);
+        assert!(recovery.lookup_placement(placement.id()).is_ok());
     }
 
     #[test]
     fn close_preserves_resources_and_rejects_later_work() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
         let bytes = recovery.resources().bytes(key).unwrap_or_else(|_| panic!("bytes")).to_vec();
-        assert_eq!(recovery.close(), KittyRecoveryCloseOutcome::Closed);
+        assert_eq!(recovery.abandon_local(), KittyRecoveryCloseOutcome::Closed);
         assert_eq!(recovery.resources().bytes(key), Ok(bytes.as_slice()));
-        assert_eq!(recovery.close(), KittyRecoveryCloseOutcome::AlreadyClosed);
-        assert!(matches!(recovery.reset(), Err(KittyRecoveryError::Closed)));
+        assert_eq!(recovery.abandon_local(), KittyRecoveryCloseOutcome::AlreadyClosed);
+        assert!(matches!(recovery.reset_for_test(), Err(KittyRecoveryError::Closed)));
     }
 
     #[test]
@@ -3201,13 +3295,18 @@ mod tests {
             limits,
         )
         .unwrap_or_else(|_| panic!("recovery"));
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
         assert_eq!(
-            recovery.reset_for(0),
+            recovery.reset_for_generation_local(
+                ProbeGeneration::new(0, "0").unwrap_or_else(|_| panic!("generation")),
+            ),
             Err(KittyRecoveryError::SessionGenerationRollback { current: 0, requested: 0 })
         );
-        recovery.reset().unwrap_or_else(|_| panic!("reset"));
-        assert!(matches!(recovery.reset(), Err(KittyRecoveryError::ResetLimitExceeded { .. })));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
+        assert!(matches!(
+            recovery.reset_for_test(),
+            Err(KittyRecoveryError::ResetLimitExceeded { .. })
+        ));
         assert_eq!(recovery.resources().len(), 1);
     }
 
@@ -3215,7 +3314,7 @@ mod tests {
     fn close_with_session_emits_cleanup_before_fencing_tokens() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
         let mut session = session_at(FakeTerminalIo::default(), 0);
         assert_eq!(
             recovery.close_with_session(&mut session),
@@ -3230,7 +3329,7 @@ mod tests {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
         let mut session = session(FakeTerminalIo::default());
-        recovery.ensure_residency(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
+        recovery.ensure_residency_local(key, KittyFormat::Rgba).unwrap_or_else(|_| panic!("image"));
         session.io_mut_for_test().fail_write(crate::TerminalIoError::Failed);
         assert!(recovery.close_with_session(&mut session).is_err());
         assert_eq!(recovery.state(), KittyRecoveryState::Closing);

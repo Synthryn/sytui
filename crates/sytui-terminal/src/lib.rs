@@ -215,8 +215,8 @@ pub use kitty_probe::{
     parse_kitty_graphics_reply, parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use kitty_recovery::{
-    DEFAULT_KITTY_RECOVERY_ACTIONS, DEFAULT_KITTY_RECOVERY_RESETS, IntoKittyRecoveryGeneration,
-    KittyRecovery, KittyRecoveryCloseOutcome, KittyRecoveryCoordinator, KittyRecoveryError,
+    DEFAULT_KITTY_RECOVERY_ACTIONS, DEFAULT_KITTY_RECOVERY_RESETS, KittyRecovery,
+    KittyRecoveryCloseOutcome, KittyRecoveryCoordinator, KittyRecoveryError,
     KittyRecoveryErrorKind, KittyRecoveryLimit, KittyRecoveryLimits, KittyRecoveryOperation,
     KittyRecoveryPlacement, KittyRecoveryPlacementId, KittyRecoveryPlacementIntent,
     KittyRecoveryPlacementSpec, KittyRecoveryState, KittyRecoveryStats, MAX_KITTY_RECOVERY_ACTIONS,

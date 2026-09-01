@@ -862,6 +862,60 @@ impl GraphicsResourceLedger {
         Ok(metadata(entry))
     }
 
+    pub(crate) fn validate_replacement(
+        &self,
+        input: GraphicsResourceInput<'_>,
+    ) -> Result<(), GraphicsResourceError> {
+        let hash = self.validate_input(input)?;
+        let current =
+            self.resources.get(&input.id).ok_or(GraphicsResourceError::Missing { id: input.id })?;
+        if entry_matches(current.key, input, hash, &self.content) {
+            return Ok(());
+        }
+        let content_reused = self.find_content(input, hash)?;
+        let old_content_unique = self.content_is_unique(current.key);
+        let new_content_bytes = if content_reused { 0 } else { input.bytes.len() };
+        let projected = self
+            .resident_bytes
+            .checked_sub(old_content_unique)
+            .ok_or(GraphicsResourceError::ArithmeticOverflow {
+                operation: GraphicsResourceArithmetic::Memory,
+            })?
+            .checked_add(new_content_bytes)
+            .ok_or(GraphicsResourceError::ArithmeticOverflow {
+                operation: GraphicsResourceArithmetic::Memory,
+            })?;
+        if projected > self.limits.max_bytes {
+            return Err(GraphicsResourceError::MemoryLimitExceeded {
+                actual: projected,
+                maximum: self.limits.max_bytes,
+            });
+        }
+        self.peek_generation().map(|_| ())
+    }
+
+    pub(crate) fn replacement_key(
+        &self,
+        input: GraphicsResourceInput<'_>,
+    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
+        let hash = self.validate_input(input)?;
+        let current =
+            self.resources.get(&input.id).ok_or(GraphicsResourceError::Missing { id: input.id })?;
+        if entry_matches(current.key, input, hash, &self.content) {
+            return Ok(current.key);
+        }
+        self.validate_replacement(input)?;
+        let generation = self.peek_generation()?;
+        Ok(GraphicsResourceKey::new(
+            input.id,
+            generation,
+            input.kind,
+            input.format,
+            input.dimensions,
+            hash,
+        ))
+    }
+
     /// Return immutable bytes borrowed from the ledger for an exact current key.
     ///
     /// The returned slice cannot outlive `self`, so removal or clearing cannot
