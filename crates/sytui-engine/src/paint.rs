@@ -16,6 +16,8 @@ pub const MAX_PAINT_NODES: usize = MAX_LAYOUT_NODES;
 pub const MAX_PAINT_RESOURCES: usize = MAX_PAINT_NODES;
 /// Maximum clip entries in one immutable clip chain.
 pub const MAX_PAINT_CLIPS: usize = MAX_PAINT_NODES;
+/// Maximum stacking contexts admitted by one paint list.
+pub const MAX_PAINT_CONTEXTS: usize = MAX_PAINT_NODES;
 /// Maximum nested clip/transform depth.
 pub const MAX_PAINT_DEPTH: usize = MAX_LAYOUT_DEPTH;
 /// Maximum parent depth in one immutable clip chain.
@@ -1264,6 +1266,59 @@ pub struct StackingMetadata {
     pub context: bool,
 }
 
+impl StackingMetadata {
+    /// Construct stacking metadata for a paint node.
+    #[must_use]
+    pub const fn new(z_index: i32, order: u64, context: bool) -> Self {
+        Self { z_index, order, context }
+    }
+
+    /// Construct metadata for an isolated stacking context.
+    #[must_use]
+    pub const fn isolated(z_index: i32, order: u64) -> Self {
+        Self::new(z_index, order, true)
+    }
+
+    /// Replace the signed z-index.
+    #[must_use]
+    pub const fn with_z_index(mut self, z_index: i32) -> Self {
+        self.z_index = z_index;
+        self
+    }
+
+    /// Replace the stable source-order hint.
+    #[must_use]
+    pub const fn with_order(mut self, order: u64) -> Self {
+        self.order = order;
+        self
+    }
+
+    /// Alias for [`Self::with_order`].
+    #[must_use]
+    pub const fn with_source_order(self, order: u64) -> Self {
+        self.with_order(order)
+    }
+
+    /// Replace the isolation flag.
+    #[must_use]
+    pub const fn with_isolation(mut self, isolated: bool) -> Self {
+        self.context = isolated;
+        self
+    }
+
+    /// Return whether the metadata starts an isolated context.
+    #[must_use]
+    pub const fn is_isolated(self) -> bool {
+        self.context
+    }
+
+    /// Alias for [`Self::is_isolated`].
+    #[must_use]
+    pub const fn isolation(self) -> bool {
+        self.is_isolated()
+    }
+}
+
 /// Paint-prefixed spelling for `StackingMetadata`.
 pub type PaintStacking = StackingMetadata;
 
@@ -1617,6 +1672,48 @@ impl Transform {
     }
 }
 
+/// A composited group whose children share one opacity.
+///
+/// Opacity groups remain structural `PaintIR` nodes. They are not rasterized or
+/// lowered here; a renderer can decide whether it supports the group while
+/// retaining the ordered child context and its source metadata.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OpacityGroup {
+    /// Bounds reserved by the group.
+    pub bounds: PaintRect,
+    /// Group opacity (0 is transparent and 255 is opaque).
+    pub opacity: u8,
+    /// Nodes composited into the group in source order.
+    pub children: Vec<PaintNode>,
+    /// Metadata for the group's placement in its parent context.
+    pub stacking: StackingMetadata,
+}
+
+impl OpacityGroup {
+    /// Construct an opacity group with default stacking metadata.
+    #[must_use]
+    pub fn new(bounds: PaintRect, opacity: u8, children: Vec<PaintNode>) -> Self {
+        Self { bounds, opacity, children, stacking: StackingMetadata::default() }
+    }
+
+    /// Replace the group opacity.
+    #[must_use]
+    pub const fn with_opacity(mut self, opacity: u8) -> Self {
+        self.opacity = opacity;
+        self
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Short spelling for [`OpacityGroup`].
+pub type Opacity = OpacityGroup;
+
 /// Kinds of nodes admitted by `PaintList`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum PaintNodeKind {
@@ -1640,6 +1737,8 @@ pub enum PaintNodeKind {
     ClipChain,
     /// An affine transform containing child nodes.
     Transform,
+    /// A group whose children are composited with one opacity.
+    OpacityGroup,
 }
 
 /// One renderer-neutral paint operation.
@@ -1665,6 +1764,8 @@ pub enum PaintNode {
     ClipChain(PaintClipChainNode),
     /// Apply an affine transform to child painting.
     Transform(Transform),
+    /// Composite child painting with one opacity.
+    OpacityGroup(OpacityGroup),
 }
 
 impl PaintNode {
@@ -1745,6 +1846,65 @@ impl PaintNode {
         Self::Transform(Transform::new(bounds, transform, children))
     }
 
+    /// Construct an opacity group.
+    #[must_use]
+    pub fn opacity_group(bounds: PaintRect, opacity: u8, children: Vec<Self>) -> Self {
+        Self::OpacityGroup(OpacityGroup::new(bounds, opacity, children))
+    }
+
+    /// Alias for [`Self::opacity_group`].
+    #[must_use]
+    pub fn opacity(bounds: PaintRect, opacity: u8, children: Vec<Self>) -> Self {
+        Self::opacity_group(bounds, opacity, children)
+    }
+
+    /// Replace this node's stacking metadata without changing its paint data.
+    #[must_use]
+    pub fn with_stacking(self, stacking: StackingMetadata) -> Self {
+        match self {
+            Self::NativeTextAnchor(mut node) => {
+                node.stacking = stacking;
+                Self::NativeTextAnchor(node)
+            }
+            Self::CellSurface(mut node) => {
+                node.stacking = stacking;
+                Self::CellSurface(node)
+            }
+            Self::Rect(mut node) => {
+                node.stacking = stacking;
+                Self::Rect(node)
+            }
+            Self::RoundedRect(mut node) => {
+                node.stacking = stacking;
+                Self::RoundedRect(node)
+            }
+            Self::Gradient(mut node) => {
+                node.stacking = stacking;
+                Self::Gradient(node)
+            }
+            Self::Shadow(mut node) => {
+                node.stacking = stacking;
+                Self::Shadow(node)
+            }
+            Self::Image(mut node) => {
+                node.stacking = stacking;
+                Self::Image(node)
+            }
+            Self::Clip(mut node) => {
+                node.stacking = stacking;
+                Self::Clip(node)
+            }
+            Self::Transform(mut node) => {
+                node.stacking = stacking;
+                Self::Transform(node)
+            }
+            Self::OpacityGroup(mut node) => {
+                node.stacking = stacking;
+                Self::OpacityGroup(node)
+            }
+        }
+    }
+
     /// Return this node's stable kind.
     #[must_use]
     pub const fn kind(&self) -> PaintNodeKind {
@@ -1759,6 +1919,7 @@ impl PaintNode {
             Self::Clip(_) => PaintNodeKind::Clip,
             Self::ClipChain(_) => PaintNodeKind::ClipChain,
             Self::Transform(_) => PaintNodeKind::Transform,
+            Self::OpacityGroup(_) => PaintNodeKind::OpacityGroup,
         }
     }
 
@@ -1779,6 +1940,7 @@ impl PaintNode {
                 None => PaintRect::new(0, 0, 0, 0),
             },
             Self::Transform(node) => node.bounds,
+            Self::OpacityGroup(node) => node.bounds,
         }
     }
 
@@ -1814,6 +1976,7 @@ impl PaintNode {
             Self::Clip(node) => node.stacking,
             Self::ClipChain(node) => node.stacking,
             Self::Transform(node) => node.stacking,
+            Self::OpacityGroup(node) => node.stacking,
         }
     }
 
@@ -1824,6 +1987,7 @@ impl PaintNode {
             Self::Clip(node) => &node.children,
             Self::ClipChain(node) => &node.children,
             Self::Transform(node) => &node.children,
+            Self::OpacityGroup(node) => &node.children,
             _ => &[],
         }
     }
@@ -1943,6 +2107,62 @@ impl PaintList {
     #[must_use]
     pub fn traverse(&self) -> PaintEventIter<'_> {
         self.events()
+    }
+
+    /// Analyze stacking contexts and paint order without mutating this list.
+    ///
+    /// The returned view keeps opacity groups, transforms, and isolated
+    /// contexts explicit. Nodes with equal z-index are ordered by their
+    /// explicit hint and then by the corrected structural source order.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error only when the bounded context analysis cannot be
+    /// represented. Unsupported flat lowering is reported by
+    /// [`PaintOrder::flatten`] instead of being silently applied here.
+    pub fn analyze_stacking(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
+        analyze_stacking(self)
+    }
+
+    /// Alias for [`Self::analyze_stacking`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded analysis error when the context view cannot be built.
+    pub fn stacking_order(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
+        self.analyze_stacking()
+    }
+
+    /// Alias for [`Self::analyze_stacking`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded analysis error when the context view cannot be built.
+    pub fn paint_order(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
+        self.analyze_stacking()
+    }
+
+    /// Alias for [`Self::analyze_stacking`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded analysis error when the context view cannot be built.
+    pub fn resolve_paint_order(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
+        self.analyze_stacking()
+    }
+
+    /// Return a flat paint order only when all contexts are representable.
+    ///
+    /// This is intentionally separate from [`Self::paint_order`]: a caller
+    /// that cannot preserve structural groups receives an explicit error.
+    ///
+    /// # Errors
+    ///
+    /// Returns an unsupported-order error when a structural group would be
+    /// lost by flattening.
+    pub fn linear_paint_order(&self) -> Result<Vec<PaintOrderEntry<'_>>, PaintOrderError> {
+        let order = self.paint_order()?;
+        Ok(order.flatten()?.to_vec())
     }
 
     /// Admit one node at the end of the list.
@@ -2267,6 +2487,610 @@ impl fmt::Debug for PaintNodeIter<'_> {
     }
 }
 
+/// The kind of stacking context represented by a [`PaintStackingContext`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PaintStackingContextKind {
+    /// The implicit context containing the complete paint list.
+    Root,
+    /// A context requested through [`StackingMetadata::context`].
+    Explicit,
+    /// A context whose children are composited with one opacity.
+    Opacity,
+    /// A context whose children are painted under an affine transform.
+    Transform,
+}
+
+/// Short spelling for [`PaintStackingContextKind`].
+pub type StackingContextKind = PaintStackingContextKind;
+
+/// Stable identity for one analyzed stacking context.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct PaintContextId(usize);
+
+impl PaintContextId {
+    /// Construct an identity from an analyzer-owned index.
+    #[must_use]
+    pub const fn new(value: usize) -> Self {
+        Self(value)
+    }
+
+    /// Return the analyzer-owned index.
+    #[must_use]
+    pub const fn get(self) -> usize {
+        self.0
+    }
+}
+
+/// Sort key for one paint item within a stacking context.
+///
+/// Signed z-index is ordered first. The explicit order hint is next, and the
+/// generated preorder source order is the final tie-breaker. Consequently
+/// equal-z nodes are deterministic even when their hints are equal.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct PaintOrderKey {
+    /// Signed z-index.
+    pub z_index: i32,
+    /// Stable author/source-order hint.
+    pub order: u64,
+    /// Unique preorder position assigned by [`PaintList::events`].
+    pub source_order: usize,
+}
+
+impl PaintOrderKey {
+    /// Construct a key from stacking metadata and a traversal position.
+    #[must_use]
+    pub const fn new(stacking: StackingMetadata, source_order: usize) -> Self {
+        Self { z_index: stacking.z_index, order: stacking.order, source_order }
+    }
+}
+
+/// Classification for paint-order analysis failures.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PaintOrderErrorKind {
+    /// A requested linear representation cannot preserve a structural group.
+    Unsupported,
+    /// The analyzed order exceeds a bounded representation.
+    LimitExceeded,
+    /// A checked order calculation overflowed.
+    ArithmeticOverflow,
+}
+
+/// Error returned when a paint order cannot be represented by a requested view.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintOrderError {
+    kind: PaintOrderErrorKind,
+    message: String,
+}
+
+impl PaintOrderError {
+    fn unsupported(message: impl Into<String>) -> Self {
+        Self { kind: PaintOrderErrorKind::Unsupported, message: message.into() }
+    }
+
+    fn limit(message: impl Into<String>) -> Self {
+        Self { kind: PaintOrderErrorKind::LimitExceeded, message: message.into() }
+    }
+
+    /// Return the failure classification.
+    #[must_use]
+    pub const fn kind(&self) -> PaintOrderErrorKind {
+        self.kind
+    }
+
+    /// Return the actionable failure message.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl fmt::Display for PaintOrderError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for PaintOrderError {}
+
+/// One paint node in analyzed stacking order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PaintOrderEntry<'a> {
+    /// Original semantic paint node. Analysis never rewrites this node.
+    pub node: &'a PaintNode,
+    /// Context that directly owns this node.
+    pub context: PaintContextId,
+    /// Structural depth from the original paint traversal.
+    pub depth: usize,
+    /// Stable generated preorder source order.
+    pub source_order: usize,
+    /// Signed z-index used for ordering.
+    pub z_index: i32,
+    /// Explicit source-order hint used before `source_order`.
+    pub order: u64,
+}
+
+impl PaintOrderEntry<'_> {
+    /// Return the complete deterministic sort key.
+    #[must_use]
+    pub const fn key(self) -> PaintOrderKey {
+        PaintOrderKey { z_index: self.z_index, order: self.order, source_order: self.source_order }
+    }
+
+    /// Return this entry's original node kind.
+    #[must_use]
+    pub const fn kind(self) -> PaintNodeKind {
+        self.node.kind()
+    }
+
+    /// Return the source node's stacking metadata.
+    #[must_use]
+    pub const fn stacking(self) -> StackingMetadata {
+        self.node.stacking()
+    }
+}
+
+/// A child-context reference in its parent's ordered item list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PaintContextEntry {
+    /// Referenced child context.
+    pub context: PaintContextId,
+    /// Sort key used to place the child context in its parent.
+    pub key: PaintOrderKey,
+}
+
+/// One item in a stacking context's ordered child list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PaintContextItem<'a> {
+    /// A directly paintable node.
+    Node(PaintOrderEntry<'a>),
+    /// A nested context kept atomic for ordering and compositing.
+    Context(PaintContextEntry),
+}
+
+impl PaintContextItem<'_> {
+    /// Return this item's deterministic sort key.
+    #[must_use]
+    pub const fn key(self) -> PaintOrderKey {
+        match self {
+            Self::Node(entry) => entry.key(),
+            Self::Context(entry) => entry.key,
+        }
+    }
+
+    /// Return whether this item is a direct paint node.
+    #[must_use]
+    pub const fn is_node(self) -> bool {
+        matches!(self, Self::Node(_))
+    }
+
+    /// Return whether this item is a nested context.
+    #[must_use]
+    pub const fn is_context(self) -> bool {
+        matches!(self, Self::Context(_))
+    }
+}
+
+/// One ordered stacking context derived from a [`PaintList`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintStackingContext<'a> {
+    id: PaintContextId,
+    parent: Option<PaintContextId>,
+    node: Option<&'a PaintNode>,
+    kind: PaintStackingContextKind,
+    depth: usize,
+    z_index: i32,
+    order: u64,
+    source_order: usize,
+    opacity: u8,
+    transform: PaintTransform,
+    isolated: bool,
+    items: Vec<PaintContextItem<'a>>,
+}
+
+impl PaintStackingContext<'_> {
+    /// Return this context's stable identity.
+    #[must_use]
+    pub const fn id(&self) -> PaintContextId {
+        self.id
+    }
+
+    /// Return the parent context, or None for the root context.
+    #[must_use]
+    pub const fn parent(&self) -> Option<PaintContextId> {
+        self.parent
+    }
+
+    /// Return the node that introduced this context, if any.
+    #[must_use]
+    pub const fn node(&self) -> Option<&PaintNode> {
+        self.node
+    }
+
+    /// Return this context's structural kind.
+    #[must_use]
+    pub const fn kind(&self) -> PaintStackingContextKind {
+        self.kind
+    }
+
+    /// Return the original structural depth of this context.
+    #[must_use]
+    pub const fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// Return the signed z-index used to place this context in its parent.
+    #[must_use]
+    pub const fn z_index(&self) -> i32 {
+        self.z_index
+    }
+
+    /// Return the explicit source-order hint used to place this context.
+    #[must_use]
+    pub const fn order(&self) -> u64 {
+        self.order
+    }
+
+    /// Return the generated preorder source order of this context.
+    #[must_use]
+    pub const fn source_order(&self) -> usize {
+        self.source_order
+    }
+
+    /// Return the local group opacity.
+    #[must_use]
+    pub const fn opacity(&self) -> u8 {
+        self.opacity
+    }
+
+    /// Return the local child transform.
+    #[must_use]
+    pub const fn transform(&self) -> PaintTransform {
+        self.transform
+    }
+
+    /// Return whether this context isolates its children from its parent.
+    #[must_use]
+    pub const fn is_isolated(&self) -> bool {
+        self.isolated
+    }
+
+    /// Alias for [`Self::is_isolated`].
+    #[must_use]
+    pub const fn isolation(&self) -> bool {
+        self.is_isolated()
+    }
+
+    /// Return whether a renderer must preserve this context as a group.
+    #[must_use]
+    pub fn requires_group(&self) -> bool {
+        self.kind != PaintStackingContextKind::Root
+            && (self.isolated
+                || self.opacity != u8::MAX
+                || self.transform != PaintTransform::identity())
+    }
+
+    /// Return direct child items in resolved context order.
+    #[must_use]
+    pub fn items(&self) -> &[PaintContextItem<'_>] {
+        &self.items
+    }
+
+    /// Return direct paint nodes in resolved context order.
+    pub fn nodes(&self) -> impl Iterator<Item = PaintOrderEntry<'_>> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            PaintContextItem::Node(entry) => Some(*entry),
+            PaintContextItem::Context(_) => None,
+        })
+    }
+
+    /// Return nested context identities in resolved context order.
+    pub fn child_contexts(&self) -> impl Iterator<Item = PaintContextId> + '_ {
+        self.items.iter().filter_map(|item| match item {
+            PaintContextItem::Node(_) => None,
+            PaintContextItem::Context(entry) => Some(entry.context),
+        })
+    }
+
+    /// Alias for [`Self::child_contexts`].
+    pub fn children(&self) -> impl Iterator<Item = PaintContextId> + '_ {
+        self.child_contexts()
+    }
+}
+
+/// Resolved, non-mutating view of a paint list's stacking contexts.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintOrder<'a> {
+    contexts: Vec<PaintStackingContext<'a>>,
+    entries: Vec<PaintOrderEntry<'a>>,
+}
+
+impl<'a> PaintOrder<'a> {
+    /// Return all contexts, with the root context at index zero.
+    #[must_use]
+    pub fn contexts(&self) -> &[PaintStackingContext<'a>] {
+        &self.contexts
+    }
+
+    /// Return the root context.
+    #[must_use]
+    pub fn root(&self) -> &PaintStackingContext<'a> {
+        &self.contexts[PaintContextId::new(0).get()]
+    }
+
+    /// Return a context by stable identity.
+    #[must_use]
+    pub fn context(&self, id: PaintContextId) -> Option<&PaintStackingContext<'a>> {
+        self.contexts.get(id.get())
+    }
+
+    /// Return the structurally ordered entries without claiming that groups
+    /// can be lowered to one flat stream.
+    #[must_use]
+    pub fn entries(&self) -> &[PaintOrderEntry<'a>] {
+        &self.entries
+    }
+
+    /// Return an iterator over the analyzed entries.
+    pub fn iter(&self) -> std::slice::Iter<'_, PaintOrderEntry<'a>> {
+        self.entries.iter()
+    }
+
+    /// Alias for [`Self::iter`].
+    pub fn ordered(&self) -> std::slice::Iter<'_, PaintOrderEntry<'a>> {
+        self.iter()
+    }
+
+    /// Return the original nodes in resolved paint order.
+    pub fn nodes(&self) -> impl Iterator<Item = &'a PaintNode> + '_ {
+        self.entries.iter().map(|entry| entry.node)
+    }
+
+    /// Return the number of analyzed paint nodes.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Return whether no paint nodes were analyzed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Return whether all structural contexts can be represented as a flat
+    /// node stream without dropping opacity, transform, or isolation.
+    #[must_use]
+    pub fn is_representable(&self) -> bool {
+        self.contexts.iter().all(|context| !context.requires_group())
+    }
+
+    /// Return a flat stream only when no structural group would be lost.
+    ///
+    /// A caller that cannot consume contexts must handle the explicit
+    /// unsupported result; `PaintIR` never silently flattens them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an unsupported-order error when a context requires grouping.
+    pub fn flatten(&self) -> Result<&[PaintOrderEntry<'a>], PaintOrderError> {
+        if let Some(context) = self.contexts.iter().find(|context| context.requires_group()) {
+            return Err(PaintOrderError::unsupported(format!(
+                "paint order requires {:?} context {} to remain grouped",
+                context.kind,
+                context.id.get()
+            )));
+        }
+        Ok(&self.entries)
+    }
+
+    /// Alias for [`Self::flatten`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an unsupported-order error when a context requires grouping.
+    pub fn linearized(&self) -> Result<&[PaintOrderEntry<'_>], PaintOrderError> {
+        self.flatten()
+    }
+}
+
+impl<'order, 'list> IntoIterator for &'order PaintOrder<'list> {
+    type Item = &'order PaintOrderEntry<'list>;
+    type IntoIter = std::slice::Iter<'order, PaintOrderEntry<'list>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.iter()
+    }
+}
+
+/// Alias for [`PaintOrder`].
+pub type PaintStack<'a> = PaintOrder<'a>;
+/// Alias for [`PaintStackingContext`].
+pub type PaintContext<'a> = PaintStackingContext<'a>;
+
+#[derive(Clone, Copy)]
+struct PaintContextDescriptor {
+    kind: PaintStackingContextKind,
+    opacity: u8,
+    transform: PaintTransform,
+    isolated: bool,
+}
+
+fn analyze_stacking(list: &PaintList) -> Result<PaintOrder<'_>, PaintOrderError> {
+    let mut contexts = vec![PaintStackingContext {
+        id: PaintContextId::new(0),
+        parent: None,
+        node: None,
+        kind: PaintStackingContextKind::Root,
+        depth: 0,
+        z_index: 0,
+        order: 0,
+        source_order: 0,
+        opacity: u8::MAX,
+        transform: PaintTransform::identity(),
+        isolated: false,
+        items: Vec::new(),
+    }];
+    let mut context_stack: Vec<PaintContextId> = Vec::new();
+
+    for event in list.events() {
+        match event {
+            PaintTraversalEvent::Enter { node, depth, source_order } => {
+                let parent = context_stack.last().copied().unwrap_or_default();
+                if let Some(descriptor) = context_descriptor(node) {
+                    if contexts.len() >= MAX_PAINT_CONTEXTS {
+                        return Err(PaintOrderError::limit(format!(
+                            "paint order has {} contexts; maximum is {}",
+                            contexts.len().saturating_add(1),
+                            MAX_PAINT_CONTEXTS
+                        )));
+                    }
+                    let stacking = node.stacking();
+                    let id = PaintContextId::new(contexts.len());
+                    let key = PaintOrderKey::new(stacking, source_order);
+                    contexts[parent.get()]
+                        .items
+                        .push(PaintContextItem::Context(PaintContextEntry { context: id, key }));
+                    contexts.push(PaintStackingContext {
+                        id,
+                        parent: Some(parent),
+                        node: Some(node),
+                        kind: descriptor.kind,
+                        depth,
+                        z_index: stacking.z_index,
+                        order: stacking.order,
+                        source_order,
+                        opacity: descriptor.opacity,
+                        transform: descriptor.transform,
+                        isolated: descriptor.isolated,
+                        items: Vec::new(),
+                    });
+                    context_stack.push(id);
+                    if is_paintable(node) {
+                        contexts[id.get()].items.push(PaintContextItem::Node(
+                            PaintOrderEntry::new(node, id, depth, source_order),
+                        ));
+                    }
+                } else {
+                    let context = context_stack.last().copied().unwrap_or_default();
+                    if is_paintable(node) {
+                        contexts[context.get()].items.push(PaintContextItem::Node(
+                            PaintOrderEntry::new(node, context, depth, source_order),
+                        ));
+                    }
+                    context_stack.push(context);
+                }
+            }
+            PaintTraversalEvent::Exit { .. } => {
+                let _ = context_stack.pop();
+            }
+        }
+    }
+
+    for context in &mut contexts {
+        context.items.sort_by_key(|item| item.key());
+    }
+
+    let mut entries = Vec::with_capacity(list.node_count());
+    flatten_context(&contexts, PaintContextId::new(0), 0, &mut entries)?;
+    Ok(PaintOrder { contexts, entries })
+}
+
+impl<'a> PaintOrderEntry<'a> {
+    fn new(
+        node: &'a PaintNode,
+        context: PaintContextId,
+        depth: usize,
+        source_order: usize,
+    ) -> Self {
+        let stacking = node.stacking();
+        Self {
+            node,
+            context,
+            depth,
+            source_order,
+            z_index: stacking.z_index,
+            order: stacking.order,
+        }
+    }
+}
+
+fn flatten_context<'a>(
+    contexts: &[PaintStackingContext<'a>],
+    id: PaintContextId,
+    depth: usize,
+    entries: &mut Vec<PaintOrderEntry<'a>>,
+) -> Result<(), PaintOrderError> {
+    if depth > MAX_PAINT_DEPTH {
+        return Err(PaintOrderError::limit(format!(
+            "paint order context depth {depth} exceeds maximum {MAX_PAINT_DEPTH}"
+        )));
+    }
+    let context = contexts
+        .get(id.get())
+        .ok_or_else(|| PaintOrderError::limit("paint order references a missing context"))?;
+    for item in &context.items {
+        match item {
+            PaintContextItem::Node(entry) => {
+                if entries.len() >= MAX_PAINT_NODES {
+                    return Err(PaintOrderError::limit(format!(
+                        "paint order has {} entries; maximum is {}",
+                        entries.len().saturating_add(1),
+                        MAX_PAINT_NODES
+                    )));
+                }
+                entries.push(*entry);
+            }
+            PaintContextItem::Context(entry) => {
+                flatten_context(contexts, entry.context, depth.saturating_add(1), entries)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor> {
+    match node {
+        PaintNode::OpacityGroup(group) => Some(PaintContextDescriptor {
+            kind: PaintStackingContextKind::Opacity,
+            opacity: group.opacity,
+            transform: PaintTransform::identity(),
+            isolated: true,
+        }),
+        PaintNode::Transform(transform) => Some(PaintContextDescriptor {
+            kind: PaintStackingContextKind::Transform,
+            opacity: u8::MAX,
+            transform: transform.transform,
+            isolated: true,
+        }),
+        PaintNode::Image(image) if image.opacity < u8::MAX => Some(PaintContextDescriptor {
+            kind: PaintStackingContextKind::Opacity,
+            opacity: image.opacity,
+            transform: PaintTransform::identity(),
+            isolated: true,
+        }),
+        _ if node.stacking().context => Some(PaintContextDescriptor {
+            kind: PaintStackingContextKind::Explicit,
+            opacity: u8::MAX,
+            transform: PaintTransform::identity(),
+            isolated: true,
+        }),
+        _ => None,
+    }
+}
+
+const fn is_paintable(node: &PaintNode) -> bool {
+    matches!(
+        node,
+        PaintNode::NativeTextAnchor(_)
+            | PaintNode::CellSurface(_)
+            | PaintNode::Rect(_)
+            | PaintNode::RoundedRect(_)
+            | PaintNode::Gradient(_)
+            | PaintNode::Shadow(_)
+            | PaintNode::Image(_)
+    )
+}
+
 fn validate_resource(
     resource: PaintResourceRef,
     expected: PaintResourceKind,
@@ -2466,6 +3290,16 @@ fn admit_node(
                     transform_rect(bounds, value.transform, dimension, "transform output")
                 })
                 .transpose()
+        }
+        PaintNode::OpacityGroup(value) => {
+            validate_rect(value.bounds, dimension, "opacity group bounds")?;
+            let mut output = Some(value.bounds);
+            for child in &value.children {
+                let child_output =
+                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                output = union_bounds(output, child_output, dimension, "opacity group output")?;
+            }
+            Ok(output)
         }
     }
 }
@@ -3252,5 +4086,77 @@ mod tests {
             .effective_bounds_for_limits(limits)
             .expect_err("collapsed clip validates translation before early return");
         assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
+    fn stacking_order_sorts_signed_z_and_uses_source_order_for_ties() {
+        let first = PaintNode::Rect(
+            Rect::new(rect(), PaintColor::rgb(1, 0, 0))
+                .with_stacking(StackingMetadata::new(1, 4, false)),
+        );
+        let negative = PaintNode::Rect(
+            Rect::new(rect(), PaintColor::rgb(0, 1, 0))
+                .with_stacking(StackingMetadata::new(-2, 0, false)),
+        );
+        let tied = PaintNode::Rect(
+            Rect::new(rect(), PaintColor::rgb(0, 0, 1))
+                .with_stacking(StackingMetadata::new(1, 4, false)),
+        );
+        let list = PaintList::from_nodes(vec![first, negative, tied]).expect("order is valid");
+        let order = list.paint_order().expect("stacking analysis");
+
+        assert_eq!(
+            order.entries().iter().map(|entry| entry.z_index).collect::<Vec<_>>(),
+            vec![-2, 1, 1]
+        );
+        assert_eq!(
+            order.entries().iter().map(|entry| entry.source_order).collect::<Vec<_>>(),
+            vec![1, 0, 2]
+        );
+        assert_eq!(list.nodes()[0].stacking().z_index, 1);
+        assert_eq!(list.nodes()[1].stacking().z_index, -2);
+    }
+
+    #[test]
+    fn stacking_analysis_keeps_nested_opacity_and_transform_contexts() {
+        let leaf = PaintNode::rect(rect(), PaintColor::default());
+        let opacity = PaintNode::opacity_group(
+            rect(),
+            128,
+            vec![PaintNode::transform(rect(), PaintTransform::translation(2, 3), vec![leaf])],
+        );
+        let list = PaintList::from_nodes(vec![opacity]).expect("contexts are valid");
+        let order = list.paint_order().expect("stacking analysis");
+
+        assert_eq!(order.contexts().len(), 3);
+        assert_eq!(order.root().child_contexts().collect::<Vec<_>>(), vec![PaintContextId::new(1)]);
+        let opacity_context = order.context(PaintContextId::new(1)).expect("opacity context");
+        assert_eq!(opacity_context.kind(), PaintStackingContextKind::Opacity);
+        assert_eq!(opacity_context.opacity(), 128);
+        assert!(opacity_context.is_isolated());
+        assert_eq!(
+            opacity_context.child_contexts().collect::<Vec<_>>(),
+            vec![PaintContextId::new(2)]
+        );
+        let transform_context = order.context(PaintContextId::new(2)).expect("transform context");
+        assert_eq!(transform_context.kind(), PaintStackingContextKind::Transform);
+        assert_eq!(transform_context.transform(), PaintTransform::translation(2, 3));
+        assert_eq!(order.entries().len(), 1);
+        assert_eq!(order.entries()[0].kind(), PaintNodeKind::Rect);
+    }
+
+    #[test]
+    fn unsupported_flattening_reports_the_context_instead_of_dropping_it() {
+        let list = PaintList::from_nodes(vec![PaintNode::opacity_group(
+            rect(),
+            127,
+            vec![PaintNode::rect(rect(), PaintColor::default())],
+        )])
+        .expect("opacity group is valid");
+        let order = list.paint_order().expect("stacking analysis");
+
+        assert!(!order.is_representable());
+        let error = order.flatten().expect_err("opacity cannot be flattened");
+        assert_eq!(error.kind(), PaintOrderErrorKind::Unsupported);
+        assert!(error.message().contains("Opacity"));
+        assert_eq!(order.entries().len(), 1);
+        assert_eq!(order.contexts()[1].opacity(), 127);
     }
 }
