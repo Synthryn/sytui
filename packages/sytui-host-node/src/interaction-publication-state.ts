@@ -110,7 +110,10 @@ export class InputInteractionPublicationState {
       }
       return applied;
     }
-    this.#snapshot = preparation.artifacts;
+    this.#snapshot = committedArtifactSnapshot(
+      preparation.artifacts,
+      this.#registries.focus.state.focusedNodeId,
+    );
     this.#generation += 1;
     return success(true);
   }
@@ -145,4 +148,20 @@ export class InputInteractionPublicationState {
     this.#generation += 1;
     return replaced;
   }
+}
+
+function committedArtifactSnapshot(
+  artifacts: InputInteractionArtifactSnapshot,
+  focusedNodeId: bigint | null,
+): InputInteractionArtifactSnapshot {
+  const focused =
+    focusedNodeId === null ||
+    !artifacts.accessibility.nodes.some((node) => node.id === focusedNodeId.toString(10))
+      ? null
+      : focusedNodeId.toString(10);
+  if (artifacts.accessibility.focusedNodeId === focused) return artifacts;
+  return Object.freeze({
+    ...artifacts,
+    accessibility: Object.freeze({ ...artifacts.accessibility, focusedNodeId: focused }),
+  });
 }

@@ -19,15 +19,20 @@ export function outputFor(
   trace: readonly SemanticEvent[],
   focusedNodeId: bigint | null,
   native: ComponentTestNativeOutput,
+  accessibility = rendered.result.accessibility,
 ): ComponentTestOutput {
   const semantic = semanticFor(rendered.scene, trace, focusedNodeId);
+  const result =
+    accessibility === rendered.result.accessibility
+      ? rendered.result
+      : Object.freeze({ ...rendered.result, accessibility });
   return Object.freeze({
-    accessibility: rendered.result.accessibility,
+    accessibility,
     cellFrame: rendered.cellFrame,
     frame: rendered.cellFrame,
     interaction: rendered.interaction,
     native,
-    rendered: rendered.result,
+    rendered: result,
     scene: rendered.scene,
     semantic,
     semanticSnapshot: semantic,

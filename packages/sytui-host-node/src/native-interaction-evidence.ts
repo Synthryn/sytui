@@ -31,10 +31,6 @@ export interface NativeInteractionHitRegion {
   readonly layer?: VisualLayer;
   readonly paintOrder?: number;
   readonly visible?: boolean;
-  /** Generation-bound modal scope supplied by the committed native solve. */
-  readonly modalScope?: NativeInteractionTarget | null;
-  /** Whether this region is the explicit backdrop for its modal scope. */
-  readonly backdrop?: boolean;
 }
 
 /** One directional candidate reported by native focus geometry. */
@@ -145,6 +141,20 @@ function validateCommitEvidence(
         `${columns}x${rows}`,
       );
     const witness = commit.geometry?.witness;
+    const hasModalScope =
+      commit.geometry?.placements.some(
+        (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
+      ) === true ||
+      commit.geometry?.hitRegions?.some(
+        (region) => region.modalScope !== undefined && region.modalScope !== null,
+      ) === true;
+    if (hasModalScope && witness === undefined) {
+      return targetError(
+        "interaction.native.evidence.commit",
+        "a transaction-bound witness for modal geometry",
+        "missing geometry witness",
+      );
+    }
     if (
       witness !== undefined &&
       (witness.transaction !== transaction ||
@@ -446,20 +456,6 @@ function validateHitRegion(
       throw new TypeError("evidence.hit-region.paintOrder must be non-negative");
     if (region.visible !== undefined && typeof region.visible !== "boolean")
       throw new TypeError("evidence.hit-region.visible must be boolean");
-    if (region.backdrop !== undefined && typeof region.backdrop !== "boolean")
-      throw new TypeError("evidence.hit-region.backdrop must be boolean");
-    if (region.modalScope !== undefined && region.modalScope !== null) {
-      const scope = validateNativeTarget(
-        region.modalScope,
-        expectedSession,
-        artifacts,
-        index,
-        "evidence.hit-region.modalScope",
-      );
-      if (!scope.ok) return scope;
-      canonicalUint64(region.modalScope.node, "evidence.hit-region.modalScope.node");
-      canonicalUint64(region.modalScope.generation, "evidence.hit-region.modalScope.generation");
-    }
     return success(true);
   } catch (cause: unknown) {
     return failure(

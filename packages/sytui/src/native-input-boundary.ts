@@ -333,7 +333,6 @@ function nativeHitRegionForArtifact(
       layer: region.layer,
       paintOrder: nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
       visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
-      ...nativeHitEvidence(commit, nativeHitRegion),
     }),
   ];
 }
@@ -363,24 +362,6 @@ function nativeHitRegionValues(
     ...(clipRect === undefined ? {} : { clipRect }),
     ...(ownerSpan === undefined ? {} : { ownerSpan }),
     ...(scrollOffset === undefined ? {} : { scrollOffset }),
-  };
-}
-
-function nativeHitEvidence(
-  commit: NativeCommitEvidence,
-  nativeHitRegion: NativeGeometryHitRegion | undefined,
-): Pick<NativeInteractionHitRegion, "modalScope" | "backdrop"> {
-  if (nativeHitRegion === undefined) return {};
-  return {
-    ...(nativeHitRegion.modalScope === undefined
-      ? {}
-      : {
-          modalScope:
-            nativeHitRegion.modalScope === null
-              ? null
-              : nativeScopeTarget(commit, nativeHitRegion.modalScope),
-        }),
-    ...(nativeHitRegion.backdrop === undefined ? {} : { backdrop: nativeHitRegion.backdrop }),
   };
 }
 
@@ -414,21 +395,6 @@ function nativeHitRegionForGeometry(
     visible: region.visible,
     pointerEvents: targetArtifact.pointerEvents,
     disabled: targetArtifact.disabled,
-    ...(region.modalScope === undefined || region.modalScope === null
-      ? {}
-      : { modalScope: nativeScopeTarget(commit, region.modalScope) }),
-    ...(region.backdrop === undefined ? {} : { backdrop: region.backdrop }),
-  });
-}
-
-function nativeScopeTarget(
-  commit: NativeCommitEvidence,
-  targetValue: NativeGeometryHitRegion["target"],
-): NativeInteractionTarget {
-  return Object.freeze({
-    session: BigInt(commit.sessionGeneration),
-    node: BigInt(targetValue.node),
-    generation: BigInt(targetValue.generation),
   });
 }
 

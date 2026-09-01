@@ -141,7 +141,6 @@ pub(super) struct CommitContext {
     pub(super) target_bindings: Vec<TargetBinding>,
     pub(super) overlays: Vec<LayoutOverlay>,
     pub(super) overlay_backdrops: BTreeSet<u64>,
-    pub(super) overlay_modal_scopes: std::collections::BTreeMap<u64, u64>,
     pub(super) color_depth: Option<AnsiColorDepth>,
     pub(super) no_color: bool,
     profile: Option<ParsedOutputProfile>,
@@ -206,7 +205,6 @@ impl Default for CommitContext {
             target_bindings: Vec::new(),
             overlays: Vec::new(),
             overlay_backdrops: BTreeSet::new(),
-            overlay_modal_scopes: std::collections::BTreeMap::new(),
             color_depth: None,
             no_color: false,
             profile: None,
@@ -288,7 +286,6 @@ impl CommitContext {
         }
         let mut overlay_ids = std::collections::BTreeSet::new();
         let mut overlay_backdrops = BTreeSet::new();
-        let mut overlay_modal_scopes = std::collections::BTreeMap::new();
         let overlays = overlays
             .into_iter()
             .map(|overlay| {
@@ -301,10 +298,6 @@ impl CommitContext {
                 }
                 if overlay.backdrop.unwrap_or(false) {
                     overlay_backdrops.insert(id);
-                }
-                if let Some(scope) = overlay.modal_scope.as_deref() {
-                    overlay_modal_scopes
-                        .insert(id, parse_binding_id(scope, "overlay modal scope", false)?);
                 }
                 let width = overlay.width;
                 let height = overlay.height;
@@ -369,7 +362,6 @@ impl CommitContext {
             target_bindings,
             overlays,
             overlay_backdrops,
-            overlay_modal_scopes,
             color_depth,
             no_color,
             profile,
@@ -3870,7 +3862,6 @@ fn apply_pending_commit(
         pending.context.scene_revision,
         pending.context.root_epoch,
         &pending.context.overlay_backdrops,
-        &pending.context.overlay_modal_scopes,
     )?
     .bind_targets(&pending.context.target_bindings)?;
     let hit_regions = native_hit_regions(&geometry)?;

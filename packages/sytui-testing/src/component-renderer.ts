@@ -460,6 +460,7 @@ export class ComponentTestRenderer<State = unknown> {
         this.#semanticTrace.snapshot(),
         this.interaction().host.snapshot.focusedNodeId,
         nativeCommit,
+        this.interaction().host.artifacts?.accessibility,
       );
       this.interaction().syncInputFocus();
       return success(this.#output);

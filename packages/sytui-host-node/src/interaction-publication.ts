@@ -20,14 +20,17 @@ export function applyArtifactRegistries(
   artifacts: InputInteractionArtifactSnapshot,
 ): InteractionResult<boolean> {
   try {
+    const modalStack = validateModalStackTransition(registries.focus, artifacts);
+    if (!modalStack.ok) return modalStack;
     const commands = registries.commands.replace(artifacts.bindings);
     if (!commands.ok) return commands;
     const targets = registries.dispatcher.replaceTargets(artifacts.targets);
     if (!targets.ok) return targets;
     const scopes = registries.focus.replaceScopes(artifacts.focusScopes);
     if (!scopes.ok) return scopes;
-    for (const scope of artifacts.focusScopes) {
-      if (scope.modal !== true || registries.focus.state.modalScopeIds.includes(scope.id)) continue;
+    const declaredModalScopes = artifacts.focusScopes.filter((scope) => scope.modal === true);
+    for (const scope of declaredModalScopes) {
+      if (registries.focus.state.modalScopeIds.includes(scope.id)) continue;
       const pushed = registries.focus.pushModal(scope.id, scope.invokerId);
       if (!pushed.ok) return pushed;
     }
@@ -45,6 +48,30 @@ export function applyArtifactRegistries(
       ),
     );
   }
+}
+
+function validateModalStackTransition(
+  focus: FocusManager,
+  artifacts: InputInteractionArtifactSnapshot,
+): InteractionResult<boolean> {
+  const current = focus.state.modalScopeIds;
+  const declared = artifacts.focusScopes
+    .filter((scope) => scope.modal === true)
+    .map((scope) => scope.id);
+  const common = Math.min(current.length, declared.length);
+  for (let index = 0; index < common; index += 1) {
+    if (current[index] === declared[index]) continue;
+    return failure(
+      artifactError(
+        "interaction-modal-invalid",
+        "interaction.artifacts.replace",
+        ["modal scopes preserving active nesting order"],
+        [current.join(","), declared.join(",")],
+        "dismiss the active modal before replacing it with an unrelated scope",
+      ),
+    );
+  }
+  return success(true);
 }
 
 export function failClosed(

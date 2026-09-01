@@ -217,9 +217,6 @@ pub struct NativeOverlay {
     pub clip_to_owner: bool,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: Option<bool>,
-    /// Native node that owns the modal interaction scope, when this overlay
-    /// belongs to a modal surface.
-    pub modal_scope: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -337,9 +334,8 @@ impl NativeInteractionGeometry {
         scene_revision: u64,
         root_epoch: u64,
         backdrop_ids: &BTreeSet<u64>,
-        modal_scopes: &BTreeMap<u64, u64>,
     ) -> BindingResult<Self> {
-        let inferred_modal_scopes = inferred_modal_scopes(&layout.placements, backdrop_ids);
+        let modal_scopes = derive_modal_scopes(&layout.placements, backdrop_ids)?;
         let placements = layout
             .placements
             .iter()
@@ -347,8 +343,7 @@ impl NativeInteractionGeometry {
                 native_geometry_placement(
                     placement,
                     backdrop_ids,
-                    modal_scopes,
-                    &inferred_modal_scopes,
+                    &modal_scopes,
                     &layout.placements,
                 )
             })
@@ -780,8 +775,34 @@ fn bound_hit_regions(
     placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
 ) -> Vec<NativeGeometryHitRegion> {
     let mut paint_order = placements.iter().collect::<Vec<_>>();
-    paint_order
-        .sort_by_key(|placement| (placement.z_index, !placement.backdrop, placement.source_order));
+    let modal_group_order: BTreeMap<String, u32> = placements
+        .iter()
+        .filter_map(|placement| {
+            placement
+                .modal_scope
+                .as_ref()
+                .map(|scope| (scope.native_node.clone(), placement.source_order))
+        })
+        .fold(BTreeMap::new(), |mut groups, (scope, source_order)| {
+            groups
+                .entry(scope)
+                .and_modify(|current| *current = (*current).min(source_order))
+                .or_insert(source_order);
+            groups
+        });
+    paint_order.sort_by_key(|placement| {
+        let group = placement
+            .modal_scope
+            .as_ref()
+            .and_then(|scope| modal_group_order.get(&scope.native_node).copied())
+            .unwrap_or(placement.source_order);
+        (
+            placement.z_index,
+            if placement.z_index == 2 { group } else { 0 },
+            !placement.backdrop,
+            placement.source_order,
+        )
+    });
     let paint_order = paint_order
         .into_iter()
         .enumerate()
@@ -850,12 +871,10 @@ fn native_geometry_placement(
     placement: &LayoutPlacement,
     backdrop_ids: &BTreeSet<u64>,
     modal_scopes: &BTreeMap<u64, u64>,
-    inferred_modal_scopes: &BTreeMap<u64, u64>,
     placements: &[LayoutPlacement],
 ) -> BindingResult<NativeGeometryPlacement> {
     let modal_scope = modal_scopes
         .get(&placement.id)
-        .or_else(|| inferred_modal_scopes.get(&placement.id))
         .map(|scope_id| modal_scope_target(*scope_id, placements))
         .transpose()?;
     Ok(NativeGeometryPlacement {
@@ -886,43 +905,81 @@ fn native_geometry_placement(
     })
 }
 
-fn inferred_modal_scopes(
+fn derive_modal_scopes(
     placements: &[LayoutPlacement],
     backdrop_ids: &BTreeSet<u64>,
-) -> BTreeMap<u64, u64> {
+) -> BindingResult<BTreeMap<u64, u64>> {
     let by_id =
         placements.iter().map(|placement| (placement.id, placement)).collect::<BTreeMap<_, _>>();
-    let modal_roots = backdrop_ids
-        .iter()
-        .filter_map(|backdrop_id| by_id.get(backdrop_id).copied())
-        .filter(|backdrop| backdrop.is_overlay && backdrop.z_index >= 2)
-        .filter_map(|backdrop| {
-            let owner = backdrop.owner_id?;
-            let owner_placement = by_id.get(&owner).copied()?;
-            Some(owner_placement.owner_id.unwrap_or(owner))
-        })
-        .collect::<BTreeSet<_>>();
-    if modal_roots.is_empty() {
-        return BTreeMap::new();
-    }
-    let mut inferred = BTreeMap::new();
-    for placement in placements.iter().filter(|placement| {
-        placement.is_overlay && placement.z_index >= 2 && placement.owner_id.is_some()
-    }) {
-        let mut current = placement.owner_id;
-        let mut seen = BTreeSet::new();
-        while let Some(node_id) = current {
-            if !seen.insert(node_id) {
-                break;
-            }
-            if modal_roots.contains(&node_id) {
-                inferred.insert(placement.id, node_id);
-                break;
-            }
-            current = by_id.get(&node_id).and_then(|owner| owner.owner_id);
+    let mut modal_roots = BTreeSet::new();
+    for backdrop_id in backdrop_ids {
+        let backdrop = by_id.get(backdrop_id).copied().ok_or_else(|| {
+            BindingError::invalid_input("native backdrop does not name a layout placement")
+        })?;
+        if !backdrop.is_overlay || backdrop.z_index != 2 {
+            continue;
+        }
+        let owner = backdrop.owner_id.ok_or_else(|| {
+            BindingError::invalid_input("native modal backdrop has no retained owner")
+        })?;
+        let owner_placement = by_id
+            .get(&owner)
+            .copied()
+            .ok_or_else(|| BindingError::invalid_input("native modal backdrop owner is missing"))?;
+        if owner_placement.is_overlay {
+            return Err(BindingError::invalid_input(
+                "native modal backdrop owner must be a retained placement",
+            ));
+        }
+        let scope = owner_placement.owner_id.ok_or_else(|| {
+            BindingError::invalid_input("native modal backdrop is not owned by a modal root")
+        })?;
+        let scope_placement = by_id.get(&scope).copied().ok_or_else(|| {
+            BindingError::invalid_input("native modal backdrop scope root is missing")
+        })?;
+        if scope_placement.is_overlay {
+            return Err(BindingError::invalid_input(
+                "native modal backdrop scope root must be retained",
+            ));
+        }
+        if !modal_roots.insert(scope) {
+            return Err(BindingError::invalid_input(
+                "native modal scope has multiple explicit backdrops",
+            ));
         }
     }
-    inferred
+    let mut derived = BTreeMap::new();
+    for placement in placements.iter().filter(|placement| {
+        placement.is_overlay && placement.z_index == 2 && placement.owner_id.is_some()
+    }) {
+        let Some(owner) = placement.owner_id else {
+            continue;
+        };
+        let root = nearest_modal_root(owner, &by_id, &modal_roots).ok_or_else(|| {
+            BindingError::invalid_input("native modal overlay has no explicit backdrop owner")
+        })?;
+        derived.insert(placement.id, root);
+    }
+    Ok(derived)
+}
+
+fn nearest_modal_root(
+    owner: u64,
+    placements: &BTreeMap<u64, &LayoutPlacement>,
+    roots: &BTreeSet<u64>,
+) -> Option<u64> {
+    let mut current = Some(owner);
+    let mut seen = BTreeSet::new();
+    while let Some(node_id) = current {
+        if !seen.insert(node_id) {
+            return None;
+        }
+        if roots.contains(&node_id) {
+            return Some(node_id);
+        }
+        current = placements.get(&node_id).and_then(|placement| placement.owner_id);
+    }
+    None
 }
 
 fn modal_scope_target(
@@ -2603,7 +2660,6 @@ mod tests {
                             z_index: 2,
                             clip_to_owner: false,
                             backdrop: Some(false),
-                            modal_scope: Some(String::from("1")),
                         },
                         super::NativeOverlay {
                             id: String::from("101"),
@@ -2615,7 +2671,6 @@ mod tests {
                             z_index: 2,
                             clip_to_owner: false,
                             backdrop: Some(true),
-                            modal_scope: Some(String::from("1")),
                         },
                     ]),
                     color_depth: None,
@@ -2687,21 +2742,14 @@ mod tests {
             ],
             active_conditions: Vec::new(),
         };
-        let geometry = super::NativeInteractionGeometry::from_layout(
-            &layout,
-            1,
-            1,
-            1,
-            1,
-            &BTreeSet::new(),
-            &std::collections::BTreeMap::new(),
-        )
-        .expect("layout geometry")
-        .bind_targets(&[
-            super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
-            super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
-        ])
-        .expect("bound geometry");
+        let geometry =
+            super::NativeInteractionGeometry::from_layout(&layout, 1, 1, 1, 1, &BTreeSet::new())
+                .expect("layout geometry")
+                .bind_targets(&[
+                    super::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
+                    super::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
+                ])
+                .expect("bound geometry");
 
         for hit in &geometry.hit_regions {
             assert_eq!(hit.scroll_offset.columns, 0);

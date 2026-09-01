@@ -146,7 +146,23 @@ export function validateNativeModalGeometry(
     const scopeNodes = new Set<string>();
     validatePlacementScopes(geometry.placements, artifacts, index, scopeNodes);
     validateHitScopes(geometry.hitRegions ?? [], artifacts, index, scopeNodes);
-    if (scopeNodes.size === 0) return success(true);
+    if (scopeNodes.size === 0) {
+      if (
+        geometry.placements.some(
+          (placement) =>
+            artifactTarget(artifacts, placement.node)?.layer === "modal" &&
+            nativePlacementVisible(placement),
+        ) ||
+        (geometry.hitRegions ?? []).some(
+          (region) =>
+            artifactTarget(artifacts, region.target.node)?.layer === "modal" &&
+            nativeRegionVisible(region),
+        )
+      ) {
+        throw new TypeError("visible native modal geometry has no current modal scope");
+      }
+      return success(true);
+    }
     validatePlacementAssignments(geometry.placements, artifacts, scopeNodes);
     validateHitAssignments(geometry.hitRegions ?? [], artifacts, scopeNodes);
     return success(true);

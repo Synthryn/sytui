@@ -18,8 +18,6 @@ export interface NativeOverlayDescriptor {
   readonly clipToOwner: boolean;
   /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop: boolean;
-  /** Native modal root that owns this overlay, when it is modal. */
-  readonly modalScope?: string;
 }
 
 export interface NativeOverlayGeometryRect {
@@ -64,6 +62,8 @@ export interface NativeOverlayGeometryPlacement {
   readonly zIndex: number;
   readonly sourceOrder: number;
   readonly backdrop?: boolean;
+  /** Generation-bound modal scope emitted by the native commit. */
+  readonly modalScope?: NativeOverlayGeometryTarget | null;
 }
 
 export interface NativeOverlayGeometryTarget {
@@ -226,9 +226,6 @@ export function buildNativeOverlayPlan(
         zIndex: layer,
         clipToOwner: false,
         backdrop: isOverlayBackdrop(entry, root, parentBySemantic),
-        ...(root.node.props.kind === "overlay" && root.node.props.layer === "modal"
-          ? { modalScope: root.handle.node.toString(10) }
-          : {}),
       });
       bindings.set(descriptor.id, binding);
       overlays.push(descriptor);
@@ -563,13 +560,38 @@ function normalizeNativeOverlayHitRegions(
 function nativePaintOrder(
   placements: readonly NativeOverlayGeometryPlacement[],
 ): ReadonlyMap<number, NativeOverlayGeometryPlacement> {
+  const modalGroupOrder = new Map<string, number>();
+  for (const placement of placements) {
+    const scope = placement.modalScope;
+    if (scope === undefined || scope === null) continue;
+    const current = modalGroupOrder.get(scope.nativeNode);
+    if (current === undefined || placement.sourceOrder < current) {
+      modalGroupOrder.set(scope.nativeNode, placement.sourceOrder);
+    }
+  }
   const ordered = placements
     .map((placement, index) => ({ index, placement }))
     .toSorted(
       (left, right) =>
         left.placement.zIndex - right.placement.zIndex ||
+        (left.placement.zIndex === 2 ? modalGroupOrderFor(left.placement, modalGroupOrder) : 0) -
+          (right.placement.zIndex === 2
+            ? modalGroupOrderFor(right.placement, modalGroupOrder)
+            : 0) ||
+        Number(!(left.placement.backdrop ?? false)) -
+          Number(!(right.placement.backdrop ?? false)) ||
         left.placement.sourceOrder - right.placement.sourceOrder ||
         left.index - right.index,
     );
   return new Map(ordered.map(({ placement }, index) => [index, placement] as const));
+}
+
+function modalGroupOrderFor(
+  placement: NativeOverlayGeometryPlacement,
+  groups: ReadonlyMap<string, number>,
+): number {
+  const scope = placement.modalScope;
+  return scope === undefined || scope === null
+    ? placement.sourceOrder
+    : (groups.get(scope.nativeNode) ?? placement.sourceOrder);
 }
