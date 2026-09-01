@@ -89,6 +89,8 @@ pub enum CapabilityEvidenceSource {
     LiveBehavior,
     /// A generic behavior observation.
     Observation,
+    /// A visual capture correlated with the current geometry witness.
+    Capture,
     /// End-to-end route observation.
     RouteObservation,
     /// An explicit user decision.
@@ -111,7 +113,7 @@ impl CapabilityEvidenceSource {
             Self::Environment => 1,
             Self::Configuration | Self::Platform | Self::Terminfo => 2,
             Self::Probe | Self::ProbeReply => 3,
-            Self::LiveBehavior | Self::Observation | Self::RouteObservation => 4,
+            Self::LiveBehavior | Self::Observation | Self::RouteObservation | Self::Capture => 4,
             Self::UserForce => 5,
             Self::User | Self::UserDisable => 6,
         }

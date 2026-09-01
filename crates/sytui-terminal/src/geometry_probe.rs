@@ -10,10 +10,10 @@ use std::collections::VecDeque;
 #[cfg(test)]
 use crate::TerminalInputEvent;
 use crate::{
-    CellDimensions, GeometryConfidence, InputReplyKind, ProbeCoordinationError, ProbeEvent,
-    ProbeEventSink, ProbeGeneration, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec,
-    ProbeStart, ProbeSubmission, ProbeToken, TerminalSize, TerminalTextGeometryCapabilities,
-    WindowPixels,
+    CapabilityEvidenceRecord, CellDimensions, GeometryConfidence, InputReplyKind,
+    ProbeCoordinationError, ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeLimits, ProbeMatcher,
+    ProbeRequest, ProbeSpec, ProbeStart, ProbeSubmission, ProbeToken, TerminalSize,
+    TerminalTextGeometryCapabilities, WindowPixels,
 };
 
 /// Query for the terminal window pixel dimensions.
@@ -168,6 +168,10 @@ pub struct GeometrySnapshot {
     pub window_pixels: Option<WindowPixels>,
     /// Confidence resolved from the available observations.
     pub confidence: GeometryConfidence,
+    /// Latest capture-correlated native-text alignment record.
+    pub native_text_alignment: Option<CapabilityEvidenceRecord>,
+    /// Capture identity paired with the alignment record.
+    pub native_text_alignment_capture_id: Option<u64>,
 }
 
 /// Events produced after correlating terminal input with geometry queries.
@@ -292,6 +296,13 @@ impl GeometryProbe {
         self.state.capabilities.supports_compositing()
     }
 
+    /// Return whether current pixel geometry also has measured native-text
+    /// alignment within the one-pixel tolerance.
+    #[must_use]
+    pub fn supports_native_text_alignment(&self) -> bool {
+        self.state.capabilities.supports_native_text_alignment()
+    }
+
     /// Return confidence for the current geometry evidence.
     #[must_use]
     pub fn geometry_confidence(&self) -> GeometryConfidence {
@@ -310,6 +321,22 @@ impl GeometryProbe {
         self.state.capabilities.window_pixels()
     }
 
+    /// Record a generation-scoped capture-correlated native-text alignment
+    /// record.
+    pub fn observe_native_text_alignment(
+        &mut self,
+        capture_id: u64,
+        evidence: CapabilityEvidenceRecord,
+    ) -> bool {
+        self.state.capabilities.observe_native_text_alignment(capture_id, evidence)
+    }
+
+    /// Invalidate alignment after a layout reflow without discarding cell or
+    /// window pixel observations.
+    pub fn clear_native_text_alignment(&mut self) {
+        self.state.capabilities.clear_native_text_alignment();
+    }
+
     /// Return a copy of the current geometry snapshot.
     #[must_use]
     pub fn snapshot(&self) -> GeometrySnapshot {
@@ -319,6 +346,11 @@ impl GeometryProbe {
             cell_dimensions: self.state.capabilities.cell_dimensions(),
             window_pixels: self.state.capabilities.window_pixels(),
             confidence: self.state.capabilities.geometry_confidence(),
+            native_text_alignment: self.state.capabilities.native_text_alignment(),
+            native_text_alignment_capture_id: self
+                .state
+                .capabilities
+                .native_text_alignment_capture_id(),
         }
     }
 
@@ -757,6 +789,34 @@ mod tests {
         assert!(!probe.supports_compositing());
         assert_eq!(probe.generation().session(), 1);
         assert!(probe.has_pending_queries());
+    }
+
+    #[test]
+    fn alignment_witness_is_published_and_fenced_with_geometry_generation() {
+        let mut probe = GeometryProbe::new(TerminalSize::new(80, 24), limits()).expect("probe");
+        probe.state.capabilities.observe_cell_dimensions(CellDimensions::new(8, 16));
+        probe.state.capabilities.observe_window_pixels(WindowPixels::new(640, 384));
+        let capture = CapabilityEvidenceRecord::new(
+            crate::CapabilityEvidence::Supported,
+            crate::CapabilityEvidenceSource::Capture,
+            crate::CapabilityConfidence::Observed,
+            0,
+            0,
+        );
+        assert!(probe.observe_native_text_alignment(1, capture));
+
+        assert!(probe.supports_native_text_alignment());
+        assert_eq!(
+            probe.snapshot().native_text_alignment,
+            probe.capabilities().native_text_alignment()
+        );
+        assert_eq!(probe.snapshot().native_text_alignment_capture_id, Some(1));
+
+        let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
+        let _ = probe.resize(&mut dispatcher, TerminalSize::new(80, 24), 1).expect("resize");
+        assert!(!probe.supports_native_text_alignment());
+        assert!(probe.snapshot().native_text_alignment.is_none());
+        assert!(probe.snapshot().native_text_alignment_capture_id.is_none());
     }
 
     #[test]

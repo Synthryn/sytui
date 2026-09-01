@@ -119,6 +119,8 @@ pub(crate) enum CellOmissionReason {
     Opacity,
     /// A structural clip has no visible intersection.
     EmptyClip,
+    /// A graphical node above required native text is downgraded to cells.
+    ProtectedNativeText,
 }
 
 impl CellOmissionReason {
@@ -130,6 +132,7 @@ impl CellOmissionReason {
             Self::Transform => "transform",
             Self::Opacity => "opacity",
             Self::EmptyClip => "empty_clip",
+            Self::ProtectedNativeText => "protected_native_text",
         }
     }
 }
@@ -394,6 +397,7 @@ pub(crate) fn lower(
             style_omissions.push(CellOmissionReason::BlurredShadow);
         }
     }
+    let style_text_policy = style.map(StyleIR::text);
     let style = style.map(lower_style).transpose()?;
     paint.validate().map_err(|error| paint_error(&error))?;
     if paint.node_count() > MAX_CELL_LOWERING_NODES {
@@ -405,6 +409,7 @@ pub(crate) fn lower(
     }
     let order = paint.analyze_stacking().map_err(|error| paint_order_error(&error))?;
     let analysis = CellOrderAnalysis::new(&order, paint.node_count())?;
+    let protected_graphics = protected_graphics(&order, style_text_policy)?;
     let mut nodes = Vec::with_capacity(paint.node_count());
     let mut node_indexes = vec![None; paint.node_count()];
     let mut omissions = Vec::new();
@@ -416,7 +421,11 @@ pub(crate) fn lower(
         let node = event.node();
         let context = analysis.context_for(source_order)?;
         let entry = analysis.entry_for(source_order);
-        let operation = lower_node(node, entry, context, &analysis)?;
+        let operation = if protected_graphics.get(source_order).copied().unwrap_or(false) {
+            CellLoweredOperation::Omitted { reason: CellOmissionReason::ProtectedNativeText }
+        } else {
+            lower_node(node, entry, context, &analysis, style_text_policy)?
+        };
         let visibility = resolve_visibility(node.bounds(), context)?;
         let visible = visibility.is_visible();
         let index = nodes.len();
@@ -467,6 +476,7 @@ fn lower_node(
     entry: Option<PaintOrderEntry<'_>>,
     context: ContextFacts,
     analysis: &CellOrderAnalysis<'_>,
+    style_text_policy: Option<NativeTextPolicy>,
 ) -> Result<CellLoweredOperation, CellLoweringError> {
     match node {
         PaintNode::NativeTextAnchor(anchor) => {
@@ -497,11 +507,16 @@ fn lower_node(
             let promotion = (!promotion.is_empty()).then_some(promotion);
             let surface =
                 CellSurface::new(anchor.resource, anchor.bounds).with_stacking(anchor.stacking);
+            let policy = if style_text_policy.is_some_and(NativeTextPolicy::requires_native) {
+                NativeTextPolicy::Required
+            } else {
+                anchor.policy
+            };
             Ok(CellLoweredOperation::NativeText {
                 surface,
                 text: CellTextFallback {
                     baseline: anchor.baseline,
-                    policy: anchor.policy,
+                    policy,
                     source: anchor.source.clone(),
                     promotion,
                 },
@@ -653,6 +668,43 @@ fn resolve_visibility(
         context.empty_clip,
     )
     .map_err(|error| cross_plane_error(&error))
+}
+
+/// Mark graphical nodes that would paint above an overlapping required text
+/// span. The cell path keeps the required text native and downgrades only the
+/// conflicting graphics instead of silently promoting the protected span.
+fn protected_graphics(
+    order: &PaintOrder<'_>,
+    style_text_policy: Option<NativeTextPolicy>,
+) -> Result<Vec<bool>, CellLoweringError> {
+    let entries = order.entries();
+    let max_source_order = entries.iter().map(|entry| entry.source_order).max().unwrap_or(0);
+    let mut protected = vec![false; max_source_order.saturating_add(1)];
+    for (text_index, text) in entries.iter().enumerate() {
+        let PaintNode::NativeTextAnchor(anchor) = text.node else { continue };
+        if !anchor.policy.requires_native()
+            && !style_text_policy.is_some_and(NativeTextPolicy::requires_native)
+        {
+            continue;
+        }
+        for graphic in entries.iter().skip(text_index.saturating_add(1)) {
+            if !is_graphical(graphic.kind()) {
+                continue;
+            }
+            let overlaps = crate::cross_plane_clip::intersect_paint_rects(
+                anchor.bounds,
+                graphic.node.bounds(),
+            )
+            .map_err(|error| cross_plane_error(&error))?
+            .is_some();
+            if overlaps {
+                if let Some(slot) = protected.get_mut(graphic.source_order) {
+                    *slot = true;
+                }
+            }
+        }
+    }
+    Ok(protected)
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -1095,6 +1147,120 @@ mod tests {
                 .flatten()
                 .collect::<Vec<_>>(),
             vec!["transform"]
+        );
+    }
+
+    #[test]
+    fn required_native_text_protects_overlapping_graphics_above_its_span() {
+        let below = PaintNode::rect(PaintRect::new(0, 0, 4, 2), PaintColor::rgb(1, 2, 3))
+            .with_stacking(StackingMetadata::new(-1, 0, false));
+        let required = PaintNode::native_text_anchor(native_resource(20), rect())
+            .with_native_text_policy(NativeTextPolicy::Required)
+            .with_stacking(StackingMetadata::new(0, 0, false));
+        let above = PaintNode::rect(PaintRect::new(1, 0, 2, 2), PaintColor::rgb(4, 5, 6))
+            .with_stacking(StackingMetadata::new(1, 0, false));
+        let list = PaintIR::from_nodes(vec![below, required, above]).expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+
+        let required_node = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("required text node");
+        let CellLoweredOperation::NativeText { text, .. } = required_node.operation() else {
+            panic!("required text must remain native in cell fallback")
+        };
+        assert_eq!(text.policy(), NativeTextPolicy::Required);
+
+        let above_node = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.bounds() == PaintRect::new(1, 0, 2, 2))
+            .expect("overlapping graphic node");
+        assert_eq!(
+            above_node.operation(),
+            &CellLoweredOperation::Omitted { reason: CellOmissionReason::ProtectedNativeText }
+        );
+        assert!(
+            lowered
+                .omissions()
+                .iter()
+                .any(|omission| { omission.reason() == CellOmissionReason::ProtectedNativeText })
+        );
+
+        let below_node = lowered
+            .nodes()
+            .iter()
+            .find(|node| {
+                node.kind() == PaintNodeKind::Rect && node.bounds() == PaintRect::new(0, 0, 4, 2)
+            })
+            .expect("underlay graphic node");
+        assert!(matches!(below_node.operation(), CellLoweredOperation::Solid { .. }));
+
+        let frame = TextRunBuffer::new(
+            &[TextRun::new("R", TextStyle::new(30)).expect("required text run")],
+            default_unicode_profile(),
+        )
+        .expect("required text buffer")
+        .layout(4, TextLayoutOptions::default())
+        .expect("required text frame");
+        let mut frames = BTreeMap::new();
+        frames.insert(native_resource(20), frame);
+        let surfaces = lowered.native_surfaces(&frames).expect("required text surface");
+        let composed = compose(4, 2, &surfaces).expect("required text composition");
+        assert_eq!(composed.screen().text_at(0, 0), Some("R"));
+
+        let styled_text = PaintNode::native_text_anchor(native_resource(22), rect());
+        let styled_graphic = PaintNode::rect(rect(), PaintColor::rgb(10, 11, 12))
+            .with_stacking(StackingMetadata::new(1, 0, false));
+        let styled_list =
+            PaintIR::from_nodes(vec![styled_text, styled_graphic]).expect("paint list");
+        let required_style = StyleIR::try_new(
+            StyleLayout::default(),
+            StylePaint::default(),
+            LayoutOverflow::Visible,
+            StackingMetadata::default(),
+            NativeTextPolicy::Required,
+        )
+        .expect("required style");
+        let styled_lowered = lower(Some(&required_style), &styled_list).expect("styled lowering");
+        let styled_text = styled_lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("styled text node");
+        let CellLoweredOperation::NativeText { text, .. } = styled_text.operation() else {
+            panic!("styled required text must remain native")
+        };
+        assert_eq!(text.policy(), NativeTextPolicy::Required);
+        assert!(
+            styled_lowered
+                .omissions()
+                .iter()
+                .any(|omission| { omission.reason() == CellOmissionReason::ProtectedNativeText })
+        );
+    }
+
+    #[test]
+    fn ordinary_native_text_stays_native_when_graphics_fallback_is_misaligned() {
+        let text = PaintNode::native_text_anchor(native_resource(21), rect())
+            .with_native_text_policy(NativeTextPolicy::Preferred)
+            .with_stacking(StackingMetadata::new(0, 0, false));
+        let graphic = PaintNode::rect(rect(), PaintColor::rgb(7, 8, 9))
+            .with_stacking(StackingMetadata::new(1, 0, false));
+        let list = PaintIR::from_nodes(vec![text, graphic]).expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let text = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("ordinary text node");
+        assert!(matches!(text.operation(), CellLoweredOperation::NativeText { .. }));
+        assert!(
+            !lowered
+                .omissions()
+                .iter()
+                .any(|omission| { omission.reason() == CellOmissionReason::ProtectedNativeText })
         );
     }
 

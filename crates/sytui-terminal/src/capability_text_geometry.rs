@@ -17,6 +17,8 @@ pub const SYNCHRONIZED_OUTPUT_FEATURE: &str = "text.synchronized-output";
 pub const CELL_DIMENSIONS_FEATURE: &str = "geometry.cell-dimensions";
 /// Ledger feature key for the resolved window-pixels capability.
 pub const WINDOW_PIXELS_FEATURE: &str = "geometry.window-pixels";
+/// Ledger feature key for measured native-text alignment.
+pub const NATIVE_TEXT_ALIGNMENT_FEATURE: &str = "geometry.native-text-alignment";
 
 /// Pixel dimensions of one terminal cell.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -150,6 +152,8 @@ pub struct TerminalTextGeometryCapabilities {
     /// Whether the observed pixel dimensions agree with the current cell
     /// viewport. `Some(false)` is a fail-closed contradiction.
     geometry_consistent: Option<bool>,
+    /// Capture identity paired with the resolved alignment ledger record.
+    alignment_capture_id: Option<u64>,
 }
 
 impl TerminalTextGeometryCapabilities {
@@ -172,6 +176,7 @@ impl TerminalTextGeometryCapabilities {
             ledger: CapabilityLedger::new(session_generation),
             conflicts: CapabilityConflicts(0),
             geometry_consistent: None,
+            alignment_capture_id: None,
         }
     }
 
@@ -342,6 +347,7 @@ impl TerminalTextGeometryCapabilities {
     /// Records declared cell dimensions.
     pub fn declare_cell_dimensions(&mut self, value: CellDimensions) {
         self.geometry_consistent = None;
+        self.clear_alignment();
         set_value(
             &mut self.declared.cell_dimensions,
             &mut self.conflicts,
@@ -381,6 +387,7 @@ impl TerminalTextGeometryCapabilities {
         confidence: CapabilityConfidence,
     ) {
         self.geometry_consistent = None;
+        self.clear_alignment();
         set_value(
             &mut self.observed.cell_dimensions,
             &mut self.conflicts,
@@ -411,6 +418,7 @@ impl TerminalTextGeometryCapabilities {
     /// Records declared window pixel dimensions.
     pub fn declare_window_pixels(&mut self, value: WindowPixels) {
         self.geometry_consistent = None;
+        self.clear_alignment();
         set_value(
             &mut self.declared.window_pixels,
             &mut self.conflicts,
@@ -450,6 +458,7 @@ impl TerminalTextGeometryCapabilities {
         confidence: CapabilityConfidence,
     ) {
         self.geometry_consistent = None;
+        self.clear_alignment();
         set_value(
             &mut self.observed.window_pixels,
             &mut self.conflicts,
@@ -499,10 +508,85 @@ impl TerminalTextGeometryCapabilities {
         };
         self.geometry_consistent = Some(consistent);
         if !consistent {
+            self.clear_alignment();
             let _ = self.ledger.clear(CELL_DIMENSIONS_FEATURE);
             let _ = self.ledger.clear(WINDOW_PIXELS_FEATURE);
         }
         self.geometry_confidence()
+    }
+
+    /// Return the latest capture-correlated native-text alignment record.
+    #[must_use]
+    pub fn native_text_alignment(&self) -> Option<CapabilityEvidenceRecord> {
+        let record = self.ledger.get(NATIVE_TEXT_ALIGNMENT_FEATURE);
+        if record.state.is_unknown()
+            && matches!(record.source, CapabilityEvidenceSource::Unknown)
+            && matches!(record.confidence, CapabilityConfidence::Unknown)
+        {
+            None
+        } else {
+            Some(record)
+        }
+    }
+
+    /// Return the capture identity paired with the alignment record.
+    #[must_use]
+    pub const fn native_text_alignment_capture_id(&self) -> Option<u64> {
+        self.alignment_capture_id
+    }
+
+    /// Record a generation-scoped capture-correlated native-text alignment
+    /// record.
+    ///
+    /// Only the alignment record produced by the physical capture adapter can
+    /// enable the composited tier. Synthetic or generic observations remain
+    /// disabled, even when their state is `Supported`. The adapter must publish
+    /// this record only after the engine's current `PixelGeometry` accepts the
+    /// same non-zero capture identity and one-pixel tolerance.
+    pub fn observe_native_text_alignment(
+        &mut self,
+        capture_id: u64,
+        evidence: CapabilityEvidenceRecord,
+    ) -> bool {
+        if capture_id == 0 {
+            self.clear_alignment();
+            return false;
+        }
+        if !evidence.is_current(self.session_generation()) {
+            return false;
+        }
+        if evidence.state.is_unknown()
+            || !matches!(evidence.source, CapabilityEvidenceSource::Capture)
+        {
+            self.clear_alignment();
+            return false;
+        }
+        let _ = self.ledger.observe(
+            NATIVE_TEXT_ALIGNMENT_FEATURE,
+            evidence.state,
+            evidence.source,
+            evidence.confidence,
+        );
+        self.alignment_capture_id = Some(capture_id);
+        true
+    }
+
+    /// Return whether the current observed geometry and alignment support
+    /// native text over pixel backgrounds.
+    #[must_use]
+    pub fn supports_native_text_alignment(&self) -> bool {
+        let resolved = self.ledger.get(NATIVE_TEXT_ALIGNMENT_FEATURE);
+        self.alignment_capture_id.is_some()
+            && self.supports_compositing()
+            && resolved.is_current(self.session_generation())
+            && resolved.enables()
+            && matches!(resolved.source, CapabilityEvidenceSource::Capture)
+    }
+
+    /// Invalidate alignment after a layout reflow or any capture identity
+    /// change while preserving independent terminal geometry observations.
+    pub fn clear_native_text_alignment(&mut self) {
+        self.clear_alignment();
     }
 
     /// Alias for [`Self::reconcile_with_size`].
@@ -517,6 +601,7 @@ impl TerminalTextGeometryCapabilities {
         self.observed.cell_dimensions = None;
         self.observed.window_pixels = None;
         self.geometry_consistent = None;
+        self.clear_alignment();
         self.conflicts.clear(CONFLICT_OBSERVED_CELL_DIMENSIONS);
         self.conflicts.clear(CONFLICT_OBSERVED_WINDOW_PIXELS);
         let _ = self.ledger.clear(CELL_DIMENSIONS_FEATURE);
@@ -599,6 +684,11 @@ impl TerminalTextGeometryCapabilities {
     /// Alias for [`Self::resize`].
     pub fn on_resize(&mut self) {
         self.resize();
+    }
+
+    fn clear_alignment(&mut self) {
+        self.alignment_capture_id = None;
+        let _ = self.ledger.clear(NATIVE_TEXT_ALIGNMENT_FEATURE);
     }
 
     fn record(
@@ -733,10 +823,14 @@ fn bool_state(value: bool) -> CapabilityState {
 mod tests {
     use super::{
         CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
-        TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
-        TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
+        NATIVE_TEXT_ALIGNMENT_FEATURE, TerminalTextGeometryCapabilities,
+        TerminalTextGeometryDeclaration, TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE,
+        WindowPixels,
     };
-    use crate::{CapabilityEvidence, TerminalColorDepth};
+    use crate::{
+        CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
+        CapabilityEvidenceSource, TerminalColorDepth,
+    };
 
     #[test]
     fn declarations_and_observations_remain_separate() {
@@ -861,5 +955,100 @@ mod tests {
             capabilities.ledger().get(WINDOW_PIXELS_FEATURE).state,
             CapabilityEvidence::Supported
         );
+    }
+
+    fn alignment_record(
+        generation: u64,
+        state: CapabilityEvidence,
+        source: CapabilityEvidenceSource,
+    ) -> CapabilityEvidenceRecord {
+        CapabilityEvidenceRecord::new(state, source, CapabilityConfidence::Observed, generation, 0)
+    }
+
+    #[test]
+    fn only_capture_correlated_alignment_can_enable_composition() {
+        let mut capabilities = TerminalTextGeometryCapabilities::new(7);
+        capabilities.observe_cell_dimensions(CellDimensions::new(8, 16));
+        capabilities.observe_window_pixels(WindowPixels::new(640, 384));
+
+        let synthetic = alignment_record(
+            7,
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Observation,
+        );
+        assert!(!capabilities.observe_native_text_alignment(1, synthetic));
+        assert!(!capabilities.supports_native_text_alignment());
+        assert_eq!(
+            capabilities.ledger().get(NATIVE_TEXT_ALIGNMENT_FEATURE).state,
+            CapabilityEvidence::Unknown
+        );
+
+        let captured =
+            alignment_record(7, CapabilityEvidence::Supported, CapabilityEvidenceSource::Capture);
+        assert!(capabilities.observe_native_text_alignment(1, captured));
+        assert!(capabilities.supports_native_text_alignment());
+        assert_eq!(capabilities.native_text_alignment_capture_id(), Some(1));
+        assert_eq!(
+            capabilities.ledger().get(NATIVE_TEXT_ALIGNMENT_FEATURE).source,
+            CapabilityEvidenceSource::Capture
+        );
+    }
+
+    #[test]
+    fn unknown_or_contradictory_alignment_disables_composition() {
+        let mut capabilities = TerminalTextGeometryCapabilities::new(7);
+        capabilities.observe_cell_dimensions(CellDimensions::new(8, 16));
+        capabilities.observe_window_pixels(WindowPixels::new(640, 384));
+        assert!(capabilities.observe_native_text_alignment(
+            1,
+            alignment_record(7, CapabilityEvidence::Supported, CapabilityEvidenceSource::Capture,)
+        ));
+        assert!(capabilities.supports_native_text_alignment());
+
+        assert!(!capabilities.observe_native_text_alignment(
+            1,
+            alignment_record(8, CapabilityEvidence::Supported, CapabilityEvidenceSource::Capture,)
+        ));
+        assert!(capabilities.supports_native_text_alignment());
+
+        assert!(capabilities.observe_native_text_alignment(
+            1,
+            alignment_record(7, CapabilityEvidence::Unsupported, CapabilityEvidenceSource::Capture,)
+        ));
+        assert!(!capabilities.supports_native_text_alignment());
+        assert_eq!(
+            capabilities.ledger().get(NATIVE_TEXT_ALIGNMENT_FEATURE).state,
+            CapabilityEvidence::Unknown
+        );
+    }
+
+    #[test]
+    fn resize_and_metric_updates_clear_alignment_record() {
+        let mut capabilities = TerminalTextGeometryCapabilities::new(7);
+        capabilities.observe_cell_dimensions(CellDimensions::new(8, 16));
+        capabilities.observe_window_pixels(WindowPixels::new(640, 384));
+        assert!(capabilities.observe_native_text_alignment(
+            1,
+            alignment_record(7, CapabilityEvidence::Supported, CapabilityEvidenceSource::Capture,)
+        ));
+        assert!(capabilities.supports_native_text_alignment());
+
+        capabilities.observe_cell_dimensions(CellDimensions::new(9, 18));
+        assert!(capabilities.native_text_alignment().is_none());
+        assert!(!capabilities.supports_native_text_alignment());
+        capabilities.observe_window_pixels(WindowPixels::new(720, 432));
+        assert!(!capabilities.supports_native_text_alignment());
+
+        assert!(capabilities.observe_native_text_alignment(
+            1,
+            alignment_record(7, CapabilityEvidence::Supported, CapabilityEvidenceSource::Capture,)
+        ));
+        capabilities.clear_native_text_alignment();
+        assert!(capabilities.native_text_alignment().is_none());
+        assert!(capabilities.native_text_alignment_capture_id().is_none());
+        assert!(!capabilities.supports_native_text_alignment());
+
+        capabilities.resize();
+        assert!(capabilities.native_text_alignment().is_none());
     }
 }

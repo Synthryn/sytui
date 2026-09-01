@@ -84,8 +84,9 @@ pub use capability_input::{
 };
 pub use capability_text_geometry::{
     CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
-    SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities, TerminalTextGeometryDeclaration,
-    TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE, WindowPixels,
+    NATIVE_TEXT_ALIGNMENT_FEATURE, SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities,
+    TerminalTextGeometryDeclaration, TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE,
+    WindowPixels,
 };
 pub use capability_tiers::{
     CapabilityTier, DowngradeReason, DowngradeReasonCode, RenderTier, TerminalTier, TierDecision,

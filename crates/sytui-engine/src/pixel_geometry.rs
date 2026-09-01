@@ -2,7 +2,8 @@
 //!
 //! Layout remains the source of truth. This module only projects its already
 //! quantized cell edges through a current, observed terminal witness; it does
-//! not solve layout or compose a frame.
+//! not solve layout or compose a frame. Alignment evidence is accepted only
+//! from a capture correlated with that projection.
 
 use std::fmt;
 
@@ -13,6 +14,10 @@ use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport};
 
 /// The largest placement list accepted by one pixel projection.
 pub const MAX_PIXEL_GEOMETRY_PLACEMENTS: usize = crate::MAX_LAYOUT_NODES;
+/// Maximum permitted edge error for native text over pixel backgrounds.
+pub const NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS: u32 = 1;
+/// Maximum number of edge measurements retained by one alignment witness.
+pub const MAX_NATIVE_TEXT_ALIGNMENT_EDGES: usize = 1_024;
 
 /// A generation identity attached to one terminal geometry observation.
 ///
@@ -317,6 +322,273 @@ pub struct PixelRect {
     width: u32,
     /// Height in device pixels.
     height: u32,
+}
+
+/// One edge of a projected pixel box.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PixelEdgeSide {
+    /// The left edge.
+    Left,
+    /// The top edge.
+    Top,
+    /// The right edge.
+    Right,
+    /// The bottom edge.
+    Bottom,
+}
+
+/// Which authoritative projected box a capture edge belongs to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PixelEdgeBox {
+    /// The viewport bounds.
+    Viewport,
+    /// A placement's border box.
+    Border,
+    /// A placement's content box.
+    Content,
+    /// A placement's visible clipped box.
+    Clipped,
+}
+
+/// An authoritative edge target in the projected geometry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PixelEdgeTarget {
+    /// One viewport edge.
+    Viewport { side: PixelEdgeSide },
+    /// One placement edge selected by source order and box kind.
+    Placement {
+        /// Source order in the authoritative layout result.
+        source_order: usize,
+        /// Box whose edge was captured.
+        box_kind: PixelEdgeBox,
+        /// Selected box edge.
+        side: PixelEdgeSide,
+    },
+}
+
+impl PixelEdgeTarget {
+    /// Construct a viewport edge target.
+    #[must_use]
+    pub const fn viewport(side: PixelEdgeSide) -> Self {
+        Self::Viewport { side }
+    }
+
+    /// Construct a placement edge target.
+    #[must_use]
+    pub const fn placement(
+        source_order: usize,
+        box_kind: PixelEdgeBox,
+        side: PixelEdgeSide,
+    ) -> Self {
+        Self::Placement { source_order, box_kind, side }
+    }
+}
+
+/// One measured edge emitted by a capture adapter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct PixelCaptureEdge {
+    /// Authoritative projected edge being measured.
+    pub target: PixelEdgeTarget,
+    /// Captured device-pixel coordinate.
+    pub measured: i32,
+}
+
+impl PixelCaptureEdge {
+    /// Construct one capture edge.
+    #[must_use]
+    pub const fn new(target: PixelEdgeTarget, measured: i32) -> Self {
+        Self { target, measured }
+    }
+}
+
+/// Provenance attached to an alignment capture.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PixelCaptureProvenance {
+    /// A capture correlated with a live reference terminal route.
+    ReferenceTerminal,
+    /// A deterministic unit-test fixture; it cannot enable output.
+    #[cfg(test)]
+    Synthetic,
+}
+
+impl PixelCaptureProvenance {
+    const fn enables(self) -> bool {
+        matches!(self, Self::ReferenceTerminal)
+    }
+}
+
+/// Canonical identity for one projected cell/pixel geometry result.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PixelGeometryIdentity {
+    layout_hash: u64,
+    viewport: LayoutViewport,
+    generation: PixelGeometryGeneration,
+    cell_dimensions: PixelDimensions,
+    window_pixels: PixelDimensions,
+}
+
+impl PixelGeometryIdentity {
+    /// Return the source layout geometry hash.
+    #[must_use]
+    pub const fn layout_hash(&self) -> u64 {
+        self.layout_hash
+    }
+
+    /// Return the authoritative layout viewport.
+    #[must_use]
+    pub const fn viewport(&self) -> LayoutViewport {
+        self.viewport
+    }
+
+    /// Return the full session, route, and resize generation.
+    #[must_use]
+    pub const fn generation(&self) -> &PixelGeometryGeneration {
+        &self.generation
+    }
+
+    /// Return observed cell dimensions.
+    #[must_use]
+    pub const fn cell_dimensions(&self) -> PixelDimensions {
+        self.cell_dimensions
+    }
+
+    /// Return observed window dimensions.
+    #[must_use]
+    pub const fn window_pixels(&self) -> PixelDimensions {
+        self.window_pixels
+    }
+}
+
+/// A capture correlated with one canonical projected geometry identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PixelAlignmentCapture {
+    identity: PixelGeometryIdentity,
+    capture_id: u64,
+    provenance: PixelCaptureProvenance,
+    edges: Vec<PixelCaptureEdge>,
+}
+
+impl PixelAlignmentCapture {
+    /// Admit a reference-terminal capture with bounded measured edges.
+    ///
+    /// The caller must provide a capture identifier from the physical capture
+    /// adapter. A missing identifier or empty capture cannot produce evidence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PixelGeometryErrorKind::InvalidAlignment`] for an invalid
+    /// capture identifier or edge set.
+    pub fn from_reference(
+        identity: PixelGeometryIdentity,
+        capture_id: u64,
+        edges: impl IntoIterator<Item = PixelCaptureEdge>,
+    ) -> Result<Self, PixelGeometryError> {
+        if capture_id == 0 {
+            return Err(PixelGeometryError::alignment(
+                "pixel alignment capture identifier must be non-zero",
+            ));
+        }
+        let edges = collect_capture_edges(edges)?;
+        Ok(Self {
+            identity,
+            capture_id,
+            provenance: PixelCaptureProvenance::ReferenceTerminal,
+            edges,
+        })
+    }
+
+    /// Return the canonical geometry identity paired with this capture.
+    #[must_use]
+    pub const fn identity(&self) -> &PixelGeometryIdentity {
+        &self.identity
+    }
+
+    /// Return the external capture identity.
+    #[must_use]
+    pub const fn capture_id(&self) -> u64 {
+        self.capture_id
+    }
+
+    /// Return the capture provenance.
+    #[must_use]
+    pub const fn provenance(&self) -> PixelCaptureProvenance {
+        self.provenance
+    }
+
+    /// Return measured capture edges in capture order.
+    #[must_use]
+    pub fn edges(&self) -> &[PixelCaptureEdge] {
+        &self.edges
+    }
+
+    #[cfg(test)]
+    fn synthetic(
+        identity: PixelGeometryIdentity,
+        capture_id: u64,
+        edges: impl IntoIterator<Item = PixelCaptureEdge>,
+    ) -> Result<Self, PixelGeometryError> {
+        if capture_id == 0 {
+            return Err(PixelGeometryError::alignment(
+                "pixel alignment capture identifier must be non-zero",
+            ));
+        }
+        let edges = collect_capture_edges(edges)?;
+        Ok(Self { identity, capture_id, provenance: PixelCaptureProvenance::Synthetic, edges })
+    }
+}
+
+/// A generation-, layout-, and capture-scoped alignment witness.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PixelAlignmentEvidence {
+    identity: PixelGeometryIdentity,
+    capture_id: u64,
+    provenance: PixelCaptureProvenance,
+    max_error_pixels: u32,
+    edge_count: usize,
+}
+
+impl PixelAlignmentEvidence {
+    /// Return the canonical geometry identity that was measured.
+    #[must_use]
+    pub const fn identity(&self) -> &PixelGeometryIdentity {
+        &self.identity
+    }
+
+    /// Return the external capture identity.
+    #[must_use]
+    pub const fn capture_id(&self) -> u64 {
+        self.capture_id
+    }
+
+    /// Return the capture provenance.
+    #[must_use]
+    pub const fn provenance(&self) -> PixelCaptureProvenance {
+        self.provenance
+    }
+
+    /// Return the largest observed edge error in device pixels.
+    #[must_use]
+    pub const fn max_error_pixels(&self) -> u32 {
+        self.max_error_pixels
+    }
+
+    /// Return the number of measured edges retained by this witness.
+    #[must_use]
+    pub const fn edge_count(&self) -> usize {
+        self.edge_count
+    }
+
+    /// Return whether every measured edge satisfies the one-pixel tolerance.
+    #[must_use]
+    pub const fn within_tolerance(&self) -> bool {
+        self.max_error_pixels <= NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS
+    }
+
+    /// Return whether this witness belongs to the current projected geometry.
+    #[must_use]
+    pub fn matches_geometry(&self, geometry: &PixelGeometry) -> bool {
+        self.identity == geometry.identity()
+    }
 }
 
 impl PixelRect {
@@ -657,6 +929,18 @@ impl PixelGeometry {
         self.source_geometry_hash
     }
 
+    /// Return the canonical identity of this projected geometry.
+    #[must_use]
+    pub fn identity(&self) -> PixelGeometryIdentity {
+        PixelGeometryIdentity {
+            layout_hash: self.source_geometry_hash,
+            viewport: self.viewport,
+            generation: self.witness.generation.clone(),
+            cell_dimensions: self.witness.cell_dimensions(),
+            window_pixels: self.witness.window_pixels(),
+        }
+    }
+
     /// Return projected placements in source order.
     #[must_use]
     pub fn placements(&self) -> &[PixelPlacement] {
@@ -764,6 +1048,144 @@ impl PixelGeometry {
             visible,
         })
     }
+
+    /// Admit a reference-terminal capture for this projected geometry.
+    ///
+    /// The identity is derived from the authoritative layout projection, so a
+    /// capture cannot be paired with a different layout or geometry witness.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PixelGeometryErrorKind::InvalidAlignment`] when the capture
+    /// identifier or edge set is invalid.
+    pub fn reference_capture(
+        &self,
+        capture_id: u64,
+        edges: impl IntoIterator<Item = PixelCaptureEdge>,
+    ) -> Result<PixelAlignmentCapture, PixelGeometryError> {
+        PixelAlignmentCapture::from_reference(self.identity(), capture_id, edges)
+    }
+
+    /// Measure native-text/background edges from a correlated capture.
+    ///
+    /// The resulting witness is tied to both the terminal generation and the
+    /// source layout hash, so a resize or reflow cannot reuse it silently.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PixelGeometryErrorKind::InvalidAlignment`] when no edge is
+    /// supplied or the bounded measurement budget is exceeded.
+    pub fn measure_alignment(
+        &self,
+        capture: &PixelAlignmentCapture,
+    ) -> Result<PixelAlignmentEvidence, PixelGeometryError> {
+        if capture.identity != self.identity() {
+            return Err(PixelGeometryError::alignment(
+                "pixel alignment capture does not match current geometry",
+            ));
+        }
+        let mut edge_count = 0_usize;
+        let mut max_error_pixels = 0_u32;
+        for edge in &capture.edges {
+            edge_count = edge_count.checked_add(1).ok_or_else(|| {
+                PixelGeometryError::alignment("pixel alignment edge count overflowed")
+            })?;
+            if edge_count > MAX_NATIVE_TEXT_ALIGNMENT_EDGES {
+                return Err(PixelGeometryError::alignment(
+                    "pixel alignment edge measurements exceed the bounded limit",
+                ));
+            }
+            let expected = self.capture_edge_coordinate(edge.target)?;
+            let difference = i64::from(expected) - i64::from(edge.measured);
+            let error = u32::try_from(difference.unsigned_abs()).unwrap_or(u32::MAX);
+            max_error_pixels = max_error_pixels.max(error);
+        }
+        if edge_count == 0 {
+            return Err(PixelGeometryError::alignment("pixel alignment requires measured edges"));
+        }
+        Ok(PixelAlignmentEvidence {
+            identity: self.identity(),
+            capture_id: capture.capture_id,
+            provenance: capture.provenance,
+            max_error_pixels,
+            edge_count,
+        })
+    }
+
+    /// Require measured native-text/background alignment before composition.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PixelGeometryErrorKind::InvalidAlignment`] when the witness
+    /// is stale or an edge is outside the one-device-pixel tolerance.
+    pub fn require_alignment(
+        &self,
+        alignment: &PixelAlignmentEvidence,
+    ) -> Result<(), PixelGeometryError> {
+        if alignment.matches_geometry(self)
+            && alignment.within_tolerance()
+            && alignment.provenance.enables()
+        {
+            Ok(())
+        } else {
+            Err(PixelGeometryError::alignment(
+                "pixel alignment is stale or outside the one-device-pixel tolerance",
+            ))
+        }
+    }
+
+    fn capture_edge_coordinate(&self, target: PixelEdgeTarget) -> Result<i32, PixelGeometryError> {
+        let (rect, side) = match target {
+            PixelEdgeTarget::Viewport { side } => (self.bounds.device, side),
+            PixelEdgeTarget::Placement { source_order, box_kind, side } => {
+                let placement = self.placements.get(source_order).ok_or_else(|| {
+                    PixelGeometryError::alignment(
+                        "pixel alignment capture references an unknown placement",
+                    )
+                })?;
+                let bounds = match box_kind {
+                    PixelEdgeBox::Viewport => {
+                        return Err(PixelGeometryError::alignment(
+                            "pixel alignment placement cannot use viewport box kind",
+                        ));
+                    }
+                    PixelEdgeBox::Border => placement.rect.device,
+                    PixelEdgeBox::Content => placement.content_rect.device,
+                    PixelEdgeBox::Clipped => {
+                        placement
+                            .clipped_rect
+                            .ok_or_else(|| {
+                                PixelGeometryError::alignment(
+                                    "pixel alignment capture references a hidden placement",
+                                )
+                            })?
+                            .device
+                    }
+                };
+                (bounds, side)
+            }
+        };
+        match side {
+            PixelEdgeSide::Left => Ok(rect.x),
+            PixelEdgeSide::Top => Ok(rect.y),
+            PixelEdgeSide::Right => rect
+                .x
+                .checked_add(i32::try_from(rect.width).map_err(|_| {
+                    PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
+                })?)
+                .ok_or_else(|| {
+                    PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
+                }),
+            PixelEdgeSide::Bottom => rect
+                .y
+                .checked_add(i32::try_from(rect.height).map_err(|_| {
+                    PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
+                })?)
+                .ok_or_else(|| {
+                    PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
+                }),
+        }
+    }
 }
 
 /// Classification for projection failures that cannot safely produce output.
@@ -777,6 +1199,8 @@ pub enum PixelGeometryErrorKind {
     ArithmeticOverflow,
     /// The layout produced more placements than the projection bound allows.
     LimitExceeded,
+    /// Native-text/background alignment is missing, stale, or outside tolerance.
+    InvalidAlignment,
 }
 
 /// Error returned when checked pixel projection cannot complete.
@@ -803,6 +1227,10 @@ impl PixelGeometryError {
         Self { kind: PixelGeometryErrorKind::LimitExceeded, message: message.into() }
     }
 
+    fn alignment(message: impl Into<String>) -> Self {
+        Self { kind: PixelGeometryErrorKind::InvalidAlignment, message: message.into() }
+    }
+
     /// Return the projection failure classification.
     #[must_use]
     pub const fn kind(&self) -> PixelGeometryErrorKind {
@@ -823,6 +1251,24 @@ impl fmt::Display for PixelGeometryError {
 }
 
 impl std::error::Error for PixelGeometryError {}
+
+fn collect_capture_edges(
+    edges: impl IntoIterator<Item = PixelCaptureEdge>,
+) -> Result<Vec<PixelCaptureEdge>, PixelGeometryError> {
+    let mut retained = Vec::new();
+    for edge in edges {
+        if retained.len() >= MAX_NATIVE_TEXT_ALIGNMENT_EDGES {
+            return Err(PixelGeometryError::alignment(
+                "pixel alignment edge measurements exceed the bounded limit",
+            ));
+        }
+        retained.push(edge);
+    }
+    if retained.is_empty() {
+        return Err(PixelGeometryError::alignment("pixel alignment requires measured edges"));
+    }
+    Ok(retained)
+}
 
 /// Project an existing layout into device pixels when current observed
 /// geometry is available and consistent with its viewport and generation.
@@ -1335,6 +1781,194 @@ mod tests {
                 .expect_err("wrong placement must fail")
                 .kind(),
             PixelGeometryErrorKind::InvalidLayout
+        );
+    }
+
+    fn edge_coordinate(rect: PixelRect, side: PixelEdgeSide) -> i32 {
+        match side {
+            PixelEdgeSide::Left => rect.x(),
+            PixelEdgeSide::Top => rect.y(),
+            PixelEdgeSide::Right => {
+                rect.x() + i32::try_from(rect.width()).expect("test width fits")
+            }
+            PixelEdgeSide::Bottom => {
+                rect.y() + i32::try_from(rect.height()).expect("test height fits")
+            }
+        }
+    }
+
+    fn capture_edges(pixels: &PixelGeometry) -> Vec<PixelCaptureEdge> {
+        let sides =
+            [PixelEdgeSide::Left, PixelEdgeSide::Top, PixelEdgeSide::Right, PixelEdgeSide::Bottom];
+        let mut edges = sides
+            .into_iter()
+            .map(|side| {
+                let target = PixelEdgeTarget::viewport(side);
+                PixelCaptureEdge::new(target, edge_coordinate(pixels.device_bounds(), side))
+            })
+            .collect::<Vec<_>>();
+        for (source_order, placement) in pixels.placements().iter().enumerate() {
+            for box_kind in [PixelEdgeBox::Border, PixelEdgeBox::Content] {
+                let rect = match box_kind {
+                    PixelEdgeBox::Border => placement.rect().device(),
+                    PixelEdgeBox::Content => placement.content_rect().device(),
+                    PixelEdgeBox::Viewport | PixelEdgeBox::Clipped => unreachable!(),
+                };
+                edges.extend(sides.into_iter().map(|side| {
+                    PixelCaptureEdge::new(
+                        PixelEdgeTarget::placement(source_order, box_kind, side),
+                        edge_coordinate(rect, side),
+                    )
+                }));
+            }
+        }
+        edges
+    }
+
+    #[test]
+    fn native_text_alignment_fixtures_cover_border_baseline_padding_and_cell_edges() {
+        let viewport = LayoutViewport { columns: 12, rows: 8 };
+        let result = layout(
+            viewport,
+            vec![
+                // Border box.
+                placement(1, LayoutRect { x: 1, y: 1, width: 10, height: 6 }),
+                // Content/padding edge.
+                placement(2, LayoutRect { x: 2, y: 2, width: 8, height: 4 }),
+                // Native text baseline and a cell edge.
+                placement(3, LayoutRect { x: 3, y: 3, width: 6, height: 1 }),
+            ],
+        );
+
+        for (cell_width, cell_height) in [(8, 16), (9, 18), (10, 20)] {
+            let generation = generation(4, "reference-pty", 0);
+            let observed = witness(viewport, cell_width, cell_height, &generation);
+            let pixels = map_layout_to_pixels(&result, Some(&observed), &generation)
+                .expect("fixture projection should succeed")
+                .expect("reference geometry should enable projection");
+            let identity = pixels.identity();
+            assert_eq!(identity.layout_hash(), result.geometry_hash());
+            assert_eq!(identity.generation().session(), 4);
+            assert_eq!(identity.generation().route(), "reference-pty");
+            assert_eq!(identity.generation().resize(), 0);
+            assert_eq!(identity.cell_dimensions().width(), cell_width);
+            assert_eq!(identity.cell_dimensions().height(), cell_height);
+            assert_eq!(identity.window_pixels().width(), 12 * cell_width);
+            assert_eq!(identity.window_pixels().height(), 8 * cell_height);
+            let capture = PixelAlignmentCapture::synthetic(
+                pixels.identity(),
+                1,
+                capture_edges(&pixels)
+                    .into_iter()
+                    .map(|edge| PixelCaptureEdge::new(edge.target, edge.measured + 1)),
+            )
+            .expect("synthetic capture fixture should be bounded");
+            let alignment =
+                pixels.measure_alignment(&capture).expect("fixture edges should measure");
+            assert_eq!(alignment.edge_count(), 28);
+            assert_eq!(alignment.max_error_pixels(), 1);
+            assert!(alignment.within_tolerance());
+            assert!(
+                pixels.require_alignment(&alignment).is_err(),
+                "synthetic captures must not enable composited output"
+            );
+        }
+    }
+
+    #[test]
+    fn alignment_outside_tolerance_fails_closed_before_composition() {
+        let viewport = LayoutViewport { columns: 4, rows: 2 };
+        let result =
+            layout(viewport, vec![placement(1, LayoutRect { x: 1, y: 0, width: 2, height: 1 })]);
+        let generation = generation(4, "reference-pty", 0);
+        let observed = witness(viewport, 8, 16, &generation);
+        let pixels = map_layout_to_pixels(&result, Some(&observed), &generation)
+            .expect("projection should succeed")
+            .expect("geometry should enable projection");
+        let edge = pixels.placements()[0].rect().device().x();
+        let capture = PixelAlignmentCapture::synthetic(
+            pixels.identity(),
+            1,
+            [PixelCaptureEdge::new(
+                PixelEdgeTarget::placement(0, PixelEdgeBox::Border, PixelEdgeSide::Left),
+                edge + 2,
+            )],
+        )
+        .expect("synthetic capture fixture should be bounded");
+        let alignment =
+            pixels.measure_alignment(&capture).expect("outlying edge remains diagnostic evidence");
+
+        assert!(!alignment.within_tolerance());
+        assert_eq!(
+            pixels
+                .require_alignment(&alignment)
+                .expect_err("misalignment must disable output")
+                .kind(),
+            PixelGeometryErrorKind::InvalidAlignment
+        );
+    }
+
+    #[test]
+    fn resize_and_reflow_reject_alignment_from_an_older_generation_or_layout() {
+        let viewport = LayoutViewport { columns: 5, rows: 3 };
+        let initial_layout =
+            layout(viewport, vec![placement(1, LayoutRect { x: 0, y: 0, width: 2, height: 1 })]);
+        let initial_generation = generation(4, "reference-pty", 0);
+        let initial_witness = witness(viewport, 8, 16, &initial_generation);
+        let initial =
+            map_layout_to_pixels(&initial_layout, Some(&initial_witness), &initial_generation)
+                .expect("initial projection should succeed")
+                .expect("initial geometry should enable projection");
+        let alignment = initial
+            .measure_alignment(
+                &PixelAlignmentCapture::synthetic(
+                    initial.identity(),
+                    1,
+                    [PixelCaptureEdge::new(PixelEdgeTarget::viewport(PixelEdgeSide::Left), 0)],
+                )
+                .expect("initial synthetic capture"),
+            )
+            .expect("initial edge should measure");
+
+        let reflowed_layout =
+            layout(viewport, vec![placement(1, LayoutRect { x: 1, y: 0, width: 2, height: 1 })]);
+        let reflowed =
+            map_layout_to_pixels(&reflowed_layout, Some(&initial_witness), &initial_generation)
+                .expect("reflow projection should succeed")
+                .expect("reflow geometry should enable projection");
+        assert_eq!(
+            reflowed
+                .require_alignment(&alignment)
+                .expect_err("reflow must reject old alignment")
+                .kind(),
+            PixelGeometryErrorKind::InvalidAlignment
+        );
+
+        let resized_generation = generation(4, "reference-pty", 1);
+        let resized_witness = witness(viewport, 9, 18, &resized_generation);
+        let resized =
+            map_layout_to_pixels(&reflowed_layout, Some(&resized_witness), &resized_generation)
+                .expect("resize projection should succeed")
+                .expect("resize geometry should enable projection");
+        assert_eq!(
+            resized
+                .require_alignment(&alignment)
+                .expect_err("resize must reject old alignment")
+                .kind(),
+            PixelGeometryErrorKind::InvalidAlignment
+        );
+
+        let changed_metrics = witness(viewport, 10, 20, &initial_generation);
+        let metric_reflow =
+            map_layout_to_pixels(&reflowed_layout, Some(&changed_metrics), &initial_generation)
+                .expect("metric projection should succeed")
+                .expect("metric geometry should enable projection");
+        assert_eq!(
+            metric_reflow
+                .require_alignment(&alignment)
+                .expect_err("metric changes must reject old alignment")
+                .kind(),
+            PixelGeometryErrorKind::InvalidAlignment
         );
     }
 }

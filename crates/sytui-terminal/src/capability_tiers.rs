@@ -167,6 +167,9 @@ pub enum DowngradeReasonCode {
     GraphicsStaticMedia,
     /// Current geometry does not prove cell and window pixel dimensions.
     GeometryPixels,
+    /// Measured native text and pixel backgrounds exceed the alignment
+    /// tolerance or have not been observed.
+    GeometryTextAlignment,
     /// No lossless alpha-capable encoding has usable evidence.
     GraphicsAlphaEncoding,
     /// No direct or chunked transfer has usable evidence.
@@ -179,7 +182,7 @@ pub enum DowngradeReasonCode {
 
 impl DowngradeReasonCode {
     /// Every reason code in stable declaration order.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::GenerationMismatch,
         Self::RouteRawMode,
         Self::RouteAlternateScreen,
@@ -205,6 +208,7 @@ impl DowngradeReasonCode {
         Self::GraphicsTransfer,
         Self::GraphicsStaticMedia,
         Self::GeometryPixels,
+        Self::GeometryTextAlignment,
         Self::GraphicsAlphaEncoding,
         Self::GraphicsDirectTransfer,
         Self::GraphicsStaticComposition,
@@ -240,6 +244,7 @@ impl DowngradeReasonCode {
             Self::GraphicsTransfer => "graphics-transfer",
             Self::GraphicsStaticMedia => "graphics-static-media",
             Self::GeometryPixels => "geometry-pixels",
+            Self::GeometryTextAlignment => "geometry-text-alignment",
             Self::GraphicsAlphaEncoding => "graphics-alpha-encoding",
             Self::GraphicsDirectTransfer => "graphics-direct-transfer",
             Self::GraphicsStaticComposition => "graphics-static-composition",
@@ -278,6 +283,9 @@ impl DowngradeReasonCode {
             Self::GraphicsTransfer => "no route-qualified graphics transfer is usable",
             Self::GraphicsStaticMedia => "static media display is not currently proven",
             Self::GeometryPixels => "cell and window pixel geometry are not currently proven",
+            Self::GeometryTextAlignment => {
+                "native text and pixel backgrounds are not aligned within one device pixel"
+            }
             Self::GraphicsAlphaEncoding => "no lossless alpha-capable encoding is usable",
             Self::GraphicsDirectTransfer => "no direct or chunked graphics transfer is usable",
             Self::GraphicsStaticComposition => {
@@ -675,6 +683,12 @@ fn composited_media_failure(evidence: &TierEvidence) -> Option<DowngradeReason> 
         })
         .or_else(|| {
             require(
+                evidence.geometry.supports_native_text_alignment(),
+                DowngradeReasonCode::GeometryTextAlignment,
+            )
+        })
+        .or_else(|| {
+            require(
                 evidence.composition.supports(CompositionFeature::StaticComposition),
                 DowngradeReasonCode::GraphicsStaticComposition,
             )
@@ -844,6 +858,16 @@ mod tests {
         geometry
     }
 
+    fn alignment_record(generation: u64, state: CapabilityEvidence) -> CapabilityEvidenceRecord {
+        CapabilityEvidenceRecord::new(
+            state,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+            generation,
+            0,
+        )
+    }
+
     fn full_transfer(generation: u64) -> TransferCapabilities {
         let evidence = record(generation);
         let route = TransferRouteEvidence::new(TransferRoute::Local, evidence);
@@ -868,8 +892,23 @@ mod tests {
     #[test]
     fn complete_evidence_selects_the_strongest_tier() {
         let decision = TierPolicy::evaluate(&evidence(7, true));
-        assert_eq!(decision.tier, Some(CapabilityTier::InteractiveGraphics));
-        assert_eq!(decision.reason, None);
+        assert_eq!(decision.tier, Some(CapabilityTier::Media));
+        assert_eq!(
+            decision.reason.map(DowngradeReason::code),
+            Some(DowngradeReasonCode::GeometryTextAlignment)
+        );
+    }
+
+    #[test]
+    fn capture_correlated_alignment_allows_composition_after_geometry() {
+        let mut profile = evidence(7, true);
+        assert!(
+            profile.geometry.observe_native_text_alignment(
+                1,
+                alignment_record(7, CapabilityEvidence::Supported,)
+            )
+        );
+        assert_eq!(TierPolicy::evaluate(&profile).tier, Some(CapabilityTier::InteractiveGraphics));
     }
 
     #[test]
@@ -1082,6 +1121,10 @@ mod tests {
                     profile.geometry.resize();
                 }
                 CapabilityTier::InteractiveGraphics => {
+                    profile.geometry.observe_native_text_alignment(
+                        1,
+                        alignment_record(7, CapabilityEvidence::Supported),
+                    );
                     profile.composition.interactive_placement =
                         CapabilityEvidenceRecord::unknown(7);
                 }
@@ -1205,6 +1248,9 @@ mod tests {
         let mut profile = evidence(7, true);
         profile.geometry.observe_cell_dimensions(CellDimensions::new(8, 16));
         profile.geometry.observe_window_pixels(WindowPixels::new(640, 384));
+        profile
+            .geometry
+            .observe_native_text_alignment(1, alignment_record(7, CapabilityEvidence::Supported));
         assert!(profile.geometry.supports_compositing());
         assert!(CapabilityTier::CompositedMedia.is_supported(&profile));
 
@@ -1212,6 +1258,45 @@ mod tests {
         assert_eq!(
             CapabilityTier::CompositedMedia.failure_reason(&profile).map(DowngradeReason::code),
             Some(DowngradeReasonCode::GeometryPixels)
+        );
+    }
+
+    #[test]
+    fn composited_media_requires_measured_native_text_alignment() {
+        let mut profile = evidence(7, true);
+        profile
+            .geometry
+            .observe_native_text_alignment(1, alignment_record(7, CapabilityEvidence::Unsupported));
+
+        assert_eq!(
+            CapabilityTier::CompositedMedia.failure_reason(&profile).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::GeometryTextAlignment)
+        );
+        assert_eq!(
+            TierPolicy::evaluate(&profile).tier,
+            Some(CapabilityTier::Media),
+            "alignment failure lowers only the composited tier"
+        );
+    }
+
+    #[test]
+    fn stale_alignment_evidence_lowers_composition_but_not_cell_or_media() {
+        let mut profile = evidence(7, true);
+        profile.geometry.resize();
+        profile.geometry.observe_cell_dimensions(CellDimensions::new(8, 16));
+        profile.geometry.observe_window_pixels(WindowPixels::new(640, 384));
+        assert!(
+            !profile.geometry.observe_native_text_alignment(
+                1,
+                alignment_record(8, CapabilityEvidence::Supported,)
+            )
+        );
+
+        assert!(CapabilityTier::EnhancedCell.is_supported(&profile));
+        assert!(CapabilityTier::Media.is_supported(&profile));
+        assert_eq!(
+            CapabilityTier::CompositedMedia.failure_reason(&profile).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::GeometryTextAlignment)
         );
     }
 }

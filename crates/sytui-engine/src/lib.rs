@@ -108,10 +108,13 @@ pub use paint::{
     TextSourceRange, Transform,
 };
 pub use pixel_geometry::{
-    MAX_PIXEL_GEOMETRY_PLACEMENTS, PixelBounds, PixelClipVisibility, PixelDimensions,
-    PixelGeometry, PixelGeometryConfidence, PixelGeometryError, PixelGeometryErrorKind,
-    PixelGeometryEvidence, PixelGeometryEvidenceSource, PixelGeometryGeneration,
-    PixelGeometryWitness, PixelPlacement, PixelRect, map_layout_to_pixels,
+    MAX_NATIVE_TEXT_ALIGNMENT_EDGES, MAX_PIXEL_GEOMETRY_PLACEMENTS,
+    NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS, PixelAlignmentCapture, PixelAlignmentEvidence,
+    PixelBounds, PixelCaptureEdge, PixelCaptureProvenance, PixelClipVisibility, PixelDimensions,
+    PixelEdgeBox, PixelEdgeSide, PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence,
+    PixelGeometryError, PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+    PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, PixelPlacement,
+    PixelRect, map_layout_to_pixels,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
