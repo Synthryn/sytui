@@ -100,6 +100,9 @@ fn input_and_style_limits_are_admitted_before_mutation() {
         .copy_region(ChildVtSurfaceRect::new(usize::MAX, 0, 1, 1))
         .expect_err("overflowing region is rejected");
     assert_eq!(error.kind(), ChildVtSurfaceErrorKind::ArithmeticOverflow);
-    assert!(error.cell_surface_error().is_none());
+    assert_eq!(
+        error.cell_surface_error().map(CellSurfaceError::code),
+        Some("cell_surface.arithmetic_overflow")
+    );
     assert_eq!(surface.model().style_at(0, 0), Some(&ChildVtStyle { params: vec![31] }));
 }

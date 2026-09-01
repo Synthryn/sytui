@@ -10,6 +10,9 @@ const CORE_SPEC_MANIFEST = "spec/sytui/manifest.json";
 const CORE_SPEC_LEDGER = "spec/sytui/revision-ledger.json";
 const NATIVE_SPEC_MANIFEST = "spec/sytui/native-slice-manifest.json";
 const NATIVE_SPEC_LEDGER = "spec/sytui/native-revision-ledger.json";
+const CHILD_VT_SURFACE_SPEC_MANIFEST = "spec/sytui/child-vt-surface-manifest.json";
+const CHILD_VT_SURFACE_CONTRACT_ID = "sytui.child.vt.surface";
+const CHILD_VT_SURFACE_REVISION = "0.1";
 const EXTENSION_API_SOURCE = "packages/sytui-extension-sdk/src/extension-api.ts";
 const RELEASE_EXTENSION_API = Object.freeze({
   version: "0.4",
@@ -408,6 +411,27 @@ function canonicalManifest(root, metadataRecord, expectedPath, label, expectedCo
   return manifest;
 }
 
+function childVtSurfaceManifest(root) {
+  const manifest = readJson(
+    join(root, CHILD_VT_SURFACE_SPEC_MANIFEST),
+    "child VT surface manifest",
+    root,
+  );
+  if (
+    !isRecord(manifest) ||
+    manifest.contractId !== CHILD_VT_SURFACE_CONTRACT_ID ||
+    manifest.revision !== CHILD_VT_SURFACE_REVISION ||
+    manifest.hashAlgorithm !== "sha256"
+  ) {
+    throw new Error("release child VT surface manifest identity is stale");
+  }
+  assertSha256Digest(manifest.manifestDigest, "child VT surface manifest digest");
+  if (manifestDigest(manifest) !== manifest.manifestDigest) {
+    throw new Error("release child VT surface manifest digest is invalid");
+  }
+  return manifest;
+}
+
 export function assertReleaseSpecContracts(root, metadata) {
   const core = canonicalManifest(root, metadata.contract, CORE_SPEC_MANIFEST, "core", "sytui.core");
   if (metadata.contract.revision !== core.revision) {
@@ -433,7 +457,8 @@ export function assertReleaseSpecContracts(root, metadata) {
   if (native.specRevision !== core.revision) {
     throw new Error("release native manifest is bound to a different core revision");
   }
-  return Object.freeze({ core, native });
+  const child = childVtSurfaceManifest(root);
+  return Object.freeze({ core, native, child });
 }
 
 function extensionApiDeclarations(source) {

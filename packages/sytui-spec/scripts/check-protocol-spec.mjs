@@ -9,12 +9,16 @@ import {
   verifyNativeSliceManifest,
 } from "../src/native-ledger.ts";
 import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
-import { verifyManifest } from "../src/manifest.ts";
+import { isSha256Digest, sha256Text, verifyManifest } from "../src/manifest.ts";
 
 const repositoryRoot = resolve(import.meta.dirname, "../../..");
 const contractManifestPath = resolve(repositoryRoot, "spec/sytui/manifest.json");
 const manifestPath = resolve(repositoryRoot, "spec/sytui/native-slice-manifest.json");
 const ledgerPath = resolve(repositoryRoot, "spec/sytui/native-revision-ledger.json");
+const childSurfaceManifestPath = resolve(
+  repositoryRoot,
+  "spec/sytui/child-vt-surface-manifest.json",
+);
 
 function readJson(path, label) {
   const parsed = parseJsonStrict(readFileSync(path, "utf8"));
@@ -48,9 +52,31 @@ if (
   throw new Error("native revision ledger disagrees with the TypeScript mirror");
 }
 
+const childSurfaceManifest = readJson(childSurfaceManifestPath, "child VT surface manifest");
+if (
+  childSurfaceManifest === null ||
+  typeof childSurfaceManifest !== "object" ||
+  Array.isArray(childSurfaceManifest) ||
+  childSurfaceManifest.contractId !== "sytui.child.vt.surface" ||
+  childSurfaceManifest.revision !== "0.1" ||
+  childSurfaceManifest.hashAlgorithm !== "sha256" ||
+  !isSha256Digest(childSurfaceManifest.manifestDigest)
+) {
+  throw new Error("child VT surface manifest identity or digest is invalid");
+}
+const { manifestDigest: childSurfaceDigest, ...childSurfacePayload } = childSurfaceManifest;
+if (sha256Text(serializeCanonicalJson(childSurfacePayload)) !== childSurfaceDigest) {
+  throw new Error("child VT surface manifest digest is invalid");
+}
+
 execFileSync(
   "cargo",
   ["test", "--locked", "-p", "sytui-protocol", "--test", "native_slice_manifest", "--quiet"],
+  { cwd: repositoryRoot, stdio: "inherit" },
+);
+execFileSync(
+  "cargo",
+  ["test", "--locked", "-p", "sytui-terminal", "--test", "child_vt_surface_manifest", "--quiet"],
   { cwd: repositoryRoot, stdio: "inherit" },
 );
 

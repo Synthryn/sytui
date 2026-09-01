@@ -1,0 +1,50 @@
+{
+  "cellSurfaceProjection": {
+    "arithmeticOverflow": "cell_surface.arithmetic_overflow",
+    "invalidRegion": "cell_surface.invalid_bounds"
+  },
+  "contractId": "sytui.child.vt.surface",
+  "errorCodes": [
+    {
+      "code": "child_vt_surface.invalid_configuration",
+      "kind": "invalidConfiguration"
+    },
+    {
+      "code": "child_vt_surface.parser",
+      "kind": "parser"
+    },
+    {
+      "code": "child_vt_surface.model",
+      "kind": "model"
+    },
+    {
+      "code": "child_vt_surface.invalid_state",
+      "kind": "invalidState"
+    },
+    {
+      "code": "child_vt_surface.input_limit_exceeded",
+      "kind": "inputLimitExceeded"
+    },
+    {
+      "code": "child_vt_surface.invalid_region",
+      "kind": "invalidRegion"
+    },
+    {
+      "code": "child_vt_surface.region_limit_exceeded",
+      "kind": "regionLimitExceeded"
+    },
+    {
+      "code": "child_vt_surface.arithmetic_overflow",
+      "kind": "arithmeticOverflow"
+    }
+  ],
+  "hashAlgorithm": "sha256",
+  "limits": {
+    "defaultInputBytes": 65536,
+    "defaultRegionCells": 262144,
+    "maxInputBytes": 4194304,
+    "maxRegionCells": 262144
+  },
+  "revision": "0.1",
+  "manifestDigest": "3f152316acef167ef7acd114174eff1b69df358e27347b2b5bb2a3c34c8ce724"
+}

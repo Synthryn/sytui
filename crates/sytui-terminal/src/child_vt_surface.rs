@@ -340,12 +340,12 @@ impl ChildVtSurfaceError {
                 | ChildVtModelError::ModeLimitExceeded { .. } => None,
             },
             Self::InvalidRegion(_) => Some(CellSurfaceErrorKind::InvalidBounds),
+            Self::ArithmeticOverflow => Some(CellSurfaceErrorKind::ArithmeticOverflow),
             Self::InvalidConfiguration
             | Self::Parser(_)
             | Self::InvalidState { .. }
             | Self::InputLimitExceeded { .. }
-            | Self::RegionLimitExceeded { .. }
-            | Self::ArithmeticOverflow => None,
+            | Self::RegionLimitExceeded { .. } => None,
         }
     }
 

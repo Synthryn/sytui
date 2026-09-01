@@ -129,6 +129,7 @@ export function writeMinimalReleaseFixture() {
     "revision-ledger.json",
     "native-slice-manifest.json",
     "native-revision-ledger.json",
+    "child-vt-surface-manifest.json",
   ]) {
     cpSync(join(ROOT, `spec/sytui/${file}`), join(fixture, `spec/sytui/${file}`));
   }

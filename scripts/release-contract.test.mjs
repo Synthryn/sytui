@@ -34,6 +34,7 @@ void test("accepts canonical spec and extension release contracts", () => {
     const contracts = assertReleaseSpecContracts(fixture, value);
     assert.equal(contracts.core.contractId, "sytui.core");
     assert.equal(contracts.native.contractId, "sytui.native.slice");
+    assert.equal(contracts.child.contractId, "sytui.child.vt.surface");
     assert.doesNotThrow(() => assertExtensionApiContract(fixture));
     withRustExecution(fixture, (execution) => {
       assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
@@ -82,6 +83,22 @@ void test("rejects a stale spec revision ledger", () => {
     assert.throws(
       () => assertReleaseSpecContracts(fixture, metadata(fixture)),
       /manifest is not in the trusted revision ledger/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("rejects a stale child VT surface manifest", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/sytui/child-vt-surface-manifest.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    manifest.manifestDigest = "c".repeat(64);
+    writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+      /child VT surface manifest digest is invalid/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });
