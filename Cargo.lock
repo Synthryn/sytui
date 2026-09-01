@@ -299,6 +299,8 @@ version = "0.0.0"
 dependencies = [
  "rustix",
  "sytui-protocol",
+ "unicode-segmentation",
+ "unicode-width",
  "vte",
  "windows-sys",
 ]

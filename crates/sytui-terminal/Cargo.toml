@@ -13,6 +13,8 @@ fake-io = []
 
 [dependencies]
 sytui-protocol = { workspace = true }
+unicode-segmentation = { version = "1.13.3", default-features = false }
+unicode-width = { version = "0.2.2", default-features = false, features = ["cjk"] }
 vte = { version = "0.15.0", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
