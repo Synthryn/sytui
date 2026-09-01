@@ -1070,7 +1070,8 @@ impl ChildVtParser {
         let mode = params[0];
         if private && matches!(mode, 47 | 1047 | 1049) {
             self.operation(ChildVtOperation::AlternateScreen { enabled }, result);
-        } else if (private && matches!(mode, 1 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 2004))
+        } else if (private
+            && matches!(mode, 1 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 1016 | 2004))
             || (!private && matches!(mode, 4 | 20))
         {
             self.operation(ChildVtOperation::Mode(ChildVtMode { private, mode, enabled }), result);
@@ -1459,6 +1460,7 @@ pub type ChildVtParseResult = ChildVtFeed;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ChildVtModel;
 
     fn operations(bytes: &[u8]) -> Vec<ChildVtOperation> {
         ChildVtParser::new().feed(bytes).operations
@@ -1512,6 +1514,22 @@ mod tests {
             ]
         );
         assert!(feed.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn cell_and_pixel_mouse_modes_are_retained_as_child_state() {
+        let feed = ChildVtParser::new().feed(b"\x1b[?1000h\x1b[?1016h");
+        assert_eq!(
+            feed.operations,
+            vec![
+                ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1000, enabled: true }),
+                ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1016, enabled: true }),
+            ]
+        );
+        let mut model = ChildVtModel::new(20, 4).expect("child model");
+        model.apply_feed(&feed).expect("mouse modes");
+        assert!(model.mode(true, 1000));
+        assert!(model.mode(true, 1016));
     }
 
     #[test]

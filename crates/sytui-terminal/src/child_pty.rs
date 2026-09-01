@@ -7,7 +7,7 @@
 use core::fmt;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -47,6 +47,7 @@ pub const MAX_CHILD_PTY_DIAGNOSTICS: usize = 256;
 
 const CHILD_PTY_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const CHILD_PTY_CLEANUP_CHECKS: usize = 8;
+static NEXT_CHILD_PTY_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
 /// Output and reader bounds for one child PTY generation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -559,6 +560,7 @@ enum ChildPtyEvent {
     reason = "The owner tracks independent lifecycle, reader, child, and input state."
 )]
 pub struct ChildPty {
+    identity: u64,
     options: ChildPtyOptions,
     parser: ChildVtParser,
     model: ChildVtModel,
@@ -730,6 +732,7 @@ impl ChildPty {
         let reader_wake = Some(reader_task.thread().clone());
 
         Ok(Self {
+            identity: NEXT_CHILD_PTY_IDENTITY.fetch_add(1, Ordering::Relaxed),
             options,
             parser,
             model,
@@ -863,6 +866,10 @@ impl ChildPty {
         self.options.size
     }
 
+    pub(crate) const fn identity(&self) -> u64 {
+        self.identity
+    }
+
     /// Return the number of input bytes retained for a retry.
     #[must_use]
     pub fn pending_input_bytes(&self) -> usize {
@@ -887,7 +894,7 @@ impl ChildPty {
     /// Returns [`ChildPtyError::Closed`] when the child is no longer live,
     /// [`ChildPtyError::InputLimit`] when the record is oversized, or
     /// [`ChildPtyError::Write`] when the PTY rejects a write or flush.
-    pub fn write_input(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
+    pub(crate) fn write_input(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
         self.ensure_live_input()?;
         if self.input_poisoned {
             return Err(ChildPtyError::InputPoisoned);
@@ -915,7 +922,7 @@ impl ChildPty {
     /// accept the suffix, [`ChildPtyError::InputPoisoned`] after an
     /// unrecoverable earlier failure, or the same lifecycle/write errors as
     /// [`Self::write_input`].
-    pub fn drain_input(&mut self) -> Result<usize, ChildPtyError> {
+    pub(crate) fn drain_input(&mut self) -> Result<usize, ChildPtyError> {
         self.ensure_live_input()?;
         if self.input_poisoned {
             return Err(ChildPtyError::InputPoisoned);
@@ -1012,7 +1019,7 @@ impl ChildPty {
     /// [`ChildPtyError::InvalidDimensions`] when the request exceeds model
     /// bounds, [`ChildPtyError::Resize`] when the PTY ioctl fails, or
     /// [`ChildPtyError::Model`] when the model rejects the update.
-    pub fn resize(&mut self, size: TerminalSize) -> Result<TerminalSize, ChildPtyError> {
+    pub(crate) fn resize(&mut self, size: TerminalSize) -> Result<TerminalSize, ChildPtyError> {
         self.ensure_live_input()?;
         if !size.is_valid()
             || usize::from(size.columns) > self.options.model_limits.max_columns
@@ -2293,13 +2300,13 @@ mod tests {
         let mut bridge = crate::ChildPtyInputBridge::for_target(7, "route", target);
         bridge.mount(&child).expect("mount input PTY");
         assert_eq!(
-            bridge.focus_target(7, "route", other, true),
+            bridge.focus_target(&child, 7, "route", other, true),
             Err(crate::ChildPtyInputError::TargetMismatch {
                 expected: Some(target),
                 actual: Some(other),
             })
         );
-        bridge.focus_target(7, "route", target, true).expect("focus target");
+        bridge.focus_target(&child, 7, "route", target, true).expect("focus target");
         let wrong_target = crate::ChildPtyInputRecord::new(
             7,
             "route",
@@ -2355,6 +2362,18 @@ mod tests {
         let mut child = ChildPty::spawn(options).expect("POSIX PTY spawn");
         let mut bridge = crate::ChildPtyInputBridge::new();
         bridge.mount(&child).expect("mount input PTY");
+        let missing_generation = crate::ChildPtyInputRecord::new(
+            0,
+            "0",
+            None,
+            crate::InputEvent::Resize(TerminalSize::new(20, 5)),
+        );
+        assert_eq!(
+            bridge.forward(&mut child, &missing_generation),
+            Err(crate::ChildPtyInputError::MissingResizeGeneration)
+        );
+        let first_generation = missing_generation.with_resize_generation(1);
+        assert_eq!(bridge.forward(&mut child, &first_generation).expect("resize record"), 0);
         assert_eq!(
             bridge.resize_at(&mut child, TerminalSize::new(20, 5), 1).expect("first generation"),
             TerminalSize::new(20, 5)

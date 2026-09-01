@@ -43,6 +43,8 @@ pub enum ChildPtyInputError {
     StaleResize { expected: u64, actual: u64 },
     /// A same-generation resize conflicts with the already-admitted size.
     ResizeConflict { generation: u64, expected: TerminalSize, actual: TerminalSize },
+    /// A public resize record omitted its ordering generation.
+    MissingResizeGeneration,
     /// No newer resize generation can be represented.
     ResizeGenerationExhausted,
     /// The encoded record exceeds the bridge's input budget.
@@ -53,6 +55,10 @@ pub enum ChildPtyInputError {
     TargetMismatch { expected: Option<HostHandle>, actual: Option<HostHandle> },
     /// The child route cannot be mounted because its owner is not running.
     ChildNotRunning,
+    /// No child owner is bound to this route.
+    ChildNotMounted,
+    /// The operation was presented with another child owner.
+    ChildIdentityMismatch { expected: u64, actual: u64 },
     /// A paste record is not safe without child bracketed-paste mode.
     PasteUnavailable,
     /// A paste payload contains the child parser's end delimiter.
@@ -99,6 +105,9 @@ impl fmt::Display for ChildPtyInputError {
                 "child PTY resize generation {generation} conflicts: {}x{} vs {}x{}",
                 actual.columns, actual.rows, expected.columns, expected.rows
             ),
+            Self::MissingResizeGeneration => {
+                formatter.write_str("child PTY resize record is missing its generation")
+            }
             Self::ResizeGenerationExhausted => {
                 formatter.write_str("child PTY resize generation is exhausted")
             }
@@ -112,6 +121,10 @@ impl fmt::Display for ChildPtyInputError {
                 write!(formatter, "child PTY input target {actual:?} does not match {expected:?}")
             }
             Self::ChildNotRunning => formatter.write_str("child PTY owner is not running"),
+            Self::ChildNotMounted => formatter.write_str("child PTY owner is not mounted"),
+            Self::ChildIdentityMismatch { expected, actual } => {
+                write!(formatter, "child PTY owner {actual} does not match {expected}")
+            }
             Self::PasteUnavailable => {
                 formatter.write_str("child PTY has not enabled bracketed paste")
             }
@@ -219,27 +232,23 @@ pub struct ChildPtyInputBridge {
     session_generation: Option<u64>,
     route_generation: Option<String>,
     target: Option<HostHandle>,
+    child_identity: Option<u64>,
     captures: BTreeSet<u64>,
     mounted: bool,
     focused: bool,
     resize_generation: u64,
 }
 
-impl Default for ChildPtyInputBridge {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl ChildPtyInputBridge {
     /// Construct an unmounted and unfocused child input route.
     #[must_use]
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             max_input_bytes: DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES,
             session_generation: None,
             route_generation: None,
             target: None,
+            child_identity: None,
             captures: BTreeSet::new(),
             mounted: false,
             focused: false,
@@ -249,7 +258,10 @@ impl ChildPtyInputBridge {
 
     /// Construct a route that rejects records from another session or route.
     #[must_use]
-    pub fn for_generation(session_generation: u64, route_generation: impl Into<String>) -> Self {
+    pub(crate) fn for_generation(
+        session_generation: u64,
+        route_generation: impl Into<String>,
+    ) -> Self {
         Self {
             session_generation: Some(session_generation),
             route_generation: Some(route_generation.into()),
@@ -265,24 +277,6 @@ impl ChildPtyInputBridge {
         target: HostHandle,
     ) -> Self {
         Self { target: Some(target), ..Self::for_generation(session_generation, route_generation) }
-    }
-
-    /// Construct a route with an explicit encoded-input budget.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ChildPtyInputError::InputLimit`] when `maximum` is zero or
-    /// exceeds the child PTY hard input bound.
-    pub fn with_max_input_bytes(maximum: usize) -> Result<Self, ChildPtyInputError> {
-        if maximum == 0 || maximum > MAX_CHILD_PTY_INPUT_RECORD_BYTES {
-            return Err(ChildPtyInputError::InputLimit {
-                actual: maximum,
-                maximum: MAX_CHILD_PTY_INPUT_RECORD_BYTES,
-            });
-        }
-        let mut bridge = Self::new();
-        bridge.max_input_bytes = maximum;
-        Ok(bridge)
     }
 
     /// Return the encoded-input budget.
@@ -339,6 +333,12 @@ impl ChildPtyInputBridge {
         self.target
     }
 
+    /// Return the bound child owner identity, if mounted.
+    #[must_use]
+    pub const fn child_identity(&self) -> Option<u64> {
+        self.child_identity
+    }
+
     /// Set focus ownership for this child.
     ///
     /// Losing focus releases every pointer capture so a later route cannot
@@ -358,6 +358,7 @@ impl ChildPtyInputBridge {
     /// attempts to claim focus.
     pub fn focus_target(
         &mut self,
+        child: &ChildPty,
         session_generation: u64,
         route_generation: &str,
         target: HostHandle,
@@ -365,8 +366,9 @@ impl ChildPtyInputBridge {
     ) -> Result<(), ChildPtyInputError> {
         self.check_generation_values(session_generation, route_generation)?;
         self.check_target(Some(target))?;
-        if !self.mounted {
-            return Err(ChildPtyInputError::Unmounted);
+        self.ensure_child(child)?;
+        if focused && !child.snapshot().child_active {
+            return Err(ChildPtyInputError::ChildNotRunning);
         }
         self.set_focus(focused);
         Ok(())
@@ -402,6 +404,7 @@ impl ChildPtyInputBridge {
     /// Returns a target, focus, mount, pointer, or capture-limit error.
     pub fn capture_target(
         &mut self,
+        child: &ChildPty,
         session_generation: u64,
         route_generation: &str,
         target: HostHandle,
@@ -409,6 +412,7 @@ impl ChildPtyInputBridge {
     ) -> Result<(), ChildPtyInputError> {
         self.check_generation_values(session_generation, route_generation)?;
         self.check_target(Some(target))?;
+        self.ensure_child(child)?;
         self.capture(pointer_id)
     }
 
@@ -437,9 +441,14 @@ impl ChildPtyInputBridge {
         &mut self,
         child: &mut ChildPty,
     ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
+        self.ensure_child(child)?;
         self.mounted = false;
         self.set_focus(false);
-        child.close().map_err(ChildPtyInputError::from)
+        let snapshot = child.close().map_err(ChildPtyInputError::from)?;
+        if !snapshot.cleanup_pending {
+            self.child_identity = None;
+        }
+        Ok(snapshot)
     }
 
     /// Unmount the route, cancel its child owner, and release focus/captures.
@@ -449,9 +458,14 @@ impl ChildPtyInputBridge {
     /// Returns a child termination or cleanup error while still releasing all
     /// focus and capture state.
     pub fn cancel(&mut self, child: &mut ChildPty) -> Result<ChildPtySnapshot, ChildPtyInputError> {
+        self.ensure_child(child)?;
         self.mounted = false;
         self.set_focus(false);
-        child.cancel().map_err(ChildPtyInputError::from)
+        let snapshot = child.cancel().map_err(ChildPtyInputError::from)?;
+        if !snapshot.cleanup_pending {
+            self.child_identity = None;
+        }
+        Ok(snapshot)
     }
 
     /// Retry the child-owned unwritten input suffix without admitting a new
@@ -462,6 +476,7 @@ impl ChildPtyInputBridge {
     /// Returns the same backpressure, poison, lifecycle, and write errors as
     /// [`ChildPty::drain_input`].
     pub fn drain_input(&mut self, child: &mut ChildPty) -> Result<usize, ChildPtyInputError> {
+        self.ensure_child(child)?;
         self.child_result(child.drain_input())
     }
 
@@ -472,10 +487,17 @@ impl ChildPtyInputBridge {
     /// Returns [`ChildPtyInputError::ChildNotRunning`] when the owner has
     /// already exited or failed.
     pub fn mount(&mut self, child: &ChildPty) -> Result<(), ChildPtyInputError> {
+        if let Some(expected) = self.child_identity {
+            let actual = child.identity();
+            if expected != actual {
+                return Err(ChildPtyInputError::ChildIdentityMismatch { expected, actual });
+            }
+        }
         let snapshot = child.snapshot();
         if snapshot.state != crate::ChildPtyState::Running || !snapshot.child_active {
             return Err(ChildPtyInputError::ChildNotRunning);
         }
+        self.child_identity = Some(child.identity());
         self.mounted = true;
         self.set_focus(false);
         Ok(())
@@ -496,12 +518,16 @@ impl ChildPtyInputBridge {
         session_generation: u64,
         route_generation: impl Into<String>,
     ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
+        self.ensure_child(child)?;
         let result = child.close().map_err(ChildPtyInputError::from);
         self.session_generation = Some(session_generation);
         self.route_generation = Some(route_generation.into());
         self.resize_generation = 0;
         self.mounted = false;
         self.set_focus(false);
+        if result.as_ref().is_ok_and(|snapshot| !snapshot.cleanup_pending) {
+            self.child_identity = None;
+        }
         result
     }
 
@@ -534,13 +560,14 @@ impl ChildPtyInputBridge {
         child: &mut ChildPty,
         record: &ChildPtyInputRecord,
     ) -> Result<usize, ChildPtyInputError> {
+        self.ensure_child(child)?;
         self.check_generation_values(record.session_generation, &record.route_generation)?;
         self.check_target(record.target)?;
         if let InputEvent::Resize(size) = &record.event {
-            return match record.resize_generation {
-                Some(generation) => self.resize_at(child, *size, generation).map(|_| 0),
-                None => self.resize(child, *size).map(|_| 0),
+            let Some(generation) = record.resize_generation else {
+                return Err(ChildPtyInputError::MissingResizeGeneration);
             };
+            return self.resize_at(child, *size, generation).map(|_| 0);
         }
         self.forward_event(child, &record.event)
     }
@@ -555,9 +582,7 @@ impl ChildPtyInputBridge {
         child: &mut ChildPty,
         event: &InputEvent,
     ) -> Result<usize, ChildPtyInputError> {
-        if !self.mounted {
-            return Err(ChildPtyInputError::Unmounted);
-        }
+        self.ensure_child(child)?;
         match event {
             InputEvent::Focus(focused) => {
                 if *focused {
@@ -616,6 +641,7 @@ impl ChildPtyInputBridge {
         pointer_id: u64,
         event: &MouseEvent,
     ) -> Result<usize, ChildPtyInputError> {
+        self.ensure_child(child)?;
         self.ensure_focused()?;
         if pointer_id == 0 {
             return Err(ChildPtyInputError::InvalidPointer);
@@ -643,9 +669,7 @@ impl ChildPtyInputBridge {
         child: &mut ChildPty,
         size: TerminalSize,
     ) -> Result<TerminalSize, ChildPtyInputError> {
-        if !self.mounted {
-            return Err(ChildPtyInputError::Unmounted);
-        }
+        self.ensure_child(child)?;
         let generation = self
             .resize_generation
             .checked_add(1)
@@ -668,9 +692,7 @@ impl ChildPtyInputBridge {
         size: TerminalSize,
         generation: u64,
     ) -> Result<TerminalSize, ChildPtyInputError> {
-        if !self.mounted {
-            return Err(ChildPtyInputError::Unmounted);
-        }
+        self.ensure_child(child)?;
         if generation < self.resize_generation {
             return Err(ChildPtyInputError::StaleResize {
                 expected: self.resize_generation,
@@ -713,6 +735,20 @@ impl ChildPtyInputBridge {
         }
         if !self.focused {
             return Err(ChildPtyInputError::Unfocused);
+        }
+        Ok(())
+    }
+
+    fn ensure_child(&self, child: &ChildPty) -> Result<(), ChildPtyInputError> {
+        if !self.mounted {
+            return Err(ChildPtyInputError::Unmounted);
+        }
+        let Some(expected) = self.child_identity else {
+            return Err(ChildPtyInputError::ChildNotMounted);
+        };
+        let actual = child.identity();
+        if expected != actual {
+            return Err(ChildPtyInputError::ChildIdentityMismatch { expected, actual });
         }
         Ok(())
     }
@@ -1035,6 +1071,9 @@ fn encode_mouse(
     if !tracking {
         return Err(ChildPtyInputError::MouseUnavailable);
     }
+    if model.mode(true, 1016) {
+        return Err(ChildPtyInputError::UnsupportedMouseEncoding);
+    }
     if model.mode(true, 1015) && !model.mode(true, 1006) {
         return Err(ChildPtyInputError::UnsupportedMouseEncoding);
     }
@@ -1208,6 +1247,13 @@ mod tests {
         model
             .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1015, enabled: true }))
             .expect("urxvt mode");
+        assert_eq!(
+            encode_mouse(&release, &model, 64),
+            Err(ChildPtyInputError::UnsupportedMouseEncoding)
+        );
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1016, enabled: true }))
+            .expect("pixel mode");
         assert_eq!(
             encode_mouse(&release, &model, 64),
             Err(ChildPtyInputError::UnsupportedMouseEncoding)

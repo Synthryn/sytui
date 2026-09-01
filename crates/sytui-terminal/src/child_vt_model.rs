@@ -1870,7 +1870,7 @@ fn screens_totals(primary: &ChildVtScreen, alternate: &ChildVtScreen) -> (usize,
 
 fn validate_mode(mode: ChildVtMode) -> Result<(), ChildVtModelError> {
     let supported = (mode.private
-        && matches!(mode.mode, 1 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 2004))
+        && matches!(mode.mode, 1 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 1016 | 2004))
         || (!mode.private && matches!(mode.mode, 4 | 20));
     if supported {
         Ok(())
