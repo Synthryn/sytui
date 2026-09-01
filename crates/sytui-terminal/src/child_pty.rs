@@ -34,6 +34,8 @@ pub const MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_CHILD_PTY_READ_BYTES: usize = 64 * 1024;
 /// Maximum input bytes admitted by one child PTY handoff.
 pub const MAX_CHILD_PTY_INPUT_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum number of interrupted write attempts retried for one input record.
+pub const MAX_CHILD_PTY_INTERRUPTED_WRITES: usize = 8;
 /// Maximum executable bytes accepted by the direct child command boundary.
 pub const MAX_CHILD_PTY_EXECUTABLE_BYTES: usize = 4 * 1024;
 /// Maximum number of arguments accepted by the direct child command boundary.
@@ -276,6 +278,10 @@ pub enum ChildPtyError {
     OutputLimit { actual: usize, maximum: usize },
     /// The input handoff exceeded its bounded payload budget.
     InputLimit { actual: usize, maximum: usize },
+    /// An earlier input record has an unwritten suffix that must drain first.
+    InputBackpressure { pending: usize },
+    /// Input was poisoned after a partial or post-write failure.
+    InputPoisoned,
     /// The child PTY writer rejected input.
     Write(io::ErrorKind),
     /// The child PTY could not be resized.
@@ -325,6 +331,10 @@ impl fmt::Display for ChildPtyError {
             Self::InputLimit { actual, maximum } => {
                 write!(formatter, "child PTY input exceeded {maximum} bytes (got {actual})")
             }
+            Self::InputBackpressure { pending } => {
+                write!(formatter, "child PTY input has {pending} bytes pending")
+            }
+            Self::InputPoisoned => formatter.write_str("child PTY input is poisoned"),
             Self::Write(kind) => write!(formatter, "child PTY input write failed: {kind:?}"),
             Self::Resize(kind) => write!(formatter, "child PTY resize failed: {kind:?}"),
             Self::Model(error) => write!(formatter, "child PTY model rejected output: {error}"),
@@ -375,6 +385,12 @@ pub struct ChildPtySnapshot {
     pub parser_state: ChildVtParserState,
     /// Bytes retained by the incremental parser for a split record.
     pub parser_pending_bytes: usize,
+    /// Bytes retained from an input record that has not reached the child.
+    pub input_pending_bytes: usize,
+    /// Whether input is waiting for the child PTY to accept more bytes.
+    pub input_backpressured: bool,
+    /// Whether an input write failure permanently fenced later input.
+    pub input_poisoned: bool,
 }
 
 /// Progress made by one non-blocking [`ChildPty::poll`] call.
@@ -483,7 +499,7 @@ pub trait ChildPtyProcess: Send {
     fn killer(&self) -> Box<dyn ChildPtyKiller>;
     /// Return a PTY resize handle that remains valid while `wait` runs elsewhere.
     fn resizer(&self) -> Box<dyn ChildPtyResizer> {
-        Box::new(NoopChildPtyResizer)
+        Box::new(UnavailableChildPtyResizer)
     }
 }
 
@@ -507,11 +523,11 @@ pub trait ChildPtyResizer: Send + Sync {
     fn resize(&self, size: TerminalSize) -> io::Result<()>;
 }
 
-struct NoopChildPtyResizer;
+struct UnavailableChildPtyResizer;
 
-impl ChildPtyResizer for NoopChildPtyResizer {
+impl ChildPtyResizer for UnavailableChildPtyResizer {
     fn resize(&self, _size: TerminalSize) -> io::Result<()> {
-        Ok(())
+        Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 }
 
@@ -538,6 +554,10 @@ enum ChildPtyEvent {
 }
 
 /// Owns one bounded child PTY process and its isolated parser/model.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The owner tracks independent lifecycle, reader, child, and input state."
+)]
 pub struct ChildPty {
     options: ChildPtyOptions,
     parser: ChildVtParser,
@@ -565,6 +585,9 @@ pub struct ChildPty {
     last_diagnostic: Option<ChildVtDiagnostic>,
     reader_closed: bool,
     close_requested: bool,
+    input_pending: Vec<u8>,
+    input_backpressured: bool,
+    input_poisoned: bool,
 }
 
 impl ChildPty {
@@ -733,6 +756,9 @@ impl ChildPty {
             last_diagnostic: None,
             reader_closed: false,
             close_requested: false,
+            input_pending: Vec::new(),
+            input_backpressured: false,
+            input_poisoned: false,
         })
     }
 
@@ -754,6 +780,9 @@ impl ChildPty {
             diagnostics: self.diagnostics,
             parser_state: self.parser.state(),
             parser_pending_bytes: self.parser.pending_len(),
+            input_pending_bytes: self.input_pending.len(),
+            input_backpressured: self.input_backpressured,
+            input_poisoned: self.input_poisoned,
         }
     }
 
@@ -834,11 +863,24 @@ impl ChildPty {
         self.options.size
     }
 
+    /// Return the number of input bytes retained for a retry.
+    #[must_use]
+    pub fn pending_input_bytes(&self) -> usize {
+        self.input_pending.len()
+    }
+
+    /// Return whether an input failure permanently fences later records.
+    #[must_use]
+    pub const fn input_poisoned(&self) -> bool {
+        self.input_poisoned
+    }
+
     /// Write one bounded, already-encoded input record to the child PTY.
     ///
-    /// The owner performs every partial write in order and flushes only after
-    /// the complete record has been accepted. A zero-byte or failed write is
-    /// reported instead of spinning on a backpressured PTY.
+    /// A short or backpressured write retains its unwritten suffix and blocks
+    /// later records until [`Self::drain_input`] succeeds. Unrecoverable
+    /// mid-record and flush failures poison the input boundary so a caller
+    /// cannot accidentally reorder bytes after an ambiguous write.
     ///
     /// # Errors
     ///
@@ -847,6 +889,12 @@ impl ChildPty {
     /// [`ChildPtyError::Write`] when the PTY rejects a write or flush.
     pub fn write_input(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
         self.ensure_live_input()?;
+        if self.input_poisoned {
+            return Err(ChildPtyError::InputPoisoned);
+        }
+        if !self.input_pending.is_empty() {
+            return Err(ChildPtyError::InputBackpressure { pending: self.input_pending.len() });
+        }
         if bytes.len() > MAX_CHILD_PTY_INPUT_BYTES {
             return Err(ChildPtyError::InputLimit {
                 actual: bytes.len(),
@@ -856,24 +904,100 @@ impl ChildPty {
         if bytes.is_empty() {
             return Ok(0);
         }
-        let Some(writer) = self.writer.as_mut() else {
+        self.write_input_record(bytes)
+    }
+
+    /// Retry the retained suffix of a backpressured input record.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ChildPtyError::InputBackpressure`] when the PTY still cannot
+    /// accept the suffix, [`ChildPtyError::InputPoisoned`] after an
+    /// unrecoverable earlier failure, or the same lifecycle/write errors as
+    /// [`Self::write_input`].
+    pub fn drain_input(&mut self) -> Result<usize, ChildPtyError> {
+        self.ensure_live_input()?;
+        if self.input_poisoned {
+            return Err(ChildPtyError::InputPoisoned);
+        }
+        if self.input_pending.is_empty() {
+            return Ok(0);
+        }
+        let pending = std::mem::take(&mut self.input_pending);
+        self.write_input_record(&pending)
+    }
+
+    fn write_input_record(&mut self, bytes: &[u8]) -> Result<usize, ChildPtyError> {
+        let Some(_) = self.writer.as_ref() else {
             return Err(ChildPtyError::Closed);
         };
         let mut offset = 0;
+        let mut interrupted: usize = 0;
         while offset < bytes.len() {
             let remaining = bytes.len() - offset;
-            let written = writer
-                .write(&bytes[offset..])
-                .map_err(|error| ChildPtyError::Write(error.kind()))?;
-            if written == 0 {
-                return Err(ChildPtyError::Write(io::ErrorKind::WouldBlock));
+            let result = self.writer.as_mut().map(|writer| writer.write(&bytes[offset..]));
+            let result = result.ok_or(ChildPtyError::Closed)?;
+            match result {
+                Ok(0) => {
+                    self.input_backpressured = true;
+                    self.input_pending.extend_from_slice(&bytes[offset..]);
+                    return Err(ChildPtyError::Write(io::ErrorKind::WouldBlock));
+                }
+                Ok(written) if written <= remaining => {
+                    offset += written;
+                    interrupted = 0;
+                }
+                Ok(_) => {
+                    self.input_pending.extend_from_slice(&bytes[offset..]);
+                    self.input_backpressured = false;
+                    self.input_poisoned = true;
+                    return Err(ChildPtyError::Write(io::ErrorKind::InvalidData));
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    interrupted = interrupted.saturating_add(1);
+                    if interrupted <= MAX_CHILD_PTY_INTERRUPTED_WRITES {
+                        continue;
+                    }
+                    self.input_pending.extend_from_slice(&bytes[offset..]);
+                    self.input_backpressured = false;
+                    self.input_poisoned = true;
+                    return Err(ChildPtyError::Write(io::ErrorKind::Interrupted));
+                }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    self.input_backpressured = true;
+                    self.input_pending.extend_from_slice(&bytes[offset..]);
+                    return Err(ChildPtyError::Write(error.kind()));
+                }
+                Err(error) => {
+                    self.input_pending.extend_from_slice(&bytes[offset..]);
+                    self.input_backpressured = false;
+                    self.input_poisoned = true;
+                    return Err(ChildPtyError::Write(error.kind()));
+                }
             }
-            if written > remaining {
-                return Err(ChildPtyError::Write(io::ErrorKind::InvalidData));
-            }
-            offset += written;
         }
-        writer.flush().map_err(|error| ChildPtyError::Write(error.kind()))?;
+        let mut interrupted: usize = 0;
+        loop {
+            let result = self.writer.as_mut().map(Write::flush).ok_or(ChildPtyError::Closed)?;
+            match result {
+                Ok(()) => break,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    interrupted = interrupted.saturating_add(1);
+                    if interrupted <= MAX_CHILD_PTY_INTERRUPTED_WRITES {
+                        continue;
+                    }
+                    self.input_backpressured = false;
+                    self.input_poisoned = true;
+                    return Err(ChildPtyError::Write(io::ErrorKind::Interrupted));
+                }
+                Err(error) => {
+                    self.input_backpressured = false;
+                    self.input_poisoned = true;
+                    return Err(ChildPtyError::Write(error.kind()));
+                }
+            }
+        }
+        self.input_backpressured = false;
         Ok(offset)
     }
 
@@ -905,7 +1029,7 @@ impl ChildPty {
             .resize(usize::from(size.columns), usize::from(size.rows))
             .map_err(ChildPtyError::Model)?;
         let Some(resizer) = self.resizer.as_ref() else {
-            return Err(ChildPtyError::Closed);
+            return Err(ChildPtyError::Resize(io::ErrorKind::Unsupported));
         };
         resizer.resize(size).map_err(|error| ChildPtyError::Resize(error.kind()))?;
         self.model = model;
@@ -1011,12 +1135,14 @@ impl ChildPty {
     /// Returns a termination or task-cleanup error while still releasing all
     /// resources that can be released safely.
     pub fn cancel(&mut self) -> Result<ChildPtySnapshot, ChildPtyError> {
-        if self.state == ChildPtyState::Closed {
+        if self.state == ChildPtyState::Closed && !self.cleanup_pending() {
             return Ok(self.snapshot());
         }
         if self.receiver.is_none() {
             self.finish_pending_cleanup()?;
-            return Ok(self.snapshot());
+            if !self.cleanup_pending() {
+                return Ok(self.snapshot());
+            }
         }
         self.stop_reason = Some(ChildPtyStopReason::Cancelled);
         self.state = ChildPtyState::Stopping;
@@ -1039,7 +1165,7 @@ impl ChildPty {
     /// Returns a termination or task-cleanup error while still finalizing the
     /// owner as closed.
     pub fn close(&mut self) -> Result<ChildPtySnapshot, ChildPtyError> {
-        if self.state == ChildPtyState::Closed {
+        if self.state == ChildPtyState::Closed && !self.cleanup_pending() {
             return Ok(self.snapshot());
         }
         self.close_requested = true;
@@ -1193,6 +1319,9 @@ impl ChildPty {
         }
         self.writer = None;
         self.resizer = None;
+        self.input_pending.clear();
+        self.input_backpressured = false;
+        self.input_poisoned = true;
         self.receiver = None;
         self.backpressured.store(false, Ordering::Release);
         self.buffered_output_bytes.store(0, Ordering::Release);
@@ -1695,6 +1824,8 @@ impl ChildPtyKiller for PosixChildKiller {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ChildVtMode, ChildVtOperation};
+    use std::collections::VecDeque;
     use std::io::Cursor;
     use std::sync::Barrier;
 
@@ -1968,13 +2099,18 @@ mod tests {
         let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
         let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
         let mut bridge = crate::ChildPtyInputBridge::new();
-        bridge.focus(true);
+        bridge.mount(&child).expect("mount input PTY");
+        bridge.set_focus(true);
         assert_eq!(
             bridge
                 .forward_event(&mut child, &crate::InputEvent::Text(String::from("ab")))
                 .expect("text input"),
             2
         );
+        child
+            .model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 2004, enabled: true }))
+            .expect("bracketed paste mode");
         assert_eq!(
             bridge
                 .forward_event(&mut child, &crate::InputEvent::Paste(String::from("cd")))
@@ -1999,21 +2135,119 @@ mod tests {
         let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
         let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
         let mut bridge = crate::ChildPtyInputBridge::new();
-        bridge.focus(true);
+        bridge.mount(&child).expect("mount input PTY");
+        bridge.set_focus(true);
         assert_eq!(
             bridge.forward_event(&mut child, &crate::InputEvent::Text(String::from("blocked"))),
             Err(crate::ChildPtyInputError::Child(ChildPtyError::Write(io::ErrorKind::WouldBlock)))
         );
+        assert_eq!(child.pending_input_bytes(), 7);
         blocked.store(false, Ordering::Release);
+        assert_eq!(child.drain_input().expect("drain blocked input"), 7);
+        assert_eq!(bytes.lock().expect("recording writer").as_slice(), b"blocked");
         assert_eq!(
             bridge
                 .forward_event(&mut child, &crate::InputEvent::Text(String::from("ok")))
                 .expect("unblocked input"),
             2
         );
-        assert_eq!(bytes.lock().expect("recording writer").as_slice(), b"ok");
+        assert_eq!(bytes.lock().expect("recording writer").as_slice(), b"blockedok");
         child.cancel().expect("cancel input PTY");
         assert_eq!(killed.load(Ordering::Acquire), 1);
+    }
+
+    #[test]
+    fn input_prefix_is_retained_until_drain_before_later_records() {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let actions = Arc::new(Mutex::new(VecDeque::from([
+            ScriptedWrite::Accept(2),
+            ScriptedWrite::Error(io::ErrorKind::WouldBlock),
+            ScriptedWrite::Accept(2),
+            ScriptedWrite::Accept(2),
+        ])));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = ScriptedSpawner {
+            writer: ScriptedWriter::new(Arc::clone(&bytes), actions, None),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        assert_eq!(
+            child.write_input(b"abcdef"),
+            Err(ChildPtyError::Write(io::ErrorKind::WouldBlock))
+        );
+        assert_eq!(child.pending_input_bytes(), 4);
+        assert_eq!(child.write_input(b"gh"), Err(ChildPtyError::InputBackpressure { pending: 4 }));
+        assert_eq!(child.drain_input().expect("drain input prefix"), 4);
+        assert_eq!(child.write_input(b"gh").expect("later input"), 2);
+        assert_eq!(bytes.lock().expect("scripted writer").as_slice(), b"abcdefgh");
+        child.cancel().expect("cancel input PTY");
+    }
+
+    #[test]
+    fn unrecoverable_mid_record_and_flush_failures_poison_input() {
+        let mid_record_bytes = Arc::new(Mutex::new(Vec::new()));
+        let mid_record_actions = Arc::new(Mutex::new(VecDeque::from([
+            ScriptedWrite::Accept(2),
+            ScriptedWrite::Error(io::ErrorKind::BrokenPipe),
+        ])));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = ScriptedSpawner {
+            writer: ScriptedWriter::new(Arc::clone(&mid_record_bytes), mid_record_actions, None),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        assert_eq!(
+            child.write_input(b"abcdef"),
+            Err(ChildPtyError::Write(io::ErrorKind::BrokenPipe))
+        );
+        assert_eq!(child.pending_input_bytes(), 4);
+        assert!(child.input_poisoned());
+        assert_eq!(child.drain_input(), Err(ChildPtyError::InputPoisoned));
+        assert_eq!(child.write_input(b"next"), Err(ChildPtyError::InputPoisoned));
+        assert_eq!(mid_record_bytes.lock().expect("scripted writer").as_slice(), b"ab");
+        child.cancel().expect("cancel input PTY");
+
+        let flush_bytes = Arc::new(Mutex::new(Vec::new()));
+        let flush_actions = Arc::new(Mutex::new(VecDeque::from([ScriptedWrite::Accept(3)])));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = ScriptedSpawner {
+            writer: ScriptedWriter::new(
+                Arc::clone(&flush_bytes),
+                flush_actions,
+                Some(io::ErrorKind::BrokenPipe),
+            ),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("flush PTY spawn");
+        assert_eq!(child.write_input(b"abc"), Err(ChildPtyError::Write(io::ErrorKind::BrokenPipe)));
+        assert_eq!(child.pending_input_bytes(), 0);
+        assert!(child.input_poisoned());
+        assert_eq!(child.write_input(b"next"), Err(ChildPtyError::InputPoisoned));
+        assert_eq!(flush_bytes.lock().expect("scripted writer").as_slice(), b"abc");
+        child.cancel().expect("cancel input PTY");
+    }
+
+    #[test]
+    fn interrupted_input_writes_are_retried_before_admission() {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let actions = Arc::new(Mutex::new(VecDeque::from([
+            ScriptedWrite::Error(io::ErrorKind::Interrupted),
+            ScriptedWrite::Error(io::ErrorKind::Interrupted),
+            ScriptedWrite::Accept(3),
+        ])));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = ScriptedSpawner {
+            writer: ScriptedWriter::new(Arc::clone(&bytes), actions, None),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        assert_eq!(child.write_input(b"abc").expect("interrupted input"), 3);
+        assert_eq!(bytes.lock().expect("scripted writer").as_slice(), b"abc");
+        child.cancel().expect("cancel input PTY");
     }
 
     #[test]
@@ -2026,16 +2260,75 @@ mod tests {
         let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
         let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
         let mut bridge = crate::ChildPtyInputBridge::new();
+        bridge.mount(&child).expect("mount input PTY");
         assert_eq!(
             bridge.forward_event(&mut child, &crate::InputEvent::Text(String::from("x"))),
             Err(crate::ChildPtyInputError::Unfocused)
         );
-        bridge.focus(true);
+        bridge.set_focus(true);
         child.cancel().expect("cancel input PTY");
         assert_eq!(
             bridge.forward_event(&mut child, &crate::InputEvent::Text(String::from("x"))),
             Err(crate::ChildPtyInputError::Child(ChildPtyError::Closed))
         );
+    }
+
+    #[test]
+    fn public_input_path_checks_generation_and_focus_target() {
+        let target = sytui_protocol::HostHandle::new(
+            sytui_protocol::SessionId::new(1).expect("session"),
+            sytui_protocol::NodeId::new(2).expect("node"),
+            sytui_protocol::NodeGeneration::new(1).expect("generation"),
+        );
+        let other = sytui_protocol::HostHandle::new(
+            sytui_protocol::SessionId::new(1).expect("session"),
+            sytui_protocol::NodeId::new(3).expect("node"),
+            sytui_protocol::NodeGeneration::new(1).expect("generation"),
+        );
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = InputSpawner { writer: RecordingWriter::new(Arc::clone(&bytes), 4), process };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        let mut bridge = crate::ChildPtyInputBridge::for_target(7, "route", target);
+        bridge.mount(&child).expect("mount input PTY");
+        assert_eq!(
+            bridge.focus_target(7, "route", other, true),
+            Err(crate::ChildPtyInputError::TargetMismatch {
+                expected: Some(target),
+                actual: Some(other),
+            })
+        );
+        bridge.focus_target(7, "route", target, true).expect("focus target");
+        let wrong_target = crate::ChildPtyInputRecord::new(
+            7,
+            "route",
+            Some(other),
+            crate::InputEvent::Text(String::from("x")),
+        );
+        assert!(matches!(
+            bridge.forward(&mut child, &wrong_target),
+            Err(crate::ChildPtyInputError::TargetMismatch { .. })
+        ));
+        let stale_route = crate::ChildPtyInputRecord::new(
+            7,
+            "old-route",
+            Some(target),
+            crate::InputEvent::Text(String::from("x")),
+        );
+        assert!(matches!(
+            bridge.forward(&mut child, &stale_route),
+            Err(crate::ChildPtyInputError::StaleRoute { .. })
+        ));
+        let current = crate::ChildPtyInputRecord::new(
+            7,
+            "route",
+            Some(target),
+            crate::InputEvent::Text(String::from("ok")),
+        );
+        assert_eq!(bridge.forward(&mut child, &current).expect("targeted input"), 2);
+        assert_eq!(bytes.lock().expect("recording writer").as_slice(), b"ok");
+        bridge.cancel(&mut child).expect("cancel targeted child");
     }
 
     #[cfg(unix)]
@@ -2052,6 +2345,104 @@ mod tests {
         assert_eq!(child.model().columns(), 20);
         assert_eq!(child.model().rows(), 5);
         child.cancel().expect("cancel resized child");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resize_generations_reject_stale_and_conflicting_dimensions() {
+        let mut options = ChildPtyOptions::new("sh", TerminalSize::new(12, 3));
+        options.command.args = vec![String::from("-c"), String::from("sleep 60")];
+        let mut child = ChildPty::spawn(options).expect("POSIX PTY spawn");
+        let mut bridge = crate::ChildPtyInputBridge::new();
+        bridge.mount(&child).expect("mount input PTY");
+        assert_eq!(
+            bridge.resize_at(&mut child, TerminalSize::new(20, 5), 1).expect("first generation"),
+            TerminalSize::new(20, 5)
+        );
+        assert_eq!(bridge.resize_generation(), 1);
+        assert_eq!(
+            bridge
+                .resize_at(&mut child, TerminalSize::new(20, 5), 1)
+                .expect("idempotent generation"),
+            TerminalSize::new(20, 5)
+        );
+        assert_eq!(
+            bridge.resize_at(&mut child, TerminalSize::new(21, 5), 1),
+            Err(crate::ChildPtyInputError::ResizeConflict {
+                generation: 1,
+                expected: TerminalSize::new(20, 5),
+                actual: TerminalSize::new(21, 5),
+            })
+        );
+        assert_eq!(
+            bridge.resize_at(&mut child, TerminalSize::new(19, 5), 0),
+            Err(crate::ChildPtyInputError::StaleResize { expected: 1, actual: 0 })
+        );
+        bridge
+            .resize_at(&mut child, TerminalSize::new(22, 5), u64::MAX)
+            .expect("maximum generation");
+        assert_eq!(
+            bridge.resize(&mut child, TerminalSize::new(22, 5)),
+            Err(crate::ChildPtyInputError::ResizeGenerationExhausted)
+        );
+        child.cancel().expect("cancel resized child");
+    }
+
+    #[test]
+    fn missing_resize_backend_fails_closed_without_model_drift() {
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let spawner = InputSpawner {
+            writer: RecordingWriter::new(Arc::new(Mutex::new(Vec::new())), 4),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        assert_eq!(
+            child.resize(TerminalSize::new(20, 5)),
+            Err(ChildPtyError::Resize(io::ErrorKind::Unsupported))
+        );
+        assert_eq!(child.size(), TerminalSize::new(12, 3));
+        assert_eq!(child.model().columns(), 12);
+        assert_eq!(child.model().rows(), 3);
+        child.cancel().expect("cancel input PTY");
+    }
+
+    #[test]
+    fn unmount_and_eof_close_the_child_and_release_captures() {
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let killed = Arc::clone(&process.killed);
+        let spawner = InputSpawner {
+            writer: RecordingWriter::new(Arc::new(Mutex::new(Vec::new())), 4),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        let mut bridge = crate::ChildPtyInputBridge::new();
+        bridge.mount(&child).expect("mount input PTY");
+        bridge.set_focus(true);
+        bridge.capture(1).expect("capture pointer");
+        let snapshot = bridge.unmount(&mut child).expect("unmount child");
+        assert_eq!(snapshot.state, ChildPtyState::Closed);
+        assert_eq!(bridge.capture_count(), 0);
+        assert_eq!(killed.load(Ordering::Acquire), 1);
+
+        let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
+        let killed = Arc::clone(&process.killed);
+        let spawner = InputSpawner {
+            writer: RecordingWriter::new(Arc::new(Mutex::new(Vec::new())), 4),
+            process,
+        };
+        let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
+        let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
+        let mut bridge = crate::ChildPtyInputBridge::new();
+        bridge.mount(&child).expect("mount input PTY");
+        bridge.set_focus(true);
+        bridge.capture(1).expect("capture pointer");
+        let record = crate::ChildPtyInputRecord::new(0, "0", None, crate::InputEvent::Eof);
+        assert_eq!(bridge.forward(&mut child, &record).expect("EOF close"), 0);
+        assert_eq!(child.snapshot().state, ChildPtyState::Closed);
+        assert_eq!(bridge.capture_count(), 0);
+        assert_eq!(killed.load(Ordering::Acquire), 1);
     }
 
     #[cfg(unix)]
@@ -2178,6 +2569,74 @@ mod tests {
     struct InputSpawner {
         writer: RecordingWriter,
         process: FakeProcess,
+    }
+
+    #[derive(Clone, Copy)]
+    enum ScriptedWrite {
+        Accept(usize),
+        Error(io::ErrorKind),
+    }
+
+    #[derive(Clone)]
+    struct ScriptedWriter {
+        bytes: Arc<Mutex<Vec<u8>>>,
+        actions: Arc<Mutex<VecDeque<ScriptedWrite>>>,
+        flush_error: Option<io::ErrorKind>,
+    }
+
+    impl ScriptedWriter {
+        fn new(
+            bytes: Arc<Mutex<Vec<u8>>>,
+            actions: Arc<Mutex<VecDeque<ScriptedWrite>>>,
+            flush_error: Option<io::ErrorKind>,
+        ) -> Self {
+            Self { bytes, actions, flush_error }
+        }
+    }
+
+    impl Write for ScriptedWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let action = self
+                .actions
+                .lock()
+                .map_err(|_| io::Error::other("scripted writer lock poisoned"))?
+                .pop_front()
+                .unwrap_or(ScriptedWrite::Accept(bytes.len()));
+            match action {
+                ScriptedWrite::Accept(maximum) => {
+                    let accepted = bytes.len().min(maximum);
+                    self.bytes
+                        .lock()
+                        .map_err(|_| io::Error::other("scripted writer lock poisoned"))?
+                        .extend_from_slice(&bytes[..accepted]);
+                    Ok(accepted)
+                }
+                ScriptedWrite::Error(kind) => Err(io::Error::from(kind)),
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flush_error.map_or(Ok(()), |kind| Err(io::Error::from(kind)))
+        }
+    }
+
+    struct ScriptedSpawner {
+        writer: ScriptedWriter,
+        process: FakeProcess,
+    }
+
+    impl ChildPtySpawner for ScriptedSpawner {
+        fn spawn(
+            &self,
+            _command: &ChildPtyCommand,
+            _size: TerminalSize,
+        ) -> Result<ChildPtyParts, ChildPtyError> {
+            Ok(ChildPtyParts {
+                reader: ChildPtyReader::nonblocking(WouldBlockReader),
+                writer: Box::new(self.writer.clone()),
+                process: Box::new(self.process.clone()),
+            })
+        }
     }
 
     impl ChildPtySpawner for InputSpawner {

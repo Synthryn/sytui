@@ -7,7 +7,7 @@
 use core::fmt;
 use std::collections::BTreeSet;
 
-use sytui_protocol::{KeyPhase, Modifiers, PointerButton, PointerPhase, SemanticEvent};
+use sytui_protocol::{HostHandle, KeyPhase, Modifiers};
 
 use crate::{
     ChildPty, ChildPtyError, ChildPtySnapshot, ChildVtModel, DEFAULT_CHILD_PTY_MAX_INPUT_BYTES,
@@ -21,6 +21,8 @@ pub const MAX_CHILD_PTY_INPUT_RECORD_BYTES: usize = MAX_CHILD_PTY_INPUT_BYTES;
 pub const DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES: usize = DEFAULT_CHILD_PTY_MAX_INPUT_BYTES;
 /// Pointer identity used by parser records that do not carry a pointer ID.
 pub const CHILD_PTY_PRIMARY_POINTER_ID: u64 = 1;
+/// Maximum pointer captures retained by one child input route.
+pub const MAX_CHILD_PTY_POINTER_CAPTURES: usize = 64;
 const PASTE_START: &[u8] = b"\x1b[200~";
 const PASTE_END: &[u8] = b"\x1b[201~";
 
@@ -39,22 +41,42 @@ pub enum ChildPtyInputError {
     StaleRoute { expected: String, actual: String },
     /// A resize record is older than the latest admitted resize.
     StaleResize { expected: u64, actual: u64 },
+    /// A same-generation resize conflicts with the already-admitted size.
+    ResizeConflict { generation: u64, expected: TerminalSize, actual: TerminalSize },
+    /// No newer resize generation can be represented.
+    ResizeGenerationExhausted,
     /// The encoded record exceeds the bridge's input budget.
     InputLimit { actual: usize, maximum: usize },
     /// A pointer identity is zero and cannot be captured.
     InvalidPointer,
+    /// The input record targets another focused child.
+    TargetMismatch { expected: Option<HostHandle>, actual: Option<HostHandle> },
+    /// The child route cannot be mounted because its owner is not running.
+    ChildNotRunning,
+    /// A paste record is not safe without child bracketed-paste mode.
+    PasteUnavailable,
+    /// A paste payload contains the child parser's end delimiter.
+    PasteDelimiter,
+    /// A semantic key does not have trustworthy associated-text provenance.
+    AssociatedTextMismatch,
     /// A pointer event did not belong to an active capture.
     PointerNotCaptured,
+    /// The bounded pointer-capture table is full.
+    CaptureLimit { actual: usize, maximum: usize },
     /// The child has not enabled a compatible mouse-report mode.
     MouseUnavailable,
     /// Pixel mouse coordinates cannot be safely projected to child cells.
     UnsupportedMouseCoordinates,
     /// The selected mouse encoding cannot represent the supplied coordinates.
     MouseCoordinateLimit,
+    /// The child requested a mouse encoding this bridge cannot provide.
+    UnsupportedMouseEncoding,
     /// The semantic record is not a child input operation.
     UnsupportedEvent(&'static str),
     /// The logical key has no admitted VT representation.
     UnsupportedKey,
+    /// A text record contains an unproven C0, DEL, or escape control.
+    UnprovenControl,
 }
 
 impl fmt::Display for ChildPtyInputError {
@@ -72,14 +94,38 @@ impl fmt::Display for ChildPtyInputError {
             Self::StaleResize { expected, actual } => {
                 write!(formatter, "stale child PTY resize {actual}; latest is {expected}")
             }
+            Self::ResizeConflict { generation, expected, actual } => write!(
+                formatter,
+                "child PTY resize generation {generation} conflicts: {}x{} vs {}x{}",
+                actual.columns, actual.rows, expected.columns, expected.rows
+            ),
+            Self::ResizeGenerationExhausted => {
+                formatter.write_str("child PTY resize generation is exhausted")
+            }
             Self::InputLimit { actual, maximum } => {
                 write!(formatter, "child PTY input exceeded {maximum} bytes (got {actual})")
             }
             Self::InvalidPointer => {
                 formatter.write_str("child PTY pointer identity must be non-zero")
             }
+            Self::TargetMismatch { expected, actual } => {
+                write!(formatter, "child PTY input target {actual:?} does not match {expected:?}")
+            }
+            Self::ChildNotRunning => formatter.write_str("child PTY owner is not running"),
+            Self::PasteUnavailable => {
+                formatter.write_str("child PTY has not enabled bracketed paste")
+            }
+            Self::PasteDelimiter => {
+                formatter.write_str("child PTY paste contains its end delimiter")
+            }
+            Self::AssociatedTextMismatch => {
+                formatter.write_str("child PTY key text does not agree with its provenance")
+            }
             Self::PointerNotCaptured => {
                 formatter.write_str("child PTY pointer event is outside the active capture")
+            }
+            Self::CaptureLimit { actual, maximum } => {
+                write!(formatter, "child PTY captures exceed {maximum} entries (got {actual})")
             }
             Self::MouseUnavailable => {
                 formatter.write_str("child PTY has not enabled a compatible mouse mode")
@@ -90,11 +136,17 @@ impl fmt::Display for ChildPtyInputError {
             Self::MouseCoordinateLimit => {
                 formatter.write_str("mouse coordinates exceed the selected child PTY encoding")
             }
+            Self::UnsupportedMouseEncoding => {
+                formatter.write_str("child PTY requested an unsupported mouse encoding")
+            }
             Self::UnsupportedEvent(kind) => {
                 write!(formatter, "child PTY input does not accept {kind} records")
             }
             Self::UnsupportedKey => {
                 formatter.write_str("child PTY key has no admitted VT encoding")
+            }
+            Self::UnprovenControl => {
+                formatter.write_str("child PTY text contains an unproven control")
             }
         }
     }
@@ -108,12 +160,65 @@ impl From<ChildPtyError> for ChildPtyInputError {
     }
 }
 
+/// One generation- and target-checked semantic record for a child PTY.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChildPtyInputRecord {
+    /// Session generation that produced this record.
+    pub session_generation: u64,
+    /// Route generation that produced this record.
+    pub route_generation: String,
+    /// Focus target selected by the host, when this record is target-scoped.
+    pub target: Option<HostHandle>,
+    /// Optional resize generation associated with a resize record.
+    pub resize_generation: Option<u64>,
+    /// Parsed semantic input operation.
+    pub event: InputEvent,
+}
+
+impl ChildPtyInputRecord {
+    /// Construct a record without a separate resize generation.
+    #[must_use]
+    pub fn new(
+        session_generation: u64,
+        route_generation: impl Into<String>,
+        target: Option<HostHandle>,
+        event: InputEvent,
+    ) -> Self {
+        Self {
+            session_generation,
+            route_generation: route_generation.into(),
+            target,
+            resize_generation: None,
+            event,
+        }
+    }
+
+    /// Attach the generation that ordered this resize against prior reports.
+    #[must_use]
+    pub const fn with_resize_generation(mut self, generation: u64) -> Self {
+        self.resize_generation = Some(generation);
+        self
+    }
+
+    /// Copy parser metadata into a target-checked record.
+    #[must_use]
+    pub fn from_terminal(record: &TerminalInputEvent, target: Option<HostHandle>) -> Self {
+        Self::new(
+            record.session_generation,
+            record.route_generation.clone(),
+            target,
+            record.event.clone(),
+        )
+    }
+}
+
 /// Focus and route state for one isolated child input owner.
 #[derive(Debug)]
 pub struct ChildPtyInputBridge {
     max_input_bytes: usize,
     session_generation: Option<u64>,
     route_generation: Option<String>,
+    target: Option<HostHandle>,
     captures: BTreeSet<u64>,
     mounted: bool,
     focused: bool,
@@ -127,15 +232,16 @@ impl Default for ChildPtyInputBridge {
 }
 
 impl ChildPtyInputBridge {
-    /// Construct a mounted but unfocused child input route.
+    /// Construct an unmounted and unfocused child input route.
     #[must_use]
     pub const fn new() -> Self {
         Self {
             max_input_bytes: DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES,
             session_generation: None,
             route_generation: None,
+            target: None,
             captures: BTreeSet::new(),
-            mounted: true,
+            mounted: false,
             focused: false,
             resize_generation: 0,
         }
@@ -149,6 +255,16 @@ impl ChildPtyInputBridge {
             route_generation: Some(route_generation.into()),
             ..Self::new()
         }
+    }
+
+    /// Construct a route fenced to one session, route, and focus target.
+    #[must_use]
+    pub fn for_target(
+        session_generation: u64,
+        route_generation: impl Into<String>,
+        target: HostHandle,
+    ) -> Self {
+        Self { target: Some(target), ..Self::for_generation(session_generation, route_generation) }
     }
 
     /// Construct a route with an explicit encoded-input budget.
@@ -217,20 +333,43 @@ impl ChildPtyInputBridge {
         self.route_generation.as_deref()
     }
 
+    /// Return the focus target required by this route, if any.
+    #[must_use]
+    pub const fn target(&self) -> Option<HostHandle> {
+        self.target
+    }
+
     /// Set focus ownership for this child.
     ///
     /// Losing focus releases every pointer capture so a later route cannot
     /// retain an input claim accidentally.
-    pub fn set_focus(&mut self, focused: bool) {
+    pub(crate) fn set_focus(&mut self, focused: bool) {
         self.focused = focused;
         if !focused {
             self.captures.clear();
         }
     }
 
-    /// Alias for [`Self::set_focus`].
-    pub fn focus(&mut self, focused: bool) {
+    /// Update focus only when the caller still owns this route's target.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ChildPtyInputError::TargetMismatch`] when another target
+    /// attempts to claim focus.
+    pub fn focus_target(
+        &mut self,
+        session_generation: u64,
+        route_generation: &str,
+        target: HostHandle,
+        focused: bool,
+    ) -> Result<(), ChildPtyInputError> {
+        self.check_generation_values(session_generation, route_generation)?;
+        self.check_target(Some(target))?;
+        if !self.mounted {
+            return Err(ChildPtyInputError::Unmounted);
+        }
         self.set_focus(focused);
+        Ok(())
     }
 
     /// Capture one non-zero pointer identity for this focused child.
@@ -239,22 +378,37 @@ impl ChildPtyInputBridge {
     ///
     /// Returns an error when the route is unmounted, unfocused, or the pointer
     /// identity is zero.
-    pub fn capture(&mut self, pointer_id: u64) -> Result<(), ChildPtyInputError> {
+    pub(crate) fn capture(&mut self, pointer_id: u64) -> Result<(), ChildPtyInputError> {
         self.ensure_focused()?;
         if pointer_id == 0 {
             return Err(ChildPtyInputError::InvalidPointer);
+        }
+        if !self.captures.contains(&pointer_id)
+            && self.captures.len() >= MAX_CHILD_PTY_POINTER_CAPTURES
+        {
+            return Err(ChildPtyInputError::CaptureLimit {
+                actual: self.captures.len().saturating_add(1),
+                maximum: MAX_CHILD_PTY_POINTER_CAPTURES,
+            });
         }
         self.captures.insert(pointer_id);
         Ok(())
     }
 
-    /// Alias for [`Self::capture`].
+    /// Capture one pointer for the configured focus target.
     ///
     /// # Errors
     ///
-    /// Returns the same focus, mount, and pointer validation errors as
-    /// [`Self::capture`].
-    pub fn capture_pointer(&mut self, pointer_id: u64) -> Result<(), ChildPtyInputError> {
+    /// Returns a target, focus, mount, pointer, or capture-limit error.
+    pub fn capture_target(
+        &mut self,
+        session_generation: u64,
+        route_generation: &str,
+        target: HostHandle,
+        pointer_id: u64,
+    ) -> Result<(), ChildPtyInputError> {
+        self.check_generation_values(session_generation, route_generation)?;
+        self.check_target(Some(target))?;
         self.capture(pointer_id)
     }
 
@@ -273,61 +427,97 @@ impl ChildPtyInputBridge {
         self.captures.clear();
     }
 
-    /// Mark the route unmounted and release focus/capture state.
-    pub fn unmount(&mut self) {
+    /// Unmount the route, close its child owner, and release focus/captures.
+    ///
+    /// # Errors
+    ///
+    /// Returns a child termination or cleanup error while still releasing all
+    /// route ownership.
+    pub fn unmount(
+        &mut self,
+        child: &mut ChildPty,
+    ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
         self.mounted = false;
         self.set_focus(false);
-    }
-
-    /// Unmount the route and synchronously cancel its child PTY.
-    ///
-    /// # Errors
-    ///
-    /// Returns a child termination or cleanup error while still releasing all
-    /// focus and capture state.
-    pub fn cancel_child(
-        &mut self,
-        child: &mut ChildPty,
-    ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
-        self.unmount();
-        child.cancel().map_err(ChildPtyInputError::from)
-    }
-
-    /// Unmount the route and close its child PTY owner.
-    ///
-    /// # Errors
-    ///
-    /// Returns a child termination or cleanup error while still releasing all
-    /// focus and capture state.
-    pub fn close_child(
-        &mut self,
-        child: &mut ChildPty,
-    ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
-        self.unmount();
         child.close().map_err(ChildPtyInputError::from)
     }
 
-    /// Mount a fresh route without implicitly granting focus.
-    pub fn mount(&mut self) {
+    /// Unmount the route, cancel its child owner, and release focus/captures.
+    ///
+    /// # Errors
+    ///
+    /// Returns a child termination or cleanup error while still releasing all
+    /// focus and capture state.
+    pub fn cancel(&mut self, child: &mut ChildPty) -> Result<ChildPtySnapshot, ChildPtyInputError> {
+        self.mounted = false;
+        self.set_focus(false);
+        child.cancel().map_err(ChildPtyInputError::from)
+    }
+
+    /// Retry the child-owned unwritten input suffix without admitting a new
+    /// semantic record.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same backpressure, poison, lifecycle, and write errors as
+    /// [`ChildPty::drain_input`].
+    pub fn drain_input(&mut self, child: &mut ChildPty) -> Result<usize, ChildPtyInputError> {
+        self.child_result(child.drain_input())
+    }
+
+    /// Mount a running child owner without implicitly granting focus.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ChildPtyInputError::ChildNotRunning`] when the owner has
+    /// already exited or failed.
+    pub fn mount(&mut self, child: &ChildPty) -> Result<(), ChildPtyInputError> {
+        let snapshot = child.snapshot();
+        if snapshot.state != crate::ChildPtyState::Running || !snapshot.child_active {
+            return Err(ChildPtyInputError::ChildNotRunning);
+        }
         self.mounted = true;
+        self.set_focus(false);
+        Ok(())
     }
 
     /// Switch to a new route generation and release old route ownership.
-    pub fn route_change(&mut self, session_generation: u64, route_generation: impl Into<String>) {
+    ///
+    /// The previous child owner is closed before the generation changes. The
+    /// caller must mount the replacement owner before forwarding new input.
+    ///
+    /// # Errors
+    ///
+    /// Returns a child termination or cleanup error while still fencing the
+    /// route to the new generation.
+    pub fn route_change(
+        &mut self,
+        child: &mut ChildPty,
+        session_generation: u64,
+        route_generation: impl Into<String>,
+    ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
+        let result = child.close().map_err(ChildPtyInputError::from);
         self.session_generation = Some(session_generation);
         self.route_generation = Some(route_generation.into());
         self.resize_generation = 0;
-        self.mounted = true;
+        self.mounted = false;
         self.set_focus(false);
+        result
     }
 
     /// Alias for [`Self::route_change`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the same child termination or cleanup error as
+    /// [`Self::route_change`].
     pub fn set_route_generation(
         &mut self,
+        child: &mut ChildPty,
         session_generation: u64,
         route_generation: impl Into<String>,
-    ) {
-        self.route_change(session_generation, route_generation);
+    ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
+        self.route_change(child, session_generation, route_generation)
     }
 
     /// Forward one parser record after checking generation and focus ownership.
@@ -342,120 +532,17 @@ impl ChildPtyInputBridge {
     pub fn forward(
         &mut self,
         child: &mut ChildPty,
-        record: &TerminalInputEvent,
+        record: &ChildPtyInputRecord,
     ) -> Result<usize, ChildPtyInputError> {
-        self.check_generation(record)?;
+        self.check_generation_values(record.session_generation, &record.route_generation)?;
+        self.check_target(record.target)?;
+        if let InputEvent::Resize(size) = &record.event {
+            return match record.resize_generation {
+                Some(generation) => self.resize_at(child, *size, generation).map(|_| 0),
+                None => self.resize(child, *size).map(|_| 0),
+            };
+        }
         self.forward_event(child, &record.event)
-    }
-
-    /// Alias for [`Self::forward`] used by input-record consumers.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same route, focus, encoding, lifecycle, and write errors as
-    /// [`Self::forward`].
-    pub fn forward_record(
-        &mut self,
-        child: &mut ChildPty,
-        record: &TerminalInputEvent,
-    ) -> Result<usize, ChildPtyInputError> {
-        self.forward(child, record)
-    }
-
-    /// Forward one protocol semantic event after retaining its focus, pointer,
-    /// and resize semantics.
-    ///
-    /// Paste remains a terminal parser record rather than a protocol event;
-    /// use [`Self::forward_event`] for bracketed paste.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same route, focus, encoding, lifecycle, and write errors as
-    /// [`Self::forward`].
-    pub fn forward_semantic(
-        &mut self,
-        child: &mut ChildPty,
-        event: &SemanticEvent,
-    ) -> Result<usize, ChildPtyInputError> {
-        if !self.mounted {
-            return Err(ChildPtyInputError::Unmounted);
-        }
-        match event {
-            SemanticEvent::Key { key, text, modifiers, phase, .. } => {
-                self.ensure_focused()?;
-                let logical = protocol_key(
-                    key.as_str(),
-                    text.as_ref().map(sytui_protocol::BoundedText::as_str),
-                )?;
-                let key = KeyEvent {
-                    key: logical,
-                    modifiers: *modifiers,
-                    protocol: crate::KeyboardProtocol::Classic,
-                    phase: *phase,
-                    shifted_key: None,
-                    base_layout_key: None,
-                    text: text.as_ref().map(|text| text.as_str().to_owned()),
-                };
-                let bytes = encode_key(&key, self.max_input_bytes)?;
-                self.child_result(child.write_input(&bytes))
-            }
-            SemanticEvent::Pointer {
-                pointer,
-                phase,
-                button,
-                column,
-                row,
-                delta_row,
-                modifiers,
-                ..
-            } => {
-                let column =
-                    u16::try_from(*column).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?;
-                let row =
-                    u16::try_from(*row).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?;
-                let action = match phase {
-                    PointerPhase::Move => MouseAction::Motion,
-                    PointerPhase::Press => MouseAction::Press,
-                    PointerPhase::Release => MouseAction::Release,
-                    PointerPhase::Wheel => MouseAction::Wheel {
-                        delta: i8::try_from((*delta_row).clamp(-1, 1)).unwrap_or(0),
-                    },
-                    PointerPhase::Cancel => {
-                        self.release_capture(pointer.get());
-                        return Ok(0);
-                    }
-                };
-                let event = MouseEvent {
-                    button: protocol_button(*button),
-                    action,
-                    column,
-                    row,
-                    motion: matches!(phase, PointerPhase::Move),
-                    modifiers: *modifiers,
-                    encoding: MouseEncoding::Sgr,
-                    coordinate_unit: MouseCoordinateUnit::Cell,
-                };
-                self.forward_pointer(child, pointer.get(), &event)
-            }
-            SemanticEvent::Resize { columns, rows, .. } => {
-                self.resize(child, TerminalSize::new(*columns, *rows)).map(|_| 0)
-            }
-            SemanticEvent::Focus { focused, .. } => {
-                if *focused {
-                    let snapshot = child.snapshot();
-                    if snapshot.state != crate::ChildPtyState::Running || !snapshot.child_active {
-                        return Err(ChildPtyInputError::Child(ChildPtyError::Closed));
-                    }
-                }
-                self.set_focus(*focused);
-                Ok(0)
-            }
-            SemanticEvent::Command { .. }
-            | SemanticEvent::Diagnostic { .. }
-            | SemanticEvent::Lifecycle { .. } => {
-                Err(ChildPtyInputError::UnsupportedEvent("protocol event"))
-            }
-        }
     }
 
     /// Forward one already-routed semantic event without generation metadata.
@@ -463,7 +550,7 @@ impl ChildPtyInputBridge {
     /// # Errors
     ///
     /// Returns the same errors as [`Self::forward`].
-    pub fn forward_event(
+    pub(crate) fn forward_event(
         &mut self,
         child: &mut ChildPty,
         event: &InputEvent,
@@ -485,15 +572,18 @@ impl ChildPtyInputBridge {
             InputEvent::Resize(size) => self.resize(child, *size).map(|_| 0),
             InputEvent::Text(text) => {
                 self.ensure_focused()?;
-                self.write_text(child, text.as_bytes())
+                self.write_text(child, text)
             }
             InputEvent::Key(key) => {
                 self.ensure_focused()?;
-                let bytes = encode_key(key, self.max_input_bytes)?;
+                let bytes = encode_key(key, child.model(), self.max_input_bytes)?;
                 self.child_result(child.write_input(&bytes))
             }
             InputEvent::Paste(text) => {
                 self.ensure_focused()?;
+                if !child.model().mode(true, 2004) {
+                    return Err(ChildPtyInputError::PasteUnavailable);
+                }
                 let bytes = encode_paste(text, self.max_input_bytes)?;
                 self.child_result(child.write_input(&bytes))
             }
@@ -506,10 +596,7 @@ impl ChildPtyInputBridge {
             InputEvent::Composition { .. } => {
                 Err(ChildPtyInputError::UnsupportedEvent("composition"))
             }
-            InputEvent::Eof => {
-                self.unmount();
-                Err(ChildPtyInputError::UnsupportedEvent("EOF"))
-            }
+            InputEvent::Eof => self.unmount(child).map(|_| 0),
             InputEvent::Error(_) => Err(ChildPtyInputError::UnsupportedEvent("error")),
         }
     }
@@ -523,7 +610,7 @@ impl ChildPtyInputBridge {
     /// # Errors
     ///
     /// Returns a focus, capture, mouse-mode, lifecycle, or bounded-write error.
-    pub fn forward_pointer(
+    pub(crate) fn forward_pointer(
         &mut self,
         child: &mut ChildPty,
         pointer_id: u64,
@@ -551,7 +638,7 @@ impl ChildPtyInputBridge {
     ///
     /// Returns a lifecycle or dimension error without changing the bridge's
     /// resize generation when the update is rejected.
-    pub fn resize(
+    pub(crate) fn resize(
         &mut self,
         child: &mut ChildPty,
         size: TerminalSize,
@@ -559,8 +646,11 @@ impl ChildPtyInputBridge {
         if !self.mounted {
             return Err(ChildPtyInputError::Unmounted);
         }
-        let size = self.child_result(child.resize(size))?;
-        self.resize_generation = self.resize_generation.saturating_add(1);
+        let generation = self
+            .resize_generation
+            .checked_add(1)
+            .ok_or(ChildPtyInputError::ResizeGenerationExhausted)?;
+        let size = self.resize_at(child, size, generation)?;
         Ok(size)
     }
 
@@ -572,7 +662,7 @@ impl ChildPtyInputBridge {
     ///
     /// Returns [`ChildPtyInputError::StaleResize`] for an older generation or
     /// the same lifecycle/dimension errors as [`Self::resize`].
-    pub fn resize_at(
+    pub(crate) fn resize_at(
         &mut self,
         child: &mut ChildPty,
         size: TerminalSize,
@@ -587,7 +677,17 @@ impl ChildPtyInputBridge {
                 actual: generation,
             });
         }
-        let size = self.resize(child, size)?;
+        if generation == self.resize_generation {
+            if child.size() == size {
+                return Ok(size);
+            }
+            return Err(ChildPtyInputError::ResizeConflict {
+                generation,
+                expected: child.size(),
+                actual: size,
+            });
+        }
+        let size = self.child_result(child.resize(size))?;
         self.resize_generation = generation;
         Ok(size)
     }
@@ -595,15 +695,16 @@ impl ChildPtyInputBridge {
     fn write_text(
         &mut self,
         child: &mut ChildPty,
-        text: &[u8],
+        text: &str,
     ) -> Result<usize, ChildPtyInputError> {
+        validate_text(text.as_bytes())?;
         if text.len() > self.max_input_bytes {
             return Err(ChildPtyInputError::InputLimit {
                 actual: text.len(),
                 maximum: self.max_input_bytes,
             });
         }
-        self.child_result(child.write_input(text))
+        self.child_result(child.write_input(text.as_bytes()))
     }
 
     fn ensure_focused(&self) -> Result<(), ChildPtyInputError> {
@@ -631,22 +732,36 @@ impl ChildPtyInputBridge {
         }
     }
 
-    fn check_generation(&self, record: &TerminalInputEvent) -> Result<(), ChildPtyInputError> {
+    fn check_generation_values(
+        &self,
+        session_generation: u64,
+        route_generation: &str,
+    ) -> Result<(), ChildPtyInputError> {
         if let Some(expected) = self.session_generation {
-            if expected != record.session_generation {
+            if expected != session_generation {
                 return Err(ChildPtyInputError::StaleSession {
                     expected,
-                    actual: record.session_generation,
+                    actual: session_generation,
                 });
             }
         }
         if let Some(expected) = self.route_generation.as_deref() {
-            if expected != record.route_generation {
+            if expected != route_generation {
                 return Err(ChildPtyInputError::StaleRoute {
                     expected: expected.to_owned(),
-                    actual: record.route_generation.clone(),
+                    actual: route_generation.to_owned(),
                 });
             }
+        }
+        Ok(())
+    }
+
+    fn check_target(&self, target: Option<HostHandle>) -> Result<(), ChildPtyInputError> {
+        if self.target != target {
+            return Err(ChildPtyInputError::TargetMismatch {
+                expected: self.target,
+                actual: target,
+            });
         }
         Ok(())
     }
@@ -655,7 +770,19 @@ impl ChildPtyInputBridge {
 /// Alias for callers that use session terminology.
 pub type ChildPtyInputSession = ChildPtyInputBridge;
 
-fn encode_key(event: &KeyEvent, maximum: usize) -> Result<Vec<u8>, ChildPtyInputError> {
+fn encode_key(
+    event: &KeyEvent,
+    model: &ChildVtModel,
+    maximum: usize,
+) -> Result<Vec<u8>, ChildPtyInputError> {
+    if let Some(text) = event.text.as_deref() {
+        if !event.is_enhanced() || !associated_text_agrees(&event.key, text) {
+            return Err(ChildPtyInputError::AssociatedTextMismatch);
+        }
+        if text.len() > maximum {
+            return Err(ChildPtyInputError::InputLimit { actual: text.len(), maximum });
+        }
+    }
     if matches!(event.phase, KeyPhase::Release) {
         return Ok(Vec::new());
     }
@@ -677,68 +804,29 @@ fn encode_key(event: &KeyEvent, maximum: usize) -> Result<Vec<u8>, ChildPtyInput
             encode_csi_key(b'Z', None, event.modifiers, &mut bytes);
         }
         Key::Tab => encode_shortcut(b'\t', event.modifiers, &mut bytes),
-        Key::Up => encode_csi_key(b'A', None, event.modifiers, &mut bytes),
-        Key::Down => encode_csi_key(b'B', None, event.modifiers, &mut bytes),
-        Key::Right => encode_csi_key(b'C', None, event.modifiers, &mut bytes),
-        Key::Left => encode_csi_key(b'D', None, event.modifiers, &mut bytes),
-        Key::Home => encode_csi_key(b'H', None, event.modifiers, &mut bytes),
-        Key::End => encode_csi_key(b'F', None, event.modifiers, &mut bytes),
+        Key::Up => encode_cursor_key(b'A', event.modifiers, model.mode(true, 1), &mut bytes),
+        Key::Down => encode_cursor_key(b'B', event.modifiers, model.mode(true, 1), &mut bytes),
+        Key::Right => encode_cursor_key(b'C', event.modifiers, model.mode(true, 1), &mut bytes),
+        Key::Left => encode_cursor_key(b'D', event.modifiers, model.mode(true, 1), &mut bytes),
+        Key::Home => encode_cursor_key(b'H', event.modifiers, model.mode(true, 1), &mut bytes),
+        Key::End => encode_cursor_key(b'F', event.modifiers, model.mode(true, 1), &mut bytes),
         Key::Insert => encode_csi_key(b'~', Some(2), event.modifiers, &mut bytes),
         Key::Delete => encode_csi_key(b'~', Some(3), event.modifiers, &mut bytes),
         Key::PageUp => encode_csi_key(b'~', Some(5), event.modifiers, &mut bytes),
         Key::PageDown => encode_csi_key(b'~', Some(6), event.modifiers, &mut bytes),
         Key::Previous => encode_csi_key(b'Z', None, event.modifiers, &mut bytes),
         Key::Function(number) => encode_function(*number, event.modifiers, &mut bytes)?,
-        Key::Named(_) => {
-            if let Some(text) = event.text.as_deref().filter(|text| !text.is_empty()) {
-                encode_text(text.as_bytes(), event.modifiers, &mut bytes)?;
-            } else {
-                return Err(ChildPtyInputError::UnsupportedKey);
-            }
-        }
+        Key::Named(_) => return Err(ChildPtyInputError::UnsupportedKey),
     }
     bounded(bytes, maximum)
 }
 
-fn protocol_key(name: &str, text: Option<&str>) -> Result<Key, ChildPtyInputError> {
-    let key = match name {
-        "Enter" => Key::Enter,
-        "Escape" => Key::Escape,
-        "Backspace" => Key::Backspace,
-        "Tab" => Key::Tab,
-        "ArrowUp" => Key::Up,
-        "ArrowDown" => Key::Down,
-        "ArrowLeft" => Key::Left,
-        "ArrowRight" => Key::Right,
-        "Home" => Key::Home,
-        "End" => Key::End,
-        "Insert" => Key::Insert,
-        "Delete" => Key::Delete,
-        "PageUp" => Key::PageUp,
-        "PageDown" => Key::PageDown,
-        "Previous" => Key::Previous,
-        name if name.len() >= 2 && name.starts_with('F') => {
-            let number = name[1..].parse::<u8>().ok();
-            number.map_or_else(
-                || Err(ChildPtyInputError::UnsupportedKey),
-                |number| Ok(Key::Function(number)),
-            )?
-        }
-        name if name.len() == 1 => {
-            Key::Character(name.chars().next().ok_or(ChildPtyInputError::UnsupportedKey)?)
-        }
-        _ if text.is_some_and(|text| !text.is_empty()) => Key::Named(name.to_owned()),
-        _ => return Err(ChildPtyInputError::UnsupportedKey),
-    };
-    Ok(key)
-}
-
-fn protocol_button(button: PointerButton) -> MouseButton {
-    match button {
-        PointerButton::None => MouseButton::None,
-        PointerButton::Primary => MouseButton::Primary,
-        PointerButton::Middle => MouseButton::Middle,
-        PointerButton::Secondary => MouseButton::Secondary,
+fn associated_text_agrees(key: &Key, text: &str) -> bool {
+    match key {
+        Key::Character(_) => true,
+        Key::Enter => text == "\n",
+        Key::Tab => text == "\t",
+        _ => false,
     }
 }
 
@@ -747,6 +835,7 @@ fn encode_text(
     modifiers: Modifiers,
     bytes: &mut Vec<u8>,
 ) -> Result<(), ChildPtyInputError> {
+    validate_text(text)?;
     if modifiers.contains(Modifiers::CONTROL) {
         if text.len() == 1 {
             let character = char::from(text[0]);
@@ -766,6 +855,9 @@ fn encode_character(
     modifiers: Modifiers,
     bytes: &mut Vec<u8>,
 ) -> Result<(), ChildPtyInputError> {
+    if character.is_control() {
+        return Err(ChildPtyInputError::UnprovenControl);
+    }
     if modifiers.contains(Modifiers::CONTROL) {
         return encode_control(character, modifiers, bytes);
     }
@@ -797,6 +889,15 @@ fn encode_shortcut(byte: u8, modifiers: Modifiers, bytes: &mut Vec<u8>) {
         bytes.push(0x1b);
     }
     bytes.push(byte);
+}
+
+fn encode_cursor_key(final_byte: u8, modifiers: Modifiers, application: bool, bytes: &mut Vec<u8>) {
+    if application && modifier_code(modifiers).is_none() {
+        bytes.extend_from_slice(b"\x1bO");
+        bytes.push(final_byte);
+    } else {
+        encode_csi_key(final_byte, None, modifiers, bytes);
+    }
 }
 
 fn encode_csi_key(final_byte: u8, number: Option<u8>, modifiers: Modifiers, bytes: &mut Vec<u8>) {
@@ -882,7 +983,17 @@ fn control_byte(character: char) -> Option<u8> {
     }
 }
 
+fn validate_text(text: &[u8]) -> Result<(), ChildPtyInputError> {
+    if text.iter().any(|byte| *byte < 0x20 || *byte == 0x7f || *byte == 0x1b) {
+        return Err(ChildPtyInputError::UnprovenControl);
+    }
+    Ok(())
+}
+
 fn encode_paste(text: &str, maximum: usize) -> Result<Vec<u8>, ChildPtyInputError> {
+    if text.as_bytes().windows(PASTE_END.len()).any(|window| window == PASTE_END) {
+        return Err(ChildPtyInputError::PasteDelimiter);
+    }
     let Some(length) = PASTE_START
         .len()
         .checked_add(text.len())
@@ -924,6 +1035,9 @@ fn encode_mouse(
     if !tracking {
         return Err(ChildPtyInputError::MouseUnavailable);
     }
+    if model.mode(true, 1015) && !model.mode(true, 1006) {
+        return Err(ChildPtyInputError::UnsupportedMouseEncoding);
+    }
     if model.mode(true, 1006) {
         encode_sgr_mouse(event, maximum)
     } else {
@@ -963,6 +1077,7 @@ fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
 fn mouse_code(event: &MouseEvent) -> u16 {
     let mut code = match event.action {
         MouseAction::Wheel { delta } => 64 | u16::from(delta.is_negative()),
+        MouseAction::Release => 3,
         _ => match event.button {
             MouseButton::Primary => 0,
             MouseButton::Middle => 1,
@@ -1024,18 +1139,47 @@ mod tests {
 
     #[test]
     fn key_encoding_uses_child_vt_sequences_and_modifiers() {
-        assert_eq!(encode_key(&key(Key::Enter), 64).expect("enter"), b"\r");
-        assert_eq!(encode_key(&key(Key::Up), 64).expect("up"), b"\x1b[A");
+        let model = ChildVtModel::new(20, 4).expect("model");
+        assert_eq!(encode_key(&key(Key::Enter), &model, 64).expect("enter"), b"\r");
+        assert_eq!(encode_key(&key(Key::Up), &model, 64).expect("up"), b"\x1b[A");
         let mut modified = key(Key::Up);
         modified.modifiers =
             Modifiers::new(Modifiers::SHIFT | Modifiers::CONTROL).expect("known modifiers");
-        assert_eq!(encode_key(&modified, 64).expect("modified up"), b"\x1b[1;6A");
+        assert_eq!(encode_key(&modified, &model, 64).expect("modified up"), b"\x1b[1;6A");
+    }
+
+    #[test]
+    fn key_encoding_requires_kitty_associated_text_and_honors_application_cursor() {
+        let model = ChildVtModel::new(20, 4).expect("model");
+        let mut classic = key(Key::Character('a'));
+        classic.text = Some(String::from("a"));
+        assert_eq!(
+            encode_key(&classic, &model, 64),
+            Err(ChildPtyInputError::AssociatedTextMismatch)
+        );
+        let mut kitty = key(Key::Character('a'));
+        kitty.text = Some(String::from("a"));
+        kitty.protocol = crate::KeyboardProtocol::Kitty;
+        assert_eq!(encode_key(&kitty, &model, 64).expect("kitty text"), b"a");
+
+        let mut app_model = model.clone();
+        app_model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1, enabled: true }))
+            .expect("application cursor mode");
+        assert_eq!(encode_key(&key(Key::Up), &app_model, 64).expect("application up"), b"\x1bOA");
+
+        let control = key(Key::Character('\u{1b}'));
+        assert_eq!(encode_key(&control, &model, 64), Err(ChildPtyInputError::UnprovenControl));
     }
 
     #[test]
     fn paste_encoding_is_bracketed_and_bounded() {
         assert_eq!(encode_paste("draft", 64).expect("paste"), b"\x1b[200~draft\x1b[201~");
         assert!(matches!(encode_paste("draft", 10), Err(ChildPtyInputError::InputLimit { .. })));
+        assert_eq!(
+            encode_paste("bad\x1b[201~payload", 64),
+            Err(ChildPtyInputError::PasteDelimiter)
+        );
     }
 
     #[test]
@@ -1053,15 +1197,42 @@ mod tests {
     }
 
     #[test]
+    fn mouse_encoding_rejects_urxvt_mode_and_uses_x10_release_code_three() {
+        let mut model = ChildVtModel::new(20, 4).expect("model");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1000, enabled: true }))
+            .expect("tracking mode");
+        let mut release = mouse(MouseAction::Release);
+        release.encoding = MouseEncoding::X10;
+        assert_eq!(encode_mouse(&release, &model, 64).expect("release"), b"\x1b[M#%#");
+        model
+            .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1015, enabled: true }))
+            .expect("urxvt mode");
+        assert_eq!(
+            encode_mouse(&release, &model, 64),
+            Err(ChildPtyInputError::UnsupportedMouseEncoding)
+        );
+    }
+
+    #[test]
     fn route_focus_and_capture_state_release_together() {
         let mut bridge = ChildPtyInputBridge::new();
+        bridge.mounted = true;
         assert_eq!(bridge.capture(1), Err(ChildPtyInputError::Unfocused));
-        bridge.focus(true);
-        bridge.capture(1).expect("capture");
-        bridge.capture(2).expect("second capture");
-        assert_eq!(bridge.capture_count(), 2);
-        bridge.unmount();
-        assert!(!bridge.is_mounted());
+        bridge.set_focus(true);
+        for pointer in 1..=MAX_CHILD_PTY_POINTER_CAPTURES as u64 {
+            bridge.capture(pointer).expect("capture");
+        }
+        assert_eq!(bridge.capture_count(), MAX_CHILD_PTY_POINTER_CAPTURES);
+        assert_eq!(
+            bridge.capture(MAX_CHILD_PTY_POINTER_CAPTURES as u64 + 1),
+            Err(ChildPtyInputError::CaptureLimit {
+                actual: MAX_CHILD_PTY_POINTER_CAPTURES + 1,
+                maximum: MAX_CHILD_PTY_POINTER_CAPTURES,
+            })
+        );
+        bridge.set_focus(false);
+        assert!(bridge.is_mounted());
         assert!(!bridge.is_focused());
         assert_eq!(bridge.capture_count(), 0);
     }
@@ -1075,7 +1246,7 @@ mod tests {
             event: InputEvent::Text(String::from("x")),
         };
         assert!(matches!(
-            bridge.check_generation(&record),
+            bridge.check_generation_values(record.session_generation, &record.route_generation),
             Err(ChildPtyInputError::StaleRoute { .. })
         ));
     }
