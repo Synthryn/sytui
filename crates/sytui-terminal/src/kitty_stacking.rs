@@ -255,12 +255,6 @@ impl KittyStackingEntry {
             && self.alpha != 0
             && self.z_index >= KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD
     }
-
-    /// Compatibility spelling for [`Self::z_field`].
-    #[must_use]
-    pub fn kitty_z_field(self) -> KittyField {
-        self.z_field()
-    }
 }
 
 /// Why native text must be raster-promoted before Kitty placement.
@@ -484,13 +478,6 @@ pub fn lower_kitty_stacking(
     Ok(KittyStackingPlan { entries: ordered, promotions })
 }
 
-/// Compatibility spelling for [`lower_kitty_stacking`].
-pub fn lower_stacking(
-    entries: impl IntoIterator<Item = KittyStackingEntry>,
-) -> Result<KittyStackingPlan, KittyStackingError> {
-    lower_kitty_stacking(entries)
-}
-
 fn text_promotions(entries: &[KittyStackingEntry]) -> Vec<KittyRasterPromotion> {
     let mut promotions = Vec::new();
     for text in entries {
@@ -533,11 +520,6 @@ fn text_promotions(entries: &[KittyStackingEntry]) -> Vec<KittyRasterPromotion> 
     }
     promotions
 }
-
-/// Short spelling for the paint-order entry boundary.
-pub type KittyPaintOrderEntry = KittyStackingEntry;
-/// Short spelling for the ordered lowering result.
-pub type KittyPaintOrder = KittyStackingPlan;
 
 #[cfg(test)]
 mod tests {

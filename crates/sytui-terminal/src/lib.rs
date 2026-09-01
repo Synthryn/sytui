@@ -223,6 +223,12 @@ pub use kitty_recovery::{
     MAX_KITTY_RECOVERY_FRAMES, MAX_KITTY_RECOVERY_RESETS, RecoveryPlacementId,
     TerminalGraphicsRecovery,
 };
+pub use kitty_stacking::{
+    KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, KittyRasterPromotion, KittyRasterPromotionReason,
+    KittyStackingBounds, KittyStackingEntry, KittyStackingError, KittyStackingErrorKind,
+    KittyStackingKey, KittyStackingKind, KittyStackingPlan, MAX_KITTY_STACKING_ENTRIES,
+    lower_kitty_stacking,
+};
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
