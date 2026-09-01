@@ -3012,7 +3012,7 @@ impl PaintList {
     /// # Errors
     ///
     /// Returns a bounded planning error when paint admission, stacking, or
-    /// promotion allocation cannot be represented.
+    /// promotion work cannot be represented.
     pub fn plan_raster_promotions(
         &self,
     ) -> Result<crate::RasterPromotionPlan, crate::RasterPromotionError> {
@@ -3024,12 +3024,26 @@ impl PaintList {
     /// # Errors
     ///
     /// Returns a bounded planning error when paint admission, stacking, or
-    /// promotion allocation cannot be represented.
+    /// promotion work cannot be represented.
     pub fn plan_raster_promotions_with_profile(
         &self,
         profile: crate::RasterPromotionProfile,
     ) -> Result<crate::RasterPromotionPlan, crate::RasterPromotionError> {
         crate::raster_promotion::plan_raster_promotions_with_profile(self, profile)
+    }
+
+    /// Plan raster promotions with an explicit modal-context marker.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded planning error when paint admission, stacking, the
+    /// marker, or promotion work cannot be represented.
+    pub fn plan_raster_promotions_with_modal_marker(
+        &self,
+        profile: crate::RasterPromotionProfile,
+        modal: &crate::RasterPromotionModalMarker,
+    ) -> Result<crate::RasterPromotionPlan, crate::RasterPromotionError> {
+        crate::raster_promotion::plan_raster_promotions_with_modal_marker(self, profile, modal)
     }
 
     /// Return a flat paint order only when all contexts are representable.

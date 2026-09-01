@@ -5,16 +5,20 @@
 //! Native panels and text stay native unless an admitted stacking context
 //! makes that representation observably incorrect.
 
-use std::{cmp::Ordering, fmt};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    mem::size_of,
+};
 
 use crate::cell_lowering::{Footprint, axis_aligned, is_graphical, world_footprints};
 use crate::{
-    MAX_PAINT_CONTEXTS, MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS,
-    MAX_RGBA_SURFACE_MEMORY_BYTES, NativeTextPolicy, NativeTextSource, PaintContextId, PaintError,
-    PaintErrorKind, PaintIR, PaintNode, PaintOrder, PaintOrderEntry, PaintOrderError,
-    PaintOrderErrorKind, PaintRect, PaintResourceRef, PaintStackingContextKind, PaintStackingScope,
-    PaintTransform, RasterPromotionMetadata, RasterPromotionReason, RgbaSurfaceError,
-    RgbaSurfaceLayout, RgbaSurfaceLimits,
+    MAX_PAINT_CONTEXTS, MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS, NativeTextPolicy,
+    NativeTextSource, PaintContextId, PaintError, PaintErrorKind, PaintIR, PaintNode, PaintOrder,
+    PaintOrderEntry, PaintOrderError, PaintOrderErrorKind, PaintRect, PaintResourceRef,
+    PaintStackingContextKind, PaintStackingScope, PaintTransform, RasterPromotionMetadata,
+    RasterPromotionReason,
 };
 
 /// Maximum promoted contexts retained by one plan.
@@ -23,8 +27,16 @@ pub const MAX_RASTER_PROMOTION_CONTEXTS: usize = MAX_PAINT_CONTEXTS;
 pub const MAX_RASTER_PROMOTION_TEXT: usize = MAX_PAINT_NODES;
 /// Maximum reason entries retained by one promoted context.
 pub const MAX_RASTER_PROMOTION_REASONS: usize = MAX_PAINT_PROMOTION_REASONS;
-/// Maximum resident bytes described by one promoted context allocation.
-pub const MAX_RASTER_PROMOTION_BYTES: usize = MAX_RGBA_SURFACE_MEMORY_BYTES;
+/// Maximum source-text bytes retained by one promotion plan.
+pub const MAX_RASTER_PROMOTION_TEXT_BYTES: usize = crate::MAX_PAINT_TEXT_LIST_BYTES;
+/// Maximum pixel work described by one promotion plan.
+pub const MAX_RASTER_PROMOTION_PIXELS: usize = crate::MAX_RGBA_SURFACE_PIXELS;
+/// Maximum RGBA byte work described by one promotion plan.
+pub const MAX_RASTER_PROMOTION_BYTES: usize = crate::MAX_RGBA_SURFACE_MEMORY_BYTES;
+/// Maximum pair comparisons admitted by one promotion plan.
+pub const MAX_RASTER_PROMOTION_COMPARISONS: usize = 16 * 1024 * 1024;
+/// Maximum analysis work units admitted by one promotion plan.
+pub const MAX_RASTER_PROMOTION_WORK: usize = MAX_RASTER_PROMOTION_COMPARISONS.saturating_mul(4);
 
 /// Evidence state for one renderer-neutral native capability.
 ///
@@ -64,8 +76,8 @@ impl RasterPromotionCapability {
 /// Terminal-brand-independent capabilities used by the promotion planner.
 ///
 /// The effect fields describe the native cell/text path. `raster` describes
-/// whether a later lowerer may consume the bounded allocation in a promoted
-/// context. No terminal identity or protocol value is accepted here.
+/// whether a later lowerer may consume a promoted context. No terminal
+/// identity or protocol value is accepted here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RasterPromotionProfile {
     /// Whether a promoted RGBA context can be consumed downstream.
@@ -76,7 +88,7 @@ pub struct RasterPromotionProfile {
     pub transform: RasterPromotionCapability,
     /// Whether rectangular clipping remains exact in native cells.
     pub clipping: RasterPromotionCapability,
-    /// Whether rounded clipping remains exact in native cells.
+    /// Whether a current exact rounded-mask proof permits native text.
     pub rounded_clipping: RasterPromotionCapability,
     /// Whether native text/graphics interleaving remains exact.
     pub interleaved_stacking: RasterPromotionCapability,
@@ -89,8 +101,9 @@ pub struct RasterPromotionProfile {
 impl RasterPromotionProfile {
     /// Construct the conservative engine default.
     ///
-    /// Rectangular and rounded cell clipping are retained where the engine
-    /// already has exact visibility tokens. Group opacity, transforms, and
+    /// Rectangular clipping is retained where the engine already has exact
+    /// visibility tokens. Rounded clipping remains unknown until a native
+    /// text mask proof is supplied. Group opacity, transforms, and
     /// interleaving require promotion; raster consumption is available to a
     /// graphics-capable lowerer.
     #[must_use]
@@ -100,7 +113,7 @@ impl RasterPromotionProfile {
             opacity: RasterPromotionCapability::Unsupported,
             transform: RasterPromotionCapability::Unsupported,
             clipping: RasterPromotionCapability::Supported,
-            rounded_clipping: RasterPromotionCapability::Supported,
+            rounded_clipping: RasterPromotionCapability::Unknown,
             interleaved_stacking: RasterPromotionCapability::Unsupported,
             modal: RasterPromotionCapability::Supported,
             cell_background: RasterPromotionCapability::Unknown,
@@ -222,6 +235,78 @@ pub type RasterPromotionSupport = RasterPromotionCapability;
 /// Short spelling for [`RasterPromotionProfile`].
 pub type PromotionProfile = RasterPromotionProfile;
 
+/// Checked plan-wide work ceilings.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RasterPromotionLimits {
+    /// Maximum selected contexts.
+    pub max_contexts: usize,
+    /// Maximum retained text anchors.
+    pub max_text: usize,
+    /// Maximum retained source-text bytes.
+    pub max_text_bytes: usize,
+    /// Maximum described raster pixels across all promoted contexts.
+    pub max_pixels: usize,
+    /// Maximum described RGBA bytes across all promoted contexts.
+    pub max_bytes: usize,
+    /// Maximum bounded planner work units.
+    pub max_work: usize,
+    /// Maximum bounded candidate comparisons.
+    pub max_comparisons: usize,
+}
+
+impl RasterPromotionLimits {
+    /// Construct default plan-wide ceilings.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            max_contexts: MAX_RASTER_PROMOTION_CONTEXTS,
+            max_text: MAX_RASTER_PROMOTION_TEXT,
+            max_text_bytes: MAX_RASTER_PROMOTION_TEXT_BYTES,
+            max_pixels: MAX_RASTER_PROMOTION_PIXELS,
+            max_bytes: MAX_RASTER_PROMOTION_BYTES,
+            max_work: MAX_RASTER_PROMOTION_WORK,
+            max_comparisons: MAX_RASTER_PROMOTION_COMPARISONS,
+        }
+    }
+
+    /// Validate plan-wide ceilings against the engine hard bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when any ceiling is zero or exceeds its hard
+    /// bound.
+    pub fn validate(self) -> Result<(), RasterPromotionError> {
+        if self.max_contexts == 0 || self.max_contexts > MAX_RASTER_PROMOTION_CONTEXTS {
+            return Err(RasterPromotionError::limit("invalid raster promotion context limit"));
+        }
+        if self.max_text == 0 || self.max_text > MAX_RASTER_PROMOTION_TEXT {
+            return Err(RasterPromotionError::limit("invalid raster promotion text limit"));
+        }
+        if self.max_text_bytes == 0 || self.max_text_bytes > MAX_RASTER_PROMOTION_TEXT_BYTES {
+            return Err(RasterPromotionError::limit("invalid raster promotion text-byte limit"));
+        }
+        if self.max_pixels == 0 || self.max_pixels > MAX_RASTER_PROMOTION_PIXELS {
+            return Err(RasterPromotionError::limit("invalid raster promotion pixel limit"));
+        }
+        if self.max_bytes == 0 || self.max_bytes > MAX_RASTER_PROMOTION_BYTES {
+            return Err(RasterPromotionError::limit("invalid raster promotion byte limit"));
+        }
+        if self.max_work == 0 || self.max_work > MAX_RASTER_PROMOTION_WORK {
+            return Err(RasterPromotionError::limit("invalid raster promotion work limit"));
+        }
+        if self.max_comparisons == 0 || self.max_comparisons > MAX_RASTER_PROMOTION_COMPARISONS {
+            return Err(RasterPromotionError::limit("invalid raster promotion comparison limit"));
+        }
+        Ok(())
+    }
+}
+
+impl Default for RasterPromotionLimits {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Why a candidate could not be emitted as a raster promotion.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum RasterPromotionFallbackReason {
@@ -233,6 +318,8 @@ pub enum RasterPromotionFallbackReason {
     MissingSource,
     /// Native text policy forbids raster promotion.
     NativeRequired,
+    /// Another protected native/source-less anchor overlaps this candidate.
+    ProtectedConstraint,
 }
 
 impl RasterPromotionFallbackReason {
@@ -244,6 +331,7 @@ impl RasterPromotionFallbackReason {
             Self::UnknownProfile => "unknown_profile",
             Self::MissingSource => "missing_source",
             Self::NativeRequired => "native_required",
+            Self::ProtectedConstraint => "protected_constraint",
         }
     }
 }
@@ -251,39 +339,6 @@ impl RasterPromotionFallbackReason {
 impl fmt::Display for RasterPromotionFallbackReason {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.code())
-    }
-}
-
-/// A bounded, allocation-free description of one promoted context.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RasterPromotionAllocation {
-    bounds: PaintRect,
-    layout: RgbaSurfaceLayout,
-}
-
-impl RasterPromotionAllocation {
-    /// Return absolute allocation bounds.
-    #[must_use]
-    pub const fn bounds(self) -> PaintRect {
-        self.bounds
-    }
-
-    /// Return the checked pixel allocation layout.
-    #[must_use]
-    pub const fn layout(self) -> RgbaSurfaceLayout {
-        self.layout
-    }
-
-    /// Return allocated RGBA bytes.
-    #[must_use]
-    pub const fn byte_len(self) -> usize {
-        self.layout.byte_len()
-    }
-
-    /// Return resident bytes.
-    #[must_use]
-    pub const fn memory_bytes(self) -> usize {
-        self.layout.memory_bytes()
     }
 }
 
@@ -357,7 +412,6 @@ pub struct RasterPromotionContext {
     kind: PaintStackingContextKind,
     bounds: PaintRect,
     reasons: RasterPromotionMetadata,
-    allocation: RasterPromotionAllocation,
     texts: Vec<RasterPromotionText>,
     source_orders: Vec<usize>,
 }
@@ -399,12 +453,6 @@ impl RasterPromotionContext {
         &self.reasons
     }
 
-    /// Return the checked bounded raster allocation, when available.
-    #[must_use]
-    pub const fn allocation(&self) -> RasterPromotionAllocation {
-        self.allocation
-    }
-
     /// Return retained text anchors in source order.
     #[must_use]
     pub fn texts(&self) -> &[RasterPromotionText] {
@@ -427,12 +475,6 @@ impl RasterPromotionContext {
     #[must_use]
     pub fn nodes(&self) -> &[usize] {
         self.source_orders()
-    }
-
-    /// Return whether this context has a usable raster allocation.
-    #[must_use]
-    pub const fn is_promoted(&self) -> bool {
-        true
     }
 }
 
@@ -506,7 +548,10 @@ impl RasterPromotionPlan {
     /// Return the context selected by identity.
     #[must_use]
     pub fn context(&self, id: PaintContextId) -> Option<&RasterPromotionContext> {
-        self.contexts.iter().find(|context| context.context == id)
+        self.contexts
+            .binary_search_by_key(&id, |context| context.context)
+            .ok()
+            .and_then(|index| self.contexts.get(index))
     }
 
     /// Return whether no candidate required promotion or fallback.
@@ -535,7 +580,7 @@ pub enum RasterPromotionErrorKind {
     InvalidInput,
     /// Paint order analysis could not be represented.
     PaintOrder,
-    /// A bounded collection or allocation limit was exceeded.
+    /// A bounded collection or work limit was exceeded.
     LimitExceeded,
 }
 
@@ -580,11 +625,181 @@ impl fmt::Display for RasterPromotionError {
 
 impl std::error::Error for RasterPromotionError {}
 
+/// Explicit modal-context marker consumed by the promotion planner.
+///
+/// Generic isolated stacking contexts are not treated as modal. Callers mark
+/// the analyzed context identities that carry modal semantics here.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RasterPromotionModalMarker {
+    contexts: Vec<PaintContextId>,
+}
+
+impl RasterPromotionModalMarker {
+    /// Construct a bounded marker from context identities.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when too many modal contexts are supplied.
+    pub fn new<I>(input: I) -> Result<Self, RasterPromotionError>
+    where
+        I: IntoIterator<Item = PaintContextId>,
+    {
+        let mut contexts = Vec::new();
+        for context in input {
+            if contexts.len() >= MAX_RASTER_PROMOTION_CONTEXTS {
+                return Err(RasterPromotionError::limit(
+                    "raster promotion modal-context limit exceeded",
+                ));
+            }
+            contexts.push(context);
+        }
+        contexts.sort_unstable();
+        contexts.dedup();
+        Ok(Self { contexts })
+    }
+
+    /// Return marked modal contexts in deterministic identity order.
+    #[must_use]
+    pub fn contexts(&self) -> &[PaintContextId] {
+        &self.contexts
+    }
+
+    fn contains(&self, context: PaintContextId) -> bool {
+        self.contexts.binary_search(&context).is_ok()
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PlanBudget {
+    limits: RasterPromotionLimits,
+    contexts: usize,
+    text: usize,
+    text_bytes: usize,
+    pixels: usize,
+    bytes: usize,
+    work: usize,
+    comparisons: usize,
+}
+
+impl PlanBudget {
+    const fn new(limits: RasterPromotionLimits) -> Self {
+        Self {
+            limits,
+            contexts: 0,
+            text: 0,
+            text_bytes: 0,
+            pixels: 0,
+            bytes: 0,
+            work: 0,
+            comparisons: 0,
+        }
+    }
+
+    fn work(&mut self, amount: usize) -> Result<(), RasterPromotionError> {
+        self.work = self.work.checked_add(amount).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion work counter overflowed")
+        })?;
+        if self.work > self.limits.max_work {
+            return Err(RasterPromotionError::limit("raster promotion work limit exceeded"));
+        }
+        Ok(())
+    }
+
+    fn comparison(&mut self) -> Result<(), RasterPromotionError> {
+        self.comparisons = self.comparisons.checked_add(1).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion comparison counter overflowed")
+        })?;
+        if self.comparisons > self.limits.max_comparisons {
+            return Err(RasterPromotionError::limit("raster promotion comparison limit exceeded"));
+        }
+        self.work(1)
+    }
+
+    fn text(&mut self, source: &NativeTextSource) -> Result<(), RasterPromotionError> {
+        self.anchor()?;
+        self.source_bytes(source)
+    }
+
+    fn anchor(&mut self) -> Result<(), RasterPromotionError> {
+        self.text = self.text.checked_add(1).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion text counter overflowed")
+        })?;
+        if self.text > self.limits.max_text {
+            return Err(RasterPromotionError::limit("raster promotion text limit exceeded"));
+        }
+        self.work(1)
+    }
+
+    fn source_bytes(&mut self, source: &NativeTextSource) -> Result<(), RasterPromotionError> {
+        let bytes = [
+            source.display_text.len(),
+            source.semantic_text.len(),
+            source.copy_text.len(),
+            source.search_text.len(),
+        ]
+        .into_iter()
+        .try_fold(0_usize, usize::checked_add)
+        .and_then(|bytes| {
+            source
+                .source_ranges
+                .len()
+                .checked_mul(size_of::<crate::PaintTextRange>())
+                .and_then(|ranges| bytes.checked_add(ranges))
+        })
+        .ok_or_else(|| RasterPromotionError::limit("raster promotion text bytes overflowed"))?;
+        self.text_bytes = self
+            .text_bytes
+            .checked_add(bytes)
+            .ok_or_else(|| RasterPromotionError::limit("raster promotion text bytes overflowed"))?;
+        if self.text_bytes > self.limits.max_text_bytes {
+            return Err(RasterPromotionError::limit("raster promotion text-byte limit exceeded"));
+        }
+        Ok(())
+    }
+
+    fn footprint(&mut self, bounds: PaintRect) -> Result<(), RasterPromotionError> {
+        let pixels = usize::try_from(bounds.width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(bounds.height).ok().and_then(|height| width.checked_mul(height))
+            })
+            .ok_or_else(|| {
+                RasterPromotionError::limit("raster promotion pixel count overflowed")
+            })?;
+        self.pixels = self.pixels.checked_add(pixels).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion pixel counter overflowed")
+        })?;
+        if self.pixels > self.limits.max_pixels {
+            return Err(RasterPromotionError::limit("raster promotion pixel limit exceeded"));
+        }
+        let bytes = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion byte counter overflowed")
+        })?;
+        self.bytes = self.bytes.checked_add(bytes).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion byte counter overflowed")
+        })?;
+        if self.bytes > self.limits.max_bytes {
+            return Err(RasterPromotionError::limit("raster promotion byte limit exceeded"));
+        }
+        self.work(1)
+    }
+
+    fn context(&mut self) -> Result<(), RasterPromotionError> {
+        self.contexts = self.contexts.checked_add(1).ok_or_else(|| {
+            RasterPromotionError::limit("raster promotion context counter overflowed")
+        })?;
+        if self.contexts > self.limits.max_contexts {
+            return Err(RasterPromotionError::limit("raster promotion context limit exceeded"));
+        }
+        self.work(1)
+    }
+}
+
 /// Deterministic planner configured with one renderer-neutral profile.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RasterPromotionPlanner {
     profile: RasterPromotionProfile,
-    limits: RgbaSurfaceLimits,
+    limits: RasterPromotionLimits,
 }
 
 impl RasterPromotionPlanner {
@@ -593,14 +808,14 @@ impl RasterPromotionPlanner {
     pub fn new() -> Self {
         Self {
             profile: RasterPromotionProfile::conservative(),
-            limits: RgbaSurfaceLimits::default(),
+            limits: RasterPromotionLimits::default(),
         }
     }
 
     /// Construct a planner for an explicit capability profile.
     #[must_use]
     pub fn for_profile(profile: RasterPromotionProfile) -> Self {
-        Self { profile, limits: RgbaSurfaceLimits::default() }
+        Self { profile, limits: RasterPromotionLimits::default() }
     }
 
     /// Replace the profile.
@@ -610,9 +825,9 @@ impl RasterPromotionPlanner {
         self
     }
 
-    /// Replace bounded raster allocation limits.
+    /// Replace plan-wide work ceilings.
     #[must_use]
-    pub const fn with_limits(mut self, limits: RgbaSurfaceLimits) -> Self {
+    pub const fn with_limits(mut self, limits: RasterPromotionLimits) -> Self {
         self.limits = limits;
         self
     }
@@ -621,6 +836,12 @@ impl RasterPromotionPlanner {
     #[must_use]
     pub const fn profile(self) -> RasterPromotionProfile {
         self.profile
+    }
+
+    /// Return plan-wide work ceilings.
+    #[must_use]
+    pub const fn limits(self) -> RasterPromotionLimits {
+        self.limits
     }
 
     /// Plan selective promotions for one validated paint list.
@@ -632,22 +853,52 @@ impl RasterPromotionPlanner {
     /// # Errors
     ///
     /// Returns a bounded planning error when paint admission, stacking, or
-    /// raster allocation cannot be represented.
-    #[expect(clippy::too_many_lines, reason = "one pass keeps promotion decisions deterministic")]
+    /// bounded promotion work cannot be represented.
     pub fn plan(&self, paint: &PaintIR) -> Result<RasterPromotionPlan, RasterPromotionError> {
+        self.plan_with_modal_marker(paint, &RasterPromotionModalMarker::default())
+    }
+
+    /// Plan selective promotions with explicit modal-context markers.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded planning error when paint admission, stacking, the
+    /// marker, or bounded promotion work cannot be represented.
+    #[expect(clippy::too_many_lines, reason = "one pass keeps promotion decisions deterministic")]
+    pub fn plan_with_modal_marker(
+        &self,
+        paint: &PaintIR,
+        modal: &RasterPromotionModalMarker,
+    ) -> Result<RasterPromotionPlan, RasterPromotionError> {
+        self.limits.validate()?;
         paint.validate().map_err(paint_error)?;
         let order = paint.analyze_stacking().map_err(order_error)?;
-        let analysis = PlannerAnalysis::new(paint, order)?;
+        for context in modal.contexts() {
+            if order.context(*context).is_none() {
+                return Err(RasterPromotionError::invalid(
+                    "raster promotion modal marker references a missing context",
+                ));
+            }
+        }
+        let mut budget = PlanBudget::new(self.limits);
+        let analysis = PlannerAnalysis::new(paint, order, &mut budget)?;
+        let protected = analysis.protected_constraints(&mut budget)?;
         let mut requests = Vec::new();
         let mut fallbacks = Vec::new();
 
         for entry in analysis.order.entries() {
+            budget.work(1)?;
             let PaintNode::NativeTextAnchor(anchor) = entry.node else { continue };
-            let (reasons, target) = analysis.text_requirement(*entry, self.profile)?;
+            let (reasons, target) =
+                analysis.text_requirement(*entry, self.profile, modal, &mut budget)?;
             if reasons.is_empty() {
                 continue;
             }
             if anchor.policy.requires_native() {
+                budget.anchor()?;
+                if let Some(source) = &anchor.source {
+                    budget.source_bytes(source)?;
+                }
                 fallbacks.push(RasterPromotionFallback {
                     context: target,
                     source_order: entry.source_order,
@@ -657,6 +908,7 @@ impl RasterPromotionPlanner {
                 continue;
             }
             let Some(source) = anchor.source.clone() else {
+                budget.anchor()?;
                 fallbacks.push(RasterPromotionFallback {
                     context: target,
                     source_order: entry.source_order,
@@ -665,6 +917,7 @@ impl RasterPromotionPlanner {
                 });
                 continue;
             };
+            budget.text(&source)?;
             requests.push(PromotionRequest {
                 context: target,
                 source_order: entry.source_order,
@@ -680,32 +933,29 @@ impl RasterPromotionPlanner {
             });
         }
 
-        let requests = coalesce_requests(&analysis.order, requests)?;
+        let requests = coalesce_requests(&analysis.order, requests, &mut budget)?;
         let mut contexts = Vec::new();
         for request in requests {
+            budget.work(1)?;
             let context = analysis.order.context(request.context).ok_or_else(|| {
                 RasterPromotionError::order("promotion request references a missing context")
             })?;
-            let bounds = analysis.context_bounds(request.context).ok_or_else(|| {
-                RasterPromotionError::invalid("promoted context has no visible paint bounds")
-            })?;
-            let Some(allocation) = (match self.profile.raster {
-                RasterPromotionCapability::Supported => {
-                    let layout =
-                        RgbaSurfaceLayout::with_limits(bounds.width, bounds.height, self.limits)
-                            .map_err(|error| surface_error(error, bounds))?;
-                    if layout.memory_bytes() > MAX_RASTER_PROMOTION_BYTES {
-                        return Err(RasterPromotionError::limit(format!(
-                            "promoted context {} allocation {} exceeds maximum {}",
-                            request.context.get(),
-                            layout.memory_bytes(),
-                            MAX_RASTER_PROMOTION_BYTES
-                        )));
-                    }
-                    Some(RasterPromotionAllocation { bounds, layout })
+            let bounds =
+                analysis.context_bounds(request.context, &mut budget)?.ok_or_else(|| {
+                    RasterPromotionError::invalid("promoted context has no visible paint bounds")
+                })?;
+            if analysis.has_protected_conflict(request.context, bounds, &protected, &mut budget)? {
+                for text in &request.texts {
+                    fallbacks.push(RasterPromotionFallback {
+                        context: request.context,
+                        source_order: text.source_order,
+                        reason: RasterPromotionFallbackReason::ProtectedConstraint,
+                        source: Some(text.source.clone()),
+                    });
                 }
-                RasterPromotionCapability::Unsupported | RasterPromotionCapability::Unknown => None,
-            }) else {
+                continue;
+            }
+            if !self.profile.raster.is_supported() {
                 let reason = if self.profile.raster.is_unknown() {
                     RasterPromotionFallbackReason::UnknownProfile
                 } else {
@@ -720,19 +970,20 @@ impl RasterPromotionPlanner {
                     });
                 }
                 continue;
-            };
+            }
+            budget.footprint(bounds)?;
+            budget.context()?;
             contexts.push(RasterPromotionContext {
                 context: request.context,
                 source_order: context.source_order(),
                 kind: context.kind(),
                 bounds,
                 reasons: request.reasons,
-                allocation,
                 texts: request.texts,
-                source_orders: analysis.context_source_orders(request.context),
+                source_orders: analysis.context_source_orders(request.context, &mut budget)?,
             });
         }
-        contexts.sort_by_key(|context| (context.source_order, context.context));
+        budget.work(fallbacks.len())?;
         fallbacks
             .sort_by_key(|fallback| (fallback.source_order, fallback.context, fallback.reason));
         if contexts.len() > MAX_RASTER_PROMOTION_CONTEXTS
@@ -762,7 +1013,7 @@ pub type PromotionPlanner = RasterPromotionPlanner;
 /// # Errors
 ///
 /// Returns a bounded planning error when paint admission, stacking, or raster
-/// allocation cannot be represented.
+/// bounded promotion work cannot be represented.
 pub fn plan_raster_promotions(
     paint: &PaintIR,
 ) -> Result<RasterPromotionPlan, RasterPromotionError> {
@@ -774,12 +1025,26 @@ pub fn plan_raster_promotions(
 /// # Errors
 ///
 /// Returns a bounded planning error when paint admission, stacking, or raster
-/// allocation cannot be represented.
+/// bounded promotion work cannot be represented.
 pub fn plan_raster_promotions_with_profile(
     paint: &PaintIR,
     profile: RasterPromotionProfile,
 ) -> Result<RasterPromotionPlan, RasterPromotionError> {
     RasterPromotionPlanner::for_profile(profile).plan(paint)
+}
+
+/// Plan selective promotions using an explicit profile and modal marker.
+///
+/// # Errors
+///
+/// Returns a bounded planning error when paint admission, stacking, the
+/// marker, or bounded promotion work cannot be represented.
+pub fn plan_raster_promotions_with_modal_marker(
+    paint: &PaintIR,
+    profile: RasterPromotionProfile,
+    modal: &RasterPromotionModalMarker,
+) -> Result<RasterPromotionPlan, RasterPromotionError> {
+    RasterPromotionPlanner::for_profile(profile).plan_with_modal_marker(paint, modal)
 }
 
 #[derive(Clone, Debug)]
@@ -790,14 +1055,32 @@ struct PromotionRequest {
     texts: Vec<RasterPromotionText>,
 }
 
+#[derive(Clone, Copy)]
+struct ProtectedConstraint {
+    context: PaintContextId,
+    footprint: Footprint,
+}
+
+#[derive(Clone, Copy)]
+struct InterleavingCandidate {
+    context: PaintContextId,
+    before: bool,
+}
+
 struct PlannerAnalysis<'a> {
     order: PaintOrder<'a>,
     facts: Vec<ContextFacts>,
     footprints: Vec<Footprint>,
+    bounds: Vec<Option<PaintRect>>,
+    entry_positions: Vec<Option<usize>>,
 }
 
 impl<'a> PlannerAnalysis<'a> {
-    fn new(paint: &'a PaintIR, order: PaintOrder<'a>) -> Result<Self, RasterPromotionError> {
+    fn new(
+        paint: &'a PaintIR,
+        order: PaintOrder<'a>,
+        budget: &mut PlanBudget,
+    ) -> Result<Self, RasterPromotionError> {
         if order.contexts().len() > MAX_PAINT_CONTEXTS {
             return Err(RasterPromotionError::limit(
                 "paint order contexts exceed promotion planner bound",
@@ -806,6 +1089,7 @@ impl<'a> PlannerAnalysis<'a> {
         let mut node_count = 0_usize;
         for event in paint.events() {
             if event.is_enter() {
+                budget.work(1)?;
                 node_count = node_count.checked_add(1).ok_or_else(|| {
                     RasterPromotionError::limit("paint traversal node count overflowed")
                 })?;
@@ -816,28 +1100,92 @@ impl<'a> PlannerAnalysis<'a> {
                 "paint traversal did not cover every promotion planner node",
             ));
         }
-        for entry in order.entries() {
+        let mut entry_positions = vec![None; paint.node_count()];
+        for (position, entry) in order.entries().iter().enumerate() {
+            budget.work(1)?;
             if entry.source_order >= paint.node_count() {
                 return Err(RasterPromotionError::invalid(
                     "paint order source order exceeds promotion planner bound",
                 ));
             }
+            entry_positions[entry.source_order] = Some(position);
         }
         let mut facts = vec![ContextFacts::default(); order.contexts().len()];
         for context in order.contexts() {
+            budget.work(1)?;
             let mut value = ContextFacts::default();
-            value.add(context);
+            value.add(context, budget)?;
             facts[context.id().get()] = value;
         }
         let footprints = world_footprints(paint).map_err(cell_error)?;
-        Ok(Self { order, facts, footprints })
+        let mut bounds = vec![None; order.contexts().len()];
+        for entry in order.entries() {
+            budget.work(1)?;
+            if let Some(value) =
+                footprints.get(entry.source_order).copied().and_then(Footprint::bounds)
+            {
+                let slot = bounds.get_mut(entry.context.get()).ok_or_else(|| {
+                    RasterPromotionError::order("paint entry references a missing context bound")
+                })?;
+                *slot = union_rect(*slot, Some(value));
+            }
+        }
+        for context in order.contexts().iter().rev() {
+            budget.work(1)?;
+            let Some(parent) = context.parent() else { continue };
+            let child = bounds.get(context.id().get()).copied().flatten();
+            if child.is_some() {
+                let slot = bounds.get_mut(parent.get()).ok_or_else(|| {
+                    RasterPromotionError::order("paint context references a missing parent bound")
+                })?;
+                *slot = union_rect(*slot, child);
+            }
+        }
+        Ok(Self { order, facts, footprints, bounds, entry_positions })
+    }
+
+    fn protected_constraints(
+        &self,
+        budget: &mut PlanBudget,
+    ) -> Result<Vec<ProtectedConstraint>, RasterPromotionError> {
+        let mut protected = Vec::new();
+        for entry in self.order.entries() {
+            budget.work(1)?;
+            let PaintNode::NativeTextAnchor(anchor) = entry.node else { continue };
+            if !anchor.policy.requires_native() && anchor.source.is_some() {
+                continue;
+            }
+            if protected.len() >= MAX_RASTER_PROMOTION_TEXT {
+                return Err(RasterPromotionError::limit(
+                    "raster promotion protected-anchor limit exceeded",
+                ));
+            }
+            protected.push(ProtectedConstraint {
+                context: entry.context,
+                footprint: self
+                    .footprints
+                    .get(entry.source_order)
+                    .copied()
+                    .unwrap_or(Footprint::Unknown),
+            });
+        }
+        Ok(protected)
     }
 
     fn text_requirement(
         &self,
         entry: PaintOrderEntry<'a>,
         profile: RasterPromotionProfile,
+        modal: &RasterPromotionModalMarker,
+        budget: &mut PlanBudget,
     ) -> Result<(RasterPromotionMetadata, PaintContextId), RasterPromotionError> {
+        if self
+            .footprints
+            .get(entry.source_order)
+            .is_some_and(|footprint| matches!(footprint, Footprint::Empty))
+        {
+            return Ok((RasterPromotionMetadata::default(), entry.context));
+        }
         let mut reasons = RasterPromotionMetadata::default();
         if let PaintNode::NativeTextAnchor(anchor) = entry.node {
             if let Some(explicit) = &anchor.promotion {
@@ -850,65 +1198,64 @@ impl<'a> PlannerAnalysis<'a> {
         let mut target = direct_context;
         let mut context = Some(direct_context);
         while let Some(id) = context {
+            budget.work(1)?;
             let facts = self.facts.get(id.get()).ok_or_else(|| {
                 RasterPromotionError::order("promotion text references missing context facts")
             })?;
             if facts.empty {
                 return Ok((RasterPromotionMetadata::default(), direct_context));
             }
-            if self
-                .order
-                .context(id)
-                .is_some_and(|value| value.kind() == PaintStackingContextKind::Explicit)
-                && !profile.modal.is_supported()
-            {
+            if modal.contains(id) && !profile.modal.is_supported() {
                 reasons
                     .add_reason(RasterPromotionReason::InterleavedStacking)
                     .map_err(paint_error)?;
-                target = outermost_context(target, id, &self.order);
+                target = outermost_context(target, id, &self.order, budget)?;
             }
             if facts.has(FACT_OPACITY) && !profile.opacity.is_supported() {
                 reasons.add_reason(RasterPromotionReason::Opacity).map_err(paint_error)?;
-                target = outermost_context(target, id, &self.order);
+                target = outermost_context(target, id, &self.order, budget)?;
             }
             if facts.has(FACT_TRANSFORM) && !profile.transform.is_supported() {
                 reasons.add_reason(RasterPromotionReason::Transform).map_err(paint_error)?;
-                target = outermost_context(target, id, &self.order);
+                target = outermost_context(target, id, &self.order, budget)?;
             }
             if facts.has(FACT_CLIP) && !profile.clipping.is_supported() {
                 reasons.add_reason(RasterPromotionReason::Clipping).map_err(paint_error)?;
-                target = outermost_context(target, id, &self.order);
+                target = outermost_context(target, id, &self.order, budget)?;
             }
             if facts.has(FACT_ROUNDED_CLIP) && !profile.rounded_clipping.is_supported() {
                 reasons.add_reason(RasterPromotionReason::Clipping).map_err(paint_error)?;
-                target = outermost_context(target, id, &self.order);
+                target = outermost_context(target, id, &self.order, budget)?;
             }
             context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
         }
 
-        if !profile.interleaved_stacking.is_supported()
-            && self.is_interleaved(entry, profile.cell_background)
-        {
-            reasons.add_reason(RasterPromotionReason::InterleavedStacking).map_err(paint_error)?;
-            target = self.interleaving_context(entry);
+        if !profile.interleaved_stacking.is_supported() {
+            let candidates =
+                self.interleaving_candidates(entry, profile.cell_background, budget)?;
+            let before = candidates.iter().any(|candidate| candidate.before);
+            let after = candidates.iter().any(|candidate| !candidate.before);
+            if before && after {
+                reasons
+                    .add_reason(RasterPromotionReason::InterleavedStacking)
+                    .map_err(paint_error)?;
+                target = self.interleaving_context(entry.context, &candidates, budget)?;
+            }
         }
         Ok((reasons, target))
     }
 
-    fn is_interleaved(
+    fn interleaving_candidates(
         &self,
         entry: PaintOrderEntry<'a>,
         cell_background: RasterPromotionCapability,
-    ) -> bool {
-        let mut before = false;
-        let mut after = false;
-        let text_index = self
-            .order
-            .entries()
-            .iter()
-            .position(|candidate| candidate.source_order == entry.source_order);
-        let Some(text_index) = text_index else { return false };
+        budget: &mut PlanBudget,
+    ) -> Result<Vec<InterleavingCandidate>, RasterPromotionError> {
+        let text_index = self.entry_positions.get(entry.source_order).copied().flatten();
+        let Some(text_index) = text_index else { return Ok(Vec::new()) };
+        let mut candidates = Vec::new();
         for (index, candidate) in self.order.entries().iter().enumerate() {
+            budget.comparison()?;
             if !is_graphical(candidate.kind())
                 || !self.may_overlap(entry.source_order, candidate.source_order)
             {
@@ -917,61 +1264,72 @@ impl<'a> PlannerAnalysis<'a> {
             if matches!(candidate.node, PaintNode::Image(_)) && cell_background.is_supported() {
                 continue;
             }
-            match index.cmp(&text_index) {
-                Ordering::Less => before = true,
-                Ordering::Greater => after = true,
-                Ordering::Equal => {}
-            }
-            if before && after {
-                return true;
+            let before = match index.cmp(&text_index) {
+                Ordering::Less => true,
+                Ordering::Greater => false,
+                Ordering::Equal => continue,
+            };
+            candidates.push(InterleavingCandidate { context: candidate.context, before });
+        }
+        Ok(candidates)
+    }
+
+    fn interleaving_context(
+        &self,
+        initial: PaintContextId,
+        candidates: &[InterleavingCandidate],
+        budget: &mut PlanBudget,
+    ) -> Result<PaintContextId, RasterPromotionError> {
+        let mut target = initial;
+        for candidate in candidates {
+            budget.work(1)?;
+            target = common_context(&self.order, target, candidate.context, budget)?;
+        }
+        Ok(target)
+    }
+
+    fn context_bounds(
+        &self,
+        id: PaintContextId,
+        budget: &mut PlanBudget,
+    ) -> Result<Option<PaintRect>, RasterPromotionError> {
+        budget.work(1)?;
+        Ok(self.bounds.get(id.get()).copied().flatten())
+    }
+
+    fn context_source_orders(
+        &self,
+        id: PaintContextId,
+        budget: &mut PlanBudget,
+    ) -> Result<Vec<usize>, RasterPromotionError> {
+        let mut orders = Vec::new();
+        for entry in self.order.entries() {
+            budget.work(1)?;
+            if is_descendant(&self.order, id, entry.context, budget)? {
+                orders.push(entry.source_order);
             }
         }
-        false
-    }
-
-    fn interleaving_context(&self, entry: PaintOrderEntry<'a>) -> PaintContextId {
-        let Some(text_index) = self
-            .order
-            .entries()
-            .iter()
-            .position(|candidate| candidate.source_order == entry.source_order)
-        else {
-            return entry.context;
-        };
-        let mut target = entry.context;
-        for (index, candidate) in self.order.entries().iter().enumerate() {
-            if !is_graphical(candidate.kind())
-                || !self.may_overlap(entry.source_order, candidate.source_order)
-            {
-                continue;
-            }
-            if index != text_index {
-                target = common_context(&self.order, target, candidate.context);
-            }
-        }
-        target
-    }
-
-    fn context_bounds(&self, id: PaintContextId) -> Option<PaintRect> {
-        self.order
-            .entries()
-            .iter()
-            .filter(|entry| is_descendant(&self.order, id, entry.context))
-            .filter_map(|entry| self.footprints.get(entry.source_order).copied())
-            .filter_map(Footprint::bounds)
-            .fold(None, |current, bounds| union_rect(current, Some(bounds)))
-    }
-
-    fn context_source_orders(&self, id: PaintContextId) -> Vec<usize> {
-        let mut orders = self
-            .order
-            .entries()
-            .iter()
-            .filter(|entry| is_descendant(&self.order, id, entry.context))
-            .map(|entry| entry.source_order)
-            .collect::<Vec<_>>();
         orders.sort_unstable();
-        orders
+        Ok(orders)
+    }
+
+    fn has_protected_conflict(
+        &self,
+        context: PaintContextId,
+        bounds: PaintRect,
+        protected: &[ProtectedConstraint],
+        budget: &mut PlanBudget,
+    ) -> Result<bool, RasterPromotionError> {
+        for constraint in protected {
+            budget.comparison()?;
+            if (is_descendant(&self.order, context, constraint.context, budget)?
+                || is_descendant(&self.order, constraint.context, context, budget)?)
+                && constraint.footprint.may_overlap(Footprint::Known(bounds))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn may_overlap(&self, left: usize, right: usize) -> bool {
@@ -1001,7 +1359,11 @@ impl ContextFacts {
 }
 
 impl ContextFacts {
-    fn add(&mut self, context: &crate::PaintStackingContext<'_>) {
+    fn add(
+        &mut self,
+        context: &crate::PaintStackingContext<'_>,
+        budget: &mut PlanBudget,
+    ) -> Result<(), RasterPromotionError> {
         if context.kind() == PaintStackingContextKind::Opacity && context.opacity() != u8::MAX {
             self.features |= FACT_OPACITY;
             if context.opacity() == 0 {
@@ -1017,6 +1379,7 @@ impl ContextFacts {
             match scope {
                 PaintStackingScope::Clip(_) => self.features |= FACT_CLIP,
                 PaintStackingScope::ClipChain(chain) => {
+                    budget.work(chain.len())?;
                     if chain.is_effectively_empty() {
                         self.empty = true;
                     } else if !chain.is_unbounded() {
@@ -1036,6 +1399,7 @@ impl ContextFacts {
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -1065,13 +1429,15 @@ fn is_descendant(
     order: &PaintOrder<'_>,
     ancestor: PaintContextId,
     mut current: PaintContextId,
-) -> bool {
+    budget: &mut PlanBudget,
+) -> Result<bool, RasterPromotionError> {
     loop {
         if current == ancestor {
-            return true;
+            return Ok(true);
         }
-        let Some(context) = order.context(current) else { return false };
-        let Some(parent) = context.parent() else { return false };
+        budget.work(1)?;
+        let Some(context) = order.context(current) else { return Ok(false) };
+        let Some(parent) = context.parent() else { return Ok(false) };
         current = parent;
     }
 }
@@ -1080,59 +1446,85 @@ fn common_context(
     order: &PaintOrder<'_>,
     left: PaintContextId,
     right: PaintContextId,
-) -> PaintContextId {
+    budget: &mut PlanBudget,
+) -> Result<PaintContextId, RasterPromotionError> {
     let mut current = left;
-    while !is_descendant(order, current, right) {
+    while !is_descendant(order, current, right, budget)? {
+        budget.work(1)?;
         let Some(parent) = order.context(current).and_then(crate::PaintStackingContext::parent)
         else {
-            return PaintContextId::new(0);
+            return Ok(PaintContextId::new(0));
         };
         current = parent;
     }
-    current
+    Ok(current)
 }
 
 fn outermost_context(
     current: PaintContextId,
     candidate: PaintContextId,
     order: &PaintOrder<'_>,
-) -> PaintContextId {
-    if is_descendant(order, candidate, current) { candidate } else { current }
+    budget: &mut PlanBudget,
+) -> Result<PaintContextId, RasterPromotionError> {
+    if is_descendant(order, candidate, current, budget)? { Ok(candidate) } else { Ok(current) }
 }
 
 fn coalesce_requests(
     order: &PaintOrder<'_>,
-    mut requests: Vec<PromotionRequest>,
+    requests: Vec<PromotionRequest>,
+    budget: &mut PlanBudget,
 ) -> Result<Vec<PromotionRequest>, RasterPromotionError> {
-    requests.sort_by_key(|request| (request.context, request.source_order));
-    let mut coalesced: Vec<PromotionRequest> = Vec::new();
+    let mut by_context = BTreeMap::<PaintContextId, PromotionRequest>::new();
     for request in requests {
-        let existing = coalesced.iter_mut().find(|candidate| {
-            candidate.context == request.context
-                || is_descendant(order, candidate.context, request.context)
-                || is_descendant(order, request.context, candidate.context)
-        });
-        let Some(existing) = existing else {
-            coalesced.push(request);
-            continue;
-        };
-        let target = if is_descendant(order, existing.context, request.context) {
-            existing.context
+        budget.work(1)?;
+        if let Some(existing) = by_context.get_mut(&request.context) {
+            merge_request(existing, request)?;
         } else {
-            request.context
-        };
-        existing.context = target;
-        for reason in request.reasons.reasons() {
-            existing.reasons.add_reason(*reason).map_err(paint_error)?;
+            by_context.insert(request.context, request);
         }
-        if request.source_order < existing.source_order {
-            existing.source_order = request.source_order;
-        }
-        existing.texts.extend(request.texts);
-        existing.texts.sort_by_key(|text| text.source_order);
     }
-    // Keep every anchor, not only the first one retained by the compact request.
-    Ok(coalesced)
+    let requested = by_context.keys().copied().collect::<BTreeSet<_>>();
+    let mut nearest = vec![None; order.contexts().len()];
+    for context in order.contexts() {
+        budget.work(1)?;
+        nearest[context.id().get()] = if requested.contains(&context.id()) {
+            Some(context.id())
+        } else {
+            context.parent().and_then(|parent| nearest.get(parent.get()).copied().flatten())
+        };
+    }
+    let mut coalesced = BTreeMap::<PaintContextId, PromotionRequest>::new();
+    for request in by_context.into_values() {
+        budget.work(1)?;
+        let target =
+            nearest.get(request.context.get()).copied().flatten().unwrap_or(request.context);
+        if let Some(existing) = coalesced.get_mut(&target) {
+            let mut request = request;
+            request.context = target;
+            merge_request(existing, request)?;
+        } else {
+            coalesced.insert(target, PromotionRequest { context: target, ..request });
+        }
+    }
+    for request in coalesced.values_mut() {
+        budget.work(request.texts.len())?;
+        request.texts.sort_by_key(|text| text.source_order);
+    }
+    Ok(coalesced.into_values().collect())
+}
+
+fn merge_request(
+    existing: &mut PromotionRequest,
+    request: PromotionRequest,
+) -> Result<(), RasterPromotionError> {
+    for reason in request.reasons.reasons() {
+        existing.reasons.add_reason(*reason).map_err(paint_error)?;
+    }
+    if request.source_order < existing.source_order {
+        existing.source_order = request.source_order;
+    }
+    existing.texts.extend(request.texts);
+    Ok(())
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "map_err supplies owned bounded error values")]
@@ -1171,13 +1563,6 @@ fn order_error(error: PaintOrderError) -> RasterPromotionError {
         }
     };
     RasterPromotionError { kind, message: error.message().to_owned() }
-}
-
-fn surface_error(error: RgbaSurfaceError, bounds: PaintRect) -> RasterPromotionError {
-    RasterPromotionError::limit(format!(
-        "promoted context allocation at ({},{}) {}x{} rejected: {error}",
-        bounds.x, bounds.y, bounds.width, bounds.height
-    ))
 }
 
 #[cfg(test)]
@@ -1230,7 +1615,7 @@ mod tests {
         assert_eq!(promotion.kind(), PaintStackingContextKind::Opacity);
         assert_eq!(promotion.reasons().reasons(), &[RasterPromotionReason::Opacity]);
         assert_eq!(promotion.texts()[0].semantic_text(), "semantic");
-        assert_eq!(promotion.allocation().bounds(), bounds());
+        assert_eq!(promotion.bounds(), bounds());
         assert_eq!(promotion.source_orders(), &[1]);
     }
 
@@ -1317,6 +1702,67 @@ mod tests {
     }
 
     #[test]
+    fn plan_limits_reject_checked_pixel_byte_and_comparison_work() {
+        let paint = PaintIR::from_nodes(vec![
+            PaintNode::image(image_resource(29), bounds()),
+            text(30, bounds()),
+            PaintNode::image(image_resource(31), bounds()),
+        ])
+        .expect("paint");
+        let pixel_limited = RasterPromotionPlanner::new().with_limits(RasterPromotionLimits {
+            max_pixels: 1,
+            ..RasterPromotionLimits::default()
+        });
+        assert_eq!(
+            pixel_limited.plan(&paint).expect_err("pixels must be bounded").kind(),
+            RasterPromotionErrorKind::LimitExceeded
+        );
+
+        let byte_limited = RasterPromotionPlanner::new().with_limits(RasterPromotionLimits {
+            max_bytes: 4,
+            ..RasterPromotionLimits::default()
+        });
+        assert_eq!(
+            byte_limited.plan(&paint).expect_err("bytes must be bounded").kind(),
+            RasterPromotionErrorKind::LimitExceeded
+        );
+
+        let comparison_limited = RasterPromotionPlanner::new().with_limits(RasterPromotionLimits {
+            max_comparisons: 1,
+            ..RasterPromotionLimits::default()
+        });
+        assert_eq!(
+            comparison_limited.plan(&paint).expect_err("comparisons must be bounded").kind(),
+            RasterPromotionErrorKind::LimitExceeded
+        );
+    }
+
+    #[test]
+    fn plan_limits_reject_source_bytes_and_analysis_work() {
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![text(32, bounds())],
+        )])
+        .expect("paint");
+        let bytes_limited = RasterPromotionPlanner::new().with_limits(RasterPromotionLimits {
+            max_text_bytes: 1,
+            ..RasterPromotionLimits::default()
+        });
+        assert_eq!(
+            bytes_limited.plan(&paint).expect_err("source bytes must be bounded").kind(),
+            RasterPromotionErrorKind::LimitExceeded
+        );
+
+        let work_limited = RasterPromotionPlanner::new()
+            .with_limits(RasterPromotionLimits { max_work: 1, ..RasterPromotionLimits::default() });
+        assert_eq!(
+            work_limited.plan(&paint).expect_err("analysis work must be bounded").kind(),
+            RasterPromotionErrorKind::LimitExceeded
+        );
+    }
+
+    #[test]
     fn one_context_retains_all_promoted_sources_in_source_order() {
         let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
             bounds(),
@@ -1346,7 +1792,65 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_profile_reports_fallback_without_allocation() {
+    fn required_text_protects_an_overlapping_allowed_promotion() {
+        let required = text(25, bounds()).with_native_text_policy(NativeTextPolicy::Required);
+        let allowed = text(26, bounds());
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![required, allowed],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert!(plan.promotions().is_empty());
+        assert!(plan.fallbacks().iter().any(
+            |fallback| fallback.reason() == RasterPromotionFallbackReason::ProtectedConstraint
+        ));
+    }
+
+    #[test]
+    fn source_less_text_is_protected_before_an_overlapping_promotion() {
+        let source_less = PaintNode::native_text_anchor(text_resource(27), bounds());
+        let allowed = text(28, bounds());
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![source_less, allowed],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert!(plan.promotions().is_empty());
+        assert!(
+            plan.fallbacks()
+                .iter()
+                .any(|fallback| fallback.reason() == RasterPromotionFallbackReason::MissingSource)
+        );
+        assert!(plan.fallbacks().iter().any(
+            |fallback| fallback.reason() == RasterPromotionFallbackReason::ProtectedConstraint
+        ));
+    }
+
+    #[test]
+    fn protected_descendant_suppresses_an_ancestor_promotion() {
+        let required = text(33, bounds())
+            .with_native_text_policy(NativeTextPolicy::Required)
+            .with_stacking(crate::StackingMetadata::isolated(1, 0));
+        let allowed = text(34, bounds());
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![required, allowed],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert!(plan.promotions().is_empty());
+        assert!(plan.fallbacks().iter().any(
+            |fallback| fallback.reason() == RasterPromotionFallbackReason::ProtectedConstraint
+        ));
+    }
+
+    #[test]
+    fn unsupported_profile_reports_fallback_without_promotion() {
         let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
             bounds(),
             128,
@@ -1366,9 +1870,45 @@ mod tests {
         let paint =
             PaintIR::from_nodes(vec![PaintNode::clip_chain(chain, vec![text(8, bounds())])])
                 .expect("paint");
-        let plan =
-            plan_raster_promotions_with_profile(&paint, RasterPromotionProfile::conservative())
-                .expect("plan");
+        let plan = plan_raster_promotions_with_profile(&paint, RasterPromotionProfile::supported())
+            .expect("plan");
+        assert!(plan.is_empty());
+    }
+
+    #[test]
+    fn rounded_clip_without_mask_proof_promotes_allowed_text() {
+        let chain = crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect(bounds(), 1))
+            .expect("clip");
+        let paint =
+            PaintIR::from_nodes(vec![PaintNode::clip_chain(chain, vec![text(23, bounds())])])
+                .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert_eq!(plan.promotions().len(), 1);
+        assert!(plan.promotions()[0].reasons().contains(RasterPromotionReason::Clipping));
+    }
+
+    #[test]
+    fn rounded_clip_without_mask_proof_falls_back_for_required_text() {
+        let chain = crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect(bounds(), 1))
+            .expect("clip");
+        let paint = PaintIR::from_nodes(vec![PaintNode::clip_chain(
+            chain,
+            vec![text(24, bounds()).with_native_text_policy(NativeTextPolicy::Required)],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert!(plan.promotions().is_empty());
+        assert_eq!(plan.fallbacks()[0].reason(), RasterPromotionFallbackReason::NativeRequired);
+    }
+
+    #[test]
+    fn empty_world_visibility_skips_promotion_and_fallback() {
+        let paint = PaintIR::from_nodes(vec![PaintNode::clip(
+            PaintRect::new(20, 20, 1, 1),
+            vec![PaintNode::opacity_group(bounds(), 128, vec![text(35, bounds())])],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
         assert!(plan.is_empty());
     }
 
@@ -1393,7 +1933,13 @@ mod tests {
         let paint = PaintIR::from_nodes(vec![modal_text]).expect("paint");
         let profile = RasterPromotionProfile::conservative()
             .with_modal(RasterPromotionCapability::Unsupported);
-        let plan = plan_raster_promotions_with_profile(&paint, profile).expect("plan");
+        let context = paint.paint_order().expect("order").contexts()[1].id();
+        let marker = RasterPromotionModalMarker::new([context]).expect("marker");
+        assert!(
+            plan_raster_promotions_with_profile(&paint, profile).expect("unmarked plan").is_empty()
+        );
+        let plan =
+            plan_raster_promotions_with_modal_marker(&paint, profile, &marker).expect("plan");
         let promotion = &plan.promotions()[0];
         assert_eq!(promotion.kind(), PaintStackingContextKind::Explicit);
         assert!(promotion.reasons().contains(RasterPromotionReason::InterleavedStacking));

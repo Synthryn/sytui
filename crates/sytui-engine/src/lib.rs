@@ -121,13 +121,14 @@ pub use pixel_geometry::{
     PixelRect, map_layout_to_pixels,
 };
 pub use raster_promotion::{
-    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_CONTEXTS, MAX_RASTER_PROMOTION_REASONS,
-    MAX_RASTER_PROMOTION_TEXT, PromotionPlan, PromotionPlanner, PromotionProfile,
-    RasterPromotionAllocation, RasterPromotionCapability, RasterPromotionContext,
-    RasterPromotionError, RasterPromotionErrorKind, RasterPromotionFallback,
-    RasterPromotionFallbackReason, RasterPromotionPlan, RasterPromotionPlanner,
+    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
+    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_REASONS, MAX_RASTER_PROMOTION_TEXT,
+    MAX_RASTER_PROMOTION_TEXT_BYTES, MAX_RASTER_PROMOTION_WORK, PromotionPlan, PromotionPlanner,
+    PromotionProfile, RasterPromotionCapability, RasterPromotionContext, RasterPromotionError,
+    RasterPromotionErrorKind, RasterPromotionFallback, RasterPromotionFallbackReason,
+    RasterPromotionLimits, RasterPromotionModalMarker, RasterPromotionPlan, RasterPromotionPlanner,
     RasterPromotionProfile, RasterPromotionSupport, RasterPromotionText, plan_raster_promotions,
-    plan_raster_promotions_with_profile,
+    plan_raster_promotions_with_modal_marker, plan_raster_promotions_with_profile,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
