@@ -1262,6 +1262,36 @@ where
         self.output_fenced = true;
     }
 
+    /// Clear an output fence only after lifecycle-owned cleanup succeeds.
+    ///
+    /// A fenced session rejects every ordinary write because a caller may
+    /// have completed only part of a multi-command frame. Recovery adapters
+    /// must first close any owned control sequence and then explicitly clear
+    /// the fence before sending their bounded Kitty cleanup envelope.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the session is inactive or cleanup cannot
+    /// be completed. In either case the fence remains set.
+    pub fn clear_output_fence_after_cleanup(&mut self) -> Result<(), SessionError> {
+        self.ensure_active(Operation::Write)?;
+        if !self.output_fenced {
+            return Ok(());
+        }
+        self.cleanup_output().map_err(SessionError::Io)?;
+        if self.output_recovery_pending() {
+            return Err(SessionError::Io(TerminalIoError::Failed));
+        }
+        self.output_fenced = false;
+        Ok(())
+    }
+
+    /// Return whether a partial output frame currently fences this session.
+    #[must_use]
+    pub const fn output_is_fenced(&self) -> bool {
+        self.output_fenced
+    }
+
     fn ensure_control_ready(
         &mut self,
         operation: Operation,

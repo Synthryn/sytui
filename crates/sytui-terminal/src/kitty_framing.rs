@@ -609,4 +609,25 @@ mod tests {
         assert!(frame.write_to(&mut session).is_err());
         assert_eq!(session.write_frame(b"later"), Err(SessionError::OutputFenced));
     }
+
+    #[test]
+    fn output_fence_clears_only_after_lifecycle_cleanup() {
+        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let frame =
+            KittyTransferFrame::new(&payload, limits(4)).unwrap_or_else(|_| panic!("frame"));
+        let first_chunk_len = frame.chunks().next().map_or(0, <[u8]>::len);
+        let mut io = FakeTerminalIo::default();
+        io.fail_after_bytes(first_chunk_len, crate::TerminalIoError::Failed);
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open_headless(io, platform)
+            .unwrap_or_else(|_| panic!("headless session"));
+
+        assert!(frame.write_to(&mut session).is_err());
+        assert!(session.output_is_fenced());
+        session
+            .clear_output_fence_after_cleanup()
+            .unwrap_or_else(|_| panic!("cleanup clears fence"));
+        assert!(!session.output_is_fenced());
+        session.write_frame(b"later").unwrap_or_else(|_| panic!("post-recovery frame"));
+    }
 }

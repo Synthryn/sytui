@@ -329,6 +329,14 @@ impl GraphicsFramePlanError {
         Self { kind: GraphicsFramePlanErrorKind::StaleIdentity, message: message.into() }
     }
 
+    fn promotion(error: &crate::RasterPromotionError) -> Self {
+        match error.kind() {
+            crate::RasterPromotionErrorKind::LimitExceeded => Self::limit(error.message()),
+            crate::RasterPromotionErrorKind::InvalidInput
+            | crate::RasterPromotionErrorKind::PaintOrder => Self::invalid(error.message()),
+        }
+    }
+
     /// Return the stable failure classification.
     #[must_use]
     pub const fn kind(&self) -> GraphicsFramePlanErrorKind {
@@ -366,8 +374,13 @@ impl From<PaintError> for GraphicsFramePlanError {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GraphicsFramePlan {
     geometry: Option<PixelGeometryIdentity>,
+    pixel_geometry: Option<PixelGeometry>,
     paint: Option<PaintIR>,
+    promotion: Option<crate::RasterPromotionPlan>,
+    promotion_profile: Option<crate::RasterPromotionProfile>,
+    promotion_bytes: usize,
     resources: Vec<GraphicsFrameResource>,
+    resource_bytes: usize,
     placements: Vec<GraphicsFramePlacement>,
     damage: Vec<PaintRect>,
 }
@@ -378,8 +391,13 @@ impl GraphicsFramePlan {
     pub const fn empty() -> Self {
         Self {
             geometry: None,
+            pixel_geometry: None,
             paint: None,
+            promotion: None,
+            promotion_profile: None,
+            promotion_bytes: 0,
             resources: Vec::new(),
+            resource_bytes: 0,
             placements: Vec::new(),
             damage: Vec::new(),
         }
@@ -388,7 +406,37 @@ impl GraphicsFramePlan {
     /// Construct a plan bound to the supplied current pixel geometry.
     #[must_use]
     pub fn for_geometry(geometry: &PixelGeometry) -> Self {
-        Self { geometry: Some(geometry.identity()), ..Self::empty() }
+        Self {
+            geometry: Some(geometry.identity()),
+            pixel_geometry: Some(geometry.clone()),
+            ..Self::empty()
+        }
+    }
+
+    /// Construct a geometry-bound plan and retain the current [`PaintIR`]
+    /// promotion analysis in the same immutable artifact.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when promotion analysis cannot represent the paint.
+    pub fn for_geometry_with_paint(
+        geometry: &PixelGeometry,
+        paint: PaintIR,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::for_geometry(geometry).with_paint(paint)
+    }
+
+    /// Construct a geometry-bound plan with an explicit promotion profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when promotion analysis cannot represent the paint.
+    pub fn for_geometry_with_paint_profile(
+        geometry: &PixelGeometry,
+        paint: PaintIR,
+        profile: crate::RasterPromotionProfile,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::for_geometry(geometry).with_paint_profile(paint, profile)
     }
 
     /// Attach an admitted [`PaintIR`] snapshot.
@@ -397,8 +445,39 @@ impl GraphicsFramePlan {
     ///
     /// Returns an error when the paint list violates its bounds.
     pub fn with_paint(mut self, paint: PaintIR) -> Result<Self, GraphicsFramePlanError> {
-        paint.validate()?;
+        let promotion = paint
+            .plan_raster_promotions()
+            .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
+        let promotion_bytes = promotion_memory_bytes(&promotion)?;
         self.paint = Some(paint);
+        self.promotion = Some(promotion);
+        self.promotion_profile = Some(crate::RasterPromotionProfile::conservative());
+        self.promotion_bytes = promotion_bytes;
+        Ok(self)
+    }
+
+    /// Attach an admitted paint snapshot using an explicit promotion profile.
+    ///
+    /// Terminal capability evidence is intentionally not accepted here. The
+    /// terminal adapter supplies that evidence only after the frame is
+    /// committed against a current session.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when paint admission or promotion analysis fails.
+    pub fn with_paint_profile(
+        mut self,
+        paint: PaintIR,
+        profile: crate::RasterPromotionProfile,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        let promotion = paint
+            .plan_raster_promotions_with_profile(profile)
+            .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
+        let promotion_bytes = promotion_memory_bytes(&promotion)?;
+        self.paint = Some(paint);
+        self.promotion = Some(promotion);
+        self.promotion_profile = Some(profile);
+        self.promotion_bytes = promotion_bytes;
         Ok(self)
     }
 
@@ -430,7 +509,17 @@ impl GraphicsFramePlan {
                 "graphics frame resources exceed maximum {MAX_GRAPHICS_FRAME_RESOURCES}"
             )));
         }
+        let resource_bytes = self
+            .resource_bytes
+            .checked_add(resource.byte_len())
+            .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
+        if resource_bytes > MAX_GRAPHICS_FRAME_BYTES {
+            return Err(GraphicsFramePlanError::limit(format!(
+                "graphics frame bytes {resource_bytes} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
+            )));
+        }
         self.resources.push(resource);
+        self.resource_bytes = resource_bytes;
         Ok(self.resources.len().saturating_sub(1))
     }
 
@@ -528,6 +617,12 @@ impl GraphicsFramePlan {
         self.geometry.as_ref()
     }
 
+    /// Return the authoritative projected geometry retained by this frame.
+    #[must_use]
+    pub const fn pixel_geometry(&self) -> Option<&PixelGeometry> {
+        self.pixel_geometry.as_ref()
+    }
+
     /// Return the retained [`PaintIR`], if one was supplied.
     ///
     /// This is absent for cell-only frames.
@@ -536,10 +631,34 @@ impl GraphicsFramePlan {
         self.paint.as_ref()
     }
 
+    /// Return the deterministic promotion analysis retained with this plan.
+    #[must_use]
+    pub const fn promotion(&self) -> Option<&crate::RasterPromotionPlan> {
+        self.promotion.as_ref()
+    }
+
+    /// Compatibility spelling for the retained promotion analysis.
+    #[must_use]
+    pub const fn promotion_plan(&self) -> Option<&crate::RasterPromotionPlan> {
+        self.promotion()
+    }
+
+    /// Return aggregate bounded bytes reserved by promotion allocations.
+    #[must_use]
+    pub const fn promotion_bytes(&self) -> usize {
+        self.promotion_bytes
+    }
+
     /// Return admitted resources in stable source order.
     #[must_use]
     pub fn resources(&self) -> &[GraphicsFrameResource] {
         &self.resources
+    }
+
+    /// Return total RGBA bytes retained by this plan.
+    #[must_use]
+    pub const fn resource_bytes(&self) -> usize {
+        self.resource_bytes
     }
 
     /// Return placement intents in source order.
@@ -552,6 +671,27 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn damage(&self) -> &[PaintRect] {
         &self.damage
+    }
+
+    /// Return whether a placement source order has a planner fallback.
+    ///
+    /// A fallback keeps the exact native cell/raster path and therefore must
+    /// not leave a stale terminal placement visible for that source order.
+    #[must_use]
+    pub fn has_promotion_fallback(&self, source_order: usize) -> bool {
+        self.promotion.as_ref().is_some_and(|plan| {
+            plan.fallbacks().iter().any(|fallback| fallback.source_order() == source_order)
+        })
+    }
+
+    /// Return whether a placement may be emitted by a graphics adapter.
+    ///
+    /// Plans without paint analysis retain the image-only behavior. Once
+    /// analysis exists, blocked native-text candidates suppress their
+    /// graphical placement so the exact cell fallback owns that output.
+    #[must_use]
+    pub fn admits_placement_source_order(&self, source_order: usize) -> bool {
+        !self.has_promotion_fallback(source_order)
     }
 
     /// Return whether no graphical output is required.
@@ -575,10 +715,44 @@ impl GraphicsFramePlan {
     ///
     /// Returns an error when any nested plan item is invalid or inconsistent.
     pub fn validate(&self) -> Result<(), GraphicsFramePlanError> {
+        match (&self.geometry, &self.pixel_geometry) {
+            (None, None) => {}
+            (Some(identity), Some(pixel_geometry)) if identity == &pixel_geometry.identity() => {}
+            _ => {
+                return Err(GraphicsFramePlanError::stale(
+                    "graphics frame geometry identity is stale",
+                ));
+            }
+        }
         if let Some(paint) = &self.paint {
             paint.validate()?;
+            let promotion = self.promotion.as_ref().ok_or_else(|| {
+                GraphicsFramePlanError::stale(
+                    "graphics frame paint is missing its promotion analysis",
+                )
+            })?;
+            let profile = self.promotion_profile.ok_or_else(|| {
+                GraphicsFramePlanError::stale(
+                    "graphics frame paint is missing its promotion profile",
+                )
+            })?;
+            let expected = paint
+                .plan_raster_promotions_with_profile(profile)
+                .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
+            if promotion != &expected {
+                return Err(GraphicsFramePlanError::stale(
+                    "graphics frame promotion analysis is stale",
+                ));
+            }
+            let promotion_bytes = promotion_memory_bytes(&expected)?;
+            if self.promotion_bytes != promotion_bytes {
+                return Err(GraphicsFramePlanError::stale(
+                    "graphics frame promotion byte accounting is stale",
+                ));
+            }
         }
         let mut resources = Vec::new();
+        let mut resource_bytes = 0_usize;
         for resource in &self.resources {
             let duplicate =
                 resources.iter().any(|current: &PaintResourceRef| *current == resource.resource());
@@ -588,6 +762,27 @@ impl GraphicsFramePlan {
                 ));
             }
             resources.push(resource.resource());
+            resource_bytes = resource_bytes.checked_add(resource.byte_len()).ok_or_else(|| {
+                GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed")
+            })?;
+        }
+        if resource_bytes != self.resource_bytes {
+            return Err(GraphicsFramePlanError::stale(
+                "graphics frame resource byte accounting is stale",
+            ));
+        }
+        if resource_bytes > MAX_GRAPHICS_FRAME_BYTES {
+            return Err(GraphicsFramePlanError::limit(format!(
+                "graphics frame bytes {resource_bytes} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
+            )));
+        }
+        let total_bytes = resource_bytes
+            .checked_add(self.promotion_bytes)
+            .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
+        if total_bytes > MAX_GRAPHICS_FRAME_BYTES {
+            return Err(GraphicsFramePlanError::limit(format!(
+                "graphics frame aggregate bytes {total_bytes} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
+            )));
         }
         for placement in &self.placements {
             self.validate_placement(placement)?;
@@ -640,6 +835,22 @@ fn validate_rect(rect: PaintRect, label: &str) -> Result<(), GraphicsFramePlanEr
     rect.validate().map_err(GraphicsFramePlanError::from)
 }
 
+fn promotion_memory_bytes(
+    promotion: &crate::RasterPromotionPlan,
+) -> Result<usize, GraphicsFramePlanError> {
+    promotion.promotions().iter().try_fold(0_usize, |bytes, context| {
+        let total = bytes
+            .checked_add(context.allocation().memory_bytes())
+            .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
+        if total > MAX_GRAPHICS_FRAME_BYTES {
+            return Err(GraphicsFramePlanError::limit(format!(
+                "graphics frame promotion bytes {total} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
+            )));
+        }
+        Ok(total)
+    })
+}
+
 fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
     let destination_right = i64::from(destination.x).saturating_add(i64::from(destination.width));
     let destination_bottom = i64::from(destination.y).saturating_add(i64::from(destination.height));
@@ -654,7 +865,10 @@ fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PaintResourceRef, PixelGeometryGeneration};
+    use crate::{
+        NativeTextSource, PaintNode, PaintResourceRef, PaintTransform, PixelGeometryGeneration,
+        RasterPromotionProfile,
+    };
 
     fn resource() -> GraphicsFrameResource {
         GraphicsFrameResource::new(
@@ -707,5 +921,42 @@ mod tests {
         assert_eq!(generation.session(), 1);
         let plan = GraphicsFramePlan::empty();
         assert!(plan.geometry().is_none());
+    }
+
+    #[test]
+    fn paint_analysis_retains_fallback_source_orders() {
+        let text = PaintNode::native_text_with_source(
+            PaintResourceRef::native_text(7, 1).expect("text resource"),
+            PaintRect::new(0, 0, 4, 2),
+            NativeTextSource::new("text").expect("source"),
+        );
+        let paint = PaintIR::from_nodes(vec![PaintNode::transform(
+            PaintRect::new(0, 0, 4, 2),
+            PaintTransform::translation(1, 0),
+            vec![text],
+        )])
+        .expect("paint");
+        let plan = GraphicsFramePlan::empty()
+            .with_paint_profile(paint, RasterPromotionProfile::unsupported())
+            .expect("analysis");
+        assert!(plan.promotion().is_some_and(|promotion| !promotion.fallbacks().is_empty()));
+        assert!(plan.has_promotion_fallback(1));
+        assert!(!plan.admits_placement_source_order(1));
+    }
+
+    #[test]
+    fn aggregate_resource_bytes_are_accounted_before_admission() {
+        let mut plan = GraphicsFramePlan::empty();
+        plan.push_resource(resource()).expect("resource");
+        let second = GraphicsFrameResource::new(
+            PaintResourceRef::image(2, 1).expect("resource"),
+            2,
+            2,
+            [1; 16],
+        )
+        .expect("resource");
+        plan.push_resource(second).expect("resource");
+        assert_eq!(plan.resource_bytes(), 32);
+        plan.validate().expect("byte accounting");
     }
 }

@@ -13,10 +13,11 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use sytui_terminal::{
-    KittyFrameBridge, KittyFrameEnvelope, KittyFramePlan, KittyGraphicsCapabilities,
-    PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, SessionError, TerminalCapabilities,
-    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
-    TerminalTextGeometryCapabilities, WritePolicy, WriteReceipt,
+    KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
+    KittyFrameResource, KittyGraphicsCapabilities, PhysicalTerminal, PhysicalTerminalPlatform,
+    PlatformError, SessionError, TerminalCapabilities, TerminalIo, TerminalIoError,
+    TerminalPlatform, TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, WritePolicy,
+    WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -757,6 +758,124 @@ pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,
+    trusted_graphics: Option<TrustedGraphicsEvidence>,
+    graphics_cleanup: Option<KittyGraphicsCleanup>,
+    last_graphics_signature: Option<u64>,
+}
+
+#[derive(Clone, Debug)]
+struct TrustedGraphicsEvidence {
+    geometry: TerminalTextGeometryCapabilities,
+    graphics: KittyGraphicsCapabilities,
+    resize_generation: u64,
+}
+
+#[derive(Clone, Debug)]
+struct KittyGraphicsCleanup {
+    candidate: KittyFrameBridge,
+    envelope: KittyFrameEnvelope,
+}
+
+fn graphics_signature(plan: &sytui_engine::GraphicsFramePlan) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    let mut add = |value: u64| {
+        hash ^= value;
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    };
+    if let Some(identity) = plan.geometry() {
+        add(1);
+        add(identity.layout_hash());
+        add(u64::from(identity.viewport().columns));
+        add(u64::from(identity.viewport().rows));
+        add(identity.generation().session());
+        add(identity.generation().resize());
+        for byte in identity.generation().route().as_bytes() {
+            add(u64::from(*byte));
+        }
+        add(u64::from(identity.cell_dimensions().width()));
+        add(u64::from(identity.cell_dimensions().height()));
+        add(u64::from(identity.window_pixels().width()));
+        add(u64::from(identity.window_pixels().height()));
+    }
+    add(u64::try_from(plan.resources().len()).unwrap_or(u64::MAX));
+    for resource in plan.resources() {
+        add(resource.resource().get());
+        add(resource.resource().generation());
+        add(u64::from(resource.width()));
+        add(u64::from(resource.height()));
+        for byte in resource.rgba() {
+            add(u64::from(*byte));
+        }
+    }
+    add(u64::try_from(plan.placements().len()).unwrap_or(u64::MAX));
+    for placement in plan.placements() {
+        add(placement.id());
+        add(placement.resource().get());
+        add(placement.resource().generation());
+        let destination = placement.destination();
+        add(u64::from_ne_bytes(i64::from(destination.x).to_ne_bytes()));
+        add(u64::from_ne_bytes(i64::from(destination.y).to_ne_bytes()));
+        add(u64::from(destination.width));
+        add(u64::from(destination.height));
+        if let Some(visible) = placement.visible_destination() {
+            add(1);
+            add(u64::from_ne_bytes(i64::from(visible.x).to_ne_bytes()));
+            add(u64::from_ne_bytes(i64::from(visible.y).to_ne_bytes()));
+            add(u64::from(visible.width));
+            add(u64::from(visible.height));
+        } else {
+            add(0);
+        }
+        if let Some(crop) = placement.crop() {
+            add(1);
+            add(u64::from(crop.x));
+            add(u64::from(crop.y));
+            add(u64::from(crop.width));
+            add(u64::from(crop.height));
+        } else {
+            add(0);
+        }
+        add(u64::from_ne_bytes(i64::from(placement.z_index()).to_ne_bytes()));
+        add(u64::try_from(placement.source_order()).unwrap_or(u64::MAX));
+    }
+    add(u64::try_from(plan.damage().len()).unwrap_or(u64::MAX));
+    for damage in plan.damage() {
+        add(u64::from_ne_bytes(i64::from(damage.x).to_ne_bytes()));
+        add(u64::from_ne_bytes(i64::from(damage.y).to_ne_bytes()));
+        add(u64::from(damage.width));
+        add(u64::from(damage.height));
+    }
+    if let Some(promotion) = plan.promotion() {
+        add(1);
+        add(u64::try_from(promotion.promotions().len()).unwrap_or(u64::MAX));
+        for context in promotion.promotions() {
+            add(u64::try_from(context.context().get()).unwrap_or(u64::MAX));
+            add(u64::try_from(context.source_order()).unwrap_or(u64::MAX));
+            let bounds = context.bounds();
+            add(u64::from_ne_bytes(i64::from(bounds.x).to_ne_bytes()));
+            add(u64::from_ne_bytes(i64::from(bounds.y).to_ne_bytes()));
+            add(u64::from(bounds.width));
+            add(u64::from(bounds.height));
+            add(u64::try_from(context.allocation().byte_len()).unwrap_or(u64::MAX));
+            add(u64::try_from(context.allocation().memory_bytes()).unwrap_or(u64::MAX));
+            add(u64::try_from(context.reasons().reasons().len()).unwrap_or(u64::MAX));
+            for reason in context.reasons().reasons() {
+                add(u64::from(reason.numeric_code()));
+            }
+            for source_order in context.source_orders() {
+                add(u64::try_from(*source_order).unwrap_or(u64::MAX));
+            }
+        }
+        add(u64::try_from(promotion.fallbacks().len()).unwrap_or(u64::MAX));
+        for fallback in promotion.fallbacks() {
+            add(u64::try_from(fallback.context().get()).unwrap_or(u64::MAX));
+            add(u64::try_from(fallback.source_order()).unwrap_or(u64::MAX));
+            add(u64::from(fallback.reason() as u8));
+        }
+    } else {
+        add(0);
+    }
+    hash
 }
 
 impl NativeTerminal {
@@ -816,6 +935,9 @@ impl NativeTerminal {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             restoration_owner,
             graphics: KittyFrameBridge::new(),
+            trusted_graphics: None,
+            graphics_cleanup: None,
+            last_graphics_signature: None,
         })
     }
 
@@ -831,6 +953,9 @@ impl NativeTerminal {
             backend: NativeTerminalBackend::Injected { session, io, platform },
             restoration_owner,
             graphics: KittyFrameBridge::new(),
+            trusted_graphics: None,
+            graphics_cleanup: None,
+            last_graphics_signature: None,
         })
     }
 
@@ -869,8 +994,112 @@ impl NativeTerminal {
         }
     }
 
+    fn session_size(&self) -> TerminalSize {
+        match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.size(),
+            NativeTerminalBackend::Injected { session, .. } => session.size(),
+        }
+    }
+
+    /// Return graphics evidence captured by the native terminal probe path.
+    ///
+    /// The host context may carry advisory capability metadata, but it never
+    /// populates this record. Only the terminal owner can install evidence
+    /// after a correlated probe and current-session geometry observation.
+    fn trusted_graphics_evidence(&self) -> Option<&TrustedGraphicsEvidence> {
+        let evidence = self.trusted_graphics.as_ref()?;
+        let generation = self.probe_generation();
+        if evidence.graphics.generation != generation
+            || evidence.geometry.session_generation() != generation.session()
+            || !evidence.geometry.supports_compositing()
+            || !evidence.graphics.supports_media()
+        {
+            return None;
+        }
+        Some(evidence)
+    }
+
+    pub(super) fn trusted_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let generation = self.probe_generation();
+        let size = self.session_size();
+        let cell = evidence.geometry.observed.cell_dimensions?;
+        let window = evidence.geometry.observed.window_pixels?;
+        Some(KittyFrameGeometry {
+            session_generation: generation.session(),
+            route_generation: generation.route().to_owned(),
+            resize_generation: evidence.resize_generation,
+            columns: size.columns,
+            rows: size.rows,
+            cell_width: cell.width,
+            cell_height: cell.height,
+            window_width: window.width,
+            window_height: window.height,
+        })
+    }
+
+    #[cfg(test)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The test-only evidence fixture spells out the complete trusted geometry witness."
+    )]
+    fn install_trusted_graphics_for_test(
+        &mut self,
+        session_generation: u64,
+        route_generation: &str,
+        columns: u16,
+        rows: u16,
+        cell_width: u32,
+        cell_height: u32,
+        window_width: u32,
+        window_height: u32,
+    ) -> BindingResult<()> {
+        let generation =
+            sytui_terminal::ProbeGeneration::new(session_generation, route_generation.to_owned())
+                .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                    BindingError::invalid_state(format!("test graphics generation failed: {error}"))
+                })?;
+            }
+        }
+        let mut geometry = TerminalTextGeometryCapabilities::new(session_generation);
+        geometry
+            .observe_cell_dimensions(sytui_terminal::CellDimensions::new(cell_width, cell_height));
+        geometry
+            .observe_window_pixels(sytui_terminal::WindowPixels::new(window_width, window_height));
+        let _ = geometry.reconcile_with_size(TerminalSize::new(columns, rows));
+        let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
+            sytui_terminal::CapabilityEvidence::Supported,
+            sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+            sytui_terminal::CapabilityConfidence::Confirmed,
+            session_generation,
+            1,
+        );
+        let graphics = KittyGraphicsCapabilities::supported(
+            generation,
+            sytui_terminal::TransferRouteEvidence::new(
+                sytui_terminal::TransferRoute::Local,
+                evidence,
+            ),
+        );
+        self.trusted_graphics =
+            Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
+        Ok(())
+    }
+
     pub(super) fn is_headless(&self) -> bool {
         matches!(&self.backend, NativeTerminalBackend::Injected { .. })
+    }
+
+    pub(super) fn has_graphics_state(&self) -> bool {
+        self.graphics.has_state() || self.graphics_cleanup.is_some()
     }
 
     #[cfg(test)]
@@ -912,7 +1141,17 @@ impl NativeTerminal {
                     cancel.load(Ordering::Acquire)
                 }),
         };
+        let output_fenced = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.output_is_fenced(),
+            NativeTerminalBackend::Injected { session, .. } => session.output_is_fenced(),
+        };
         result.map_err(|error| match error {
+            SessionError::OutputFenced => BindingError::output_fenced(
+                "native terminal output is fenced; recovery is required",
+            ),
+            _ if output_fenced => BindingError::output_fenced(
+                "native terminal output is fenced; recovery is required",
+            ),
             SessionError::WriteCancelled => {
                 BindingError::invalid_state("native terminal output cancelled during disposal")
             }
@@ -926,75 +1165,229 @@ impl NativeTerminal {
         })
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "The native graphics seam carries the neutral plan, capability proofs, and cancellation boundary."
-    )]
-    pub(super) fn write_graphics_frame(
+    fn clear_output_fence_after_cleanup(&mut self) -> BindingResult<()> {
+        let result = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.clear_output_fence_after_cleanup()
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.clear_output_fence_after_cleanup()
+            }
+        };
+        result.map_err(|error| match error {
+            SessionError::OutputFenced => {
+                BindingError::output_fenced("native terminal output cleanup remains fenced")
+            }
+            error => BindingError::invalid_state(format!(
+                "native terminal output cleanup failed: {error}"
+            )),
+        })
+    }
+
+    fn lower_committed_graphics(
+        &self,
+        graphics: &sytui_engine::GraphicsFramePlan,
+        cell_bytes: usize,
+        maximum_output: usize,
+    ) -> Option<KittyFramePlan> {
+        let evidence = self.trusted_graphics_evidence()?;
+        let identity = graphics.geometry()?;
+        let pixel_geometry = graphics.pixel_geometry()?;
+        let generation = self.probe_generation();
+        let size = self.session_size();
+        let cell = evidence.geometry.observed.cell_dimensions?;
+        let window = evidence.geometry.observed.window_pixels?;
+        if identity.generation().session() != generation.session()
+            || identity.generation().route() != generation.route()
+            || identity.viewport().columns != u32::from(size.columns)
+            || identity.viewport().rows != u32::from(size.rows)
+            || identity.cell_dimensions().width() != cell.width
+            || identity.cell_dimensions().height() != cell.height
+            || identity.window_pixels().width() != window.width
+            || identity.window_pixels().height() != window.height
+            || pixel_geometry.identity() != identity.clone()
+        {
+            return None;
+        }
+        let aggregate = graphics.resource_bytes();
+        let estimate = aggregate
+            .checked_mul(2)?
+            .checked_add(cell_bytes)?
+            .checked_add(graphics.placements().len().checked_mul(512)?)?;
+        if estimate > maximum_output {
+            return None;
+        }
+        let mut plan = KittyFramePlan {
+            geometry: KittyFrameGeometry {
+                session_generation: generation.session(),
+                route_generation: generation.route().to_owned(),
+                resize_generation: identity.generation().resize(),
+                columns: u16::try_from(identity.viewport().columns).ok()?,
+                rows: u16::try_from(identity.viewport().rows).ok()?,
+                cell_width: cell.width,
+                cell_height: cell.height,
+                window_width: window.width,
+                window_height: window.height,
+            },
+            resources: Vec::with_capacity(graphics.resources().len()),
+            placements: Vec::with_capacity(graphics.placements().len()),
+        };
+        for resource in graphics.resources() {
+            plan.resources.push(KittyFrameResource {
+                id: resource.resource().get(),
+                generation: resource.resource().generation(),
+                width: resource.width(),
+                height: resource.height(),
+                rgba: resource.rgba().to_owned(),
+            });
+        }
+        for placement in graphics.placements() {
+            let destination = placement.destination();
+            let visible_destination =
+                if graphics.admits_placement_source_order(placement.source_order()) {
+                    placement.visible_destination()
+                } else {
+                    None
+                };
+            plan.placements.push(KittyFramePlacement {
+                id: placement.id(),
+                resource_id: placement.resource().get(),
+                resource_generation: placement.resource().generation(),
+                destination: sytui_protocol::ClipRect::new(
+                    destination.x,
+                    destination.y,
+                    destination.width,
+                    destination.height,
+                ),
+                visible_destination: visible_destination.map(|visible| {
+                    sytui_protocol::ClipRect::new(
+                        visible.x,
+                        visible.y,
+                        visible.width,
+                        visible.height,
+                    )
+                }),
+                crop: placement.crop().map(|crop| {
+                    sytui_terminal::CropRect::new(crop.x, crop.y, crop.width, crop.height)
+                }),
+                z_index: placement.z_index(),
+                source_order: u64::try_from(placement.source_order()).ok()?,
+                alpha: 255,
+                text_layer: sytui_terminal::PlacementTextLayer::BelowText,
+            });
+        }
+        Some(plan)
+    }
+
+    fn recover_graphics_cleanup(
+        &mut self,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        let Some(cleanup) = self.graphics_cleanup.take() else {
+            return Ok(());
+        };
+        if let Err(error) = self.clear_output_fence_after_cleanup() {
+            self.graphics_cleanup = Some(cleanup);
+            return Err(error);
+        }
+        let result = self.write_frame_envelope(&cleanup.envelope, None, maximum_writes, cancel);
+        match result {
+            Ok(_) => {
+                self.graphics = cleanup.candidate;
+                Ok(())
+            }
+            Err(error) => {
+                self.graphics_cleanup = Some(cleanup);
+                Err(error)
+            }
+        }
+    }
+
+    fn remember_graphics_failure(&mut self, candidate: &KittyFrameBridge, maximum_output: usize) {
+        if !candidate.has_state() {
+            return;
+        }
+        if let Ok((cleanup_candidate, envelope)) = candidate.prepare_cleanup(&[], maximum_output) {
+            self.graphics_cleanup =
+                Some(KittyGraphicsCleanup { candidate: cleanup_candidate, envelope });
+        }
+    }
+
+    pub(super) fn write_committed_graphics_frame(
         &mut self,
         cell_bytes: &[u8],
-        plan: &KittyFramePlan,
-        geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
-        synchronized: Option<sytui_terminal::SynchronizedOutputCapability>,
+        graphics: Option<&sytui_engine::GraphicsFramePlan>,
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> BindingResult<WriteReceipt> {
-        let current = self.probe_generation();
-        if graphics.is_some()
-            && geometry.is_some()
-            && (current.session() == 0 && current.route() == "0"
-                || plan.geometry.session_generation > current.session()
-                || plan.geometry.session_generation == current.session()
-                    && plan.geometry.route_generation != current.route())
-        {
-            let generation = sytui_terminal::ProbeGeneration::new(
-                plan.geometry.session_generation,
-                plan.geometry.route_generation.clone(),
-            )
-            .map_err(|_| BindingError::invalid_input("native graphics generation is invalid"))?;
-            match &mut self.backend {
-                NativeTerminalBackend::Physical { session, .. } => {
-                    if session.reconnect_probes(generation, 0).is_err() {
-                        return self.write_frame_envelope(
-                            &KittyFrameEnvelope::new(cell_bytes.to_vec()),
-                            None,
-                            maximum_writes,
-                            cancel,
-                        );
-                    }
-                }
-                NativeTerminalBackend::Injected { session, .. } => {
-                    if session.reconnect_probes(generation, 0).is_err() {
-                        return self.write_frame_envelope(
-                            &KittyFrameEnvelope::new(cell_bytes.to_vec()),
-                            None,
-                            maximum_writes,
-                            cancel,
-                        );
-                    }
-                }
+        self.recover_graphics_cleanup(maximum_writes, cancel)?;
+        let maximum_output = self.maximum_output()?;
+        let plan = graphics.and_then(|graphics| {
+            if graphics.is_empty() {
+                None
+            } else {
+                self.lower_committed_graphics(graphics, cell_bytes.len(), maximum_output)
             }
+        });
+        let Some(plan) = plan else {
+            let generation = self.probe_generation();
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_cleanup_for_generation(cell_bytes, maximum_output, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
+                })?;
+            let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
+                Ok(receipt) => receipt,
+                Err(error) => {
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup { candidate, envelope });
+                    return Err(error);
+                }
+            };
+            self.graphics = candidate;
+            self.last_graphics_signature = None;
+            return Ok(receipt);
+        };
+        let Some(trusted) = self.trusted_graphics_evidence() else {
+            return Err(BindingError::invalid_state(
+                "native terminal graphics evidence is unavailable",
+            ));
+        };
+        let trusted_geometry = trusted.geometry.clone();
+        let trusted_graphics = trusted.graphics.clone();
+        let signature = graphics.map(graphics_signature);
+        if signature.is_some() && signature == self.last_graphics_signature {
+            let envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
+            return self.write_frame_envelope(&envelope, None, maximum_writes, cancel);
         }
-        let current = self.probe_generation();
-        if current.session() != plan.geometry.session_generation
-            || current.route() != plan.geometry.route_generation
-        {
-            return self.write_frame_envelope(
-                &KittyFrameEnvelope::new(cell_bytes.to_vec()),
-                None,
-                maximum_writes,
-                cancel,
-            );
-        }
-        let (candidate, envelope) =
-            self.graphics.prepare(cell_bytes, plan, geometry, graphics).map_err(|error| {
+        let (candidate, envelope) = self
+            .graphics
+            .prepare_with_budget(
+                cell_bytes,
+                &plan,
+                Some(&trusted_geometry),
+                Some(&trusted_graphics),
+                maximum_output,
+            )
+            .map_err(|error| {
                 BindingError::invalid_input(format!(
                     "native graphics frame assembly failed: {error}"
                 ))
             })?;
-        let receipt = self.write_frame_envelope(&envelope, synchronized, maximum_writes, cancel)?;
+        let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                // A one-chunk transfer can fail without setting the session
+                // fence even though the terminal may retain its image id.
+                // Retain a bounded delete candidate for every failed frame;
+                // the next write clears it only after cleanup succeeds.
+                self.remember_graphics_failure(&candidate, maximum_output);
+                return Err(error);
+            }
+        };
         self.graphics = candidate;
+        self.last_graphics_signature = signature;
         Ok(receipt)
     }
 
@@ -1002,7 +1395,7 @@ impl NativeTerminal {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
         }
-        match &mut self.backend {
+        let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.resize().map_err(|error| {
                 BindingError::invalid_state(format!(
                     "native physical terminal resize failed: {error}"
@@ -1016,7 +1409,11 @@ impl NativeTerminal {
                     ))
                 })
             }
+        };
+        if result.is_ok() {
+            self.trusted_graphics = None;
         }
+        result
     }
 
     pub(super) fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
@@ -1034,6 +1431,26 @@ impl NativeTerminal {
     }
 
     pub(super) fn close(&mut self) -> BindingResult<()> {
+        let cancel = AtomicBool::new(false);
+        let maximum_writes = self.maximum_output()?.max(1);
+        self.recover_graphics_cleanup(maximum_writes, &cancel)?;
+        if self.graphics.has_state() {
+            let maximum_output = self.maximum_output()?;
+            let generation = self.probe_generation();
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
+                })?;
+            match self.write_frame_envelope(&envelope, None, maximum_writes, &cancel) {
+                Ok(_) => self.graphics = candidate,
+                Err(error) => {
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup { candidate, envelope });
+                    return Err(error);
+                }
+            }
+        }
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session
                 .close()
@@ -1082,6 +1499,58 @@ mod tests {
         for result in results {
             io.queue_write_result(result);
         }
+    }
+
+    fn committed_graphics_fixture(source_order: usize) -> sytui_engine::GraphicsFramePlan {
+        let layout = sytui_engine::LayoutResult {
+            viewport: sytui_engine::LayoutViewport { columns: 10, rows: 5 },
+            placements: Vec::new(),
+            active_conditions: Vec::new(),
+        };
+        let generation =
+            sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+        let cell = sytui_engine::PixelDimensions::try_new(8, 16).expect("cell");
+        let window = sytui_engine::PixelDimensions::try_new(80, 80).expect("window");
+        let witness = sytui_engine::PixelGeometryWitness::try_new(
+            layout.viewport,
+            generation,
+            sytui_engine::PixelGeometryEvidence::observed(
+                cell,
+                sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation"),
+            ),
+            sytui_engine::PixelGeometryEvidence::observed(
+                window,
+                sytui_engine::PixelGeometryGeneration::new(7, "kitty", 1).expect("generation"),
+            ),
+        )
+        .expect("witness");
+        let geometry = sytui_engine::PixelGeometry::from_observed(
+            &layout,
+            Some(&witness),
+            witness.generation(),
+        )
+        .expect("geometry")
+        .expect("geometry witness");
+        let resource = sytui_engine::GraphicsFrameResource::new(
+            sytui_engine::PaintResourceRef::image(1, 1).expect("resource"),
+            64,
+            64,
+            vec![255; 64 * 64 * 4],
+        )
+        .expect("frame resource");
+        let reference = resource.resource();
+        let mut plan = sytui_engine::GraphicsFramePlan::for_geometry(&geometry);
+        plan.push_resource(resource).expect("resource admission");
+        plan.push_placement(
+            sytui_engine::GraphicsFramePlacement::new(
+                1,
+                reference,
+                sytui_engine::PaintRect::new(0, 0, 8, 16),
+            )
+            .with_source_order(source_order),
+        )
+        .expect("placement admission");
+        plan
     }
 
     fn interrupted_frames() -> [(&'static [u8], usize, &'static [u8]); 4] {
@@ -1152,5 +1621,101 @@ mod tests {
             expected.extend_from_slice(cleanup);
             assert_eq!(terminal.take_output(usize::MAX).expect("output"), expected);
         }
+    }
+
+    #[test]
+    fn output_fenced_graphics_frame_recovers_before_the_next_cell_frame() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        queue_write_results(&terminal, [Ok(10_000), Err(TerminalIoError::Failed)]);
+        let result =
+            terminal.write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false));
+        let error = result.expect_err("partial transfer must fail");
+        assert!(error.is_output_fenced());
+        let _ = terminal.take_output(usize::MAX).expect("partial output");
+
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("recovery cleanup and cell frame");
+        let output = terminal.take_output(usize::MAX).expect("recovered output");
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+        assert!(output.ends_with(b"cells"));
+    }
+
+    #[test]
+    fn committed_promotion_fallback_suppresses_the_graphics_placement() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let text = sytui_engine::PaintNode::native_text_with_source(
+            sytui_engine::PaintResourceRef::native_text(7, 1).expect("text resource"),
+            sytui_engine::PaintRect::new(0, 0, 4, 2),
+            sytui_engine::NativeTextSource::new("text").expect("source"),
+        );
+        let paint = sytui_engine::PaintIR::from_nodes(vec![sytui_engine::PaintNode::transform(
+            sytui_engine::PaintRect::new(0, 0, 4, 2),
+            sytui_engine::PaintTransform::translation(1, 0),
+            vec![text],
+        )])
+        .expect("paint");
+        let plan = committed_graphics_fixture(1)
+            .with_paint_profile(paint, sytui_engine::RasterPromotionProfile::unsupported())
+            .expect("promotion analysis");
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("output");
+        assert_eq!(output, b"cells");
+    }
+
+    #[test]
+    fn cleanup_failure_retains_old_graphics_ownership_for_retry() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("initial graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        queue_write_results(&terminal, [Err(TerminalIoError::Failed)]);
+        assert!(
+            terminal.write_committed_graphics_frame(b"", None, 8, &AtomicBool::new(false)).is_err()
+        );
+        assert!(terminal.graphics.has_state());
+
+        terminal
+            .write_committed_graphics_frame(b"", None, 8, &AtomicBool::new(false))
+            .expect("cleanup retry");
+        assert!(!terminal.graphics.has_state());
+        let output = terminal.take_output(usize::MAX).expect("cleanup output");
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+    }
+
+    #[test]
+    fn unchanged_committed_graphics_plan_emits_only_changed_cell_bytes() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("initial frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("unchanged frame");
+        assert!(terminal.take_output(usize::MAX).expect("unchanged output").is_empty());
     }
 }

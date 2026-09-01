@@ -19,7 +19,7 @@ use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, Engine,
     FramePipelineOptions, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
     GraphicsFrameResource, HitRegion, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,
-    PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
     PixelGeometryGeneration, PixelGeometryWitness, PointerEvents, ScrollOffset, UnicodeProfile,
     VisualLayer, default_unicode_profile, render_custom_surface, unicode_profile,
 };
@@ -30,13 +30,10 @@ use sytui_protocol::{
     SessionId,
 };
 use sytui_terminal::{
-    AssembledInput, CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
-    CapabilityEvidenceSource, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
+    AssembledInput, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
     InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    MouseAction, MouseButton, ProbeGeneration, SynchronizedOutputCapability,
-    TerminalEventAssembler, TerminalInputEvent, TerminalSignal, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, MouseAction, MouseButton,
+    TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
 };
 
 #[cfg(test)]
@@ -174,7 +171,6 @@ struct ParsedOutputProfile {
 #[derive(Debug, Clone)]
 struct ParsedCapabilitySnapshot {
     features: std::collections::BTreeMap<String, bool>,
-    route_generation: String,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -540,7 +536,7 @@ fn parse_capability_snapshot(
             ));
         }
     }
-    Ok(ParsedCapabilitySnapshot { features, route_generation: snapshot.route_generation })
+    Ok(ParsedCapabilitySnapshot { features })
 }
 
 fn parse_graphics_plan(plan: NativeGraphicsPlan) -> BindingResult<KittyFramePlan> {
@@ -1491,9 +1487,7 @@ fn execute_commit(
         signal,
         notifier,
         runtime,
-        frame.ansi().bytes(),
-        pending.context.graphics.as_ref(),
-        &pending.context,
+        &frame,
         cancel,
         CommitOutputContext { full_frame, transaction },
     ) else {
@@ -1600,82 +1594,12 @@ struct CommitOutputContext {
     transaction: u64,
 }
 
-fn graphics_capabilities(
-    plan: &KittyFramePlan,
-    context: &CommitContext,
-) -> Option<KittyGraphicsCapabilities> {
-    let snapshot = context.capability_snapshot.as_ref()?;
-    if snapshot.features.get("images").copied() != Some(true)
-        && snapshot.features.get("graphics.composition.static-media").copied() != Some(true)
-    {
-        return None;
-    }
-    if snapshot.features.get("geometry.cell-dimensions").copied() != Some(true)
-        || snapshot.features.get("geometry.window-pixels").copied() != Some(true)
-    {
-        return None;
-    }
-    if snapshot.route_generation != plan.geometry.route_generation {
-        return None;
-    }
-    let generation = ProbeGeneration::new(
-        plan.geometry.session_generation,
-        plan.geometry.route_generation.clone(),
-    )
-    .ok()?;
-    let evidence = CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        CapabilityEvidenceSource::ProbeReply,
-        CapabilityConfidence::Confirmed,
-        plan.geometry.session_generation,
-        1,
-    );
-    Some(KittyGraphicsCapabilities::supported(
-        generation,
-        TransferRouteEvidence::new(TransferRoute::Local, evidence),
-    ))
-}
-
-fn synchronized_capability(
-    plan: &KittyFramePlan,
-    context: &CommitContext,
-) -> Option<SynchronizedOutputCapability> {
-    let snapshot = context.capability_snapshot.as_ref()?;
-    if snapshot.route_generation != plan.geometry.route_generation
-        || snapshot.features.get("synchronized-output").copied() != Some(true)
-    {
-        return None;
-    }
-    let evidence = CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        CapabilityEvidenceSource::ProbeReply,
-        CapabilityConfidence::Confirmed,
-        plan.geometry.session_generation,
-        1,
-    );
-    Some(SynchronizedOutputCapability {
-        probe_evidence: evidence,
-        route_evidence: evidence,
-        effective_evidence: evidence,
-    })
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The output seam carries queue publication, terminal ownership, frame plan, and cancellation state."
-)]
-#[expect(
-    clippy::if_not_else,
-    reason = "The fallback branch is deliberately first so unsupported graphics take the unchanged cell path."
-)]
 fn write_commit_output(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
-    cell_bytes: &[u8],
-    graphics_plan: Option<&KittyFramePlan>,
-    commit_context: &CommitContext,
+    frame: &sytui_engine::CommittedFrame,
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
 ) -> Result<Vec<u8>, ()> {
@@ -1685,51 +1609,22 @@ fn write_commit_output(
     let force_failure = false;
     let (write_result, expected_bytes) = if force_failure {
         (Err(BindingError::invalid_state("native terminal output made partial progress")), None)
-    } else if let Some(plan) = graphics_plan {
-        let session_matches = plan.geometry.session_generation == commit_context.session_generation
-            && plan.geometry.columns == commit_context.columns
-            && plan.geometry.rows == commit_context.rows;
-        if !session_matches {
-            let envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
-            let maximum_writes = envelope.len().max(1);
-            (
-                runtime.terminal.write_frame_envelope(&envelope, None, maximum_writes, cancel),
-                Some(envelope.len()),
-            )
-        } else {
-            let mut geometry =
-                TerminalTextGeometryCapabilities::new(plan.geometry.session_generation);
-            geometry.observe_cell_dimensions(sytui_terminal::CellDimensions::new(
-                plan.geometry.cell_width,
-                plan.geometry.cell_height,
-            ));
-            geometry.observe_window_pixels(sytui_terminal::WindowPixels::new(
-                plan.geometry.window_width,
-                plan.geometry.window_height,
-            ));
-            let _ = geometry
-                .reconcile_with_size(TerminalSize::new(plan.geometry.columns, plan.geometry.rows));
-            let graphics = graphics_capabilities(plan, commit_context);
-            let synchronized = synchronized_capability(plan, commit_context);
-            (
-                runtime.terminal.write_graphics_frame(
-                    cell_bytes,
-                    plan,
-                    Some(&geometry),
-                    graphics.as_ref(),
-                    synchronized,
-                    DEFAULT_OUTPUT_BYTES,
-                    cancel,
-                ),
-                None,
-            )
-        }
-    } else {
-        let envelope = KittyFrameEnvelope::new(cell_bytes.to_vec());
+    } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
+        let envelope = KittyFrameEnvelope::new(frame.ansi().bytes().to_vec());
         let maximum_writes = envelope.len().max(1);
         (
             runtime.terminal.write_frame_envelope(&envelope, None, maximum_writes, cancel),
             Some(envelope.len()),
+        )
+    } else {
+        (
+            runtime.terminal.write_committed_graphics_frame(
+                frame.ansi().bytes(),
+                Some(frame.graphics()),
+                DEFAULT_OUTPUT_BYTES,
+                cancel,
+            ),
+            None,
         )
     };
     let receipt = match write_result {
@@ -3754,26 +3649,30 @@ const fn color_depth_rank(depth: AnsiColorDepth) -> u8 {
 fn engine_graphics_plan(
     layout: &LayoutResult,
     input: &KittyFramePlan,
-) -> BindingResult<GraphicsFramePlan> {
+    trusted: &KittyFrameGeometry,
+) -> BindingResult<Option<GraphicsFramePlan>> {
+    if input.geometry != *trusted
+        || layout.viewport.columns != u32::from(trusted.columns)
+        || layout.viewport.rows != u32::from(trusted.rows)
+    {
+        return Ok(None);
+    }
     let generation = PixelGeometryGeneration::new(
-        input.geometry.session_generation,
-        input.geometry.route_generation.clone(),
-        input.geometry.resize_generation,
+        trusted.session_generation,
+        trusted.route_generation.clone(),
+        trusted.resize_generation,
     )
     .map_err(|error| {
         BindingError::invalid_input(format!("native graphics generation failed: {error}"))
     })?;
-    let cell = PixelDimensions::try_new(input.geometry.cell_width, input.geometry.cell_height)
-        .map_err(|error| {
+    let cell =
+        PixelDimensions::try_new(trusted.cell_width, trusted.cell_height).map_err(|error| {
             BindingError::invalid_input(format!("native graphics cell geometry failed: {error}"))
         })?;
     let window =
-        PixelDimensions::try_new(input.geometry.window_width, input.geometry.window_height)
-            .map_err(|error| {
-                BindingError::invalid_input(format!(
-                    "native graphics window geometry failed: {error}"
-                ))
-            })?;
+        PixelDimensions::try_new(trusted.window_width, trusted.window_height).map_err(|error| {
+            BindingError::invalid_input(format!("native graphics window geometry failed: {error}"))
+        })?;
     let cell_evidence = PixelGeometryEvidence::observed(cell, generation.clone());
     let window_evidence = PixelGeometryEvidence::observed(window, generation.clone());
     let witness = PixelGeometryWitness::try_new(
@@ -3817,24 +3716,14 @@ fn engine_graphics_plan(
         .map_err(|error| {
             BindingError::invalid_input(format!("native graphics placement failed: {error}"))
         })?;
-        let destination = placement.destination;
-        let mut value = GraphicsFramePlacement::new(
-            placement.id,
-            reference,
-            PaintRect::new(destination.x, destination.y, destination.width, destination.height),
-        )
-        .with_source_order(usize::try_from(placement.source_order).unwrap_or(usize::MAX))
-        .with_z_index(placement.z_index);
-        if let Some(visible) = placement.visible_destination {
-            value = value.with_visible_destination(Some(PaintRect::new(
-                visible.x,
-                visible.y,
-                visible.width,
-                visible.height,
-            )));
-        } else {
-            value = value.with_visible_destination(None);
+        let source_order = usize::try_from(placement.source_order).unwrap_or(usize::MAX);
+        let Some(projected) = pixel_geometry.placements().get(source_order) else {
+            return Ok(None);
+        };
+        if projected.id() != placement.id || projected.source_order() != source_order {
+            return Ok(None);
         }
+        let mut value = GraphicsFramePlacement::from_pixel_placement(reference, projected);
         if let Some(crop) = placement.crop {
             value =
                 value.with_crop(GraphicsFrameCrop::new(crop.x, crop.y, crop.width, crop.height));
@@ -3846,7 +3735,7 @@ fn engine_graphics_plan(
     output.set_damage(std::iter::empty()).map_err(|error| {
         BindingError::invalid_input(format!("native graphics damage failed: {error}"))
     })?;
-    Ok(output)
+    Ok(Some(output))
 }
 
 fn apply_pending_commit(
@@ -3883,13 +3772,13 @@ fn apply_pending_commit(
         .context
         .graphics
         .as_ref()
-        .filter(|plan| {
-            plan.geometry.session_generation == pending.context.session_generation
-                && plan.geometry.columns == pending.viewport.columns
-                && plan.geometry.rows == pending.viewport.rows
+        .map(|plan| {
+            terminal
+                .trusted_graphics_geometry()
+                .map_or(Ok(None), |trusted| engine_graphics_plan(&layout, plan, &trusted))
         })
-        .map(|plan| engine_graphics_plan(&layout, plan))
-        .transpose()?;
+        .transpose()?
+        .flatten();
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
     let frame = if let Some(graphics) = graphics {
         candidate.commit_frame_with_graphics_plan(options, graphics)

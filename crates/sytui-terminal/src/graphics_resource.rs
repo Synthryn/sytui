@@ -4,7 +4,7 @@
 //! not contain terminal image IDs, placements, or transfer state; those are
 //! session-specific backend concerns.
 
-use std::{collections::BTreeMap, fmt, num::NonZeroU64};
+use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Arc};
 
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceKind,
@@ -667,7 +667,7 @@ struct ContentBlob {
     kind: GraphicsResourceKind,
     format: GraphicsEncoding,
     dimensions: GraphicsDimensions,
-    bytes: Vec<u8>,
+    bytes: Arc<[u8]>,
     resources: usize,
 }
 
@@ -1126,7 +1126,7 @@ impl GraphicsResourceLedger {
             let same_metadata = blob.kind == input.kind
                 && blob.format == input.format
                 && blob.dimensions == input.dimensions;
-            if same_metadata && blob.bytes.as_slice() == input.bytes {
+            if same_metadata && blob.bytes.as_ref() == input.bytes {
                 return Ok(true);
             }
             if same_metadata {
@@ -1147,17 +1147,17 @@ impl GraphicsResourceLedger {
                     && blob.format == key.format()
                     && blob.dimensions == key.dimensions()
             })
-            .map(|blob| blob.bytes.as_slice())
+            .map(|blob| blob.bytes.as_ref())
             .ok_or(GraphicsResourceError::IdentityCollision { id: key.id() })
     }
 
-    fn allocate_bytes(bytes: &[u8]) -> Result<Vec<u8>, GraphicsResourceError> {
+    fn allocate_bytes(bytes: &[u8]) -> Result<Arc<[u8]>, GraphicsResourceError> {
         let mut owned = Vec::new();
         owned
             .try_reserve_exact(bytes.len())
             .map_err(|_| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
         owned.extend_from_slice(bytes);
-        Ok(owned)
+        Ok(Arc::from(owned.into_boxed_slice()))
     }
 
     fn ensure_memory(&self, bytes: usize) -> Result<(), GraphicsResourceError> {
@@ -1190,7 +1190,7 @@ impl GraphicsResourceLedger {
         &mut self,
         hash: GraphicsContentHash,
         input: GraphicsResourceInput<'_>,
-        bytes: Vec<u8>,
+        bytes: Arc<[u8]>,
     ) {
         self.content.entry(hash).or_default().push(ContentBlob {
             kind: input.kind,
@@ -1213,7 +1213,7 @@ impl GraphicsResourceLedger {
             blob.kind == input.kind
                 && blob.format == input.format
                 && blob.dimensions == input.dimensions
-                && blob.bytes.as_slice() == input.bytes
+                && blob.bytes.as_ref() == input.bytes
         }) else {
             return Err(GraphicsResourceError::ContentHashCollision);
         };
@@ -1285,7 +1285,7 @@ fn entry_matches(
                 blob.kind == input.kind
                     && blob.format == input.format
                     && blob.dimensions == input.dimensions
-                    && blob.bytes.as_slice() == input.bytes
+                    && blob.bytes.as_ref() == input.bytes
             })
         })
 }

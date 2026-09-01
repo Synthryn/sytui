@@ -42,13 +42,14 @@ impl BindingErrorKind {
 pub struct BindingError {
     kind: BindingErrorKind,
     cell_surface_kind: Option<CellSurfaceErrorKind>,
+    output_fenced: bool,
     message: String,
 }
 
 impl BindingError {
     /// Creates a typed binding error.
     pub fn new(kind: BindingErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, cell_surface_kind: None, message: message.into() }
+        Self { kind, cell_surface_kind: None, output_fenced: false, message: message.into() }
     }
 
     /// Creates an invalid custom-surface error with its protocol category.
@@ -56,6 +57,7 @@ impl BindingError {
         Self {
             kind: BindingErrorKind::InvalidInput,
             cell_surface_kind: Some(kind),
+            output_fenced: false,
             message: message.into(),
         }
     }
@@ -78,6 +80,17 @@ impl BindingError {
     /// Creates an internal error.
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(BindingErrorKind::Internal, message)
+    }
+
+    /// Creates an invalid-state error carrying the terminal output-fence
+    /// marker used by the native recovery seam.
+    pub fn output_fenced(message: impl Into<String>) -> Self {
+        Self { output_fenced: true, ..Self::invalid_state(message) }
+    }
+
+    /// Returns whether this error requires terminal output recovery.
+    pub const fn is_output_fenced(&self) -> bool {
+        self.output_fenced
     }
 
     /// Returns the typed category of this error.

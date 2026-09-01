@@ -2296,7 +2296,7 @@ mod tests {
     }
 
     #[test]
-    fn current_graphics_plan_is_appended_after_cells_in_one_commit_output() {
+    fn public_graphics_metadata_cannot_enable_untrusted_terminal_output() {
         let session = NativeSession::with_event_limit(2);
         let plan = super::NativeGraphicsPlan {
             geometry: super::NativeGraphicsGeometry {
@@ -2376,9 +2376,9 @@ mod tests {
             .expect("graphics commit accepted");
         let events = drain_ready_events(&session, 1);
         assert_eq!(events.len(), 1);
-        let output = session.drain_output_handle(u32::MAX).expect("graphics output");
-        assert!(output.windows(4).any(|window| window == b"a=t,"));
-        assert!(output.windows(4).any(|window| window == b"a=p,"));
+        let output = session.drain_output_handle(u32::MAX).expect("cell output");
+        assert!(!output.windows(4).any(|window| window == b"a=t,"));
+        assert!(!output.windows(4).any(|window| window == b"a=p,"));
     }
 
     #[test]
