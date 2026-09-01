@@ -772,6 +772,7 @@ struct TrustedGraphicsEvidence {
 
 #[derive(Clone, Debug)]
 struct KittyGraphicsCleanup {
+    source_route_generation: String,
     candidate: KittyFrameBridge,
     envelope: KittyFrameEnvelope,
 }
@@ -1197,6 +1198,7 @@ impl NativeTerminal {
         let window = evidence.geometry.observed.window_pixels?;
         if identity.generation().session() != generation.session()
             || identity.generation().route() != generation.route()
+            || identity.generation().resize() != evidence.resize_generation
             || identity.viewport().columns != u32::from(size.columns)
             || identity.viewport().rows != u32::from(size.rows)
             || identity.cell_dimensions().width() != cell.width
@@ -1285,6 +1287,19 @@ impl NativeTerminal {
         let Some(cleanup) = self.graphics_cleanup.take() else {
             return Ok(());
         };
+        let generation = self.probe_generation();
+        if cleanup.source_route_generation != generation.route() {
+            let (candidate, _) = self
+                .graphics
+                .prepare_cleanup_for_generation(&[], self.maximum_output()?, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "native graphics cleanup generation reset failed: {error}"
+                    ))
+                })?;
+            self.graphics = candidate;
+            return Ok(());
+        }
         if let Err(error) = self.clear_output_fence_after_cleanup() {
             self.graphics_cleanup = Some(cleanup);
             return Err(error);
@@ -1302,14 +1317,29 @@ impl NativeTerminal {
         }
     }
 
-    fn remember_graphics_failure(&mut self, candidate: &KittyFrameBridge, maximum_output: usize) {
-        if !candidate.has_state() {
-            return;
+    fn remember_graphics_failure(
+        &mut self,
+        candidate: &KittyFrameBridge,
+        maximum_output: usize,
+    ) -> BindingResult<()> {
+        if !candidate.has_state() && !self.graphics.has_state() {
+            return Ok(());
         }
-        if let Ok((cleanup_candidate, envelope)) = candidate.prepare_cleanup(&[], maximum_output) {
-            self.graphics_cleanup =
-                Some(KittyGraphicsCleanup { candidate: cleanup_candidate, envelope });
-        }
+        let generation = self.probe_generation();
+        let (cleanup_candidate, envelope) = self
+            .graphics
+            .prepare_cleanup_after_failure(candidate, &[], maximum_output, &generation)
+            .map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native graphics failure cleanup could not be retained: {error}"
+                ))
+            })?;
+        self.graphics_cleanup = Some(KittyGraphicsCleanup {
+            source_route_generation: generation.route().to_owned(),
+            candidate: cleanup_candidate,
+            envelope,
+        });
+        Ok(())
     }
 
     pub(super) fn write_committed_graphics_frame(
@@ -1339,7 +1369,12 @@ impl NativeTerminal {
             let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
                 Ok(receipt) => receipt,
                 Err(error) => {
-                    self.graphics_cleanup = Some(KittyGraphicsCleanup { candidate, envelope });
+                    let generation = self.probe_generation();
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                        source_route_generation: generation.route().to_owned(),
+                        candidate,
+                        envelope,
+                    });
                     return Err(error);
                 }
             };
@@ -1380,7 +1415,7 @@ impl NativeTerminal {
                 // fence even though the terminal may retain its image id.
                 // Retain a bounded delete candidate for every failed frame;
                 // the next write clears it only after cleanup succeeds.
-                self.remember_graphics_failure(&candidate, maximum_output);
+                self.remember_graphics_failure(&candidate, maximum_output)?;
                 return Err(error);
             }
         };
@@ -1444,7 +1479,12 @@ impl NativeTerminal {
             match self.write_frame_envelope(&envelope, None, maximum_writes, &cancel) {
                 Ok(_) => self.graphics = candidate,
                 Err(error) => {
-                    self.graphics_cleanup = Some(KittyGraphicsCleanup { candidate, envelope });
+                    let generation = self.probe_generation();
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                        source_route_generation: generation.route().to_owned(),
+                        candidate,
+                        envelope,
+                    });
                     return Err(error);
                 }
             }

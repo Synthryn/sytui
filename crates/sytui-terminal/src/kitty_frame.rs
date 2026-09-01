@@ -93,6 +93,30 @@ impl KittyFrameEnvelope {
         self.has_graphics = true;
     }
 
+    /// Append cell bytes after already queued graphics cleanup or placement
+    /// commands. This is crate-private because callers must choose the
+    /// ordering from a validated frame plan.
+    pub(crate) fn push_cells_after_graphics(&mut self, bytes: impl AsRef<[u8]>) {
+        self.bytes.extend_from_slice(bytes.as_ref());
+    }
+
+    /// Prepend already framed graphics while preserving transfer boundaries.
+    pub(crate) fn prepend_graphics(&mut self, bytes: impl AsRef<[u8]>) {
+        let bytes = bytes.as_ref();
+        if bytes.is_empty() {
+            return;
+        }
+        let prefix_len = bytes.len();
+        let mut combined = Vec::with_capacity(prefix_len.saturating_add(self.bytes.len()));
+        combined.extend_from_slice(bytes);
+        combined.extend_from_slice(&self.bytes);
+        self.bytes = combined;
+        for boundary in &mut self.non_final_graphics_boundaries {
+            *boundary = boundary.saturating_add(prefix_len);
+        }
+        self.has_graphics = true;
+    }
+
     /// Return the unwrapped cell-plus-graphics bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
