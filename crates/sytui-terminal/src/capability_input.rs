@@ -25,6 +25,14 @@ pub const INPUT_KEYBOARD_PRESS: &str = "keyboard.press";
 pub const INPUT_KEYBOARD_REPEAT: &str = "keyboard.repeat";
 /// Ledger feature name for keyboard release reports.
 pub const INPUT_KEYBOARD_RELEASE: &str = "keyboard.release";
+/// Ledger feature name for keyboard modifier reports.
+pub const INPUT_KEYBOARD_MODIFIERS: &str = "keyboard.modifiers";
+/// Ledger feature name for alternate physical keyboard keys.
+pub const INPUT_KEYBOARD_ALTERNATES: &str = "keyboard.alternates";
+/// Ledger feature name for associated committed keyboard text.
+pub const INPUT_KEYBOARD_ASSOCIATED_TEXT: &str = "keyboard.associated-text";
+/// Compatibility spelling for associated keyboard text evidence.
+pub const INPUT_KEYBOARD_TEXT: &str = INPUT_KEYBOARD_ASSOCIATED_TEXT;
 /// Ledger feature name for focus reports.
 pub const INPUT_FOCUS: &str = "focus";
 /// Ledger feature name for bracketed paste reports.
@@ -134,6 +142,19 @@ impl KeyboardFlags {
     /// Report associated text.
     pub const REPORT_ASSOCIATED_TEXT: u16 = 1 << 4;
 
+    /// Every Kitty keyboard enhancement understood by the parser.
+    pub const SUPPORTED: u16 = Self::DISAMBIGUATE_ESCAPE_CODES
+        | Self::REPORT_EVENT_TYPES
+        | Self::REPORT_ALTERNATE_KEYS
+        | Self::REPORT_ALL_KEYS_AS_ESCAPE_CODES
+        | Self::REPORT_ASSOCIATED_TEXT;
+    /// Alias for all flags supported by this boundary.
+    pub const ALL: u16 = Self::SUPPORTED;
+    /// Explicit spelling for the accepted wire flag mask.
+    pub const SUPPORTED_FLAGS: u16 = Self::SUPPORTED;
+    /// Alias for the known Kitty keyboard flag mask.
+    pub const KNOWN: u16 = Self::SUPPORTED;
+
     /// Short alias for the first Kitty flag.
     pub const DISAMBIGUATE: u16 = Self::DISAMBIGUATE_ESCAPE_CODES;
     /// Short alias for event-type reporting.
@@ -169,6 +190,18 @@ impl KeyboardFlags {
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
+    }
+
+    /// Keeps only flags understood by this input boundary.
+    #[must_use]
+    pub const fn supported(self) -> Self {
+        Self::new(self.0 & Self::SUPPORTED)
+    }
+
+    /// Alias for [`Self::supported`] used by negotiation callers.
+    #[must_use]
+    pub const fn accepted(self) -> Self {
+        self.supported()
     }
 }
 
@@ -286,6 +319,12 @@ pub struct KeyboardCapabilities {
     pub protocol_evidence: CapabilityEvidenceRecord,
     /// Supported key event phases.
     pub phases: KeyPhaseCapabilities,
+    /// Evidence that modifier fields were observed and decoded.
+    pub modifiers: CapabilityEvidenceRecord,
+    /// Evidence that alternate physical keys were observed and decoded.
+    pub alternate_keys: CapabilityEvidenceRecord,
+    /// Evidence that associated committed text was observed and decoded.
+    pub associated_text: CapabilityEvidenceRecord,
 }
 
 impl KeyboardCapabilities {
@@ -298,6 +337,9 @@ impl KeyboardCapabilities {
             flags: KeyboardFlags::empty(),
             protocol_evidence: CapabilityEvidenceRecord::unknown(session_generation),
             phases: KeyPhaseCapabilities::unknown(session_generation),
+            modifiers: CapabilityEvidenceRecord::unknown(session_generation),
+            alternate_keys: CapabilityEvidenceRecord::unknown(session_generation),
+            associated_text: CapabilityEvidenceRecord::unknown(session_generation),
         }
     }
 
@@ -320,6 +362,13 @@ impl KeyboardCapabilities {
                 CapabilityConfidence::Confirmed,
             ),
             phases: KeyPhaseCapabilities::classic(session_generation),
+            modifiers: evidence(
+                session_generation,
+                CapabilityEvidenceSource::Platform,
+                CapabilityConfidence::Confirmed,
+            ),
+            alternate_keys: CapabilityEvidenceRecord::unknown(session_generation),
+            associated_text: CapabilityEvidenceRecord::unknown(session_generation),
         }
     }
 
@@ -378,6 +427,9 @@ impl KeyboardCapabilities {
                 CapabilityConfidence::Observed,
             ),
             phases: KeyPhaseCapabilities::classic(session_generation),
+            modifiers: CapabilityEvidenceRecord::unknown(session_generation),
+            alternate_keys: CapabilityEvidenceRecord::unknown(session_generation),
+            associated_text: CapabilityEvidenceRecord::unknown(session_generation),
         }
     }
 
@@ -387,7 +439,10 @@ impl KeyboardCapabilities {
         if matches!(protocol, KeyboardProtocol::Classic) {
             return true;
         }
-        self.protocol == protocol && self.protocol_evidence.enables()
+        let same_protocol = self.protocol == protocol
+            || (matches!(protocol, KeyboardProtocol::CsiU)
+                && matches!(self.protocol, KeyboardProtocol::Kitty));
+        same_protocol && self.protocol_evidence.enables()
     }
 
     /// Returns whether classic key presses remain available as a fallback.
@@ -425,6 +480,33 @@ impl KeyboardCapabilities {
         self.supports_phase(KeyPhase::Release)
     }
 
+    /// Returns whether modifier fields are current and enabled.
+    #[must_use]
+    pub fn supports_modifiers(self) -> bool {
+        self.modifiers.is_current(self.protocol_evidence.session_generation)
+            && self.modifiers.enables()
+    }
+
+    /// Returns whether alternate physical keys are current and enabled.
+    #[must_use]
+    pub fn supports_alternate_keys(self) -> bool {
+        self.alternate_keys.is_current(self.protocol_evidence.session_generation)
+            && self.alternate_keys.enables()
+    }
+
+    /// Returns whether associated committed text is current and enabled.
+    #[must_use]
+    pub fn supports_associated_text(self) -> bool {
+        self.associated_text.is_current(self.protocol_evidence.session_generation)
+            && self.associated_text.enables()
+    }
+
+    /// Alias for [`Self::supports_associated_text`].
+    #[must_use]
+    pub fn supports_text(self) -> bool {
+        self.supports_associated_text()
+    }
+
     /// Returns a copy with one phase's evidence replaced.
     ///
     /// # Errors
@@ -448,6 +530,69 @@ impl KeyboardCapabilities {
             KeyPhase::Repeat => self.phases.repeat = record,
             KeyPhase::Release => self.phases.release = record,
         }
+        Ok(self)
+    }
+
+    /// Returns a copy with modifier evidence replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `record` is
+    /// from another keyboard capability session.
+    pub const fn with_modifier_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
+        self.modifiers = record;
+        Ok(self)
+    }
+
+    /// Returns a copy with alternate-key evidence replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `record` is
+    /// from another keyboard capability session.
+    pub const fn with_alternate_key_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
+        self.alternate_keys = record;
+        Ok(self)
+    }
+
+    /// Returns a copy with associated-text evidence replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError::StaleGeneration`] when `record` is
+    /// from another keyboard capability session.
+    pub const fn with_associated_text_evidence(
+        mut self,
+        record: CapabilityEvidenceRecord,
+    ) -> Result<Self, InputCapabilityError> {
+        let expected = self.protocol_evidence.session_generation;
+        if record.session_generation != expected {
+            return Err(InputCapabilityError::StaleGeneration {
+                expected,
+                actual: record.session_generation,
+            });
+        }
+        self.associated_text = record;
         Ok(self)
     }
 
@@ -709,6 +854,9 @@ impl InputCapabilities {
                 flags: KeyboardFlags::empty(),
                 protocol_evidence: unknown,
                 phases: KeyPhaseCapabilities::unknown(session_generation),
+                modifiers: unknown,
+                alternate_keys: unknown,
+                associated_text: unknown,
             },
             focus: unknown,
             bracketed_paste: unknown,
@@ -773,6 +921,9 @@ impl InputCapabilities {
                 repeat: ledger.get(INPUT_KEYBOARD_REPEAT),
                 release: ledger.get(INPUT_KEYBOARD_RELEASE),
             },
+            modifiers: ledger.get(INPUT_KEYBOARD_MODIFIERS),
+            alternate_keys: ledger.get(INPUT_KEYBOARD_ALTERNATES),
+            associated_text: ledger.get(INPUT_KEYBOARD_ASSOCIATED_TEXT),
         };
         let mouse = MouseCapabilities {
             classic: ledger.get(INPUT_MOUSE_CLASSIC),
@@ -804,6 +955,9 @@ impl InputCapabilities {
             && self.accepts(keyboard.phases.press)
             && self.accepts(keyboard.phases.repeat)
             && self.accepts(keyboard.phases.release)
+            && self.accepts(keyboard.modifiers)
+            && self.accepts(keyboard.alternate_keys)
+            && self.accepts(keyboard.associated_text)
     }
 
     fn accepts_mouse(&self, mouse: MouseCapabilities) -> bool {
@@ -829,6 +983,30 @@ impl InputCapabilities {
     #[must_use]
     pub fn supports_key_phase(self, phase: KeyPhase) -> bool {
         self.accepts_keyboard(self.keyboard) && self.keyboard.supports_phase(phase)
+    }
+
+    /// Returns whether current keyboard modifier evidence is enabled.
+    #[must_use]
+    pub fn supports_keyboard_modifiers(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_modifiers()
+    }
+
+    /// Returns whether current alternate-key evidence is enabled.
+    #[must_use]
+    pub fn supports_keyboard_alternates(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_alternate_keys()
+    }
+
+    /// Returns whether current associated-text evidence is enabled.
+    #[must_use]
+    pub fn supports_keyboard_associated_text(self) -> bool {
+        self.accepts_keyboard(self.keyboard) && self.keyboard.supports_associated_text()
+    }
+
+    /// Alias for [`Self::supports_keyboard_associated_text`].
+    #[must_use]
+    pub fn supports_keyboard_text(self) -> bool {
+        self.supports_keyboard_associated_text()
     }
 
     /// Returns whether focus reports are available.
@@ -998,6 +1176,9 @@ impl InputCapabilities {
                 keyboard.phases.press,
                 keyboard.phases.repeat,
                 keyboard.phases.release,
+                keyboard.modifiers,
+                keyboard.alternate_keys,
+                keyboard.associated_text,
             ]
             .into_iter()
             .find(|record| !self.accepts(*record))
@@ -1071,6 +1252,7 @@ mod tests {
 
         assert!(input.supports_keyboard());
         assert!(input.keyboard.supports_press());
+        assert!(input.keyboard.supports_modifiers());
         assert!(!input.keyboard.supports_repeat());
         assert!(!input.keyboard.supports_release());
         assert_eq!(input.mouse.protocol(), Some(MouseProtocol::Classic));
