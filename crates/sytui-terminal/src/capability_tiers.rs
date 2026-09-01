@@ -129,7 +129,7 @@ pub enum DowngradeReasonCode {
     RouteUnicode,
     /// The route does not preserve keyboard input.
     RouteKeyboard,
-    /// Current input does not retain the classic keyboard path.
+    /// Current input does not prove a current keyboard protocol.
     InputKeyboard,
     /// The route does not preserve color output.
     RouteColor,
@@ -149,6 +149,8 @@ pub enum DowngradeReasonCode {
     InputFocus,
     /// Current input does not prove bracketed paste reports.
     InputPaste,
+    /// The route does not preserve bracketed paste reports.
+    RouteBracketedPaste,
     /// The route does not preserve mouse input.
     RouteMouse,
     /// Current input does not prove mouse motion.
@@ -177,7 +179,7 @@ pub enum DowngradeReasonCode {
 
 impl DowngradeReasonCode {
     /// Every reason code in stable declaration order.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::GenerationMismatch,
         Self::RouteRawMode,
         Self::RouteAlternateScreen,
@@ -194,6 +196,7 @@ impl DowngradeReasonCode {
         Self::InputModifiers,
         Self::InputFocus,
         Self::InputPaste,
+        Self::RouteBracketedPaste,
         Self::RouteMouse,
         Self::InputMouseMotion,
         Self::InputPixelMouse,
@@ -228,6 +231,7 @@ impl DowngradeReasonCode {
             Self::InputModifiers => "input-modifiers",
             Self::InputFocus => "input-focus",
             Self::InputPaste => "input-paste",
+            Self::RouteBracketedPaste => "route-bracketed-paste",
             Self::RouteMouse => "route-mouse",
             Self::InputMouseMotion => "input-mouse-motion",
             Self::InputPixelMouse => "input-pixel-mouse",
@@ -265,6 +269,7 @@ impl DowngradeReasonCode {
             Self::InputModifiers => "keyboard modifier fields are not currently proven",
             Self::InputFocus => "focus reports are not currently proven",
             Self::InputPaste => "bracketed paste reports are not currently proven",
+            Self::RouteBracketedPaste => "the route does not preserve bracketed paste reports",
             Self::RouteMouse => "the route does not preserve mouse input",
             Self::InputMouseMotion => "mouse motion reports are not currently proven",
             Self::InputPixelMouse => "pixel mouse coordinates are not currently proven",
@@ -288,17 +293,14 @@ impl DowngradeReasonCode {
 /// One stable, bounded reason for lowering a requested tier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DowngradeReason {
-    /// Stable machine-readable reason code.
-    pub code: DowngradeReasonCode,
-    /// Stable human-readable explanation.
-    pub explanation: &'static str,
+    code: DowngradeReasonCode,
 }
 
 impl DowngradeReason {
     /// Construct the canonical reason for a code.
     #[must_use]
     pub const fn new(code: DowngradeReasonCode) -> Self {
-        Self { code, explanation: code.explanation() }
+        Self { code }
     }
 
     /// Return the stable code spelling.
@@ -310,13 +312,19 @@ impl DowngradeReason {
     /// Return the stable explanation.
     #[must_use]
     pub const fn explanation_text(self) -> &'static str {
-        self.explanation
+        self.code.explanation()
+    }
+
+    /// Return the canonical bounded explanation.
+    #[must_use]
+    pub const fn explanation(self) -> &'static str {
+        self.code.explanation()
     }
 }
 
 impl fmt::Display for DowngradeReason {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.code.as_str(), self.explanation)
+        write!(formatter, "{}: {}", self.code.as_str(), self.code.explanation())
     }
 }
 
@@ -531,7 +539,12 @@ fn cell_failure(evidence: &TierEvidence) -> Option<DowngradeReason> {
         .or_else(|| require_route(&evidence.route, "cursor", DowngradeReasonCode::RouteCursor))
         .or_else(|| require_route(&evidence.route, "unicode", DowngradeReasonCode::RouteUnicode))
         .or_else(|| require_route(&evidence.route, "keyboard", DowngradeReasonCode::RouteKeyboard))
-        .or_else(|| require(evidence.input.supports_keyboard(), DowngradeReasonCode::InputKeyboard))
+        .or_else(|| {
+            require(
+                supports_current_keyboard_protocol(&evidence.input),
+                DowngradeReasonCode::InputKeyboard,
+            )
+        })
 }
 
 fn enhanced_cell_failure(evidence: &TierEvidence) -> Option<DowngradeReason> {
@@ -577,6 +590,13 @@ fn enhanced_cell_failure(evidence: &TierEvidence) -> Option<DowngradeReason> {
             )
         })
         .or_else(|| require(evidence.input.supports_focus(), DowngradeReasonCode::InputFocus))
+        .or_else(|| {
+            require_route(
+                &evidence.route,
+                "bracketed-paste",
+                DowngradeReasonCode::RouteBracketedPaste,
+            )
+        })
         .or_else(|| require(evidence.input.supports_paste(), DowngradeReasonCode::InputPaste))
         .or_else(|| require_route(&evidence.route, "mouse", DowngradeReasonCode::RouteMouse))
         .or_else(|| {
@@ -718,6 +738,11 @@ fn require_route(
     require(route.supports(capability), code)
 }
 
+fn supports_current_keyboard_protocol(input: &InputCapabilities) -> bool {
+    let evidence = input.keyboard.protocol_evidence;
+    evidence.is_current(input.session_generation()) && evidence.enables()
+}
+
 fn supports_enhanced_keyboard(input: &InputCapabilities) -> bool {
     input.supports_keyboard_protocol(KeyboardProtocol::Kitty)
         || input.supports_keyboard_protocol(KeyboardProtocol::CsiU)
@@ -853,13 +878,179 @@ mod tests {
         let decision = TierPolicy::evaluate(&evidence);
         assert_eq!(decision.tier, None);
         assert_eq!(
-            decision.reason.map(|reason| reason.code),
+            decision.reason.map(DowngradeReason::code),
             Some(DowngradeReasonCode::RouteRawMode)
         );
         for code in DowngradeReasonCode::ALL {
             assert!(!code.as_str().is_empty());
             assert!(!code.explanation().is_empty());
             assert!(code.explanation().len() <= 128);
+        }
+    }
+
+    #[test]
+    fn classic_fallback_without_protocol_evidence_does_not_enable_cell() {
+        let mut profile = evidence(7, true);
+        profile.input = InputCapabilities::new(7);
+
+        assert_eq!(
+            CapabilityTier::Cell.failure_reason(&profile).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::InputKeyboard)
+        );
+        assert_eq!(TierPolicy::evaluate(&profile).tier, None);
+    }
+
+    #[test]
+    fn keyboard_protocol_unknown_unsupported_and_conflicting_evidence_fail_closed() {
+        let mut unknown = evidence(7, true);
+        unknown.input = InputCapabilities::new(7);
+        assert_eq!(
+            CapabilityTier::Cell.failure_reason(&unknown).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::InputKeyboard)
+        );
+
+        let mut unsupported = evidence(7, true);
+        unsupported.input.keyboard.protocol_evidence = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Confirmed,
+            7,
+            1,
+        );
+        assert_eq!(
+            CapabilityTier::Cell.failure_reason(&unsupported).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::InputKeyboard)
+        );
+
+        let mut ledger = crate::CapabilityLedger::new(7);
+        let _ = ledger.observe(
+            crate::INPUT_KEYBOARD_CLASSIC,
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Probe,
+            CapabilityConfidence::Observed,
+        );
+        let _ = ledger.observe(
+            crate::INPUT_KEYBOARD_CLASSIC,
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Probe,
+            CapabilityConfidence::Observed,
+        );
+        let mut conflicting = evidence(7, true);
+        conflicting.input = InputCapabilities::from_ledger(&ledger);
+        assert_eq!(conflicting.input.keyboard.protocol_evidence.state, CapabilityEvidence::Unknown);
+        assert_eq!(
+            CapabilityTier::Cell.failure_reason(&conflicting).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::InputKeyboard)
+        );
+    }
+
+    #[test]
+    fn enhanced_cell_requires_route_bracketed_paste_preservation() {
+        let mut profile = evidence(7, true);
+        let _ = profile.route.terminal.observe(
+            "bracketed-paste",
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::RouteObservation,
+            CapabilityConfidence::Confirmed,
+        );
+
+        assert_eq!(
+            CapabilityTier::EnhancedCell.failure_reason(&profile).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::RouteBracketedPaste)
+        );
+        assert_eq!(TierPolicy::evaluate(&profile).tier, Some(CapabilityTier::Media));
+    }
+
+    #[test]
+    fn route_qualified_predicates_have_stable_failure_codes() {
+        let cases = [
+            (CapabilityTier::Cell, "raw-mode", DowngradeReasonCode::RouteRawMode),
+            (CapabilityTier::Cell, "alternate-screen", DowngradeReasonCode::RouteAlternateScreen),
+            (CapabilityTier::Cell, "cursor", DowngradeReasonCode::RouteCursor),
+            (CapabilityTier::Cell, "unicode", DowngradeReasonCode::RouteUnicode),
+            (CapabilityTier::Cell, "keyboard", DowngradeReasonCode::RouteKeyboard),
+            (CapabilityTier::EnhancedCell, "color", DowngradeReasonCode::RouteColor),
+            (
+                CapabilityTier::EnhancedCell,
+                "synchronized-output",
+                DowngradeReasonCode::RouteSynchronizedOutput,
+            ),
+            (
+                CapabilityTier::EnhancedCell,
+                "bracketed-paste",
+                DowngradeReasonCode::RouteBracketedPaste,
+            ),
+            (CapabilityTier::EnhancedCell, "mouse", DowngradeReasonCode::RouteMouse),
+            (CapabilityTier::Media, crate::CAPABILITY_IMAGES, DowngradeReasonCode::RouteImages),
+        ];
+
+        let states = [
+            ("unknown", CapabilityEvidence::Unknown, CapabilityEvidenceSource::RouteObservation),
+            (
+                "unsupported",
+                CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::RouteObservation,
+            ),
+            ("conflict", CapabilityEvidence::Unsupported, CapabilityEvidenceSource::Platform),
+        ];
+        for (tier, capability, expected) in cases {
+            for (state_name, state, source) in states {
+                let mut profile = evidence(7, true);
+                if capability == crate::CAPABILITY_IMAGES {
+                    profile.route.graphics.images = if state_name == "unsupported" {
+                        CapabilityEvidenceRecord::new(
+                            state,
+                            source,
+                            CapabilityConfidence::Confirmed,
+                            7,
+                            1,
+                        )
+                    } else {
+                        CapabilityEvidenceRecord::unknown(7)
+                    };
+                } else if state_name == "unknown" {
+                    let _ = profile.route.terminal.clear(capability);
+                } else {
+                    let _ = profile.route.terminal.observe(
+                        capability,
+                        state,
+                        source,
+                        CapabilityConfidence::Confirmed,
+                    );
+                }
+                assert_eq!(
+                    tier.failure_reason(&profile).map(DowngradeReason::code),
+                    Some(expected),
+                    "{capability} {state_name} should have a stable route reason"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn conflicting_route_bracketed_paste_evidence_stays_disabled() {
+        let mut profile = evidence(7, true);
+        let _ = profile.route.terminal.observe(
+            "bracketed-paste",
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Platform,
+            CapabilityConfidence::Confirmed,
+        );
+        assert_eq!(profile.route.record("bracketed-paste").state, CapabilityEvidence::Unknown);
+        assert_eq!(
+            CapabilityTier::EnhancedCell.failure_reason(&profile).map(DowngradeReason::code),
+            Some(DowngradeReasonCode::RouteBracketedPaste)
+        );
+    }
+
+    #[test]
+    fn every_reason_is_canonical_and_cannot_carry_custom_text() {
+        for code in DowngradeReasonCode::ALL {
+            let reason = DowngradeReason::new(code);
+            assert_eq!(reason.code(), code);
+            assert_eq!(reason.explanation(), code.explanation());
+            assert_eq!(reason.explanation_text(), code.explanation());
+            assert_eq!(reason.to_string(), format!("{}: {}", code.as_str(), code.explanation()));
         }
     }
 
@@ -895,7 +1086,7 @@ mod tests {
                         CapabilityEvidenceRecord::unknown(7);
                 }
             }
-            assert_eq!(tier.failure_reason(&profile).map(|reason| reason.code), Some(expected));
+            assert_eq!(tier.failure_reason(&profile).map(DowngradeReason::code), Some(expected));
             assert!(tier.resolve(&profile).tier.is_none_or(|selected| selected < tier));
         }
     }
@@ -916,7 +1107,7 @@ mod tests {
         profile.route = intersection;
         assert_eq!(TierPolicy::evaluate(&profile).tier, Some(CapabilityTier::EnhancedCell));
         assert_eq!(
-            CapabilityTier::Media.failure_reason(&profile).map(|reason| reason.code),
+            CapabilityTier::Media.failure_reason(&profile).map(DowngradeReason::code),
             Some(DowngradeReasonCode::RouteImages)
         );
     }
@@ -955,7 +1146,10 @@ mod tests {
         let mut profile = evidence(7, true);
         profile.encoding = GraphicsCapabilityProfile::unknown(8);
         let reason = CapabilityTier::Media.failure_reason(&profile);
-        assert_eq!(reason.map(|reason| reason.code), Some(DowngradeReasonCode::GenerationMismatch));
+        assert_eq!(
+            reason.map(DowngradeReason::code),
+            Some(DowngradeReasonCode::GenerationMismatch)
+        );
     }
 
     #[test]
@@ -1016,7 +1210,7 @@ mod tests {
 
         profile.geometry.resize();
         assert_eq!(
-            CapabilityTier::CompositedMedia.failure_reason(&profile).map(|reason| reason.code),
+            CapabilityTier::CompositedMedia.failure_reason(&profile).map(DowngradeReason::code),
             Some(DowngradeReasonCode::GeometryPixels)
         );
     }
