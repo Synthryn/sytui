@@ -426,6 +426,14 @@ impl KittyFrameBridge {
         self.last_cell_bytes = Some(cell_bytes.to_vec());
     }
 
+    /// Invalidate the retained cell frame without retiring graphics state.
+    ///
+    /// A successful resize changes the terminal cell viewport while existing
+    /// Kitty identities still require explicit cleanup by the next frame.
+    pub fn invalidate_cell_cache(&mut self) {
+        self.last_cell_bytes = None;
+    }
+
     fn prepare_without_proof(
         &self,
         cell_bytes: &[u8],
@@ -1769,6 +1777,26 @@ mod tests {
             bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("unchanged frame");
         assert!(repeat.is_empty());
         assert!(!repeat.has_graphics());
+        assert_eq!(candidate.resource_count(), 1);
+        assert_eq!(candidate.residency_count(), 1);
+        assert_eq!(candidate.placement_count(), 1);
+    }
+
+    #[test]
+    fn resize_invalidates_cells_without_retiring_graphics_state() {
+        let (text, graphics) = proof();
+        let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (mut bridge, _) = KittyFrameBridge::new()
+            .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+            .expect("initial frame");
+        bridge.invalidate_cell_cache();
+
+        let mut resized = plan;
+        resized.geometry.resize_generation = 2;
+        let (mut candidate, frame) = bridge
+            .prepare(b"cells", &resized, Some(&text), Some(&graphics))
+            .expect("resized frame");
+        assert_eq!(frame.as_bytes(), b"cells");
         assert_eq!(candidate.resource_count(), 1);
         assert_eq!(candidate.residency_count(), 1);
         assert_eq!(candidate.placement_count(), 1);

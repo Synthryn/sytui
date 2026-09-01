@@ -760,8 +760,6 @@ pub(super) struct NativeTerminal {
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
-    last_graphics_signature: Option<u64>,
-    last_cell_bytes: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug)]
@@ -776,106 +774,6 @@ struct KittyGraphicsCleanup {
     source_route_generation: String,
     candidate: KittyFrameBridge,
     envelope: KittyFrameEnvelope,
-}
-
-fn graphics_signature(plan: &sytui_engine::GraphicsFramePlan) -> u64 {
-    let mut hash = 14_695_981_039_346_656_037_u64;
-    let mut add = |value: u64| {
-        hash ^= value;
-        hash = hash.wrapping_mul(1_099_511_628_211);
-    };
-    if let Some(identity) = plan.geometry() {
-        add(1);
-        add(identity.layout_hash());
-        add(u64::from(identity.viewport().columns));
-        add(u64::from(identity.viewport().rows));
-        add(identity.generation().session());
-        add(identity.generation().resize());
-        for byte in identity.generation().route().as_bytes() {
-            add(u64::from(*byte));
-        }
-        add(u64::from(identity.cell_dimensions().width()));
-        add(u64::from(identity.cell_dimensions().height()));
-        add(u64::from(identity.window_pixels().width()));
-        add(u64::from(identity.window_pixels().height()));
-    }
-    add(u64::try_from(plan.resources().len()).unwrap_or(u64::MAX));
-    for resource in plan.resources() {
-        add(resource.resource().get());
-        add(resource.resource().generation());
-        add(u64::from(resource.width()));
-        add(u64::from(resource.height()));
-        for byte in resource.rgba() {
-            add(u64::from(*byte));
-        }
-    }
-    add(u64::try_from(plan.placements().len()).unwrap_or(u64::MAX));
-    for placement in plan.placements() {
-        add(placement.id());
-        add(placement.resource().get());
-        add(placement.resource().generation());
-        let destination = placement.destination();
-        add(u64::from_ne_bytes(i64::from(destination.x).to_ne_bytes()));
-        add(u64::from_ne_bytes(i64::from(destination.y).to_ne_bytes()));
-        add(u64::from(destination.width));
-        add(u64::from(destination.height));
-        if let Some(visible) = placement.visible_destination() {
-            add(1);
-            add(u64::from_ne_bytes(i64::from(visible.x).to_ne_bytes()));
-            add(u64::from_ne_bytes(i64::from(visible.y).to_ne_bytes()));
-            add(u64::from(visible.width));
-            add(u64::from(visible.height));
-        } else {
-            add(0);
-        }
-        if let Some(crop) = placement.crop() {
-            add(1);
-            add(u64::from(crop.x));
-            add(u64::from(crop.y));
-            add(u64::from(crop.width));
-            add(u64::from(crop.height));
-        } else {
-            add(0);
-        }
-        add(u64::from_ne_bytes(i64::from(placement.z_index()).to_ne_bytes()));
-        add(u64::try_from(placement.source_order()).unwrap_or(u64::MAX));
-    }
-    add(u64::try_from(plan.damage().len()).unwrap_or(u64::MAX));
-    for damage in plan.damage() {
-        add(u64::from_ne_bytes(i64::from(damage.x).to_ne_bytes()));
-        add(u64::from_ne_bytes(i64::from(damage.y).to_ne_bytes()));
-        add(u64::from(damage.width));
-        add(u64::from(damage.height));
-    }
-    if let Some(promotion) = plan.promotion() {
-        add(1);
-        add(u64::try_from(promotion.promotions().len()).unwrap_or(u64::MAX));
-        for context in promotion.promotions() {
-            add(u64::try_from(context.context().get()).unwrap_or(u64::MAX));
-            add(u64::try_from(context.source_order()).unwrap_or(u64::MAX));
-            let bounds = context.bounds();
-            add(u64::from_ne_bytes(i64::from(bounds.x).to_ne_bytes()));
-            add(u64::from_ne_bytes(i64::from(bounds.y).to_ne_bytes()));
-            add(u64::from(bounds.width));
-            add(u64::from(bounds.height));
-            add(u64::try_from(context.reasons().reasons().len()).unwrap_or(u64::MAX));
-            for reason in context.reasons().reasons() {
-                add(u64::from(reason.numeric_code()));
-            }
-            for source_order in context.source_orders() {
-                add(u64::try_from(*source_order).unwrap_or(u64::MAX));
-            }
-        }
-        add(u64::try_from(promotion.fallbacks().len()).unwrap_or(u64::MAX));
-        for fallback in promotion.fallbacks() {
-            add(u64::try_from(fallback.context().get()).unwrap_or(u64::MAX));
-            add(u64::try_from(fallback.source_order()).unwrap_or(u64::MAX));
-            add(u64::from(fallback.reason() as u8));
-        }
-    } else {
-        add(0);
-    }
-    hash
 }
 
 impl NativeTerminal {
@@ -937,8 +835,6 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
-            last_graphics_signature: None,
-            last_cell_bytes: None,
         })
     }
 
@@ -956,8 +852,6 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
-            last_graphics_signature: None,
-            last_cell_bytes: None,
         })
     }
 
@@ -1093,8 +987,6 @@ impl NativeTerminal {
         );
         self.trusted_graphics =
             Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
-        self.last_graphics_signature = None;
-        self.last_cell_bytes = None;
         Ok(())
     }
 
@@ -1108,8 +1000,6 @@ impl NativeTerminal {
 
     pub(super) fn commit_cell_bytes(&mut self, cell_bytes: &[u8]) {
         self.graphics.commit_cell_bytes(cell_bytes);
-        self.last_graphics_signature = None;
-        self.last_cell_bytes = Some(cell_bytes.to_vec());
     }
 
     #[cfg(test)]
@@ -1309,8 +1199,6 @@ impl NativeTerminal {
                     ))
                 })?;
             self.graphics = candidate;
-            self.last_graphics_signature = None;
-            self.last_cell_bytes = None;
             return Ok(());
         }
         if let Err(error) = self.clear_output_fence_after_cleanup() {
@@ -1321,8 +1209,6 @@ impl NativeTerminal {
         match result {
             Ok(_) => {
                 self.graphics = cleanup.candidate;
-                self.last_graphics_signature = None;
-                self.last_cell_bytes = None;
                 Ok(())
             }
             Err(error) => {
@@ -1338,8 +1224,6 @@ impl NativeTerminal {
         maximum_output: usize,
     ) -> BindingResult<()> {
         if !candidate.has_state() && !self.graphics.has_state() {
-            self.last_graphics_signature = None;
-            self.last_cell_bytes = None;
             return Ok(());
         }
         let generation = self.probe_generation();
@@ -1351,8 +1235,6 @@ impl NativeTerminal {
                     "native graphics failure cleanup could not be retained: {error}"
                 ))
             })?;
-        self.last_graphics_signature = None;
-        self.last_cell_bytes = None;
         self.graphics_cleanup = Some(KittyGraphicsCleanup {
             source_route_generation: generation.route().to_owned(),
             candidate: cleanup_candidate,
@@ -1394,14 +1276,10 @@ impl NativeTerminal {
                         candidate,
                         envelope,
                     });
-                    self.last_graphics_signature = None;
-                    self.last_cell_bytes = None;
                     return Err(error);
                 }
             };
             self.graphics = candidate;
-            self.last_graphics_signature = None;
-            self.last_cell_bytes = Some(cell_bytes.to_vec());
             return Ok(receipt);
         };
         let Some(trusted) = self.trusted_graphics_evidence() else {
@@ -1411,15 +1289,6 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
-        let signature = graphics.map(graphics_signature);
-        if signature.is_some()
-            && signature == self.last_graphics_signature
-            && self.last_cell_bytes.as_deref() == Some(cell_bytes)
-        {
-            let envelope = KittyFrameEnvelope::new(Vec::new());
-            let receipt = self.write_frame_envelope(&envelope, None, maximum_writes, cancel)?;
-            return Ok(receipt);
-        }
         let (candidate, envelope) = self
             .graphics
             .prepare_with_budget(
@@ -1446,8 +1315,6 @@ impl NativeTerminal {
             }
         };
         self.graphics = candidate;
-        self.last_graphics_signature = signature;
-        self.last_cell_bytes = Some(cell_bytes.to_vec());
         Ok(receipt)
     }
 
@@ -1472,8 +1339,7 @@ impl NativeTerminal {
         };
         if result.is_ok() {
             self.trusted_graphics = None;
-            self.last_graphics_signature = None;
-            self.last_cell_bytes = None;
+            self.graphics.invalidate_cell_cache();
         }
         result
     }
@@ -2087,6 +1953,39 @@ mod tests {
             .write_committed_graphics_frame(b"forced-cells", None, 8, &AtomicBool::new(false))
             .expect("forced-cell frame");
         assert_eq!(terminal.take_output(usize::MAX).expect("forced-cell output"), b"forced-cells");
+    }
+
+    #[test]
+    fn resize_invalidates_cell_cache_before_replaying_same_graphics_frame() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        allow_static_composition(&mut terminal, 7);
+        let initial = reference_graphics_plan(7);
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
+            .expect("initial graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        assert_eq!(terminal.resize(10, 5).expect("resize"), TerminalSize::new(10, 5));
+        assert!(terminal.graphics.has_state());
+        terminal
+            .install_trusted_graphics_for_test(8, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("resized trusted test evidence");
+        allow_static_composition(&mut terminal, 8);
+        let resized = reference_graphics_plan(8);
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&resized), 8, &AtomicBool::new(false))
+            .expect("resized graphics frame");
+        let output = terminal.take_output(usize::MAX).expect("resized output");
+        assert!(output.ends_with(b"cells"));
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+        assert!(output.windows(4).any(|window| window == b"a=t,"));
+        assert_eq!(terminal.graphics.resource_count(), 1);
+        assert_eq!(terminal.graphics.residency_count(), 1);
+        assert_eq!(terminal.graphics.placement_count(), 2);
     }
 
     #[test]
