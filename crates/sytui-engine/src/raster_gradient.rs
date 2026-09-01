@@ -13,9 +13,10 @@ use std::{fmt, iter::IntoIterator};
 
 use super::{
     paint::{
-        GradientStop, MAX_GRADIENT_POSITION, MAX_PAINT_GRADIENT_STOPS, PaintColor, PaintPoint,
+        GradientStop, MAX_GRADIENT_POSITION, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS,
+        PaintColor, PaintPoint,
     },
-    rgba_surface::{RgbaSurface, RgbaSurfaceError, RgbaSurfaceRect},
+    rgba_surface::{RGBA_BYTES_PER_PIXEL, RgbaSurface, RgbaSurfaceError, RgbaSurfaceRect},
     style_ir::StyleGradient,
 };
 
@@ -44,7 +45,9 @@ pub(crate) enum GradientRasterError {
     StopsNotOrdered,
     /// A linear gradient has no direction and therefore cannot be projected.
     ZeroLengthDirection,
-    /// A radial gradient radius was zero, negative, infinite, or NaN.
+    /// A point is outside the bounded paint coordinate domain.
+    InvalidPoint { point: PaintPoint },
+    /// A radial gradient radius is zero, negative, non-finite, or too large.
     InvalidRadius,
     /// The requested clip is empty or outside the target surface.
     ClipOutOfBounds { rect: RgbaSurfaceRect },
@@ -62,6 +65,7 @@ impl GradientRasterError {
             Self::StopPositionOutOfRange { .. } => GradientRasterErrorKind::StopPositionOutOfRange,
             Self::StopsNotOrdered => GradientRasterErrorKind::StopsNotOrdered,
             Self::ZeroLengthDirection => GradientRasterErrorKind::ZeroLengthDirection,
+            Self::InvalidPoint { .. } => GradientRasterErrorKind::InvalidPoint,
             Self::InvalidRadius => GradientRasterErrorKind::InvalidRadius,
             Self::ClipOutOfBounds { .. } => GradientRasterErrorKind::ClipOutOfBounds,
             Self::Surface(_) => GradientRasterErrorKind::Surface,
@@ -82,7 +86,9 @@ pub(crate) enum GradientRasterErrorKind {
     StopsNotOrdered,
     /// The linear direction has zero length.
     ZeroLengthDirection,
-    /// The radial radius is not finite and positive.
+    /// A point is outside the bounded paint coordinate domain.
+    InvalidPoint,
+    /// The radial radius is not finite, positive, and within the paint bound.
     InvalidRadius,
     /// The clip rectangle is invalid for the surface.
     ClipOutOfBounds,
@@ -105,8 +111,16 @@ impl fmt::Display for GradientRasterError {
             Self::ZeroLengthDirection => {
                 formatter.write_str("linear gradient direction must not have zero length")
             }
+            Self::InvalidPoint { point } => write!(
+                formatter,
+                "gradient point ({},{}) is outside ±{MAX_PAINT_DIMENSION} paint bounds",
+                point.x, point.y
+            ),
             Self::InvalidRadius => {
-                formatter.write_str("radial gradient radius must be finite and positive")
+                write!(
+                    formatter,
+                    "radial gradient radius must be finite, positive, and at most {MAX_PAINT_DIMENSION}"
+                )
             }
             Self::ClipOutOfBounds { rect } => write!(
                 formatter,
@@ -227,11 +241,19 @@ impl GradientRaster {
     ) -> Result<(), GradientRasterError> {
         let clip = clip.unwrap_or(RgbaSurfaceRect::new(0, 0, surface.width(), surface.height()));
         validate_clip(surface, clip)?;
+        let (surface_width, surface_height) = (surface.width(), surface.height());
         for y in clip.y..clip.y + clip.height {
             for x in clip.x..clip.x + clip.width {
                 let normalized = self.normalized_position(x, y);
                 let color = self.color_at(normalized);
-                surface.set_pixel(x, y, [color.red, color.green, color.blue, color.alpha])?;
+                let destination =
+                    surface.pixel_mut(x, y).ok_or(RgbaSurfaceError::PixelOutOfBounds {
+                        x,
+                        y,
+                        width: surface_width,
+                        height: surface_height,
+                    })?;
+                blend_pixel(destination, color);
             }
         }
         Ok(())
@@ -299,13 +321,30 @@ pub(crate) fn rasterize_style_gradient(
 
 fn validate_geometry(geometry: GradientGeometry) -> Result<(), GradientRasterError> {
     match geometry {
-        GradientGeometry::Linear { start, end } if start == end => {
-            Err(GradientRasterError::ZeroLengthDirection)
+        GradientGeometry::Linear { start, end } => {
+            validate_point(start)?;
+            validate_point(end)?;
+            if start == end {
+                return Err(GradientRasterError::ZeroLengthDirection);
+            }
+            Ok(())
         }
-        GradientGeometry::Linear { .. } => Ok(()),
-        GradientGeometry::Radial { radius, .. } if radius.is_finite() && radius > 0.0 => Ok(()),
-        GradientGeometry::Radial { .. } => Err(GradientRasterError::InvalidRadius),
+        GradientGeometry::Radial { center, radius } => {
+            validate_point(center)?;
+            if radius.is_finite()
+                && radius > 0.0
+                && f64::from(radius) <= f64::from(MAX_PAINT_DIMENSION)
+            {
+                Ok(())
+            } else {
+                Err(GradientRasterError::InvalidRadius)
+            }
+        }
     }
+}
+
+fn validate_point(point: PaintPoint) -> Result<(), GradientRasterError> {
+    point.validate().map_err(|_| GradientRasterError::InvalidPoint { point })
 }
 
 fn validate_clip(surface: &RgbaSurface, clip: RgbaSurfaceRect) -> Result<(), GradientRasterError> {
@@ -344,6 +383,37 @@ fn interpolate_channel(lower: u8, upper: u8, amount: f64) -> u8 {
     }
 }
 
+fn blend_pixel(destination: &mut [u8], source: PaintColor) {
+    let source_alpha = u32::from(source.alpha);
+    if source_alpha == u32::from(u8::MAX) {
+        destination[..RGBA_BYTES_PER_PIXEL].copy_from_slice(&[
+            source.red,
+            source.green,
+            source.blue,
+            source.alpha,
+        ]);
+        return;
+    }
+
+    let destination_alpha = u32::from(destination[3]);
+    let output_alpha_numerator =
+        source_alpha * 255 + destination_alpha * (u32::from(u8::MAX) - source_alpha);
+    let output_alpha = (output_alpha_numerator + 127) / 255;
+    if output_alpha == 0 {
+        return;
+    }
+    for (index, channel) in [source.red, source.green, source.blue].into_iter().enumerate() {
+        let numerator = u32::from(channel) * source_alpha * 255
+            + u32::from(destination[index])
+                * destination_alpha
+                * (u32::from(u8::MAX) - source_alpha);
+        destination[index] =
+            u8::try_from((numerator + output_alpha_numerator / 2) / output_alpha_numerator)
+                .unwrap_or(u8::MAX);
+    }
+    destination[3] = u8::try_from(output_alpha).unwrap_or(u8::MAX);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,6 +436,25 @@ mod tests {
         let mut surface = RgbaSurface::new(3, 1).expect("surface");
         gradient.rasterize(&mut surface, None).expect("raster");
         assert_eq!(surface.data(), &[0, 10, 20, 30, 50, 60, 70, 80, 100, 110, 120, 130]);
+    }
+
+    #[test]
+    fn translucent_gradient_composites_source_over_existing_pixels() {
+        let gradient = GradientRaster::linear(
+            PaintPoint::new(0, 0),
+            PaintPoint::new(2, 0),
+            [
+                stop(0, PaintColor::rgba(255, 0, 0, 128)),
+                stop(10_000, PaintColor::rgba(0, 0, 255, 128)),
+            ],
+        )
+        .expect("gradient");
+        let mut surface = RgbaSurface::new(3, 1).expect("surface");
+        surface.fill([255, 255, 255, 255]);
+        gradient.rasterize(&mut surface, None).expect("raster");
+        assert_eq!(surface.pixel(0, 0), Some([255, 127, 127, 255]));
+        assert_eq!(surface.pixel(1, 0), Some([191, 127, 191, 255]));
+        assert_eq!(surface.pixel(2, 0), Some([127, 127, 255, 255]));
     }
 
     #[test]
@@ -457,6 +546,49 @@ mod tests {
             .expect_err("unordered stops")
             .kind(),
             GradientRasterErrorKind::StopsNotOrdered
+        );
+    }
+
+    #[test]
+    fn points_and_radius_use_the_bounded_paint_domain() {
+        let max = i32::try_from(MAX_PAINT_DIMENSION).expect("paint dimension fits i32");
+        let max_radius = f32::from(u16::try_from(MAX_PAINT_DIMENSION).expect("bound fits u16"));
+        assert!(
+            GradientRaster::linear(
+                PaintPoint::new(max, -max),
+                PaintPoint::new(-max, max),
+                [stop(0, PaintColor::default())],
+            )
+            .is_ok()
+        );
+        assert!(
+            GradientRaster::radial(
+                PaintPoint::new(max, -max),
+                max_radius,
+                [stop(0, PaintColor::default())],
+            )
+            .is_ok()
+        );
+
+        assert_eq!(
+            GradientRaster::linear(
+                PaintPoint::new(max.saturating_add(1), 0),
+                PaintPoint::new(0, 1),
+                [stop(0, PaintColor::default())],
+            )
+            .expect_err("endpoint outside paint domain")
+            .kind(),
+            GradientRasterErrorKind::InvalidPoint
+        );
+        assert_eq!(
+            GradientRaster::radial(
+                PaintPoint::new(0, 0),
+                max_radius + 1.0,
+                [stop(0, PaintColor::default())],
+            )
+            .expect_err("radius exceeds paint domain")
+            .kind(),
+            GradientRasterErrorKind::InvalidRadius
         );
     }
 
