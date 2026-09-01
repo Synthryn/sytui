@@ -8,10 +8,10 @@ use core::fmt;
 use std::collections::VecDeque;
 
 use crate::{
-    AsyncProbeCoordinator, CellDimensions, GeometryConfidence, InputEvent, InputReplyKind,
-    ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeLimitError, ProbeLimits,
-    ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent,
-    TerminalSize, TerminalTextGeometryCapabilities, WindowPixels,
+    CellDimensions, GeometryConfidence, InputReplyKind, ProbeCoordinationError, ProbeEvent,
+    ProbeEventSink, ProbeGeneration, ProbeLimits, ProbeMatcher, ProbeRequest, ProbeSpec,
+    ProbeStart, ProbeSubmission, ProbeToken, TerminalInputEvent, TerminalSize,
+    TerminalTextGeometryCapabilities, WindowPixels,
 };
 
 /// Query for the terminal window pixel dimensions.
@@ -186,16 +186,20 @@ pub enum GeometryProbeEvent {
 
 #[derive(Debug)]
 struct GeometryProbeState {
-    coordinator: AsyncProbeCoordinator,
     capabilities: TerminalTextGeometryCapabilities,
+    generation: ProbeGeneration,
     size: TerminalSize,
     pending: VecDeque<GeometryProbeKind>,
     cell_token: Option<ProbeToken>,
     window_token: Option<ProbeToken>,
-    last_at_ms: u64,
+    deadline_ms: u64,
+    events: VecDeque<GeometryProbeEvent>,
 }
 
-/// Coordinates bounded cell/window pixel queries and reconciles their replies.
+/// Passive adapter that reconciles bounded cell/window pixel query replies.
+///
+/// A [`ProbeDispatcher`] owns coordination and calls this adapter with starts
+/// and events. The adapter never drains shared input or owns a coordinator.
 #[derive(Debug)]
 pub struct GeometryProbe {
     state: GeometryProbeState,
@@ -207,48 +211,59 @@ pub type GeometryDiscovery = GeometryProbe;
 pub type TerminalGeometryProbe = GeometryProbe;
 
 impl GeometryProbe {
-    /// Construct a geometry probe with a fresh asynchronous coordinator.
+    /// Construct a passive geometry adapter with default generation.
     ///
     /// # Errors
     ///
-    /// Returns an error when `size` is invalid or `limits` cannot be admitted.
+    /// Returns an error when `size` or `limits` is invalid.
     pub fn new(size: TerminalSize, limits: ProbeLimits) -> Result<Self, GeometryProbeError> {
-        let coordinator = AsyncProbeCoordinator::new(limits)?;
-        Self::with_coordinator(size, coordinator)
+        if !size.is_valid() {
+            return Err(GeometryProbeError::InvalidSize(size));
+        }
+        limits.validate().map_err(|error| {
+            GeometryProbeError::Coordination(ProbeCoordinationError::Limits(error))
+        })?;
+        Ok(Self::with_generation_and_deadline(
+            size,
+            ProbeGeneration::default(),
+            limits.max_deadline_ms,
+        ))
     }
 
-    /// Construct a geometry probe over an existing coordinator.
+    /// Construct a passive adapter for an explicit generation.
     ///
     /// # Errors
     ///
     /// Returns [`GeometryProbeError::InvalidSize`] when `size` is invalid.
-    pub fn with_coordinator(
+    pub fn with_generation(
         size: TerminalSize,
-        coordinator: AsyncProbeCoordinator,
+        generation: ProbeGeneration,
     ) -> Result<Self, GeometryProbeError> {
         if !size.is_valid() {
             return Err(GeometryProbeError::InvalidSize(size));
         }
+        Ok(Self::with_generation_and_deadline(size, generation, DEFAULT_GEOMETRY_DEADLINE_MS))
+    }
+
+    fn with_generation_and_deadline(
+        size: TerminalSize,
+        generation: ProbeGeneration,
+        deadline_ms: u64,
+    ) -> Self {
         let pending = GeometryProbeKind::ALL.into_iter().collect();
-        let capabilities =
-            TerminalTextGeometryCapabilities::new(coordinator.generation().session());
-        Ok(Self {
+        let capabilities = TerminalTextGeometryCapabilities::new(generation.session());
+        Self {
             state: GeometryProbeState {
-                coordinator,
                 capabilities,
+                generation,
                 size,
                 pending,
                 cell_token: None,
                 window_token: None,
-                last_at_ms: 0,
+                deadline_ms: deadline_ms.max(1),
+                events: VecDeque::new(),
             },
-        })
-    }
-
-    /// Return the shared asynchronous coordinator.
-    #[must_use]
-    pub const fn coordinator(&self) -> &AsyncProbeCoordinator {
-        &self.state.coordinator
+        }
     }
 
     /// Return the current geometry capabilities.
@@ -266,7 +281,7 @@ impl GeometryProbe {
     /// Return the generation that owns current observations.
     #[must_use]
     pub fn generation(&self) -> &ProbeGeneration {
-        self.state.coordinator.generation()
+        &self.state.generation
     }
 
     /// Return whether both pixel dimensions are current and consistent.
@@ -297,7 +312,7 @@ impl GeometryProbe {
     #[must_use]
     pub fn snapshot(&self) -> GeometrySnapshot {
         GeometrySnapshot {
-            generation: self.state.coordinator.generation().clone(),
+            generation: self.state.generation.clone(),
             size: self.state.size,
             cell_dimensions: self.state.capabilities.cell_dimensions(),
             window_pixels: self.state.capabilities.window_pixels(),
@@ -311,35 +326,47 @@ impl GeometryProbe {
         !self.state.pending.is_empty()
     }
 
-    /// Start every pending query admitted by the shared coordinator capacity.
+    /// Return pending query submissions in deterministic order.
     ///
-    /// With the conservative default one query is returned at a time. Call
-    /// this method again after its reply to admit the remaining query.
+    /// # Errors
+    ///
+    /// Returns an error if constructing a bounded submission fails.
+    pub fn submissions(&self) -> Result<Vec<ProbeSubmission>, GeometryProbeError> {
+        self.state
+            .pending
+            .iter()
+            .copied()
+            .filter(|kind| self.token(*kind).is_none())
+            .map(|kind| self.submission(kind))
+            .collect()
+    }
+
+    /// Start pending queries through the shared dispatcher.
     ///
     /// # Errors
     ///
     /// Returns an error when the coordinator rejects the timestamp or query.
-    pub fn start(&mut self, at_ms: u64) -> Result<Vec<ProbeStart>, GeometryProbeError> {
-        let mut starts = Vec::new();
-        loop {
-            let Some(kind) = self.state.pending.front().copied() else { break };
-            if self.token(kind).is_some() {
-                let _ = self.state.pending.pop_front();
-                continue;
-            }
-            let start = match self.start_kind(kind, at_ms) {
-                Ok(start) => start,
-                Err(GeometryProbeError::Coordination(ProbeCoordinationError::Limits(
-                    ProbeLimitError::Outstanding,
-                ))) => break,
-                Err(error) => return Err(error),
-            };
-            let _ = self.state.pending.pop_front();
-            self.set_token(kind, Some(start.token));
-            starts.push(start);
-        }
-        self.state.last_at_ms = at_ms;
-        Ok(starts)
+    pub fn start(
+        &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeStart>, GeometryProbeError> {
+        self.start_pending(dispatcher, at_ms)
+    }
+
+    /// Start pending queries through the shared dispatcher.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the dispatcher rejects a non-capacity operation.
+    pub fn start_pending(
+        &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
+        at_ms: u64,
+    ) -> Result<Vec<ProbeStart>, GeometryProbeError> {
+        let submissions = self.submissions()?;
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        dispatcher.start_available(submissions, at_ms, &mut sinks).map_err(GeometryProbeError::from)
     }
 
     /// Poll deadlines and consume correlated geometry reports.
@@ -350,28 +377,13 @@ impl GeometryProbe {
     /// is invalid.
     pub fn poll(
         &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
         records: impl IntoIterator<Item = TerminalInputEvent>,
         at_ms: u64,
     ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        let mut events = self
-            .state
-            .coordinator
-            .poll(at_ms)?
-            .into_iter()
-            .flat_map(|event| self.apply_event(event))
-            .collect::<Vec<_>>();
-        for record in records {
-            if let InputEvent::Resize(size) = record.event {
-                events.extend(self.resize_record(size, record, at_ms)?);
-                continue;
-            }
-            let correlated = self.state.coordinator.receive(record, at_ms)?;
-            for event in correlated {
-                events.extend(self.apply_event(event));
-            }
-        }
-        self.state.last_at_ms = at_ms;
-        Ok(events)
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        dispatcher.poll(records, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
+        Ok(self.drain_events())
     }
 
     /// Consume one terminal record without waiting for another record.
@@ -381,10 +393,11 @@ impl GeometryProbe {
     /// Returns an error when the record cannot be admitted by the coordinator.
     pub fn receive(
         &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
         record: TerminalInputEvent,
         at_ms: u64,
     ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        self.poll([record], at_ms)
+        self.poll(dispatcher, [record], at_ms)
     }
 
     /// Invalidate geometry and acquire a fresh generation after a resize.
@@ -394,12 +407,17 @@ impl GeometryProbe {
     /// Returns an error when the new size or generation cannot be admitted.
     pub fn resize(
         &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
         size: TerminalSize,
+        at_ms: u64,
     ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        let session = self.state.coordinator.generation().session().saturating_add(1);
-        let route = self.state.coordinator.generation().route().to_owned();
-        let generation = ProbeGeneration::new(session, route)?;
-        self.reconnect(generation, size, self.state.last_at_ms)
+        let current = dispatcher.generation();
+        let session = current
+            .session()
+            .checked_add(1)
+            .ok_or(GeometryProbeError::Coordination(ProbeCoordinationError::InvalidGeneration))?;
+        let generation = ProbeGeneration::new(session, current.route().to_owned())?;
+        self.reconnect(dispatcher, generation, size, at_ms)
     }
 
     /// Invalidate geometry for an explicit session/route generation change.
@@ -409,6 +427,7 @@ impl GeometryProbe {
     /// Returns an error when the new size or generation cannot be admitted.
     pub fn reconnect(
         &mut self,
+        dispatcher: &mut crate::ProbeDispatcher,
         generation: ProbeGeneration,
         size: TerminalSize,
         at_ms: u64,
@@ -416,15 +435,16 @@ impl GeometryProbe {
         if !size.is_valid() {
             return Err(GeometryProbeError::InvalidSize(size));
         }
-        let cancelled = self.state.coordinator.reconnect(generation, at_ms)?;
-        self.state.last_at_ms = at_ms;
+        let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
+        dispatcher.reconnect(generation, at_ms, &mut sinks).map_err(GeometryProbeError::from)?;
         self.state.size = size;
-        self.state.capabilities =
-            TerminalTextGeometryCapabilities::new(self.state.coordinator.generation().session());
-        self.state.pending = GeometryProbeKind::ALL.into_iter().collect();
-        self.state.cell_token = None;
-        self.state.window_token = None;
-        Ok(cancelled.into_iter().flat_map(|event| self.apply_event(event)).collect())
+        Ok(self.drain_events())
+    }
+
+    /// Drain adapter events produced by the last dispatcher operation.
+    #[must_use]
+    pub fn drain_events(&mut self) -> Vec<GeometryProbeEvent> {
+        self.state.events.drain(..).collect()
     }
 
     /// Decode one report payload for a known query kind.
@@ -463,34 +483,37 @@ impl GeometryProbe {
         Ok(dimensions)
     }
 
-    fn start_kind(
-        &mut self,
-        kind: GeometryProbeKind,
-        at_ms: u64,
-    ) -> Result<ProbeStart, GeometryProbeError> {
+    fn submission(&self, kind: GeometryProbeKind) -> Result<ProbeSubmission, GeometryProbeError> {
         let matcher = ProbeMatcher::new(InputReplyKind::Csi, "t")?
             .with_payload_prefix(format!("{};", kind.report_marker()))?;
-        let limits = self.state.coordinator.limits();
         let request = ProbeRequest {
             query_bytes: kind.query().len(),
-            deadline_ms: DEFAULT_GEOMETRY_DEADLINE_MS.min(limits.max_deadline_ms).max(1),
+            deadline_ms: self.state.deadline_ms,
             max_retries: 0,
             image_query_bytes: 0,
         };
         let spec = ProbeSpec::new(kind.name(), request, matcher)?;
-        self.state.coordinator.start(spec, kind.query(), at_ms).map_err(Into::into)
+        Ok(ProbeSubmission::new(spec, kind.query()))
     }
 
-    fn apply_event(&mut self, event: ProbeEvent) -> Vec<GeometryProbeEvent> {
+    fn apply_event(&mut self, event: &ProbeEvent) {
+        let token = event_token(event);
+        if self.state.cell_token != Some(token) && self.state.window_token != Some(token) {
+            return;
+        }
         let mut output = vec![GeometryProbeEvent::Probe(event.clone())];
         match event {
             ProbeEvent::Completed { token, name, payload, .. } => {
-                let Some(kind) = kind_from_name(&name) else { return output };
-                if self.token(kind) != Some(token) {
-                    return output;
+                let Some(kind) = kind_from_name(name) else {
+                    self.push_events(output);
+                    return;
+                };
+                if self.token(kind) != Some(*token) {
+                    self.push_events(output);
+                    return;
                 }
                 self.set_token(kind, None);
-                match Self::parse_report(kind, &payload) {
+                match Self::parse_report(kind, payload) {
                     Ok(GeometryReport::CellDimensions(value)) => {
                         self.state.capabilities.observe_cell_dimensions_from_probe(value);
                         let snapshot = self.reconcile();
@@ -512,29 +535,13 @@ impl GeometryProbe {
             | ProbeEvent::Cancelled { token, .. }
             | ProbeEvent::Closed { token, .. }
             | ProbeEvent::Rejected { token, .. } => {
-                self.clear_token(token);
+                self.clear_token(*token);
             }
             ProbeEvent::StaleGeneration { .. }
             | ProbeEvent::Duplicate { .. }
             | ProbeEvent::Late { .. } => {}
         }
-        output
-    }
-
-    fn resize_record(
-        &mut self,
-        size: TerminalSize,
-        record: TerminalInputEvent,
-        at_ms: u64,
-    ) -> Result<Vec<GeometryProbeEvent>, GeometryProbeError> {
-        if !size.is_valid() {
-            return Err(GeometryProbeError::InvalidSize(size));
-        }
-        let generation = ProbeGeneration::new(record.session_generation, record.route_generation)?;
-        if generation == *self.state.coordinator.generation() && size == self.state.size {
-            return Ok(Vec::new());
-        }
-        self.reconnect(generation, size, at_ms)
+        self.push_events(output);
     }
 
     fn reconcile(&mut self) -> GeometrySnapshot {
@@ -564,6 +571,62 @@ impl GeometryProbe {
             self.state.window_token = None;
         }
     }
+
+    fn push_events(&mut self, events: Vec<GeometryProbeEvent>) {
+        for event in events {
+            if self.state.events.len() < 64 {
+                self.state.events.push_back(event);
+            }
+        }
+    }
+}
+
+impl ProbeEventSink for GeometryProbe {
+    fn probe_started(&mut self, start: &ProbeStart) {
+        if start.generation != self.state.generation {
+            return;
+        }
+        let Some(kind) = kind_from_name(&start.name) else { return };
+        self.set_token(kind, Some(start.token));
+        if let Some(index) = self.state.pending.iter().position(|pending| *pending == kind) {
+            let _ = self.state.pending.remove(index);
+        }
+    }
+
+    fn probe_event(&mut self, event: &ProbeEvent) {
+        self.apply_event(event);
+    }
+
+    fn probe_generation_changed(&mut self, generation: &ProbeGeneration) {
+        if &self.state.generation == generation {
+            return;
+        }
+        self.state.generation = generation.clone();
+        self.state.capabilities = TerminalTextGeometryCapabilities::new(generation.session());
+        self.state.pending = GeometryProbeKind::ALL.into_iter().collect();
+        self.state.cell_token = None;
+        self.state.window_token = None;
+        self.state.events.clear();
+    }
+
+    fn probe_resized(&mut self, size: TerminalSize) {
+        if size.is_valid() {
+            self.state.size = size;
+        }
+    }
+}
+
+fn event_token(event: &ProbeEvent) -> ProbeToken {
+    match event {
+        ProbeEvent::Completed { token, .. }
+        | ProbeEvent::TimedOut { token, .. }
+        | ProbeEvent::Cancelled { token, .. }
+        | ProbeEvent::Closed { token, .. }
+        | ProbeEvent::Rejected { token, .. }
+        | ProbeEvent::StaleGeneration { token, .. }
+        | ProbeEvent::Duplicate { token, .. }
+        | ProbeEvent::Late { token, .. } => *token,
+    }
 }
 
 fn kind_from_name(name: &str) -> Option<GeometryProbeKind> {
@@ -592,9 +655,10 @@ mod tests {
     fn records(
         peer: &mut FakeTerminalPeer,
         probe: &mut GeometryProbe,
+        dispatcher: &mut crate::ProbeDispatcher,
         at_ms: u64,
     ) -> Vec<GeometryProbeEvent> {
-        probe.poll(peer.poll_events(), at_ms).expect("geometry records")
+        probe.poll(dispatcher, peer.poll_events(), at_ms).expect("geometry records")
     }
 
     #[test]
@@ -624,17 +688,18 @@ mod tests {
             FakeTerminalAction::reply_for(b"\x1b[16t", b"\x1b[6;16;8t", 5, 0),
         ])
         .expect("script");
+        let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
         let mut probe = GeometryProbe::new(TerminalSize::new(100, 30), limits()).expect("probe");
-        let starts = probe.start(0).expect("starts");
+        let starts = probe.start(&mut dispatcher, 0).expect("starts");
         assert_eq!(starts.len(), 2);
         for start in &starts {
             peer.write(&start.query).expect("query");
         }
         peer.advance(5);
-        let _ = records(&mut peer, &mut probe, 5);
+        let _ = records(&mut peer, &mut probe, &mut dispatcher, 5);
         assert!(!probe.supports_compositing());
         peer.advance(15);
-        let _ = records(&mut peer, &mut probe, 20);
+        let _ = records(&mut peer, &mut probe, &mut dispatcher, 20);
         assert!(probe.supports_compositing());
         assert_eq!(probe.capabilities().cell_dimensions(), Some(CellDimensions::new(8, 16)));
         assert_eq!(probe.capabilities().window_pixels(), Some(WindowPixels::new(800, 480)));
@@ -648,10 +713,11 @@ mod tests {
     fn default_capacity_admits_queries_serially() {
         let mut probe =
             GeometryProbe::new(TerminalSize::new(80, 24), ProbeLimits::DEFAULT).expect("probe");
-        let first = probe.start(10).expect("first query");
+        let mut dispatcher = crate::ProbeDispatcher::new(ProbeLimits::DEFAULT).expect("dispatcher");
+        let first = probe.start(&mut dispatcher, 10).expect("first query");
         assert_eq!(first.len(), 1);
         assert!(probe.has_pending_queries());
-        assert_eq!(probe.start(10).expect("capacity is deferred").len(), 0);
+        assert_eq!(probe.start(&mut dispatcher, 10).expect("capacity is deferred").len(), 0);
     }
 
     #[test]
@@ -661,13 +727,14 @@ mod tests {
             FakeTerminalAction::reply_for(b"\x1b[16t", b"\x1b[6;16;8t", 0, 0),
         ])
         .expect("script");
+        let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
         let mut malformed =
             GeometryProbe::new(TerminalSize::new(100, 30), limits()).expect("probe");
-        let starts = malformed.start(0).expect("starts");
+        let starts = malformed.start(&mut dispatcher, 0).expect("starts");
         for start in &starts {
             malformed_peer.write(&start.query).expect("query");
         }
-        let events = records(&mut malformed_peer, &mut malformed, 1);
+        let events = records(&mut malformed_peer, &mut malformed, &mut dispatcher, 1);
         assert!(events.iter().any(|event| matches!(
             event,
             GeometryProbeEvent::Malformed { kind: GeometryProbeKind::WindowPixels, .. }
@@ -689,7 +756,8 @@ mod tests {
         probe.state.capabilities.observe_window_pixels(WindowPixels::new(800, 480));
         let _ = probe.reconcile();
         assert!(probe.supports_compositing());
-        let events = probe.resize(TerminalSize::new(80, 24)).expect("resize");
+        let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
+        let events = probe.resize(&mut dispatcher, TerminalSize::new(80, 24), 1).expect("resize");
         assert!(events.is_empty());
         assert_eq!(probe.capabilities().cell_dimensions(), None);
         assert_eq!(probe.capabilities().window_pixels(), None);
@@ -704,22 +772,43 @@ mod tests {
             FakeTerminalAction::reply_for(b"\x1b[14t", b"\x1b[4;480;800t", 0, 0),
             FakeTerminalAction::reply_for(b"\x1b[16t", b"\x1b[6;16;8t", 0, 0),
             FakeTerminalAction::resize(80, 24, 0),
+            FakeTerminalAction::reply_for(b"\x1b[14t", b"\x1b[4;480;640t", 0, 0),
+            FakeTerminalAction::reply_for(b"\x1b[16t", b"\x1b[6;20;8t", 0, 0),
         ])
         .expect("script");
+        let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
         let mut probe = GeometryProbe::new(TerminalSize::new(100, 30), limits()).expect("probe");
-        let starts = probe.start(0).expect("starts");
+        let starts = probe.start(&mut dispatcher, 0).expect("starts");
         for start in &starts {
             peer.write(&start.query).expect("query");
         }
-        let _ = records(&mut peer, &mut probe, 1);
+        let _ = records(&mut peer, &mut probe, &mut dispatcher, 1);
         assert!(probe.supports_compositing());
 
         peer.write(b"resize").expect("resize action");
-        let _ = records(&mut peer, &mut probe, 2);
+        let resize_records = peer.poll_events();
+        assert!(matches!(
+            resize_records.as_slice(),
+            [record]
+                if record.session_generation == 0
+                    && record.event == crate::InputEvent::Resize(TerminalSize::new(80, 24))
+        ));
+        assert_eq!(peer.session_generation(), 1);
+        probe.poll(&mut dispatcher, resize_records, 2).expect("resize record");
         assert_eq!(probe.generation().session(), 1);
         assert_eq!(probe.size(), TerminalSize::new(80, 24));
         assert_eq!(probe.capabilities().cell_dimensions(), None);
         assert_eq!(probe.capabilities().window_pixels(), None);
         assert!(!probe.supports_compositing());
+
+        let starts = probe.start(&mut dispatcher, 3).expect("reacquire");
+        assert_eq!(starts.len(), 2);
+        for start in &starts {
+            peer.write(&start.query).expect("reacquire query");
+        }
+        let _ = records(&mut peer, &mut probe, &mut dispatcher, 4);
+        assert!(probe.supports_compositing());
+        assert_eq!(probe.cell_dimensions(), Some(CellDimensions::new(8, 20)));
+        assert_eq!(probe.window_pixels(), Some(WindowPixels::new(640, 480)));
     }
 }

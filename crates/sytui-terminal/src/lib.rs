@@ -20,6 +20,7 @@ mod lifecycle;
 mod output;
 mod platform;
 mod probe_coordination;
+mod probe_dispatcher;
 mod probe_limits;
 mod records;
 mod route;
@@ -93,6 +94,9 @@ pub use platform::{
 pub use probe_coordination::{
     AsyncProbeCoordinator, ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher,
     ProbeSpec, ProbeStart,
+};
+pub use probe_dispatcher::{
+    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeSubmission, SessionProbeDispatcher,
 };
 pub use probe_limits::{
     DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,

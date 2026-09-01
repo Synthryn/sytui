@@ -652,6 +652,9 @@ impl InputParser {
     }
 
     /// Admit a native viewport resize event.
+    ///
+    /// The resize record keeps the generation that observed the event; the
+    /// parser advances before accepting any following terminal replies.
     pub fn resize(&mut self, columns: u16, rows: u16, at_ms: u64) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
         if at_ms < self.last_timestamp {
@@ -676,9 +679,10 @@ impl InputParser {
         } else {
             self.last_timestamp = at_ms;
             self.flush_text(&mut events);
-            // A viewport change invalidates in-flight pixel geometry replies.
-            self.session_generation = self.session_generation.saturating_add(1);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
+            // Keep the resize record's provenance, then fence replies emitted
+            // after the viewport changes under the next generation.
+            self.session_generation = self.session_generation.saturating_add(1);
         }
         events
     }
