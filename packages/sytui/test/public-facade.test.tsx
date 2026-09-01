@@ -1377,14 +1377,16 @@ describe("sytui public facade", () => {
           outputIsTTY: true,
           platform: "win32",
           rawModeAvailable: true,
-          term: "xterm-256color",
+          term: "kitty",
         },
       },
     });
 
     await app.start();
     expect(input.rawCalls).toEqual([true]);
-    expect(new TextDecoder().decode(Uint8Array.from(output.bytes))).toContain("\u001b[?1049h");
+    const initialOutput = new TextDecoder().decode(Uint8Array.from(output.bytes));
+    expect(initialOutput).toContain("\u001b[?1049h");
+    expect(initialOutput).not.toContain("\u001b_G");
 
     const inputStep = app.step();
     input.emit("data", Uint8Array.from([0x78]));
@@ -1407,7 +1409,9 @@ describe("sytui public facade", () => {
     expect(input.rawCalls).toEqual([true, false]);
     expect(input.listenerCount("data")).toBe(0);
     expect(output.listenerCount("resize")).toBe(0);
-    expect(new TextDecoder().decode(Uint8Array.from(output.bytes))).toContain("\u001b[?1049l");
+    const finalOutput = new TextDecoder().decode(Uint8Array.from(output.bytes));
+    expect(finalOutput).toContain("\u001b[?1049l");
+    expect(finalOutput).toContain("\u001b[?25h");
   });
 
   it("applies app style options and preserves the host NO_COLOR constraint", async () => {
