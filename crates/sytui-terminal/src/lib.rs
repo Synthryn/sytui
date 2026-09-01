@@ -34,6 +34,7 @@ mod kitty_framing;
 mod kitty_geometry;
 mod kitty_payload;
 mod kitty_probe;
+mod kitty_recovery;
 mod kitty_stacking;
 mod lifecycle;
 mod output;
@@ -212,6 +213,15 @@ pub use kitty_probe::{
     MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes, kitty_graphics_query,
     kitty_probe_query, kitty_probe_query_with_reply_policy, parse_device_attributes,
     parse_kitty_graphics_reply, parse_kitty_reply, parse_kitty_reply_payload,
+};
+pub use kitty_recovery::{
+    DEFAULT_KITTY_RECOVERY_ACTIONS, DEFAULT_KITTY_RECOVERY_RESETS, KittyRecovery,
+    KittyRecoveryCloseOutcome, KittyRecoveryCoordinator, KittyRecoveryError,
+    KittyRecoveryErrorKind, KittyRecoveryLimit, KittyRecoveryLimits, KittyRecoveryOperation,
+    KittyRecoveryPlacement, KittyRecoveryPlacementId, KittyRecoveryPlacementIntent,
+    KittyRecoveryPlacementSpec, KittyRecoveryState, KittyRecoveryStats, MAX_KITTY_RECOVERY_ACTIONS,
+    MAX_KITTY_RECOVERY_FRAMES, MAX_KITTY_RECOVERY_RESETS, RecoveryPlacementId,
+    TerminalGraphicsRecovery,
 };
 pub use lifecycle::{
     LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
