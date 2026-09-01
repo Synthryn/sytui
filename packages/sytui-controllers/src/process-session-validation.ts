@@ -152,6 +152,32 @@ export function copyInput(value: unknown, operation: string): Uint8Array {
   throw new ProcessSessionError("process-failure", operation, "a string or byte chunk is required");
 }
 
+/** Count UTF-8 bytes without allocating an encoded copy of a string. */
+export function inputByteLength(value: unknown, operation: string): number {
+  if (value instanceof Uint8Array) return value.byteLength;
+  if (typeof value !== "string") {
+    throw new ProcessSessionError(
+      "process-failure",
+      operation,
+      "a string or byte chunk is required",
+    );
+  }
+  let bytes = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        index += 1;
+      } else bytes += 3;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
 export function normalizeExit(code: unknown, signal: unknown): ProcessSessionExit {
   const normalizedCode =
     code === null ? null : typeof code === "number" && Number.isSafeInteger(code) ? code : null;

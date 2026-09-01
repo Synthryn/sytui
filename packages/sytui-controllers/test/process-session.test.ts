@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ProcessSession,
@@ -44,12 +44,15 @@ class FakeChild extends EventEmitter implements ProcessSessionChild {
   readonly stdout = new FakeStream();
   readonly stderr = new FakeStream();
   readonly kills: string[] = [];
+  killBehavior: Array<boolean | Error> = [true, true];
   killed = false;
 
   kill(signal?: "SIGTERM" | "SIGKILL"): boolean {
     this.kills.push(signal ?? "SIGTERM");
     this.killed = true;
-    return true;
+    const behavior = this.killBehavior.shift() ?? true;
+    if (behavior instanceof Error) throw behavior;
+    return behavior;
   }
 }
 
@@ -76,8 +79,16 @@ function command(executable = "tool"): ProcessSessionCommand {
   return { executable, args: ["--test"] };
 }
 
+function ignoreError(): void {
+  return;
+}
+
 function childAt(children: readonly FakeChild[], index = 0): FakeChild {
   return children[index];
+}
+
+function createSessionForChild(child: FakeChild, scheduler?: ManualScheduler): ProcessSession {
+  return new ProcessSession({ spawn: () => child, scheduler });
 }
 
 function createHarness(
@@ -166,6 +177,129 @@ describe("ProcessSession", () => {
     await harness.session.waitForExit();
   });
 
+  it("does not write empty input or grow the drain listener", async () => {
+    const harness = createHarness();
+    await harness.session.start(command());
+    const child = childAt(harness.children);
+    child.stdin.writeResult = false;
+
+    expect(harness.session.write("")).toMatchObject({ status: "accepted", bytes: 0 });
+    expect(harness.session.write(Uint8Array.of())).toMatchObject({ status: "accepted", bytes: 0 });
+    expect(child.stdin.writes).toHaveLength(0);
+
+    harness.session.write("first");
+    expect(child.stdin.listenerCount("drain")).toBe(1);
+    expect(() => harness.session.write("second")).toThrow("input-backpressure");
+    expect(child.stdin.listenerCount("drain")).toBe(1);
+    child.stdin.emit("drain");
+    expect(child.stdin.listenerCount("drain")).toBe(0);
+    child.emit("exit", 0, null);
+    await harness.session.waitForExit();
+  });
+
+  it("supervises asynchronous stdin errors and removes the generation listener", async () => {
+    const first = new FakeChild();
+    const second = new FakeChild();
+    const children = [first, second];
+    let generation = 0;
+    const session = new ProcessSession({
+      spawn: () => {
+        const child = children[generation];
+        generation += 1;
+        return child;
+      },
+    });
+
+    await session.start(command("first"));
+    expect(first.stdin.listenerCount("error")).toBe(1);
+    first.emit("exit", 0, null);
+    await session.waitForExit();
+    expect(first.stdin.listenerCount("error")).toBe(0);
+
+    await session.restart(command("second"));
+    first.stdin.on("error", ignoreError);
+    first.stdin.emit("error", new Error("late EPIPE"));
+    first.stdin.removeListener("error", ignoreError);
+    expect(session.snapshot).toMatchObject({ state: "running", generation: 2n });
+    queueMicrotask(() => second.stdin.emit("error", new Error("EPIPE")));
+    await flush();
+    expect(session.snapshot).toMatchObject({
+      state: "stopping",
+      error: { code: "process-failure" },
+    });
+    second.emit("exit", null, "SIGTERM");
+    await session.waitForExit();
+    expect(second.stdin.listenerCount("error")).toBe(0);
+  });
+
+  it("rejects oversized strings and byte chunks before copying them", async () => {
+    const child = new FakeChild();
+    const session = new ProcessSession({
+      spawn: () => child,
+      limits: { maxInputBytes: 8, maxOutputBytes: 8, maxBufferedOutputBytes: 8 },
+    });
+    await session.start(command());
+    const encode = vi.spyOn(TextEncoder.prototype, "encode");
+
+    expect(() => session.write("123456789")).toThrow("input-limit");
+    expect(encode).not.toHaveBeenCalled();
+    child.emit("exit", null, "SIGTERM");
+    await session.waitForExit();
+    encode.mockRestore();
+
+    const outputChild = new FakeChild();
+    const outputSession = createSessionForChild(outputChild);
+    await outputSession.start(command());
+    outputChild.stdout.emit("data", new Uint8Array(65_537));
+    expect(outputSession.snapshot).toMatchObject({
+      state: "stopping",
+      outputBytes: 0,
+      error: { code: "buffer-limit" },
+    });
+    outputChild.emit("exit", null, "SIGTERM");
+    await outputSession.waitForExit();
+  });
+
+  it.each([
+    ["returns false", false],
+    ["throws", new Error("kill failed")],
+  ])("retains ownership after SIGTERM %s", async (_label, firstKill) => {
+    const scheduler = new ManualScheduler();
+    const child = new FakeChild();
+    child.killBehavior = [firstKill, false];
+    const session = createSessionForChild(child, scheduler);
+    await session.start(command());
+
+    const cancellation = session.cancel();
+    await flush();
+    expect(session.snapshot).toMatchObject({
+      state: "stopping",
+      childActive: true,
+      cleanupPending: true,
+      error: { code: "cleanup-failure" },
+    });
+    expect(child.listenerCount("exit")).toBe(1);
+
+    scheduler.runNext();
+    expect(child.kills).toEqual(["SIGTERM", "SIGKILL"]);
+    scheduler.runNext();
+    await expect(cancellation).resolves.toMatchObject({
+      state: "failed",
+      childActive: true,
+      error: { code: "cleanup-timeout" },
+      exit: null,
+    });
+    expect(child.listenerCount("exit")).toBe(1);
+
+    child.emit("close", null, null);
+    await expect(session.waitForExit()).resolves.toMatchObject({
+      state: "failed",
+      childActive: false,
+      readersActive: false,
+    });
+    expect(child.listenerCount("exit")).toBe(0);
+  });
+
   it("pauses both output readers at the buffer limit and resumes after draining", async () => {
     const harness = createHarness({ limits: { maxOutputBytes: 8, maxBufferedOutputBytes: 4 } });
     await harness.session.start(command());
@@ -199,8 +333,8 @@ describe("ProcessSession", () => {
       childActive: true,
       readersActive: false,
     });
-    expect(child.stdout.destroyed).toBe(true);
-    expect(child.stderr.destroyed).toBe(true);
+    expect(child.stdout.destroyed).toBe(false);
+    expect(child.stderr.destroyed).toBe(false);
 
     scheduler.runNext();
     expect(child.kills).toEqual(["SIGTERM", "SIGKILL"]);
@@ -214,6 +348,8 @@ describe("ProcessSession", () => {
     });
     expect(child.listenerCount("exit")).toBe(0);
     expect(child.stdout.listenerCount("data")).toBe(0);
+    expect(child.stdout.destroyed).toBe(true);
+    expect(child.stderr.destroyed).toBe(true);
   });
 
   it("restarts with a fresh generation and ignores the old child", async () => {
@@ -282,12 +418,90 @@ describe("ProcessSession", () => {
     scheduler.runNext();
 
     await expect(closing).resolves.toMatchObject({
+      state: "failed",
+      childActive: true,
+      readersActive: false,
+      error: { code: "cleanup-timeout" },
+      cleanupPending: true,
+      exit: null,
+    });
+    expect(child.listenerCount("exit")).toBe(1);
+    child.emit("exit", null, "SIGKILL");
+    await expect(harness.session.waitForExit()).resolves.toMatchObject({
       state: "closed",
       childActive: false,
       readersActive: false,
-      error: { code: "cleanup-timeout" },
       exit: { signal: "SIGKILL" },
     });
     expect(child.listenerCount("exit")).toBe(0);
+  });
+
+  it("latches an abort signal that is already aborted before construction", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const children: FakeChild[] = [];
+    const session = new ProcessSession({
+      spawn: () => {
+        const child = new FakeChild();
+        children.push(child);
+        return child;
+      },
+      signal: controller.signal,
+    });
+
+    await expect(session.start(command())).rejects.toMatchObject({ code: "aborted" });
+    expect(session.snapshot).toMatchObject({ aborted: true, state: "idle", generation: 0n });
+    expect(children).toHaveLength(0);
+  });
+
+  it("latches an abort signal received while idle", async () => {
+    const controller = new AbortController();
+    const children: FakeChild[] = [];
+    const session = new ProcessSession({
+      spawn: () => {
+        const child = new FakeChild();
+        children.push(child);
+        return child;
+      },
+      signal: controller.signal,
+    });
+    controller.abort();
+    await flush();
+
+    await expect(session.start(command())).rejects.toMatchObject({ code: "aborted" });
+    expect(session.snapshot).toMatchObject({ aborted: true, state: "idle", generation: 0n });
+    expect(children).toHaveLength(0);
+  });
+
+  it("rechecks a latched abort before a queued restart launches", async () => {
+    const controller = new AbortController();
+    const scheduler = new ManualScheduler();
+    const first = new FakeChild();
+    const second = new FakeChild();
+    let index = 0;
+    const session = new ProcessSession({
+      spawn: () => {
+        const child = [first, second][index];
+        index += 1;
+        return child;
+      },
+      scheduler,
+      signal: controller.signal,
+    });
+    await session.start(command("first"));
+    const restart = session.restart(command("second"));
+    await flush();
+    controller.abort();
+    first.emit("exit", 0, null);
+
+    await expect(restart).rejects.toMatchObject({ code: "aborted" });
+    expect(session.snapshot).toMatchObject({
+      aborted: true,
+      generation: 1n,
+      childActive: false,
+      state: "exited",
+    });
+    expect(index).toBe(1);
+    expect(second.listenerCount("exit")).toBe(0);
   });
 });

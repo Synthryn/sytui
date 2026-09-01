@@ -102,12 +102,14 @@ export interface ProcessSessionFailure {
 export type ProcessSessionErrorCode =
   | "invalid-state"
   | "invalid-command"
+  | "aborted"
   | "input-limit"
   | "input-backpressure"
   | "output-limit"
   | "buffer-limit"
   | "spawn-failure"
   | "process-failure"
+  | "cleanup-failure"
   | "cleanup-timeout"
   | "listener-failure";
 
@@ -144,9 +146,12 @@ export interface ProcessSessionSnapshot {
   readonly inputBackpressured: boolean;
   readonly readersActive: boolean;
   readonly childActive: boolean;
+  readonly cleanupPending: boolean;
+  readonly aborted: boolean;
   readonly stopReason: ProcessSessionStopReason | null;
   readonly exit: ProcessSessionExit | null;
   readonly error: ProcessSessionFailure | null;
+  readonly cleanupFailures: readonly ProcessSessionFailure[];
   readonly listenerFailure: ProcessSessionFailure | null;
 }
 
