@@ -80,9 +80,11 @@ export function dispatchPointerCommand(
   targetId: bigint | null,
   ownerId: bigint | null,
   pointer: PointerEventMetadata,
+  isTargetAllowed: (targetId: bigint, ownerId: bigint) => boolean = (target, owner) =>
+    isPointerTargetAllowed(focus, dispatcher, target, owner),
 ): InteractionResult<CommandInvocation | null> {
   const context = createCommandContext(focus, "pointer");
-  const candidates = pointerCommandTargetIds(dispatcher, focus, targetId, ownerId);
+  const candidates = pointerCommandTargetIds(dispatcher, targetId, ownerId, isTargetAllowed);
   if (!candidates.ok) return candidates;
   for (const candidateId of candidates.value) {
     const command = commands.dispatch(
@@ -104,8 +106,10 @@ export function hasPointerCommandRoute(
   targetId: bigint | null,
   ownerId: bigint | null,
   context: CommandContext,
+  isTargetAllowed: (targetId: bigint, ownerId: bigint) => boolean = (target, owner) =>
+    isPointerTargetAllowed(focus, dispatcher, target, owner),
 ): boolean {
-  const candidates = pointerCommandTargetIds(dispatcher, focus, targetId, ownerId);
+  const candidates = pointerCommandTargetIds(dispatcher, targetId, ownerId, isTargetAllowed);
   if (!candidates.ok) return false;
   for (const candidateId of candidates.value) {
     if (commands.hasPointerRoute(gesture, button, candidateId, context)) return true;
@@ -115,9 +119,9 @@ export function hasPointerCommandRoute(
 
 function pointerCommandTargetIds(
   dispatcher: EventDispatcher,
-  focus: FocusManager,
   targetId: bigint | null,
   ownerId: bigint | null,
+  isTargetAllowed: (targetId: bigint, ownerId: bigint) => boolean,
 ): InteractionResult<readonly bigint[]> {
   const ids: bigint[] = [];
   const seen = new Set<string>();
@@ -137,7 +141,7 @@ function pointerCommandTargetIds(
       }
       if (
         pointerTargetEnabled(target) &&
-        isPointerTargetAllowed(focus, dispatcher, targetId ?? current, current) &&
+        isTargetAllowed(targetId ?? current, current) &&
         !seen.has(key)
       ) {
         seen.add(key);

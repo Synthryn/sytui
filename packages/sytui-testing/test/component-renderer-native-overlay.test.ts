@@ -31,6 +31,12 @@ describe("native overlay planning", () => {
     expect(plan.overlays.every((overlay) => overlay.zIndex === 2)).toBe(true);
   });
 
+  it("preserves authored order when no stacking evidence is supplied", () => {
+    const plan = modalOverlayPlan(false);
+    expect(plan.overlays.map((overlay) => overlay.owner)).toEqual(["2", "3", "4"]);
+    expect(plan.overlays.every((overlay) => !overlay.backdrop)).toBe(true);
+  });
+
   it("rejects high-count sibling overlays within the bounded planning pass", () => {
     const siblingCount = MAX_NATIVE_OVERLAYS + 1;
     const overlays = Array.from({ length: siblingCount }, () => Overlay({}));
@@ -54,7 +60,7 @@ describe("native overlay planning", () => {
   });
 });
 
-function modalOverlayPlan(): NativeOverlayPlan {
+function modalOverlayPlan(withBackdropEvidence = true): NativeOverlayPlan {
   const element = View({
     id: 10n,
     children: Overlay({
@@ -64,7 +70,7 @@ function modalOverlayPlan(): NativeOverlayPlan {
         Text({ id: 12n, text: "content" }),
         View({
           id: 13n,
-          stacking: "backdrop",
+          ...(withBackdropEvidence ? { stacking: "backdrop" as const } : {}),
           semantics: { role: "region", name: "close modal" },
           bindings: [{ commandId: "modal.close" }],
           style: { interaction: { focusable: false, pointerEvents: "auto" } },

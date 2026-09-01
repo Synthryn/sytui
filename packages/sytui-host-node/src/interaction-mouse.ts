@@ -662,6 +662,7 @@ function dispatchMouseCommand<Receipt>(
     targetId,
     ownerId,
     pointer,
+    options.pointerTargetAllowed,
   );
   if (!command.ok) return command;
   if (command.value === null) return command;
@@ -691,6 +692,7 @@ async function dispatchMouseCommandAsync<Receipt>(
     targetId,
     ownerId,
     pointer,
+    options.pointerTargetAllowed,
   );
   if (!command.ok) return command;
   if (command.value === null) return command;
@@ -764,6 +766,7 @@ export function dispatchPointerCancellation<Receipt>(
     cancelled.value.targetId,
     cancelled.value.ownerId,
     pointer,
+    options.pointerTargetAllowed,
   );
   if (!command.ok) return command;
   if (command.value === null) return cancelled;
@@ -808,6 +811,7 @@ export async function dispatchPointerCancellationAsync<Receipt>(
     cancelled.value.targetId,
     cancelled.value.ownerId,
     pointer,
+    options.pointerTargetAllowed,
   );
   if (!command.ok) return command;
   if (command.value === null) return cancelled;

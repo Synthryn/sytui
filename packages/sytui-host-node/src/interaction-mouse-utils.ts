@@ -51,6 +51,7 @@ export function hasMousePointerRoute<Receipt>(
     targetId,
     ownerId,
     createCommandContext(options.focus, "pointer"),
+    options.pointerTargetAllowed,
   );
 }
 
