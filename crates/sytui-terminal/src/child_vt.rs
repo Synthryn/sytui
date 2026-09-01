@@ -288,7 +288,7 @@ pub enum ChildVtErase {
 
 /// One accepted SGR operation. Parameters remain in wire order so the child
 /// cell model can apply the style grammar without reparsing escape bytes.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ChildVtStyle {
     /// SGR parameters, with an empty list representing the default reset.
     pub params: Vec<u32>,

@@ -12,6 +12,7 @@ mod capability_input;
 mod capability_text_geometry;
 mod capability_transfer;
 mod child_vt;
+mod child_vt_model;
 mod clock;
 mod enhanced_keyboard_probe;
 mod events;
@@ -82,6 +83,16 @@ pub use child_vt::{
     DEFAULT_CHILD_VT_MAX_INPUT_BYTES, DEFAULT_CHILD_VT_MAX_OPERATIONS,
     DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS, DEFAULT_CHILD_VT_MAX_TEXT_BYTES,
     parse_child_vt,
+};
+pub use child_vt_model::{
+    ChildVtCell, ChildVtCellFrame, ChildVtCellModel, ChildVtCellModelLimits, ChildVtCellRole,
+    ChildVtCursorPosition, ChildVtCursorState, ChildVtFrame, ChildVtGrid, ChildVtModel,
+    ChildVtModelError, ChildVtModelLimits, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId,
+    DEFAULT_CHILD_VT_COLUMNS, DEFAULT_CHILD_VT_MAX_BYTES, DEFAULT_CHILD_VT_MAX_CELLS,
+    DEFAULT_CHILD_VT_MAX_SCROLLBACK, DEFAULT_CHILD_VT_MAX_STYLES, DEFAULT_CHILD_VT_ROWS,
+    MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS, MAX_CHILD_VT_MODES,
+    MAX_CHILD_VT_OPERATIONS, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS,
+    MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use enhanced_keyboard_probe::{
