@@ -445,6 +445,9 @@ impl RgbaSurface {
         visibility: crate::CrossPlaneClipResult,
         limits: RgbaSurfaceLimits,
     ) -> Result<Option<Self>, RgbaSurfaceError> {
+        if visibility.requires_mask() {
+            return Ok(None);
+        }
         let Some(bounds) = visibility.raster_bounds() else { return Ok(None) };
         let mut surface = Self::with_limits(bounds.width, bounds.height, limits)?;
         surface.origin_x = bounds.x;

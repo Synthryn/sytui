@@ -51,6 +51,7 @@ pub struct PaintSurface {
     frame: TextFrame,
     clip: Option<CompositeClip>,
     visibility: Option<crate::CrossPlaneLogicalVisibility>,
+    mask: Option<crate::CrossPlaneClipMask>,
     empty: bool,
     layer: VisualLayer,
     z_index: i32,
@@ -67,6 +68,7 @@ impl PaintSurface {
             frame,
             clip: None,
             visibility: None,
+            mask: None,
             empty: false,
             layer,
             z_index: 0,
@@ -79,8 +81,9 @@ impl PaintSurface {
 
     /// Attach a retained clip to this surface.
     #[must_use]
-    pub const fn with_clip(mut self, clip: CompositeClip) -> Self {
+    pub fn with_clip(mut self, clip: CompositeClip) -> Self {
         self.clip = Some(clip);
+        self.mask = None;
         self.visibility = Some(crate::CrossPlaneLogicalVisibility::from_resolved_bound(
             LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
             Some(LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height }),
@@ -100,6 +103,22 @@ impl PaintSurface {
             .visible_bounds()
             .map(|rect| CompositeClip::new(rect.x, rect.y, rect.width, rect.height));
         self.visibility = Some(logical);
+        self.mask = None;
+        self.empty = visibility.is_empty() || visibility.requires_mask();
+        self
+    }
+
+    /// Attach an exact rounded-aware cross-plane visibility token.
+    #[must_use]
+    pub fn with_cross_plane_clip_visibility(
+        mut self,
+        visibility: &crate::CrossPlaneClipVisibility,
+    ) -> Self {
+        self.clip = visibility
+            .visible_bounds()
+            .map(|rect| CompositeClip::new(rect.x, rect.y, rect.width, rect.height));
+        self.visibility = Some(visibility.logical_visibility());
+        self.mask = visibility.mask().cloned();
         self.empty = visibility.is_empty();
         self
     }
@@ -112,7 +131,32 @@ impl PaintSurface {
     ) -> Self {
         self.clip = visibility.visible_bounds().map(CompositeClip::from);
         self.visibility = Some(visibility);
-        self.empty = visibility.is_empty();
+        self.mask = None;
+        self.empty = visibility.is_empty() || visibility.requires_mask();
+        self
+    }
+
+    /// Attach a logical visibility together with its exact rounded mask.
+    #[must_use]
+    pub fn with_logical_visibility_and_mask(
+        mut self,
+        visibility: crate::CrossPlaneLogicalVisibility,
+        mask: Option<crate::CrossPlaneClipMask>,
+    ) -> Self {
+        self.clip = visibility.visible_bounds().map(CompositeClip::from);
+        self.visibility = Some(visibility);
+        self.mask = mask;
+        self.empty = visibility.visible_bounds().is_none()
+            || (visibility.requires_mask() && self.mask.is_none())
+            || self.mask.as_ref().is_some_and(crate::CrossPlaneClipMask::is_empty)
+            || self.mask.as_ref().is_some_and(|mask| {
+                visibility
+                    .visible_bounds()
+                    .map(|rect| crate::PaintRect::new(rect.x, rect.y, rect.width, rect.height))
+                    != Some(mask.bounds())
+                    || (visibility.requires_mask()
+                        && mask.shape_generation() != visibility.shape_generation())
+            });
         self
     }
 
@@ -168,6 +212,12 @@ impl PaintSurface {
     #[must_use]
     pub const fn visibility(&self) -> Option<crate::CrossPlaneLogicalVisibility> {
         self.visibility
+    }
+
+    /// Return the exact rounded coverage token, if one is attached.
+    #[must_use]
+    pub const fn mask(&self) -> Option<&crate::CrossPlaneClipMask> {
+        self.mask.as_ref()
     }
 
     /// Return the surface's viewport-relative origin.
@@ -288,14 +338,18 @@ pub fn compose(
             if !span_fits_screen(row, column, span.width(), rows, columns) {
                 continue;
             }
-            if surface
-                .visibility()
-                .is_some_and(|visibility| !visibility.contains_cell_span_at(span, surface.origin()))
-                || (surface.visibility().is_none()
-                    && surface
-                        .clip()
-                        .is_some_and(|clip| !clip.contains_span(row, column, span.width())))
-            {
+            let logical_reject = surface.visibility().is_some_and(|visibility| {
+                surface.mask().is_none()
+                    && !visibility.contains_cell_span_at(span, surface.origin())
+            });
+            let mask_reject = surface
+                .mask()
+                .is_some_and(|mask| !mask.contains_cell_span_at(span, surface.origin()));
+            let clip_reject = surface.visibility().is_none()
+                && surface
+                    .clip()
+                    .is_some_and(|clip| !clip.contains_span(row, column, span.width()));
+            if logical_reject || mask_reject || clip_reject {
                 continue;
             }
             screen.write_span_at(span, row, column)?;
@@ -308,13 +362,26 @@ pub fn compose(
                 let translated_cursor = surface_cursor.translated(row, column);
                 if translated_cursor.visible()
                     && span_fits_screen(row, column, 1, rows, columns)
-                    && surface.visibility().is_none_or(|visibility| {
-                        visibility.contains_cell_at(
-                            surface_cursor.row(),
-                            surface_cursor.column(),
-                            1,
-                            surface.origin(),
+                    && surface.mask().is_none_or(|mask| {
+                        mask.contains_at(
+                            i32::try_from(surface_cursor.column())
+                                .ok()
+                                .and_then(|column| column.checked_add(surface.origin().0))
+                                .unwrap_or(i32::MAX),
+                            i32::try_from(surface_cursor.row())
+                                .ok()
+                                .and_then(|row| row.checked_add(surface.origin().1))
+                                .unwrap_or(i32::MAX),
                         )
+                    })
+                    && surface.visibility().is_none_or(|visibility| {
+                        surface.mask().is_some()
+                            || visibility.contains_cell_at(
+                                surface_cursor.row(),
+                                surface_cursor.column(),
+                                1,
+                                surface.origin(),
+                            )
                     })
                 {
                     cursor = Some(translated_cursor);

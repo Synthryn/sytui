@@ -991,6 +991,11 @@ impl PixelGeometry {
         visibility
             .require_binding_with_hash(layout, placement, self.source_geometry_hash)
             .map_err(|error| PixelGeometryError::invalid(error.message()))?;
+        if visibility.requires_mask() {
+            return Err(PixelGeometryError::invalid(
+                "rounded cross-plane visibility requires an exact raster token",
+            ));
+        }
         if self.witness.generation() != current_generation {
             return Err(PixelGeometryError::invalid_witness(
                 "cross-plane visibility uses a stale terminal geometry witness",

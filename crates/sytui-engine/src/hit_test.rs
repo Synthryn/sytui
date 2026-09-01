@@ -152,6 +152,8 @@ pub struct HitRegion {
     pub modal_scope: Option<HostHandle>,
     /// A backdrop remains eligible while its modal scope is active.
     pub modal_backdrop: bool,
+    /// Optional exact rounded coverage used after the rectangular clip test.
+    pub rounded_mask: Option<crate::CrossPlaneClipMask>,
 }
 
 impl HitRegion {
@@ -171,14 +173,35 @@ impl HitRegion {
             disabled: false,
             modal_scope: None,
             modal_backdrop: false,
+            rounded_mask: None,
         }
     }
 
     /// Restrict this region to one resolved cross-plane visibility result.
     #[must_use]
     pub fn with_cross_plane_visibility(mut self, visibility: crate::CrossPlaneClipResult) -> Self {
+        self.clip_rect = visibility.visible_bounds().map(|rect| {
+            InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
+        });
+        self.rounded_mask = None;
+        self.visible = visibility.is_visible() && !visibility.requires_mask();
+        self
+    }
+
+    /// Restrict this region to an exact rounded-aware cross-plane token.
+    #[must_use]
+    pub fn with_cross_plane_clip_visibility(
+        mut self,
+        visibility: &crate::CrossPlaneClipVisibility,
+    ) -> Self {
         self.clip_rect = visibility.hit_bounds();
-        self.visible = visibility.is_visible();
+        self.rounded_mask = visibility.mask().cloned();
+        self.visible = visibility.is_visible()
+            && self.rounded_mask.as_ref().is_none_or(|mask| {
+                Some(mask.bounds()) == visibility.visible_bounds()
+                    && (!visibility.requires_mask()
+                        || mask.shape_generation() == visibility.shape_generation())
+            });
         self
     }
 
@@ -188,8 +211,11 @@ impl HitRegion {
         mut self,
         visibility: crate::CrossPlaneLogicalVisibility,
     ) -> Self {
-        self.clip_rect = visibility.hit_bounds();
-        self.visible = visibility.is_visible();
+        self.clip_rect = visibility.visible_bounds().map(|rect| {
+            InteractionRect::new(i64::from(rect.x), i64::from(rect.y), rect.width, rect.height)
+        });
+        self.rounded_mask = None;
+        self.visible = visibility.is_visible() && !visibility.requires_mask();
         self
     }
 
@@ -200,6 +226,11 @@ impl HitRegion {
         }
         if let Some(owner_span) = self.owner_span {
             owner_span.validate()?;
+        }
+        if let Some(mask) = &self.rounded_mask {
+            mask.bounds().validate().map_err(|error| {
+                EngineError::invalid_input(format!("rounded hit mask is invalid: {error}"))
+            })?;
         }
         if let Some(offset) = self.scroll_offset {
             self.rect.column.checked_sub(offset.column).ok_or_else(|| {
@@ -412,6 +443,14 @@ impl HitTestIndex {
                 || !contains(visible_rect, column, row)
             {
                 continue;
+            }
+            if let Some(mask) = &region.rounded_mask {
+                let (Ok(column), Ok(row)) = (i32::try_from(column), i32::try_from(row)) else {
+                    continue;
+                };
+                if !mask.contains_at(column, row) {
+                    continue;
+                }
             }
             let candidate = HitTestResult {
                 target: region.target,

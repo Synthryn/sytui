@@ -5,10 +5,10 @@
 
 use sytui_engine::{
     CrossPlaneClipChain, HitRegion, HitTestIndex, InteractionRect, LayoutPlacement, LayoutRect,
-    LayoutResult, LayoutScroll, LayoutSize, LayoutViewport, PaintSurface, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
-    RgbaSurface, RgbaSurfaceLimits, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    VisualLayer, compose,
+    LayoutResult, LayoutScroll, LayoutSize, LayoutViewport, PaintClip, PaintClipChain, PaintRect,
+    PaintSurface, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, RgbaSurface, RgbaSurfaceLimits, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextStyle, VisualLayer, compose,
 };
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
@@ -99,4 +99,43 @@ fn one_bound_nested_visibility_drives_cell_hit_pixel_and_resource_paths() {
         .expect("surface allocation")
         .expect("visible surface");
     assert_eq!(surface.origin(), (16, 16));
+}
+
+#[test]
+fn rounded_visibility_requires_an_exact_token_for_cells_and_hits() {
+    let chain = PaintClipChain::from_clip(PaintClip::rounded_rect(PaintRect::new(0, 0, 4, 4), 2))
+        .expect("rounded clip");
+    let chain = CrossPlaneClipChain::from_chain(&chain).expect("cross-plane clip");
+    let resolved = chain.resolve_with_mask(PaintRect::new(0, 0, 4, 4)).expect("rounded visibility");
+    let target = handle(17, 1);
+
+    let legacy = PaintSurface::new(frame("X", 4), VisualLayer::Content, 0)
+        .with_origin(0, 0)
+        .with_cross_plane_visibility(resolved.visibility());
+    assert!(compose(4, 4, &[legacy]).expect("legacy composition").screen().text_at(0, 0).is_none());
+
+    let exact = PaintSurface::new(frame("X", 4), VisualLayer::Content, 0)
+        .with_origin(0, 0)
+        .with_cross_plane_clip_visibility(&resolved);
+    assert!(compose(4, 4, &[exact]).expect("exact composition").screen().text_at(0, 0).is_none());
+
+    let region = HitRegion::new(target, target, InteractionRect::new(0, 0, 4, 4))
+        .with_cross_plane_clip_visibility(&resolved);
+    let mut index = HitTestIndex::new();
+    index.replace(&[region]).expect("rounded hit region");
+    assert!(index.hit_test(0, 0).expect("corner hit").is_none());
+    assert!(index.hit_test(1, 1).expect("interior hit").is_some());
+
+    let wide_frame = frame("界", 4);
+    assert!(resolved.contains_cell_span_at(&wide_frame.spans()[0], (1, 1)));
+    let wide = PaintSurface::new(wide_frame, VisualLayer::Content, 0)
+        .with_origin(1, 1)
+        .with_cross_plane_clip_visibility(&resolved);
+    assert!(!wide.is_empty());
+    assert!(wide.mask().is_some_and(|mask| mask.contains_at(1, 1)));
+    let composed = compose(4, 4, &[wide]).expect("wide exact composition");
+    assert!(composed.screen().text_at(1, 1).is_some() || composed.screen().text_at(1, 2).is_some());
+    assert!(composed.screen().cell(1, 1).is_some_and(|cell| !cell.is_empty()));
+    assert_eq!(composed.screen().text_at(1, 1), Some("界"));
+    assert_eq!(composed.screen().text_at(1, 2), Some("界"));
 }

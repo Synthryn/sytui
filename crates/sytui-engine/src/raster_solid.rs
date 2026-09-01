@@ -31,6 +31,20 @@ pub(crate) fn fill_rect_with_visibility(
     }
 }
 
+/// Paint a solid rectangle through an exact rounded-aware visibility token.
+pub(crate) fn fill_rect_with_clip_visibility(
+    surface: &mut RgbaSurface,
+    visibility: &crate::CrossPlaneClipVisibility,
+    color: PaintColor,
+) -> Result<(), crate::CrossPlaneClipError> {
+    let Some(bounds) = visibility.raster_bounds() else { return Ok(()) };
+    fill_rect(surface, bounds, color);
+    if let Some(mask) = visibility.mask() {
+        mask.apply_to(surface)?;
+    }
+    Ok(())
+}
+
 /// Per-corner radii for [`fill_rounded_rect`]. Negative values are accepted at
 /// this small raster boundary and normalize to zero; this keeps malformed
 /// style input from becoming a panic or an out-of-bounds write.
@@ -133,6 +147,27 @@ pub(crate) fn fill_rounded_rect<R>(
     paint_clipped_if(surface, clip, color, |x, y| {
         rounded_rect_contains(x - left, y - top, width, height, radii)
     });
+}
+
+/// Paint a rounded rectangle through an exact rounded-aware visibility token.
+pub(crate) fn fill_rounded_rect_with_clip_visibility<R>(
+    surface: &mut RgbaSurface,
+    bounds: PaintRect,
+    radii: R,
+    color: PaintColor,
+    visibility: &crate::CrossPlaneClipVisibility,
+) -> Result<(), crate::CrossPlaneClipError>
+where
+    R: Into<CornerRadii>,
+{
+    if visibility.raster_bounds().is_none() {
+        return Ok(());
+    }
+    fill_rounded_rect(surface, bounds, radii, color);
+    if let Some(mask) = visibility.mask() {
+        mask.apply_to(surface)?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -562,6 +597,44 @@ mod tests {
         assert_eq!(surface.pixel(1, 0), Some([8, 9, 10, 255]));
         assert_eq!(surface.pixel(2, 0), Some([8, 9, 10, 255]));
         assert_eq!(surface.pixel(3, 0), Some([0, 0, 0, 0]));
+        Ok(())
+    }
+
+    #[test]
+    fn rounded_visibility_requires_the_exact_mask_for_raster_output() -> Result<(), RgbaSurfaceError>
+    {
+        let chain = crate::CrossPlaneClipChain::from_paint_chain(
+            crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect(
+                PaintRect::new(0, 0, 4, 4),
+                2,
+            ))
+            .expect("rounded clip"),
+        )
+        .expect("cross-plane clip");
+        let resolved =
+            chain.resolve_with_mask(PaintRect::new(0, 0, 4, 4)).expect("rounded visibility");
+        let color = rgba(8, 9, 10, 255);
+
+        let mut legacy = RgbaSurface::new(4, 4)?;
+        fill_rect_with_visibility(&mut legacy, resolved.visibility(), color);
+        assert!(legacy.data().iter().all(|byte| *byte == 0));
+
+        let mut exact = RgbaSurface::new(4, 4)?;
+        fill_rect_with_clip_visibility(&mut exact, &resolved, color).expect("mask applies");
+        assert_eq!(exact.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(exact.pixel(1, 1), Some([8, 9, 10, 255]));
+
+        exact.clear();
+        fill_rounded_rect_with_clip_visibility(
+            &mut exact,
+            PaintRect::new(0, 0, 4, 4),
+            2_u32,
+            color,
+            &resolved,
+        )
+        .expect("rounded raster applies");
+        assert_eq!(exact.pixel(0, 0), Some([0, 0, 0, 0]));
+        assert_eq!(exact.pixel(1, 1), Some([8, 9, 10, 255]));
         Ok(())
     }
 

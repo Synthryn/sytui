@@ -16,7 +16,9 @@ use crate::{
     PaintStackingContextKind, PaintStackingScope, PaintSurface, PaintTransform,
     RasterPromotionMetadata, RasterPromotionReason, StackingMetadata, TextFrame, VisualLayer,
 };
-use crate::{CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneLogicalVisibility};
+use crate::{
+    CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask, CrossPlaneLogicalVisibility,
+};
 
 /// Maximum nodes retained by one cell lowering result.
 pub(crate) const MAX_CELL_LOWERING_NODES: usize = crate::MAX_PAINT_NODES;
@@ -205,6 +207,7 @@ pub(crate) struct CellLoweredNode {
     stacking: StackingMetadata,
     clip: Option<CompositeClip>,
     visibility: CrossPlaneLogicalVisibility,
+    mask: Option<CrossPlaneClipMask>,
     visible: bool,
     operation: CellLoweredOperation,
 }
@@ -243,6 +246,11 @@ impl CellLoweredNode {
     /// Return the retained visibility shared by the cell and graphics paths.
     pub(crate) const fn visibility(&self) -> CrossPlaneLogicalVisibility {
         self.visibility
+    }
+
+    /// Return the exact rounded mask, when this node needs one for cell output.
+    pub(crate) const fn mask(&self) -> Option<&CrossPlaneClipMask> {
+        self.mask.as_ref()
     }
 
     /// Return the explicit cell operation.
@@ -335,7 +343,7 @@ impl CellLoweringResult {
     ) -> Result<Vec<PaintSurface>, CellLoweringError> {
         let mut surfaces = Vec::new();
         for (paint_order, node) in self.ordered_nodes().enumerate() {
-            if !node.visible() {
+            if !node.visible() && node.mask().is_none_or(CrossPlaneClipMask::is_empty) {
                 continue;
             }
             let (CellLoweredOperation::NativeCell { surface }
@@ -356,7 +364,7 @@ impl CellLoweringResult {
             let Some(visible) = node.visibility().visible_bounds() else { continue };
             let output = PaintSurface::new(frame.clone(), VisualLayer::Content, paint_order)
                 .with_origin(node.bounds().x, node.bounds().y)
-                .with_logical_visibility(node.visibility());
+                .with_logical_visibility_and_mask(node.visibility(), node.mask().cloned());
             debug_assert_eq!(
                 output.clip(),
                 Some(CompositeClip::new(visible.x, visible.y, visible.width, visible.height))
@@ -421,13 +429,14 @@ pub(crate) fn lower(
         let node = event.node();
         let context = analysis.context_for(source_order)?;
         let entry = analysis.entry_for(source_order);
+        let (visibility, mask) = resolve_visibility(node.bounds(), &context)?;
         let operation = if protected_graphics.get(source_order).copied().unwrap_or(false) {
             CellLoweredOperation::Omitted { reason: CellOmissionReason::ProtectedNativeText }
         } else {
-            lower_node(node, entry, context, &analysis, style_text_policy)?
+            lower_node(node, entry, &context, &analysis, visibility, style_text_policy)?
         };
-        let visibility = resolve_visibility(node.bounds(), context)?;
-        let visible = visibility.is_visible();
+        let visible =
+            visibility.is_visible() || mask.as_ref().is_some_and(|value| !value.is_empty());
         let index = nodes.len();
         if source_order >= node_indexes.len() {
             return Err(CellLoweringError::invalid(
@@ -450,6 +459,7 @@ pub(crate) fn lower(
             stacking: node.stacking(),
             clip: visibility.clip_bounds().map(CompositeClip::from),
             visibility,
+            mask,
             visible,
             operation,
         });
@@ -474,8 +484,9 @@ pub(crate) fn lower(
 fn lower_node(
     node: &PaintNode,
     entry: Option<PaintOrderEntry<'_>>,
-    context: ContextFacts,
+    context: &ContextFacts,
     analysis: &CellOrderAnalysis<'_>,
+    visibility: CrossPlaneLogicalVisibility,
     style_text_policy: Option<NativeTextPolicy>,
 ) -> Result<CellLoweredOperation, CellLoweringError> {
     match node {
@@ -494,7 +505,7 @@ fn lower_node(
                     .add_reason(RasterPromotionReason::Opacity)
                     .map_err(|error| paint_error(&error))?;
             }
-            if context.rounded_clip && anchor.policy.allows_raster() {
+            if visibility.requires_mask() && anchor.policy.allows_raster() {
                 promotion
                     .add_reason(RasterPromotionReason::Clipping)
                     .map_err(|error| paint_error(&error))?;
@@ -603,7 +614,7 @@ fn lower_node(
             if context.empty_clip {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
             }
-            Ok(CellLoweredOperation::Clip { rounded: context.rounded_clip })
+            Ok(CellLoweredOperation::Clip { rounded: visibility.requires_mask() })
         }
         PaintNode::Transform(transform) => {
             if context.empty_clip {
@@ -656,20 +667,52 @@ fn cross_plane_error(error: &CrossPlaneClipError) -> CellLoweringError {
 
 fn resolve_visibility(
     bounds: PaintRect,
-    context: ContextFacts,
-) -> Result<CrossPlaneLogicalVisibility, CellLoweringError> {
+    context: &ContextFacts,
+) -> Result<(CrossPlaneLogicalVisibility, Option<CrossPlaneClipMask>), CellLoweringError> {
     let clip = context.clip.map(|rect| crate::LayoutRect {
         x: rect.x,
         y: rect.y,
         width: rect.width,
         height: rect.height,
     });
-    crate::cross_plane_clip::resolve_logical_visibility(
-        crate::LayoutRect { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-        clip,
-        context.empty_clip,
-    )
-    .map_err(|error| cross_plane_error(&error))
+    if context.empty_clip {
+        return crate::cross_plane_clip::resolve_logical_visibility(
+            crate::LayoutRect {
+                x: bounds.x,
+                y: bounds.y,
+                width: bounds.width,
+                height: bounds.height,
+            },
+            clip,
+            true,
+        )
+        .map(|visibility| (visibility, None))
+        .map_err(|error| cross_plane_error(&error));
+    }
+    let Some(rounded_chain) = context.rounded_chain.as_ref() else {
+        return crate::cross_plane_clip::resolve_logical_visibility(
+            crate::LayoutRect {
+                x: bounds.x,
+                y: bounds.y,
+                width: bounds.width,
+                height: bounds.height,
+            },
+            clip,
+            false,
+        )
+        .map(|visibility| (visibility, None))
+        .map_err(|error| cross_plane_error(&error));
+    };
+    let rounded_chain = if let Some(clip) = clip {
+        rounded_chain
+            .with_root_rect(crate::PaintRect::new(clip.x, clip.y, clip.width, clip.height))
+            .map_err(|error| cross_plane_error(&error))?
+    } else {
+        rounded_chain.clone()
+    };
+    let resolved =
+        rounded_chain.resolve_with_mask(bounds).map_err(|error| cross_plane_error(&error))?;
+    Ok((resolved.logical_visibility(), resolved.mask().cloned()))
 }
 
 /// Mark graphical nodes that would paint above an overlapping required text
@@ -709,11 +752,12 @@ fn protected_graphics(
     Ok(protected)
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct ContextFacts {
     clip: Option<PaintRect>,
     empty_clip: bool,
     rounded_clip: bool,
+    rounded_chain: Option<crate::CrossPlaneClipChain>,
     clip_transform: ClipTransformState,
     transformed: bool,
     opacity: u8,
@@ -748,16 +792,28 @@ impl ContextFacts {
                         }) {
                             self.clip_transform = ClipTransformState::Unsupported;
                         }
-                        self.add_clip(
-                            bounds,
-                            chain.clips().iter().any(|clip| {
+                        let rounded = chain.clips().iter().any(|clip| {
+                            matches!(
+                                clip.shape(),
+                                crate::PaintClipShape::RoundedRect { radius, .. } if radius != 0
+                            )
+                        });
+                        self.add_clip(bounds, rounded)?;
+                        if rounded {
+                            for clip in chain.clips().iter().copied().filter(|clip| {
                                 matches!(
                                     clip.shape(),
-                                    crate::PaintClipShape::RoundedRect { radius, .. }
-                                        if radius != 0
+                                    crate::PaintClipShape::RoundedRect { radius, .. } if radius != 0
                                 )
-                            }),
-                        )?;
+                            }) {
+                                let rounded_chain = self.rounded_chain.take().unwrap_or_default();
+                                self.rounded_chain = Some(
+                                    rounded_chain
+                                        .with_paint_clip(clip)
+                                        .map_err(|error| cross_plane_error(&error))?,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -842,7 +898,7 @@ impl<'a> CellOrderAnalysis<'a> {
         let id = self.contexts_by_source.get(source_order).copied().flatten().unwrap_or_default();
         self.facts
             .get(id.get())
-            .copied()
+            .cloned()
             .ok_or_else(|| CellLoweringError::order("paint node references a missing context fact"))
     }
 
@@ -1396,6 +1452,73 @@ mod tests {
             text.promotion()
                 .is_some_and(|promotion| promotion.contains(RasterPromotionReason::Clipping))
         );
+    }
+
+    #[test]
+    fn rounded_clip_uses_exact_atomic_cell_admission_for_required_text() {
+        let bounds = PaintRect::new(0, 0, 8, 8);
+        let chain =
+            PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, 2)).expect("rounded clip");
+        let source = NativeTextSource::new("界").expect("semantic source");
+        let resource = native_resource(31);
+        let text = PaintNode::NativeTextAnchor(
+            crate::NativeTextAnchor::new(resource, bounds)
+                .with_policy(NativeTextPolicy::Required)
+                .with_source(source.clone()),
+        );
+        let list = PaintIR::from_nodes(vec![PaintNode::clip_chain(chain, vec![text])])
+            .expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let text = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("text node");
+        assert!(text.visible());
+        assert!(text.mask().is_some_and(|mask| !mask.is_empty()));
+        let CellLoweredOperation::NativeText { text, .. } = text.operation() else {
+            panic!("required text remains native when exact mask is available")
+        };
+        assert_eq!(text.source(), Some(&source));
+        assert!(text.promotion().is_none());
+
+        let frame = TextRunBuffer::new(
+            &[TextRun::new("\n界", TextStyle::new(1)).expect("run")],
+            default_unicode_profile(),
+        )
+        .expect("buffer")
+        .layout(4, TextLayoutOptions::default())
+        .expect("frame");
+        let mut frames = BTreeMap::new();
+        frames.insert(resource, frame);
+        let surfaces = lowered.native_surfaces(&frames).expect("exact surface");
+        let composed = compose(4, 4, &surfaces).expect("exact composition");
+        assert_eq!(composed.screen().text_at(1, 0), Some("界"));
+        assert_eq!(composed.screen().text_at(1, 1), Some("界"));
+        assert!(composed.screen().text_at(0, 0).is_none());
+    }
+
+    #[test]
+    fn rounded_clip_does_not_promote_text_that_is_interior_only() {
+        let bounds = PaintRect::new(0, 0, 8, 8);
+        let chain =
+            PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, 2)).expect("rounded clip");
+        let resource = native_resource(32);
+        let text = PaintNode::native_text_anchor(resource, PaintRect::new(2, 2, 1, 1));
+        let list = PaintIR::from_nodes(vec![PaintNode::clip_chain(chain, vec![text])])
+            .expect("paint list");
+        let lowered = lower_paint(&list).expect("paint lowers");
+        let text = lowered
+            .nodes()
+            .iter()
+            .find(|node| node.kind() == PaintNodeKind::NativeTextAnchor)
+            .expect("text node");
+        assert!(text.visible());
+        assert!(text.mask().is_none());
+        let CellLoweredOperation::NativeText { text, .. } = text.operation() else {
+            panic!("interior text remains native")
+        };
+        assert!(text.promotion().is_none());
     }
 
     #[test]
