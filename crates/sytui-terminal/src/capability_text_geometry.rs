@@ -5,8 +5,8 @@
 //! cannot silently become proof of pixel geometry.
 
 use crate::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceSource, CapabilityLedger,
-    CapabilityState, TerminalColorDepth, TerminalSize,
+    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
+    CapabilityLedger, CapabilityState, TerminalColorDepth, TerminalSize,
 };
 
 /// Ledger feature key for the resolved color-depth capability.
@@ -280,16 +280,46 @@ impl TerminalTextGeometryCapabilities {
 
     /// Records observed synchronized-output behavior.
     pub fn observe_synchronized_output(&mut self, value: bool) {
+        self.observe_synchronized_output_with_evidence(
+            value,
+            CapabilityEvidenceSource::Observation,
+            CapabilityConfidence::Observed,
+        );
+    }
+
+    /// Records synchronized-output behavior with explicit evidence provenance.
+    pub fn observe_synchronized_output_with_evidence(
+        &mut self,
+        value: bool,
+        source: CapabilityEvidenceSource,
+        confidence: CapabilityConfidence,
+    ) -> CapabilityEvidenceRecord {
         set_value(
             &mut self.observed.synchronized_output,
             &mut self.conflicts,
             CONFLICT_OBSERVED_SYNCHRONIZED_OUTPUT,
             value,
         );
-        self.reconcile_synchronization_ledger(
-            CapabilityEvidenceSource::Observation,
-            CapabilityConfidence::Observed,
-        );
+        self.reconcile_synchronization_ledger(source, confidence);
+        self.ledger.get(SYNCHRONIZED_OUTPUT_FEATURE)
+    }
+
+    /// Applies a generation-scoped synchronized-output evidence record.
+    ///
+    /// Stale or unknown records are ignored so an absent or malformed probe
+    /// reply cannot become a positive capability claim.
+    pub fn observe_synchronized_output_evidence(
+        &mut self,
+        evidence: CapabilityEvidenceRecord,
+    ) -> CapabilityEvidenceRecord {
+        if !evidence.is_current(self.session_generation()) || evidence.state.is_unknown() {
+            return self.ledger.get(SYNCHRONIZED_OUTPUT_FEATURE);
+        }
+        self.observe_synchronized_output_with_evidence(
+            evidence.state.is_supported(),
+            evidence.source,
+            evidence.confidence,
+        )
     }
 
     /// Returns synchronized-output support without inferring it from color.
@@ -632,12 +662,13 @@ impl TerminalTextGeometryCapabilities {
         let (state, source, confidence) = if let Some(state) = state {
             (state, source, confidence)
         } else {
+            // Contradictory observations must not leave the previous ledger
+            // state enabled. Clear it before recording conservative unknown.
             let current = self.ledger.get(feature);
-            (opposite_state(current.state), current.source, current.confidence)
+            let _ = self.ledger.clear(feature);
+            (CapabilityEvidence::Unknown, current.source, current.confidence)
         };
-        if !state.is_unknown() {
-            self.record(feature, state, source, confidence);
-        }
+        self.record(feature, state, source, confidence);
     }
 }
 
@@ -696,14 +727,6 @@ fn color_state(value: TerminalColorDepth) -> CapabilityState {
 
 fn bool_state(value: bool) -> CapabilityState {
     if value { CapabilityEvidence::Supported } else { CapabilityEvidence::Unsupported }
-}
-
-fn opposite_state(state: CapabilityState) -> CapabilityState {
-    match state {
-        CapabilityEvidence::Supported => CapabilityEvidence::Unsupported,
-        CapabilityEvidence::Unsupported => CapabilityEvidence::Supported,
-        CapabilityEvidence::Unknown => CapabilityEvidence::Unknown,
-    }
 }
 
 #[cfg(test)]

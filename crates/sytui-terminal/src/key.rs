@@ -1298,6 +1298,21 @@ impl InputParser {
         let raw = String::from_utf8_lossy(&self.csi_parameters).to_string();
         let parsed = parse_csi(&raw);
         let intermediates = !self.csi_intermediates.is_empty();
+        // DECRQM replies use `$` as an intermediate and `y` as the final
+        // byte. Keep this one report family typed so capability probes can
+        // correlate it without treating arbitrary CSI intermediates as input.
+        let synchronized_output_reply = matches!(
+            parsed.as_ref(),
+            Some(parsed)
+                if final_byte == 'y'
+                    && self.csi_intermediates.as_slice() == [b'$']
+                    && parsed.private_marker == Some('?')
+                    && parsed
+                        .parameters
+                        .first()
+                        .is_some_and(|parameter| *parameter == Some(2026))
+                    && parsed.subparameters.iter().all(|field| field.len() == 1)
+        );
         self.abort_pending();
         if final_byte == 't' && !intermediates && (raw.starts_with("4;") || raw.starts_with("6;")) {
             self.emit(
@@ -1314,6 +1329,17 @@ impl InputParser {
             self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
             return true;
         };
+        if synchronized_output_reply {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: final_byte.to_string(),
+                    payload: raw.chars().skip(1).collect(),
+                },
+            );
+            return true;
+        }
         if intermediates {
             self.emit_control(events, InputControlKind::Csi, final_byte.to_string(), false);
             return true;
