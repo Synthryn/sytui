@@ -75,6 +75,8 @@ pub enum RgbaSurfaceErrorKind {
     ByteLimitExceeded,
     /// Resident bytes exceed their configured bound.
     MemoryLimitExceeded,
+    /// The backing buffer could not be reserved.
+    AllocationFailed,
     /// A crop rectangle is empty or outside the surface.
     CropOutOfBounds,
     /// A pixel coordinate is outside the surface or view.
@@ -120,6 +122,11 @@ pub enum RgbaSurfaceError {
         /// Configured maximum resident bytes.
         maximum: usize,
     },
+    /// The backing buffer could not be reserved.
+    AllocationFailed {
+        /// Requested allocation bytes.
+        bytes: usize,
+    },
     /// A crop rectangle is empty or outside the source dimensions.
     CropOutOfBounds {
         /// Requested crop rectangle.
@@ -154,6 +161,7 @@ impl RgbaSurfaceError {
             Self::ArithmeticOverflow { .. } => RgbaSurfaceErrorKind::ArithmeticOverflow,
             Self::ByteLimitExceeded { .. } => RgbaSurfaceErrorKind::ByteLimitExceeded,
             Self::MemoryLimitExceeded { .. } => RgbaSurfaceErrorKind::MemoryLimitExceeded,
+            Self::AllocationFailed { .. } => RgbaSurfaceErrorKind::AllocationFailed,
             Self::CropOutOfBounds { .. } => RgbaSurfaceErrorKind::CropOutOfBounds,
             Self::PixelOutOfBounds { .. } => RgbaSurfaceErrorKind::PixelOutOfBounds,
         }
@@ -183,6 +191,9 @@ impl fmt::Display for RgbaSurfaceError {
             }
             Self::MemoryLimitExceeded { actual, maximum } => {
                 write!(formatter, "RGBA surface memory {actual} exceeds maximum {maximum}")
+            }
+            Self::AllocationFailed { bytes } => {
+                write!(formatter, "RGBA surface allocation of {bytes} bytes failed")
             }
             Self::CropOutOfBounds { rect, source_width, source_height } => write!(
                 formatter,
@@ -412,7 +423,10 @@ impl RgbaSurface {
         H: TryInto<u64>,
     {
         let layout = RgbaSurfaceLayout::with_limits(width, height, limits)?;
-        let data = vec![0; layout.bytes];
+        let mut data = Vec::new();
+        data.try_reserve_exact(layout.bytes)
+            .map_err(|_| RgbaSurfaceError::AllocationFailed { bytes: layout.bytes })?;
+        data.resize(layout.bytes, 0);
         Ok(Self { layout, data })
     }
 
@@ -629,6 +643,9 @@ impl RgbaSurface {
 
     /// Return one mutable RGBA pixel, or `None` for an out-of-bounds coordinate.
     pub fn pixel_mut(&mut self, x: u32, y: u32) -> Option<&mut [u8; RGBA_BYTES_PER_PIXEL]> {
+        if x >= self.width() || y >= self.height() {
+            return None;
+        }
         let start = pixel_offset(self.stride(), x, y)?;
         let end = start.checked_add(RGBA_BYTES_PER_PIXEL)?;
         self.data.get_mut(start..end).and_then(|bytes| bytes.try_into().ok())
@@ -671,12 +688,47 @@ impl RgbaSurface {
 }
 
 /// An immutable, allocation-free view into a surface crop.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy)]
 pub struct RgbaSurfaceView<'a> {
     data: &'a [u8],
     width: u32,
     height: u32,
     stride: usize,
+}
+
+impl fmt::Debug for RgbaSurfaceView<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut debug = formatter.debug_struct("RgbaSurfaceView");
+        debug.field("width", &self.width);
+        debug.field("height", &self.height);
+        debug.field("stride", &self.stride);
+        debug.field("rows", &LogicalRows { view: self });
+        debug.finish()
+    }
+}
+
+impl PartialEq for RgbaSurfaceView<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        logical_rows_equal(self, other)
+    }
+}
+
+impl Eq for RgbaSurfaceView<'_> {}
+
+struct LogicalRows<'view, 'data> {
+    view: &'view RgbaSurfaceView<'data>,
+}
+
+impl fmt::Debug for LogicalRows<'_, '_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut rows = formatter.debug_list();
+        for y in 0..self.view.height {
+            if let Some(row) = self.view.row(y) {
+                rows.entry(&row);
+            }
+        }
+        rows.finish()
+    }
 }
 
 impl RgbaSurfaceView<'_> {
@@ -784,13 +836,34 @@ impl RgbaSurfaceView<'_> {
 }
 
 /// A mutable, allocation-free view into a surface crop.
-#[derive(Debug)]
 pub struct RgbaSurfaceViewMut<'a> {
     data: &'a mut [u8],
     width: u32,
     height: u32,
     stride: usize,
 }
+
+impl fmt::Debug for RgbaSurfaceViewMut<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let view = self.as_view();
+        let mut debug = formatter.debug_struct("RgbaSurfaceViewMut");
+        debug.field("width", &self.width);
+        debug.field("height", &self.height);
+        debug.field("stride", &self.stride);
+        debug.field("rows", &LogicalRows { view: &view });
+        debug.finish()
+    }
+}
+
+impl PartialEq for RgbaSurfaceViewMut<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        let left = self.as_view();
+        let right = other.as_view();
+        logical_rows_equal(&left, &right)
+    }
+}
+
+impl Eq for RgbaSurfaceViewMut<'_> {}
 
 impl RgbaSurfaceViewMut<'_> {
     /// Return the view width in pixels.
@@ -942,6 +1015,12 @@ impl RgbaSurfaceViewMut<'_> {
         let end = start.checked_add(RGBA_BYTES_PER_PIXEL)?;
         Some(start..end)
     }
+}
+
+fn logical_rows_equal(left: &RgbaSurfaceView<'_>, right: &RgbaSurfaceView<'_>) -> bool {
+    left.width == right.width
+        && left.height == right.height
+        && (0..left.height).all(|y| left.row(y) == right.row(y))
 }
 
 fn checked_layout(
@@ -1117,6 +1196,33 @@ mod tests {
         assert_eq!(surface.pixel(3, 2), Some([0, 0, 0, 0]));
         assert!(surface.crop_at(3, 2, 2, 1).is_err());
         assert!(surface.pixel(4, 0).is_none());
+    }
+
+    #[test]
+    fn pixel_mut_and_set_pixel_reject_the_width_boundary() {
+        let mut surface = RgbaSurface::new(2_u32, 1_u32).expect("surface");
+        assert!(surface.pixel_mut(2, 0).is_none());
+        assert_eq!(
+            surface.set_pixel(2, 0, [1, 2, 3, 4]),
+            Err(RgbaSurfaceError::PixelOutOfBounds { x: 2, y: 0, width: 2, height: 1 })
+        );
+        assert_eq!(surface.data(), &[0; 8]);
+    }
+
+    #[test]
+    fn crop_debug_and_equality_ignore_neighboring_and_trailing_bytes() {
+        let mut left = RgbaSurface::new(4_u32, 2_u32).expect("surface");
+        let mut right = RgbaSurface::new(4_u32, 2_u32).expect("surface");
+        left.set_pixel(1, 0, [1, 2, 3, 4]).expect("pixel");
+        right.set_pixel(1, 0, [1, 2, 3, 4]).expect("pixel");
+        left.set_pixel(3, 1, [9, 9, 9, 9]).expect("neighbor");
+        right.set_pixel(3, 1, [8, 8, 8, 8]).expect("neighbor");
+
+        let left = left.crop_at(1, 0, 1, 1).expect("crop");
+        let right = right.crop_at(1, 0, 1, 1).expect("crop");
+        assert_eq!(left, right);
+        assert_eq!(format!("{left:?}"), format!("{right:?}"));
+        assert!(!format!("{left:?}").contains('9'));
     }
 
     #[test]
