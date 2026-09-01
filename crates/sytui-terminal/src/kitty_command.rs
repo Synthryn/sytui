@@ -621,7 +621,7 @@ impl KittyField {
             | Self::ParentImageId(id)
             | Self::ParentPlacementId(id) => append_u64(output, u64::from(id.get())),
             Self::CursorMovement(movement) => append_u64(output, u64::from(movement.wire())),
-            Self::VirtualPlacement(value) => output.push(u8::from(*value)),
+            Self::VirtualPlacement(value) => output.push(if *value { b'1' } else { b'0' }),
             Self::ZIndex(value) | Self::HorizontalOffset(value) | Self::VerticalOffset(value) => {
                 output.extend_from_slice(value.to_string().as_bytes());
             }
@@ -684,13 +684,20 @@ impl KittyCommand {
     }
 
     /// Construct a command from fields and an already encoded payload.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns an error as soon as the field iterator exceeds the bound, when
+    /// a field is invalid, or when the payload/envelope is oversized.
     pub fn from_parts(
         action: KittyAction,
         fields: impl IntoIterator<Item = KittyField>,
         payload: impl AsRef<[u8]>,
-    ) -> Self {
-        Self { action, fields: fields.into_iter().collect(), payload: payload.as_ref().to_vec() }
+    ) -> Result<Self, KittyCommandError> {
+        let fields = collect_fields(fields)?;
+        let payload = payload.as_ref();
+        validate_complete(action, &fields, payload)?;
+        Ok(Self { action, fields, payload: payload.to_vec() })
     }
 
     /// Add one field. Duplicate or invalid fields are rejected by [`Self::encode`].
@@ -701,17 +708,42 @@ impl KittyCommand {
     }
 
     /// Add several fields without changing their caller order.
-    #[must_use]
-    pub fn with_fields(mut self, fields: impl IntoIterator<Item = KittyField>) -> Self {
-        self.fields.extend(fields);
-        self
+    ///
+    /// The iterator is consumed only through the first item beyond the field
+    /// cap. No unbounded collection is created.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the iterator exceeds the field cap or yields an
+    /// invalid field.
+    pub fn with_fields(
+        mut self,
+        fields: impl IntoIterator<Item = KittyField>,
+    ) -> Result<Self, KittyCommandError> {
+        for field in fields {
+            if self.fields.len() >= MAX_KITTY_COMMAND_FIELDS {
+                return Err(KittyCommandError::TooManyFields {
+                    fields: self.fields.len().saturating_add(1),
+                    maximum: MAX_KITTY_COMMAND_FIELDS,
+                });
+            }
+            validate_field(&field)?;
+            self.fields.push(field);
+        }
+        Ok(self)
     }
 
     /// Set the already encoded payload.
-    #[must_use]
-    pub fn with_payload(mut self, payload: impl AsRef<[u8]>) -> Self {
-        self.payload = payload.as_ref().to_vec();
-        self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error before copying when the payload or resulting envelope
+    /// exceeds its bound or contains a non-printable byte.
+    pub fn with_payload(mut self, payload: impl AsRef<[u8]>) -> Result<Self, KittyCommandError> {
+        let payload = payload.as_ref();
+        validate_complete(self.action, &self.fields, payload)?;
+        self.payload = payload.to_vec();
+        Ok(self)
     }
 
     /// Add or replace the quiet field.
@@ -789,12 +821,15 @@ impl KittyCommand {
         }
         let format = KittyFormat::try_from(declaration.encoding)?;
         self.fields.retain(|field| !matches!(field.key(), b'f' | b's' | b'v'));
-        self.fields.push(KittyField::Format(format));
         if matches!(format, KittyFormat::Rgb | KittyFormat::Rgba) {
-            self.fields.push(KittyField::Width(u64::from(declaration.dimensions.width)));
-            self.fields.push(KittyField::Height(u64::from(declaration.dimensions.height)));
+            self.with_fields([
+                KittyField::Format(format),
+                KittyField::Width(u64::from(declaration.dimensions.width)),
+                KittyField::Height(u64::from(declaration.dimensions.height)),
+            ])
+        } else {
+            self.with_fields([KittyField::Format(format)])
         }
-        Ok(self)
     }
 
     /// Compatibility spelling for [`Self::with_payload_declaration`].
@@ -808,7 +843,7 @@ impl KittyCommand {
         declaration: GraphicsPayloadDeclaration,
         payload: impl AsRef<[u8]>,
     ) -> Result<Self, KittyCommandError> {
-        self.with_payload_declaration(declaration).map(|command| command.with_payload(payload))
+        self.with_payload_declaration(declaration)?.with_payload(payload)
     }
 
     /// Validate all fields and the complete envelope without allocating output bytes.
@@ -818,77 +853,7 @@ impl KittyCommand {
     /// Returns an error for invalid, duplicate, oversized, or conflicting
     /// fields, invalid payload bytes, or an envelope beyond the hard bound.
     pub fn validate(&self) -> Result<(), KittyCommandError> {
-        if self.fields.len() > MAX_KITTY_COMMAND_FIELDS {
-            return Err(KittyCommandError::TooManyFields {
-                fields: self.fields.len(),
-                maximum: MAX_KITTY_COMMAND_FIELDS,
-            });
-        }
-
-        let mut keys = BTreeSet::new();
-        let mut control_bytes = 3usize;
-        for field in &self.fields {
-            let key = field.key();
-            if key == b'a' || !is_known_key(key) {
-                return Err(KittyCommandError::InvalidField { key });
-            }
-            if !keys.insert(key) {
-                return Err(KittyCommandError::DuplicateField { key });
-            }
-            field.validate()?;
-            let field_bytes = field.value_len()?;
-            control_bytes = control_bytes
-                .checked_add(1)
-                .and_then(|bytes| bytes.checked_add(field_bytes))
-                .ok_or(KittyCommandError::ControlTooLarge {
-                    bytes: usize::MAX,
-                    maximum: MAX_KITTY_CONTROL_BYTES,
-                })?;
-        }
-        if keys.contains(&b'i') && keys.contains(&b'I') {
-            return Err(KittyCommandError::ConflictingIds);
-        }
-        if control_bytes > MAX_KITTY_CONTROL_BYTES {
-            return Err(KittyCommandError::ControlTooLarge {
-                bytes: control_bytes,
-                maximum: MAX_KITTY_CONTROL_BYTES,
-            });
-        }
-
-        if self.payload.len() > MAX_KITTY_PAYLOAD_BYTES {
-            return Err(KittyCommandError::PayloadTooLarge {
-                bytes: self.payload.len(),
-                maximum: MAX_KITTY_PAYLOAD_BYTES,
-            });
-        }
-        if let Some((index, byte)) =
-            self.payload.iter().copied().enumerate().find(|(_, byte)| !(0x20..=0x7e).contains(byte))
-        {
-            return Err(KittyCommandError::InvalidPayloadByte { index, byte });
-        }
-        if self.action == KittyAction::Delete && !self.payload.is_empty() {
-            return Err(KittyCommandError::PayloadNotAllowed { action: self.action });
-        }
-
-        let payload_bytes = usize::from(!self.payload.is_empty())
-            .checked_add(self.payload.len())
-            .unwrap_or(usize::MAX);
-        let envelope_bytes = KITTY_APC_PREFIX
-            .len()
-            .checked_add(control_bytes)
-            .and_then(|bytes| bytes.checked_add(payload_bytes))
-            .and_then(|bytes| bytes.checked_add(KITTY_APC_TERMINATOR.len()))
-            .ok_or(KittyCommandError::EnvelopeTooLarge {
-                bytes: usize::MAX,
-                maximum: MAX_KITTY_ENVELOPE_BYTES,
-            })?;
-        if envelope_bytes > MAX_KITTY_ENVELOPE_BYTES {
-            return Err(KittyCommandError::EnvelopeTooLarge {
-                bytes: envelope_bytes,
-                maximum: MAX_KITTY_ENVELOPE_BYTES,
-            });
-        }
-        Ok(())
+        validate_complete(self.action, &self.fields, &self.payload)
     }
 
     /// Return the exact encoded envelope length after validation.
@@ -1090,6 +1055,108 @@ pub fn encode_kitty_command(command: &KittyCommand) -> Result<Vec<u8>, KittyComm
     command.encode()
 }
 
+fn collect_fields(
+    fields: impl IntoIterator<Item = KittyField>,
+) -> Result<Vec<KittyField>, KittyCommandError> {
+    let mut collected = Vec::new();
+    for field in fields {
+        if collected.len() >= MAX_KITTY_COMMAND_FIELDS {
+            return Err(KittyCommandError::TooManyFields {
+                fields: collected.len().saturating_add(1),
+                maximum: MAX_KITTY_COMMAND_FIELDS,
+            });
+        }
+        validate_field(&field)?;
+        collected.push(field);
+    }
+    Ok(collected)
+}
+
+fn validate_field(field: &KittyField) -> Result<(), KittyCommandError> {
+    let key = field.key();
+    if key == b'a' || !is_known_key(key) {
+        return Err(KittyCommandError::InvalidField { key });
+    }
+    field.value_len().map(|_| ())
+}
+
+fn control_bytes(fields: &[KittyField]) -> Result<usize, KittyCommandError> {
+    if fields.len() > MAX_KITTY_COMMAND_FIELDS {
+        return Err(KittyCommandError::TooManyFields {
+            fields: fields.len(),
+            maximum: MAX_KITTY_COMMAND_FIELDS,
+        });
+    }
+    let mut keys = BTreeSet::new();
+    let mut bytes = 3usize;
+    for field in fields {
+        validate_field(field)?;
+        let key = field.key();
+        if !keys.insert(key) {
+            return Err(KittyCommandError::DuplicateField { key });
+        }
+        let field_bytes = field.value_len()?;
+        bytes = bytes.checked_add(1).and_then(|length| length.checked_add(field_bytes)).ok_or(
+            KittyCommandError::ControlTooLarge {
+                bytes: usize::MAX,
+                maximum: MAX_KITTY_CONTROL_BYTES,
+            },
+        )?;
+    }
+    if keys.contains(&b'i') && keys.contains(&b'I') {
+        return Err(KittyCommandError::ConflictingIds);
+    }
+    if bytes > MAX_KITTY_CONTROL_BYTES {
+        return Err(KittyCommandError::ControlTooLarge { bytes, maximum: MAX_KITTY_CONTROL_BYTES });
+    }
+    Ok(bytes)
+}
+
+fn validate_complete(
+    action: KittyAction,
+    fields: &[KittyField],
+    payload: &[u8],
+) -> Result<(), KittyCommandError> {
+    let control_bytes = control_bytes(fields)?;
+    if payload.len() > MAX_KITTY_PAYLOAD_BYTES {
+        return Err(KittyCommandError::PayloadTooLarge {
+            bytes: payload.len(),
+            maximum: MAX_KITTY_PAYLOAD_BYTES,
+        });
+    }
+    if let Some((index, byte)) =
+        payload.iter().copied().enumerate().find(|(_, byte)| !(0x20..=0x7e).contains(byte))
+    {
+        return Err(KittyCommandError::InvalidPayloadByte { index, byte });
+    }
+    if action == KittyAction::Delete && !payload.is_empty() {
+        return Err(KittyCommandError::PayloadNotAllowed { action });
+    }
+
+    let payload_bytes = usize::from(!payload.is_empty()).checked_add(payload.len()).ok_or(
+        KittyCommandError::EnvelopeTooLarge {
+            bytes: usize::MAX,
+            maximum: MAX_KITTY_ENVELOPE_BYTES,
+        },
+    )?;
+    let envelope_bytes = KITTY_APC_PREFIX
+        .len()
+        .checked_add(control_bytes)
+        .and_then(|bytes| bytes.checked_add(payload_bytes))
+        .and_then(|bytes| bytes.checked_add(KITTY_APC_TERMINATOR.len()))
+        .ok_or(KittyCommandError::EnvelopeTooLarge {
+            bytes: usize::MAX,
+            maximum: MAX_KITTY_ENVELOPE_BYTES,
+        })?;
+    if envelope_bytes > MAX_KITTY_ENVELOPE_BYTES {
+        return Err(KittyCommandError::EnvelopeTooLarge {
+            bytes: envelope_bytes,
+            maximum: MAX_KITTY_ENVELOPE_BYTES,
+        });
+    }
+    Ok(())
+}
+
 fn validate_positive(key: u8, value: u64) -> Result<(), KittyCommandError> {
     if value == 0 {
         return Err(KittyCommandError::ZeroInteger { key });
@@ -1226,7 +1293,8 @@ mod tests {
             .with_field(KittyField::ImageId(id(31)))
             .with_field(KittyField::Transmission(KittyTransmission::Direct))
             .with_field(KittyField::Width(1))
-            .with_payload(b"AAAA");
+            .with_payload(b"AAAA")
+            .unwrap_or_default();
         assert_eq!(command.encode(), Ok(b"\x1b_Ga=q,f=24,t=d,s=1,v=1,i=31;AAAA\x1b\\".to_vec()));
     }
 
@@ -1240,10 +1308,12 @@ mod tests {
             KittyField::Format(KittyFormat::Png),
         ];
         let first = KittyCommand::from_parts(KittyAction::Put, fields.to_vec(), Vec::new())
+            .unwrap_or_default()
             .encode()
             .unwrap_or_default();
         let second =
             KittyCommand::from_parts(KittyAction::Put, fields.into_iter().rev(), Vec::new())
+                .unwrap_or_default()
                 .encode()
                 .unwrap_or_default();
         assert_eq!(first, second);
@@ -1257,6 +1327,16 @@ mod tests {
             .with_field(KittyField::ImageId(id(9)))
             .with_field(KittyField::PlacementId(id(2)));
         assert_eq!(command.encode(), Ok(b"\x1b_Ga=d,i=9,p=2,d=i\x1b\\".to_vec()));
+    }
+
+    #[test]
+    fn virtual_placement_vectors_use_printable_ascii_values() {
+        let absent =
+            KittyCommand::new(KittyAction::Put).with_field(KittyField::VirtualPlacement(false));
+        let present =
+            KittyCommand::new(KittyAction::Put).with_field(KittyField::VirtualPlacement(true));
+        assert_eq!(absent.encode(), Ok(b"\x1b_Ga=p,U=0\x1b\\".to_vec()));
+        assert_eq!(present.encode(), Ok(b"\x1b_Ga=p,U=1\x1b\\".to_vec()));
     }
 
     #[test]
@@ -1286,8 +1366,52 @@ mod tests {
     #[test]
     fn envelope_and_payload_bounds_are_checked() {
         let payload = vec![b'x'; MAX_KITTY_PAYLOAD_BYTES + 1];
-        let command = KittyCommand::new(KittyAction::Transmit).with_payload(payload);
-        assert!(matches!(command.encode(), Err(KittyCommandError::PayloadTooLarge { .. })));
+        let result = KittyCommand::new(KittyAction::Transmit).with_payload(payload);
+        assert!(matches!(result, Err(KittyCommandError::PayloadTooLarge { .. })));
+    }
+
+    struct EndlessFields {
+        yielded: usize,
+    }
+
+    impl Iterator for EndlessFields {
+        type Item = KittyField;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            assert!(self.yielded <= MAX_KITTY_COMMAND_FIELDS);
+            self.yielded += 1;
+            Some(KittyField::Width(1))
+        }
+    }
+
+    #[test]
+    fn field_iterators_stop_at_the_bound() {
+        let result =
+            KittyCommand::from_parts(KittyAction::Transmit, EndlessFields { yielded: 0 }, b"");
+        assert!(matches!(
+            result,
+            Err(KittyCommandError::TooManyFields {
+                fields,
+                maximum: MAX_KITTY_COMMAND_FIELDS,
+            }) if fields == MAX_KITTY_COMMAND_FIELDS + 1
+        ));
+
+        let result =
+            KittyCommand::new(KittyAction::Transmit).with_fields(EndlessFields { yielded: 0 });
+        assert!(matches!(
+            result,
+            Err(KittyCommandError::TooManyFields {
+                fields,
+                maximum: MAX_KITTY_COMMAND_FIELDS,
+            }) if fields == MAX_KITTY_COMMAND_FIELDS + 1
+        ));
+    }
+
+    #[test]
+    fn oversized_payload_is_rejected_before_copying() {
+        let payload = vec![b'x'; MAX_KITTY_PAYLOAD_BYTES + 1];
+        let result = KittyCommand::new(KittyAction::Transmit).with_payload(&payload);
+        assert!(matches!(result, Err(KittyCommandError::PayloadTooLarge { .. })));
     }
 
     #[test]
