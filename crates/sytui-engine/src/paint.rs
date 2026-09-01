@@ -2961,6 +2961,40 @@ impl PaintList {
         self.events()
     }
 
+    /// Return native-text sources in canonical preorder.
+    ///
+    /// The source is retained separately from native glyphs and any raster
+    /// output, so a framework command can copy or search text without
+    /// inspecting rendered pixels.  Anchors without semantic metadata are
+    /// omitted rather than represented by display-only text.
+    #[must_use = "iterate the retained native text sources"]
+    pub fn native_text_sources(&self) -> impl Iterator<Item = (usize, &NativeTextSource)> + '_ {
+        self.events().filter_map(|event| match event {
+            PaintTraversalEvent::Enter {
+                node: PaintNode::NativeTextAnchor(anchor),
+                source_order,
+                ..
+            } => anchor.source().map(|source| (source_order, source)),
+            PaintTraversalEvent::Enter { .. } | PaintTraversalEvent::Exit { .. } => None,
+        })
+    }
+
+    /// Resolve copy-command text for one canonical source order.
+    #[must_use]
+    pub fn copy_text_for(&self, source_order: usize) -> Option<&str> {
+        self.native_text_sources()
+            .find(|(order, _)| *order == source_order)
+            .map(|(_, source)| source.copy())
+    }
+
+    /// Resolve search-index text for one canonical source order.
+    #[must_use]
+    pub fn search_text_for(&self, source_order: usize) -> Option<&str> {
+        self.native_text_sources()
+            .find(|(order, _)| *order == source_order)
+            .map(|(_, source)| source.search())
+    }
+
     /// Analyze stacking contexts and paint order without mutating this list.
     ///
     /// The returned view keeps opacity groups, transforms, and isolated

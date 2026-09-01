@@ -402,6 +402,75 @@ impl RasterPromotionText {
     pub fn semantic_text(&self) -> &str {
         &self.source.semantic_text
     }
+
+    /// Return the text supplied to an explicit framework copy command.
+    ///
+    /// This is deliberately sourced from [`NativeTextSource`] rather than
+    /// from the pixels a later raster lowerer produces.  A promoted text item
+    /// is not natively selectable by the terminal, so callers must route copy
+    /// through this semantic channel.
+    #[must_use]
+    pub fn copy_text(&self) -> &str {
+        self.source.copy()
+    }
+
+    /// Alias for [`Self::copy_text`].
+    #[must_use]
+    pub fn copy(&self) -> &str {
+        self.copy_text()
+    }
+
+    /// Return the search-index text retained with the promotion.
+    #[must_use]
+    pub fn search_text(&self) -> &str {
+        self.source.search()
+    }
+
+    /// Alias for [`Self::search_text`].
+    #[must_use]
+    pub fn search(&self) -> &str {
+        self.search_text()
+    }
+
+    /// Return the semantic/source text retained with the promotion.
+    #[must_use]
+    pub fn source_text(&self) -> &str {
+        self.source.source_text()
+    }
+
+    /// Return source mappings retained independently of raster pixels.
+    #[must_use]
+    pub fn source_ranges(&self) -> &[crate::PaintTextRange] {
+        self.source.ranges()
+    }
+
+    /// Alias for [`Self::source_ranges`].
+    #[must_use]
+    pub fn ranges(&self) -> &[crate::PaintTextRange] {
+        self.source_ranges()
+    }
+
+    /// Return one retained source mapping in UTF-16 offsets.
+    #[must_use]
+    pub fn source_utf16_range(&self, index: usize) -> Option<(usize, usize)> {
+        self.source.source_utf16_range(index)
+    }
+
+    /// Return whether the terminal can natively select this promoted text.
+    ///
+    /// Raster promotion intentionally does not emit hidden duplicate text to
+    /// imitate terminal selection.  Framework copy commands should use
+    /// [`Self::copy_text`] instead.
+    #[must_use]
+    pub const fn supports_native_selection(&self) -> bool {
+        false
+    }
+
+    /// Return whether copying must use the explicit semantic route.
+    #[must_use]
+    pub const fn requires_explicit_copy(&self) -> bool {
+        true
+    }
 }
 
 /// One context selected for raster promotion.
@@ -476,6 +545,24 @@ impl RasterPromotionContext {
     pub fn nodes(&self) -> &[usize] {
         self.source_orders()
     }
+
+    /// Return copy-command text for retained anchors in deterministic order.
+    #[must_use = "iterate the retained copy text"]
+    pub fn copy_texts(&self) -> impl Iterator<Item = &str> {
+        self.texts.iter().map(RasterPromotionText::copy_text)
+    }
+
+    /// Return search-index text for retained anchors in deterministic order.
+    #[must_use = "iterate the retained search text"]
+    pub fn search_texts(&self) -> impl Iterator<Item = &str> {
+        self.texts.iter().map(RasterPromotionText::search_text)
+    }
+
+    /// Return semantic source text for retained anchors in deterministic order.
+    #[must_use = "iterate the retained semantic text"]
+    pub fn semantic_texts(&self) -> impl Iterator<Item = &str> {
+        self.texts.iter().map(RasterPromotionText::source_text)
+    }
 }
 
 /// A text candidate retained when promotion was blocked.
@@ -511,6 +598,18 @@ impl RasterPromotionFallback {
     pub const fn source(&self) -> Option<&NativeTextSource> {
         self.source.as_ref()
     }
+
+    /// Return copy-command text when the blocked candidate had a source.
+    #[must_use]
+    pub fn copy_text(&self) -> Option<&str> {
+        self.source.as_ref().map(NativeTextSource::copy)
+    }
+
+    /// Return search-index text when the blocked candidate had a source.
+    #[must_use]
+    pub fn search_text(&self) -> Option<&str> {
+        self.source.as_ref().map(NativeTextSource::search)
+    }
 }
 
 /// Complete deterministic result of one promotion-planner pass.
@@ -531,6 +630,40 @@ impl RasterPromotionPlan {
     #[must_use = "iterate the retained promoted text"]
     pub fn promoted_texts(&self) -> impl Iterator<Item = &RasterPromotionText> {
         self.contexts.iter().flat_map(RasterPromotionContext::texts)
+    }
+
+    /// Return copy-command text for promoted anchors in deterministic order.
+    #[must_use = "iterate the retained copy text"]
+    pub fn copy_texts(&self) -> impl Iterator<Item = &str> {
+        self.contexts.iter().flat_map(RasterPromotionContext::copy_texts)
+    }
+
+    /// Return search-index text for promoted anchors in deterministic order.
+    #[must_use = "iterate the retained search text"]
+    pub fn search_texts(&self) -> impl Iterator<Item = &str> {
+        self.contexts.iter().flat_map(RasterPromotionContext::search_texts)
+    }
+
+    /// Return semantic source text for promoted anchors in deterministic order.
+    #[must_use = "iterate the retained semantic text"]
+    pub fn semantic_texts(&self) -> impl Iterator<Item = &str> {
+        self.contexts.iter().flat_map(RasterPromotionContext::semantic_texts)
+    }
+
+    /// Resolve copy-command text for one promoted source order.
+    #[must_use]
+    pub fn copy_text_for(&self, source_order: usize) -> Option<&str> {
+        self.promoted_texts()
+            .find(|text| text.source_order() == source_order)
+            .map(RasterPromotionText::copy_text)
+    }
+
+    /// Resolve search-index text for one promoted source order.
+    #[must_use]
+    pub fn search_text_for(&self, source_order: usize) -> Option<&str> {
+        self.promoted_texts()
+            .find(|text| text.source_order() == source_order)
+            .map(RasterPromotionText::search_text)
     }
 
     /// Return selected contexts as a compatibility alias for [`Self::promotions`].
@@ -1617,6 +1750,118 @@ mod tests {
         assert_eq!(promotion.texts()[0].semantic_text(), "semantic");
         assert_eq!(promotion.bounds(), bounds());
         assert_eq!(promotion.source_orders(), &[1]);
+    }
+
+    #[test]
+    fn promoted_text_copy_and_search_use_retained_unicode_source_metadata() {
+        let source = NativeTextSource::from_parts(
+            "x",
+            "界😀",
+            "界 copy",
+            "界 search",
+            [crate::PaintTextRange::new(0, 1, 0, "界".len()).expect("range")],
+        )
+        .expect("source");
+        let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![PaintNode::native_text_with_source(text_resource(36), bounds(), source)],
+        )])
+        .expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        let promoted = plan.promoted_texts().next().expect("promoted text");
+
+        assert_eq!(promoted.source_text(), "界😀");
+        assert_eq!(promoted.copy_text(), "界 copy");
+        assert_eq!(promoted.search_text(), "界 search");
+        assert_eq!(
+            promoted.source_ranges(),
+            &[crate::PaintTextRange::new(0, 1, 0, 3).expect("range")]
+        );
+        assert_eq!(promoted.source_utf16_range(0), Some((0, 1)));
+        assert!(!promoted.supports_native_selection());
+        assert!(promoted.requires_explicit_copy());
+        assert_eq!(plan.copy_text_for(promoted.source_order()), Some("界 copy"));
+        assert_eq!(plan.search_text_for(promoted.source_order()), Some("界 search"));
+    }
+
+    #[test]
+    fn native_and_promoted_copy_routes_keep_source_order_without_duplicate_text() {
+        let native = PaintNode::native_text_with_source(
+            text_resource(37),
+            bounds(),
+            NativeTextSource::from_parts(
+                "native display",
+                "native semantic",
+                "native copy",
+                "native search",
+                std::iter::empty(),
+            )
+            .expect("native source"),
+        );
+        let promoted = PaintNode::opacity_group(
+            bounds(),
+            128,
+            vec![PaintNode::native_text_with_source(
+                text_resource(38),
+                bounds(),
+                NativeTextSource::from_parts(
+                    "raster display",
+                    "raster semantic",
+                    "raster copy",
+                    "raster search",
+                    std::iter::empty(),
+                )
+                .expect("promoted source"),
+            )],
+        );
+        let paint = PaintIR::from_nodes(vec![native, promoted]).expect("paint");
+
+        let sources = paint
+            .native_text_sources()
+            .map(|(source_order, source)| (source_order, source.copy(), source.search()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            sources,
+            [(0, "native copy", "native search"), (2, "raster copy", "raster search")]
+        );
+
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert_eq!(plan.copy_texts().collect::<Vec<_>>(), ["raster copy"]);
+        assert_eq!(plan.search_texts().collect::<Vec<_>>(), ["raster search"]);
+        assert_eq!(paint.copy_text_for(0), Some("native copy"));
+        assert_eq!(paint.copy_text_for(2), Some("raster copy"));
+        assert_eq!(paint.search_text_for(0), Some("native search"));
+        assert_eq!(paint.search_text_for(2), Some("raster search"));
+    }
+
+    #[test]
+    fn partial_clip_and_multiple_anchors_retain_all_copy_sources() {
+        let first = PaintNode::native_text_with_source(
+            text_resource(39),
+            bounds(),
+            NativeTextSource::new("first").expect("source"),
+        );
+        let second = PaintNode::native_text_with_source(
+            text_resource(40),
+            PaintRect::new(4, 0, 4, 4),
+            NativeTextSource::new("second").expect("source"),
+        );
+        let paint = PaintIR::from_nodes(vec![PaintNode::clip(
+            PaintRect::new(2, 0, 4, 4),
+            vec![PaintNode::opacity_group(bounds(), 128, vec![first, second])],
+        )])
+        .expect("paint");
+
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        let promotion = &plan.promotions()[0];
+        assert_eq!(promotion.bounds(), PaintRect::new(2, 0, 4, 4));
+        assert_eq!(promotion.copy_texts().collect::<Vec<_>>(), ["first", "second"]);
+        assert_eq!(promotion.search_texts().collect::<Vec<_>>(), ["first", "second"]);
+        assert_eq!(
+            promotion.texts().iter().map(RasterPromotionText::source_order).collect::<Vec<_>>(),
+            [2, 3]
+        );
     }
 
     #[test]
