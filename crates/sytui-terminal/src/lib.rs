@@ -18,6 +18,7 @@ mod child_pty;
 mod child_pty_input;
 mod child_vt;
 mod child_vt_model;
+mod child_vt_surface;
 mod clock;
 mod enhanced_keyboard_probe;
 mod events;
@@ -132,6 +133,13 @@ pub use child_vt_model::{
     MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS, MAX_CHILD_VT_MODES,
     MAX_CHILD_VT_OPERATIONS, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS,
     MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
+};
+pub use child_vt_surface::{
+    AnsiCellSurfaceBridge, ChildVtEmbedding, ChildVtInput, ChildVtSurface, ChildVtSurfaceError,
+    ChildVtSurfaceFrame, ChildVtSurfaceLimits, ChildVtSurfaceOperation, ChildVtSurfaceRect,
+    ChildVtSurfaceState, ChildVtSurfaceUpdate, DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES,
+    DEFAULT_CHILD_VT_SURFACE_REGION_CELLS, MAX_CHILD_VT_SURFACE_INPUT_BYTES,
+    MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use enhanced_keyboard_probe::{

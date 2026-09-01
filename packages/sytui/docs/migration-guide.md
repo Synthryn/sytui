@@ -50,6 +50,21 @@ Every TSX file can also select the runtime locally:
 /** @jsxImportSource sytui */
 ```
 
+## Embedding a legacy ANSI pane
+
+Embedding is a separate compatibility path from migration. An embedded child
+process may write ANSI output into one bounded, isolated cell surface; native
+code parses and sanitizes that output before a parent frame copies the visible
+region. Child controls cannot write to the parent terminal, change its
+lifecycle, or select its graphics capabilities. Resize, input, exit, and
+cleanup remain explicit boundaries owned by the process and host adapters.
+
+This keeps the legacy program's layout, state, and terminal semantics intact.
+It is not a conversion to SyTUI components or semantic styling. Migrate a
+panel when it needs SyTUI focus, commands, accessibility, or theme/restyling;
+use embedding when preserving the existing pane is the smaller compatibility
+step. Do not describe an embedded pane as a migrated or restyled application.
+
 ## Runtime and package support
 
 The package manifests and the native artifact contract are the authority for

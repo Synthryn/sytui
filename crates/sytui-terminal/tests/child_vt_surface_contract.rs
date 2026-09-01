@@ -1,0 +1,90 @@
+use sytui_terminal::{
+    ChildVtCellRole, ChildVtModelLimits, ChildVtStyle, ChildVtSurface, ChildVtSurfaceError,
+    ChildVtSurfaceLimits, ChildVtSurfaceRect, ChildVtSurfaceState,
+};
+
+#[test]
+fn output_is_sanitized_and_hostile_strings_never_reach_the_surface() {
+    let mut surface = ChildVtSurface::new(8, 2).expect("surface limits");
+    let output = b"ok\x1b]0;title\x07\x1b_Gi=1;payload\x1b\\\x1bPimage\x1b\\\x1b[?2J\x1b[31mred";
+    let update = surface.feed(output).expect("bounded output");
+
+    assert_eq!(update.frame.text_at(0, 0), Some("o"));
+    assert_eq!(update.frame.text_at(0, 1), Some("k"));
+    assert_eq!(update.frame.text_at(0, 2), Some("r"));
+    assert_eq!(update.frame.text_at(0, 3), Some("e"));
+    assert_eq!(update.frame.text_at(0, 4), Some("d"));
+    assert!(update.diagnostics().iter().any(|diagnostic| {
+        matches!(
+            diagnostic.family,
+            sytui_terminal::ChildVtControlFamily::Osc
+                | sytui_terminal::ChildVtControlFamily::Apc
+                | sytui_terminal::ChildVtControlFamily::Dcs
+        )
+    }));
+    assert!(!surface.model().text().contains('\x1b'));
+}
+
+#[test]
+fn copied_region_keeps_wide_graphemes_atomic_and_isolated() {
+    let mut surface = ChildVtSurface::new(6, 2).expect("surface limits");
+    surface.feed("a界b".as_bytes()).expect("child output");
+
+    let complete = surface.copy_region(ChildVtSurfaceRect::new(1, 0, 3, 1)).expect("region");
+    assert_eq!(complete.columns(), 3);
+    assert_eq!(complete.text_at(0, 0), Some("界"));
+    assert_eq!(
+        complete.cell(0, 1).expect("continuation").role(),
+        ChildVtCellRole::Continuation { head_column: 0 }
+    );
+
+    let clipped = surface.copy_region(ChildVtSurfaceRect::new(2, 0, 1, 1)).expect("region");
+    assert!(clipped.cells().iter().all(sytui_terminal::ChildVtCell::is_empty));
+}
+
+#[test]
+fn resize_input_exit_and_cleanup_are_deterministic() {
+    let mut surface = ChildVtSurface::new(4, 2).expect("surface limits");
+    let input = surface.input(b"\x1b[A").expect("input handoff");
+    assert_eq!(input.bytes(), b"\x1b[A");
+    surface.feed(b"before").expect("output");
+    surface.resize(2, 3).expect("resize");
+    let update = surface.exit().expect("exit");
+    assert_eq!(surface.state(), ChildVtSurfaceState::Exited);
+    assert_eq!(update.frame.columns(), 2);
+    assert!(matches!(surface.feed(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
+    assert!(matches!(surface.input(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
+    surface.cleanup();
+    surface.cleanup();
+    assert_eq!(surface.state(), ChildVtSurfaceState::Closed);
+    assert!(matches!(
+        surface.copy_region(ChildVtSurfaceRect::new(0, 0, 1, 1)),
+        Err(ChildVtSurfaceError::InvalidState { .. })
+    ));
+}
+
+#[test]
+fn input_and_style_limits_are_admitted_before_mutation() {
+    let limits = ChildVtSurfaceLimits {
+        max_input_bytes: 2,
+        max_region_cells: 2,
+        model: ChildVtModelLimits { max_styles: 2, ..ChildVtModelLimits::DEFAULT },
+        ..ChildVtSurfaceLimits::DEFAULT
+    };
+    let mut surface = ChildVtSurface::with_limits(2, 1, limits).expect("surface limits");
+    assert!(matches!(
+        surface.input(b"abc"),
+        Err(ChildVtSurfaceError::InputLimitExceeded { actual: 3, maximum: 2 })
+    ));
+    surface.feed(b"\x1b[31mred").expect("one retained style");
+    let before = surface.frame();
+    assert!(matches!(surface.feed(b"\x1b[32mgreen"), Err(ChildVtSurfaceError::Model(_))));
+    let error = surface.feed(b"\x1b[32mgreen").expect_err("style limit remains bounded");
+    assert_eq!(error.code(), "cell_surface.limit_exceeded");
+    assert_eq!(surface.frame(), before);
+    assert!(matches!(
+        surface.copy_region(ChildVtSurfaceRect::new(0, 0, 3, 1)),
+        Err(ChildVtSurfaceError::RegionLimitExceeded { actual: 3, maximum: 2 })
+    ));
+    assert_eq!(surface.model().style_at(0, 0), Some(&ChildVtStyle { params: vec![31] }));
+}

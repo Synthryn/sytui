@@ -574,6 +574,115 @@ impl ChildVtCellFrame {
     pub fn styles(&self) -> &[ChildVtStyle] {
         self.styles.as_slice()
     }
+
+    /// Copy one visible region without splitting a grapheme span.
+    ///
+    /// A head or continuation that would be clipped by the region is replaced
+    /// with a blank cell. The returned frame owns an immutable snapshot and
+    /// never exposes the child terminal's control bytes or mutable state.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ChildVtModelError::InvalidDimensions`] when the region is
+    /// empty or outside this frame.
+    pub fn copy_region(
+        &self,
+        column: usize,
+        row: usize,
+        width: usize,
+        height: usize,
+    ) -> Result<Self, ChildVtModelError> {
+        let Some(right) = column.checked_add(width) else {
+            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
+        };
+        let Some(bottom) = row.checked_add(height) else {
+            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
+        };
+        if width == 0 || height == 0 || column >= self.columns || row >= self.rows {
+            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
+        }
+        if right > self.columns || bottom > self.rows {
+            return Err(ChildVtModelError::InvalidDimensions { columns: width, rows: height });
+        }
+
+        let mut cells = Vec::with_capacity(width.saturating_mul(height));
+        for source_row in row..bottom {
+            for source_column in column..right {
+                let source = &self.cells[source_row * self.columns + source_column];
+                let copied = match source.role {
+                    ChildVtCellRole::Empty => source.clone(),
+                    ChildVtCellRole::Head { width: span_width }
+                        if source_column
+                            .checked_add(span_width)
+                            .is_some_and(|span_end| span_end <= right) =>
+                    {
+                        source.clone()
+                    }
+                    ChildVtCellRole::Continuation { head_column }
+                        if head_column >= column
+                            && head_column < right
+                            && matches!(
+                                self.cells[source_row * self.columns + head_column].role,
+                                ChildVtCellRole::Head { width: span_width }
+                                    if head_column
+                                        .checked_add(span_width)
+                                        .is_some_and(|span_end| span_end <= right)
+                            ) =>
+                    {
+                        let mut copied = source.clone();
+                        copied.role =
+                            ChildVtCellRole::Continuation { head_column: head_column - column };
+                        copied
+                    }
+                    ChildVtCellRole::Head { .. } | ChildVtCellRole::Continuation { .. } => {
+                        ChildVtCell::blank(source.style)
+                    }
+                };
+                cells.push(copied);
+            }
+            let row_start = cells.len() - width;
+            normalize_row(&mut cells[row_start..]);
+        }
+
+        let cursor = if self.cursor.row >= row
+            && self.cursor.row < bottom
+            && self.cursor.column >= column
+            && self.cursor.column < right
+        {
+            ChildVtCursorState {
+                row: self.cursor.row - row,
+                column: self.cursor.column - column,
+                visible: self.cursor.visible,
+            }
+        } else {
+            ChildVtCursorState { row: 0, column: 0, visible: false }
+        };
+        Ok(Self {
+            columns: width,
+            rows: height,
+            cells: Arc::new(cells),
+            cursor,
+            scrollback: Arc::new(Vec::new()),
+            screen: self.screen,
+            styles: self.styles.clone(),
+        })
+    }
+
+    /// Alias for [`Self::copy_region`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ChildVtModelError::InvalidDimensions`] when the region is
+    /// empty or outside this frame.
+    pub fn region(
+        &self,
+        column: usize,
+        row: usize,
+        width: usize,
+        height: usize,
+    ) -> Result<Self, ChildVtModelError> {
+        self.copy_region(column, row, width, height)
+    }
 }
 
 /// Bounded nested child terminal state with isolated primary and alternate screens.
