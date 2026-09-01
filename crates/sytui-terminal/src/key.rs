@@ -2,7 +2,10 @@ use core::fmt;
 
 use sytui_protocol::{KeyPhase, Modifiers};
 
-use crate::{MouseAction, MouseButton, MouseEvent, TerminalSignal, TerminalSize};
+use crate::{
+    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, TerminalSignal,
+    TerminalSize,
+};
 
 /// Maximum raw bytes retained while an escape or UTF-8 record is split.
 pub const MAX_INPUT_BUFFER_BYTES: usize = 64;
@@ -331,6 +334,7 @@ pub struct InputParser {
     csi_parameters: Vec<u8>,
     csi_intermediates: Vec<u8>,
     x10_bytes: Vec<u8>,
+    mouse_encoding: MouseEncoding,
     paste_bytes: Vec<u8>,
     paste_candidate: Vec<u8>,
     utf8_bytes: Vec<u8>,
@@ -372,6 +376,7 @@ impl InputParser {
             csi_parameters: Vec::new(),
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
+            mouse_encoding: MouseEncoding::Sgr,
             paste_bytes: Vec::new(),
             paste_candidate: Vec::new(),
             utf8_bytes: Vec::new(),
@@ -404,6 +409,7 @@ impl InputParser {
             csi_parameters: Vec::new(),
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
+            mouse_encoding: MouseEncoding::Sgr,
             paste_bytes: Vec::new(),
             paste_candidate: Vec::new(),
             utf8_bytes: Vec::new(),
@@ -421,6 +427,29 @@ impl InputParser {
     #[must_use]
     pub const fn limits(&self) -> InputParserLimits {
         self.limits
+    }
+
+    /// Return the encoding and coordinate unit assigned to parsed mouse
+    /// reports.
+    #[must_use]
+    pub const fn mouse_encoding(&self) -> MouseEncoding {
+        self.mouse_encoding
+    }
+
+    /// Assign the acknowledged terminal mouse encoding for subsequent SGR
+    /// reports. Pixel units are never inferred from coordinates alone.
+    pub fn set_mouse_encoding(&mut self, encoding: MouseEncoding) {
+        self.mouse_encoding = encoding;
+    }
+
+    /// Return the parser's current mouse coordinate unit.
+    #[must_use]
+    pub const fn mouse_coordinate_unit(&self) -> crate::MouseCoordinateUnit {
+        match self.mouse_encoding {
+            MouseEncoding::X10 | MouseEncoding::Sgr => crate::MouseCoordinateUnit::Cell,
+            MouseEncoding::SgrPixels => crate::MouseCoordinateUnit::Pixel,
+            MouseEncoding::Unknown => crate::MouseCoordinateUnit::Unknown,
+        }
     }
 
     /// Return the active route generation.
@@ -648,6 +677,7 @@ impl InputParser {
         self.emit_composition_cancel(&mut events);
         self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
+        self.mouse_encoding = MouseEncoding::Sgr;
         events
     }
 
@@ -683,6 +713,7 @@ impl InputParser {
             // Keep the resize record's provenance, then fence replies emitted
             // after the viewport changes under the next generation.
             self.session_generation = self.session_generation.saturating_add(1);
+            self.mouse_encoding = MouseEncoding::Sgr;
         }
         events
     }
@@ -816,6 +847,7 @@ impl InputParser {
         self.quarantined_bytes = 0;
         self.timeout_recovery = None;
         self.composition_active = false;
+        self.mouse_encoding = MouseEncoding::Sgr;
     }
 
     fn process_byte(
@@ -1213,6 +1245,8 @@ impl InputParser {
                 row: u16::from(row - 1),
                 motion: code & 32 != 0,
                 modifiers: mouse_modifiers(u32::from(code)),
+                encoding: MouseEncoding::X10,
+                coordinate_unit: MouseCoordinateUnit::Cell,
             },
         );
         true
@@ -1375,7 +1409,9 @@ impl InputParser {
             if parsed.private_marker == Some('<')
                 && parsed.subparameters.iter().all(|field| field.len() == 1)
             {
-                if let Some(mouse) = parse_sgr_mouse(&parsed.parameters, final_byte == 'm') {
+                if let Some(mouse) =
+                    parse_sgr_mouse(&parsed.parameters, final_byte == 'm', self.mouse_encoding)
+                {
                     self.emit_mouse(events, mouse);
                     return true;
                 }
@@ -2019,7 +2055,11 @@ fn tilde_key(value: u32) -> Option<Key> {
     }
 }
 
-fn parse_sgr_mouse(parameters: &[Option<u32>], release: bool) -> Option<MouseEvent> {
+fn parse_sgr_mouse(
+    parameters: &[Option<u32>],
+    release: bool,
+    encoding: MouseEncoding,
+) -> Option<MouseEvent> {
     if parameters.len() != 3 {
         return None;
     }
@@ -2042,6 +2082,14 @@ fn parse_sgr_mouse(parameters: &[Option<u32>], release: bool) -> Option<MouseEve
         row,
         motion: code & 32 != 0,
         modifiers: mouse_modifiers(code),
+        encoding,
+        coordinate_unit: if encoding.is_pixel() {
+            MouseCoordinateUnit::Pixel
+        } else if encoding.is_cell() {
+            MouseCoordinateUnit::Cell
+        } else {
+            MouseCoordinateUnit::Unknown
+        },
     })
 }
 fn mouse_button(code: u32) -> MouseButton {
@@ -2102,6 +2150,41 @@ mod tests {
         ));
         assert!(matches!(result.events[2].event, InputEvent::Focus(true)));
         assert!(matches!(result.events[3].event, InputEvent::Paste(ref text) if text == "draft"));
+    }
+
+    #[test]
+    fn parser_keeps_mouse_encoding_and_coordinate_provenance() {
+        let mut parser = InputParser::new();
+        let cell = parser.feed(b"\x1b[<0;2;3M", 1);
+        assert!(matches!(
+            cell.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Mouse(MouseEvent {
+                    encoding: MouseEncoding::Sgr,
+                    coordinate_unit: MouseCoordinateUnit::Cell,
+                    ..
+                }),
+                ..
+            }]
+        ));
+
+        parser.set_mouse_encoding(MouseEncoding::SgrPixels);
+        let pixels = parser.feed(b"\x1b[<0;240;120M", 2);
+        assert!(matches!(
+            pixels.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Mouse(MouseEvent {
+                    encoding: MouseEncoding::SgrPixels,
+                    coordinate_unit: MouseCoordinateUnit::Pixel,
+                    column: 239,
+                    row: 119,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        parser.begin_route("route-2", 3);
+        assert_eq!(parser.mouse_encoding(), MouseEncoding::Sgr);
     }
 
     #[test]

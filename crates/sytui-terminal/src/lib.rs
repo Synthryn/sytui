@@ -15,6 +15,7 @@ mod child_vt;
 mod clock;
 mod events;
 mod geometry_probe;
+mod input_probe;
 mod io;
 mod key;
 mod kitty_command;
@@ -88,6 +89,16 @@ pub use geometry_probe::{
     GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
     WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
 };
+pub use input_probe::{
+    BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, BRACKETED_PASTE_MODE_QUERY,
+    DEFAULT_INPUT_PROBE_DEADLINE_MS, FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, FOCUS_MODE_QUERY,
+    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeState, InputProbe,
+    InputProbeError, InputProbeEvent, InputProbeKind, MOUSE_CELL_MODE_DISABLE,
+    MOUSE_CELL_MODE_ENABLE, MOUSE_CELL_MODE_QUERY, MOUSE_MOTION_MODE_DISABLE,
+    MOUSE_MOTION_MODE_ENABLE, MOUSE_MOTION_MODE_QUERY, MOUSE_PIXEL_MODE_CONTROL,
+    MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE, MOUSE_PIXEL_MODE_QUERY,
+    TerminalInputCapabilityProbe, TerminalInputProbe,
+};
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
@@ -131,7 +142,8 @@ pub use probe_coordination::{
     ProbeSpec, ProbeStart,
 };
 pub use probe_dispatcher::{
-    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeSubmission, SessionProbeDispatcher,
+    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeInputKind, ProbeObservationKind,
+    ProbeOwnershipSnapshot, ProbeSubmission, SessionProbeDispatcher,
 };
 pub use probe_limits::{
     DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
@@ -142,7 +154,8 @@ pub use probe_limits::{
     ProbeRequest, ProbeToken, StartupBudget,
 };
 pub use records::{
-    MouseAction, MouseButton, MouseEvent, RecordParseError, parse_mouse, parse_resize,
+    MouseAction, MouseButton, MouseCoordinateSpace, MouseCoordinateUnit, MouseEncoding, MouseEvent,
+    MouseReportEncoding, RecordParseError, parse_mouse, parse_mouse_with_encoding, parse_resize,
 };
 pub use route::{
     CAPABILITY_IMAGES, MAX_TERMINAL_ROUTE_HOPS, PlacementResidency, TerminalGraphicsCapabilities,
