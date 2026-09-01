@@ -584,6 +584,37 @@ impl AsyncProbeCoordinator {
         Ok(events)
     }
 
+    /// Complete one probe from an input observation rather than a reply.
+    ///
+    /// Input capability probes are enabled temporarily and settle when the
+    /// parser accepts the corresponding focus, paste, or mouse record. The
+    /// observation itself is delivered to the passive adapter separately, so
+    /// the completion carries an empty payload and cannot retain user text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the timestamp is invalid or `token` is not an
+    /// active probe.
+    pub fn complete_observation(
+        &mut self,
+        token: ProbeToken,
+        at_ms: u64,
+    ) -> Result<ProbeEvent, ProbeCoordinationError> {
+        self.ensure_time(at_ms)?;
+        let Some(index) = self.active.iter().position(|probe| probe.token == token) else {
+            return Err(ProbeCoordinationError::UnknownProbe);
+        };
+        self.bounded.complete(token).map_err(ProbeCoordinationError::from)?;
+        let probe = self.active.swap_remove(index);
+        self.retire(&probe, RetiredKind::Completed);
+        Ok(ProbeEvent::Completed {
+            token,
+            name: probe.name,
+            generation: probe.generation,
+            payload: String::new(),
+        })
+    }
+
     /// Cancel one active probe.
     ///
     /// # Errors

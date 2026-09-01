@@ -14,6 +14,7 @@ mod capability_transfer;
 mod clock;
 mod events;
 mod geometry_probe;
+mod input_probe;
 mod io;
 mod key;
 mod kitty_probe;
@@ -76,6 +77,15 @@ pub use geometry_probe::{
     GeometryProbe, GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport,
     GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
     WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
+};
+pub use input_probe::{
+    BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, BRACKETED_PASTE_MODE_QUERY,
+    DEFAULT_INPUT_PROBE_DEADLINE_MS, FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, FOCUS_MODE_QUERY,
+    InputCapabilityKind, InputCapabilityProbe, InputProbe, InputProbeError, InputProbeEvent,
+    InputProbeKind, MOUSE_CELL_MODE_DISABLE, MOUSE_CELL_MODE_ENABLE, MOUSE_CELL_MODE_QUERY,
+    MOUSE_MOTION_MODE_DISABLE, MOUSE_MOTION_MODE_ENABLE, MOUSE_MOTION_MODE_QUERY,
+    MOUSE_PIXEL_MODE_CONTROL, MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE,
+    MOUSE_PIXEL_MODE_QUERY, TerminalInputCapabilityProbe, TerminalInputProbe,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{

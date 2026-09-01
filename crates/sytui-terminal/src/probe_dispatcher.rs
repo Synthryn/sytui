@@ -38,6 +38,37 @@ pub trait ProbeEventSink {
     /// Observe one lifecycle event from the shared coordinator.
     fn probe_event(&mut self, event: &ProbeEvent);
 
+    /// Return probes settled by an accepted non-reply input record.
+    ///
+    /// The dispatcher calls this for every parser record before completing the
+    /// returned tokens through the shared coordinator. A vector keeps several
+    /// independent mouse capabilities observable from one report without
+    /// exposing coordinator ownership to adapters. Implementors that prefer a
+    /// more descriptive callback can override [`Self::probe_observed`] or
+    /// [`Self::probe_record`] instead.
+    fn probe_input(&mut self, record: &TerminalInputEvent) -> Vec<crate::ProbeToken> {
+        self.probe_observed(record)
+    }
+
+    /// Return probes cancelled by a parser/input error or end-of-stream.
+    ///
+    /// The dispatcher turns the returned tokens into normal cancellation
+    /// events, which gives adapters one restoration path for malformed input
+    /// and EOF as well as explicit cancellation.
+    fn probe_input_error(&mut self, _record: &TerminalInputEvent) -> Vec<crate::ProbeToken> {
+        Vec::new()
+    }
+
+    /// Compatibility spelling for the input-observation callback.
+    fn probe_observed(&mut self, record: &TerminalInputEvent) -> Vec<crate::ProbeToken> {
+        self.probe_record(record)
+    }
+
+    /// Compatibility spelling for adapters that call parser values records.
+    fn probe_record(&mut self, _record: &TerminalInputEvent) -> Vec<crate::ProbeToken> {
+        Vec::new()
+    }
+
     /// Observe a new session/route generation before cancellation events for
     /// the previous generation are fanned out.
     fn probe_generation_changed(&mut self, _generation: &ProbeGeneration) {}
@@ -206,8 +237,50 @@ impl ProbeDispatcher {
                 }
                 continue;
             }
+            let mut observed_tokens = Vec::new();
+            let mut failed_tokens = Vec::new();
+            for sink in sinks.iter_mut() {
+                observed_tokens.extend(sink.probe_input(&record));
+                failed_tokens.extend(sink.probe_input_error(&record));
+            }
             let received = self.coordinator.receive(record, at_ms)?;
             events.extend(Self::take(received, sinks));
+            let mut unique_tokens = Vec::with_capacity(observed_tokens.len());
+            for token in observed_tokens {
+                if unique_tokens.contains(&token) {
+                    continue;
+                }
+                unique_tokens.push(token);
+            }
+            for token in unique_tokens {
+                let observed = match self.coordinator.complete_observation(token, at_ms) {
+                    Ok(event) => event,
+                    Err(ProbeCoordinationError::UnknownProbe) => continue,
+                    Err(error) => return Err(error),
+                };
+                for sink in sinks.iter_mut() {
+                    sink.probe_event(&observed);
+                }
+                events.push(observed);
+            }
+            let mut unique_failed_tokens = Vec::with_capacity(failed_tokens.len());
+            for token in failed_tokens {
+                if unique_failed_tokens.contains(&token) {
+                    continue;
+                }
+                unique_failed_tokens.push(token);
+            }
+            for token in unique_failed_tokens {
+                let cancelled = match self.coordinator.cancel(token) {
+                    Ok(event) => event,
+                    Err(ProbeCoordinationError::UnknownProbe) => continue,
+                    Err(error) => return Err(error),
+                };
+                for sink in sinks.iter_mut() {
+                    sink.probe_event(&cancelled);
+                }
+                events.push(cancelled);
+            }
         }
         Ok(events)
     }
@@ -225,6 +298,25 @@ impl ProbeDispatcher {
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
         self.poll([record], at_ms, sinks)
+    }
+
+    /// Dispatch one parser observation through the shared coordinator.
+    ///
+    /// This is an explicit alias for [`Self::receive`] for adapters whose
+    /// completion signal is a focus, paste, or mouse record rather than a
+    /// terminal reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when timestamp or generation coordination cannot
+    /// advance.
+    pub fn observe(
+        &mut self,
+        record: TerminalInputEvent,
+        at_ms: u64,
+        sinks: &mut [&mut dyn ProbeEventSink],
+    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        self.receive(record, at_ms, sinks)
     }
 
     /// Rotate the probe generation for a known viewport resize.
