@@ -14,8 +14,12 @@ use crate::layout::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES};
 pub const MAX_PAINT_NODES: usize = MAX_LAYOUT_NODES;
 /// Maximum registered resource identities.
 pub const MAX_PAINT_RESOURCES: usize = MAX_PAINT_NODES;
+/// Maximum clip entries in one immutable clip chain.
+pub const MAX_PAINT_CLIPS: usize = MAX_PAINT_NODES;
 /// Maximum nested clip/transform depth.
 pub const MAX_PAINT_DEPTH: usize = MAX_LAYOUT_DEPTH;
+/// Maximum parent depth in one immutable clip chain.
+pub const MAX_PAINT_CLIP_DEPTH: usize = MAX_PAINT_DEPTH;
 /// Maximum absolute coordinate and dimension.
 pub const MAX_PAINT_DIMENSION: u32 = MAX_LAYOUT_DIMENSION;
 /// Maximum gradient stops in one gradient.
@@ -411,7 +415,7 @@ impl PaintPoint {
 }
 
 /// A non-empty signed rectangle in renderer-neutral coordinates.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct PaintRect {
     /// Horizontal origin.
     pub x: i32,
@@ -581,6 +585,671 @@ impl PaintTransform {
 impl Default for PaintTransform {
     fn default() -> Self {
         Self::identity()
+    }
+}
+
+/// Coordinate space from which a clip shape is expressed.
+///
+/// The clip transform maps the shape into the chain's shared coordinate
+/// space. The space is retained as semantic metadata so a later lowerer can
+/// distinguish local, parent, and viewport ownership without changing the
+/// bounded geometry calculations performed here.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum PaintClipSpace {
+    /// Coordinates local to the node that owns the clip.
+    #[default]
+    Local,
+    /// Coordinates inherited from the clip's parent.
+    Parent,
+    /// Coordinates in the root viewport.
+    Viewport,
+}
+
+/// Alias for callers using the shorter coordinate-space spelling.
+pub type ClipSpace = PaintClipSpace;
+
+/// Alias for callers using the generic paint coordinate-space spelling.
+pub type PaintCoordinateSpace = PaintClipSpace;
+
+/// Conservative shape retained by an immutable clip chain.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PaintClipShape {
+    /// An axis-aligned rectangular clip.
+    Rect(PaintRect),
+    /// A rounded rectangular clip. Its outer rectangle is used for bounds.
+    RoundedRect {
+        /// Outer rectangle of the rounded clip.
+        bounds: PaintRect,
+        /// Shared corner radius.
+        radius: u32,
+    },
+    /// A clip that contains no points.
+    Empty,
+}
+
+impl PaintClipShape {
+    /// Construct an axis-aligned rectangular shape.
+    #[must_use]
+    pub const fn rect(bounds: PaintRect) -> Self {
+        Self::Rect(bounds)
+    }
+
+    /// Construct a rounded rectangular shape.
+    #[must_use]
+    pub const fn rounded_rect(bounds: PaintRect, radius: u32) -> Self {
+        Self::RoundedRect { bounds, radius }
+    }
+
+    /// Construct an explicitly empty shape.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self::Empty
+    }
+
+    /// Return the shape kind.
+    #[must_use]
+    pub const fn kind(self) -> PaintClipKind {
+        match self {
+            Self::Rect(_) => PaintClipKind::Rect,
+            Self::RoundedRect { .. } => PaintClipKind::RoundedRect,
+            Self::Empty => PaintClipKind::Empty,
+        }
+    }
+
+    /// Return the conservative outer bounds, if the shape is non-empty.
+    #[must_use]
+    pub const fn bounds(self) -> Option<PaintRect> {
+        match self {
+            Self::Rect(bounds) | Self::RoundedRect { bounds, .. } => Some(bounds),
+            Self::Empty => None,
+        }
+    }
+
+    /// Return the rounded corner radius, if this is a rounded rectangle.
+    #[must_use]
+    pub const fn radius(self) -> Option<u32> {
+        match self {
+            Self::RoundedRect { radius, .. } => Some(radius),
+            Self::Rect(_) | Self::Empty => None,
+        }
+    }
+}
+
+/// Stable kind of a clip shape.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum PaintClipKind {
+    /// An axis-aligned rectangular clip.
+    Rect,
+    /// A rounded rectangular clip.
+    RoundedRect,
+    /// An explicitly empty clip.
+    Empty,
+}
+
+/// Alias for callers using the shorter clip-shape spelling.
+pub type ClipShape = PaintClipShape;
+
+/// Alias for callers using the shorter immutable-chain spelling.
+pub type ClipChain = PaintClipChain;
+
+/// Alias for callers using the explicit coordinate-space spelling.
+pub type ClipCoordinateSpace = PaintClipSpace;
+
+/// Position of an entry in a [`PaintClipChain`].
+pub type PaintClipId = usize;
+
+/// Alias for callers using the shorter clip identifier spelling.
+pub type ClipId = PaintClipId;
+
+/// Alias for callers using the entry spelling.
+pub type PaintClipEntry = PaintClip;
+
+/// Alias for callers using the node spelling.
+pub type PaintClipNode = PaintClip;
+
+/// One immutable clip-chain entry.
+///
+/// A parent is an index into the same chain. Chains only admit parents that
+/// have already been written, which makes cycles unrepresentable after
+/// admission and keeps effective-bound calculation iterative and bounded.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct PaintClip {
+    shape: PaintClipShape,
+    transform: PaintTransform,
+    space: PaintClipSpace,
+    parent: Option<PaintClipId>,
+}
+
+impl PaintClip {
+    /// Construct a clip entry from a shape in local coordinates.
+    #[must_use]
+    pub const fn new(shape: PaintClipShape) -> Self {
+        Self {
+            shape,
+            transform: PaintTransform::identity(),
+            space: PaintClipSpace::Local,
+            parent: None,
+        }
+    }
+
+    /// Construct a rectangular clip entry.
+    #[must_use]
+    pub const fn rect(bounds: PaintRect) -> Self {
+        Self::new(PaintClipShape::rect(bounds))
+    }
+
+    /// Construct a rounded rectangular clip entry.
+    #[must_use]
+    pub const fn rounded_rect(bounds: PaintRect, radius: u32) -> Self {
+        Self::new(PaintClipShape::rounded_rect(bounds, radius))
+    }
+
+    /// Construct an explicitly empty clip entry.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self::new(PaintClipShape::empty())
+    }
+
+    /// Replace the parent entry.
+    #[must_use]
+    pub const fn with_parent(mut self, parent: PaintClipId) -> Self {
+        self.parent = Some(parent);
+        self
+    }
+
+    /// Replace the optional parent entry.
+    #[must_use]
+    pub const fn with_parent_option(mut self, parent: Option<PaintClipId>) -> Self {
+        self.parent = parent;
+        self
+    }
+
+    /// Make this entry a root entry.
+    #[must_use]
+    pub const fn without_parent(mut self) -> Self {
+        self.parent = None;
+        self
+    }
+
+    /// Replace the shape-to-chain transform.
+    #[must_use]
+    pub const fn with_transform(mut self, transform: PaintTransform) -> Self {
+        self.transform = transform;
+        self
+    }
+
+    /// Replace the source coordinate space.
+    #[must_use]
+    pub const fn with_space(mut self, space: PaintClipSpace) -> Self {
+        self.space = space;
+        self
+    }
+
+    /// Replace the source coordinate space.
+    #[must_use]
+    pub const fn with_coordinate_space(self, space: PaintClipSpace) -> Self {
+        self.with_space(space)
+    }
+
+    /// Return the retained shape.
+    #[must_use]
+    pub const fn shape(self) -> PaintClipShape {
+        self.shape
+    }
+
+    /// Return the conservative source bounds, if non-empty.
+    #[must_use]
+    pub const fn bounds(self) -> Option<PaintRect> {
+        self.shape.bounds()
+    }
+
+    /// Return the shape kind.
+    #[must_use]
+    pub const fn kind(self) -> PaintClipKind {
+        self.shape.kind()
+    }
+
+    /// Return the source coordinate space.
+    #[must_use]
+    pub const fn space(self) -> PaintClipSpace {
+        self.space
+    }
+
+    /// Return the source coordinate space.
+    #[must_use]
+    pub const fn coordinate_space(self) -> PaintClipSpace {
+        self.space()
+    }
+
+    /// Return the shape-to-chain transform.
+    #[must_use]
+    pub const fn transform(self) -> PaintTransform {
+        self.transform
+    }
+
+    /// Return the optional parent entry.
+    #[must_use]
+    pub const fn parent(self) -> Option<PaintClipId> {
+        self.parent
+    }
+}
+
+/// A bounded builder for immutable clip chains.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintClipChainBuilder {
+    clips: Vec<PaintClip>,
+    limits: PaintLimits,
+}
+
+impl PaintClipChainBuilder {
+    /// Construct a builder with default paint limits.
+    #[must_use]
+    pub fn new() -> Self {
+        Self { clips: Vec::new(), limits: PaintLimits::default() }
+    }
+
+    /// Construct a builder with explicit paint limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the limits are invalid.
+    pub fn with_limits(limits: PaintLimits) -> Result<Self, PaintError> {
+        limits.validate()?;
+        Ok(Self { clips: Vec::new(), limits })
+    }
+
+    /// Append a clip below the current last entry when it has no parent.
+    ///
+    /// Explicit parents are preserved. This is the compact form for the
+    /// common linear nested chain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the clip bound is exceeded.
+    pub fn push(&mut self, clip: PaintClip) -> Result<PaintClipId, PaintError> {
+        let clip = if clip.parent().is_none() && !self.clips.is_empty() {
+            clip.with_parent(self.clips.len().saturating_sub(1))
+        } else {
+            clip
+        };
+        self.push_with_parent(clip, clip.parent())
+    }
+
+    /// Append a root clip without inheriting the current last entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the clip bound is exceeded.
+    pub fn push_root(&mut self, clip: PaintClip) -> Result<PaintClipId, PaintError> {
+        self.push_with_parent(clip, None)
+    }
+
+    /// Append a clip with an explicit parent.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the clip bound is exceeded.
+    pub fn push_with_parent(
+        &mut self,
+        clip: PaintClip,
+        parent: Option<PaintClipId>,
+    ) -> Result<PaintClipId, PaintError> {
+        if self.clips.len() >= self.limits.max_nodes || self.clips.len() >= MAX_PAINT_CLIPS {
+            return Err(PaintError::limit(format!(
+                "paint clip chain exceeds maximum {} entries",
+                self.limits.max_nodes.min(MAX_PAINT_CLIPS)
+            )));
+        }
+        let index = self.clips.len();
+        self.clips.push(clip.with_parent_option(parent));
+        Ok(index)
+    }
+
+    /// Finish admission and return an immutable chain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a clip, parent, transform, or depth is invalid.
+    pub fn finish(self) -> Result<PaintClipChain, PaintError> {
+        PaintClipChain::from_clips_with_limits(self.clips, self.limits)
+    }
+
+    /// Return the number of pending entries.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.clips.len()
+    }
+
+    /// Return whether no entries are pending.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.clips.is_empty()
+    }
+
+    /// Return the configured limits.
+    #[must_use]
+    pub const fn limits(&self) -> PaintLimits {
+        self.limits
+    }
+}
+
+impl Default for PaintClipChainBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// An immutable, bounded chain of rectangular or rounded clips.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintClipChain {
+    clips: Box<[PaintClip]>,
+    effective_per_clip: Box<[Option<PaintRect>]>,
+    effective_bounds: Option<PaintRect>,
+    depth: usize,
+    limits: PaintLimits,
+}
+
+impl PaintClipChain {
+    /// Construct an unconstrained empty chain.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            clips: Box::new([]),
+            effective_per_clip: Box::new([]),
+            effective_bounds: None,
+            depth: 0,
+            limits: PaintLimits::default(),
+        }
+    }
+
+    /// Construct a chain from admitted clip entries with default limits.
+    ///
+    /// Parent links must point to an earlier entry. Entries without parents
+    /// are roots; use [`PaintClipChainBuilder::push`] for implicit linear
+    /// nesting.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a clip, parent, transform, or depth is invalid.
+    pub fn from_clips<I>(clips: I) -> Result<Self, PaintError>
+    where
+        I: IntoIterator<Item = PaintClip>,
+    {
+        Self::from_clips_with_limits_iter(clips, PaintLimits::default())
+    }
+
+    /// Construct a chain from clip entries.
+    ///
+    /// This is an explicit fallible spelling of [`Self::from_clips`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a clip, parent, transform, or depth is invalid.
+    pub fn try_from_clips<I>(clips: I) -> Result<Self, PaintError>
+    where
+        I: IntoIterator<Item = PaintClip>,
+    {
+        Self::from_clips(clips)
+    }
+
+    /// Construct a chain from one clip entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the clip is invalid.
+    pub fn from_clip(clip: PaintClip) -> Result<Self, PaintError> {
+        Self::from_clips([clip])
+    }
+
+    /// Construct an empty chain with explicit limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the limits are invalid.
+    pub fn with_limits(limits: PaintLimits) -> Result<Self, PaintError> {
+        limits.validate()?;
+        Ok(Self {
+            clips: Box::new([]),
+            effective_per_clip: Box::new([]),
+            effective_bounds: None,
+            depth: 0,
+            limits,
+        })
+    }
+
+    /// Construct a chain from entries with explicit limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a clip, parent, transform, or depth is invalid.
+    pub fn from_clips_with_limits(
+        clips: Vec<PaintClip>,
+        limits: PaintLimits,
+    ) -> Result<Self, PaintError> {
+        Self::from_clips_with_limits_iter(clips, limits)
+    }
+
+    fn from_clips_with_limits_iter<I>(clips: I, limits: PaintLimits) -> Result<Self, PaintError>
+    where
+        I: IntoIterator<Item = PaintClip>,
+    {
+        limits.validate()?;
+        let mut entries = Vec::new();
+        for clip in clips {
+            if entries.len() >= limits.max_nodes || entries.len() >= MAX_PAINT_CLIPS {
+                return Err(PaintError::limit(format!(
+                    "paint clip chain exceeds maximum {} entries",
+                    limits.max_nodes.min(MAX_PAINT_CLIPS)
+                )));
+            }
+            entries.push(clip);
+        }
+        let (effective_per_clip, effective_bounds, depth) = admit_clip_entries(&entries, &limits)?;
+        Ok(Self {
+            clips: entries.into_boxed_slice(),
+            effective_per_clip: effective_per_clip.into_boxed_slice(),
+            effective_bounds,
+            depth,
+            limits,
+        })
+    }
+
+    /// Construct a builder with default limits.
+    #[must_use]
+    pub fn builder() -> PaintClipChainBuilder {
+        PaintClipChainBuilder::new()
+    }
+
+    /// Construct a builder with explicit limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the limits are invalid.
+    pub fn builder_with_limits(limits: PaintLimits) -> Result<PaintClipChainBuilder, PaintError> {
+        PaintClipChainBuilder::with_limits(limits)
+    }
+
+    /// Append one entry and return a new immutable chain.
+    ///
+    /// An entry without an explicit parent inherits the previous entry. Use
+    /// [`Self::with_root_clip`] to append a root entry instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the resulting chain is invalid.
+    pub fn with_clip(&self, clip: PaintClip) -> Result<Self, PaintError> {
+        let parent = if clip.parent().is_none() && !self.clips.is_empty() {
+            Some(self.clips.len().saturating_sub(1))
+        } else {
+            clip.parent()
+        };
+        let mut clips = self.clips.to_vec();
+        clips.push(clip.with_parent_option(parent));
+        Self::from_clips_with_limits(clips, self.limits)
+    }
+
+    /// Append one root entry and return a new immutable chain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the resulting chain is invalid.
+    pub fn with_root_clip(&self, clip: PaintClip) -> Result<Self, PaintError> {
+        let mut clips = self.clips.to_vec();
+        clips.push(clip.without_parent());
+        Self::from_clips_with_limits(clips, self.limits)
+    }
+
+    /// Alias for [`Self::with_clip`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the resulting chain is invalid.
+    pub fn append(&self, clip: PaintClip) -> Result<Self, PaintError> {
+        self.with_clip(clip)
+    }
+
+    /// Return entries in deterministic source order.
+    #[must_use]
+    pub fn clips(&self) -> &[PaintClip] {
+        &self.clips
+    }
+
+    /// Return an iterator over entries in source order.
+    pub fn iter(&self) -> std::slice::Iter<'_, PaintClip> {
+        self.clips.iter()
+    }
+
+    /// Return configured admission limits.
+    #[must_use]
+    pub const fn limits(&self) -> PaintLimits {
+        self.limits
+    }
+
+    /// Return the number of entries.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.clips.len()
+    }
+
+    /// Return whether no entries or visible intersection were admitted.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.effective_bounds.is_none()
+    }
+
+    /// Return whether this chain has no clip entries and therefore imposes no
+    /// clipping restriction.
+    #[must_use]
+    pub const fn is_unbounded(&self) -> bool {
+        self.clips.is_empty()
+    }
+
+    /// Return whether the admitted entries have an empty intersection.
+    #[must_use]
+    pub const fn is_effectively_empty(&self) -> bool {
+        !self.clips.is_empty() && self.effective_bounds.is_none()
+    }
+
+    /// Return the maximum parent depth in the chain.
+    #[must_use]
+    pub const fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// Return the conservative effective bounds of the full chain.
+    #[must_use]
+    pub const fn effective_bounds(&self) -> Option<PaintRect> {
+        self.effective_bounds
+    }
+
+    /// Return the conservative bounds used by allocation and cell fallback.
+    #[must_use]
+    pub const fn bounds(&self) -> Option<PaintRect> {
+        self.effective_bounds()
+    }
+
+    /// Return the conservative effective bounds for one entry.
+    #[must_use]
+    pub fn effective_bounds_for(&self, id: PaintClipId) -> Option<PaintRect> {
+        self.effective_per_clip.get(id).copied().flatten()
+    }
+
+    /// Return the parent entry for one clip.
+    #[must_use]
+    pub fn parent(&self, id: PaintClipId) -> Option<PaintClipId> {
+        self.clips.get(id).and_then(|clip| clip.parent())
+    }
+
+    /// Validate retained metadata and geometry without mutation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when retained metadata no longer matches the bounded
+    /// entries. The private entries make this an invariant check for callers.
+    pub fn validate(&self) -> Result<(), PaintError> {
+        self.limits.validate()?;
+        let (effective_per_clip, effective_bounds, depth) =
+            admit_clip_entries(&self.clips, &self.limits)?;
+        if effective_per_clip.as_slice() != self.effective_per_clip.as_ref()
+            || effective_bounds != self.effective_bounds
+            || depth != self.depth
+        {
+            return Err(PaintError::invalid("paint clip chain admission metadata is inconsistent"));
+        }
+        Ok(())
+    }
+
+    /// Validate this chain under another paint limit set.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the chain exceeds the supplied limits.
+    pub fn validate_with_limits(&self, limits: PaintLimits) -> Result<(), PaintError> {
+        self.effective_bounds_for_limits(limits).map(|_| ())
+    }
+
+    /// Recalculate effective bounds under another paint limit set.
+    ///
+    /// This is used when a chain is embedded in a list with stricter limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the chain exceeds the supplied limits.
+    pub fn effective_bounds_for_limits(
+        &self,
+        limits: PaintLimits,
+    ) -> Result<Option<PaintRect>, PaintError> {
+        let (_, effective_bounds, _) = admit_clip_entries(&self.clips, &limits)?;
+        Ok(effective_bounds)
+    }
+
+    /// Return the conservative effective bounds for one entry.
+    #[must_use]
+    pub fn bounds_for(&self, id: PaintClipId) -> Option<PaintRect> {
+        self.effective_bounds_for(id)
+    }
+}
+
+impl Default for PaintClipChain {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<'a> IntoIterator for &'a PaintClipChain {
+    type Item = &'a PaintClip;
+    type IntoIter = std::slice::Iter<'a, PaintClip>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl TryFrom<Vec<PaintClip>> for PaintClipChain {
+    type Error = PaintError;
+
+    fn try_from(clips: Vec<PaintClip>) -> Result<Self, Self::Error> {
+        Self::from_clips(clips)
     }
 }
 
@@ -886,6 +1555,35 @@ impl Clip {
     }
 }
 
+/// A paint node containing children under an immutable clip chain.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaintClipChainNode {
+    /// Rectangular or rounded clips applied to every child.
+    pub chain: PaintClipChain,
+    /// Nodes painted under the chain.
+    pub children: Vec<PaintNode>,
+    /// Metadata for a later stacking resolver.
+    pub stacking: StackingMetadata,
+}
+
+impl PaintClipChainNode {
+    /// Construct a clip-chain node with default stacking metadata.
+    #[must_use]
+    pub fn new(chain: PaintClipChain, children: Vec<PaintNode>) -> Self {
+        Self { chain, children, stacking: StackingMetadata::default() }
+    }
+
+    /// Replace stacking metadata.
+    #[must_use]
+    pub const fn with_stacking(mut self, stacking: StackingMetadata) -> Self {
+        self.stacking = stacking;
+        self
+    }
+}
+
+/// Short spelling for [`PaintClipChainNode`].
+pub type ClipChainNode = PaintClipChainNode;
+
 /// A transform node containing an ordered child sequence.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Transform {
@@ -938,6 +1636,8 @@ pub enum PaintNodeKind {
     Image,
     /// A clip containing child nodes.
     Clip,
+    /// An immutable rectangular or rounded clip chain containing child nodes.
+    ClipChain,
     /// An affine transform containing child nodes.
     Transform,
 }
@@ -961,6 +1661,8 @@ pub enum PaintNode {
     Image(Image),
     /// Restrict child painting to a rectangle.
     Clip(Clip),
+    /// Restrict child painting to an immutable clip chain.
+    ClipChain(PaintClipChainNode),
     /// Apply an affine transform to child painting.
     Transform(Transform),
 }
@@ -1025,6 +1727,18 @@ impl PaintNode {
         Self::Clip(Clip::new(rect, children))
     }
 
+    /// Construct a node with an immutable clip chain.
+    #[must_use]
+    pub fn clip_chain(chain: PaintClipChain, children: Vec<Self>) -> Self {
+        Self::ClipChain(PaintClipChainNode::new(chain, children))
+    }
+
+    /// Apply an immutable clip chain to one existing node.
+    #[must_use]
+    pub fn with_clip_chain(self, chain: PaintClipChain) -> Self {
+        Self::clip_chain(chain, vec![self])
+    }
+
     /// Construct a transform node.
     #[must_use]
     pub fn transform(bounds: PaintRect, transform: PaintTransform, children: Vec<Self>) -> Self {
@@ -1043,6 +1757,7 @@ impl PaintNode {
             Self::Shadow(_) => PaintNodeKind::Shadow,
             Self::Image(_) => PaintNodeKind::Image,
             Self::Clip(_) => PaintNodeKind::Clip,
+            Self::ClipChain(_) => PaintNodeKind::ClipChain,
             Self::Transform(_) => PaintNodeKind::Transform,
         }
     }
@@ -1059,6 +1774,10 @@ impl PaintNode {
             Self::Shadow(node) => node.bounds,
             Self::Image(node) => node.bounds,
             Self::Clip(node) => node.rect,
+            Self::ClipChain(node) => match node.chain.effective_bounds() {
+                Some(bounds) => bounds,
+                None => PaintRect::new(0, 0, 0, 0),
+            },
             Self::Transform(node) => node.bounds,
         }
     }
@@ -1092,6 +1811,7 @@ impl PaintNode {
             Self::Shadow(node) => node.stacking,
             Self::Image(node) => node.stacking,
             Self::Clip(node) => node.stacking,
+            Self::ClipChain(node) => node.stacking,
             Self::Transform(node) => node.stacking,
         }
     }
@@ -1101,6 +1821,7 @@ impl PaintNode {
     pub fn children(&self) -> &[Self] {
         match self {
             Self::Clip(node) => &node.children,
+            Self::ClipChain(node) => &node.children,
             Self::Transform(node) => &node.children,
             _ => &[],
         }
@@ -1662,6 +2383,20 @@ fn admit_node(
             }
             intersect_bounds(output, Some(value.rect), dimension, "clip output")
         }
+        PaintNode::ClipChain(value) => {
+            let clip_bounds = value.chain.effective_bounds_for_limits(*limits)?;
+            let mut output = None;
+            for child in &value.children {
+                let child_output =
+                    admit_node(child, limits, depth.saturating_add(1), node_count, resources)?;
+                output = union_bounds(output, child_output, dimension, "clip chain output")?;
+            }
+            if value.chain.is_unbounded() {
+                Ok(output)
+            } else {
+                intersect_bounds(output, clip_bounds, dimension, "clip chain output")
+            }
+        }
         PaintNode::Transform(value) => {
             validate_rect(value.bounds, dimension, "transform bounds")?;
             validate_transform(value.transform, dimension)?;
@@ -1678,6 +2413,87 @@ fn admit_node(
                 .transpose()
         }
     }
+}
+
+type ClipAdmission = (Vec<Option<PaintRect>>, Option<PaintRect>, usize);
+
+fn admit_clip_entries(
+    clips: &[PaintClip],
+    limits: &PaintLimits,
+) -> Result<ClipAdmission, PaintError> {
+    if clips.len() > limits.max_nodes || clips.len() > MAX_PAINT_CLIPS {
+        return Err(PaintError::limit(format!(
+            "paint clip chain exceeds maximum {} entries",
+            limits.max_nodes.min(MAX_PAINT_CLIPS)
+        )));
+    }
+
+    let mut effective_per_clip = Vec::with_capacity(clips.len());
+    let mut depths: Vec<usize> = Vec::with_capacity(clips.len());
+    let mut effective_bounds = None;
+    let mut max_depth = 0;
+    for (index, clip) in clips.iter().copied().enumerate() {
+        let depth = match clip.parent() {
+            Some(parent) if parent < index => depths[parent]
+                .checked_add(1)
+                .ok_or_else(|| PaintError::overflow("paint clip depth overflowed"))?,
+            Some(_) => {
+                return Err(PaintError::invalid(
+                    "paint clip parent must reference an earlier entry",
+                ));
+            }
+            None => 1,
+        };
+        if depth > limits.max_depth {
+            return Err(PaintError::limit(format!(
+                "paint clip depth {depth} exceeds maximum {}",
+                limits.max_depth
+            )));
+        }
+        validate_clip(clip, limits.max_dimension)?;
+        let own_bounds = transform_clip_bounds(clip, limits.max_dimension)?;
+        let parent_bounds =
+            clip.parent().and_then(|parent| effective_per_clip.get(parent).copied().flatten());
+        let effective = if clip.parent().is_some() {
+            intersect_bounds(own_bounds, parent_bounds, limits.max_dimension, "paint clip")?
+        } else {
+            own_bounds
+        };
+        effective_per_clip.push(effective);
+        depths.push(depth);
+        max_depth = max_depth.max(depth);
+        effective_bounds = if index == 0 {
+            effective
+        } else {
+            intersect_bounds(effective_bounds, effective, limits.max_dimension, "paint clip chain")?
+        };
+    }
+    Ok((effective_per_clip, effective_bounds, max_depth))
+}
+
+fn validate_clip(clip: PaintClip, dimension: u32) -> Result<(), PaintError> {
+    clip.transform.validate()?;
+    match clip.shape {
+        PaintClipShape::Rect(bounds) => validate_rect(bounds, dimension, "paint clip bounds"),
+        PaintClipShape::RoundedRect { bounds, radius } => {
+            validate_rect(bounds, dimension, "paint rounded clip bounds")?;
+            let max_radius = bounds.width.min(bounds.height) / 2;
+            if radius > max_radius {
+                return Err(PaintError::geometry(format!(
+                    "paint rounded clip radius {radius} exceeds maximum {max_radius}"
+                )));
+            }
+            Ok(())
+        }
+        PaintClipShape::Empty => Ok(()),
+    }
+}
+
+fn transform_clip_bounds(clip: PaintClip, dimension: u32) -> Result<Option<PaintRect>, PaintError> {
+    let Some(bounds) = clip.bounds() else {
+        return Ok(None);
+    };
+    transform_rect_optional(bounds, clip.transform(), dimension, "paint clip output")
 }
 
 fn validate_point(point: PaintPoint, dimension: u32, label: &str) -> Result<(), PaintError> {
@@ -1851,6 +2667,28 @@ fn transform_rect(
     dimension: u32,
     label: &str,
 ) -> Result<PaintRect, PaintError> {
+    let (min_x, min_y, max_x, max_y) = transform_rect_edges(bounds, transform, label)?;
+    rect_from_edges(min_x, min_y, max_x, max_y, dimension, label)
+}
+
+fn transform_rect_optional(
+    bounds: PaintRect,
+    transform: PaintTransform,
+    dimension: u32,
+    label: &str,
+) -> Result<Option<PaintRect>, PaintError> {
+    let (min_x, min_y, max_x, max_y) = transform_rect_edges(bounds, transform, label)?;
+    if max_x <= min_x || max_y <= min_y {
+        return Ok(None);
+    }
+    rect_from_edges(min_x, min_y, max_x, max_y, dimension, label).map(Some)
+}
+
+fn transform_rect_edges(
+    bounds: PaintRect,
+    transform: PaintTransform,
+    label: &str,
+) -> Result<(i64, i64, i64, i64), PaintError> {
     let (_left, _top, right, bottom) = rect_edges(bounds);
     let right = i32::try_from(right)
         .map_err(|_| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
@@ -1876,7 +2714,7 @@ fn transform_rect(
         max_x = max_x.max(i64::from(point.x));
         max_y = max_y.max(i64::from(point.y));
     }
-    rect_from_edges(min_x, min_y, max_x, max_y, dimension, label)
+    Ok((min_x, min_y, max_x, max_y))
 }
 
 struct CappedDebugWriter {
@@ -2188,5 +3026,134 @@ mod tests {
         assert!(debug.len() <= MAX_PAINT_DEBUG_BYTES);
         assert!(debug.ends_with(PAINT_DEBUG_TRUNCATION_MARKER));
         assert_eq!(debug, list.debug_string());
+    }
+
+    #[test]
+    fn clip_chain_intersects_nested_rectangular_and_rounded_entries() {
+        let chain = PaintClipChain::from_clips([
+            PaintClip::rect(PaintRect::new(0, 0, 10, 10)),
+            PaintClip::rounded_rect(PaintRect::new(1, 2, 10, 10), 2)
+                .with_parent(0)
+                .with_transform(PaintTransform::translation(1, 1))
+                .with_space(PaintClipSpace::Viewport),
+        ])
+        .expect("nested clips are valid");
+
+        assert_eq!(chain.len(), 2);
+        assert_eq!(chain.depth(), 2);
+        assert_eq!(chain.parent(1), Some(0));
+        assert_eq!(chain.clips()[1].kind(), PaintClipKind::RoundedRect);
+        assert_eq!(chain.clips()[1].space(), PaintClipSpace::Viewport);
+        assert_eq!(chain.effective_bounds_for(0), Some(PaintRect::new(0, 0, 10, 10)));
+        assert_eq!(chain.effective_bounds_for(1), Some(PaintRect::new(2, 3, 8, 7)));
+        assert_eq!(chain.effective_bounds(), Some(PaintRect::new(2, 3, 8, 7)));
+        chain.validate().expect("immutable chain metadata is consistent");
+    }
+
+    #[test]
+    fn clip_chain_preserves_empty_and_unbounded_states() {
+        let empty = PaintClipChain::from_clip(PaintClip::empty()).expect("empty clip is valid");
+        assert!(empty.is_empty());
+        assert!(empty.is_effectively_empty());
+        assert!(!empty.is_unbounded());
+        assert_eq!(empty.effective_bounds(), None);
+
+        let unbounded = PaintClipChain::new();
+        assert!(unbounded.is_empty());
+        assert!(unbounded.is_unbounded());
+        assert!(!unbounded.is_effectively_empty());
+        let node =
+            PaintNode::clip_chain(unbounded, vec![PaintNode::rect(rect(), PaintColor::default())]);
+        assert_eq!(node.effective_bounds().expect("unbounded chain is valid"), Some(rect()));
+
+        let node =
+            PaintNode::clip_chain(empty, vec![PaintNode::rect(rect(), PaintColor::default())]);
+        assert_eq!(node.effective_bounds().expect("empty chain is valid"), None);
+    }
+
+    #[test]
+    fn clip_chain_builder_is_linear_by_default_and_keeps_roots_explicit() {
+        let mut builder = PaintClipChain::builder();
+        assert_eq!(builder.push(PaintClip::rect(rect())).expect("root fits"), 0);
+        assert_eq!(
+            builder.push(PaintClip::rect(PaintRect::new(2, 1, 4, 2))).expect("child fits"),
+            1
+        );
+        assert_eq!(
+            builder.push_root(PaintClip::rect(PaintRect::new(10, 0, 2, 2))).expect("root fits"),
+            2
+        );
+        let chain = builder.finish().expect("builder output is valid");
+
+        assert_eq!(chain.parent(0), None);
+        assert_eq!(chain.parent(1), Some(0));
+        assert_eq!(chain.parent(2), None);
+        assert_eq!(chain.effective_bounds(), None);
+
+        let appended =
+            chain.with_clip(PaintClip::rect(PaintRect::new(3, 1, 2, 1))).expect("append fits");
+        assert_eq!(appended.parent(3), Some(2));
+    }
+
+    #[test]
+    fn clip_chain_rejects_forward_parents_and_excessive_depth() {
+        let forward = PaintClipChain::from_clips([PaintClip::rect(rect()).with_parent(1)])
+            .expect_err("forward parent can never be admitted");
+        assert_eq!(forward.kind(), PaintErrorKind::InvalidInput);
+
+        let limits = PaintLimits::new(8, 2, 32).expect("limits");
+        let mut builder = PaintClipChain::builder_with_limits(limits).expect("builder");
+        builder.push(PaintClip::rect(rect())).expect("root fits");
+        builder.push(PaintClip::rect(rect())).expect("child fits");
+        builder.push(PaintClip::rect(rect())).expect("pending entry fits node budget");
+        let error = builder.finish().expect_err("third nested entry exceeds depth");
+        assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
+    }
+
+    #[test]
+    fn clip_chain_transforms_have_conservative_bounds_and_drive_paint_output() {
+        let transformed = PaintClipChain::from_clip(
+            PaintClip::rounded_rect(PaintRect::new(1, 2, 4, 3), 1)
+                .with_transform(PaintTransform::scale(2, 2))
+                .with_space(PaintClipSpace::Local),
+        )
+        .expect("transformed clip is valid");
+        assert_eq!(transformed.effective_bounds(), Some(PaintRect::new(2, 4, 8, 6)));
+
+        let collapsed = PaintClipChain::from_clip(
+            PaintClip::rect(rect()).with_transform(PaintTransform::scale(0, 1)),
+        )
+        .expect("collapsed clip is an empty output");
+        assert!(collapsed.is_effectively_empty());
+
+        let node = PaintNode::clip_chain(
+            transformed,
+            vec![PaintNode::rect(PaintRect::new(0, 0, 32, 32), PaintColor::default())],
+        );
+        let list = PaintList::from_nodes(vec![node]).expect("clip chain node is valid");
+        assert_eq!(list.effective_bounds(), Some(PaintRect::new(2, 4, 8, 6)));
+        assert_eq!(
+            list.ordered().map(PaintNode::kind).collect::<Vec<_>>(),
+            vec![PaintNodeKind::ClipChain, PaintNodeKind::Rect,]
+        );
+    }
+
+    #[test]
+    fn clip_chain_nodes_retain_structural_events_and_resources() {
+        let chain = PaintClipChain::from_clip(PaintClip::rect(rect())).expect("clip is valid");
+        let list = PaintList::from_nodes(vec![PaintNode::clip_chain(
+            chain,
+            vec![PaintNode::image(resource(11), rect())],
+        )])
+        .expect("clip chain resource is valid");
+        let events = list.events().collect::<Vec<_>>();
+
+        assert_eq!(list.resource_count(), 1);
+        assert_eq!(events.len(), 4);
+        assert_eq!(events[0].node().kind(), PaintNodeKind::ClipChain);
+        assert_eq!(events[1].node().kind(), PaintNodeKind::Image);
+        assert_eq!(events[1].depth(), 1);
+        assert_eq!(events[2].source_order(), events[1].source_order());
+        assert_eq!(events[3].source_order(), events[0].source_order());
     }
 }

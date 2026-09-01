@@ -70,14 +70,17 @@ pub use line_layout::{
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{
-    CellSurface, Clip, Gradient, GradientStop, Image, MAX_GRADIENT_POSITION, MAX_PAINT_DEBUG_BYTES,
-    MAX_PAINT_DEPTH, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_NODES,
-    MAX_PAINT_RESOURCES, MAX_PAINT_TRANSFORM_COMPONENT, NativeTextAnchor, PAINT_TRANSFORM_IDENTITY,
-    PaintColor, PaintError, PaintErrorKind, PaintEventIter, PaintIR, PaintIr, PaintLimits,
-    PaintList, PaintNode, PaintNodeIter, PaintNodeKind, PaintPoint, PaintRect, PaintResourceId,
-    PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintShadow, PaintStacking,
-    PaintTransform, PaintTraversalEvent, Rect, ResourceRef, RoundedRect, Shadow, StackingMetadata,
-    Transform,
+    CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
+    Gradient, GradientStop, Image, MAX_GRADIENT_POSITION, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS,
+    MAX_PAINT_DEBUG_BYTES, MAX_PAINT_DEPTH, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS,
+    MAX_PAINT_NODES, MAX_PAINT_RESOURCES, MAX_PAINT_TRANSFORM_COMPONENT, NativeTextAnchor,
+    PAINT_TRANSFORM_IDENTITY, PaintClip, PaintClipChain, PaintClipChainBuilder, PaintClipChainNode,
+    PaintClipEntry, PaintClipId, PaintClipKind, PaintClipNode, PaintClipShape, PaintClipSpace,
+    PaintColor, PaintCoordinateSpace, PaintError, PaintErrorKind, PaintEventIter, PaintIR, PaintIr,
+    PaintLimits, PaintList, PaintNode, PaintNodeIter, PaintNodeKind, PaintPoint, PaintRect,
+    PaintResourceId, PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintShadow,
+    PaintStacking, PaintTransform, PaintTraversalEvent, Rect, ResourceRef, RoundedRect, Shadow,
+    StackingMetadata, Transform,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
