@@ -23,6 +23,7 @@ mod probe_limits;
 mod records;
 mod route;
 mod signals;
+mod synchronized_output_probe;
 
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -104,6 +105,13 @@ pub use route::{
     TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
 };
 pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
+pub use synchronized_output_probe::{
+    SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_PROBE_NAME,
+    SYNCHRONIZED_OUTPUT_PROBE_REQUEST, SYNCHRONIZED_OUTPUT_QUERY,
+    SYNCHRONIZED_OUTPUT_REPLY_COMMAND, SYNCHRONIZED_OUTPUT_REPLY_PREFIX,
+    SYNCHRONIZED_OUTPUT_ROUTE_FEATURE, SynchronizedOutputCapability, SynchronizedOutputProbe,
+    SynchronizedOutputRouteEvidence, parse_synchronized_output_reply,
+};
 pub use sytui_protocol::KeyPhase;
 
 /// Bytes read from a terminal input stream before parser interpretation.
