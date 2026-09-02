@@ -7,19 +7,22 @@
 use std::fmt;
 
 use crate::{
-    MAX_CROSS_PLANE_DAMAGE_REGIONS, MAX_PAINT_RESOURCES, MAX_RGBA_SURFACE_MEMORY_BYTES,
-    MAX_RGBA_SURFACE_PIXELS, PaintError, PaintIR, PaintRect, PaintResourceKind, PaintResourceRef,
+    GraphicsBudget, GraphicsBudgetError, GraphicsBudgetLimit, MAX_CROSS_PLANE_DAMAGE_REGIONS,
+    MAX_GRAPHICS_DECODED_BYTES, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES,
+    MAX_GRAPHICS_SURFACES, PaintError, PaintIR, PaintRect, PaintResourceKind, PaintResourceRef,
     PixelGeometry, PixelGeometryIdentity, PixelPlacement, RgbaSurface,
 };
 
 /// Maximum resources admitted by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_RESOURCES: usize = MAX_PAINT_RESOURCES;
+pub const MAX_GRAPHICS_FRAME_RESOURCES: usize = MAX_GRAPHICS_RESOURCES;
 /// Maximum placements admitted by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_PLACEMENTS: usize = crate::MAX_PIXEL_GEOMETRY_PLACEMENTS;
+pub const MAX_GRAPHICS_FRAME_PLACEMENTS: usize = MAX_GRAPHICS_PLACEMENTS;
 /// Maximum damage regions retained by one graphics frame plan.
 pub const MAX_GRAPHICS_FRAME_DAMAGE_REGIONS: usize = MAX_CROSS_PLANE_DAMAGE_REGIONS;
 /// Maximum RGBA bytes retained by one graphics frame plan.
-pub const MAX_GRAPHICS_FRAME_BYTES: usize = MAX_RGBA_SURFACE_MEMORY_BYTES;
+pub const MAX_GRAPHICS_FRAME_BYTES: usize = MAX_GRAPHICS_DECODED_BYTES;
+/// Maximum raster surfaces admitted by one graphics frame plan.
+pub const MAX_GRAPHICS_FRAME_SURFACES: usize = MAX_GRAPHICS_SURFACES;
 
 /// A source rectangle in an immutable graphics resource.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -78,27 +81,34 @@ impl GraphicsFrameResource {
         resource: PaintResourceRef,
         width: u32,
         height: u32,
-        rgba: impl Into<Vec<u8>>,
+        rgba: impl AsRef<[u8]>,
     ) -> Result<Self, GraphicsFramePlanError> {
+        Self::new_with_budget(resource, width, height, rgba, GraphicsBudget::default())
+    }
+
+    /// Admit an RGBA resource under explicit graphics bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied budget.
+    pub fn new_with_budget(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: impl AsRef<[u8]>,
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        budget.validate().map_err(GraphicsFramePlanError::budget)?;
         if resource.kind() != PaintResourceKind::Image {
             return Err(GraphicsFramePlanError::invalid(
                 "graphics frame resources require an image paint reference",
             ));
         }
-        let rgba = rgba.into();
-        let pixels = usize::try_from(width)
-            .ok()
-            .and_then(|width| {
-                usize::try_from(height).ok().and_then(|height| width.checked_mul(height))
-            })
-            .ok_or_else(|| {
-                GraphicsFramePlanError::arithmetic("graphics frame pixel count overflowed")
-            })?;
-        if pixels == 0 || pixels > MAX_RGBA_SURFACE_PIXELS {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame pixels {pixels} exceed maximum {MAX_RGBA_SURFACE_PIXELS}"
-            )));
-        }
+        let rgba = rgba.as_ref();
+        let pixels =
+            budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
+        budget.check_decoded_bytes(rgba.len()).map_err(GraphicsFramePlanError::budget)?;
         let expected = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
             GraphicsFramePlanError::arithmetic("graphics frame byte count overflowed")
         })?;
@@ -108,13 +118,73 @@ impl GraphicsFrameResource {
                 rgba.len()
             )));
         }
-        if rgba.len() > MAX_GRAPHICS_FRAME_BYTES {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame bytes {} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}",
-                rgba.len()
-            )));
-        }
-        Ok(Self { resource, width, height, rgba })
+        Ok(Self { resource, width, height, rgba: rgba.to_vec() })
+    }
+
+    /// Compatibility spelling for [`Self::new_with_budget`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied limits.
+    pub fn new_with_limits(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: impl AsRef<[u8]>,
+        limits: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::new_with_budget(resource, width, height, rgba, limits)
+    }
+
+    /// Admit borrowed RGBA bytes, checking all bounds before copying them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied budget.
+    pub fn from_bytes(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::from_bytes_with_budget(resource, width, height, rgba, GraphicsBudget::default())
+    }
+
+    /// Admit borrowed RGBA bytes under explicit graphics bounds.
+    ///
+    /// The returned resource owns a copy only after the dimensions and byte
+    /// budgets pass, keeping hostile declarations from triggering a copy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied budget.
+    pub fn from_bytes_with_budget(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::new_with_budget(resource, width, height, rgba, budget)
+    }
+
+    /// Compatibility spelling for [`Self::from_bytes_with_budget`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied limits.
+    pub fn from_bytes_with_limits(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: &[u8],
+        limits: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::from_bytes_with_budget(resource, width, height, rgba, limits)
     }
 
     /// Copy an engine raster surface into one frame resource.
@@ -126,18 +196,56 @@ impl GraphicsFrameResource {
         resource: PaintResourceRef,
         surface: &RgbaSurface,
     ) -> Result<Self, GraphicsFramePlanError> {
-        Self::new(resource, surface.width(), surface.height(), surface.data().to_vec())
+        Self::from_bytes(resource, surface.width(), surface.height(), surface.data())
     }
 
-    /// Consume one bounded engine surface without retaining a second pixel
-    /// buffer while the frame plan is assembled.
-    pub(crate) fn from_surface_owned(
+    /// Copy an engine raster surface under explicit graphics bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference or surface exceeds the supplied
+    /// budget.
+    pub fn from_surface_with_budget(
+        resource: PaintResourceRef,
+        surface: &RgbaSurface,
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::from_bytes_with_budget(
+            resource,
+            surface.width(),
+            surface.height(),
+            surface.data(),
+            budget,
+        )
+    }
+
+    /// Consume one bounded engine surface under explicit graphics bounds.
+    pub(crate) fn from_surface_owned_with_budget(
         resource: PaintResourceRef,
         surface: RgbaSurface,
+        budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
+        budget.validate().map_err(GraphicsFramePlanError::budget)?;
         let width = surface.width();
         let height = surface.height();
-        Self::new(resource, width, height, surface.into_data())
+        let byte_len = surface.data().len();
+        let pixels =
+            budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
+        budget.check_decoded_bytes(byte_len).map_err(GraphicsFramePlanError::budget)?;
+        let expected = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+            GraphicsFramePlanError::arithmetic("graphics frame byte count overflowed")
+        })?;
+        if expected != byte_len {
+            return Err(GraphicsFramePlanError::invalid(format!(
+                "graphics frame RGBA bytes {byte_len} do not match expected {expected}"
+            )));
+        }
+        if resource.kind() != PaintResourceKind::Image {
+            return Err(GraphicsFramePlanError::invalid(
+                "graphics frame resources require an image paint reference",
+            ));
+        }
+        Ok(Self { resource, width, height, rgba: surface.into_data() })
     }
 
     /// Return the renderer-neutral paint resource identity.
@@ -326,23 +434,64 @@ pub enum GraphicsFramePlanErrorKind {
 pub struct GraphicsFramePlanError {
     kind: GraphicsFramePlanErrorKind,
     message: String,
+    budget: Option<GraphicsBudgetLimit>,
 }
 
 impl GraphicsFramePlanError {
     pub(crate) fn invalid(message: impl Into<String>) -> Self {
-        Self { kind: GraphicsFramePlanErrorKind::InvalidInput, message: message.into() }
+        Self {
+            kind: GraphicsFramePlanErrorKind::InvalidInput,
+            message: message.into(),
+            budget: None,
+        }
     }
 
     pub(crate) fn limit(message: impl Into<String>) -> Self {
-        Self { kind: GraphicsFramePlanErrorKind::LimitExceeded, message: message.into() }
+        Self {
+            kind: GraphicsFramePlanErrorKind::LimitExceeded,
+            message: message.into(),
+            budget: None,
+        }
     }
 
     pub(crate) fn arithmetic(message: impl Into<String>) -> Self {
-        Self { kind: GraphicsFramePlanErrorKind::ArithmeticOverflow, message: message.into() }
+        Self {
+            kind: GraphicsFramePlanErrorKind::ArithmeticOverflow,
+            message: message.into(),
+            budget: None,
+        }
     }
 
     pub(crate) fn stale(message: impl Into<String>) -> Self {
-        Self { kind: GraphicsFramePlanErrorKind::StaleIdentity, message: message.into() }
+        Self {
+            kind: GraphicsFramePlanErrorKind::StaleIdentity,
+            message: message.into(),
+            budget: None,
+        }
+    }
+
+    pub(crate) fn budget(error: GraphicsBudgetError) -> Self {
+        let kind = match error.kind() {
+            crate::GraphicsBudgetErrorKind::InvalidLimit
+            | crate::GraphicsBudgetErrorKind::InvalidDimensions => {
+                GraphicsFramePlanErrorKind::InvalidInput
+            }
+            crate::GraphicsBudgetErrorKind::ArithmeticOverflow => {
+                GraphicsFramePlanErrorKind::ArithmeticOverflow
+            }
+            crate::GraphicsBudgetErrorKind::DimensionLimitExceeded
+            | crate::GraphicsBudgetErrorKind::PixelLimitExceeded
+            | crate::GraphicsBudgetErrorKind::DecodedBytesLimitExceeded
+            | crate::GraphicsBudgetErrorKind::EncodedBytesLimitExceeded
+            | crate::GraphicsBudgetErrorKind::ResourceLimitExceeded
+            | crate::GraphicsBudgetErrorKind::PlacementLimitExceeded
+            | crate::GraphicsBudgetErrorKind::SurfaceLimitExceeded
+            | crate::GraphicsBudgetErrorKind::InFlightUploadLimitExceeded
+            | crate::GraphicsBudgetErrorKind::DamageRegionLimitExceeded => {
+                GraphicsFramePlanErrorKind::LimitExceeded
+            }
+        };
+        Self { kind, message: error.to_string(), budget: error.limit() }
     }
 
     pub(crate) fn promotion(error: &crate::RasterPromotionError) -> Self {
@@ -364,6 +513,12 @@ impl GraphicsFramePlanError {
     pub fn message(&self) -> &str {
         &self.message
     }
+
+    /// Return the exact graphics budget that rejected the value, if any.
+    #[must_use]
+    pub const fn budget_limit(&self) -> Option<GraphicsBudgetLimit> {
+        self.budget
+    }
 }
 
 impl fmt::Display for GraphicsFramePlanError {
@@ -373,6 +528,12 @@ impl fmt::Display for GraphicsFramePlanError {
 }
 
 impl std::error::Error for GraphicsFramePlanError {}
+
+impl From<GraphicsBudgetError> for GraphicsFramePlanError {
+    fn from(error: GraphicsBudgetError) -> Self {
+        Self::budget(error)
+    }
+}
 
 impl From<PaintError> for GraphicsFramePlanError {
     fn from(error: PaintError) -> Self {
@@ -390,6 +551,7 @@ impl From<PaintError> for GraphicsFramePlanError {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GraphicsFramePlan {
     revision: u64,
+    budget: GraphicsBudget,
     geometry: Option<PixelGeometryIdentity>,
     pixel_geometry: Option<PixelGeometry>,
     paint: Option<PaintIR>,
@@ -398,6 +560,7 @@ pub struct GraphicsFramePlan {
     promotion_bytes: usize,
     resources: Vec<GraphicsFrameResource>,
     resource_bytes: usize,
+    surface_count: usize,
     placements: Vec<GraphicsFramePlacement>,
     damage: Vec<PaintRect>,
 }
@@ -408,6 +571,7 @@ impl GraphicsFramePlan {
     pub const fn empty() -> Self {
         Self {
             revision: 0,
+            budget: GraphicsBudget::default_budget(),
             geometry: None,
             pixel_geometry: None,
             paint: None,
@@ -416,6 +580,7 @@ impl GraphicsFramePlan {
             promotion_bytes: 0,
             resources: Vec::new(),
             resource_bytes: 0,
+            surface_count: 0,
             placements: Vec::new(),
             damage: Vec::new(),
         }
@@ -430,6 +595,90 @@ impl GraphicsFramePlan {
             pixel_geometry: Some(geometry.clone()),
             ..Self::empty()
         }
+    }
+
+    /// Construct an empty plan under explicit graphics bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the supplied budget is invalid.
+    pub fn empty_with_budget(budget: GraphicsBudget) -> Result<Self, GraphicsFramePlanError> {
+        budget.validate().map_err(GraphicsFramePlanError::budget)?;
+        Ok(Self { budget, ..Self::empty() })
+    }
+
+    /// Construct a geometry-bound plan under explicit graphics bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the supplied budget is invalid.
+    pub fn for_geometry_with_budget(
+        geometry: &PixelGeometry,
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        let mut plan = Self::empty_with_budget(budget)?;
+        plan.geometry = Some(geometry.identity());
+        plan.pixel_geometry = Some(geometry.clone());
+        Ok(plan)
+    }
+
+    /// Construct a geometry-bound plan under explicit graphics limits.
+    ///
+    /// This compatibility spelling mirrors other engine limit APIs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the supplied limits are invalid.
+    pub fn for_geometry_with_limits(
+        geometry: &PixelGeometry,
+        limits: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::for_geometry_with_budget(geometry, limits)
+    }
+
+    /// Replace the plan budget after validating all already-admitted data.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the new budget cannot admit this plan.
+    pub fn with_budget(mut self, budget: GraphicsBudget) -> Result<Self, GraphicsFramePlanError> {
+        budget.validate().map_err(GraphicsFramePlanError::budget)?;
+        self.budget = budget;
+        self.validate()?;
+        Ok(self)
+    }
+
+    /// Compatibility spelling for [`Self::with_budget`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the new budget cannot admit this plan.
+    pub fn with_budget_checked(
+        self,
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        self.with_budget(budget)
+    }
+
+    /// Compatibility spelling for [`Self::with_budget`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the new limits cannot admit this plan.
+    pub fn with_limits(self, limits: GraphicsBudget) -> Result<Self, GraphicsFramePlanError> {
+        self.with_budget(limits)
+    }
+
+    /// Return the configured graphics budget.
+    #[must_use]
+    pub const fn budget(&self) -> GraphicsBudget {
+        self.budget
+    }
+
+    /// Compatibility spelling for [`Self::budget`].
+    #[must_use]
+    pub const fn limits(&self) -> GraphicsBudget {
+        self.budget()
     }
 
     /// Return the retained engine revision that produced this plan.
@@ -471,6 +720,36 @@ impl GraphicsFramePlan {
         Self::for_geometry(geometry).with_paint_profile(paint, profile)
     }
 
+    /// Construct a geometry-bound plan with paint and an explicit budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the budget, paint, or promotion analysis cannot
+    /// be admitted.
+    pub fn for_geometry_with_paint_profile_and_budget(
+        geometry: &PixelGeometry,
+        paint: PaintIR,
+        profile: crate::RasterPromotionProfile,
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::for_geometry_with_budget(geometry, budget)?.with_paint_profile(paint, profile)
+    }
+
+    /// Compatibility spelling for [`Self::for_geometry_with_paint_profile_and_budget`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the limits, paint, or promotion analysis cannot
+    /// be admitted.
+    pub fn for_geometry_with_paint_profile_and_limits(
+        geometry: &PixelGeometry,
+        paint: PaintIR,
+        profile: crate::RasterPromotionProfile,
+        limits: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::for_geometry_with_paint_profile_and_budget(geometry, paint, profile, limits)
+    }
+
     /// Attach an admitted [`PaintIR`] snapshot.
     ///
     /// # Errors
@@ -480,7 +759,7 @@ impl GraphicsFramePlan {
         let promotion = paint
             .plan_raster_promotions()
             .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
-        let promotion_bytes = promotion_memory_bytes(&promotion)?;
+        let promotion_bytes = promotion_memory_bytes(&promotion, self.budget)?;
         self.paint = Some(paint);
         self.promotion = Some(promotion);
         self.promotion_profile = Some(crate::RasterPromotionProfile::conservative());
@@ -505,7 +784,7 @@ impl GraphicsFramePlan {
         let promotion = paint
             .plan_raster_promotions_with_profile(profile)
             .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
-        let promotion_bytes = promotion_memory_bytes(&promotion)?;
+        let promotion_bytes = promotion_memory_bytes(&promotion, self.budget)?;
         self.paint = Some(paint);
         self.promotion = Some(promotion);
         self.promotion_profile = Some(profile);
@@ -536,22 +815,36 @@ impl GraphicsFramePlan {
             }
             return Ok(index);
         }
-        if self.resources.len() >= MAX_GRAPHICS_FRAME_RESOURCES {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame resources exceed maximum {MAX_GRAPHICS_FRAME_RESOURCES}"
-            )));
-        }
-        let resource_bytes = self
-            .resource_bytes
-            .checked_add(resource.byte_len())
-            .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
-        if resource_bytes > MAX_GRAPHICS_FRAME_BYTES {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame bytes {resource_bytes} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
-            )));
-        }
+        let resource_count = self.resources.len().checked_add(1).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            })
+        })?;
+        self.budget.check_resources(resource_count).map_err(GraphicsFramePlanError::budget)?;
+        let surface_count = self.surface_count.checked_add(1).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            })
+        })?;
+        self.budget.check_surfaces(surface_count).map_err(GraphicsFramePlanError::budget)?;
+        self.budget
+            .check_resource(resource.width(), resource.height(), resource.byte_len())
+            .map_err(GraphicsFramePlanError::budget)?;
+        let resource_bytes =
+            self.resource_bytes.checked_add(resource.byte_len()).ok_or_else(|| {
+                GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+                })
+            })?;
+        let total_bytes = resource_bytes.checked_add(self.promotion_bytes).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+            })
+        })?;
+        self.budget.check_decoded_bytes(total_bytes).map_err(GraphicsFramePlanError::budget)?;
         self.resources.push(resource);
         self.resource_bytes = resource_bytes;
+        self.surface_count = surface_count;
         Ok(self.resources.len().saturating_sub(1))
     }
 
@@ -594,11 +887,12 @@ impl GraphicsFramePlan {
                 "graphics frame placement ids must be unique",
             ));
         }
-        if self.placements.len() >= MAX_GRAPHICS_FRAME_PLACEMENTS {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame placements exceed maximum {MAX_GRAPHICS_FRAME_PLACEMENTS}"
-            )));
-        }
+        let placement_count = self.placements.len().checked_add(1).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            })
+        })?;
+        self.budget.check_placements(placement_count).map_err(GraphicsFramePlanError::budget)?;
         self.placements.push(placement);
         Ok(self.placements.len().saturating_sub(1))
     }
@@ -632,11 +926,14 @@ impl GraphicsFramePlan {
         let mut regions = Vec::new();
         for rect in damage {
             validate_rect(rect, "graphics frame damage")?;
-            if regions.len() >= MAX_GRAPHICS_FRAME_DAMAGE_REGIONS {
-                return Err(GraphicsFramePlanError::limit(format!(
-                    "graphics frame damage regions exceed maximum {MAX_GRAPHICS_FRAME_DAMAGE_REGIONS}"
-                )));
-            }
+            let region_count = regions.len().checked_add(1).ok_or_else(|| {
+                GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Count,
+                })
+            })?;
+            self.budget
+                .check_damage_regions(region_count)
+                .map_err(GraphicsFramePlanError::budget)?;
             regions.push(rect);
         }
         self.damage = regions;
@@ -693,6 +990,32 @@ impl GraphicsFramePlan {
         self.resource_bytes
     }
 
+    /// Return the number of raster surfaces retained by this plan.
+    #[must_use]
+    pub const fn surface_count(&self) -> usize {
+        self.surface_count
+    }
+
+    /// Check an encoded upload before a backend allocates or frames it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a structured error naming the encoded-byte budget when it is
+    /// exceeded.
+    pub fn preflight_encoded_bytes(&self, bytes: usize) -> Result<(), GraphicsFramePlanError> {
+        self.budget.check_encoded_bytes(bytes).map_err(GraphicsFramePlanError::budget)
+    }
+
+    /// Check simultaneous uploads before a backend starts another transfer.
+    ///
+    /// # Errors
+    ///
+    /// Returns a structured error naming the in-flight-upload budget when it
+    /// is exceeded.
+    pub fn preflight_in_flight_uploads(&self, count: usize) -> Result<(), GraphicsFramePlanError> {
+        self.budget.check_in_flight_uploads(count).map_err(GraphicsFramePlanError::budget)
+    }
+
     /// Return placement intents in source order.
     #[must_use]
     pub fn placements(&self) -> &[GraphicsFramePlacement] {
@@ -747,6 +1070,7 @@ impl GraphicsFramePlan {
     ///
     /// Returns an error when any nested plan item is invalid or inconsistent.
     pub fn validate(&self) -> Result<(), GraphicsFramePlanError> {
+        self.budget.validate().map_err(GraphicsFramePlanError::budget)?;
         match (&self.geometry, &self.pixel_geometry) {
             (None, None) => {}
             (Some(identity), Some(pixel_geometry)) if identity == &pixel_geometry.identity() => {}
@@ -776,7 +1100,7 @@ impl GraphicsFramePlan {
                     "graphics frame promotion analysis is stale",
                 ));
             }
-            let promotion_bytes = promotion_memory_bytes(&expected)?;
+            let promotion_bytes = promotion_memory_bytes(&expected, self.budget)?;
             if self.promotion_bytes != promotion_bytes {
                 return Err(GraphicsFramePlanError::stale(
                     "graphics frame promotion byte accounting is stale",
@@ -785,6 +1109,18 @@ impl GraphicsFramePlan {
         }
         let mut resources = Vec::new();
         let mut resource_bytes = 0_usize;
+        self.budget
+            .check_resources(self.resources.len())
+            .map_err(GraphicsFramePlanError::budget)?;
+        self.budget.check_surfaces(self.surface_count).map_err(GraphicsFramePlanError::budget)?;
+        if self.surface_count != self.resources.len() {
+            return Err(GraphicsFramePlanError::stale(
+                "graphics frame surface byte accounting is stale",
+            ));
+        }
+        self.budget
+            .check_placements(self.placements.len())
+            .map_err(GraphicsFramePlanError::budget)?;
         for resource in &self.resources {
             let duplicate =
                 resources.iter().any(|current: &PaintResourceRef| *current == resource.resource());
@@ -794,8 +1130,13 @@ impl GraphicsFramePlan {
                 ));
             }
             resources.push(resource.resource());
+            self.budget
+                .check_resource(resource.width(), resource.height(), resource.byte_len())
+                .map_err(GraphicsFramePlanError::budget)?;
             resource_bytes = resource_bytes.checked_add(resource.byte_len()).ok_or_else(|| {
-                GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed")
+                GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+                })
             })?;
         }
         if resource_bytes != self.resource_bytes {
@@ -803,19 +1144,15 @@ impl GraphicsFramePlan {
                 "graphics frame resource byte accounting is stale",
             ));
         }
-        if resource_bytes > MAX_GRAPHICS_FRAME_BYTES {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame bytes {resource_bytes} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
-            )));
-        }
-        let total_bytes = resource_bytes
-            .checked_add(self.promotion_bytes)
-            .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
-        if total_bytes > MAX_GRAPHICS_FRAME_BYTES {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame aggregate bytes {total_bytes} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
-            )));
-        }
+        let total_bytes = resource_bytes.checked_add(self.promotion_bytes).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+            })
+        })?;
+        self.budget.check_decoded_bytes(total_bytes).map_err(GraphicsFramePlanError::budget)?;
+        self.budget
+            .check_damage_regions(self.damage.len())
+            .map_err(GraphicsFramePlanError::budget)?;
         for placement in &self.placements {
             self.validate_placement(placement)?;
         }
@@ -869,28 +1206,23 @@ fn validate_rect(rect: PaintRect, label: &str) -> Result<(), GraphicsFramePlanEr
 
 fn promotion_memory_bytes(
     promotion: &crate::RasterPromotionPlan,
+    budget: GraphicsBudget,
 ) -> Result<usize, GraphicsFramePlanError> {
     promotion.promotions().iter().try_fold(0_usize, |bytes, context| {
         let bounds = context.bounds();
-        let pixels = usize::try_from(bounds.width)
-            .ok()
-            .and_then(|width| {
-                usize::try_from(bounds.height).ok().and_then(|height| width.checked_mul(height))
-            })
-            .ok_or_else(|| {
-                GraphicsFramePlanError::arithmetic("promotion pixel count overflowed")
-            })?;
+        let pixels = budget
+            .check_dimensions(bounds.width, bounds.height)
+            .map_err(GraphicsFramePlanError::budget)?;
         let context_bytes = pixels
             .checked_mul(crate::RGBA_BYTES_PER_PIXEL)
             .ok_or_else(|| GraphicsFramePlanError::arithmetic("promotion byte count overflowed"))?;
-        let total = bytes
-            .checked_add(context_bytes)
-            .ok_or_else(|| GraphicsFramePlanError::arithmetic("graphics frame bytes overflowed"))?;
-        if total > MAX_GRAPHICS_FRAME_BYTES {
-            return Err(GraphicsFramePlanError::limit(format!(
-                "graphics frame promotion bytes {total} exceed maximum {MAX_GRAPHICS_FRAME_BYTES}"
-            )));
-        }
+        budget.check_decoded_bytes(context_bytes).map_err(GraphicsFramePlanError::budget)?;
+        let total = bytes.checked_add(context_bytes).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+            })
+        })?;
+        budget.check_decoded_bytes(total).map_err(GraphicsFramePlanError::budget)?;
         Ok(total)
     })
 }
@@ -1255,6 +1587,104 @@ mod tests {
         plan.push_resource(second).expect("resource");
         assert_eq!(plan.resource_bytes(), 32);
         plan.validate().expect("byte accounting");
+    }
+
+    #[test]
+    fn resource_admission_names_dimension_and_decoded_byte_budgets() {
+        let image = PaintResourceRef::image(1, 1).expect("image resource");
+        let dimension_budget =
+            GraphicsBudget::with_bounds(16, 8, 1, 2, 2, 2, 2, 2, 1).expect("dimension budget");
+        let error =
+            GraphicsFrameResource::from_bytes_with_budget(image, 2, 1, &[0; 8], dimension_budget)
+                .expect_err("width budget");
+        assert_eq!(error.kind(), GraphicsFramePlanErrorKind::LimitExceeded);
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::Width));
+        assert!(error.message().contains("width"));
+
+        let bytes_budget =
+            GraphicsBudget::with_bounds(4, 8, 2, 2, 4, 2, 2, 2, 1).expect("decoded-byte budget");
+        let error =
+            GraphicsFrameResource::from_bytes_with_budget(image, 2, 1, &[0; 8], bytes_budget)
+                .expect_err("decoded-byte budget");
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::DecodedBytes));
+        assert!(error.message().contains("decoded bytes"));
+    }
+
+    #[test]
+    fn plan_rejects_resource_surface_and_placement_counts_without_mutation() {
+        let image = PaintResourceRef::image(1, 1).expect("image resource");
+        let second_image = PaintResourceRef::image(2, 1).expect("image resource");
+        let resource_budget =
+            GraphicsBudget::with_bounds(16, 8, 2, 2, 4, 1, 2, 2, 1).expect("resource budget");
+        let mut resource_plan =
+            GraphicsFramePlan::empty_with_budget(resource_budget).expect("plan");
+        resource_plan
+            .push_resource(
+                GraphicsFrameResource::from_bytes_with_budget(
+                    image,
+                    1,
+                    1,
+                    &[0; 4],
+                    resource_budget,
+                )
+                .expect("resource"),
+            )
+            .expect("first resource");
+        let error = resource_plan
+            .push_resource(
+                GraphicsFrameResource::from_bytes_with_budget(
+                    second_image,
+                    1,
+                    1,
+                    &[0; 4],
+                    resource_budget,
+                )
+                .expect("resource"),
+            )
+            .expect_err("resource budget");
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::Resources));
+        assert_eq!(resource_plan.resources().len(), 1);
+
+        let budget =
+            GraphicsBudget::with_bounds(16, 8, 2, 2, 4, 2, 2, 1, 1).expect("surface budget");
+        let first = GraphicsFrameResource::from_bytes_with_budget(image, 1, 1, &[0; 4], budget)
+            .expect("first resource");
+        let second =
+            GraphicsFrameResource::from_bytes_with_budget(second_image, 1, 1, &[0; 4], budget)
+                .expect("second resource");
+        let mut plan = GraphicsFramePlan::empty_with_budget(budget).expect("plan");
+        plan.push_resource(first).expect("first resource");
+        let error = plan.push_resource(second).expect_err("surface budget");
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::Surfaces));
+        assert_eq!(plan.resources().len(), 1);
+
+        let placement_budget =
+            GraphicsBudget::with_bounds(16, 8, 2, 2, 4, 2, 1, 2, 1).expect("placement budget");
+        let mut plan = GraphicsFramePlan::empty_with_budget(placement_budget).expect("plan");
+        let resource =
+            GraphicsFrameResource::from_bytes_with_budget(image, 1, 1, &[0; 4], placement_budget)
+                .expect("resource");
+        plan.push_resource(resource).expect("resource");
+        plan.push_placement(GraphicsFramePlacement::new(1, image, PaintRect::new(0, 0, 1, 1)))
+            .expect("placement");
+        let error = plan
+            .push_placement(GraphicsFramePlacement::new(2, image, PaintRect::new(1, 0, 1, 1)))
+            .expect_err("placement budget");
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::Placements));
+        assert_eq!(plan.placements().len(), 1);
+    }
+
+    #[test]
+    fn plan_preflights_encoded_bytes_and_in_flight_uploads() {
+        let budget =
+            GraphicsBudget::with_bounds(16, 8, 2, 2, 4, 1, 1, 1, 1).expect("upload budget");
+        let plan = GraphicsFramePlan::empty_with_budget(budget).expect("plan");
+        let error = plan.preflight_encoded_bytes(9).expect_err("encoded budget");
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::EncodedBytes));
+        assert!(error.message().contains("encoded bytes"));
+        let error = plan.preflight_in_flight_uploads(2).expect_err("in-flight upload budget");
+        assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::InFlightUploads));
+        assert!(error.message().contains("in-flight upload"));
     }
 
     #[test]

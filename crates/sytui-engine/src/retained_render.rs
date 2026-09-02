@@ -13,11 +13,11 @@ use crate::style_ir::{
     StyleShadow,
 };
 use crate::{
-    EngineError, EngineState, FramePipelineError, GradientStop, GraphicsFramePlacement,
-    GraphicsFramePlan, GraphicsFrameResource, LayoutAxis, LayoutInsets, LayoutLength,
-    LayoutOverflow, LayoutResult, NativeTextPolicy, NativeTextSource, PaintColor, PaintNode,
-    PaintOrder, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext, PixelGeometry,
-    RasterPromotionContext, RasterPromotionProfile, RgbaSurface, StackingMetadata,
+    EngineError, EngineState, FramePipelineError, GradientStop, GraphicsBudget,
+    GraphicsFramePlacement, GraphicsFramePlan, GraphicsFrameResource, LayoutAxis, LayoutInsets,
+    LayoutLength, LayoutOverflow, LayoutResult, NativeTextPolicy, NativeTextSource, PaintColor,
+    PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext,
+    PixelGeometry, RasterPromotionContext, RasterPromotionProfile, RgbaSurface, StackingMetadata,
 };
 
 const STYLE_DIRECTION: &str = "direction";
@@ -33,10 +33,6 @@ const STYLE_GRADIENT: &str = "gradient";
 const STYLE_TEXT_POLICY: &str = "textPolicy";
 
 /// Build the graphics artifact for one solved retained scene.
-#[expect(
-    clippy::too_many_lines,
-    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
-)]
 pub(crate) fn derive_graphics_plan(
     state: &EngineState,
     layout: &LayoutResult,
@@ -45,6 +41,34 @@ pub(crate) fn derive_graphics_plan(
     profile: RasterPromotionProfile,
     revision: u64,
 ) -> Result<GraphicsFramePlan, FramePipelineError> {
+    derive_graphics_plan_with_budget(
+        state,
+        layout,
+        geometry,
+        previous,
+        profile,
+        revision,
+        GraphicsBudget::default(),
+    )
+}
+
+/// Build a graphics artifact under an explicit renderer-neutral budget.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
+)]
+pub(crate) fn derive_graphics_plan_with_budget(
+    state: &EngineState,
+    layout: &LayoutResult,
+    geometry: &PixelGeometry,
+    previous: Option<&GraphicsFramePlan>,
+    profile: RasterPromotionProfile,
+    revision: u64,
+    budget: GraphicsBudget,
+) -> Result<GraphicsFramePlan, FramePipelineError> {
+    budget.validate().map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
     geometry.require_layout(layout).map_err(|error| {
         FramePipelineError::Engine(EngineError::invalid_input(format!(
             "graphics geometry does not match the retained layout: {error}"
@@ -110,7 +134,7 @@ pub(crate) fn derive_graphics_plan(
     let order = paint.analyze_stacking().map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
     })?;
-    preflight_raster_promotions(&promotion)?;
+    preflight_raster_promotions(&promotion, budget)?;
     let mut raster_items = Vec::new();
     if profile.raster.is_supported() {
         for context in promotion.promotions() {
@@ -128,7 +152,9 @@ pub(crate) fn derive_graphics_plan(
             if !context_has_raster_output(context, &order) {
                 continue;
             }
-            let Some(surface) = raster_promotion_context(context, &order)? else { continue };
+            let Some(surface) = raster_promotion_context(context, &order, budget)? else {
+                continue;
+            };
             let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
             let visible = context_visible_bounds(
                 &order,
@@ -145,9 +171,11 @@ pub(crate) fn derive_graphics_plan(
         }
     }
 
-    let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile(geometry, paint, profile)
-        .map_err(FramePipelineError::Graphics)?
-        .with_revision(revision);
+    let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
+        geometry, paint, profile, budget,
+    )
+    .map_err(FramePipelineError::Graphics)?
+    .with_revision(revision);
 
     for item in raster_items {
         let bounds = item.surface.absolute_bounds();
@@ -159,7 +187,7 @@ pub(crate) fn derive_graphics_plan(
         let reference = PaintResourceRef::image(resource_id, generation)
             .map_err(|error| FramePipelineError::Graphics(error.into()))?;
         plan.push_resource(
-            GraphicsFrameResource::from_surface_owned(reference, item.surface)
+            GraphicsFrameResource::from_surface_owned_with_budget(reference, item.surface, budget)
                 .map_err(FramePipelineError::Graphics)?,
         )
         .map_err(FramePipelineError::Graphics)?;
@@ -298,68 +326,91 @@ struct RasterizedContext {
 
 fn preflight_raster_promotions(
     promotion: &crate::RasterPromotionPlan,
+    budget: GraphicsBudget,
 ) -> Result<(), FramePipelineError> {
     let mut pixels = 0_usize;
     let mut bytes = 0_usize;
     let mut work = 0_usize;
+    let mut surfaces = 0_usize;
+    budget.check_resources(promotion.promotions().len()).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_surfaces(promotion.promotions().len()).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_placements(promotion.promotions().len()).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
     for context in promotion.promotions() {
-        let context_pixels = usize::try_from(context.bounds().width)
-            .ok()
-            .and_then(|width| {
-                usize::try_from(context.bounds().height)
-                    .ok()
-                    .and_then(|height| width.checked_mul(height))
-            })
-            .ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
-                    "retained raster pixel count overflowed",
-                ))
-            })?;
+        let context_pixels =
+            budget.check_dimensions(context.bounds().width, context.bounds().height).map_err(
+                |error| FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error)),
+            )?;
         pixels = pixels.checked_add(context_pixels).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
-                "retained raster pixel count overflowed",
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Pixels,
+                },
             ))
         })?;
-        bytes = bytes
-            .checked_add(context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(
-                || {
-                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
-                        "retained raster byte count overflowed",
-                    ))
-                },
-            )?)
-            .ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
-                    "retained raster byte count overflowed",
+        let context_bytes =
+            context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                    },
                 ))
             })?;
+        budget.check_decoded_bytes(context_bytes).map_err(|error| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+        })?;
+        bytes = bytes.checked_add(context_bytes).ok_or_else(|| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+                },
+            ))
+        })?;
+        budget.check_decoded_bytes(bytes).map_err(|error| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+        })?;
         let context_work =
             context_pixels.checked_mul(context.source_orders().len().max(1)).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
-                    "retained raster work count overflowed",
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    },
                 ))
             })?;
         work = work.checked_add(context_work).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::arithmetic(
-                "retained raster work count overflowed",
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Count,
+                },
             ))
         })?;
+        surfaces = surfaces.checked_add(1).ok_or_else(|| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Count,
+                },
+            ))
+        })?;
+        budget.check_surfaces(surfaces).map_err(|error| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+        })?;
     }
-    if promotion.promotions().len() > crate::MAX_GRAPHICS_FRAME_RESOURCES {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster resource count exceeds the graphics frame bound",
-        )));
-    }
+    budget.check_pixels(pixels).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
     if pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
         return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
             "retained raster pixel count exceeds the promotion bound",
         )));
     }
-    if bytes > crate::MAX_GRAPHICS_FRAME_BYTES {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster bytes exceed the graphics frame bound",
-        )));
-    }
+    budget.check_decoded_bytes(bytes).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
     if work > crate::MAX_RASTER_PROMOTION_WORK {
         return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
             "retained raster work exceeds the promotion bound",
@@ -822,11 +873,19 @@ fn border_nodes(style: &StyleIR, bounds: PaintRect, stacking: StackingMetadata) 
         .collect()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "One promotion surface keeps the primitive and clip pass atomic."
+)]
 fn raster_promotion_context(
     context: &RasterPromotionContext,
     order: &PaintOrder<'_>,
+    budget: GraphicsBudget,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     let bounds = context.bounds();
+    budget.check_surface(bounds.width, bounds.height).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
     let mut surface = RgbaSurface::with_origin(bounds.width, bounds.height, bounds.x, bounds.y)
         .map_err(|error| {
             FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
