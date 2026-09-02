@@ -768,7 +768,7 @@ impl StyleDependencySet {
         theme.invalidates(self, generation)
     }
 
-    pub(crate) fn extend(&mut self, other: &Self) {
+    fn extend(&mut self, other: &Self) {
         self.tokens.extend(other.tokens.iter().cloned());
     }
 }

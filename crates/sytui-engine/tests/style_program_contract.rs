@@ -70,18 +70,43 @@ fn unrelated_theme_changes_do_not_stale_a_program() {
 }
 
 #[test]
-fn default_theme_tokens_do_not_create_spurious_program_dependencies() {
-    let mut theme = StyleTheme::from_tokens([
-        StyleToken::named("canvas", StyleValue::Color(PaintColor::rgb(1, 1, 1))).expect("canvas"),
-        StyleToken::named("panel", StyleValue::Length(LayoutLength::Fixed(4))).expect("panel"),
-    ])
+fn fallback_dependencies_include_a_themed_initial_value() {
+    let mut theme = StyleTheme::from_tokens([StyleToken::named(
+        "canvas",
+        StyleValue::Color(PaintColor::rgb(1, 1, 1)),
+    )
+    .expect("canvas")])
     .expect("theme");
     let program =
-        compile_style_program_source(catalog(), &theme, "w-[theme(panel)]").expect("program");
+        compile_style_program_source(catalog(), &theme, "bg-(--missing)").expect("program");
 
+    assert!(program.dependencies().contains(&token("--missing")));
+    assert!(program.dependencies().contains(&token("canvas")));
+    assert_eq!(program.dependencies(), program.computed().dependencies());
     theme
         .set_named_token("canvas", StyleValue::Color(PaintColor::rgb(2, 2, 2)))
         .expect("canvas update");
+    assert!(program.is_stale(&theme));
+}
+
+#[test]
+fn overridden_variable_slots_do_not_remain_final_dependencies() {
+    let mut theme = StyleTheme::from_tokens([
+        StyleToken::named("--a", StyleValue::Color(PaintColor::rgb(1, 2, 3))).expect("a"),
+        StyleToken::named("--b", StyleValue::Color(PaintColor::rgb(4, 5, 6))).expect("b"),
+    ])
+    .expect("theme");
+    let program =
+        compile_style_program_source(catalog(), &theme, "bg-(--a) bg-(--b)").expect("program");
+
+    assert!(!program.dependencies().contains(&token("--a")));
+    assert!(program.dependencies().contains(&token("--b")));
+    assert_eq!(program.dependencies(), program.computed().dependencies());
+    let background_dependencies =
+        program.property_dependencies(property("background-color")).expect("background deps");
+    assert!(!background_dependencies.contains(&token("--a")));
+    assert!(background_dependencies.contains(&token("--b")));
+    theme.set_named_token("--a", StyleValue::Color(PaintColor::rgb(7, 8, 9))).expect("a update");
     assert!(!program.is_stale(&theme));
 }
 

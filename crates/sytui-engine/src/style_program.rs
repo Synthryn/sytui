@@ -5,7 +5,7 @@
 //! existing [`StyleThemeResolver`] remains the only token resolver; this
 //! module only adapts compiled utility values to its declaration boundary.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::{
     CompiledStyleValue, StyleCatalog, StyleComputedStyle, StyleDeclarations, StyleDependencySet,
@@ -25,9 +25,6 @@ pub const MAX_STYLE_PROGRAM_DECLARATIONS: usize = crate::MAX_CLASS_NAME_TOKENS;
 pub struct StyleProgram {
     compilation: StyleValueCompilation,
     computed: StyleComputedStyle,
-    dependencies: StyleDependencySet,
-    property_dependencies: BTreeMap<StylePropertyId, StyleDependencySet>,
-    diagnostics: Vec<crate::StyleThemeDiagnostic>,
 }
 
 impl StyleProgram {
@@ -73,17 +70,17 @@ impl StyleProgram {
 
     /// Return all theme token dependencies consulted by this program.
     pub const fn dependencies(&self) -> &StyleDependencySet {
-        &self.dependencies
+        self.computed.dependencies()
     }
 
     /// Return dependencies consulted for one property.
     pub fn property_dependencies(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
-        self.property_dependencies.get(&property)
+        self.computed.property_dependencies(property)
     }
 
     /// Return stable diagnostics from theme resolution.
     pub fn diagnostics(&self) -> &[crate::StyleThemeDiagnostic] {
-        &self.diagnostics
+        self.computed.diagnostics()
     }
 
     /// Return the theme generation used for this program.
@@ -98,22 +95,12 @@ impl StyleProgram {
 
     /// Return whether any token dependency is stale for `theme`.
     pub fn is_stale(&self, theme: &StyleTheme) -> bool {
-        theme.invalidates_with_identity(
-            &self.dependencies,
-            self.theme_generation(),
-            self.theme_identity(),
-        )
+        self.computed.is_stale(theme)
     }
 
     /// Return whether one property's token dependency is stale for `theme`.
     pub fn is_property_stale(&self, theme: &StyleTheme, property: StylePropertyId) -> bool {
-        self.property_dependencies(property).is_some_and(|dependencies| {
-            theme.invalidates_with_identity(
-                dependencies,
-                self.theme_generation(),
-                self.theme_identity(),
-            )
-        })
+        self.computed.is_property_stale(theme, property)
     }
 
     /// Return whether this program has no compiled declarations.
@@ -147,35 +134,13 @@ pub fn compile_style_program(
     debug_assert!(compilation.len() <= MAX_STYLE_PROGRAM_DECLARATIONS);
     let mut local = StyleDeclarations::new();
     let resolver = crate::StyleThemeResolver::new(catalog.registry(), theme);
-    let mut dependencies = StyleDependencySet::new();
-    let mut property_dependencies: BTreeMap<StylePropertyId, StyleDependencySet> = BTreeMap::new();
     for declaration in compilation.declarations() {
         if let Some(source) = source_for(declaration.value()) {
-            let resolution = resolver.resolve_value(&source);
-            let property = declaration.property();
-            let entry_dependencies = property_dependencies.entry(property).or_default();
-            entry_dependencies.extend(resolution.dependencies());
-            dependencies.extend(resolution.dependencies());
             local.set(declaration.property(), source);
         }
     }
     let computed = resolver.resolve_style(&local, None);
-    let local_properties: BTreeSet<_> = property_dependencies.keys().copied().collect();
-    let diagnostics = computed
-        .diagnostics()
-        .iter()
-        .filter(|diagnostic| {
-            diagnostic.property().is_some_and(|property| local_properties.contains(&property))
-        })
-        .cloned()
-        .collect();
-    StyleProgram {
-        compilation: compilation.clone(),
-        computed,
-        dependencies,
-        property_dependencies,
-        diagnostics,
-    }
+    StyleProgram { compilation: compilation.clone(), computed }
 }
 
 /// Tokenize, type-check, and compile one source list into a style program.
