@@ -5,12 +5,14 @@
 //! so no bounds or stacking metadata can disappear during cell fallback.
 #![expect(dead_code, reason = "the isolated POC is consumed by later engine tickets")]
 
-use std::fmt;
+use std::{collections::BTreeMap, fmt};
 
 use crate::{
     LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow, MAX_GRADIENT_POSITION,
     MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, NativeTextPolicy, PaintColor, PaintPoint,
-    StackingMetadata,
+    ResolvedStyleLength, StackingMetadata, StyleCascadeProvenance, StyleCascadeResult,
+    StyleCatalog, StyleComputedStyle, StyleLength, StylePropertyId, StyleResolutionContext,
+    StyleResolutionTarget, StyleValue,
 };
 
 /// Maximum coordinate, dimension, inset, radius, or paint effect extent.
@@ -82,6 +84,35 @@ pub(crate) struct StyleLayout {
     height: LayoutLength,
     gap: u32,
     padding: LayoutInsets,
+}
+
+/// Resolved length values at the layout or native-paint boundary.
+///
+/// The existing [`StyleLayout`] keeps its canonical `LayoutLength` fields for
+/// the cell renderer.  This view carries context-dependent [`StyleLength`]
+/// results without introducing a second layout value representation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct StyleLayoutResolution {
+    direction: LayoutAxis,
+    width: ResolvedStyleLength,
+    height: ResolvedStyleLength,
+}
+
+impl StyleLayoutResolution {
+    /// Return the resolved child flow direction.
+    pub(crate) const fn direction(self) -> LayoutAxis {
+        self.direction
+    }
+
+    /// Return the resolved width.
+    pub(crate) const fn width(self) -> ResolvedStyleLength {
+        self.width
+    }
+
+    /// Return the resolved height.
+    pub(crate) const fn height(self) -> ResolvedStyleLength {
+        self.height
+    }
 }
 
 impl StyleLayout {
@@ -722,6 +753,9 @@ pub(crate) struct StyleIR {
     overflow: LayoutOverflow,
     stacking: StackingMetadata,
     text: NativeTextPolicy,
+    typed_width: Option<StyleLength>,
+    typed_height: Option<StyleLength>,
+    cascade_provenance: Option<BTreeMap<StylePropertyId, StyleCascadeProvenance>>,
 }
 
 impl StyleIR {
@@ -746,7 +780,118 @@ impl StyleIR {
         layout.validate()?;
         paint.validate()?;
         validate_stacking(stacking)?;
-        Ok(Self { layout, paint, overflow, stacking, text })
+        Ok(Self {
+            layout,
+            paint,
+            overflow,
+            stacking,
+            text,
+            typed_width: None,
+            typed_height: None,
+            cascade_provenance: None,
+        })
+    }
+
+    /// Construct a style while retaining context-dependent width and height.
+    ///
+    /// Canonical layout lengths are mirrored into [`StyleLayout`]. Extended
+    /// lengths keep an explicit `auto` cell fallback until a layout or native
+    /// paint boundary supplies a [`StyleResolutionContext`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either typed length or any ordinary style value
+    /// is outside its bounded domain.
+    pub(crate) fn try_new_with_lengths(
+        mut layout: StyleLayout,
+        width: StyleLength,
+        height: StyleLength,
+        paint: StylePaint,
+        overflow: LayoutOverflow,
+        stacking: StackingMetadata,
+        text: NativeTextPolicy,
+    ) -> Result<Self, StyleError> {
+        width.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+        height.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+        layout.width = width.layout_length().unwrap_or(LayoutLength::Auto);
+        layout.height = height.layout_length().unwrap_or(LayoutLength::Auto);
+        layout.validate()?;
+        let mut style = Self::try_new(layout, paint, overflow, stacking, text)?;
+        style.typed_width = Some(width);
+        style.typed_height = Some(height);
+        Ok(style)
+    }
+
+    /// Retain typed width and height on an existing computed style.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either typed length is outside its bounded domain.
+    pub(crate) fn with_typed_lengths(
+        mut self,
+        width: StyleLength,
+        height: StyleLength,
+    ) -> Result<Self, StyleError> {
+        width.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+        height.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+        self.layout.width = width.layout_length().unwrap_or(LayoutLength::Auto);
+        self.layout.height = height.layout_length().unwrap_or(LayoutLength::Auto);
+        self.layout.validate()?;
+        self.typed_width = Some(width);
+        self.typed_height = Some(height);
+        Ok(self)
+    }
+
+    /// Construct a computed style from cascade winners and retain provenance.
+    ///
+    /// The catalog remains the source of property identity and schema. Values
+    /// which have already been resolved by the theme boundary are copied into
+    /// the existing crate-private `StyleIR`; no alternate computed-style type
+    /// is introduced here.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a winner cannot be represented by the current
+    /// `StyleIR` fields or violates the canonical value schema.
+    pub(crate) fn try_from_cascade(
+        catalog: &StyleCatalog,
+        cascade: &StyleCascadeResult,
+    ) -> Result<Self, StyleError> {
+        let mut style = Self::default();
+        for (property, winner) in cascade.values() {
+            apply_style_value(&mut style, catalog, *property, winner.value())?;
+        }
+        style.cascade_provenance = Some(
+            cascade
+                .values()
+                .iter()
+                .map(|(property, winner)| (*property, winner.provenance()))
+                .collect(),
+        );
+        style.validate()?;
+        Ok(style)
+    }
+
+    /// Construct a computed style from theme-resolved values.
+    ///
+    /// Theme resolution owns token references and inheritance. This adapter
+    /// consumes only its canonical `StyleValue`s and maps them into the
+    /// existing `StyleIR` fields.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a resolved value cannot be represented by the
+    /// current `StyleIR` fields or violates the canonical value schema.
+    pub(crate) fn try_from_theme(
+        catalog: &StyleCatalog,
+        computed: &StyleComputedStyle,
+    ) -> Result<Self, StyleError> {
+        let mut style = Self::default();
+        for (property, value) in computed.values() {
+            apply_style_value(&mut style, catalog, *property, value)?;
+        }
+        style.validate()?;
+        Ok(style)
     }
 
     /// Return layout references.
@@ -772,6 +917,74 @@ impl StyleIR {
     /// Return native text policy.
     pub(crate) const fn text(&self) -> NativeTextPolicy {
         self.text
+    }
+
+    /// Return the retained typed width, when the style carries one.
+    pub(crate) fn typed_width(&self) -> Option<&StyleLength> {
+        self.typed_width.as_ref()
+    }
+
+    /// Return the retained typed height, when the style carries one.
+    pub(crate) fn typed_height(&self) -> Option<&StyleLength> {
+        self.typed_height.as_ref()
+    }
+
+    /// Return winning cascade provenance, when the style came from a cascade.
+    pub(crate) fn cascade_provenance(
+        &self,
+    ) -> Option<&BTreeMap<StylePropertyId, StyleCascadeProvenance>> {
+        self.cascade_provenance.as_ref()
+    }
+
+    /// Resolve retained dimensions at the layout or native-paint boundary.
+    ///
+    /// Context-dependent values remain explicit as
+    /// [`ResolvedStyleLength::Unresolved`] when runtime evidence is missing;
+    /// no unit conversion is guessed here.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when typed values or resolution context violate their
+    /// bounded contracts.
+    pub(crate) fn resolve_layout_lengths(
+        &self,
+        context: &StyleResolutionContext,
+        target: StyleResolutionTarget,
+    ) -> Result<StyleLayoutResolution, StyleError> {
+        let width = self
+            .typed_width
+            .as_ref()
+            .map_or_else(|| StyleLength::from_layout(self.layout.width), Clone::clone);
+        let height = self
+            .typed_height
+            .as_ref()
+            .map_or_else(|| StyleLength::from_layout(self.layout.height), Clone::clone);
+        let width = width
+            .resolve(context, crate::StyleUnitAxis::Width, target)
+            .map_err(|error| StyleError::invalid(error.to_string()))?;
+        let height = height
+            .resolve(context, crate::StyleUnitAxis::Height, target)
+            .map_err(|error| StyleError::invalid(error.to_string()))?;
+        Ok(StyleLayoutResolution { direction: self.layout.direction, width, height })
+    }
+
+    /// Validate this style after adapting canonical values.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a retained layout, paint, stacking, or typed
+    /// length is outside the bounded style domain.
+    pub(crate) fn validate(&self) -> Result<(), StyleError> {
+        self.layout.validate()?;
+        self.paint.validate()?;
+        validate_stacking(self.stacking)?;
+        if let Some(width) = &self.typed_width {
+            width.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+        }
+        if let Some(height) = &self.typed_height {
+            height.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+        }
+        Ok(())
     }
 
     /// Return the complete explicit cell fallback.
@@ -802,6 +1015,8 @@ impl StyleIR {
         write_overflow(&mut writer, self.overflow);
         write_stacking(&mut writer, self.stacking);
         write_text_policy(&mut writer, self.text);
+        write_typed_lengths(&mut writer, self.typed_width.as_ref(), self.typed_height.as_ref());
+        write_cascade_provenance(&mut writer, self.cascade_provenance.as_ref());
         writer.finish()
     }
 
@@ -833,6 +1048,142 @@ fn validate_length(value: LayoutLength, label: &str) -> Result<(), StyleError> {
         | LayoutLength::Auto
         | LayoutLength::Flex { .. } => Ok(()),
     }
+}
+
+fn apply_style_value(
+    style: &mut StyleIR,
+    catalog: &StyleCatalog,
+    property: StylePropertyId,
+    value: &StyleValue,
+) -> Result<(), StyleError> {
+    let entry = catalog.get(property).ok_or_else(|| {
+        StyleError::invalid(format!("style property {property} is not registered"))
+    })?;
+    entry.validate_value(value).map_err(|error| StyleError::invalid(error.to_string()))?;
+    if !entry.is_supported() {
+        return Ok(());
+    }
+
+    match entry.name() {
+        "direction" => {
+            style.layout.direction = match enum_value(value, entry.name())? {
+                "row" => LayoutAxis::Row,
+                "column" => LayoutAxis::Column,
+                _ => return Err(StyleError::invalid("direction must be row or column")),
+            };
+        }
+        "width" => {
+            let length = style_length_value(value, entry.name())?;
+            style.layout.width = length.layout_length().unwrap_or(LayoutLength::Auto);
+            style.typed_width = Some(length);
+        }
+        "height" => {
+            let length = style_length_value(value, entry.name())?;
+            style.layout.height = length.layout_length().unwrap_or(LayoutLength::Auto);
+            style.typed_height = Some(length);
+        }
+        "gap" => {
+            style.layout.gap = fixed_length_value(value, entry.name())?;
+        }
+        "padding" => {
+            let padding = fixed_length_value(value, entry.name())?;
+            style.layout.padding =
+                LayoutInsets { top: padding, right: padding, bottom: padding, left: padding };
+        }
+        "overflow" => {
+            style.overflow = match enum_value(value, entry.name())? {
+                "clip" => LayoutOverflow::Clip,
+                "scroll" => LayoutOverflow::Scroll,
+                "visible" => LayoutOverflow::Visible,
+                _ => return Err(StyleError::invalid("overflow has an unknown value")),
+            };
+        }
+        "color" => {
+            if let StyleValue::Color(color) = value {
+                style.paint.foreground = *color;
+            }
+        }
+        "background-color" => {
+            if let StyleValue::Color(color) = value {
+                style.paint.background = *color;
+            }
+        }
+        "border-color" => {
+            if let StyleValue::Color(color) = value {
+                style.paint.border = StyleBorder::try_new(style.paint.border.widths, *color)?;
+            }
+        }
+        "border-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            style.paint.border = StyleBorder::try_new(
+                LayoutInsets { top: width, right: width, bottom: width, left: width },
+                style.paint.border.color,
+            )?;
+        }
+        "border-radius" => {
+            style.paint.radius = integer_u32_value(value, entry.name())?;
+        }
+        "opacity" => {
+            style.paint.opacity = opacity_value(value, entry.name())?;
+        }
+        "z-index" => {
+            let z_index = integer_i32_value(value, entry.name())?;
+            style.stacking.z_index = z_index;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn style_length_value(value: &StyleValue, name: &str) -> Result<StyleLength, StyleError> {
+    match value {
+        StyleValue::Length(length) => Ok(StyleLength::from_layout(*length)),
+        _ => Err(StyleError::invalid(format!("style {name} expects a length value"))),
+    }
+}
+
+fn fixed_length_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {
+    match value {
+        StyleValue::Length(LayoutLength::Fixed(value)) => Ok(*value),
+        _ => Err(StyleError::invalid(format!("style {name} expects a fixed cell length"))),
+    }
+}
+
+fn enum_value<'a>(value: &'a StyleValue, name: &str) -> Result<&'a str, StyleError> {
+    match value {
+        StyleValue::Enum(value) => Ok(value),
+        _ => Err(StyleError::invalid(format!("style {name} expects an enum value"))),
+    }
+}
+
+fn integer_u32_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {
+    match value {
+        StyleValue::Integer(value) => u32::try_from(*value).map_err(|_| {
+            StyleError::invalid(format!("style {name} expects a non-negative integer"))
+        }),
+        _ => Err(StyleError::invalid(format!("style {name} expects an integer value"))),
+    }
+}
+
+fn integer_i32_value(value: &StyleValue, name: &str) -> Result<i32, StyleError> {
+    match value {
+        StyleValue::Integer(value) => i32::try_from(*value).map_err(|_| {
+            StyleError::invalid(format!("style {name} exceeds the signed integer bound"))
+        }),
+        _ => Err(StyleError::invalid(format!("style {name} expects an integer value"))),
+    }
+}
+
+fn opacity_value(value: &StyleValue, name: &str) -> Result<OpacityIntent, StyleError> {
+    let StyleValue::FixedPoint { raw, scale: 3 } = value else {
+        return Err(StyleError::invalid(format!("style {name} expects a scale-three opacity")));
+    };
+    if !(0..=1_000).contains(raw) {
+        return Err(StyleError::invalid(format!("style {name} is outside 0..=1000")));
+    }
+    let alpha = u8::try_from((raw.saturating_mul(255) + 500) / 1_000)
+        .map_err(|_| StyleError::invalid(format!("style {name} exceeds the alpha bound")))?;
+    Ok(OpacityIntent::alpha(alpha))
 }
 
 fn validate_insets(value: LayoutInsets, label: &str) -> Result<(), StyleError> {
@@ -1075,6 +1426,78 @@ fn write_text_policy(writer: &mut CanonicalWriter, value: NativeTextPolicy) {
     });
 }
 
+fn write_typed_lengths(
+    writer: &mut CanonicalWriter,
+    width: Option<&StyleLength>,
+    height: Option<&StyleLength>,
+) {
+    if width.is_none() && height.is_none() {
+        return;
+    }
+    writer.u8(0xf0);
+    write_optional_style_length(writer, width);
+    write_optional_style_length(writer, height);
+}
+
+fn write_optional_style_length(writer: &mut CanonicalWriter, value: Option<&StyleLength>) {
+    match value {
+        Some(value) => {
+            writer.u8(1);
+            write_style_length(writer, value);
+        }
+        None => writer.u8(0),
+    }
+}
+
+fn write_style_length(writer: &mut CanonicalWriter, value: &StyleLength) {
+    match value {
+        StyleLength::Layout(length) => {
+            writer.u8(0);
+            write_length(writer, *length);
+        }
+        StyleLength::PixelLogical(pixels) => {
+            writer.u8(1);
+            writer.u32(*pixels);
+        }
+        StyleLength::Viewport { axis, basis_points } => {
+            writer.u8(2);
+            writer.u8(style_axis_tag(*axis));
+            writer.u32(*basis_points);
+        }
+        StyleLength::Container { axis, basis_points } => {
+            writer.u8(3);
+            writer.u8(style_axis_tag(*axis));
+            writer.u32(*basis_points);
+        }
+        StyleLength::MinMax { minimum, maximum } => {
+            writer.u8(4);
+            write_style_length(writer, minimum);
+            write_style_length(writer, maximum);
+        }
+    }
+}
+
+const fn style_axis_tag(axis: crate::StyleUnitAxis) -> u8 {
+    match axis {
+        crate::StyleUnitAxis::Width => 0,
+        crate::StyleUnitAxis::Height => 1,
+    }
+}
+
+fn write_cascade_provenance(
+    writer: &mut CanonicalWriter,
+    provenance: Option<&BTreeMap<StylePropertyId, StyleCascadeProvenance>>,
+) {
+    let Some(provenance) = provenance else { return };
+    writer.u8(0xf1);
+    writer.u16(u16::try_from(provenance.len()).unwrap_or(u16::MAX));
+    for (property, value) in provenance {
+        writer.u32(property.get());
+        writer.u8(value.layer().precedence());
+        writer.u16(value.order());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1295,6 +1718,47 @@ mod tests {
 
         assert_eq!(OpacityIntent::alpha(0), OpacityIntent::Transparent);
         assert_eq!(OpacityIntent::group(u8::MAX), OpacityIntent::Opaque);
+    }
+
+    #[test]
+    fn typed_lengths_survive_style_ir_and_resolve_at_the_boundary() {
+        let layout = StyleLayout::try_new(
+            LayoutAxis::Row,
+            LayoutLength::Auto,
+            LayoutLength::Auto,
+            0,
+            LayoutInsets::default(),
+        )
+        .expect("valid layout");
+        let style = StyleIR::try_new_with_lengths(
+            layout,
+            StyleLength::viewport_width(5_000),
+            StyleLength::pixel_logical(16),
+            StylePaint::default(),
+            LayoutOverflow::Visible,
+            StackingMetadata::default(),
+            NativeTextPolicy::default(),
+        )
+        .expect("typed style");
+        assert_eq!(style.typed_width(), Some(&StyleLength::viewport_width(5_000)));
+        assert_eq!(style.typed_height(), Some(&StyleLength::pixel_logical(16)));
+
+        let context = crate::StyleResolutionContext::with_sizes(
+            crate::LayoutSize { width: 20, height: 10 },
+            crate::LayoutViewport { columns: 80, rows: 24 },
+        )
+        .with_pixel_metrics(crate::PixelDimensions::try_new(8, 16).expect("pixel metrics"));
+        let cells = style
+            .resolve_layout_lengths(&context, crate::StyleResolutionTarget::Cell)
+            .expect("cell lengths");
+        assert_eq!(cells.width(), ResolvedStyleLength::Cells(40));
+        assert_eq!(cells.height(), ResolvedStyleLength::Cells(1));
+
+        let native = style
+            .resolve_layout_lengths(&context, crate::StyleResolutionTarget::Native)
+            .expect("native lengths");
+        assert_eq!(native.width(), ResolvedStyleLength::Pixels(320));
+        assert_eq!(native.height(), ResolvedStyleLength::Pixels(16));
     }
 
     #[test]

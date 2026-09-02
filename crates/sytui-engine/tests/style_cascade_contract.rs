@@ -4,8 +4,11 @@
 )]
 
 use sytui_engine::{
-    StyleCascade, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
-    StyleCascadeProvenance, StyleValue, canonical_style_catalog,
+    LayoutLength, LayoutSize, LayoutViewport, PixelDimensions, ResolvedStyleLength, StyleCascade,
+    StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer, StyleCascadeProvenance,
+    StyleDeclarations, StyleResolutionContext, StyleResolutionTarget, StyleTheme,
+    StyleThemeResolver, StyleToken, StyleTokenReference, StyleValue, StyleValueSource,
+    canonical_style_catalog,
 };
 
 fn property(name: &str) -> sytui_engine::StylePropertyId {
@@ -143,4 +146,50 @@ fn canonical_defaults_have_compact_default_provenance() {
     let winner = result.get(width).expect("width default");
     assert_eq!(winner.value(), catalog.get(width).expect("width").initial_value());
     assert_eq!(winner.provenance(), StyleCascadeProvenance::default_value());
+}
+
+#[test]
+fn theme_value_flows_through_cascade_ir_and_context_snapping() {
+    let catalog = canonical_style_catalog().expect("canonical catalog");
+    let width = property("width");
+    let token = StyleTokenReference::named("panel-width").expect("token");
+    let theme = StyleTheme::from_tokens([StyleToken::new(
+        "theme",
+        "panel-width",
+        StyleValue::Length(LayoutLength::Percent(3_500)),
+    )
+    .expect("theme token")])
+    .expect("theme");
+
+    let mut local = StyleDeclarations::new();
+    local.set(width, StyleValueSource::token(token));
+    let themed = StyleThemeResolver::new(catalog.registry(), &theme).resolve_style(&local, None);
+    let themed_width = themed.value(width).expect("resolved theme width").clone();
+    assert_eq!(themed_width, StyleValue::Length(LayoutLength::Percent(3_500)));
+
+    let mut input = StyleCascadeInput::new();
+    input.push(StyleCascadeLayer::Theme, width, themed_width).expect("theme cascade value");
+    let context = StyleResolutionContext::with_sizes(
+        LayoutSize { width: 10, height: 4 },
+        LayoutViewport { columns: 80, rows: 24 },
+    )
+    .with_pixel_metrics(PixelDimensions::try_new(8, 16).expect("pixel metrics"));
+    let resolver = StyleCascade::new(catalog);
+
+    assert_eq!(
+        resolver
+            .resolve_lengths(&input, &context, StyleResolutionTarget::Cell)
+            .expect("cell resolution"),
+        (
+            ResolvedStyleLength::Cells(4),
+            ResolvedStyleLength::Unresolved(sytui_engine::StyleUnresolved::MissingIntrinsic),
+        )
+    );
+    assert_eq!(
+        resolver
+            .resolve_lengths(&input, &context, StyleResolutionTarget::Native)
+            .expect("native resolution")
+            .0,
+        ResolvedStyleLength::Pixels(28)
+    );
 }

@@ -8,7 +8,10 @@
 
 use std::{collections::BTreeMap, fmt};
 
-use crate::{StyleCatalog, StylePropertyId, StyleValue};
+use crate::{
+    ResolvedStyleLength, StyleCatalog, StylePropertyId, StyleResolutionContext,
+    StyleResolutionTarget, StyleValue,
+};
 
 /// Maximum number of authored declarations accepted by one cascade input.
 pub const MAX_STYLE_CASCADE_DECLARATIONS: usize = 512;
@@ -473,6 +476,33 @@ impl<'a> StyleCascade<'a> {
             }
         }
         Ok(ComputedStyle { values })
+    }
+
+    /// Resolve cascade winners through the existing `StyleIR` length boundary.
+    ///
+    /// This is the canonical handoff for layout and native paint callers:
+    /// cascade values are first adapted into `StyleIR`, then context-dependent
+    /// lengths are resolved and snapped by [`StyleLength`](crate::StyleLength).
+    /// The returned tuple is `(width, height)` and keeps unresolved runtime
+    /// evidence explicit.
+    ///
+    /// # Errors
+    ///
+    /// Returns a cascade admission error when values cannot be adapted to
+    /// `StyleIR` or when the resolution context violates its bounds.
+    pub fn resolve_lengths(
+        &self,
+        input: &StyleCascadeInput,
+        context: &StyleResolutionContext,
+        target: StyleResolutionTarget,
+    ) -> Result<(ResolvedStyleLength, ResolvedStyleLength), StyleCascadeError> {
+        let cascade = self.resolve(input)?;
+        let style = crate::style_ir::StyleIR::try_from_cascade(self.catalog, &cascade)
+            .map_err(|error| StyleCascadeError::invalid_value("StyleIR", &error.to_string()))?;
+        let layout = style
+            .resolve_layout_lengths(context, target)
+            .map_err(|error| StyleCascadeError::invalid_value("StyleIR", &error.to_string()))?;
+        Ok((layout.width(), layout.height()))
     }
 }
 
