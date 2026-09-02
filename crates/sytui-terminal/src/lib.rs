@@ -192,8 +192,10 @@ pub use iterm2_media::{
     DEFAULT_ITERM2_PLACEHOLDER, ITERM2_OSC_PREFIX, ITERM2_OSC_TERMINATOR, Iterm2CellFallback,
     Iterm2Image, Iterm2InlineFrame, Iterm2InlineImage, Iterm2MediaBackend, Iterm2MediaError,
     Iterm2MediaErrorKind, Iterm2MediaFrame, Iterm2MediaImage, Iterm2MediaRender,
-    MAX_ITERM2_DIMENSION, MAX_ITERM2_NAME_BYTES, MAX_ITERM2_OUTPUT_BYTES, MAX_ITERM2_PAYLOAD_BYTES,
-    MAX_ITERM2_PLACEHOLDER_BYTES, encode_iterm2_media, write_iterm2_media,
+    Iterm2PngErrorKind, Iterm2PngMetadata, MAX_ITERM2_DECODED_BYTES, MAX_ITERM2_DIMENSION,
+    MAX_ITERM2_METADATA_BYTES, MAX_ITERM2_NAME_BYTES, MAX_ITERM2_OUTPUT_BYTES,
+    MAX_ITERM2_PAYLOAD_BYTES, MAX_ITERM2_PLACEHOLDER_BYTES, MAX_ITERM2_PNG_CHUNKS,
+    MAX_ITERM2_PNG_METADATA_BYTES, encode_iterm2_media, write_iterm2_media,
 };
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
