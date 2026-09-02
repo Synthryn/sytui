@@ -33,6 +33,25 @@ pub const MAX_STYLE_THEME_REFERENCE_DEPTH: usize = 32;
 /// Maximum retained theme changes used for precise invalidation.
 pub const MAX_STYLE_THEME_CHANGE_HISTORY: usize = 64;
 
+/// Stable identity for one theme lineage and its current token content.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StyleThemeIdentity {
+    lineage: u64,
+    content_revision: u64,
+}
+
+impl StyleThemeIdentity {
+    /// Return the stable lineage identifier.
+    pub const fn lineage(self) -> u64 {
+        self.lineage
+    }
+
+    /// Return the stable hash of the current token content.
+    pub const fn content_revision(self) -> u64 {
+        self.content_revision
+    }
+}
+
 /// A validated token namespace.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StyleTokenNamespace(String);
@@ -267,6 +286,8 @@ impl StyleThemeChange {
 pub struct StyleTheme {
     tokens: BTreeMap<StyleTokenReference, StyleTokenValue>,
     generation: u64,
+    lineage: u64,
+    content_revision: u64,
     changes: Vec<StyleThemeChange>,
 }
 
@@ -328,8 +349,13 @@ impl StyleTheme {
             return Ok(false);
         }
         let reference = token.reference.clone();
+        let first_token = self.tokens.is_empty() && self.generation == 0 && self.changes.is_empty();
         self.record_change(reference)?;
         self.tokens.insert(token.reference, token.value);
+        self.content_revision = theme_content_hash(&self.tokens);
+        if first_token {
+            self.lineage = self.content_revision;
+        }
         Ok(true)
     }
 
@@ -370,6 +396,7 @@ impl StyleTheme {
             // infallible makes cleanup ergonomic; insertion remains the
             // checked boundary for ordinary callers.
             self.generation = self.generation.saturating_add(1);
+            self.content_revision = theme_content_hash(&self.tokens);
             self.record_change_unchecked(reference.clone());
         }
         removed
@@ -378,6 +405,21 @@ impl StyleTheme {
     /// Return the current theme generation.
     pub const fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Return the stable lineage/content identity of this theme.
+    pub const fn identity(&self) -> StyleThemeIdentity {
+        StyleThemeIdentity { lineage: self.lineage, content_revision: self.content_revision }
+    }
+
+    /// Return the stable lineage identifier of this theme.
+    pub const fn lineage(&self) -> u64 {
+        self.lineage
+    }
+
+    /// Return the stable hash of this theme's current token content.
+    pub const fn content_revision(&self) -> u64 {
+        self.content_revision
     }
 
     /// Return tokens in stable key order.
@@ -446,6 +488,32 @@ impl StyleTheme {
         }
     }
 
+    /// Return whether a computed result is stale, using its lineage and
+    /// content identity before consulting precise same-lineage change history.
+    pub fn invalidates_with_identity(
+        &self,
+        dependencies: &StyleDependencySet,
+        generation: u64,
+        identity: StyleThemeIdentity,
+    ) -> bool {
+        if dependencies.is_empty() {
+            return false;
+        }
+        if identity.lineage() != self.lineage {
+            return true;
+        }
+        if identity.content_revision() == self.content_revision {
+            return false;
+        }
+        if generation == self.generation {
+            return true;
+        }
+        match self.changes_since_generation(generation) {
+            Some(changed) => dependencies.intersects(&changed),
+            None => true,
+        }
+    }
+
     fn validate_capacity(&self, reference: &StyleTokenReference) -> Result<(), StyleThemeError> {
         if self.tokens.len() >= MAX_STYLE_THEME_TOKENS && !self.tokens.contains_key(reference) {
             return Err(StyleThemeError::new(
@@ -477,6 +545,10 @@ impl StyleTheme {
         })?;
         self.record_change_unchecked(reference);
         Ok(())
+    }
+
+    fn changes_since_generation(&self, generation: u64) -> Option<BTreeSet<StyleTokenReference>> {
+        self.changes_since(generation)
     }
 
     fn record_change_unchecked(&mut self, reference: StyleTokenReference) {
@@ -585,18 +657,29 @@ pub enum StyleValueOrigin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleValueProvenance {
     origin: StyleValueOrigin,
+    source: StyleValueOrigin,
     token_chain: Vec<StyleTokenReference>,
     fallback: bool,
 }
 
 impl StyleValueProvenance {
     fn new(origin: StyleValueOrigin) -> Self {
-        Self { origin, token_chain: Vec::new(), fallback: false }
+        Self { origin, source: origin, token_chain: Vec::new(), fallback: false }
     }
 
     /// Return the value origin.
     pub const fn origin(&self) -> StyleValueOrigin {
         self.origin
+    }
+
+    /// Return the ultimate non-inherited source of this value.
+    pub const fn source(&self) -> StyleValueOrigin {
+        self.source
+    }
+
+    /// Alias for [`Self::source`] used by dependency and cascade consumers.
+    pub const fn ultimate_origin(&self) -> StyleValueOrigin {
+        self.source()
     }
 
     /// Return the token path used to resolve this value.
@@ -696,9 +779,11 @@ impl StyleDependencySet {
 pub struct StyleComputedStyle {
     values: BTreeMap<StylePropertyId, StyleValue>,
     provenance: BTreeMap<StylePropertyId, StyleValueProvenance>,
+    property_dependencies: BTreeMap<StylePropertyId, StyleDependencySet>,
     dependencies: StyleDependencySet,
     diagnostics: Vec<StyleThemeDiagnostic>,
     theme_generation: u64,
+    theme_identity: StyleThemeIdentity,
 }
 
 impl StyleComputedStyle {
@@ -727,6 +812,16 @@ impl StyleComputedStyle {
         &self.dependencies
     }
 
+    /// Return the theme dependencies used to compute one property.
+    pub fn property_dependencies(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
+        self.property_dependencies.get(&property)
+    }
+
+    /// Alias for [`Self::property_dependencies`].
+    pub fn dependencies_for(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
+        self.property_dependencies(property)
+    }
+
     /// Return deterministic diagnostics produced while computing this style.
     pub fn diagnostics(&self) -> &[StyleThemeDiagnostic] {
         &self.diagnostics
@@ -737,9 +832,29 @@ impl StyleComputedStyle {
         self.theme_generation
     }
 
+    /// Return the theme identity used for this style.
+    pub const fn theme_identity(&self) -> StyleThemeIdentity {
+        self.theme_identity
+    }
+
     /// Return whether this style must be recomputed for the current theme.
     pub fn is_stale(&self, theme: &StyleTheme) -> bool {
-        theme.invalidates(&self.dependencies, self.theme_generation)
+        theme.invalidates_with_identity(
+            &self.dependencies,
+            self.theme_generation,
+            self.theme_identity,
+        )
+    }
+
+    /// Return whether one computed property must be recomputed.
+    pub fn is_property_stale(&self, theme: &StyleTheme, property: StylePropertyId) -> bool {
+        self.property_dependencies(property).is_some_and(|dependencies| {
+            theme.invalidates_with_identity(
+                dependencies,
+                self.theme_generation,
+                self.theme_identity,
+            )
+        })
     }
 }
 
@@ -907,6 +1022,7 @@ impl<'a> StyleThemeResolver<'a> {
     ) -> StyleComputedStyle {
         let mut computed = StyleComputedStyle {
             theme_generation: self.theme.generation(),
+            theme_identity: self.theme.identity(),
             ..StyleComputedStyle::default()
         };
         if let Some(parent) = parent {
@@ -916,34 +1032,53 @@ impl<'a> StyleThemeResolver<'a> {
         for entry in self.registry.entries() {
             let property = entry.id();
             let Some(source) = local.get(property) else {
-                self.inherit_or_initial(entry, parent, &mut computed);
+                let mut dependencies = StyleDependencySet::new();
+                self.inherit_or_initial(entry, parent, &mut computed, &mut dependencies);
+                computed.property_dependencies.insert(property, dependencies.clone());
+                computed.dependencies.extend(&dependencies);
                 continue;
             };
 
+            let mut dependencies = StyleDependencySet::new();
             let resolved = self.resolve_source(
                 source,
                 Some(property),
-                &mut computed.dependencies,
+                &mut dependencies,
                 &mut computed.diagnostics,
             );
-            match resolved {
-                Some((value, token_chain)) => {
-                    if entry.validate_value(&value).is_ok() {
-                        let origin = if token_chain.is_empty() {
-                            StyleValueOrigin::Local
-                        } else {
-                            StyleValueOrigin::ThemeToken
-                        };
-                        let mut provenance = StyleValueProvenance::new(origin);
-                        provenance.token_chain = token_chain;
-                        computed.values.insert(property, value);
-                        computed.provenance.insert(property, provenance);
+            if let Some((value, token_chain)) = resolved {
+                if entry.validate_value(&value).is_ok() {
+                    let origin = if token_chain.is_empty() {
+                        StyleValueOrigin::Local
                     } else {
-                        computed.diagnostics.push(schema_diagnostic(property, &token_chain));
-                        self.inherit_or_initial_with_fallback(entry, parent, &mut computed);
-                    }
+                        StyleValueOrigin::ThemeToken
+                    };
+                    let mut provenance = StyleValueProvenance::new(origin);
+                    provenance.token_chain = token_chain;
+                    computed.values.insert(property, value);
+                    computed.provenance.insert(property, provenance);
+                    computed.property_dependencies.insert(property, dependencies.clone());
+                    computed.dependencies.extend(&dependencies);
+                } else {
+                    computed.diagnostics.push(schema_diagnostic(property, &token_chain));
+                    self.inherit_or_initial_with_fallback(
+                        entry,
+                        parent,
+                        &mut computed,
+                        &mut dependencies,
+                    );
+                    computed.property_dependencies.insert(property, dependencies.clone());
+                    computed.dependencies.extend(&dependencies);
                 }
-                None => self.inherit_or_initial_with_fallback(entry, parent, &mut computed),
+            } else {
+                self.inherit_or_initial_with_fallback(
+                    entry,
+                    parent,
+                    &mut computed,
+                    &mut dependencies,
+                );
+                computed.property_dependencies.insert(property, dependencies.clone());
+                computed.dependencies.extend(&dependencies);
             }
         }
 
@@ -968,6 +1103,7 @@ impl<'a> StyleThemeResolver<'a> {
         entry: &crate::StyleRegistryEntry,
         parent: Option<&StyleComputedStyle>,
         computed: &mut StyleComputedStyle,
+        dependencies: &mut StyleDependencySet,
     ) {
         if entry.inheritance() == StyleInheritance::Inherited {
             if let Some(parent) = parent {
@@ -975,21 +1111,25 @@ impl<'a> StyleThemeResolver<'a> {
                     (parent.value(entry.id()), parent.provenance(entry.id()))
                 {
                     computed.values.insert(entry.id(), value.clone());
-                    computed.provenance.insert(entry.id(), provenance.clone());
-                    computed.dependencies.extend(parent.dependencies());
+                    let mut inherited = provenance.clone();
+                    inherited.origin = StyleValueOrigin::Inherited;
+                    computed.provenance.insert(entry.id(), inherited);
+                    if let Some(parent_dependencies) = parent.property_dependencies(entry.id()) {
+                        dependencies.extend(parent_dependencies);
+                    }
                     return;
                 }
             }
         }
         if let StyleValue::SemanticColor(StyleSemanticColor::Token(name)) = entry.initial_value() {
             if let Ok(reference) = StyleTokenReference::named(name.clone()) {
-                computed.dependencies.tokens.insert(reference.clone());
+                dependencies.tokens.insert(reference.clone());
                 if self.theme.token(&reference).is_some() {
                     let mut diagnostics = Vec::new();
                     if let Some((value, token_chain)) = self.resolve_reference(
                         &reference,
                         Some(entry.id()),
-                        &mut computed.dependencies,
+                        dependencies,
                         &mut diagnostics,
                     ) {
                         if entry.validate_value(&value).is_ok() {
@@ -1017,12 +1157,15 @@ impl<'a> StyleThemeResolver<'a> {
         entry: &crate::StyleRegistryEntry,
         parent: Option<&StyleComputedStyle>,
         computed: &mut StyleComputedStyle,
+        dependencies: &mut StyleDependencySet,
     ) {
-        self.inherit_or_initial(entry, parent, computed);
+        let attempted_chain =
+            computed.diagnostics.last().map(|diagnostic| diagnostic.provenance.clone());
+        self.inherit_or_initial(entry, parent, computed, dependencies);
         if let Some(provenance) = computed.provenance.get_mut(&entry.id()) {
             provenance.fallback = true;
-            if let Some(diagnostic) = computed.diagnostics.last() {
-                provenance.token_chain.clone_from(&diagnostic.provenance);
+            if let Some(chain) = attempted_chain {
+                provenance.token_chain = chain;
             }
         }
     }
@@ -1171,6 +1314,132 @@ fn validate_identifier(
         ));
     }
     Ok(())
+}
+
+const THEME_HASH_OFFSET: u64 = 14_695_981_039_346_656_037;
+const THEME_HASH_PRIME: u64 = 1_099_511_628_211;
+
+fn theme_content_hash(tokens: &BTreeMap<StyleTokenReference, StyleTokenValue>) -> u64 {
+    let mut hash = THEME_HASH_OFFSET;
+    for (reference, value) in tokens {
+        hash_string(&mut hash, reference.namespace());
+        hash_string(&mut hash, reference.name());
+        hash_token_value(&mut hash, value);
+    }
+    hash
+}
+
+fn hash_token_value(hash: &mut u64, value: &StyleTokenValue) {
+    match value {
+        StyleTokenValue::Literal(value) => {
+            hash_byte(hash, 0);
+            hash_style_value(hash, value);
+        }
+        StyleTokenValue::Reference(reference) => {
+            hash_byte(hash, 1);
+            hash_string(hash, reference.namespace());
+            hash_string(hash, reference.name());
+        }
+    }
+}
+
+fn hash_style_value(hash: &mut u64, value: &StyleValue) {
+    match value {
+        StyleValue::Boolean(value) => {
+            hash_byte(hash, 0);
+            hash_byte(hash, u8::from(*value));
+        }
+        StyleValue::Integer(value) => {
+            hash_byte(hash, 1);
+            hash_i64(hash, *value);
+        }
+        StyleValue::FixedPoint { raw, scale } => {
+            hash_byte(hash, 2);
+            hash_i64(hash, *raw);
+            hash_byte(hash, *scale);
+        }
+        StyleValue::Fraction { numerator, denominator } => {
+            hash_byte(hash, 3);
+            hash_i64(hash, *numerator);
+            hash_u64(hash, *denominator);
+        }
+        StyleValue::Length(value) => {
+            hash_byte(hash, 4);
+            match value {
+                LayoutLength::Fixed(value) => {
+                    hash_byte(hash, 0);
+                    hash_u64(hash, u64::from(*value));
+                }
+                LayoutLength::Percent(value) => {
+                    hash_byte(hash, 1);
+                    hash_u64(hash, u64::from(*value));
+                }
+                LayoutLength::Auto => hash_byte(hash, 2),
+                LayoutLength::Flex { grow, shrink } => {
+                    hash_byte(hash, 3);
+                    hash_u64(hash, u64::from(*grow));
+                    hash_u64(hash, u64::from(*shrink));
+                }
+            }
+        }
+        StyleValue::Color(value) => {
+            hash_byte(hash, 5);
+            hash_byte(hash, value.red);
+            hash_byte(hash, value.green);
+            hash_byte(hash, value.blue);
+            hash_byte(hash, value.alpha);
+        }
+        StyleValue::SemanticColor(value) => {
+            hash_byte(hash, 6);
+            match value {
+                StyleSemanticColor::TerminalDefault => hash_byte(hash, 0),
+                StyleSemanticColor::Token(token) => {
+                    hash_byte(hash, 1);
+                    hash_string(hash, token);
+                }
+            }
+        }
+        StyleValue::Text(value) => {
+            hash_byte(hash, 7);
+            hash_string(hash, value);
+        }
+        StyleValue::Bytes(value) => {
+            hash_byte(hash, 8);
+            hash_bytes(hash, value);
+        }
+        StyleValue::Enum(value) => {
+            hash_byte(hash, 9);
+            hash_string(hash, value);
+        }
+    }
+}
+
+fn hash_string(hash: &mut u64, value: &str) {
+    hash_bytes(hash, value.as_bytes());
+}
+
+fn hash_bytes(hash: &mut u64, value: &[u8]) {
+    hash_u64(hash, value.len() as u64);
+    for byte in value {
+        hash_byte(hash, *byte);
+    }
+}
+
+fn hash_u64(hash: &mut u64, value: u64) {
+    for byte in value.to_le_bytes() {
+        hash_byte(hash, byte);
+    }
+}
+
+fn hash_i64(hash: &mut u64, value: i64) {
+    for byte in value.to_le_bytes() {
+        hash_byte(hash, byte);
+    }
+}
+
+fn hash_byte(hash: &mut u64, value: u8) {
+    *hash ^= u64::from(value);
+    *hash = hash.wrapping_mul(THEME_HASH_PRIME);
 }
 
 fn validate_theme_value(value: &StyleValue) -> Result<(), StyleThemeError> {

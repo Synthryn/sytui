@@ -88,10 +88,10 @@ fn inherited_values_yield_to_valid_local_overrides() {
 
     let child = resolve_style(&registry, &theme, &StyleDeclarations::new(), Some(&parent));
     assert_eq!(child.value(id(1)), parent.value(id(1)));
-    assert_eq!(
-        child.provenance(id(1)).expect("inherited provenance").origin(),
-        StyleValueOrigin::ThemeToken
-    );
+    let inherited_provenance = child.provenance(id(1)).expect("inherited provenance");
+    assert_eq!(inherited_provenance.origin(), StyleValueOrigin::Inherited);
+    assert_eq!(inherited_provenance.source(), StyleValueOrigin::ThemeToken);
+    assert_eq!(inherited_provenance.token_chain(), &[token("accent")]);
 
     let mut local = StyleDeclarations::new();
     local.set(id(1), StyleValue::Color(PaintColor::rgb(40, 50, 60)));
@@ -185,4 +185,57 @@ fn unchanged_theme_values_do_not_advance_generation() {
             .expect("same value")
     );
     assert_eq!(theme.generation(), generation);
+}
+
+#[test]
+fn equal_generations_from_different_theme_lineages_are_not_reused() {
+    let registry = registry();
+    let first = StyleTheme::from_tokens([StyleToken::named(
+        "color",
+        StyleValue::Color(PaintColor::rgb(1, 2, 3)),
+    )
+    .expect("first color")])
+    .expect("first theme");
+    let second = StyleTheme::from_tokens([StyleToken::named(
+        "color",
+        StyleValue::Color(PaintColor::rgb(4, 5, 6)),
+    )
+    .expect("second color")])
+    .expect("second theme");
+    assert_eq!(first.generation(), second.generation());
+    assert_ne!(first.identity(), second.identity());
+
+    let mut local = StyleDeclarations::new();
+    local.set(id(1), StyleValueSource::token(token("color")));
+    let computed = resolve_style(&registry, &first, &local, None);
+    assert!(computed.is_stale(&second));
+    assert!(computed.is_property_stale(&second, id(1)));
+}
+
+#[test]
+fn inherited_dependencies_exclude_non_inherited_parent_properties() {
+    let registry = registry();
+    let mut theme = StyleTheme::from_tokens([
+        StyleToken::named("color", StyleValue::Color(PaintColor::rgb(1, 2, 3))).expect("color"),
+        StyleToken::named("width", StyleValue::Length(LayoutLength::Fixed(4))).expect("width"),
+    ])
+    .expect("theme");
+    let mut parent_local = StyleDeclarations::new();
+    parent_local.set(id(1), StyleValueSource::token(token("color")));
+    parent_local.set(id(2), StyleValueSource::token(token("width")));
+    let parent = resolve_style(&registry, &theme, &parent_local, None);
+    let child = resolve_style(&registry, &theme, &StyleDeclarations::new(), Some(&parent));
+
+    assert!(child.dependencies().contains(&token("color")));
+    assert!(!child.dependencies().contains(&token("width")));
+    assert!(
+        child.property_dependencies(id(1)).expect("color dependencies").contains(&token("color"))
+    );
+    assert!(child.property_dependencies(id(2)).expect("width dependencies").is_empty());
+
+    theme
+        .set_named_token("width", StyleValue::Length(LayoutLength::Fixed(8)))
+        .expect("width update");
+    assert!(!child.is_stale(&theme));
+    assert!(!child.is_property_stale(&theme, id(1)));
 }
