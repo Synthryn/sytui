@@ -16,6 +16,11 @@ use crate::{
     StyleValue, StyleValueType,
 };
 
+pub use crate::style_registry::{
+    StyleCatalogAccess, StyleCatalogDependency, StyleContextGeneration, StyleContextUnknownPolicy,
+    StyleSemanticColor,
+};
+
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
 pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 2);
@@ -25,7 +30,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "8fd25d73e4eb0f4c5a6e32f307d84c8b644e2deb494316cec5a739530aa145b3";
+    "208d53cec4420832c62247811da11390b5d58e7e9675ba98025b1c2e708bf5f9";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -462,6 +467,17 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
         dependencies: CAPABILITY_DEPENDENCIES,
     },
     StyleVariantContract {
+        prefix: "enhanced-cell",
+        property: "render-tier",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
         prefix: "media",
         property: "render-tier",
         dependency: StyleCatalogDependency::Capability,
@@ -561,6 +577,28 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
         dependencies: CAPABILITY_DEPENDENCIES,
     },
     StyleVariantContract {
+        prefix: "pixel-geometry",
+        property: "pixel-geometry",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::PixelGeometry,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "sync-output",
+        property: "synchronized-output",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::SynchronizedOutput,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
         prefix: "local",
         property: "route",
         dependency: StyleCatalogDependency::Route,
@@ -597,7 +635,7 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
         prefix: "tmux",
         property: "route",
         dependency: StyleCatalogDependency::Route,
-        required_capability: StyleCapabilityRequirement::RemoteSession,
+        required_capability: StyleCapabilityRequirement::None,
         unknown_policy: StyleContextUnknownPolicy::Inactive,
         generation: StyleContextGeneration::RouteSession,
         supported: true,
@@ -608,7 +646,7 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
         prefix: "zellij",
         property: "route",
         dependency: StyleCatalogDependency::Route,
-        required_capability: StyleCapabilityRequirement::RemoteSession,
+        required_capability: StyleCapabilityRequirement::None,
         unknown_policy: StyleContextUnknownPolicy::Inactive,
         generation: StyleContextGeneration::RouteSession,
         supported: true,
@@ -630,7 +668,7 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
         prefix: "conpty",
         property: "route",
         dependency: StyleCatalogDependency::Route,
-        required_capability: StyleCapabilityRequirement::RemoteSession,
+        required_capability: StyleCapabilityRequirement::None,
         unknown_policy: StyleContextUnknownPolicy::Inactive,
         generation: StyleContextGeneration::RouteSession,
         supported: true,
@@ -641,7 +679,18 @@ pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
         prefix: "nested",
         property: "route",
         dependency: StyleCatalogDependency::Route,
-        required_capability: StyleCapabilityRequirement::RemoteSession,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "bandwidth-constrained",
+        property: "bandwidth",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::None,
         unknown_policy: StyleContextUnknownPolicy::Inactive,
         generation: StyleContextGeneration::RouteSession,
         supported: true,
@@ -760,11 +809,7 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "border-<color>", property: "border-color", values: &[] },
     StyleUtilityContract { utility: "opacity-<percent>", property: "opacity", values: &[] },
     StyleUtilityContract { utility: "rounded-<cells>", property: "border-radius", values: &[] },
-    StyleUtilityContract {
-        utility: "gradient-<value>",
-        property: "background-gradient",
-        values: &[],
-    },
+    StyleUtilityContract { utility: "disabled", property: "disabled", values: &["true"] },
     StyleUtilityContract { utility: "ring-<cells>", property: "outline-width", values: &[] },
     StyleUtilityContract { utility: "ring-<color>", property: "outline-color", values: &[] },
     StyleUtilityContract { utility: "focusable", property: "focusable", values: &["true"] },
@@ -838,114 +883,6 @@ impl StylePropertyFamily {
     }
 }
 
-/// Whether a catalog value may be authored by a frontend or is supplied by
-/// the Rust-owned runtime context.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StyleCatalogAccess {
-    /// A frontend may set this property through the typed style boundary.
-    #[default]
-    Authorable,
-    /// The property is a read-only runtime predicate or observation.
-    ContextOnly,
-}
-
-impl StyleCatalogAccess {
-    /// Return the stable manifest spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Authorable => "authorable",
-            Self::ContextOnly => "context-only",
-        }
-    }
-}
-
-/// Runtime dependency consulted by a context-only style predicate.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StyleCatalogDependency {
-    /// No external runtime context is consulted.
-    #[default]
-    None,
-    /// Local focus, hover, active, or data state.
-    State,
-    /// Measured terminal viewport dimensions.
-    Viewport,
-    /// Measured named or nearest container dimensions.
-    Container,
-    /// Feature-level terminal capability evidence.
-    Capability,
-    /// Route and intermediary-stack evidence.
-    Route,
-    /// User motion preference evidence.
-    ReducedMotion,
-}
-
-impl StyleCatalogDependency {
-    /// Return the stable manifest spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::State => "state",
-            Self::Viewport => "viewport",
-            Self::Container => "container",
-            Self::Capability => "capability",
-            Self::Route => "route",
-            Self::ReducedMotion => "reduced-motion",
-        }
-    }
-}
-
-/// Fail-closed behavior when a runtime predicate has no trustworthy value.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StyleContextUnknownPolicy {
-    /// The predicate is inactive until current evidence is available.
-    #[default]
-    Inactive,
-    /// No runtime predicate applies to an authorable property.
-    NotApplicable,
-}
-
-impl StyleContextUnknownPolicy {
-    /// Return the stable manifest spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Inactive => "inactive",
-            Self::NotApplicable => "not-applicable",
-        }
-    }
-}
-
-/// Generation scope that invalidates a runtime predicate.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StyleContextGeneration {
-    /// The value is independent of runtime context.
-    #[default]
-    Static,
-    /// The value belongs to the committed interaction frame.
-    Frame,
-    /// The value belongs to the current viewport measurement.
-    Viewport,
-    /// The value belongs to the current container measurement.
-    Container,
-    /// The value belongs to the negotiated capability profile.
-    CapabilityProfile,
-    /// The value belongs to the current route/session generation.
-    RouteSession,
-}
-
-impl StyleContextGeneration {
-    /// Return the stable manifest spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Static => "static",
-            Self::Frame => "frame",
-            Self::Viewport => "viewport",
-            Self::Container => "container",
-            Self::CapabilityProfile => "capability-profile",
-            Self::RouteSession => "route-session",
-        }
-    }
-}
-
 /// Semantic terminal color default used when a concrete RGBA value would lose
 /// the terminal's configured default or a theme token.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -985,9 +922,6 @@ impl StyleColor {
     }
 }
 
-/// Compatibility spelling for semantic color metadata.
-pub type StyleSemanticColor = StyleColor;
-
 /// Work invalidated when a property changes.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleInvalidation {
@@ -1011,6 +945,8 @@ pub enum StyleInvalidation {
     PaintSemanticsHitTest,
     /// Layout, text, and paint all depend on the value.
     LayoutTextPaint,
+    /// A runtime context predicate can affect every retained result.
+    AllContext,
 }
 
 impl StyleInvalidation {
@@ -1035,6 +971,11 @@ impl StyleInvalidation {
             Self::PaintSemanticsHitTest => {
                 DirtyFlags::PAINT.union(DirtyFlags::SEMANTICS).union(DirtyFlags::HIT_TEST)
             }
+            Self::AllContext => DirtyFlags::LAYOUT
+                .union(DirtyFlags::TEXT)
+                .union(DirtyFlags::PAINT)
+                .union(DirtyFlags::SEMANTICS)
+                .union(DirtyFlags::HIT_TEST),
         }
     }
 
@@ -1051,6 +992,7 @@ impl StyleInvalidation {
             Self::SemanticsHitTest => "semantics-hit-test",
             Self::PaintSemanticsHitTest => "paint-semantics-hit-test",
             Self::LayoutTextPaint => "layout-text-paint",
+            Self::AllContext => "layout-text-paint-semantics-hit-test",
         }
     }
 }
@@ -1213,11 +1155,6 @@ pub struct StyleCatalogEntry {
     value_policy: StyleCatalogValuePolicy,
     capability: StyleCapabilityRequirement,
     degradation_reason: String,
-    access: StyleCatalogAccess,
-    dependency: StyleCatalogDependency,
-    unknown_policy: StyleContextUnknownPolicy,
-    generation: StyleContextGeneration,
-    semantic_color: Option<StyleColor>,
 }
 
 impl StyleCatalogEntry {
@@ -1247,7 +1184,13 @@ impl StyleCatalogEntry {
             StyleContextUnknownPolicy::NotApplicable
         };
         let generation = generation_for(dependency);
-        let semantic_color = semantic_color_for(metadata.name());
+        let metadata =
+            metadata.with_context_unchecked(access, dependency, unknown_policy, generation);
+        let invalidation = if access == StyleCatalogAccess::ContextOnly {
+            StyleInvalidation::AllContext
+        } else {
+            invalidation
+        };
         Self {
             metadata,
             family,
@@ -1256,11 +1199,6 @@ impl StyleCatalogEntry {
             value_policy,
             capability,
             degradation_reason,
-            access,
-            dependency,
-            unknown_policy,
-            generation,
-            semantic_color,
         }
     }
 
@@ -1332,12 +1270,12 @@ impl StyleCatalogEntry {
 
     /// Return whether this property can be set by a frontend.
     pub const fn access(&self) -> StyleCatalogAccess {
-        self.access
+        self.metadata.access()
     }
 
     /// Return whether this property is an authorable style setter.
     pub const fn is_authorable(&self) -> bool {
-        matches!(self.access, StyleCatalogAccess::Authorable)
+        matches!(self.access(), StyleCatalogAccess::Authorable)
     }
 
     /// Compatibility spelling for setter-facing consumers.
@@ -1347,31 +1285,39 @@ impl StyleCatalogEntry {
 
     /// Return whether this property is supplied by the runtime context.
     pub const fn is_context_only(&self) -> bool {
-        matches!(self.access, StyleCatalogAccess::ContextOnly)
+        matches!(self.access(), StyleCatalogAccess::ContextOnly)
     }
 
     /// Return the runtime dependency consulted by this property or predicate.
     pub const fn dependency(&self) -> StyleCatalogDependency {
-        self.dependency
+        self.metadata.dependency()
     }
 
     /// Return the fail-closed policy for unknown runtime evidence.
     pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
-        self.unknown_policy
+        self.metadata.unknown_policy()
     }
 
     /// Return the generation scope that invalidates runtime evidence.
     pub const fn generation(&self) -> StyleContextGeneration {
-        self.generation
+        self.metadata.generation()
     }
 
     /// Return semantic terminal-default/token metadata for a color property.
-    pub const fn semantic_color(&self) -> Option<StyleColor> {
-        self.semantic_color
+    pub fn semantic_color(&self) -> Option<StyleColor> {
+        match self.initial_value() {
+            StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault) => {
+                Some(StyleColor::TerminalDefault)
+            }
+            StyleValue::SemanticColor(StyleSemanticColor::Token(token)) if token == "canvas" => {
+                Some(StyleColor::Token("canvas"))
+            }
+            _ => None,
+        }
     }
 
     /// Alias for [`Self::semantic_color`] used by default-resolution callers.
-    pub const fn semantic_default(&self) -> Option<StyleColor> {
+    pub fn semantic_default(&self) -> Option<StyleColor> {
         self.semantic_color()
     }
 
@@ -1758,7 +1704,7 @@ impl StyleCatalog {
             "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"
         );
         output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\" | \"paint\" | \"interaction\" | \"responsive\" | \"capability\" | \"route\" | \"motion\";\n");
-        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"paint-semantics-hit-test\" | \"layout-text-paint\";\n");
+        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"paint-semantics-hit-test\" | \"layout-text-paint\" | \"layout-text-paint-semantics-hit-test\";\n");
         output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
         output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\" | \"gradient\" | \"shadow\" | \"transform\" | \"transition-property\" | \"animation-name\";\n");
         output.push_str("export type StyleCatalogCapability = \"none\" | \"truecolor\" | \"mouse\" | \"pixel-geometry\" | \"synchronized-output\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"remote-session\";\n");
@@ -2779,33 +2725,30 @@ impl StyleCatalog {
         // Cross-backend visual paint intents.  Backend escape sequences are
         // deliberately not values here; rich paint lowering owns its typed
         // StyleIR/PaintIR representation in later phases.
-        push_color(
+        push_semantic_color(
             &mut builder,
             "color",
             StylePropertyFamily::Paint,
             StyleInvalidation::Paint,
-            PaintColor::default(),
+            StyleSemanticColor::TerminalDefault,
             StyleInheritance::Inherited,
             StyleFallbackCategory::Cell,
         );
-        push_color(
+        push_semantic_color(
             &mut builder,
             "background-color",
             StylePropertyFamily::Paint,
             StyleInvalidation::Paint,
-            PaintColor::default(),
+            StyleSemanticColor::Token(String::from("canvas")),
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        push_text(
+        unsupported_text(
             &mut builder,
             "background-gradient",
             StylePropertyFamily::Paint,
-            StyleInvalidation::Paint,
-            4_096,
             "none",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Media,
+            "linear-gradient syntax has no bounded typed PaintIR representation in the current StyleIR",
         );
         push_fixed_point(
             &mut builder,
@@ -2840,7 +2783,7 @@ impl StyleCatalog {
             &mut builder,
             "disabled",
             StylePropertyFamily::Interaction,
-            StyleInvalidation::PaintSemanticsHitTest,
+            StyleInvalidation::AllContext,
             false,
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
@@ -3280,7 +3223,7 @@ fn validate_variant_inventory(catalog: &StyleCatalog) -> Result<(), StyleRegistr
                     "supported style variant must name a catalog property",
                 ));
             };
-            if !entry.is_context_only() {
+            if !entry.is_context_only() && variant.prefix() != "disabled" {
                 return Err(StyleRegistryError::new_for_catalog(
                     "supported style variant must target a context-only property",
                 ));
@@ -3477,7 +3420,6 @@ fn access_for(name: &str) -> StyleCatalogAccess {
     if matches!(
         name,
         "hover"
-            | "disabled"
             | "focus"
             | "focus-visible"
             | "focus-within"
@@ -3520,7 +3462,7 @@ fn access_for(name: &str) -> StyleCatalogAccess {
 fn dependency_for(name: &str) -> StyleCatalogDependency {
     match name {
         "hover" | "focus" | "focus-visible" | "focus-within" | "active" | "selected"
-        | "checked" | "expanded" | "disabled" | "data-state" => StyleCatalogDependency::State,
+        | "checked" | "expanded" | "data-state" => StyleCatalogDependency::State,
         "viewport-width"
         | "viewport-height"
         | "viewport-min-width"
@@ -3557,14 +3499,6 @@ fn generation_for(dependency: StyleCatalogDependency) -> StyleContextGeneration 
             StyleContextGeneration::CapabilityProfile
         }
         StyleCatalogDependency::Route => StyleContextGeneration::RouteSession,
-    }
-}
-
-fn semantic_color_for(name: &str) -> Option<StyleColor> {
-    match name {
-        "color" => Some(StyleColor::TerminalDefault),
-        "background-color" => Some(StyleColor::Token("canvas")),
-        _ => None,
     }
 }
 
@@ -4081,6 +4015,28 @@ fn push_color(
         invalidation,
         StyleValueType::Color,
         StyleValue::Color(initial),
+        inheritance,
+        fallback,
+        StyleSupport::Accepted,
+    );
+}
+
+fn push_semantic_color(
+    builder: &mut CatalogBuilder,
+    name: &str,
+    family: StylePropertyFamily,
+    invalidation: StyleInvalidation,
+    initial: StyleSemanticColor,
+    inheritance: StyleInheritance,
+    fallback: StyleFallbackCategory,
+) {
+    push_entry(
+        builder,
+        name,
+        family,
+        invalidation,
+        StyleValueType::SemanticColor,
+        StyleValue::SemanticColor(initial),
         inheritance,
         fallback,
         StyleSupport::Accepted,
@@ -4645,6 +4601,22 @@ mod tests {
                     ]),
                 ),
             ]),
+            StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault) => {
+                manifest_object_value([
+                    ("kind", manifest_string_value("semantic-color")),
+                    ("value", manifest_string_value("terminal-default")),
+                ])
+            }
+            StyleValue::SemanticColor(StyleSemanticColor::Token(token)) => manifest_object_value([
+                ("kind", manifest_string_value("semantic-color")),
+                (
+                    "value",
+                    manifest_object_value([
+                        ("kind", manifest_string_value("token")),
+                        ("name", manifest_string_value(token.clone())),
+                    ]),
+                ),
+            ]),
             StyleValue::Text(value) => manifest_object_value([
                 ("kind", manifest_string_value("text")),
                 ("value", manifest_string_value(value.clone())),
@@ -4684,7 +4656,9 @@ mod tests {
 
     fn schema_json(value_type: &StyleValueType) -> JsonValue {
         match value_type {
-            StyleValueType::Boolean | StyleValueType::Color => manifest_object_value([]),
+            StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {
+                manifest_object_value([])
+            }
             StyleValueType::Integer { min, max } => manifest_object_value([
                 ("min", manifest_signed_number(*min)),
                 ("max", manifest_signed_number(*max)),
@@ -5073,7 +5047,10 @@ mod tests {
         assert_eq!(cursor.invalidation(), StyleInvalidation::Paint);
 
         let color = catalog.get_by_name(STYLE_CORE_NAMESPACE, "color").expect("color");
-        assert_eq!(color.initial_value(), &StyleValue::Color(PaintColor::default()));
+        assert_eq!(
+            color.initial_value(),
+            &StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault)
+        );
         assert_eq!(color.semantic_color(), Some(StyleColor::TerminalDefault));
         assert_eq!(color.inheritance(), StyleInheritance::Inherited);
         let background = catalog
@@ -5151,8 +5128,9 @@ mod tests {
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
         let paint =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
-        assert_eq!(paint.capability(), StyleCapabilityRequirement::Media);
-        assert_eq!(paint.degradation(), StyleFallbackCategory::Media);
+        assert_eq!(paint.capability(), StyleCapabilityRequirement::None);
+        assert_eq!(paint.degradation(), StyleFallbackCategory::Unsupported);
+        assert!(paint.is_unsupported());
         assert!(!paint.degradation_reason().is_empty());
         let ring = catalog.get_by_name(STYLE_CORE_NAMESPACE, "outline-width").expect("focus ring");
         assert_eq!(ring.value_policy(), StyleCatalogValuePolicy::FixedLength);
@@ -5165,6 +5143,7 @@ mod tests {
             DirtyFlags::LAYOUT
                 .union(DirtyFlags::TEXT)
                 .union(DirtyFlags::PAINT)
+                .union(DirtyFlags::SEMANTICS)
                 .union(DirtyFlags::HIT_TEST)
         );
 
@@ -5221,6 +5200,11 @@ mod tests {
         let gradient =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
         assert!(gradient.validate_value(&StyleValue::text("linear-gradient(red, blue)")).is_ok());
+        assert!(
+            gradient
+                .validate_authorable_value(&StyleValue::text("linear-gradient(red, blue)"))
+                .is_err()
+        );
         assert!(gradient.validate_value(&StyleValue::text("radial-gradient(red, blue)")).is_err());
         assert!(gradient.validate_value(&StyleValue::text("\\e[31mred")).is_err());
         assert!(gradient.validate_value(&StyleValue::text("url(image.png)")).is_err());
@@ -5242,22 +5226,27 @@ mod tests {
     #[test]
     fn context_predicates_preserve_unknown_policy_and_generation_without_setters() {
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
-        for name in [
-            "disabled",
-            "hover",
-            "viewport-width",
-            "container-width",
-            "color-depth",
-            "route",
-            "reduced-motion",
-        ] {
+        for name in
+            ["hover", "viewport-width", "container-width", "color-depth", "route", "reduced-motion"]
+        {
             let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
             assert!(entry.is_context_only(), "{name}");
+            assert!(entry.metadata().is_context_only(), "{name}");
             assert_eq!(entry.unknown_policy(), StyleContextUnknownPolicy::Inactive, "{name}");
             assert_ne!(entry.dependency(), StyleCatalogDependency::None, "{name}");
             assert_ne!(entry.generation(), StyleContextGeneration::Static, "{name}");
             assert!(entry.validate_authorable_value(entry.initial_value()).is_err(), "{name}");
         }
+        let disabled = catalog.get_by_name(STYLE_CORE_NAMESPACE, "disabled").expect("disabled");
+        assert!(disabled.is_authorable());
+        assert!(disabled.validate_authorable_value(&StyleValue::Boolean(true)).is_ok());
+        let disabled_variant = catalog
+            .variant_contracts()
+            .iter()
+            .find(|variant| variant.prefix() == "disabled")
+            .expect("disabled variant");
+        assert_eq!(disabled_variant.dependency(), StyleCatalogDependency::State);
+        assert!(disabled_variant.is_supported());
         for name in ["width", "color", "container-type", "outline-width"] {
             let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
             assert!(entry.is_authorable(), "{name}");
@@ -5265,6 +5254,18 @@ mod tests {
             assert_eq!(entry.dependency(), StyleCatalogDependency::None, "{name}");
             assert_eq!(entry.generation(), StyleContextGeneration::Static, "{name}");
             assert!(entry.validate_authorable_value(entry.initial_value()).is_ok(), "{name}");
+        }
+        let context_flags = DirtyFlags::LAYOUT
+            .union(DirtyFlags::TEXT)
+            .union(DirtyFlags::PAINT)
+            .union(DirtyFlags::SEMANTICS)
+            .union(DirtyFlags::HIT_TEST);
+        for name in
+            ["hover", "viewport-width", "container-width", "color-depth", "route", "reduced-motion"]
+        {
+            let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
+            assert_eq!(entry.invalidation(), StyleInvalidation::AllContext, "{name}");
+            assert_eq!(entry.dirty_flags(), context_flags, "{name}");
         }
     }
 
@@ -5377,7 +5378,7 @@ mod tests {
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
         assert_eq!(manifest_string(root, "revision"), "0.2");
-        assert_eq!(manifest_string(root, "registryRevision"), "0.1");
+        assert_eq!(manifest_string(root, "registryRevision"), "0.2");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
             manifest_string(root, "digestScope"),
@@ -5425,6 +5426,7 @@ mod tests {
                 "semantics-hit-test",
                 "paint-semantics-hit-test",
                 "layout-text-paint",
+                "layout-text-paint-semantics-hit-test",
             ]
         );
         assert_eq!(
@@ -5594,7 +5596,7 @@ mod tests {
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
         assert_eq!(manifest_string(vector, "catalogRevision"), "0.2");
-        assert_eq!(manifest_string(vector, "registryRevision"), "0.1");
+        assert_eq!(manifest_string(vector, "registryRevision"), "0.2");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));
         let frontend = decode_hex(manifest_string(vector, "frontendMetadataUtf8Hex"));

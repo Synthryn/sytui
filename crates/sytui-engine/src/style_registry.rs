@@ -13,10 +13,10 @@ use crate::{LayoutLength, PaintColor};
 /// Magic bytes at the start of a canonical `StyleIR` registry payload.
 pub const STYLE_REGISTRY_MAGIC: [u8; 4] = *b"SYRG";
 /// Registry revision currently emitted by the engine.
-pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 1);
+pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 2);
 /// SHA-256 digest of the checked-in registry manifest's canonical contents.
 pub const STYLE_REGISTRY_MANIFEST_DIGEST: &str =
-    "f27cf5c6043a92a6f6ae0bb912a814535d9e82efd5e8e54917ddfa2c870b930f";
+    "3e77f1f4e18a498808f9f656c6f33dd6609c01671aa59b017891ae76cee9f0c8";
 /// Namespace reserved for core properties.
 pub const STYLE_CORE_NAMESPACE: &str = "sytui.core";
 
@@ -49,6 +49,152 @@ pub const MAX_STYLE_INITIAL_BYTES: usize = 4_096;
 pub const MAX_STYLE_ENUM_VALUES: usize = 128;
 /// Maximum aggregate UTF-8 bytes in one enum vocabulary.
 pub const MAX_STYLE_ENUM_BYTES: usize = 4_096;
+
+/// Whether a property may be authored by a frontend or is supplied by the
+/// Rust-owned runtime context.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleCatalogAccess {
+    /// A frontend may set this property through the typed style boundary.
+    #[default]
+    Authorable,
+    /// The property is a read-only runtime predicate or observation.
+    ContextOnly,
+}
+
+impl StyleCatalogAccess {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Authorable => "authorable",
+            Self::ContextOnly => "context-only",
+        }
+    }
+}
+
+/// Runtime dependency consulted by a context-only style predicate.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleCatalogDependency {
+    /// No external runtime context is consulted.
+    #[default]
+    None,
+    /// Local focus, hover, active, or data state.
+    State,
+    /// Measured terminal viewport dimensions.
+    Viewport,
+    /// Measured named or nearest container dimensions.
+    Container,
+    /// Feature-level terminal capability evidence.
+    Capability,
+    /// Route and intermediary-stack evidence.
+    Route,
+    /// User motion preference evidence.
+    ReducedMotion,
+}
+
+impl StyleCatalogDependency {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::State => "state",
+            Self::Viewport => "viewport",
+            Self::Container => "container",
+            Self::Capability => "capability",
+            Self::Route => "route",
+            Self::ReducedMotion => "reduced-motion",
+        }
+    }
+}
+
+/// Fail-closed behavior when a runtime predicate has no trustworthy value.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleContextUnknownPolicy {
+    /// The predicate is inactive until current evidence is available.
+    #[default]
+    Inactive,
+    /// No runtime predicate applies to an authorable property.
+    NotApplicable,
+}
+
+impl StyleContextUnknownPolicy {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Inactive => "inactive",
+            Self::NotApplicable => "not-applicable",
+        }
+    }
+}
+
+/// Generation scope that invalidates a runtime predicate.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleContextGeneration {
+    /// The value is independent of runtime context.
+    #[default]
+    Static,
+    /// The value belongs to the committed interaction frame.
+    Frame,
+    /// The value belongs to the current viewport measurement.
+    Viewport,
+    /// The value belongs to the current container measurement.
+    Container,
+    /// The value belongs to the negotiated capability profile.
+    CapabilityProfile,
+    /// The value belongs to the current route/session generation.
+    RouteSession,
+}
+
+impl StyleContextGeneration {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Static => "static",
+            Self::Frame => "frame",
+            Self::Viewport => "viewport",
+            Self::Container => "container",
+            Self::CapabilityProfile => "capability-profile",
+            Self::RouteSession => "route-session",
+        }
+    }
+}
+
+/// A semantic terminal color reference preserved in canonical `StyleValue`
+/// defaults rather than prematurely lowered to RGBA.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleSemanticColor {
+    /// Use the terminal's configured default color.
+    TerminalDefault,
+    /// Resolve a bounded theme token through the Rust style resolver.
+    Token(String),
+}
+
+impl Default for StyleSemanticColor {
+    fn default() -> Self {
+        Self::TerminalDefault
+    }
+}
+
+impl StyleSemanticColor {
+    /// Construct a token reference after validating its bounded name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the token is empty, oversized, or contains
+    /// whitespace/control characters.
+    pub fn token(value: impl Into<String>) -> Result<Self, StyleRegistryError> {
+        let value = value.into();
+        validate_token_name(&value)?;
+        Ok(Self::Token(value))
+    }
+
+    /// Return the stable manifest spelling.
+    pub fn manifest_value(&self) -> String {
+        match self {
+            Self::TerminalDefault => String::from("terminal-default"),
+            Self::Token(token) => format!("token:{token}"),
+        }
+    }
+}
 
 /// Classification for a registry construction or decoding failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -245,6 +391,8 @@ pub enum StyleValueKind {
     Length,
     /// Existing RGBA paint color.
     Color,
+    /// Semantic terminal default or theme token color.
+    SemanticColor,
     /// Arbitrary user-facing text.
     Text,
     /// Opaque bounded bytes.
@@ -263,6 +411,7 @@ impl StyleValueKind {
             Self::Fraction => "fraction",
             Self::Length => "length",
             Self::Color => "color",
+            Self::SemanticColor => "semantic-color",
             Self::Text => "text",
             Self::Bytes => "bytes",
             Self::Enum => "enum",
@@ -285,6 +434,8 @@ pub enum StyleValueType {
     Length { max_fixed: u32, max_percent: u32, max_flex_weight: u32 },
     /// An RGBA color schema.
     Color,
+    /// A terminal default, bounded theme-token, or explicit RGBA color schema.
+    SemanticColor,
     /// Text with a UTF-8 byte bound.
     Text { max_bytes: u32 },
     /// Opaque bytes with a byte bound.
@@ -420,6 +571,7 @@ impl StyleValueType {
             Self::Fraction { .. } => StyleValueKind::Fraction,
             Self::Length { .. } => StyleValueKind::Length,
             Self::Color => StyleValueKind::Color,
+            Self::SemanticColor => StyleValueKind::SemanticColor,
             Self::Text { .. } => StyleValueKind::Text,
             Self::Bytes { .. } => StyleValueKind::Bytes,
             Self::Enum { .. } => StyleValueKind::Enum,
@@ -436,7 +588,7 @@ impl StyleValueType {
 
     fn validate(&self) -> Result<(), StyleRegistryError> {
         match self {
-            Self::Boolean | Self::Color => Ok(()),
+            Self::Boolean | Self::Color | Self::SemanticColor => Ok(()),
             Self::Integer { min, max } if min <= max => Ok(()),
             Self::Integer { .. } => Err(invalid_schema("integer schema bounds are invalid")),
             Self::FixedPoint { min_raw, max_raw, .. } if min_raw <= max_raw => Ok(()),
@@ -510,6 +662,8 @@ pub enum StyleValue {
     Length(LayoutLength),
     /// Existing RGBA paint color.
     Color(PaintColor),
+    /// Semantic terminal default or theme token color.
+    SemanticColor(StyleSemanticColor),
     /// UTF-8 text value.
     Text(String),
     /// Opaque bounded bytes.
@@ -553,6 +707,7 @@ impl StyleValue {
             Self::Fraction { .. } => StyleValueKind::Fraction,
             Self::Length(_) => StyleValueKind::Length,
             Self::Color(_) => StyleValueKind::Color,
+            Self::SemanticColor(_) => StyleValueKind::SemanticColor,
             Self::Text(_) => StyleValueKind::Text,
             Self::Bytes(_) => StyleValueKind::Bytes,
             Self::Enum(_) => StyleValueKind::Enum,
@@ -560,12 +715,20 @@ impl StyleValue {
     }
 
     fn validate_against(&self, schema: &StyleValueType) -> Result<(), StyleRegistryError> {
-        if self.kind() != schema.kind() {
+        if self.kind() != schema.kind()
+            && !(matches!(schema, StyleValueType::SemanticColor) && matches!(self, Self::Color(_)))
+        {
             return Err(schema_mismatch("value kind does not match schema"));
         }
         match (self, schema) {
             (Self::Boolean(_), StyleValueType::Boolean)
-            | (Self::Color(_), StyleValueType::Color) => Ok(()),
+            | (Self::Color(_), StyleValueType::Color | StyleValueType::SemanticColor) => Ok(()),
+            (Self::SemanticColor(value), StyleValueType::SemanticColor) => {
+                if let StyleSemanticColor::Token(token) = value {
+                    validate_token_name(token)?;
+                }
+                Ok(())
+            }
             (Self::Integer(value), StyleValueType::Integer { min, max })
                 if *value >= *min && *value <= *max =>
             {
@@ -638,6 +801,10 @@ pub struct StyleRegistryEntry {
     initial_value: StyleValue,
     inheritance: StyleInheritance,
     fallback: StyleFallbackCategory,
+    access: StyleCatalogAccess,
+    dependency: StyleCatalogDependency,
+    unknown_policy: StyleContextUnknownPolicy,
+    generation: StyleContextGeneration,
 }
 
 impl StyleRegistryEntry {
@@ -667,7 +834,62 @@ impl StyleRegistryEntry {
         validate_property_name(&name)?;
         value_type.validate()?;
         initial_value.validate_against(&value_type)?;
-        Ok(Self { id, namespace, name, value_type, initial_value, inheritance, fallback })
+        Ok(Self {
+            id,
+            namespace,
+            name,
+            value_type,
+            initial_value,
+            inheritance,
+            fallback,
+            access: StyleCatalogAccess::Authorable,
+            dependency: StyleCatalogDependency::None,
+            unknown_policy: StyleContextUnknownPolicy::NotApplicable,
+            generation: StyleContextGeneration::Static,
+        })
+    }
+
+    /// Attach and validate the runtime-context contract owned by this entry.
+    ///
+    /// This metadata is part of the canonical registry record, not a catalog
+    /// sidecar. Context-only entries must name a dependency, fail closed while
+    /// unknown, and carry a non-static generation scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when authorable metadata carries runtime context or
+    /// when context-only metadata is incomplete.
+    pub fn with_context(
+        mut self,
+        access: StyleCatalogAccess,
+        dependency: StyleCatalogDependency,
+        unknown_policy: StyleContextUnknownPolicy,
+        generation: StyleContextGeneration,
+    ) -> Result<Self, StyleRegistryError> {
+        self.access = access;
+        self.dependency = dependency;
+        self.unknown_policy = unknown_policy;
+        self.generation = generation;
+        self.validate_context()?;
+        Ok(self)
+    }
+
+    /// Attach context metadata without eagerly validating it.
+    ///
+    /// The catalog constructor uses this only to assemble a candidate record;
+    /// [`StyleRegistry::new`] remains the canonical admission gate.
+    pub(crate) fn with_context_unchecked(
+        mut self,
+        access: StyleCatalogAccess,
+        dependency: StyleCatalogDependency,
+        unknown_policy: StyleContextUnknownPolicy,
+        generation: StyleContextGeneration,
+    ) -> Self {
+        self.access = access;
+        self.dependency = dependency;
+        self.unknown_policy = unknown_policy;
+        self.generation = generation;
+        self
     }
 
     /// Return the stable property identity.
@@ -713,6 +935,62 @@ impl StyleRegistryEntry {
     /// Return the lower-tier fallback category.
     pub const fn fallback(&self) -> StyleFallbackCategory {
         self.fallback
+    }
+
+    /// Return whether a frontend may author this property.
+    pub const fn access(&self) -> StyleCatalogAccess {
+        self.access
+    }
+
+    /// Return whether a frontend may set this property.
+    pub const fn is_authorable(&self) -> bool {
+        matches!(self.access, StyleCatalogAccess::Authorable)
+    }
+
+    /// Return whether this property is supplied by runtime context.
+    pub const fn is_context_only(&self) -> bool {
+        matches!(self.access, StyleCatalogAccess::ContextOnly)
+    }
+
+    /// Return the runtime dependency for a context-only property.
+    pub const fn dependency(&self) -> StyleCatalogDependency {
+        self.dependency
+    }
+
+    /// Return the fail-closed policy for unknown runtime evidence.
+    pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
+        self.unknown_policy
+    }
+
+    /// Return the generation scope for runtime evidence.
+    pub const fn generation(&self) -> StyleContextGeneration {
+        self.generation
+    }
+
+    fn validate_context(&self) -> Result<(), StyleRegistryError> {
+        match self.access {
+            StyleCatalogAccess::Authorable
+                if self.dependency != StyleCatalogDependency::None
+                    || self.unknown_policy != StyleContextUnknownPolicy::NotApplicable
+                    || self.generation != StyleContextGeneration::Static =>
+            {
+                Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::ConflictingProperty,
+                    "authorable style property cannot carry runtime context metadata",
+                ))
+            }
+            StyleCatalogAccess::ContextOnly
+                if self.dependency == StyleCatalogDependency::None
+                    || self.unknown_policy != StyleContextUnknownPolicy::Inactive
+                    || self.generation == StyleContextGeneration::Static =>
+            {
+                Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::ConflictingProperty,
+                    "context-only style property must carry a dependency, inactive unknown policy, and current generation",
+                ))
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -970,6 +1248,7 @@ impl StyleRegistry {
             }
             entry.value_type.validate()?;
             entry.initial_value.validate_against(&entry.value_type)?;
+            entry.validate_context()?;
         }
         for pair in self.extension_ranges.windows(2) {
             if ranges_overlap(pair[0].start(), pair[0].end(), pair[1].start(), pair[1].end()) {
@@ -1033,9 +1312,15 @@ impl StyleRegistry {
             writer.string(entry.namespace());
             writer.string(entry.name());
             write_value_type(&mut writer, entry.value_type());
-            write_value(&mut writer, entry.initial_value());
+            write_value(&mut writer, entry.initial_value(), entry.value_type())?;
             writer.u8(inheritance_tag(entry.inheritance));
             writer.u8(fallback_tag(entry.fallback));
+            if self.revision.minor() >= 2 {
+                writer.u8(access_tag(entry.access));
+                writer.u8(dependency_tag(entry.dependency));
+                writer.u8(unknown_policy_tag(entry.unknown_policy));
+                writer.u8(generation_tag(entry.generation));
+            }
         }
         Ok(writer.finish())
     }
@@ -1068,13 +1353,16 @@ impl StyleRegistry {
         if range_count > MAX_STYLE_EXTENSION_RANGES || entry_count > MAX_STYLE_REGISTRY_ENTRIES {
             return Err(limit_error("style registry header count exceeds its budget"));
         }
+        let context_bytes = if revision.minor() >= 2 { 16 } else { 12 };
         let minimum = 14_usize
             .checked_add(
                 range_count
                     .checked_mul(12)
                     .ok_or_else(|| limit_error("style registry size overflow"))?,
             )
-            .and_then(|value| value.checked_add(entry_count.checked_mul(12).unwrap_or(usize::MAX)))
+            .and_then(|value| {
+                value.checked_add(entry_count.checked_mul(context_bytes).unwrap_or(usize::MAX))
+            })
             .ok_or_else(|| limit_error("style registry size overflow"))?;
         if minimum > bytes.len() || minimum > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload cannot satisfy its aggregate budget"));
@@ -1095,15 +1383,33 @@ impl StyleRegistry {
             let initial_value = read_value(&mut reader, &value_type)?;
             let inheritance = inheritance_from_tag(reader.u8()?)?;
             let fallback = fallback_from_tag(reader.u8()?)?;
-            entries.push(StyleRegistryEntry::new(
-                id,
-                namespace,
-                name,
-                value_type,
-                initial_value,
-                inheritance,
-                fallback,
-            )?);
+            let (access, dependency, unknown_policy, generation) = if revision.minor() >= 2 {
+                (
+                    access_from_tag(reader.u8()?)?,
+                    dependency_from_tag(reader.u8()?)?,
+                    unknown_policy_from_tag(reader.u8()?)?,
+                    generation_from_tag(reader.u8()?)?,
+                )
+            } else {
+                (
+                    StyleCatalogAccess::Authorable,
+                    StyleCatalogDependency::None,
+                    StyleContextUnknownPolicy::NotApplicable,
+                    StyleContextGeneration::Static,
+                )
+            };
+            entries.push(
+                StyleRegistryEntry::new(
+                    id,
+                    namespace,
+                    name,
+                    value_type,
+                    initial_value,
+                    inheritance,
+                    fallback,
+                )?
+                .with_context(access, dependency, unknown_policy, generation)?,
+            );
         }
         if !reader.is_empty() {
             return Err(invalid_encoding("style registry payload has trailing bytes"));
@@ -1134,21 +1440,32 @@ impl StyleRegistry {
             self.revision.to_string()
         );
         output.push_str("export type StyleLengthValue =\n  | { readonly kind: \"fixed\"; readonly value: number }\n  | { readonly kind: \"percent\"; readonly value: number }\n  | { readonly kind: \"auto\" }\n  | { readonly kind: \"flex\"; readonly grow: number; readonly shrink: number };\n");
-        output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
-        output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
-        output.push_str("export interface StylePropertyMetadata { readonly id: number; readonly namespace: string; readonly name: string; readonly valueType: StyleValueType; readonly initialValue: StyleInitialValue; readonly inheritance: \"inherited\" | \"not-inherited\"; readonly fallback: \"composited-media\" | \"media\" | \"enhanced-cell\" | \"cell\" | \"unsupported\" }\n");
+        output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"semantic-color\" }\n  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
+        output.push_str("export type StyleSemanticColor = \"terminal-default\" | { readonly kind: \"token\"; readonly name: string } | { readonly kind: \"rgba\"; readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number };\n");
+        output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"semantic-color\"; readonly value: StyleSemanticColor }\n  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
+        output.push_str("export type StyleRegistryAccess = \"authorable\" | \"context-only\";\n");
+        output.push_str("export type StyleRegistryDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
+        output.push_str(
+            "export type StyleRegistryUnknownPolicy = \"inactive\" | \"not-applicable\";\n",
+        );
+        output.push_str("export type StyleRegistryGeneration = \"static\" | \"frame\" | \"viewport\" | \"container\" | \"capability-profile\" | \"route-session\";\n");
+        output.push_str("export interface StylePropertyMetadata { readonly id: number; readonly namespace: string; readonly name: string; readonly valueType: StyleValueType; readonly initialValue: StyleInitialValue; readonly inheritance: \"inherited\" | \"not-inherited\"; readonly fallback: \"composited-media\" | \"media\" | \"enhanced-cell\" | \"cell\" | \"unsupported\"; readonly access: StyleRegistryAccess; readonly dependency: StyleRegistryDependency; readonly unknownPolicy: StyleRegistryUnknownPolicy; readonly generation: StyleRegistryGeneration }\n");
         output.push_str("export const STYLE_PROPERTIES = [\n");
         for entry in &self.entries {
             let _ = writeln!(
                 output,
-                "  {{ id: {}, namespace: {}, name: {}, valueType: {}, initialValue: {}, inheritance: {:?}, fallback: {:?} }},",
+                "  {{ id: {}, namespace: {}, name: {}, valueType: {}, initialValue: {}, inheritance: {:?}, fallback: {:?}, access: {:?}, dependency: {:?}, unknownPolicy: {:?}, generation: {:?} }},",
                 entry.id().get(),
                 json_string(entry.namespace()),
                 json_string(entry.name()),
                 schema_literal(entry.value_type()),
-                value_literal(entry.initial_value()),
+                value_literal(entry.initial_value(), entry.value_type()),
                 entry.inheritance.as_str(),
-                entry.fallback.as_str()
+                entry.fallback.as_str(),
+                entry.access.as_str(),
+                entry.dependency.as_str(),
+                entry.unknown_policy.as_str(),
+                entry.generation.as_str()
             );
         }
         output.push_str("] as const;\n");
@@ -1182,8 +1499,8 @@ impl StyleRegistry {
         for entry in &self.entries {
             add_size(&mut size, 8 + string_size(entry.namespace())? + string_size(entry.name())?)?;
             add_size(&mut size, value_type_size(entry.value_type())?)?;
-            add_size(&mut size, value_size(entry.initial_value())?)?;
-            add_size(&mut size, 2)?;
+            add_size(&mut size, value_size(entry.initial_value(), entry.value_type())?)?;
+            add_size(&mut size, if self.revision.minor() >= 2 { 6 } else { 2 })?;
         }
         if size > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload exceeds its byte budget"));
@@ -1283,6 +1600,22 @@ fn validate_initial_string(value: &str) -> Result<(), StyleRegistryError> {
     Ok(())
 }
 
+fn validate_token_name(value: &str) -> Result<(), StyleRegistryError> {
+    if value.is_empty() || value.len() > MAX_STYLE_PROPERTY_NAME_BYTES {
+        return Err(StyleRegistryError::new(
+            StyleRegistryErrorKind::InvalidValue,
+            "semantic color token is empty or oversized",
+        ));
+    }
+    if value.chars().any(|character| character.is_control() || character.is_whitespace()) {
+        return Err(StyleRegistryError::new(
+            StyleRegistryErrorKind::InvalidValue,
+            "semantic color token contains whitespace or a control character",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_length(
     value: LayoutLength,
     max_fixed: u32,
@@ -1349,7 +1682,7 @@ fn string_size(value: &str) -> Result<usize, StyleRegistryError> {
 
 fn value_type_size(value_type: &StyleValueType) -> Result<usize, StyleRegistryError> {
     let size = match value_type {
-        StyleValueType::Boolean | StyleValueType::Color => 1,
+        StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => 1,
         StyleValueType::Integer { .. } => 1 + 16,
         StyleValueType::FixedPoint { .. } => 1 + 1 + 16,
         StyleValueType::Fraction { .. } => 1 + 8 + 16,
@@ -1366,22 +1699,31 @@ fn value_type_size(value_type: &StyleValueType) -> Result<usize, StyleRegistryEr
     Ok(size)
 }
 
-fn value_size(value: &StyleValue) -> Result<usize, StyleRegistryError> {
-    Ok(match value {
-        StyleValue::Boolean(_) => 1,
-        StyleValue::Integer(_) => 8,
-        StyleValue::FixedPoint { .. } => 9,
-        StyleValue::Fraction { .. } => 16,
-        StyleValue::Length(value) => match value {
+fn value_size(
+    value: &StyleValue,
+    value_type: &StyleValueType,
+) -> Result<usize, StyleRegistryError> {
+    Ok(match (value, value_type) {
+        (
+            StyleValue::Boolean(_) | StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
+            _,
+        ) => 1,
+        (StyleValue::Integer(_), _) => 8,
+        (StyleValue::FixedPoint { .. }, _) => 9,
+        (StyleValue::Fraction { .. }, _) => 16,
+        (StyleValue::Length(value), _) => match value {
             LayoutLength::Fixed(_) | LayoutLength::Percent(_) => 5,
             LayoutLength::Auto => 1,
             LayoutLength::Flex { .. } => 9,
         },
-        StyleValue::Color(_) => 4,
-        StyleValue::Text(value) | StyleValue::Enum(value) => string_size(value)?,
-        StyleValue::Bytes(value) => 4_usize
+        (StyleValue::Color(_), StyleValueType::Color) => 4,
+        (StyleValue::Color(_), StyleValueType::SemanticColor) => 5,
+        (StyleValue::SemanticColor(StyleSemanticColor::Token(token)), _) => 1 + string_size(token)?,
+        (StyleValue::Text(value) | StyleValue::Enum(value), _) => string_size(value)?,
+        (StyleValue::Bytes(value), _) => 4_usize
             .checked_add(value.len())
             .ok_or_else(|| limit_error("style byte size overflow"))?,
+        _ => return Err(schema_mismatch("value does not match schema")),
     })
 }
 
@@ -1402,6 +1744,9 @@ fn value_frontend_size(value: &StyleValue) -> Result<usize, StyleRegistryError> 
             add_size(&mut size, value.len().saturating_mul(2) + 8)?;
         }
         StyleValue::Bytes(value) => add_size(&mut size, value.len().saturating_mul(5))?,
+        StyleValue::SemanticColor(StyleSemanticColor::Token(token)) => {
+            add_size(&mut size, token.len().saturating_mul(2) + 16)?;
+        }
         _ => {}
     }
     Ok(size)
@@ -1418,9 +1763,10 @@ fn write_value_type(writer: &mut Writer, value_type: &StyleValueType) {
         StyleValueKind::Text => 6,
         StyleValueKind::Bytes => 7,
         StyleValueKind::Enum => 8,
+        StyleValueKind::SemanticColor => 9,
     });
     match value_type {
-        StyleValueType::Boolean | StyleValueType::Color => {}
+        StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {}
         StyleValueType::Integer { min, max } => {
             writer.i64(*min);
             writer.i64(*max);
@@ -1464,6 +1810,7 @@ fn read_value_type(reader: &mut Reader<'_>) -> Result<StyleValueType, StyleRegis
             max_flex_weight: reader.u32()?,
         }),
         5 => Ok(StyleValueType::Color),
+        9 => Ok(StyleValueType::SemanticColor),
         6 => StyleValueType::text(usize::try_from(reader.u32()?).unwrap_or(usize::MAX)),
         7 => StyleValueType::bytes(usize::try_from(reader.u32()?).unwrap_or(usize::MAX)),
         8 => {
@@ -1481,31 +1828,58 @@ fn read_value_type(reader: &mut Reader<'_>) -> Result<StyleValueType, StyleRegis
     }
 }
 
-fn write_value(writer: &mut Writer, value: &StyleValue) {
-    match value {
-        StyleValue::Boolean(value) => writer.u8(u8::from(*value)),
-        StyleValue::Integer(value) => writer.i64(*value),
-        StyleValue::FixedPoint { raw, scale } => {
+fn write_value(
+    writer: &mut Writer,
+    value: &StyleValue,
+    value_type: &StyleValueType,
+) -> Result<(), StyleRegistryError> {
+    match (value, value_type) {
+        (StyleValue::Boolean(value), StyleValueType::Boolean) => writer.u8(u8::from(*value)),
+        (StyleValue::Integer(value), StyleValueType::Integer { .. }) => writer.i64(*value),
+        (StyleValue::FixedPoint { raw, scale }, StyleValueType::FixedPoint { .. }) => {
             writer.i64(*raw);
             writer.u8(*scale);
         }
-        StyleValue::Fraction { numerator, denominator } => {
+        (StyleValue::Fraction { numerator, denominator }, StyleValueType::Fraction { .. }) => {
             writer.i64(*numerator);
             writer.u64(*denominator);
         }
-        StyleValue::Length(value) => write_length(writer, *value),
-        StyleValue::Color(value) => {
+        (StyleValue::Length(value), StyleValueType::Length { .. }) => write_length(writer, *value),
+        (StyleValue::Color(value), StyleValueType::Color) => {
             writer.u8(value.red);
             writer.u8(value.green);
             writer.u8(value.blue);
             writer.u8(value.alpha);
         }
-        StyleValue::Text(value) | StyleValue::Enum(value) => writer.string(value),
-        StyleValue::Bytes(value) => {
+        (StyleValue::Color(value), StyleValueType::SemanticColor) => {
+            writer.u8(2);
+            writer.u8(value.red);
+            writer.u8(value.green);
+            writer.u8(value.blue);
+            writer.u8(value.alpha);
+        }
+        (
+            StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
+            StyleValueType::SemanticColor,
+        ) => {
+            writer.u8(0);
+        }
+        (
+            StyleValue::SemanticColor(StyleSemanticColor::Token(token)),
+            StyleValueType::SemanticColor,
+        ) => {
+            writer.u8(1);
+            writer.string(token);
+        }
+        (StyleValue::Text(value), StyleValueType::Text { .. })
+        | (StyleValue::Enum(value), StyleValueType::Enum { .. }) => writer.string(value),
+        (StyleValue::Bytes(value), StyleValueType::Bytes { .. }) => {
             writer.u32(u32::try_from(value.len()).unwrap_or(u32::MAX));
             writer.bytes(value);
         }
+        _ => return Err(schema_mismatch("value does not match schema")),
     }
+    Ok(())
 }
 
 fn read_value(
@@ -1528,6 +1902,19 @@ fn read_value(
             reader.u8()?,
             reader.u8()?,
         )),
+        StyleValueType::SemanticColor => match reader.u8()? {
+            0 => StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
+            1 => StyleValue::SemanticColor(StyleSemanticColor::token(
+                reader.string(MAX_STYLE_PROPERTY_NAME_BYTES)?,
+            )?),
+            2 => StyleValue::Color(PaintColor::rgba(
+                reader.u8()?,
+                reader.u8()?,
+                reader.u8()?,
+                reader.u8()?,
+            )),
+            _ => return Err(invalid_encoding("unknown semantic color tag")),
+        },
         StyleValueType::Text { max_bytes } => {
             StyleValue::Text(reader.string(usize::try_from(*max_bytes).unwrap_or(usize::MAX))?)
         }
@@ -1610,6 +1997,84 @@ fn fallback_from_tag(tag: u8) -> Result<StyleFallbackCategory, StyleRegistryErro
     }
 }
 
+fn access_tag(value: StyleCatalogAccess) -> u8 {
+    match value {
+        StyleCatalogAccess::Authorable => 0,
+        StyleCatalogAccess::ContextOnly => 1,
+    }
+}
+
+fn access_from_tag(tag: u8) -> Result<StyleCatalogAccess, StyleRegistryError> {
+    match tag {
+        0 => Ok(StyleCatalogAccess::Authorable),
+        1 => Ok(StyleCatalogAccess::ContextOnly),
+        _ => Err(invalid_encoding("unknown style access tag")),
+    }
+}
+
+fn dependency_tag(value: StyleCatalogDependency) -> u8 {
+    match value {
+        StyleCatalogDependency::None => 0,
+        StyleCatalogDependency::State => 1,
+        StyleCatalogDependency::Viewport => 2,
+        StyleCatalogDependency::Container => 3,
+        StyleCatalogDependency::Capability => 4,
+        StyleCatalogDependency::Route => 5,
+        StyleCatalogDependency::ReducedMotion => 6,
+    }
+}
+
+fn dependency_from_tag(tag: u8) -> Result<StyleCatalogDependency, StyleRegistryError> {
+    match tag {
+        0 => Ok(StyleCatalogDependency::None),
+        1 => Ok(StyleCatalogDependency::State),
+        2 => Ok(StyleCatalogDependency::Viewport),
+        3 => Ok(StyleCatalogDependency::Container),
+        4 => Ok(StyleCatalogDependency::Capability),
+        5 => Ok(StyleCatalogDependency::Route),
+        6 => Ok(StyleCatalogDependency::ReducedMotion),
+        _ => Err(invalid_encoding("unknown style dependency tag")),
+    }
+}
+
+fn unknown_policy_tag(value: StyleContextUnknownPolicy) -> u8 {
+    match value {
+        StyleContextUnknownPolicy::Inactive => 0,
+        StyleContextUnknownPolicy::NotApplicable => 1,
+    }
+}
+
+fn unknown_policy_from_tag(tag: u8) -> Result<StyleContextUnknownPolicy, StyleRegistryError> {
+    match tag {
+        0 => Ok(StyleContextUnknownPolicy::Inactive),
+        1 => Ok(StyleContextUnknownPolicy::NotApplicable),
+        _ => Err(invalid_encoding("unknown style unknown-policy tag")),
+    }
+}
+
+fn generation_tag(value: StyleContextGeneration) -> u8 {
+    match value {
+        StyleContextGeneration::Static => 0,
+        StyleContextGeneration::Frame => 1,
+        StyleContextGeneration::Viewport => 2,
+        StyleContextGeneration::Container => 3,
+        StyleContextGeneration::CapabilityProfile => 4,
+        StyleContextGeneration::RouteSession => 5,
+    }
+}
+
+fn generation_from_tag(tag: u8) -> Result<StyleContextGeneration, StyleRegistryError> {
+    match tag {
+        0 => Ok(StyleContextGeneration::Static),
+        1 => Ok(StyleContextGeneration::Frame),
+        2 => Ok(StyleContextGeneration::Viewport),
+        3 => Ok(StyleContextGeneration::Container),
+        4 => Ok(StyleContextGeneration::CapabilityProfile),
+        5 => Ok(StyleContextGeneration::RouteSession),
+        _ => Err(invalid_encoding("unknown style generation tag")),
+    }
+}
+
 fn schema_literal(value_type: &StyleValueType) -> String {
     match value_type {
         StyleValueType::Boolean => String::from("{ kind: \"boolean\" }"),
@@ -1633,6 +2098,7 @@ fn schema_literal(value_type: &StyleValueType) -> String {
             "{{ kind: \"length\", maxFixed: {max_fixed}, maxPercent: {max_percent}, maxFlexWeight: {max_flex_weight} }}"
         ),
         StyleValueType::Color => String::from("{ kind: \"color\" }"),
+        StyleValueType::SemanticColor => String::from("{ kind: \"semantic-color\" }"),
         StyleValueType::Text { max_bytes } => {
             format!("{{ kind: \"text\", maxBytes: {max_bytes} }}")
         }
@@ -1646,7 +2112,7 @@ fn schema_literal(value_type: &StyleValueType) -> String {
     }
 }
 
-fn value_literal(value: &StyleValue) -> String {
+fn value_literal(value: &StyleValue, value_type: &StyleValueType) -> String {
     match value {
         StyleValue::Boolean(value) => format!("{{ kind: \"boolean\", value: {value} }}"),
         StyleValue::Integer(value) => {
@@ -1663,10 +2129,23 @@ fn value_literal(value: &StyleValue) -> String {
         StyleValue::Length(value) => {
             format!("{{ kind: \"length\", value: {} }}", length_literal(*value))
         }
+        StyleValue::Color(value) if matches!(value_type, StyleValueType::SemanticColor) => format!(
+            "{{ kind: \"semantic-color\", value: {{ kind: \"rgba\", red: {}, green: {}, blue: {}, alpha: {} }} }}",
+            value.red, value.green, value.blue, value.alpha
+        ),
         StyleValue::Color(value) => format!(
             "{{ kind: \"color\", value: {{ red: {}, green: {}, blue: {}, alpha: {} }} }}",
             value.red, value.green, value.blue, value.alpha
         ),
+        StyleValue::SemanticColor(value) => match value {
+            StyleSemanticColor::TerminalDefault => {
+                String::from("{ kind: \"semantic-color\", value: \"terminal-default\" }")
+            }
+            StyleSemanticColor::Token(token) => format!(
+                "{{ kind: \"semantic-color\", value: {{ kind: \"token\", name: {} }} }}",
+                json_string(token)
+            ),
+        },
         StyleValue::Text(value) => format!("{{ kind: \"text\", value: {} }}", json_string(value)),
         StyleValue::Bytes(value) => format!(
             "{{ kind: \"bytes\", value: [{}] }}",
@@ -2420,6 +2899,12 @@ mod tests {
                     StyleValueType::enumeration(["off", "on"]).expect("enum"),
                     StyleValue::enum_member("on"),
                 ),
+                core_entry(
+                    10,
+                    "semantic-color",
+                    StyleValueType::SemanticColor,
+                    StyleValue::SemanticColor(StyleSemanticColor::token("accent").expect("token")),
+                ),
                 StyleRegistryEntry::new(
                     StylePropertyId::new(extension_id).expect("extension id"),
                     "plugin.alpha",
@@ -2568,6 +3053,63 @@ mod tests {
         assert!(metadata.contains("kind: \"fraction\""));
         let bytes = registry.canonical_bytes().expect("bytes");
         assert_eq!(StyleRegistry::from_bytes(&bytes).expect("round trip"), registry);
+    }
+
+    #[test]
+    fn context_metadata_and_semantic_colors_are_canonical_registry_fields() {
+        let context = core_entry(1, "hover", StyleValueType::Boolean, StyleValue::Boolean(false))
+            .with_context(
+                StyleCatalogAccess::ContextOnly,
+                StyleCatalogDependency::State,
+                StyleContextUnknownPolicy::Inactive,
+                StyleContextGeneration::Frame,
+            )
+            .expect("context metadata");
+        assert!(context.is_context_only());
+        assert_eq!(context.dependency(), StyleCatalogDependency::State);
+        assert_eq!(context.unknown_policy(), StyleContextUnknownPolicy::Inactive);
+        assert_eq!(context.generation(), StyleContextGeneration::Frame);
+
+        let color = core_entry(
+            2,
+            "color",
+            StyleValueType::SemanticColor,
+            StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
+        );
+        let token = core_entry(
+            3,
+            "background-color",
+            StyleValueType::SemanticColor,
+            StyleValue::SemanticColor(StyleSemanticColor::token("canvas").expect("token")),
+        );
+        let explicit = core_entry(
+            4,
+            "explicit-color",
+            StyleValueType::SemanticColor,
+            StyleValue::Color(PaintColor::rgba(1, 2, 3, 4)),
+        );
+        let registry = StyleRegistry::new(
+            CURRENT_STYLE_REGISTRY_REVISION,
+            [context, color, token, explicit],
+            [],
+        )
+        .expect("registry");
+        let bytes = registry.canonical_bytes().expect("canonical bytes");
+        assert_eq!(StyleRegistry::from_bytes(&bytes).expect("round trip"), registry);
+        let metadata = registry.frontend_metadata().expect("frontend metadata");
+        assert!(metadata.contains("kind: \"semantic-color\""));
+        assert!(metadata.contains("terminal-default"));
+        assert!(metadata.contains("name: \"canvas\""));
+
+        let invalid = core_entry(4, "invalid", StyleValueType::Boolean, StyleValue::Boolean(false))
+            .with_context(
+                StyleCatalogAccess::Authorable,
+                StyleCatalogDependency::State,
+                StyleContextUnknownPolicy::Inactive,
+                StyleContextGeneration::Frame,
+            )
+            .expect_err("authorable runtime metadata");
+        assert_eq!(invalid.kind(), StyleRegistryErrorKind::ConflictingProperty);
     }
 
     #[test]
@@ -2727,7 +3269,7 @@ mod tests {
         );
         let root = object(&parsed, "StyleIR registry manifest");
         assert_eq!(string_field(root, "contractId"), "sytui.style-registry");
-        assert_eq!(string_field(root, "revision"), "0.1");
+        assert_eq!(string_field(root, "revision"), "0.2");
         assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
         assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
         assert_eq!(string_field(root, "manifestDigest"), STYLE_REGISTRY_MANIFEST_DIGEST);
@@ -2743,6 +3285,9 @@ mod tests {
                 "endianness",
                 "entryOrder",
                 "fallbackTags",
+                "accessTags",
+                "dependencyTags",
+                "generationTags",
                 "headerOrder",
                 "initialValueOrder",
                 "inheritanceTags",
@@ -2750,6 +3295,8 @@ mod tests {
                 "magic",
                 "ordering",
                 "rangeOrder",
+                "semanticColorTags",
+                "unknownPolicyTags",
                 "valueTypeOrder",
                 "valueTypeTags",
             ],
@@ -2775,7 +3322,11 @@ mod tests {
                 "valueType",
                 "initialValue",
                 "inheritance:u8",
-                "fallback:u8"
+                "fallback:u8",
+                "access:u8",
+                "dependency:u8",
+                "unknownPolicy:u8",
+                "generation:u8"
             ]
         );
         let tags = binary_object.get("valueTypeTags").expect("value type tags");
@@ -2790,6 +3341,7 @@ mod tests {
                 "fraction",
                 "integer",
                 "length",
+                "semantic-color",
                 "text",
             ],
             "value type tags",
@@ -2805,6 +3357,7 @@ mod tests {
             ("text", 6),
             ("bytes", 7),
             ("enum", 8),
+            ("semantic-color", 9),
         ] {
             assert_eq!(number_field(tag_object, name), expected);
         }
@@ -2813,6 +3366,58 @@ mod tests {
         let length_tag_object = object(length_tags, "length tags");
         for (name, expected) in [("fixed", 0), ("percent", 1), ("auto", 2), ("flex", 3)] {
             assert_eq!(number_field(length_tag_object, name), expected);
+        }
+        let semantic_color_tags =
+            binary_object.get("semanticColorTags").expect("semantic color tags");
+        exact_keys(semantic_color_tags, &["terminal-default", "token"], "semantic color tags");
+        let semantic_color_tag_object = object(semantic_color_tags, "semantic color tags");
+        assert_eq!(number_field(semantic_color_tag_object, "terminal-default"), 0);
+        assert_eq!(number_field(semantic_color_tag_object, "token"), 1);
+        let access_tags = binary_object.get("accessTags").expect("access tags");
+        exact_keys(access_tags, &["authorable", "context-only"], "access tags");
+        let access_tag_object = object(access_tags, "access tags");
+        assert_eq!(number_field(access_tag_object, "authorable"), 0);
+        assert_eq!(number_field(access_tag_object, "context-only"), 1);
+        let dependency_tags = binary_object.get("dependencyTags").expect("dependency tags");
+        exact_keys(
+            dependency_tags,
+            &["none", "state", "viewport", "container", "capability", "route", "reduced-motion"],
+            "dependency tags",
+        );
+        let dependency_tag_object = object(dependency_tags, "dependency tags");
+        for (name, expected) in [
+            ("none", 0),
+            ("state", 1),
+            ("viewport", 2),
+            ("container", 3),
+            ("capability", 4),
+            ("route", 5),
+            ("reduced-motion", 6),
+        ] {
+            assert_eq!(number_field(dependency_tag_object, name), expected);
+        }
+        let unknown_policy_tags =
+            binary_object.get("unknownPolicyTags").expect("unknown policy tags");
+        exact_keys(unknown_policy_tags, &["inactive", "not-applicable"], "unknown policy tags");
+        let unknown_policy_tag_object = object(unknown_policy_tags, "unknown policy tags");
+        assert_eq!(number_field(unknown_policy_tag_object, "inactive"), 0);
+        assert_eq!(number_field(unknown_policy_tag_object, "not-applicable"), 1);
+        let generation_tags = binary_object.get("generationTags").expect("generation tags");
+        exact_keys(
+            generation_tags,
+            &["static", "frame", "viewport", "container", "capability-profile", "route-session"],
+            "generation tags",
+        );
+        let generation_tag_object = object(generation_tags, "generation tags");
+        for (name, expected) in [
+            ("static", 0),
+            ("frame", 1),
+            ("viewport", 2),
+            ("container", 3),
+            ("capability-profile", 4),
+            ("route-session", 5),
+        ] {
+            assert_eq!(number_field(generation_tag_object, name), expected);
         }
         let inheritance_tags = binary_object.get("inheritanceTags").expect("inheritance tags");
         exact_keys(inheritance_tags, &["inherited", "not-inherited"], "inheritance tags");
@@ -2847,6 +3452,7 @@ mod tests {
                 "fraction",
                 "integer",
                 "length",
+                "semantic-color",
                 "text",
             ],
             "value type order",
@@ -2859,6 +3465,7 @@ mod tests {
             ("fraction", vec!["maxDenominator:u64", "minNumerator:i64", "maxNumerator:i64"]),
             ("length", vec!["maxFixed:u32", "maxPercent:u32", "maxFlexWeight:u32"]),
             ("color", vec![]),
+            ("semantic-color", vec![]),
             ("text", vec!["maxBytes:u32"]),
             ("bytes", vec!["maxBytes:u32"]),
             ("enum", vec!["count:u16", "values:utf8[]"]),
@@ -2878,6 +3485,7 @@ mod tests {
                 "fraction",
                 "integer",
                 "length",
+                "semantic-color",
                 "text",
             ],
             "initial value order",
@@ -2890,6 +3498,7 @@ mod tests {
             ("fraction", vec!["numerator:i64", "denominator:u64"]),
             ("length", vec!["lengthTag:u8", "tag-payload"]),
             ("color", vec!["red:u8", "green:u8", "blue:u8", "alpha:u8"]),
+            ("semantic-color", vec!["semanticColorTag:u8", "token:utf8 when tag=token"]),
             ("text", vec!["length:u32", "bytes:utf8"]),
             ("bytes", vec!["length:u32", "bytes:u8[]"]),
             ("enum", vec!["length:u32", "bytes:utf8"]),
@@ -2943,7 +3552,7 @@ mod tests {
         );
         let vector_object = object(vector, "StyleIR registry vector");
         assert_eq!(string_field(vector_object, "id"), "all-value-kinds");
-        assert_eq!(string_field(vector_object, "revision"), "0.1");
+        assert_eq!(string_field(vector_object, "revision"), "0.2");
         let binary_bytes = decode_hex(string_field(vector_object, "canonicalBytesHex"));
         let frontend_bytes = decode_hex(string_field(vector_object, "frontendMetadataUtf8Hex"));
         assert_eq!(hex(&binary_bytes), string_field(vector_object, "canonicalBytesHex"));
