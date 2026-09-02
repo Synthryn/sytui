@@ -479,7 +479,7 @@ fn base64_len(bytes: usize) -> Result<usize, KittyFramingError> {
         .ok_or(KittyFramingError::ArithmeticOverflow)
 }
 
-fn encode_base64(input: &[u8], output: &mut Vec<u8>) {
+pub(crate) fn encode_base64(input: &[u8], output: &mut Vec<u8>) {
     for group in input.chunks(3) {
         let first = group[0];
         let second = group.get(1).copied();
