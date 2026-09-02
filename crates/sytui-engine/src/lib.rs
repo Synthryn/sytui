@@ -33,9 +33,12 @@ mod renderer_backend;
 mod retained_render;
 mod rgba_surface;
 mod screen;
+mod style_cascade;
 mod style_catalog;
 mod style_ir;
 mod style_registry;
+mod style_theme;
+mod style_units;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -215,6 +218,12 @@ pub use screen::{
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
 };
+pub use style_cascade::{
+    ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
+    StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
+    StyleCascadeProvenance, StyleCascadeResult, StyleCascadeValue, StyleDeclaration, StyleLayer,
+    StyleProvenance, resolve_style_cascade,
+};
 pub use style_catalog::{
     CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
     STYLE_CATALOG_MANIFEST_DIGEST, STYLE_UTILITY_INVENTORY, STYLE_VARIANT_INVENTORY,
@@ -234,6 +243,24 @@ pub use style_registry::{
     StyleExtensionRange, StyleFallbackCategory, StyleInheritance, StylePropertyId, StyleRegistry,
     StyleRegistryEntry, StyleRegistryError, StyleRegistryErrorKind, StyleValue, StyleValueKind,
     StyleValueType,
+};
+pub use style_theme::{
+    ComputedStyle as ThemeComputedStyle, MAX_STYLE_THEME_BYTES_VALUE,
+    MAX_STYLE_THEME_CHANGE_HISTORY, MAX_STYLE_THEME_NAMESPACE_BYTES, MAX_STYLE_THEME_NAMESPACES,
+    MAX_STYLE_THEME_REFERENCE_DEPTH, MAX_STYLE_THEME_TOKEN_NAME_BYTES, MAX_STYLE_THEME_TOKENS,
+    MAX_STYLE_THEME_VALUE_BYTES, STYLE_THEME_DEFAULT_NAMESPACE, StyleComputedStyle,
+    StyleDeclarations, StyleDependencySet, StyleResolver, StyleTheme, StyleThemeChange,
+    StyleThemeDiagnostic, StyleThemeDiagnosticCode, StyleThemeError, StyleThemeErrorKind,
+    StyleThemeIdentity, StyleThemeResolver, StyleToken, StyleTokenNamespace, StyleTokenReference,
+    StyleTokenValue, StyleValueOrigin, StyleValueProvenance, StyleValueResolution,
+    StyleValueSource, StyleVariable, StyleVariableReference, ThemeToken, ThemeTokenReference,
+    ThemeTokenValue, resolve_style, resolve_style_token,
+};
+pub use style_units::{
+    MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
+    MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, StyleAxis, StyleLength, StyleLengthValue,
+    StyleResolutionContext, StyleResolutionTarget, StyleSnap, StyleUnit, StyleUnitAxis,
+    StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
