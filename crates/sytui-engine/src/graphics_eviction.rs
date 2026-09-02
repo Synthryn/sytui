@@ -914,6 +914,81 @@ impl GraphicsEvictionManager {
         Ok(result)
     }
 
+    /// Prepare teardown for one owned placement and resource only.
+    ///
+    /// Other placements and resources remain in the candidate state. The
+    /// caller must acknowledge the returned intents before committing, just
+    /// as with ordinary reconciliation. Whole-session cleanup remains the
+    /// responsibility of [`Self::prepare_eviction`] or reconciliation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the epoch is stale, cleanup is pending, or the
+    /// placement/resource pair is not retained by this manager.
+    pub fn prepare_surface_cleanup(
+        &mut self,
+        epoch: u64,
+        resource: PaintResourceRef,
+        placement_id: u64,
+    ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
+        self.ensure_no_pending()?;
+        if epoch < self.epoch {
+            return Err(GraphicsEvictionError::StaleEpoch {
+                current: self.epoch,
+                requested: epoch,
+            });
+        }
+        let placement = self
+            .placements
+            .get(&placement_id)
+            .copied()
+            .ok_or(GraphicsEvictionError::UnknownIntent)?
+            .placement;
+        if placement.resource() != resource {
+            return Err(GraphicsEvictionError::UnknownIntent);
+        }
+        if !self.resources.contains_key(&resource) {
+            return Err(GraphicsEvictionError::MissingResource { resource });
+        }
+
+        let token = self.next_cleanup_token()?;
+        let base_state = self.state_fingerprint();
+        let mut candidate = self.clone_without_pending();
+        candidate.epoch = epoch;
+        candidate.placements.remove(&placement_id);
+        let mut result = GraphicsEvictionResult::new(token, epoch);
+        result.terminal_deletions.push(GraphicsTerminalPlacementDeletion { token, placement });
+        let reclaimable = candidate.resources.get(&resource).is_some_and(|entry| {
+            entry.references == 0
+                && !entry.explicit_visible
+                && !candidate.placement_uses_resource(resource)
+        });
+        if reclaimable {
+            let entry = candidate
+                .resources
+                .remove(&resource)
+                .ok_or(GraphicsEvictionError::MissingResource { resource })?;
+            result.resource_reclaims.push(GraphicsResourceReclaim {
+                token,
+                resource,
+                bytes: entry.bytes,
+            });
+        }
+        self.advance_cleanup_token(token)?;
+        candidate.next_cleanup_generation = self.next_cleanup_generation;
+        self.pending = Some(Box::new(PendingEviction {
+            base_state,
+            token,
+            epoch,
+            plan: None,
+            candidate: Box::new(candidate),
+            result: result.clone(),
+            acknowledged_terminal: BTreeSet::new(),
+            acknowledged_resources: BTreeSet::new(),
+        }));
+        Ok(result)
+    }
+
     fn ensure_no_pending(&self) -> Result<(), GraphicsEvictionError> {
         self.pending.as_ref().map_or(Ok(()), |_| Err(GraphicsEvictionError::PendingCleanup))
     }
