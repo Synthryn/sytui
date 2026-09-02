@@ -26,7 +26,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 136;
 
 /// SHA-256 digest of the checked-in layout/text/cell catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "f763e7716190d114a59184b2bb06b2c99c6ab6ffb2a4bac0be4457be67731d59";
+    "a6b429817c10396b38ba92badd14bbf1cb717849124bb6c3532d8a4353e923a5";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -211,6 +211,11 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
         property: "overflow",
         values: &["visible"],
     },
+    StyleUtilityContract {
+        utility: "justify-center",
+        property: "justify-content",
+        values: &["center"],
+    },
     StyleUtilityContract { utility: "bold", property: "font-weight", values: &["bold"] },
     StyleUtilityContract { utility: "italic", property: "font-style", values: &["italic"] },
     StyleUtilityContract {
@@ -279,6 +284,8 @@ pub enum StyleInvalidation {
     LayoutPaint,
     /// Text and paint both depend on the value.
     TextPaint,
+    /// Accessibility and pointer geometry both depend on the value.
+    SemanticsHitTest,
     /// Layout, text, and paint all depend on the value.
     LayoutTextPaint,
 }
@@ -301,6 +308,7 @@ impl StyleInvalidation {
             Self::TextPaint => {
                 DirtyFlags::TEXT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
             }
+            Self::SemanticsHitTest => DirtyFlags::SEMANTICS.union(DirtyFlags::HIT_TEST),
         }
     }
 
@@ -314,6 +322,7 @@ impl StyleInvalidation {
             Self::LayoutText => "layout-text",
             Self::LayoutPaint => "layout-paint",
             Self::TextPaint => "text-paint",
+            Self::SemanticsHitTest => "semantics-hit-test",
             Self::LayoutTextPaint => "layout-text-paint",
         }
     }
@@ -769,8 +778,12 @@ impl StyleCatalog {
             "export const STYLE_CATALOG_REVISION = {:?} as const;",
             self.revision.to_string()
         );
+        let _ = writeln!(
+            output,
+            "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"
+        );
         output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\";\n");
-        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"layout-text-paint\";\n");
+        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"layout-text-paint\";\n");
         output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
         output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\";\n");
         output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
@@ -953,14 +966,12 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        push_fraction(
+        unsupported_fraction(
             &mut builder,
             "aspect-ratio",
             StylePropertyFamily::Sizing,
-            StyleInvalidation::Layout,
             StyleValue::fraction(1, 1),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "aspect-ratio is optional/auto until a canonical unset value is available",
         );
         push_enum(
             &mut builder,
@@ -1285,7 +1296,7 @@ impl StyleCatalog {
             &mut builder,
             "font-weight",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Paint,
+            StyleInvalidation::LayoutTextPaint,
             &["bold", "normal"],
             "normal",
             StyleInheritance::Inherited,
@@ -1295,7 +1306,7 @@ impl StyleCatalog {
             &mut builder,
             "font-style",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Paint,
+            StyleInvalidation::LayoutTextPaint,
             &["italic", "normal"],
             "normal",
             StyleInheritance::Inherited,
@@ -1317,7 +1328,7 @@ impl StyleCatalog {
             &mut builder,
             "letter-spacing",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             -i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
             i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
             StyleValue::Integer(0),
@@ -1328,7 +1339,7 @@ impl StyleCatalog {
             &mut builder,
             "text-align",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["center", "end", "justify", "start"],
             "start",
             StyleInheritance::Inherited,
@@ -1338,7 +1349,7 @@ impl StyleCatalog {
             &mut builder,
             "text-wrap",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["nowrap", "wrap"],
             "wrap",
             StyleInheritance::Inherited,
@@ -1348,7 +1359,7 @@ impl StyleCatalog {
             &mut builder,
             "white-space",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["normal", "nowrap", "pre", "pre-wrap"],
             "normal",
             StyleInheritance::Inherited,
@@ -1358,7 +1369,7 @@ impl StyleCatalog {
             &mut builder,
             "text-overflow",
             StylePropertyFamily::Typography,
-            StyleInvalidation::TextPaint,
+            StyleInvalidation::LayoutTextPaint,
             &["clip", "ellipsis"],
             "clip",
             StyleInheritance::Inherited,
@@ -1368,7 +1379,7 @@ impl StyleCatalog {
             &mut builder,
             "text-transform",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["lowercase", "none", "uppercase"],
             "none",
             StyleInheritance::Inherited,
@@ -1398,9 +1409,9 @@ impl StyleCatalog {
             &mut builder,
             "tab-size",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
-            1,
-            64,
+            StyleInvalidation::LayoutText,
+            4,
+            4,
             StyleValue::Integer(4),
             StyleInheritance::Inherited,
             StyleFallbackCategory::Cell,
@@ -1409,7 +1420,7 @@ impl StyleCatalog {
             &mut builder,
             "word-break",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["break-all", "normal"],
             "normal",
             StyleInheritance::Inherited,
@@ -1419,7 +1430,7 @@ impl StyleCatalog {
             &mut builder,
             "overflow-wrap",
             StylePropertyFamily::Typography,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["anywhere", "normal"],
             "normal",
             StyleInheritance::Inherited,
@@ -1451,7 +1462,7 @@ impl StyleCatalog {
             &mut builder,
             "glyph-profile",
             StylePropertyFamily::TerminalCell,
-            StyleInvalidation::TextPaint,
+            StyleInvalidation::LayoutTextPaint,
             &["ascii", "unicode"],
             "unicode",
             StyleInheritance::Inherited,
@@ -1461,7 +1472,7 @@ impl StyleCatalog {
             &mut builder,
             "selectable",
             StylePropertyFamily::TerminalCell,
-            StyleInvalidation::Paint,
+            StyleInvalidation::SemanticsHitTest,
             true,
             StyleInheritance::Inherited,
             StyleFallbackCategory::Cell,
@@ -1470,7 +1481,7 @@ impl StyleCatalog {
             &mut builder,
             "unicode-width",
             StylePropertyFamily::TerminalCell,
-            StyleInvalidation::Text,
+            StyleInvalidation::LayoutText,
             &["ambiguous-wide", "narrow"],
             "narrow",
             StyleInheritance::Inherited,
@@ -1805,13 +1816,12 @@ fn validate_id_name_lock(entries: &[StyleCatalogEntry]) -> Result<(), StyleRegis
 
 struct CatalogBuilder {
     entries: Vec<StyleCatalogEntry>,
-    next_id: u32,
     error: Option<StyleRegistryError>,
 }
 
 impl CatalogBuilder {
     fn new() -> Self {
-        Self { entries: Vec::new(), next_id: 1, error: None }
+        Self { entries: Vec::new(), error: None }
     }
 
     fn record(&mut self, error: StyleRegistryError) {
@@ -1846,7 +1856,15 @@ fn push_entry(
     if builder.error.is_some() {
         return;
     }
-    let property_id = match StylePropertyId::new(builder.next_id) {
+    let Some((id, _)) =
+        STYLE_CATALOG_ID_NAME_LOCK.iter().find(|(_, locked_name)| *locked_name == name)
+    else {
+        builder.record(StyleRegistryError::new_for_catalog(
+            "canonical style catalog property is missing from its ID lock",
+        ));
+        return;
+    };
+    let property_id = match StylePropertyId::new(*id) {
         Ok(property_id) => property_id,
         Err(error) => {
             builder.record(error);
@@ -1869,7 +1887,6 @@ fn push_entry(
         }
     };
     builder.entries.push(StyleCatalogEntry::new(metadata, family, invalidation, support));
-    builder.next_id = builder.next_id.saturating_add(1);
 }
 
 fn value_policy_for(name: &str) -> StyleCatalogValuePolicy {
@@ -2058,14 +2075,18 @@ fn count_grid_tracks(repeats: usize, nested: usize) -> Result<usize, StyleRegist
 }
 
 fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryError> {
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(StyleRegistryError::new_for_catalog(
-            "grid track values must use unsigned decimal numbers",
-        ));
-    }
-    let value = value.parse::<u32>().map_err(|_| {
-        StyleRegistryError::new_for_catalog("grid track number is outside its numeric limit")
-    })?;
+    let value = if suffix == "%" {
+        percent_to_basis_points(value)?
+    } else {
+        if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(StyleRegistryError::new_for_catalog(
+                "grid track values must use unsigned decimal numbers",
+            ));
+        }
+        value.parse::<u32>().map_err(|_| {
+            StyleRegistryError::new_for_catalog("grid track number is outside its numeric limit")
+        })?
+    };
     let maximum = match suffix {
         "c" => crate::style_ir::MAX_STYLE_DIMENSION,
         "fr" => crate::style_ir::MAX_STYLE_FLEX_WEIGHT,
@@ -2078,6 +2099,43 @@ fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryEr
         ));
     }
     Ok(())
+}
+
+fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryError> {
+    let (whole, fraction) =
+        value.split_once('.').map_or((value, None), |(whole, fraction)| (whole, Some(fraction)));
+    if whole.is_empty() || !whole.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid percentage must use unsigned decimal numbers",
+        ));
+    }
+    let whole = whole.parse::<u32>().map_err(|_| {
+        StyleRegistryError::new_for_catalog("grid percentage is outside its numeric limit")
+    })?;
+    let whole = whole.checked_mul(100).ok_or_else(|| {
+        StyleRegistryError::new_for_catalog("grid percentage basis-point conversion overflows")
+    })?;
+    let fractional = match fraction {
+        None => 0,
+        Some(value) if value.len() <= 2 && value.bytes().all(|byte| byte.is_ascii_digit()) => {
+            let fractional_digits = value.len();
+            let value = value.parse::<u32>().map_err(|_| {
+                StyleRegistryError::new_for_catalog("grid percentage is outside its numeric limit")
+            })?;
+            value * if fractional_digits == 1 { 10 } else { 1 }
+        }
+        Some(_) => {
+            return Err(StyleRegistryError::new_for_catalog(
+                "grid percentage supports at most two fractional decimal places",
+            ));
+        }
+    };
+    whole
+        .checked_add(fractional)
+        .filter(|value| *value <= crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS)
+        .ok_or_else(|| {
+            StyleRegistryError::new_for_catalog("grid percentage exceeds its basis-point limit")
+        })
 }
 
 fn validate_grid_line_name(value: &str) -> Result<(), StyleRegistryError> {
@@ -2202,39 +2260,6 @@ fn push_fixed_point(
     fallback: StyleFallbackCategory,
 ) {
     let value_type = match StyleValueType::fixed_point(scale, min_raw, max_raw) {
-        Ok(value_type) => value_type,
-        Err(error) => {
-            builder.record(error);
-            return;
-        }
-    };
-    push_entry(
-        builder,
-        name,
-        family,
-        invalidation,
-        value_type,
-        initial,
-        inheritance,
-        fallback,
-        StyleSupport::Accepted,
-    );
-}
-
-fn push_fraction(
-    builder: &mut CatalogBuilder,
-    name: &str,
-    family: StylePropertyFamily,
-    invalidation: StyleInvalidation,
-    initial: StyleValue,
-    inheritance: StyleInheritance,
-    fallback: StyleFallbackCategory,
-) {
-    let value_type = match StyleValueType::fraction(
-        u64::from(crate::style_ir::MAX_STYLE_FLEX_WEIGHT),
-        1,
-        1_000_000,
-    ) {
         Ok(value_type) => value_type,
         Err(error) => {
             builder.record(error);
@@ -2448,6 +2473,27 @@ fn unsupported_length(
     reason: &str,
 ) {
     unsupported_entry(builder, name, family, StyleValueType::length(), initial, reason);
+}
+
+fn unsupported_fraction(
+    builder: &mut CatalogBuilder,
+    name: &str,
+    family: StylePropertyFamily,
+    initial: StyleValue,
+    reason: &str,
+) {
+    let value_type = match StyleValueType::fraction(
+        u64::from(crate::style_ir::MAX_STYLE_FLEX_WEIGHT),
+        1,
+        1_000_000,
+    ) {
+        Ok(value_type) => value_type,
+        Err(error) => {
+            builder.record(error);
+            return;
+        }
+    };
+    unsupported_entry(builder, name, family, value_type, initial, reason);
 }
 
 fn json_string(value: &str) -> String {
@@ -2985,6 +3031,12 @@ mod tests {
         value
     }
 
+    fn manifest_digest_payload(value: &JsonValue) -> JsonValue {
+        let mut value = without_manifest_digest(value);
+        value.as_object_mut_for_test().remove("vectors");
+        value
+    }
+
     fn decode_hex(value: &str) -> Vec<u8> {
         assert_eq!(value.len() % 2, 0, "golden hex has an odd length");
         value
@@ -3183,7 +3235,10 @@ mod tests {
         assert_eq!(text_align.inheritance(), StyleInheritance::Inherited);
         assert_eq!(
             text_align.dirty_flags(),
-            DirtyFlags::TEXT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
+            DirtyFlags::LAYOUT
+                .union(DirtyFlags::TEXT)
+                .union(DirtyFlags::PAINT)
+                .union(DirtyFlags::HIT_TEST)
         );
 
         let cursor =
@@ -3214,15 +3269,19 @@ mod tests {
         assert!(grid.validate_value(&StyleValue::text("repeat(2, minmax(8c, 1fr)) 25%")).is_ok());
         assert!(grid.validate_value(&StyleValue::text("browser-css")).is_err());
         assert!(grid.validate_value(&StyleValue::text("repeat(64, repeat(2, 1fr))")).is_err());
+        assert!(grid.validate_value(&StyleValue::text("12.5% 1fr")).is_ok());
+        assert!(grid.validate_value(&StyleValue::text("12.345% 1fr")).is_err());
 
         let ratio = catalog.get_by_name(STYLE_CORE_NAMESPACE, "aspect-ratio").expect("ratio");
+        assert!(ratio.is_unsupported());
+        assert!(ratio.unsupported_reason().is_some());
         assert!(ratio.validate_value(&StyleValue::fraction(0, 1)).is_err());
         assert!(ratio.validate_value(&StyleValue::fraction(16, 9)).is_ok());
 
         let tab_size = catalog.get_by_name(STYLE_CORE_NAMESPACE, "tab-size").expect("tab size");
         assert_eq!(tab_size.initial_value(), &StyleValue::Integer(4));
-        assert!(tab_size.validate_value(&StyleValue::Integer(64)).is_ok());
-        assert!(tab_size.validate_value(&StyleValue::Integer(65)).is_err());
+        assert!(tab_size.validate_value(&StyleValue::Integer(4)).is_ok());
+        assert!(tab_size.validate_value(&StyleValue::Integer(5)).is_err());
     }
 
     #[test]
@@ -3243,6 +3302,41 @@ mod tests {
             justify.value_type().enum_values().expect("justify values"),
             ["center", "end", "space-around", "space-between", "space-evenly", "start",]
         );
+    }
+
+    #[test]
+    fn metric_text_properties_close_over_layout_text_paint_and_hit_test() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        let required = DirtyFlags::LAYOUT
+            .union(DirtyFlags::TEXT)
+            .union(DirtyFlags::PAINT)
+            .union(DirtyFlags::HIT_TEST);
+        for name in [
+            "font-weight",
+            "font-style",
+            "line-height",
+            "letter-spacing",
+            "text-align",
+            "text-wrap",
+            "white-space",
+            "text-overflow",
+            "text-transform",
+            "vertical-align",
+            "tab-size",
+            "word-break",
+            "overflow-wrap",
+            "glyph-profile",
+            "unicode-width",
+        ] {
+            assert_eq!(
+                catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name).dirty_flags(),
+                required,
+                "{name}"
+            );
+        }
+        let selectable =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "selectable").expect("selectable");
+        assert_eq!(selectable.dirty_flags(), DirtyFlags::SEMANTICS.union(DirtyFlags::HIT_TEST));
     }
 
     #[test]
@@ -3268,6 +3362,7 @@ mod tests {
         assert_eq!(metadata, catalog.frontend_metadata().expect("repeat metadata"));
         assert!(metadata.contains("STYLE_CATALOG_PROPERTIES"));
         assert!(metadata.contains("STYLE_CATALOG_REVISION"));
+        assert!(metadata.contains("STYLE_CATALOG_MANIFEST_DIGEST"));
         assert!(metadata.contains("STYLE_REGISTRY_REVISION"));
         assert!(metadata.contains("StyleCatalogFamily = \"sizing\""));
         assert!(metadata.contains("StyleCatalogInvalidation = \"none\""));
@@ -3304,7 +3399,7 @@ mod tests {
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
             manifest_string(root, "digestScope"),
-            "canonical-json-with-manifestDigest-omitted"
+            "canonical-json-with-manifestDigest-and-vectors-omitted"
         );
         assert_eq!(manifest_string(root, "namespace"), STYLE_CORE_NAMESPACE);
         assert_eq!(manifest_string(root, "entryOrder"), "ascending id");
@@ -3339,6 +3434,7 @@ mod tests {
                 "layout-text",
                 "layout-paint",
                 "text-paint",
+                "semantics-hit-test",
                 "layout-text-paint",
             ]
         );
@@ -3455,7 +3551,7 @@ mod tests {
         let manifest_digest = manifest_string(root, "manifestDigest");
         assert_eq!(manifest_digest, STYLE_CATALOG_MANIFEST_DIGEST);
         assert_eq!(
-            sha256_hex(canonical_json(&without_manifest_digest(&document)).as_bytes()),
+            sha256_hex(canonical_json(&manifest_digest_payload(&document)).as_bytes()),
             manifest_digest
         );
     }
