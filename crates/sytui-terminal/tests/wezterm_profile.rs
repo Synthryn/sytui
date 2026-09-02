@@ -13,8 +13,8 @@ use sytui_terminal::{
 };
 
 const WEZTERM_PLATFORM: &str = "macos-arm64";
-const WEZTERM_ROUTE: &str = "wezterm-unavailable-macos-arm64";
-const WEZTERM_VERSION: Option<&str> = None;
+const WEZTERM_ROUTE: &str = "wezterm-20240203-110809-5046fc22-macos-arm64";
+const WEZTERM_VERSION: Option<&str> = Some("20240203-110809-5046fc22");
 const WEZTERM_FEATURE_COUNT: usize = 15;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -392,10 +392,10 @@ fn wezterm_plan() -> KittyFramePlan {
 }
 
 #[test]
-fn wezterm_fixture_pins_unavailable_platform_without_identity_inference() {
+fn wezterm_fixture_pins_profile_without_identity_inference() {
     let fixture = WezTermProfileFixture::uncertified(7);
     assert_eq!(fixture.identity_hint, "WezTerm");
-    assert_eq!(fixture.version, None);
+    assert_eq!(fixture.version, WEZTERM_VERSION);
     assert_eq!(fixture.platform, WEZTERM_PLATFORM);
     assert_eq!(fixture.certification, WezTermCertification::PhysicalUnavailable);
     assert_eq!(WezTermFeature::ALL.len(), WEZTERM_FEATURE_COUNT);
