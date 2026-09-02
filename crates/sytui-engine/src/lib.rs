@@ -44,6 +44,7 @@ mod style_registry;
 mod style_theme;
 mod style_units;
 mod style_utility;
+mod style_value_compiler;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -307,6 +308,16 @@ pub use style_utility::{
     UtilityParseErrorKind, UtilityParser, UtilityPrefixKind, UtilityToken, UtilityTokenList,
     UtilityTokenProvenance, UtilityVariantPrefix, important_markers_accepted, parse_utility_token,
     tokenize_class_list, tokenize_utility_list,
+};
+pub use style_value_compiler::{
+    CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_VALUE_FUNCTION_ARGUMENTS,
+    MAX_STYLE_VALUE_FUNCTION_DEPTH, MAX_STYLE_VALUE_SLOTS, StyleCompiledDeclaration,
+    StyleCompiledValue, StyleUtilityCompilation, StyleUtilityDeclaration, StyleUtilityValue,
+    StyleValueCompilation, StyleValueCompileError, StyleValueCompileErrorKind, StyleValueCompiler,
+    StyleValueCompilerError, StyleValueDeclaration, StyleValueSlot, StyleValueSlotExpression,
+    StyleValueSlotId, StyleValueSlotReference, compile_style_source, compile_style_utilities,
+    compile_style_utility, compile_style_value, compile_utility, compile_utility_list,
+    compile_utility_source, compile_utility_token,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
