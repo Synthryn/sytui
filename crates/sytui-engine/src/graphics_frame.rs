@@ -4,7 +4,7 @@
 //! Terminal resource ids and protocol bytes are deliberately introduced by a
 //! backend adapter after the frame is committed.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use crate::{
     GraphicsBudget, GraphicsBudgetError, GraphicsBudgetLimit, MAX_CROSS_PLANE_DAMAGE_REGIONS,
@@ -67,7 +67,7 @@ pub struct GraphicsFrameResource {
     resource: PaintResourceRef,
     width: u32,
     height: u32,
-    rgba: Vec<u8>,
+    rgba: Arc<[u8]>,
 }
 
 impl GraphicsFrameResource {
@@ -99,26 +99,45 @@ impl GraphicsFrameResource {
         rgba: impl AsRef<[u8]>,
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
-        budget.validate().map_err(GraphicsFramePlanError::budget)?;
-        if resource.kind() != PaintResourceKind::Image {
-            return Err(GraphicsFramePlanError::invalid(
-                "graphics frame resources require an image paint reference",
-            ));
-        }
         let rgba = rgba.as_ref();
-        let pixels =
-            budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
-        budget.check_decoded_bytes(rgba.len()).map_err(GraphicsFramePlanError::budget)?;
-        let expected = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
-            GraphicsFramePlanError::arithmetic("graphics frame byte count overflowed")
-        })?;
-        if expected != rgba.len() {
-            return Err(GraphicsFramePlanError::invalid(format!(
-                "graphics frame RGBA bytes {} do not match expected {expected}",
-                rgba.len()
-            )));
-        }
-        Ok(Self { resource, width, height, rgba: rgba.to_vec() })
+        validate_resource_bytes(resource, width, height, rgba, budget)?;
+        Ok(Self { resource, width, height, rgba: Arc::from(rgba.to_vec()) })
+    }
+
+    /// Admit owned RGBA bytes after checking dimensions and byte bounds.
+    ///
+    /// The input vector is moved into immutable shared storage only after all
+    /// borrowed validation passes, so a rejected declaration is not copied.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied budget.
+    pub fn from_vec_with_budget(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        budget: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        validate_resource_bytes(resource, width, height, &rgba, budget)?;
+        Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
+    }
+
+    /// Compatibility spelling for [`Self::from_vec_with_budget`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the reference, dimensions, or decoded bytes are
+    /// outside the supplied limits.
+    pub fn from_vec_with_limits(
+        resource: PaintResourceRef,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        limits: GraphicsBudget,
+    ) -> Result<Self, GraphicsFramePlanError> {
+        Self::from_vec_with_budget(resource, width, height, rgba, limits)
     }
 
     /// Compatibility spelling for [`Self::new_with_budget`].
@@ -245,7 +264,7 @@ impl GraphicsFrameResource {
                 "graphics frame resources require an image paint reference",
             ));
         }
-        Ok(Self { resource, width, height, rgba: surface.into_data() })
+        Ok(Self { resource, width, height, rgba: Arc::from(surface.into_data()) })
     }
 
     /// Return the renderer-neutral paint resource identity.
@@ -957,6 +976,116 @@ impl GraphicsFramePlan {
         Ok(self.placements.len().saturating_sub(1))
     }
 
+    /// Atomically append one resource, placement, and damage set.
+    ///
+    /// Unlike composing `push_resource`, `push_placement`, and `set_damage`,
+    /// this operation validates every input before mutating the plan and
+    /// preserves an existing categorized damage explanation. Immutable RGBA
+    /// bytes are moved or shared; no candidate plan is cloned.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any resource, placement, damage, or budget check
+    /// fails. The plan remains unchanged.
+    pub fn push_raster_surface<I>(
+        &mut self,
+        resource: GraphicsFrameResource,
+        placement: GraphicsFramePlacement,
+        damage: I,
+    ) -> Result<usize, GraphicsFramePlanError>
+    where
+        I: IntoIterator<Item = PaintRect>,
+    {
+        self.budget.validate().map_err(GraphicsFramePlanError::budget)?;
+        let existing = self
+            .resources
+            .iter()
+            .enumerate()
+            .find(|(_, current)| current.resource() == resource.resource());
+        let resource_index = existing.map(|(index, _)| index);
+        if let Some((_, current)) = existing {
+            if current != &resource {
+                return Err(GraphicsFramePlanError::stale(
+                    "graphics frame resource identity has different content",
+                ));
+            }
+        } else {
+            let resource_count = self.resources.len().checked_add(1).ok_or_else(|| {
+                GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Count,
+                })
+            })?;
+            self.budget.check_resources(resource_count).map_err(GraphicsFramePlanError::budget)?;
+            let surface_count = self.surface_count.checked_add(1).ok_or_else(|| {
+                GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Count,
+                })
+            })?;
+            self.budget.check_surfaces(surface_count).map_err(GraphicsFramePlanError::budget)?;
+            self.budget
+                .check_resource(resource.width(), resource.height(), resource.byte_len())
+                .map_err(GraphicsFramePlanError::budget)?;
+            let resource_bytes =
+                self.resource_bytes.checked_add(resource.byte_len()).ok_or_else(|| {
+                    GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+                    })
+                })?;
+            self.budget
+                .check_decoded_bytes(resource_bytes)
+                .map_err(GraphicsFramePlanError::budget)?;
+            self.check_aggregate_decoded_bytes(resource_bytes, self.promotion_bytes)?;
+        }
+        let resource_for_placement = existing.map_or(&resource, |(_, current)| current);
+        validate_placement_for_resource(&placement, resource_for_placement, &self.placements)?;
+        let placement_count = self.placements.len().checked_add(1).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            })
+        })?;
+        self.budget.check_placements(placement_count).map_err(GraphicsFramePlanError::budget)?;
+
+        let mut regions = Vec::new();
+        for rect in damage {
+            validate_rect(rect, "graphics frame damage")?;
+            let region_count = self
+                .damage
+                .len()
+                .checked_add(regions.len())
+                .and_then(|count| count.checked_add(1))
+                .ok_or_else(|| {
+                    GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    })
+                })?;
+            self.budget
+                .check_damage_regions(region_count)
+                .map_err(GraphicsFramePlanError::budget)?;
+            regions.push(rect);
+        }
+
+        let index = if let Some(index) = resource_index {
+            index
+        } else {
+            self.resource_bytes =
+                self.resource_bytes.checked_add(resource.byte_len()).ok_or_else(|| {
+                    GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+                    })
+                })?;
+            self.surface_count = self.surface_count.checked_add(1).ok_or_else(|| {
+                GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Count,
+                })
+            })?;
+            self.resources.push(resource);
+            self.resources.len().saturating_sub(1)
+        };
+        self.placements.push(placement);
+        self.damage.extend(regions);
+        Ok(index)
+    }
+
     /// Add a placement directly from the current engine pixel projection.
     ///
     /// # Errors
@@ -998,6 +1127,72 @@ impl GraphicsFramePlan {
         }
         self.damage = regions;
         self.damage_plan = None;
+        Ok(())
+    }
+
+    /// Check whether a categorized damage plan can be merged into this frame.
+    ///
+    /// The check includes the existing aggregate regions, so callers can
+    /// perform it before an otherwise atomic resource append.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when category union arithmetic or the aggregate damage
+    /// budget would reject the merge.
+    pub fn preflight_damage_plan(
+        &self,
+        damage_plan: &crate::CrossPlaneDamagePlan,
+    ) -> Result<(), GraphicsFramePlanError> {
+        if let Some(existing) = self.damage_plan {
+            existing
+                .merge(*damage_plan)
+                .map_err(|error| GraphicsFramePlanError::invalid(error.to_string()))?;
+        }
+        let mut additional = 0_usize;
+        for region in damage_plan.regions() {
+            validate_rect(*region, "graphics frame damage")?;
+            if !self.damage.contains(region) {
+                additional = additional.checked_add(1).ok_or_else(|| {
+                    GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    })
+                })?;
+            }
+        }
+        let count = self.damage.len().checked_add(additional).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            })
+        })?;
+        self.budget.check_damage_regions(count).map_err(GraphicsFramePlanError::budget)
+    }
+
+    /// Merge a categorized damage explanation into this frame.
+    ///
+    /// Existing aggregate and category evidence is retained. New aggregate
+    /// regions are appended only when they are not already present.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error without changing the frame when the merge is invalid
+    /// or exceeds its bounded damage budget.
+    pub fn merge_damage_plan(
+        &mut self,
+        damage_plan: crate::CrossPlaneDamagePlan,
+    ) -> Result<(), GraphicsFramePlanError> {
+        self.preflight_damage_plan(&damage_plan)?;
+        let merged = match self.damage_plan {
+            Some(existing) => existing
+                .merge(damage_plan)
+                .map_err(|error| GraphicsFramePlanError::invalid(error.to_string()))?,
+            None => damage_plan,
+        };
+        for region in damage_plan.regions() {
+            if !self.damage.contains(region) {
+                self.damage.push(*region);
+            }
+        }
+        self.damage_plan = Some(merged);
         Ok(())
     }
 
@@ -1298,6 +1493,34 @@ fn validate_rect(rect: PaintRect, label: &str) -> Result<(), GraphicsFramePlanEr
     rect.validate().map_err(GraphicsFramePlanError::from)
 }
 
+fn validate_placement_for_resource(
+    placement: &GraphicsFramePlacement,
+    resource: &GraphicsFrameResource,
+    placements: &[GraphicsFramePlacement],
+) -> Result<(), GraphicsFramePlanError> {
+    if placement.id() == 0 {
+        return Err(GraphicsFramePlanError::invalid(
+            "graphics frame placement id must be non-zero",
+        ));
+    }
+    validate_rect(placement.destination(), "graphics frame destination")?;
+    if let Some(visible) = placement.visible_destination() {
+        validate_rect(visible, "graphics frame visible destination")?;
+        if !contains_rect(placement.destination(), visible) {
+            return Err(GraphicsFramePlanError::invalid(
+                "graphics frame visible destination is outside its destination",
+            ));
+        }
+    }
+    if let Some(crop) = placement.crop() {
+        crop.validate(resource)?;
+    }
+    if placements.iter().any(|current| current.id() == placement.id()) {
+        return Err(GraphicsFramePlanError::invalid("graphics frame placement ids must be unique"));
+    }
+    Ok(())
+}
+
 fn promotion_memory_bytes(
     promotion: &crate::RasterPromotionPlan,
     budget: GraphicsBudget,
@@ -1330,6 +1553,33 @@ fn contains_rect(destination: PaintRect, visible: PaintRect) -> bool {
         && visible.y >= destination.y
         && visible_right <= destination_right
         && visible_bottom <= destination_bottom
+}
+
+fn validate_resource_bytes(
+    resource: PaintResourceRef,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    budget: GraphicsBudget,
+) -> Result<(), GraphicsFramePlanError> {
+    budget.validate().map_err(GraphicsFramePlanError::budget)?;
+    if resource.kind() != PaintResourceKind::Image {
+        return Err(GraphicsFramePlanError::invalid(
+            "graphics frame resources require an image paint reference",
+        ));
+    }
+    let pixels = budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
+    budget.check_decoded_bytes(rgba.len()).map_err(GraphicsFramePlanError::budget)?;
+    let expected = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+        GraphicsFramePlanError::arithmetic("graphics frame byte count overflowed")
+    })?;
+    if expected != rgba.len() {
+        return Err(GraphicsFramePlanError::invalid(format!(
+            "graphics frame RGBA bytes {} do not match expected {expected}",
+            rgba.len()
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
