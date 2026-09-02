@@ -13,6 +13,7 @@ mod frame_pipeline;
 mod graphics_budget;
 mod graphics_eviction;
 mod graphics_frame;
+mod grid;
 mod handles;
 mod headless;
 mod hit_test;
@@ -116,6 +117,11 @@ pub use graphics_frame::{
     GraphicsFramePlanErrorKind, GraphicsFrameResource, MAX_GRAPHICS_FRAME_BYTES,
     MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, MAX_GRAPHICS_FRAME_PLACEMENTS, MAX_GRAPHICS_FRAME_RESOURCES,
     MAX_GRAPHICS_FRAME_SURFACES,
+};
+pub use grid::{
+    GridBox, GridError, GridErrorKind, GridLimits, GridPlan, GridPlanner, GridTrack, GridTrackBox,
+    GridTrackDefinition, GridTrackPlan, GridTrackPlanner, MAX_GRID_NESTING, MAX_GRID_REPEAT,
+    MAX_GRID_TRACKS, plan_grid, plan_grid_tracks,
 };
 pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
