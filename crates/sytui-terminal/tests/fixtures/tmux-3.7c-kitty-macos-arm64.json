@@ -23,10 +23,7 @@
     {
       "name": "default",
       "allow_passthrough": "off",
-      "config_lines": [
-        "set -g status off",
-        "set -g history-limit 20"
-      ],
+      "config_lines": ["set -g status off", "set -g history-limit 20"],
       "trace": "tmux-3.7c-kitty-macos-arm64-default.hex",
       "trace_bytes": 1123,
       "trace_digest": "d06ec932fe68022f6f4dda8007ec7170c6787d71abb603ad3ae804435792696c",
