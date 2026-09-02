@@ -88,6 +88,18 @@ fn planner_limits_and_nested_repeats_are_checked() {
 
     let limits = GridLimits::new(4, 2, 1, 8).expect("small limits");
     let planner = GridPlanner::with_limits(limits);
+    let direct_dimension = planner
+        .plan(&[GridTrack::fixed(9)], 8, 0)
+        .expect_err("fixed tracks should use the active dimension bound");
+    assert_eq!(direct_dimension.kind(), GridErrorKind::LimitExceeded);
+    assert_eq!(direct_dimension.message(), "grid fixed track exceeds maximum 8");
+
+    let nested_dimension = planner
+        .plan(&[GridTrack::minmax(StyleLength::cells(1), StyleLength::cells(9))], 8, 0)
+        .expect_err("nested fixed bounds should use the active dimension bound");
+    assert_eq!(nested_dimension.kind(), GridErrorKind::LimitExceeded);
+    assert_eq!(nested_dimension.message(), "grid fixed track exceeds maximum 8");
+
     let error = planner
         .plan(&[GridTrack::fixed(1)], 9, 0)
         .expect_err("available size should use injected bound");
