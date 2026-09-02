@@ -47,17 +47,8 @@
     "interactive-graphics",
     "remote-session"
   ],
-  "degradationCategories": [
-    "cell",
-    "enhanced-cell",
-    "media",
-    "composited-media",
-    "unsupported"
-  ],
-  "accessModes": [
-    "authorable",
-    "context-only"
-  ],
+  "degradationCategories": ["cell", "enhanced-cell", "media", "composited-media", "unsupported"],
+  "accessModes": ["authorable", "context-only"],
   "dependencies": [
     "none",
     "state",
@@ -67,10 +58,7 @@
     "route",
     "reduced-motion"
   ],
-  "unknownPolicies": [
-    "inactive",
-    "not-applicable"
-  ],
+  "unknownPolicies": ["inactive", "not-applicable"],
   "generationScopes": [
     "static",
     "frame",
@@ -862,16 +850,12 @@
     {
       "utility": "row",
       "property": "direction",
-      "values": [
-        "row"
-      ]
+      "values": ["row"]
     },
     {
       "utility": "col",
       "property": "direction",
-      "values": [
-        "column"
-      ]
+      "values": ["column"]
     },
     {
       "utility": "grow",
@@ -911,72 +895,52 @@
     {
       "utility": "overflow-clip",
       "property": "overflow",
-      "values": [
-        "clip"
-      ]
+      "values": ["clip"]
     },
     {
       "utility": "overflow-hidden",
       "property": "overflow",
-      "values": [
-        "hidden"
-      ]
+      "values": ["hidden"]
     },
     {
       "utility": "overflow-scroll",
       "property": "overflow",
-      "values": [
-        "scroll"
-      ]
+      "values": ["scroll"]
     },
     {
       "utility": "overflow-visible",
       "property": "overflow",
-      "values": [
-        "visible"
-      ]
+      "values": ["visible"]
     },
     {
       "utility": "justify-center",
       "property": "justify-content",
-      "values": [
-        "center"
-      ]
+      "values": ["center"]
     },
     {
       "utility": "bold",
       "property": "font-weight",
-      "values": [
-        "bold"
-      ]
+      "values": ["bold"]
     },
     {
       "utility": "italic",
       "property": "font-style",
-      "values": [
-        "italic"
-      ]
+      "values": ["italic"]
     },
     {
       "utility": "underline",
       "property": "text-decoration",
-      "values": [
-        "underline"
-      ]
+      "values": ["underline"]
     },
     {
       "utility": "truncate",
       "property": "text-overflow",
-      "values": [
-        "ellipsis"
-      ]
+      "values": ["ellipsis"]
     },
     {
       "utility": "selectable",
       "property": "selectable",
-      "values": [
-        "true"
-      ]
+      "values": ["true"]
     },
     {
       "utility": "fg-<color>",
@@ -1011,9 +975,7 @@
     {
       "utility": "disabled",
       "property": "disabled",
-      "values": [
-        "true"
-      ]
+      "values": ["true"]
     },
     {
       "utility": "ring-<cells>",
@@ -1028,23 +990,17 @@
     {
       "utility": "focusable",
       "property": "focusable",
-      "values": [
-        "true"
-      ]
+      "values": ["true"]
     },
     {
       "utility": "pointer-events-auto",
       "property": "pointer-events",
-      "values": [
-        "auto"
-      ]
+      "values": ["auto"]
     },
     {
       "utility": "pointer-events-none",
       "property": "pointer-events",
-      "values": [
-        "none"
-      ]
+      "values": ["none"]
     }
   ],
   "acceptedPropertyInventory": [
@@ -2648,11 +2604,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2683,11 +2635,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2718,11 +2666,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2753,11 +2697,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2788,11 +2728,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2823,11 +2759,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2858,11 +2790,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2893,11 +2821,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2928,11 +2852,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2963,11 +2883,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -2998,11 +2914,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3033,11 +2945,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3097,19 +3005,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "border-box",
-          "content-box"
-        ]
+        "values": ["border-box", "content-box"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3131,20 +3032,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "block",
-          "flex",
-          "grid"
-        ]
+        "values": ["block", "flex", "grid"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3166,19 +3059,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "column",
-          "row"
-        ]
+        "values": ["column", "row"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3200,21 +3086,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "column",
-          "column-reverse",
-          "row",
-          "row-reverse"
-        ]
+        "values": ["column", "column-reverse", "row", "row-reverse"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3236,20 +3113,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "nowrap",
-          "wrap",
-          "wrap-reverse"
-        ]
+        "values": ["nowrap", "wrap", "wrap-reverse"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3271,11 +3140,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3303,11 +3168,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3337,11 +3198,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3370,11 +3227,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3402,11 +3255,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3434,23 +3283,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "center",
-          "end",
-          "space-around",
-          "space-between",
-          "space-evenly",
-          "start"
-        ]
+        "values": ["center", "end", "space-around", "space-between", "space-evenly", "start"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3472,22 +3310,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "baseline",
-          "center",
-          "end",
-          "start",
-          "stretch"
-        ]
+        "values": ["baseline", "center", "end", "start", "stretch"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3509,11 +3337,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3549,23 +3373,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "baseline",
-          "center",
-          "end",
-          "start",
-          "stretch"
-        ]
+        "values": ["auto", "baseline", "center", "end", "start", "stretch"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3587,11 +3400,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -3626,21 +3435,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "center",
-          "end",
-          "start",
-          "stretch"
-        ]
+        "values": ["center", "end", "start", "stretch"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3662,22 +3462,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "center",
-          "end",
-          "start",
-          "stretch"
-        ]
+        "values": ["auto", "center", "end", "start", "stretch"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3699,20 +3489,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "absolute",
-          "relative",
-          "static"
-        ]
+        "values": ["absolute", "relative", "static"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -3736,11 +3518,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3771,11 +3549,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3806,11 +3580,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3841,11 +3611,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3876,11 +3642,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3911,11 +3673,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3946,11 +3704,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "position-length",
@@ -3979,11 +3733,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "grid-track-list",
@@ -4010,11 +3760,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "grid-track-list",
@@ -4041,11 +3787,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "grid-track-list",
@@ -4072,11 +3814,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "grid-track-list",
@@ -4299,21 +4037,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "column",
-          "column-dense",
-          "row",
-          "row-dense"
-        ]
+        "values": ["column", "column-dense", "row", "row-dense"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -4338,11 +4067,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4374,11 +4099,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4410,11 +4131,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4446,11 +4163,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4482,11 +4195,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4518,11 +4227,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4554,11 +4259,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4590,11 +4291,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4626,11 +4323,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4662,11 +4355,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4698,11 +4387,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4734,11 +4419,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4770,11 +4451,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4806,11 +4483,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4842,11 +4515,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4878,11 +4547,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4914,11 +4579,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-percent-length",
@@ -4947,21 +4608,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "clip",
-          "hidden",
-          "scroll",
-          "visible"
-        ]
+        "values": ["clip", "hidden", "scroll", "visible"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -4983,21 +4635,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "clip",
-          "hidden",
-          "scroll",
-          "visible"
-        ]
+        "values": ["clip", "hidden", "scroll", "visible"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5019,21 +4662,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "clip",
-          "hidden",
-          "scroll",
-          "visible"
-        ]
+        "values": ["clip", "hidden", "scroll", "visible"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5055,20 +4689,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text-paint",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "bold",
-          "normal"
-        ]
+        "values": ["bold", "normal"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5090,20 +4716,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text-paint",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "enhanced-cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "italic",
-          "normal"
-        ]
+        "values": ["italic", "normal"]
       },
       "capability": "none",
       "degradation": "enhanced-cell",
@@ -5126,12 +4744,7 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5160,12 +4773,7 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5193,22 +4801,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "center",
-          "end",
-          "justify",
-          "start"
-        ]
+        "values": ["center", "end", "justify", "start"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5230,20 +4828,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "nowrap",
-          "wrap"
-        ]
+        "values": ["nowrap", "wrap"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5265,22 +4855,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "normal",
-          "nowrap",
-          "pre",
-          "pre-wrap"
-        ]
+        "values": ["normal", "nowrap", "pre", "pre-wrap"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5302,20 +4882,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text-paint",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "clip",
-          "ellipsis"
-        ]
+        "values": ["clip", "ellipsis"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5337,21 +4909,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "lowercase",
-          "none",
-          "uppercase"
-        ]
+        "values": ["lowercase", "none", "uppercase"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5373,19 +4936,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "enhanced-cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "line-through",
-          "none",
-          "overline",
-          "underline"
-        ]
+        "values": ["line-through", "none", "overline", "underline"]
       },
       "capability": "none",
       "degradation": "enhanced-cell",
@@ -5407,22 +4963,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "baseline",
-          "bottom",
-          "middle",
-          "top"
-        ]
+        "values": ["baseline", "bottom", "middle", "top"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5444,12 +4990,7 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5477,20 +5018,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "break-all",
-          "normal"
-        ]
+        "values": ["break-all", "normal"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5512,20 +5045,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "anywhere",
-          "normal"
-        ]
+        "values": ["anywhere", "normal"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5547,12 +5072,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5580,12 +5100,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5613,12 +5128,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5646,12 +5156,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5679,12 +5184,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5712,12 +5212,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5745,20 +5240,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text-paint",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "ascii",
-          "unicode"
-        ]
+        "values": ["ascii", "unicode"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5780,10 +5267,7 @@
       },
       "inheritance": "inherited",
       "invalidation": "semantics-hit-test",
-      "invalidationFlags": [
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -5808,20 +5292,12 @@
       },
       "inheritance": "inherited",
       "invalidation": "layout-text",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "ambiguous-wide",
-          "narrow"
-        ]
+        "values": ["ambiguous-wide", "narrow"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -5846,11 +5322,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-length",
@@ -5882,11 +5354,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-length",
@@ -5918,11 +5386,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-length",
@@ -5954,11 +5418,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-length",
@@ -5990,11 +5450,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-paint",
-      "invalidationFlags": [
-        "layout",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "fixed-length",
@@ -6023,19 +5479,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "double",
-          "none",
-          "rounded",
-          "solid"
-        ]
+        "values": ["double", "none", "rounded", "solid"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -6062,9 +5511,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6089,9 +5536,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "enhanced-cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6119,18 +5564,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "bar",
-          "block",
-          "underline"
-        ]
+        "values": ["bar", "block", "underline"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -6152,18 +5591,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "bar",
-          "block",
-          "underline"
-        ]
+        "values": ["bar", "block", "underline"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -6185,9 +5618,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6212,9 +5643,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6239,9 +5668,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6266,9 +5693,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6298,9 +5723,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6330,9 +5753,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -6363,13 +5784,7 @@
       "unsupportedReason": "HTML document float layout is not a terminal flow model",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "inline-end",
-          "inline-start",
-          "left",
-          "none",
-          "right"
-        ]
+        "values": ["inline-end", "inline-start", "left", "none", "right"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6397,14 +5812,7 @@
       "unsupportedReason": "HTML document clear rules are not a terminal flow model",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "both",
-          "inline-end",
-          "inline-start",
-          "left",
-          "none",
-          "right"
-        ]
+        "values": ["both", "inline-end", "inline-start", "left", "none", "right"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6517,10 +5925,7 @@
       "unsupportedReason": "CSS multi-column document layout is unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "balance"
-        ]
+        "values": ["auto", "balance"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6548,11 +5953,7 @@
       "unsupportedReason": "CSS pagination and fragmentation are unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "always",
-          "auto",
-          "avoid"
-        ]
+        "values": ["always", "auto", "avoid"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6580,11 +5981,7 @@
       "unsupportedReason": "CSS pagination and fragmentation are unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "always",
-          "auto",
-          "avoid"
-        ]
+        "values": ["always", "auto", "avoid"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6612,11 +6009,7 @@
       "unsupportedReason": "CSS pagination and fragmentation are unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "always",
-          "auto",
-          "avoid"
-        ]
+        "values": ["always", "auto", "avoid"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6644,11 +6037,7 @@
       "unsupportedReason": "CSS pagination and fragmentation are unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "always",
-          "auto",
-          "avoid"
-        ]
+        "values": ["always", "auto", "avoid"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6676,11 +6065,7 @@
       "unsupportedReason": "CSS pagination and fragmentation are unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "always",
-          "auto",
-          "avoid"
-        ]
+        "values": ["always", "auto", "avoid"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6708,11 +6093,7 @@
       "unsupportedReason": "CSS pagination and fragmentation are unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "always",
-          "auto",
-          "avoid"
-        ]
+        "values": ["always", "auto", "avoid"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6853,11 +6234,7 @@
       "unsupportedReason": "browser hyphenation requires a document language and shaping engine",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "manual",
-          "none"
-        ]
+        "values": ["auto", "manual", "none"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -6997,10 +6374,7 @@
       "unsupportedReason": "browser document scroll animation is not a StyleIR primitive",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "smooth"
-        ]
+        "values": ["auto", "smooth"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -7056,11 +6430,7 @@
       "unsupportedReason": "browser overscroll chaining is unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "contain",
-          "none"
-        ]
+        "values": ["auto", "contain", "none"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -7088,10 +6458,7 @@
       "unsupportedReason": "browser form-control appearance is unsupported",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "none"
-        ]
+        "values": ["auto", "none"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -7119,11 +6486,7 @@
       "unsupportedReason": "browser selection policy is replaced by terminal selectable metadata",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "none",
-          "text"
-        ]
+        "values": ["auto", "none", "text"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -7151,13 +6514,7 @@
       "unsupportedReason": "browser pointer cursors have no portable terminal equivalent",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "default",
-          "move",
-          "not-allowed",
-          "pointer",
-          "text"
-        ]
+        "values": ["default", "move", "not-allowed", "pointer", "text"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -7179,9 +6536,7 @@
       },
       "inheritance": "inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7210,9 +6565,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7267,9 +6620,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "enhanced-cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7354,13 +6705,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7385,10 +6730,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "semantics-hit-test",
-      "invalidationFlags": [
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7413,18 +6755,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "semantics-hit-test",
-      "invalidationFlags": [
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "auto",
-          "none"
-        ]
+        "values": ["auto", "none"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -7446,13 +6782,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7477,13 +6807,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7508,13 +6832,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7539,13 +6857,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7570,13 +6882,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7601,13 +6907,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7632,13 +6932,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7663,13 +6957,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7694,13 +6982,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7728,13 +7010,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7762,13 +7038,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7796,13 +7066,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7830,13 +7094,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7864,13 +7122,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7898,13 +7150,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7932,13 +7178,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -7966,13 +7206,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8000,13 +7234,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8034,13 +7262,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8068,13 +7290,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8102,12 +7318,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8134,21 +7345,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "inline-size",
-          "normal",
-          "size"
-        ]
+        "values": ["inline-size", "normal", "size"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -8170,23 +7372,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "ansi16",
-          "ansi256",
-          "monochrome",
-          "truecolor"
-        ]
+        "values": ["ansi16", "ansi256", "monochrome", "truecolor"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -8208,13 +7399,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8239,13 +7424,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8270,13 +7449,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8301,13 +7474,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8332,24 +7499,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "cell",
-          "composited-media",
-          "enhanced-cell",
-          "interactive-graphics",
-          "media"
-        ]
+        "values": ["cell", "composited-media", "enhanced-cell", "interactive-graphics", "media"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -8371,26 +7526,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "conpty",
-          "local",
-          "mosh",
-          "nested",
-          "ssh",
-          "tmux",
-          "zellij"
-        ]
+        "values": ["conpty", "local", "mosh", "nested", "ssh", "tmux", "zellij"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -8412,13 +7553,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8443,22 +7578,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "none",
-          "tmux",
-          "zellij"
-        ]
+        "values": ["none", "tmux", "zellij"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -8480,21 +7605,12 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "constrained",
-          "normal"
-        ]
+        "values": ["constrained", "normal"]
       },
       "capability": "none",
       "degradation": "cell",
@@ -8516,13 +7632,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8639,15 +7749,7 @@
       "unsupportedReason": "transition declarations require a typed runtime timeline not present in the current StyleIR",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "ease",
-          "ease-in",
-          "ease-in-out",
-          "ease-out",
-          "linear",
-          "step-end",
-          "step-start"
-        ]
+        "values": ["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -8761,15 +7863,7 @@
       "unsupportedReason": "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "ease",
-          "ease-in",
-          "ease-in-out",
-          "ease-out",
-          "linear",
-          "step-end",
-          "step-start"
-        ]
+        "values": ["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -8826,12 +7920,7 @@
       "unsupportedReason": "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "alternate",
-          "alternate-reverse",
-          "normal",
-          "reverse"
-        ]
+        "values": ["alternate", "alternate-reverse", "normal", "reverse"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -8859,12 +7948,7 @@
       "unsupportedReason": "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "backwards",
-          "both",
-          "forwards",
-          "none"
-        ]
+        "values": ["backwards", "both", "forwards", "none"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -8892,10 +7976,7 @@
       "unsupportedReason": "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
       "valuePolicy": "registry",
       "schema": {
-        "values": [
-          "paused",
-          "running"
-        ]
+        "values": ["paused", "running"]
       },
       "capability": "none",
       "degradation": "unsupported",
@@ -8917,13 +7998,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8948,13 +8023,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "layout-text-paint-semantics-hit-test",
-      "invalidationFlags": [
-        "layout",
-        "text",
-        "paint",
-        "semantics",
-        "hit-test"
-      ],
+      "invalidationFlags": ["layout", "text", "paint", "semantics", "hit-test"],
       "fallback": "cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -8984,9 +8053,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "enhanced-cell",
       "support": "accepted",
       "valuePolicy": "fixed-length",
@@ -9020,9 +8087,7 @@
       },
       "inheritance": "not-inherited",
       "invalidation": "paint",
-      "invalidationFlags": [
-        "paint"
-      ],
+      "invalidationFlags": ["paint"],
       "fallback": "enhanced-cell",
       "support": "accepted",
       "valuePolicy": "registry",
@@ -9047,9 +8112,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "focus",
@@ -9060,9 +8123,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "focus-visible",
@@ -9073,9 +8134,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "focus-within",
@@ -9086,9 +8145,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "active",
@@ -9099,9 +8156,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "selected",
@@ -9112,9 +8167,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "checked",
@@ -9125,9 +8178,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "expanded",
@@ -9138,9 +8189,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "disabled",
@@ -9151,9 +8200,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "data-[<key>=<value>]",
@@ -9164,9 +8211,7 @@
       "unknownPolicy": "inactive",
       "generation": "frame",
       "supported": true,
-      "dependencies": [
-        "state"
-      ]
+      "dependencies": ["state"]
     },
     {
       "prefix": "@<viewport-condition>",
@@ -9177,9 +8222,7 @@
       "unknownPolicy": "inactive",
       "generation": "viewport",
       "supported": true,
-      "dependencies": [
-        "viewport"
-      ]
+      "dependencies": ["viewport"]
     },
     {
       "prefix": "cell",
@@ -9190,10 +8233,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "enhanced-cell",
@@ -9204,10 +8244,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "media",
@@ -9218,10 +8255,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "gfx",
@@ -9232,10 +8266,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "composited-media",
@@ -9246,10 +8277,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "interactive-graphics",
@@ -9260,10 +8288,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "mono",
@@ -9274,10 +8299,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "ansi16",
@@ -9288,10 +8310,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "ansi256",
@@ -9302,10 +8321,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "truecolor",
@@ -9316,10 +8332,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "mouse",
@@ -9330,10 +8343,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "pixel-geometry",
@@ -9344,10 +8354,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "sync-output",
@@ -9358,10 +8365,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "capability",
-        "generation"
-      ]
+      "dependencies": ["capability", "generation"]
     },
     {
       "prefix": "local",
@@ -9372,10 +8376,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "remote",
@@ -9386,10 +8387,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "ssh",
@@ -9400,10 +8398,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "tmux",
@@ -9414,10 +8409,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "zellij",
@@ -9428,10 +8420,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "mosh",
@@ -9442,10 +8431,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "conpty",
@@ -9456,10 +8442,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "nested",
@@ -9470,10 +8453,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "bandwidth-constrained",
@@ -9484,10 +8464,7 @@
       "unknownPolicy": "inactive",
       "generation": "route-session",
       "supported": true,
-      "dependencies": [
-        "route",
-        "session-generation"
-      ]
+      "dependencies": ["route", "session-generation"]
     },
     {
       "prefix": "motion-safe",
@@ -9498,10 +8475,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "reduced-motion",
-        "generation"
-      ]
+      "dependencies": ["reduced-motion", "generation"]
     },
     {
       "prefix": "motion-reduce",
@@ -9512,10 +8486,7 @@
       "unknownPolicy": "inactive",
       "generation": "capability-profile",
       "supported": true,
-      "dependencies": [
-        "reduced-motion",
-        "generation"
-      ]
+      "dependencies": ["reduced-motion", "generation"]
     },
     {
       "prefix": "group-<state>",
@@ -9527,10 +8498,7 @@
       "generation": "frame",
       "supported": false,
       "supportReason": "group relationship invalidation is deferred until the bounded relationship index exists",
-      "dependencies": [
-        "state",
-        "ancestor-relationship"
-      ]
+      "dependencies": ["state", "ancestor-relationship"]
     },
     {
       "prefix": "peer-<state>",
@@ -9542,10 +8510,7 @@
       "generation": "frame",
       "supported": false,
       "supportReason": "peer relationship invalidation is deferred until the bounded relationship index exists",
-      "dependencies": [
-        "state",
-        "sibling-relationship"
-      ]
+      "dependencies": ["state", "sibling-relationship"]
     },
     {
       "prefix": "@<container-condition>",
@@ -9557,10 +8522,7 @@
       "generation": "container",
       "supported": false,
       "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
-      "dependencies": [
-        "container",
-        "layout-generation"
-      ]
+      "dependencies": ["container", "layout-generation"]
     },
     {
       "prefix": "keyframes",
@@ -9572,10 +8534,7 @@
       "generation": "capability-profile",
       "supported": false,
       "supportReason": "keyframe playback is deferred until a typed runtime timeline exists",
-      "dependencies": [
-        "animation",
-        "clock-generation"
-      ]
+      "dependencies": ["animation", "clock-generation"]
     }
   ],
   "vectors": [
