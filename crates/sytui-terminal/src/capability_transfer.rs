@@ -325,21 +325,29 @@ impl TransferCapabilities {
         Self::with_route(TransferRoute::Multiplexer, CapabilityEvidenceRecord::unknown(0), 0)
     }
 
-    /// Plain SSH permits only direct and chunked in-band transfers.
+    /// Plain SSH permits only direct and chunked in-band transfers for generation zero.
     #[must_use]
     pub const fn plain_ssh() -> Self {
+        Self::plain_ssh_for(0)
+    }
+
+    /// Construct plain-SSH capabilities for a specific session generation.
+    #[must_use]
+    pub const fn plain_ssh_for(session_generation: u64) -> Self {
         let limits = TransferLimits::new(MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES);
         let direct = Self::supported_fixture(
             TransferRoute::Ssh,
             TransferMedia::Direct,
             TransferReplyExpectation::None,
             limits,
+            session_generation,
         );
         let chunked = Self::supported_fixture(
             TransferRoute::Ssh,
             TransferMedia::Chunked,
             TransferReplyExpectation::Ack,
             limits,
+            session_generation,
         );
         Self {
             route: TransferRoute::Ssh,
@@ -349,9 +357,17 @@ impl TransferCapabilities {
             media: [
                 direct,
                 chunked,
-                Self::rejected_fixture(TransferRoute::Ssh, TransferMedia::File),
-                Self::rejected_fixture(TransferRoute::Ssh, TransferMedia::TemporaryFile),
-                Self::rejected_fixture(TransferRoute::Ssh, TransferMedia::SharedMemory),
+                Self::rejected_fixture(TransferRoute::Ssh, TransferMedia::File, session_generation),
+                Self::rejected_fixture(
+                    TransferRoute::Ssh,
+                    TransferMedia::TemporaryFile,
+                    session_generation,
+                ),
+                Self::rejected_fixture(
+                    TransferRoute::Ssh,
+                    TransferMedia::SharedMemory,
+                    session_generation,
+                ),
             ],
         }
     }
@@ -437,6 +453,7 @@ impl TransferCapabilities {
         media: TransferMedia,
         reply_expectation: TransferReplyExpectation,
         limits: TransferLimits,
+        session_generation: u64,
     ) -> TransferCapability {
         TransferCapability {
             route,
@@ -445,14 +462,14 @@ impl TransferCapabilities {
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
-                0,
+                session_generation,
                 0,
             ),
             evidence: CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
-                0,
+                session_generation,
                 0,
             ),
             reply_expectation,
@@ -460,7 +477,11 @@ impl TransferCapabilities {
         }
     }
 
-    const fn rejected_fixture(route: TransferRoute, media: TransferMedia) -> TransferCapability {
+    const fn rejected_fixture(
+        route: TransferRoute,
+        media: TransferMedia,
+        session_generation: u64,
+    ) -> TransferCapability {
         TransferCapability {
             route,
             media,
@@ -468,14 +489,14 @@ impl TransferCapabilities {
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
-                0,
+                session_generation,
                 0,
             ),
             evidence: CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Unsupported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
-                0,
+                session_generation,
                 0,
             ),
             reply_expectation: media.default_reply(),
@@ -615,6 +636,17 @@ mod tests {
             !TransferCapabilities::from_observations(ssh, &[observed_file])
                 .supports(TransferMedia::File)
         );
+    }
+
+    #[test]
+    fn plain_ssh_for_scopes_enabled_media_to_the_session_generation() {
+        let capabilities = TransferCapabilities::plain_ssh_for(7);
+
+        assert_eq!(capabilities.session_generation, 7);
+        assert!(capabilities.supports(TransferMedia::Direct));
+        assert!(capabilities.supports(TransferMedia::Chunked));
+        assert!(!capabilities.supports(TransferMedia::File));
+        assert_eq!(TransferCapabilities::plain_ssh_for(8).session_generation, 8);
     }
 
     #[test]
