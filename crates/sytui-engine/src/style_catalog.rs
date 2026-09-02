@@ -6,14 +6,15 @@
 //! family, invalidation, and an explicit unsupported marker for browser or
 //! document concepts that have no terminal meaning.
 
-use std::sync::OnceLock;
+use std::{fmt::Write as _, sync::OnceLock};
 
 use sytui_protocol::Revision;
 
 use crate::{
-    DirtyFlags, LayoutLength, MAX_STYLE_FRONTEND_METADATA_BYTES, MAX_STYLE_REGISTRY_ENTRIES,
-    PaintColor, STYLE_CORE_NAMESPACE, StyleFallbackCategory, StyleInheritance, StylePropertyId,
-    StyleRegistry, StyleRegistryEntry, StyleRegistryError, StyleValue, StyleValueType,
+    CURRENT_STYLE_REGISTRY_REVISION, DirtyFlags, LayoutLength, MAX_STYLE_FRONTEND_METADATA_BYTES,
+    MAX_STYLE_REGISTRY_ENTRIES, PaintColor, STYLE_CORE_NAMESPACE, StyleFallbackCategory,
+    StyleInheritance, StylePropertyId, StyleRegistry, StyleRegistryEntry, StyleRegistryError,
+    StyleValue, StyleValueType,
 };
 
 /// The catalog contract revision. This is independent from the registry wire
@@ -25,7 +26,201 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 136;
 
 /// SHA-256 digest of the checked-in layout/text/cell catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "9580289a4ae0f642a8ab26825e341dccb65ffbef5ba6131e9c0d817ad40950f1";
+    "f763e7716190d114a59184b2bb06b2c99c6ab6ffb2a4bac0be4457be67731d59";
+
+/// Immutable compatibility lock for canonical catalog IDs and names.
+pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
+    (1, "width"),
+    (2, "height"),
+    (3, "min-width"),
+    (4, "max-width"),
+    (5, "min-height"),
+    (6, "max-height"),
+    (7, "inline-size"),
+    (8, "block-size"),
+    (9, "min-inline-size"),
+    (10, "max-inline-size"),
+    (11, "min-block-size"),
+    (12, "max-block-size"),
+    (13, "aspect-ratio"),
+    (14, "box-sizing"),
+    (15, "display"),
+    (16, "direction"),
+    (17, "flex-direction"),
+    (18, "flex-wrap"),
+    (19, "flex-grow"),
+    (20, "flex-shrink"),
+    (21, "flex-basis"),
+    (22, "order"),
+    (23, "z-index"),
+    (24, "justify-content"),
+    (25, "align-items"),
+    (26, "align-content"),
+    (27, "align-self"),
+    (28, "place-content"),
+    (29, "place-items"),
+    (30, "place-self"),
+    (31, "position"),
+    (32, "inset"),
+    (33, "inset-inline"),
+    (34, "inset-block"),
+    (35, "top"),
+    (36, "right"),
+    (37, "bottom"),
+    (38, "left"),
+    (39, "grid-template-columns"),
+    (40, "grid-template-rows"),
+    (41, "grid-auto-columns"),
+    (42, "grid-auto-rows"),
+    (43, "grid-column"),
+    (44, "grid-column-start"),
+    (45, "grid-column-end"),
+    (46, "grid-row"),
+    (47, "grid-row-start"),
+    (48, "grid-row-end"),
+    (49, "grid-template-areas"),
+    (50, "grid-auto-flow"),
+    (51, "margin"),
+    (52, "margin-top"),
+    (53, "margin-right"),
+    (54, "margin-bottom"),
+    (55, "margin-left"),
+    (56, "margin-inline"),
+    (57, "margin-block"),
+    (58, "padding"),
+    (59, "padding-top"),
+    (60, "padding-right"),
+    (61, "padding-bottom"),
+    (62, "padding-left"),
+    (63, "padding-inline"),
+    (64, "padding-block"),
+    (65, "gap"),
+    (66, "row-gap"),
+    (67, "column-gap"),
+    (68, "overflow"),
+    (69, "overflow-x"),
+    (70, "overflow-y"),
+    (71, "font-weight"),
+    (72, "font-style"),
+    (73, "line-height"),
+    (74, "letter-spacing"),
+    (75, "text-align"),
+    (76, "text-wrap"),
+    (77, "white-space"),
+    (78, "text-overflow"),
+    (79, "text-transform"),
+    (80, "text-decoration"),
+    (81, "vertical-align"),
+    (82, "tab-size"),
+    (83, "word-break"),
+    (84, "overflow-wrap"),
+    (85, "cell-width"),
+    (86, "cell-height"),
+    (87, "cell-min-width"),
+    (88, "cell-max-width"),
+    (89, "cell-min-height"),
+    (90, "cell-max-height"),
+    (91, "glyph-profile"),
+    (92, "selectable"),
+    (93, "unicode-width"),
+    (94, "border-width"),
+    (95, "border-top-width"),
+    (96, "border-right-width"),
+    (97, "border-bottom-width"),
+    (98, "border-left-width"),
+    (99, "border-style"),
+    (100, "border-color"),
+    (101, "border-radius"),
+    (102, "caret-shape"),
+    (103, "cursor-shape"),
+    (104, "caret-visible"),
+    (105, "caret-blink"),
+    (106, "cursor-visible"),
+    (107, "cursor-blink"),
+    (108, "caret-color"),
+    (109, "cursor-color"),
+    (110, "float"),
+    (111, "clear"),
+    (112, "shape-outside"),
+    (113, "columns"),
+    (114, "column-count"),
+    (115, "column-fill"),
+    (116, "break-before"),
+    (117, "break-after"),
+    (118, "break-inside"),
+    (119, "page-break-before"),
+    (120, "page-break-after"),
+    (121, "page-break-inside"),
+    (122, "font-family"),
+    (123, "font-feature-settings"),
+    (124, "font-variant"),
+    (125, "font-size"),
+    (126, "hyphens"),
+    (127, "content"),
+    (128, "quotes"),
+    (129, "counter-reset"),
+    (130, "counter-increment"),
+    (131, "scroll-behavior"),
+    (132, "scroll-snap-type"),
+    (133, "overscroll-behavior"),
+    (134, "appearance"),
+    (135, "user-select"),
+    (136, "cursor"),
+];
+
+/// One accepted utility-to-property mapping for the closed catalog.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StyleUtilityContract {
+    utility: &'static str,
+    property: &'static str,
+    values: &'static [&'static str],
+}
+
+impl StyleUtilityContract {
+    /// Return the complete utility spelling or bounded dynamic pattern.
+    pub const fn utility(self) -> &'static str {
+        self.utility
+    }
+
+    /// Return the canonical property name receiving this utility.
+    pub const fn property(self) -> &'static str {
+        self.property
+    }
+
+    /// Return fixed accepted values; an empty list denotes a typed value.
+    pub const fn values(self) -> &'static [&'static str] {
+        self.values
+    }
+}
+
+/// Exact accepted layout/text/cell utility inventory.
+pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
+    StyleUtilityContract { utility: "row", property: "direction", values: &["row"] },
+    StyleUtilityContract { utility: "col", property: "direction", values: &["column"] },
+    StyleUtilityContract { utility: "grow", property: "flex-grow", values: &[] },
+    StyleUtilityContract { utility: "gap-<length>", property: "gap", values: &[] },
+    StyleUtilityContract { utility: "p-<length>", property: "padding", values: &[] },
+    StyleUtilityContract { utility: "w-<length>", property: "width", values: &[] },
+    StyleUtilityContract { utility: "h-<length>", property: "height", values: &[] },
+    StyleUtilityContract { utility: "min-w-<length>", property: "min-width", values: &[] },
+    StyleUtilityContract { utility: "min-h-<length>", property: "min-height", values: &[] },
+    StyleUtilityContract { utility: "overflow-clip", property: "overflow", values: &["clip"] },
+    StyleUtilityContract { utility: "overflow-scroll", property: "overflow", values: &["scroll"] },
+    StyleUtilityContract {
+        utility: "overflow-visible",
+        property: "overflow",
+        values: &["visible"],
+    },
+    StyleUtilityContract { utility: "bold", property: "font-weight", values: &["bold"] },
+    StyleUtilityContract { utility: "italic", property: "font-style", values: &["italic"] },
+    StyleUtilityContract {
+        utility: "underline",
+        property: "text-decoration",
+        values: &["underline"],
+    },
+    StyleUtilityContract { utility: "truncate", property: "text-overflow", values: &["ellipsis"] },
+    StyleUtilityContract { utility: "selectable", property: "selectable", values: &["true"] },
+];
 
 /// A closed family of layout, text, and terminal-cell properties.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -93,14 +288,18 @@ impl StyleInvalidation {
     pub const fn flags(self) -> DirtyFlags {
         match self {
             Self::None => DirtyFlags::NONE,
-            Self::Layout => DirtyFlags::LAYOUT,
-            Self::Text => DirtyFlags::TEXT,
+            Self::Layout => DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST),
+            Self::Text => DirtyFlags::TEXT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST),
             Self::Paint => DirtyFlags::PAINT,
-            Self::LayoutText => DirtyFlags::LAYOUT.union(DirtyFlags::TEXT),
-            Self::LayoutPaint => DirtyFlags::LAYOUT.union(DirtyFlags::PAINT),
-            Self::TextPaint => DirtyFlags::TEXT.union(DirtyFlags::PAINT),
-            Self::LayoutTextPaint => {
-                DirtyFlags::LAYOUT.union(DirtyFlags::TEXT).union(DirtyFlags::PAINT)
+            Self::LayoutText | Self::LayoutTextPaint => DirtyFlags::LAYOUT
+                .union(DirtyFlags::TEXT)
+                .union(DirtyFlags::PAINT)
+                .union(DirtyFlags::HIT_TEST),
+            Self::LayoutPaint => {
+                DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
+            }
+            Self::TextPaint => {
+                DirtyFlags::TEXT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
             }
         }
     }
@@ -162,6 +361,34 @@ impl StyleSupport {
     }
 }
 
+/// Additional value restriction applied by the layout/text/cell catalog.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleCatalogValuePolicy {
+    /// The registry schema is sufficient for this property.
+    Registry,
+    /// Spacing lengths may be fixed cells or percentages, but not auto/flex.
+    FixedPercentLength,
+    /// Border/offset lengths are fixed cell values only.
+    FixedLength,
+    /// Text is parsed as a bounded grid track list.
+    GridTrackList,
+    /// Fractions must be strictly positive.
+    PositiveFraction,
+}
+
+impl StyleCatalogValuePolicy {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Registry => "registry",
+            Self::FixedPercentLength => "fixed-percent-length",
+            Self::FixedLength => "fixed-length",
+            Self::GridTrackList => "grid-track-list",
+            Self::PositiveFraction => "positive-fraction",
+        }
+    }
+}
+
 /// Complete catalog metadata for one layout, text, or cell-style property.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCatalogEntry {
@@ -169,6 +396,7 @@ pub struct StyleCatalogEntry {
     family: StylePropertyFamily,
     invalidation: StyleInvalidation,
     support: StyleSupport,
+    value_policy: StyleCatalogValuePolicy,
 }
 
 impl StyleCatalogEntry {
@@ -179,7 +407,8 @@ impl StyleCatalogEntry {
         invalidation: StyleInvalidation,
         support: StyleSupport,
     ) -> Self {
-        Self { metadata, family, invalidation, support }
+        let value_policy = value_policy_for(metadata.name());
+        Self { metadata, family, invalidation, support, value_policy }
     }
 
     /// Return the underlying canonical registry metadata.
@@ -257,6 +486,11 @@ impl StyleCatalogEntry {
         self.invalidation.flags()
     }
 
+    /// Return the closed invalidation dependency closure in stable order.
+    pub fn invalidation_flags(&self) -> impl Iterator<Item = &'static str> {
+        self.dirty_flags().iter().map(invalidation_flag)
+    }
+
     /// Return support status and, for unsupported entries, the reason.
     pub fn support(&self) -> &StyleSupport {
         &self.support
@@ -276,12 +510,65 @@ impl StyleCatalogEntry {
     pub fn unsupported_reason(&self) -> Option<&str> {
         self.support.reason()
     }
+
+    /// Return the catalog-specific value restriction.
+    pub const fn value_policy(&self) -> StyleCatalogValuePolicy {
+        self.value_policy
+    }
+
+    /// Validate a candidate value against the registry and catalog policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the value does not satisfy the property's closed
+    /// schema or its family-specific restriction.
+    pub fn validate_value(&self, value: &StyleValue) -> Result<(), StyleRegistryError> {
+        self.metadata.validate_value(value)?;
+        match self.value_policy {
+            StyleCatalogValuePolicy::Registry => Ok(()),
+            StyleCatalogValuePolicy::FixedPercentLength => match value {
+                StyleValue::Length(LayoutLength::Fixed(_) | LayoutLength::Percent(_)) => Ok(()),
+                StyleValue::Length(_) => Err(StyleRegistryError::new_for_catalog(
+                    "style spacing or offset requires fixed or percent length",
+                )),
+                _ => Err(StyleRegistryError::new_for_catalog(
+                    "style spacing or offset requires a length value",
+                )),
+            },
+            StyleCatalogValuePolicy::FixedLength => match value {
+                StyleValue::Length(LayoutLength::Fixed(_)) => Ok(()),
+                StyleValue::Length(_) => Err(StyleRegistryError::new_for_catalog(
+                    "style border requires fixed cell length",
+                )),
+                _ => {
+                    Err(StyleRegistryError::new_for_catalog("style border requires a length value"))
+                }
+            },
+            StyleCatalogValuePolicy::GridTrackList => match value {
+                StyleValue::Text(value) => validate_grid_track_list(value),
+                _ => Err(StyleRegistryError::new_for_catalog(
+                    "grid track properties require text syntax",
+                )),
+            },
+            StyleCatalogValuePolicy::PositiveFraction => match value {
+                StyleValue::Fraction { numerator, denominator }
+                    if *numerator > 0 && *denominator > 0 =>
+                {
+                    Ok(())
+                }
+                _ => Err(StyleRegistryError::new_for_catalog(
+                    "aspect ratio must be a positive fraction",
+                )),
+            },
+        }
+    }
 }
 
 /// Canonical collection of layout, text, and terminal-cell properties.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCatalog {
     revision: Revision,
+    registry_revision: Revision,
     registry: StyleRegistry,
     entries: Vec<StyleCatalogEntry>,
 }
@@ -297,6 +584,23 @@ impl StyleCatalog {
     where
         I: IntoIterator<Item = StyleCatalogEntry>,
     {
+        Self::new_with_registry_revision(revision, revision, entries)
+    }
+
+    /// Construct a catalog with independent catalog and registry revisions.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when registry identities, schemas, or catalog metadata
+    /// do not agree.
+    pub fn new_with_registry_revision<I>(
+        revision: Revision,
+        registry_revision: Revision,
+        entries: I,
+    ) -> Result<Self, StyleRegistryError>
+    where
+        I: IntoIterator<Item = StyleCatalogEntry>,
+    {
         let mut iterator = entries.into_iter();
         let mut entries = Vec::new();
         for _ in 0..MAX_STYLE_REGISTRY_ENTRIES {
@@ -308,9 +612,10 @@ impl StyleCatalog {
         }
         for entry in &entries {
             validate_catalog_support(entry)?;
+            entry.validate_value(entry.initial_value())?;
         }
         let registry = StyleRegistry::new(
-            revision,
+            registry_revision,
             entries.iter().map(|entry| entry.metadata.clone()),
             std::iter::empty(),
         )?;
@@ -325,12 +630,17 @@ impl StyleCatalog {
                 "catalog metadata does not match its canonical registry",
             ));
         }
-        Ok(Self { revision, registry, entries })
+        Ok(Self { revision, registry_revision, registry, entries })
     }
 
     /// Return the catalog revision.
     pub const fn revision(&self) -> Revision {
         self.revision
+    }
+
+    /// Return the registry wire revision emitted for this catalog.
+    pub const fn registry_revision(&self) -> Revision {
+        self.registry_revision
     }
 
     /// Return the underlying canonical registry.
@@ -384,6 +694,22 @@ impl StyleCatalog {
         self.family(family)
     }
 
+    /// Return the exact accepted utility inventory for this catalog revision.
+    pub fn utility_contracts(&self) -> &'static [StyleUtilityContract] {
+        STYLE_UTILITY_INVENTORY
+    }
+
+    /// Resolve a utility spelling to its canonical property entry.
+    pub fn property_for_utility(&self, utility: &str) -> Option<&StyleCatalogEntry> {
+        let contract = STYLE_UTILITY_INVENTORY.iter().find(|contract| {
+            contract.utility == utility
+                || (contract.utility.ends_with("<length>")
+                    && utility.starts_with(contract.utility.trim_end_matches("<length>"))
+                    && utility.len() > contract.utility.len() - "<length>".len())
+        })?;
+        self.get_by_name(STYLE_CORE_NAMESPACE, contract.property)
+    }
+
     /// Return explicitly unsupported entries.
     pub fn unsupported(&self) -> impl Iterator<Item = &StyleCatalogEntry> {
         self.entries.iter().filter(|entry| entry.is_unsupported())
@@ -397,8 +723,14 @@ impl StyleCatalog {
     /// malformed or inconsistent.
     pub fn validate(&self) -> Result<(), StyleRegistryError> {
         self.registry.validate()?;
+        if self.registry.revision() != self.registry_revision {
+            return Err(StyleRegistryError::new_for_catalog(
+                "catalog registry revision differs from its registry",
+            ));
+        }
         for entry in &self.entries {
             validate_catalog_support(entry)?;
+            entry.validate_value(entry.initial_value())?;
         }
         if self.entries.len() != self.registry.entries().len()
             || self
@@ -432,8 +764,18 @@ impl StyleCatalog {
     pub fn frontend_metadata(&self) -> Result<String, StyleRegistryError> {
         self.validate()?;
         let mut output = self.registry.frontend_metadata()?;
-        output.push_str("export type StyleCatalogSupport = \"accepted\" | \"unsupported\";\n");
-        output.push_str("export interface StyleCatalogPropertyMetadata { readonly id: number; readonly family: string; readonly invalidation: string; readonly support: StyleCatalogSupport; readonly unsupportedReason?: string }\n");
+        let _ = writeln!(
+            output,
+            "export const STYLE_CATALOG_REVISION = {:?} as const;",
+            self.revision.to_string()
+        );
+        output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\";\n");
+        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"layout-text-paint\";\n");
+        output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
+        output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\";\n");
+        output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
+        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy } & StyleCatalogSupport;\n");
+        output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly property: string; readonly values: readonly string[] }\n");
         output.push_str(
             "export const STYLE_CATALOG_PROPERTIES: readonly StyleCatalogPropertyMetadata[] = [\n",
         );
@@ -444,13 +786,41 @@ impl StyleCatalog {
             output.push_str(entry.family().as_str());
             output.push_str("\", invalidation: \"");
             output.push_str(entry.invalidation().as_str());
+            output.push_str("\", invalidationFlags: [");
+            output.push_str(
+                &entry.invalidation_flags().map(json_string).collect::<Vec<_>>().join(", "),
+            );
+            output.push_str("], valuePolicy: \"");
+            output.push_str(entry.value_policy().as_str());
             output.push_str("\", support: \"");
             output.push_str(entry.support().as_str());
             if let Some(reason) = entry.unsupported_reason() {
                 output.push_str("\", unsupportedReason: ");
                 output.push_str(&json_string(reason));
+            } else {
+                output.push('"');
             }
             output.push_str(" },\n");
+        }
+        output.push_str("] as const;\n");
+        output.push_str(
+            "export const STYLE_UTILITY_INVENTORY: readonly StyleUtilityContract[] = [\n",
+        );
+        for contract in STYLE_UTILITY_INVENTORY {
+            output.push_str("  { utility: ");
+            output.push_str(&json_string(contract.utility()));
+            output.push_str(", property: ");
+            output.push_str(&json_string(contract.property()));
+            output.push_str(", values: [");
+            output.push_str(
+                &contract
+                    .values()
+                    .iter()
+                    .map(|value| json_string(value))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+            output.push_str("] },\n");
         }
         output.push_str("] as const;\n");
         if output.len() > MAX_STYLE_FRONTEND_METADATA_BYTES {
@@ -702,7 +1072,7 @@ impl StyleCatalog {
             "justify-content",
             StylePropertyFamily::Flow,
             StyleInvalidation::Layout,
-            &["end", "space-around", "space-between", "space-evenly", "start"],
+            &["center", "end", "space-around", "space-between", "space-evenly", "start"],
             "start",
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
@@ -786,59 +1156,44 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        push_length(
+        unsupported_length(
             &mut builder,
             "inset",
             StylePropertyFamily::Flow,
-            StyleInvalidation::Layout,
             StyleValue::Length(LayoutLength::Auto),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "offset positioning is retained until its terminal layout contract is implemented",
         );
-        push_length(
+        unsupported_length(
             &mut builder,
             "inset-inline",
             StylePropertyFamily::Flow,
-            StyleInvalidation::Layout,
             StyleValue::Length(LayoutLength::Auto),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "offset positioning is retained until its terminal layout contract is implemented",
         );
-        push_length(
+        unsupported_length(
             &mut builder,
             "inset-block",
             StylePropertyFamily::Flow,
-            StyleInvalidation::Layout,
             StyleValue::Length(LayoutLength::Auto),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "offset positioning is retained until its terminal layout contract is implemented",
         );
         for name in ["top", "right", "bottom", "left"] {
-            push_length(
+            unsupported_length(
                 &mut builder,
                 name,
                 StylePropertyFamily::Flow,
-                StyleInvalidation::Layout,
                 StyleValue::Length(LayoutLength::Auto),
-                StyleInheritance::NotInherited,
-                StyleFallbackCategory::Cell,
+                "offset positioning is retained until its terminal layout contract is implemented",
             );
         }
 
-        // Grid tracks and placement retain the source syntax as a bounded,
-        // validated string until the grid parser is introduced.
+        // Grid tracks retain source syntax after a small bounded grammar check;
+        // line and area placement remain explicit unsupported boundaries.
         for (name, initial) in [
             ("grid-template-columns", "none"),
             ("grid-template-rows", "none"),
             ("grid-auto-columns", "auto"),
             ("grid-auto-rows", "auto"),
-            ("grid-column", "auto"),
-            ("grid-column-start", "auto"),
-            ("grid-column-end", "auto"),
-            ("grid-row", "auto"),
-            ("grid-row-start", "auto"),
-            ("grid-row-end", "auto"),
-            ("grid-template-areas", "none"),
         ] {
             push_text(
                 &mut builder,
@@ -849,6 +1204,23 @@ impl StyleCatalog {
                 initial,
                 StyleInheritance::NotInherited,
                 StyleFallbackCategory::Cell,
+            );
+        }
+        for name in [
+            "grid-column",
+            "grid-column-start",
+            "grid-column-end",
+            "grid-row",
+            "grid-row-start",
+            "grid-row-end",
+            "grid-template-areas",
+        ] {
+            unsupported_text(
+                &mut builder,
+                name,
+                StylePropertyFamily::Grid,
+                "auto",
+                "grid line and area placement requires a bounded runtime grammar",
             );
         }
         push_enum(
@@ -1028,8 +1400,8 @@ impl StyleCatalog {
             StylePropertyFamily::Typography,
             StyleInvalidation::Text,
             1,
-            i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
-            StyleValue::Integer(8),
+            64,
+            StyleValue::Integer(4),
             StyleInheritance::Inherited,
             StyleFallbackCategory::Cell,
         );
@@ -1345,7 +1717,12 @@ impl StyleCatalog {
         );
 
         let entries = builder.finish()?;
-        Self::new(CURRENT_STYLE_CATALOG_REVISION, entries)
+        validate_id_name_lock(&entries)?;
+        Self::new_with_registry_revision(
+            CURRENT_STYLE_CATALOG_REVISION,
+            CURRENT_STYLE_REGISTRY_REVISION,
+            entries,
+        )
     }
 
     /// Return the checked-in canonical catalog, validating it once.
@@ -1404,6 +1781,26 @@ fn validate_catalog_support(entry: &StyleCatalogEntry) -> Result<(), StyleRegist
         }
         _ => Ok(()),
     }
+}
+
+fn validate_id_name_lock(entries: &[StyleCatalogEntry]) -> Result<(), StyleRegistryError> {
+    if entries.len() != STYLE_CATALOG_ENTRY_COUNT
+        || entries.len() != STYLE_CATALOG_ID_NAME_LOCK.len()
+    {
+        return Err(StyleRegistryError::new_for_catalog(
+            "canonical style catalog row count differs from its ID lock",
+        ));
+    }
+    if entries
+        .iter()
+        .zip(STYLE_CATALOG_ID_NAME_LOCK)
+        .any(|(entry, (id, name))| entry.id().get() != *id || entry.name() != *name)
+    {
+        return Err(StyleRegistryError::new_for_catalog(
+            "canonical style catalog ID/name compatibility lock differs",
+        ));
+    }
+    Ok(())
 }
 
 struct CatalogBuilder {
@@ -1473,6 +1870,262 @@ fn push_entry(
     };
     builder.entries.push(StyleCatalogEntry::new(metadata, family, invalidation, support));
     builder.next_id = builder.next_id.saturating_add(1);
+}
+
+fn value_policy_for(name: &str) -> StyleCatalogValuePolicy {
+    if name == "aspect-ratio" {
+        return StyleCatalogValuePolicy::PositiveFraction;
+    }
+    if matches!(
+        name,
+        "grid-template-columns" | "grid-template-rows" | "grid-auto-columns" | "grid-auto-rows"
+    ) {
+        return StyleCatalogValuePolicy::GridTrackList;
+    }
+    if name.starts_with("border-") && name.ends_with("-width") {
+        return StyleCatalogValuePolicy::FixedLength;
+    }
+    if matches!(
+        name,
+        "margin"
+            | "margin-top"
+            | "margin-right"
+            | "margin-bottom"
+            | "margin-left"
+            | "margin-inline"
+            | "margin-block"
+            | "padding"
+            | "padding-top"
+            | "padding-right"
+            | "padding-bottom"
+            | "padding-left"
+            | "padding-inline"
+            | "padding-block"
+            | "gap"
+            | "row-gap"
+            | "column-gap"
+    ) {
+        return StyleCatalogValuePolicy::FixedPercentLength;
+    }
+    StyleCatalogValuePolicy::Registry
+}
+
+fn invalidation_flag(kind: crate::DirtyKind) -> &'static str {
+    match kind {
+        crate::DirtyKind::Layout => "layout",
+        crate::DirtyKind::Text => "text",
+        crate::DirtyKind::Paint => "paint",
+        crate::DirtyKind::HitTest => "hit-test",
+        crate::DirtyKind::Structural => "structural",
+        crate::DirtyKind::Semantics => "semantics",
+    }
+}
+
+const MAX_GRID_TRACKS: usize = 64;
+const MAX_GRID_NESTING: usize = 4;
+
+fn validate_grid_track_list(value: &str) -> Result<(), StyleRegistryError> {
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(StyleRegistryError::new_for_catalog("grid track list must not be empty"));
+    }
+    if value == "none" {
+        return Ok(());
+    }
+    let tracks = split_grid_tracks(value)?;
+    if tracks.len() > MAX_GRID_TRACKS {
+        return Err(StyleRegistryError::new_for_catalog("grid track list exceeds its track limit"));
+    }
+    let mut track_count = 0_usize;
+    for track in tracks {
+        track_count = track_count
+            .checked_add(validate_grid_track(track, 0)?)
+            .ok_or_else(|| StyleRegistryError::new_for_catalog("grid track count overflows"))?;
+        if track_count > MAX_GRID_TRACKS {
+            return Err(StyleRegistryError::new_for_catalog(
+                "grid track list exceeds its expanded track limit",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn split_grid_tracks(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
+    let mut depth = 0_usize;
+    let mut start = None;
+    let mut tracks = Vec::new();
+    for (index, character) in value.char_indices() {
+        match character {
+            '(' => {
+                depth = depth.saturating_add(1);
+                start.get_or_insert(index);
+            }
+            ')' => {
+                if depth == 0 {
+                    return Err(StyleRegistryError::new_for_catalog(
+                        "grid track parentheses are unbalanced",
+                    ));
+                }
+                depth -= 1;
+            }
+            character if character.is_whitespace() && depth == 0 => {
+                if let Some(start) = start.take() {
+                    tracks.push(value[start..index].trim());
+                }
+            }
+            _ => {
+                start.get_or_insert(index);
+            }
+        }
+    }
+    if depth != 0 {
+        return Err(StyleRegistryError::new_for_catalog("grid track parentheses are unbalanced"));
+    }
+    if let Some(start) = start {
+        tracks.push(value[start..].trim());
+    }
+    if tracks.iter().any(|track| track.is_empty()) {
+        return Err(StyleRegistryError::new_for_catalog("grid track list contains an empty track"));
+    }
+    Ok(tracks)
+}
+
+fn validate_grid_track(value: &str, depth: usize) -> Result<usize, StyleRegistryError> {
+    if depth > MAX_GRID_NESTING {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid track function nesting exceeds its limit",
+        ));
+    }
+    if matches!(value, "auto" | "min-content" | "max-content") {
+        return Ok(1);
+    }
+    if value.starts_with('[') && value.ends_with(']') {
+        validate_grid_line_name(&value[1..value.len() - 1])?;
+        return Ok(0);
+    }
+    for suffix in ["c", "fr", "%"] {
+        if let Some(number) = value.strip_suffix(suffix) {
+            validate_grid_number(number, suffix)?;
+            return Ok(1);
+        }
+    }
+    for function in ["fit-content", "minmax", "repeat"] {
+        let Some(arguments) = value
+            .strip_prefix(function)
+            .and_then(|rest| rest.strip_prefix('('))
+            .and_then(|rest| rest.strip_suffix(')'))
+        else {
+            continue;
+        };
+        let arguments = split_grid_arguments(arguments)?;
+        match function {
+            "fit-content" if arguments.len() == 1 => {
+                validate_grid_track(arguments[0], depth + 1)?;
+                return Ok(1);
+            }
+            "minmax" if arguments.len() == 2 => {
+                validate_grid_track(arguments[0], depth + 1)?;
+                validate_grid_track(arguments[1], depth + 1)?;
+                return Ok(1);
+            }
+            "repeat" if arguments.len() == 2 => {
+                let count = arguments[0].parse::<usize>().map_err(|_| {
+                    StyleRegistryError::new_for_catalog(
+                        "grid repeat count must be a positive decimal integer",
+                    )
+                })?;
+                if count == 0 || count > MAX_GRID_TRACKS {
+                    return Err(StyleRegistryError::new_for_catalog(
+                        "grid repeat count exceeds its track limit",
+                    ));
+                }
+                let nested = validate_grid_track(arguments[1], depth + 1)?;
+                return count_grid_tracks(count, nested);
+            }
+            _ => {}
+        }
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid track function has the wrong arguments",
+        ));
+    }
+    Err(StyleRegistryError::new_for_catalog("grid track is not in the closed terminal grammar"))
+}
+
+fn count_grid_tracks(repeats: usize, nested: usize) -> Result<usize, StyleRegistryError> {
+    repeats.checked_mul(nested).filter(|count| *count <= MAX_GRID_TRACKS).ok_or_else(|| {
+        StyleRegistryError::new_for_catalog("grid repeat expansion exceeds its track limit")
+    })
+}
+
+fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryError> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid track values must use unsigned decimal numbers",
+        ));
+    }
+    let value = value.parse::<u32>().map_err(|_| {
+        StyleRegistryError::new_for_catalog("grid track number is outside its numeric limit")
+    })?;
+    let maximum = match suffix {
+        "c" => crate::style_ir::MAX_STYLE_DIMENSION,
+        "fr" => crate::style_ir::MAX_STYLE_FLEX_WEIGHT,
+        "%" => crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS,
+        _ => 0,
+    };
+    if value > maximum {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid track number is outside its numeric limit",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_grid_line_name(value: &str) -> Result<(), StyleRegistryError> {
+    if value.is_empty()
+        || value.len() > crate::MAX_STYLE_PROPERTY_NAME_BYTES
+        || value.chars().any(|character| character.is_whitespace() || character.is_control())
+    {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid line name is empty or contains whitespace",
+        ));
+    }
+    Ok(())
+}
+
+fn split_grid_arguments(value: &str) -> Result<Vec<&str>, StyleRegistryError> {
+    let mut depth = 0_usize;
+    let mut start = 0_usize;
+    let mut arguments = Vec::new();
+    for (index, character) in value.char_indices() {
+        match character {
+            '(' => depth = depth.saturating_add(1),
+            ')' => {
+                if depth == 0 {
+                    return Err(StyleRegistryError::new_for_catalog(
+                        "grid function parentheses are unbalanced",
+                    ));
+                }
+                depth -= 1;
+            }
+            ',' if depth == 0 => {
+                arguments.push(value[start..index].trim());
+                start = index + character.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid function parentheses are unbalanced",
+        ));
+    }
+    arguments.push(value[start..].trim());
+    if arguments.iter().any(|argument| argument.is_empty()) {
+        return Err(StyleRegistryError::new_for_catalog(
+            "grid function arguments must not be empty",
+        ));
+    }
+    Ok(arguments)
 }
 
 fn push_bool(
@@ -1579,7 +2232,7 @@ fn push_fraction(
 ) {
     let value_type = match StyleValueType::fraction(
         u64::from(crate::style_ir::MAX_STYLE_FLEX_WEIGHT),
-        -1_000_000,
+        1,
         1_000_000,
     ) {
         Ok(value_type) => value_type,
@@ -1787,6 +2440,16 @@ fn unsupported_text(
     unsupported_entry(builder, name, family, value_type, StyleValue::text(initial), reason);
 }
 
+fn unsupported_length(
+    builder: &mut CatalogBuilder,
+    name: &str,
+    family: StylePropertyFamily,
+    initial: StyleValue,
+    reason: &str,
+) {
+    unsupported_entry(builder, name, family, StyleValueType::length(), initial, reason);
+}
+
 fn json_string(value: &str) -> String {
     let mut output = String::with_capacity(value.len() + 2);
     output.push('"');
@@ -1824,9 +2487,668 @@ impl StylePropertyFamily {
 
 #[cfg(test)]
 mod tests {
+    use std::{collections::BTreeMap, str};
+
     use super::*;
 
     const MANIFEST: &str = include_str!("../../../spec/sytui/styleir-layout-catalog.json");
+
+    #[derive(Clone, Debug, Eq, PartialEq)]
+    enum JsonValue {
+        Null,
+        Bool(bool),
+        Number(String),
+        String(String),
+        Array(Vec<Self>),
+        Object(BTreeMap<String, Self>),
+    }
+
+    impl JsonValue {
+        fn as_object_mut_for_test(&mut self) -> &mut BTreeMap<String, Self> {
+            match self {
+                Self::Object(value) => value,
+                _ => panic!("manifest value is not an object"),
+            }
+        }
+
+        fn as_array(&self) -> &[Self] {
+            match self {
+                Self::Array(value) => value,
+                _ => panic!("manifest value is not an array"),
+            }
+        }
+
+        fn as_str(&self) -> &str {
+            match self {
+                Self::String(value) => value,
+                _ => panic!("manifest value is not a string"),
+            }
+        }
+
+        fn as_u64(&self) -> u64 {
+            match self {
+                Self::Number(value) => value.parse().expect("manifest number is unsigned"),
+                _ => panic!("manifest value is not a number"),
+            }
+        }
+    }
+
+    struct JsonParser<'a> {
+        bytes: &'a [u8],
+        cursor: usize,
+    }
+
+    impl<'a> JsonParser<'a> {
+        fn new(input: &'a str) -> Self {
+            Self { bytes: input.as_bytes(), cursor: 0 }
+        }
+
+        fn parse(mut self) -> JsonValue {
+            let value = self.value().expect("manifest JSON is valid");
+            self.whitespace();
+            assert_eq!(self.cursor, self.bytes.len(), "manifest has trailing bytes");
+            value
+        }
+
+        fn value(&mut self) -> Result<JsonValue, &'static str> {
+            self.whitespace();
+            match self.bytes.get(self.cursor).copied() {
+                Some(b'n') => self.literal(b"null", JsonValue::Null),
+                Some(b't') => self.literal(b"true", JsonValue::Bool(true)),
+                Some(b'f') => self.literal(b"false", JsonValue::Bool(false)),
+                Some(b'"') => self.string().map(JsonValue::String),
+                Some(b'[') => self.array(),
+                Some(b'{') => self.object_value(),
+                Some(byte) if byte == b'-' || byte.is_ascii_digit() => {
+                    self.number().map(JsonValue::Number)
+                }
+                _ => Err("invalid JSON value"),
+            }
+        }
+
+        fn literal(&mut self, literal: &[u8], value: JsonValue) -> Result<JsonValue, &'static str> {
+            if self.bytes.get(self.cursor..self.cursor + literal.len()) == Some(literal) {
+                self.cursor += literal.len();
+                Ok(value)
+            } else {
+                Err("invalid JSON literal")
+            }
+        }
+
+        fn string(&mut self) -> Result<String, &'static str> {
+            if self.bytes.get(self.cursor) != Some(&b'"') {
+                return Err("JSON string is missing its opening quote");
+            }
+            self.cursor += 1;
+            let mut output = String::new();
+            while let Some(byte) = self.bytes.get(self.cursor).copied() {
+                self.cursor += 1;
+                match byte {
+                    b'"' => return Ok(output),
+                    b'\\' => {
+                        let escaped =
+                            *self.bytes.get(self.cursor).ok_or("truncated JSON escape")?;
+                        self.cursor += 1;
+                        match escaped {
+                            b'"' => output.push('"'),
+                            b'\\' => output.push('\\'),
+                            b'/' => output.push('/'),
+                            b'b' => output.push('\u{0008}'),
+                            b'f' => output.push('\u{000c}'),
+                            b'n' => output.push('\n'),
+                            b'r' => output.push('\r'),
+                            b't' => output.push('\t'),
+                            b'u' => {
+                                let digits = self
+                                    .bytes
+                                    .get(self.cursor..self.cursor + 4)
+                                    .ok_or("truncated JSON unicode escape")?;
+                                self.cursor += 4;
+                                let text = str::from_utf8(digits)
+                                    .map_err(|_| "invalid JSON unicode escape")?;
+                                let code = u32::from_str_radix(text, 16)
+                                    .map_err(|_| "invalid JSON unicode escape")?;
+                                output.push(char::from_u32(code).ok_or("invalid JSON scalar")?);
+                            }
+                            _ => return Err("invalid JSON escape"),
+                        }
+                    }
+                    byte if byte < 0x20 => return Err("JSON string contains a control byte"),
+                    byte => {
+                        let width = utf8_width(byte).ok_or("invalid UTF-8 in JSON string")?;
+                        let start = self.cursor - 1;
+                        let rest = self
+                            .bytes
+                            .get(start..start + width)
+                            .ok_or("truncated UTF-8 in JSON string")?;
+                        let text =
+                            str::from_utf8(rest).map_err(|_| "invalid UTF-8 in JSON string")?;
+                        if width > 1 {
+                            self.cursor += width - 1;
+                        }
+                        output.push_str(text);
+                    }
+                }
+            }
+            Err("unterminated JSON string")
+        }
+
+        fn number(&mut self) -> Result<String, &'static str> {
+            let start = self.cursor;
+            if self.bytes.get(self.cursor) == Some(&b'-') {
+                self.cursor += 1;
+            }
+            match self.bytes.get(self.cursor) {
+                Some(b'0') => self.cursor += 1,
+                Some(byte) if byte.is_ascii_digit() => {
+                    while self.bytes.get(self.cursor).is_some_and(u8::is_ascii_digit) {
+                        self.cursor += 1;
+                    }
+                }
+                _ => return Err("invalid JSON number"),
+            }
+            if self.bytes.get(self.cursor) == Some(&b'.') {
+                self.cursor += 1;
+                let fraction = self.cursor;
+                while self.bytes.get(self.cursor).is_some_and(u8::is_ascii_digit) {
+                    self.cursor += 1;
+                }
+                if self.cursor == fraction {
+                    return Err("invalid JSON fraction");
+                }
+            }
+            if self.bytes.get(self.cursor).is_some_and(|byte| *byte == b'e' || *byte == b'E') {
+                self.cursor += 1;
+                if self.bytes.get(self.cursor).is_some_and(|byte| *byte == b'+' || *byte == b'-') {
+                    self.cursor += 1;
+                }
+                let exponent = self.cursor;
+                while self.bytes.get(self.cursor).is_some_and(u8::is_ascii_digit) {
+                    self.cursor += 1;
+                }
+                if self.cursor == exponent {
+                    return Err("invalid JSON exponent");
+                }
+            }
+            Ok(str::from_utf8(&self.bytes[start..self.cursor])
+                .map_err(|_| "invalid JSON number")?
+                .to_owned())
+        }
+
+        fn array(&mut self) -> Result<JsonValue, &'static str> {
+            self.cursor += 1;
+            let mut values = Vec::new();
+            self.whitespace();
+            if self.bytes.get(self.cursor) == Some(&b']') {
+                self.cursor += 1;
+                return Ok(JsonValue::Array(values));
+            }
+            loop {
+                values.push(self.value()?);
+                self.whitespace();
+                match self.bytes.get(self.cursor).copied() {
+                    Some(b',') => self.cursor += 1,
+                    Some(b']') => {
+                        self.cursor += 1;
+                        return Ok(JsonValue::Array(values));
+                    }
+                    _ => return Err("JSON array is missing a separator"),
+                }
+            }
+        }
+
+        fn object_value(&mut self) -> Result<JsonValue, &'static str> {
+            self.cursor += 1;
+            let mut values = BTreeMap::new();
+            self.whitespace();
+            if self.bytes.get(self.cursor) == Some(&b'}') {
+                self.cursor += 1;
+                return Ok(JsonValue::Object(values));
+            }
+            loop {
+                self.whitespace();
+                let key = self.string()?;
+                self.whitespace();
+                if self.bytes.get(self.cursor) != Some(&b':') {
+                    return Err("JSON object is missing a colon");
+                }
+                self.cursor += 1;
+                if values.insert(key, self.value()?).is_some() {
+                    return Err("duplicate JSON object key");
+                }
+                self.whitespace();
+                match self.bytes.get(self.cursor).copied() {
+                    Some(b',') => self.cursor += 1,
+                    Some(b'}') => {
+                        self.cursor += 1;
+                        return Ok(JsonValue::Object(values));
+                    }
+                    _ => return Err("JSON object is missing a separator"),
+                }
+            }
+        }
+
+        fn whitespace(&mut self) {
+            while self.bytes.get(self.cursor).is_some_and(u8::is_ascii_whitespace) {
+                self.cursor += 1;
+            }
+        }
+    }
+
+    fn utf8_width(byte: u8) -> Option<usize> {
+        match byte {
+            0x00..=0x7f => Some(1),
+            0xc2..=0xdf => Some(2),
+            0xe0..=0xef => Some(3),
+            0xf0..=0xf4 => Some(4),
+            _ => None,
+        }
+    }
+
+    fn manifest_object<'a>(value: &'a JsonValue, label: &str) -> &'a BTreeMap<String, JsonValue> {
+        match value {
+            JsonValue::Object(value) => value,
+            _ => panic!("{label} is not an object"),
+        }
+    }
+
+    fn manifest_string<'a>(value: &'a BTreeMap<String, JsonValue>, key: &str) -> &'a str {
+        value.get(key).unwrap_or_else(|| panic!("manifest field {key:?} is missing")).as_str()
+    }
+
+    fn manifest_field<'a>(value: &'a BTreeMap<String, JsonValue>, key: &str) -> &'a JsonValue {
+        value.get(key).unwrap_or_else(|| panic!("manifest field {key:?} is missing"))
+    }
+
+    fn manifest_string_array<'a>(value: &'a JsonValue, label: &str) -> Vec<&'a str> {
+        value
+            .as_array()
+            .iter()
+            .map(|entry| match entry {
+                JsonValue::String(value) => value.as_str(),
+                _ => panic!("{label} contains a non-string value"),
+            })
+            .collect()
+    }
+
+    fn manifest_number(value: u64) -> JsonValue {
+        JsonValue::Number(value.to_string())
+    }
+
+    fn manifest_signed_number(value: i64) -> JsonValue {
+        JsonValue::Number(value.to_string())
+    }
+
+    fn manifest_string_value(value: impl Into<String>) -> JsonValue {
+        JsonValue::String(value.into())
+    }
+
+    fn manifest_object_value(
+        fields: impl IntoIterator<Item = (&'static str, JsonValue)>,
+    ) -> JsonValue {
+        JsonValue::Object(fields.into_iter().map(|(key, value)| (key.to_owned(), value)).collect())
+    }
+
+    fn manifest_array(values: impl IntoIterator<Item = JsonValue>) -> JsonValue {
+        JsonValue::Array(values.into_iter().collect())
+    }
+
+    fn value_json(value: &StyleValue) -> JsonValue {
+        match value {
+            StyleValue::Boolean(value) => manifest_object_value([
+                ("kind", manifest_string_value("boolean")),
+                ("value", JsonValue::Bool(*value)),
+            ]),
+            StyleValue::Integer(value) => manifest_object_value([
+                ("kind", manifest_string_value("integer")),
+                ("value", manifest_signed_number(*value)),
+            ]),
+            StyleValue::FixedPoint { raw, scale } => manifest_object_value([
+                ("kind", manifest_string_value("fixed-point")),
+                ("raw", manifest_signed_number(*raw)),
+                ("scale", manifest_number(u64::from(*scale))),
+            ]),
+            StyleValue::Fraction { numerator, denominator } => manifest_object_value([
+                ("kind", manifest_string_value("fraction")),
+                ("numerator", manifest_signed_number(*numerator)),
+                ("denominator", manifest_number(*denominator)),
+            ]),
+            StyleValue::Length(value) => manifest_object_value([
+                ("kind", manifest_string_value("length")),
+                ("value", length_json(*value)),
+            ]),
+            StyleValue::Color(value) => manifest_object_value([
+                ("kind", manifest_string_value("color")),
+                (
+                    "value",
+                    manifest_object_value([
+                        ("red", manifest_number(u64::from(value.red))),
+                        ("green", manifest_number(u64::from(value.green))),
+                        ("blue", manifest_number(u64::from(value.blue))),
+                        ("alpha", manifest_number(u64::from(value.alpha))),
+                    ]),
+                ),
+            ]),
+            StyleValue::Text(value) => manifest_object_value([
+                ("kind", manifest_string_value("text")),
+                ("value", manifest_string_value(value.clone())),
+            ]),
+            StyleValue::Bytes(value) => manifest_object_value([
+                ("kind", manifest_string_value("bytes")),
+                (
+                    "value",
+                    manifest_array(value.iter().map(|value| manifest_number(u64::from(*value)))),
+                ),
+            ]),
+            StyleValue::Enum(value) => manifest_object_value([
+                ("kind", manifest_string_value("enum")),
+                ("value", manifest_string_value(value.clone())),
+            ]),
+        }
+    }
+
+    fn length_json(value: LayoutLength) -> JsonValue {
+        match value {
+            LayoutLength::Fixed(value) => manifest_object_value([
+                ("kind", manifest_string_value("fixed")),
+                ("value", manifest_number(u64::from(value))),
+            ]),
+            LayoutLength::Percent(value) => manifest_object_value([
+                ("kind", manifest_string_value("percent")),
+                ("value", manifest_number(u64::from(value))),
+            ]),
+            LayoutLength::Auto => manifest_object_value([("kind", manifest_string_value("auto"))]),
+            LayoutLength::Flex { grow, shrink } => manifest_object_value([
+                ("kind", manifest_string_value("flex")),
+                ("grow", manifest_number(u64::from(grow))),
+                ("shrink", manifest_number(u64::from(shrink))),
+            ]),
+        }
+    }
+
+    fn schema_json(value_type: &StyleValueType) -> JsonValue {
+        match value_type {
+            StyleValueType::Boolean | StyleValueType::Color => manifest_object_value([]),
+            StyleValueType::Integer { min, max } => manifest_object_value([
+                ("min", manifest_signed_number(*min)),
+                ("max", manifest_signed_number(*max)),
+            ]),
+            StyleValueType::FixedPoint { scale, min_raw, max_raw } => manifest_object_value([
+                ("scale", manifest_number(u64::from(*scale))),
+                ("minRaw", manifest_signed_number(*min_raw)),
+                ("maxRaw", manifest_signed_number(*max_raw)),
+            ]),
+            StyleValueType::Fraction { max_denominator, min_numerator, max_numerator } => {
+                manifest_object_value([
+                    ("maxDenominator", manifest_number(*max_denominator)),
+                    ("minNumerator", manifest_signed_number(*min_numerator)),
+                    ("maxNumerator", manifest_signed_number(*max_numerator)),
+                ])
+            }
+            StyleValueType::Length { max_fixed, max_percent, max_flex_weight } => {
+                manifest_object_value([
+                    ("maxFixed", manifest_number(u64::from(*max_fixed))),
+                    ("maxPercent", manifest_number(u64::from(*max_percent))),
+                    ("maxFlexWeight", manifest_number(u64::from(*max_flex_weight))),
+                ])
+            }
+            StyleValueType::Text { max_bytes } | StyleValueType::Bytes { max_bytes } => {
+                manifest_object_value([("maxBytes", manifest_number(u64::from(*max_bytes)))])
+            }
+            StyleValueType::Enum { values } => manifest_object_value([(
+                "values",
+                manifest_array(values.iter().cloned().map(JsonValue::String)),
+            )]),
+        }
+    }
+
+    fn catalog_entry_json(entry: &StyleCatalogEntry) -> JsonValue {
+        let mut fields = BTreeMap::new();
+        fields.insert("id".to_owned(), manifest_number(u64::from(entry.id().get())));
+        fields.insert("namespace".to_owned(), manifest_string_value(entry.namespace()));
+        fields.insert("name".to_owned(), manifest_string_value(entry.name()));
+        fields.insert("family".to_owned(), manifest_string_value(entry.family().as_str()));
+        fields.insert(
+            "valueKind".to_owned(),
+            manifest_string_value(entry.value_type().kind().as_str()),
+        );
+        fields.insert("default".to_owned(), value_json(entry.initial_value()));
+        fields.insert(
+            "inheritance".to_owned(),
+            manifest_string_value(match entry.inheritance() {
+                StyleInheritance::Inherited => "inherited",
+                StyleInheritance::NotInherited => "not-inherited",
+            }),
+        );
+        fields.insert(
+            "invalidation".to_owned(),
+            manifest_string_value(entry.invalidation().as_str()),
+        );
+        fields.insert(
+            "invalidationFlags".to_owned(),
+            manifest_array(entry.invalidation_flags().map(manifest_string_value)),
+        );
+        fields.insert(
+            "fallback".to_owned(),
+            manifest_string_value(match entry.fallback() {
+                StyleFallbackCategory::CompositedMedia => "composited-media",
+                StyleFallbackCategory::Media => "media",
+                StyleFallbackCategory::EnhancedCell => "enhanced-cell",
+                StyleFallbackCategory::Cell => "cell",
+                StyleFallbackCategory::Unsupported => "unsupported",
+            }),
+        );
+        fields.insert("support".to_owned(), manifest_string_value(entry.support().as_str()));
+        if let Some(reason) = entry.unsupported_reason() {
+            fields.insert("unsupportedReason".to_owned(), manifest_string_value(reason));
+        }
+        fields
+            .insert("valuePolicy".to_owned(), manifest_string_value(entry.value_policy().as_str()));
+        fields.insert("schema".to_owned(), schema_json(entry.value_type()));
+        JsonValue::Object(fields)
+    }
+
+    fn exact_keys(value: &BTreeMap<String, JsonValue>, expected: &[&str], label: &str) {
+        let mut actual = value.keys().map(String::as_str).collect::<Vec<_>>();
+        let mut expected = expected.to_vec();
+        actual.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(actual, expected, "{label} fields differ");
+    }
+
+    fn canonical_json(value: &JsonValue) -> String {
+        match value {
+            JsonValue::Null => String::from("null"),
+            JsonValue::Bool(value) => value.to_string(),
+            JsonValue::Number(value) => value.clone(),
+            JsonValue::String(value) => super::json_string(value),
+            JsonValue::Array(values) => {
+                format!("[{}]", values.iter().map(canonical_json).collect::<Vec<_>>().join(","))
+            }
+            JsonValue::Object(values) => format!(
+                "{{{}}}",
+                values
+                    .iter()
+                    .map(|(key, value)| {
+                        format!("{}:{}", super::json_string(key), canonical_json(value))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+        }
+    }
+
+    fn without_manifest_digest(value: &JsonValue) -> JsonValue {
+        let mut value = value.clone();
+        let object = value.as_object_mut_for_test();
+        object.remove("manifestDigest");
+        value
+    }
+
+    fn decode_hex(value: &str) -> Vec<u8> {
+        assert_eq!(value.len() % 2, 0, "golden hex has an odd length");
+        value
+            .as_bytes()
+            .chunks_exact(2)
+            .map(|pair| {
+                let high = char::from(pair[0]).to_digit(16).expect("hex high nibble");
+                let low = char::from(pair[1]).to_digit(16).expect("hex low nibble");
+                u8::try_from((high << 4) | low).expect("hex byte")
+            })
+            .collect()
+    }
+
+    #[expect(
+        clippy::many_single_char_names,
+        reason = "SHA-256 compression uses standard state lanes."
+    )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The test-only digest keeps manifest verification hermetic."
+    )]
+    fn sha256_hex(value: &[u8]) -> String {
+        const INITIAL: [u32; 8] = [
+            0x6a09_e667,
+            0xbb67_ae85,
+            0x3c6e_f372,
+            0xa54f_f53a,
+            0x510e_527f,
+            0x9b05_688c,
+            0x1f83_d9ab,
+            0x5be0_cd19,
+        ];
+        const ROUND: [u32; 64] = [
+            0x428a_2f98,
+            0x7137_4491,
+            0xb5c0_fbcf,
+            0xe9b5_dba5,
+            0x3956_c25b,
+            0x59f1_11f1,
+            0x923f_82a4,
+            0xab1c_5ed5,
+            0xd807_aa98,
+            0x1283_5b01,
+            0x2431_85be,
+            0x550c_7dc3,
+            0x72be_5d74,
+            0x80de_b1fe,
+            0x9bdc_06a7,
+            0xc19b_f174,
+            0xe49b_69c1,
+            0xefbe_4786,
+            0x0fc1_9dc6,
+            0x240c_a1cc,
+            0x2de9_2c6f,
+            0x4a74_84aa,
+            0x5cb0_a9dc,
+            0x76f9_88da,
+            0x983e_5152,
+            0xa831_c66d,
+            0xb003_27c8,
+            0xbf59_7fc7,
+            0xc6e0_0bf3,
+            0xd5a7_9147,
+            0x06ca_6351,
+            0x1429_2967,
+            0x27b7_0a85,
+            0x2e1b_2138,
+            0x4d2c_6dfc,
+            0x5338_0d13,
+            0x650a_7354,
+            0x766a_0abb,
+            0x81c2_c92e,
+            0x9272_2c85,
+            0xa2bf_e8a1,
+            0xa81a_664b,
+            0xc24b_8b70,
+            0xc76c_51a3,
+            0xd192_e819,
+            0xd699_0624,
+            0xf40e_3585,
+            0x106a_a070,
+            0x19a4_c116,
+            0x1e37_6c08,
+            0x2748_774c,
+            0x34b0_bcb5,
+            0x391c_0cb3,
+            0x4ed8_aa4a,
+            0x5b9c_ca4f,
+            0x682e_6ff3,
+            0x748f_82ee,
+            0x78a5_636f,
+            0x84c8_7814,
+            0x8cc7_0208,
+            0x90be_fffa,
+            0xa450_6ceb,
+            0xbef9_a3f7,
+            0xc671_78f2,
+        ];
+        let bit_length = u64::try_from(value.len()).unwrap_or(u64::MAX / 8).saturating_mul(8);
+        let mut padded = value.to_vec();
+        padded.push(0x80);
+        while padded.len() % 64 != 56 {
+            padded.push(0);
+        }
+        padded.extend_from_slice(&bit_length.to_be_bytes());
+        let mut state = INITIAL;
+        for chunk in padded.chunks_exact(64) {
+            let mut words = [0_u32; 64];
+            for (index, word) in words[..16].iter_mut().enumerate() {
+                let offset = index * 4;
+                *word = u32::from_be_bytes([
+                    chunk[offset],
+                    chunk[offset + 1],
+                    chunk[offset + 2],
+                    chunk[offset + 3],
+                ]);
+            }
+            for index in 16..64 {
+                let first = words[index - 15].rotate_right(7)
+                    ^ words[index - 15].rotate_right(18)
+                    ^ (words[index - 15] >> 3);
+                let second = words[index - 2].rotate_right(17)
+                    ^ words[index - 2].rotate_right(19)
+                    ^ (words[index - 2] >> 10);
+                words[index] = words[index - 16]
+                    .wrapping_add(first)
+                    .wrapping_add(words[index - 7])
+                    .wrapping_add(second);
+            }
+            let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
+            for index in 0..64 {
+                let choice = (e & f) ^ ((!e) & g);
+                let majority = (a & b) ^ (a & c) ^ (b & c);
+                let first = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+                let second = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+                let temp1 = h
+                    .wrapping_add(first)
+                    .wrapping_add(choice)
+                    .wrapping_add(ROUND[index])
+                    .wrapping_add(words[index]);
+                let temp2 = second.wrapping_add(majority);
+                h = g;
+                g = f;
+                f = e;
+                e = d.wrapping_add(temp1);
+                d = c;
+                c = b;
+                b = a;
+                a = temp1.wrapping_add(temp2);
+            }
+            state[0] = state[0].wrapping_add(a);
+            state[1] = state[1].wrapping_add(b);
+            state[2] = state[2].wrapping_add(c);
+            state[3] = state[3].wrapping_add(d);
+            state[4] = state[4].wrapping_add(e);
+            state[5] = state[5].wrapping_add(f);
+            state[6] = state[6].wrapping_add(g);
+            state[7] = state[7].wrapping_add(h);
+        }
+        state.iter().fold(String::with_capacity(64), |mut output, word| {
+            let _ = write!(output, "{word:08x}");
+            output
+        })
+    }
 
     #[test]
     fn canonical_catalog_covers_every_family_and_is_self_consistent() {
@@ -1850,17 +3172,77 @@ mod tests {
         assert_eq!(width.initial_value(), &StyleValue::Length(LayoutLength::Auto));
         assert_eq!(width.inheritance(), StyleInheritance::NotInherited);
         assert_eq!(width.invalidation(), StyleInvalidation::Layout);
+        assert_eq!(
+            width.dirty_flags(),
+            DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
+        );
         assert!(width.is_supported());
 
         let text_align =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "text-align").expect("text-align");
         assert_eq!(text_align.inheritance(), StyleInheritance::Inherited);
-        assert_eq!(text_align.dirty_flags(), DirtyFlags::TEXT);
+        assert_eq!(
+            text_align.dirty_flags(),
+            DirtyFlags::TEXT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
+        );
 
         let cursor =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "cursor-shape").expect("cursor-shape");
         assert_eq!(cursor.fallback(), StyleFallbackCategory::Cell);
         assert_eq!(cursor.invalidation(), StyleInvalidation::Paint);
+    }
+
+    #[test]
+    fn value_policies_reject_overbroad_lengths_and_grid_syntax() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        let gap = catalog.get_by_name(STYLE_CORE_NAMESPACE, "gap").expect("gap");
+        assert!(gap.validate_value(&StyleValue::Length(LayoutLength::Auto)).is_err());
+        assert!(gap.validate_value(&StyleValue::Length(LayoutLength::Percent(5_000))).is_ok());
+
+        let border =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-width").expect("border width");
+        assert!(
+            border
+                .validate_value(&StyleValue::Length(LayoutLength::Flex { grow: 1, shrink: 0 }))
+                .is_err()
+        );
+        assert!(border.validate_value(&StyleValue::Length(LayoutLength::Fixed(1))).is_ok());
+
+        let grid = catalog
+            .get_by_name(STYLE_CORE_NAMESPACE, "grid-template-columns")
+            .expect("grid columns");
+        assert!(grid.validate_value(&StyleValue::text("repeat(2, minmax(8c, 1fr)) 25%")).is_ok());
+        assert!(grid.validate_value(&StyleValue::text("browser-css")).is_err());
+        assert!(grid.validate_value(&StyleValue::text("repeat(64, repeat(2, 1fr))")).is_err());
+
+        let ratio = catalog.get_by_name(STYLE_CORE_NAMESPACE, "aspect-ratio").expect("ratio");
+        assert!(ratio.validate_value(&StyleValue::fraction(0, 1)).is_err());
+        assert!(ratio.validate_value(&StyleValue::fraction(16, 9)).is_ok());
+
+        let tab_size = catalog.get_by_name(STYLE_CORE_NAMESPACE, "tab-size").expect("tab size");
+        assert_eq!(tab_size.initial_value(), &StyleValue::Integer(4));
+        assert!(tab_size.validate_value(&StyleValue::Integer(64)).is_ok());
+        assert!(tab_size.validate_value(&StyleValue::Integer(65)).is_err());
+    }
+
+    #[test]
+    fn utility_inventory_resolves_only_closed_catalog_properties() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        for contract in catalog.utility_contracts() {
+            let entry = catalog
+                .get_by_name(STYLE_CORE_NAMESPACE, contract.property())
+                .expect("utility property");
+            assert!(entry.is_supported());
+        }
+        assert_eq!(catalog.property_for_utility("row").expect("row").name(), "direction");
+        assert_eq!(catalog.property_for_utility("gap-3").expect("gap").name(), "gap");
+        assert!(catalog.property_for_utility("gap-").is_none());
+        let justify =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "justify-content").expect("justify-content");
+        assert_eq!(
+            justify.value_type().enum_values().expect("justify values"),
+            ["center", "end", "space-around", "space-between", "space-evenly", "start",]
+        );
     }
 
     #[test]
@@ -1876,25 +3258,206 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The closed manifest test keeps every catalog compatibility field in one audit."
+    )]
     fn generated_catalog_metadata_is_deterministic_and_manifest_mentions_every_entry() {
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
         let metadata = catalog.frontend_metadata().expect("frontend metadata");
         assert_eq!(metadata, catalog.frontend_metadata().expect("repeat metadata"));
         assert!(metadata.contains("STYLE_CATALOG_PROPERTIES"));
-        assert!(
-            catalog
-                .entries()
-                .iter()
-                .all(|entry| MANIFEST.contains(&format!("\"name\": \"{}\"", entry.name())))
+        assert!(metadata.contains("STYLE_CATALOG_REVISION"));
+        assert!(metadata.contains("STYLE_REGISTRY_REVISION"));
+        assert!(metadata.contains("StyleCatalogFamily = \"sizing\""));
+        assert!(metadata.contains("StyleCatalogInvalidation = \"none\""));
+        assert!(metadata.contains("unsupportedReason: string"));
+
+        let document = JsonParser::new(MANIFEST).parse();
+        let root = manifest_object(&document, "catalog manifest");
+        exact_keys(
+            root,
+            &[
+                "contractId",
+                "revision",
+                "registryRevision",
+                "hashAlgorithm",
+                "digestScope",
+                "namespace",
+                "entryOrder",
+                "families",
+                "invalidationClasses",
+                "unsupportedPolicy",
+                "idNameLock",
+                "utilityInventory",
+                "acceptedPropertyInventory",
+                "entries",
+                "entryCount",
+                "vectors",
+                "manifestDigest",
+            ],
+            "catalog manifest",
         );
-        assert!(MANIFEST.contains(&format!("\"entryCount\": {}", catalog.len())));
-        assert!(MANIFEST.contains(
-            "\"canonicalBytesSha256\": \"e570a416ecb855d6f72e4f592ff98fc7a0ab0cce3c9aa5fb08c643df31545631\""
-        ));
-        assert!(MANIFEST.contains(
-            "\"frontendMetadataSha256\": \"300f7744ece279c1826e107c35e30dbee628e57a126d2dcad3b23adb4d184d5a\""
-        ));
-        assert!(MANIFEST.contains(STYLE_CATALOG_MANIFEST_DIGEST));
+        assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
+        assert_eq!(manifest_string(root, "revision"), "0.1");
+        assert_eq!(manifest_string(root, "registryRevision"), "0.1");
+        assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
+        assert_eq!(
+            manifest_string(root, "digestScope"),
+            "canonical-json-with-manifestDigest-omitted"
+        );
+        assert_eq!(manifest_string(root, "namespace"), STYLE_CORE_NAMESPACE);
+        assert_eq!(manifest_string(root, "entryOrder"), "ascending id");
+        assert_eq!(
+            manifest_string(root, "unsupportedPolicy"),
+            "browser/document properties are retained as explicit unsupported entries with no invalidation"
+        );
+        assert_eq!(
+            manifest_string_array(manifest_field(root, "families"), "families"),
+            vec![
+                "sizing",
+                "flow",
+                "grid",
+                "spacing",
+                "overflow",
+                "typography",
+                "terminal-cell",
+                "border",
+                "cursor",
+            ]
+        );
+        assert_eq!(
+            manifest_string_array(
+                manifest_field(root, "invalidationClasses"),
+                "invalidation classes"
+            ),
+            vec![
+                "none",
+                "layout",
+                "text",
+                "paint",
+                "layout-text",
+                "layout-paint",
+                "text-paint",
+                "layout-text-paint",
+            ]
+        );
+        assert_eq!(
+            manifest_number(manifest_field(root, "entryCount").as_u64()),
+            manifest_number(catalog.len() as u64)
+        );
+
+        let accepted_inventory = manifest_field(root, "acceptedPropertyInventory").as_array();
+        let expected_accepted_inventory = catalog
+            .entries()
+            .iter()
+            .filter(|entry| entry.is_supported())
+            .map(|entry| {
+                manifest_object_value([
+                    ("id", manifest_number(u64::from(entry.id().get()))),
+                    ("name", manifest_string_value(entry.name())),
+                    ("family", manifest_string_value(entry.family().as_str())),
+                    ("valueKind", manifest_string_value(entry.value_type().kind().as_str())),
+                    ("valuePolicy", manifest_string_value(entry.value_policy().as_str())),
+                ])
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(accepted_inventory, expected_accepted_inventory);
+
+        let entries = manifest_field(root, "entries").as_array();
+        let expected_entries = catalog.entries().iter().map(catalog_entry_json).collect::<Vec<_>>();
+        for (index, (actual, expected)) in entries.iter().zip(expected_entries.iter()).enumerate() {
+            assert_eq!(actual, expected, "manifest catalog entry {index} differs");
+        }
+        assert_eq!(entries.len(), expected_entries.len(), "manifest catalog entry count differs");
+
+        let lock = manifest_field(root, "idNameLock")
+            .as_array()
+            .iter()
+            .map(|entry| {
+                let entry = manifest_object(entry, "ID/name lock row");
+                exact_keys(entry, &["id", "name"], "ID/name lock row");
+                manifest_object_value([
+                    ("id", manifest_field(entry, "id").clone()),
+                    ("name", manifest_field(entry, "name").clone()),
+                ])
+            })
+            .collect::<Vec<_>>();
+        let expected_lock = STYLE_CATALOG_ID_NAME_LOCK
+            .iter()
+            .map(|(id, name)| {
+                manifest_object_value([
+                    ("id", manifest_number(u64::from(*id))),
+                    ("name", manifest_string_value(*name)),
+                ])
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(lock, expected_lock, "manifest ID/name lock differs");
+
+        let utilities = manifest_field(root, "utilityInventory")
+            .as_array()
+            .iter()
+            .map(|entry| {
+                let entry = manifest_object(entry, "utility inventory row");
+                exact_keys(entry, &["utility", "property", "values"], "utility inventory row");
+                manifest_object_value([
+                    ("utility", manifest_field(entry, "utility").clone()),
+                    ("property", manifest_field(entry, "property").clone()),
+                    ("values", manifest_field(entry, "values").clone()),
+                ])
+            })
+            .collect::<Vec<_>>();
+        let expected_utilities = STYLE_UTILITY_INVENTORY
+            .iter()
+            .map(|contract| {
+                manifest_object_value([
+                    ("utility", manifest_string_value(contract.utility())),
+                    ("property", manifest_string_value(contract.property())),
+                    (
+                        "values",
+                        manifest_array(
+                            contract.values().iter().map(|value| manifest_string_value(*value)),
+                        ),
+                    ),
+                ])
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(utilities, expected_utilities, "manifest utility inventory differs");
+
+        let vector = manifest_field(root, "vectors").as_array();
+        assert_eq!(vector.len(), 1);
+        let vector = manifest_object(&vector[0], "catalog golden vector");
+        exact_keys(
+            vector,
+            &[
+                "id",
+                "catalogRevision",
+                "registryRevision",
+                "entryCount",
+                "canonicalBytesHex",
+                "canonicalBytesSha256",
+                "frontendMetadataUtf8Hex",
+                "frontendMetadataSha256",
+            ],
+            "catalog golden vector",
+        );
+        assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.1");
+        assert_eq!(manifest_string(vector, "registryRevision"), "0.1");
+        assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
+        let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));
+        let frontend = decode_hex(manifest_string(vector, "frontendMetadataUtf8Hex"));
+        let expected_binary = catalog.canonical_bytes().expect("catalog binary");
+        assert_eq!(binary, expected_binary);
+        assert_eq!(frontend, metadata.as_bytes());
+        assert_eq!(sha256_hex(&binary), manifest_string(vector, "canonicalBytesSha256"));
+        assert_eq!(sha256_hex(&frontend), manifest_string(vector, "frontendMetadataSha256"));
+        let manifest_digest = manifest_string(root, "manifestDigest");
+        assert_eq!(manifest_digest, STYLE_CATALOG_MANIFEST_DIGEST);
+        assert_eq!(
+            sha256_hex(canonical_json(&without_manifest_digest(&document)).as_bytes()),
+            manifest_digest
+        );
     }
 
     #[test]
