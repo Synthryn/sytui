@@ -1528,14 +1528,34 @@ impl NativeTerminal {
         };
         let generation = self.probe_generation();
         if cleanup.source_route_generation != generation.route() {
-            let (candidate, _) = self
-                .graphics
-                .prepare_cleanup_for_generation(&[], self.maximum_output()?, &generation)
-                .map_err(|error| {
-                    BindingError::invalid_input(format!(
+            let maximum_output = match self.maximum_output() {
+                Ok(maximum_output) => maximum_output,
+                Err(error) => {
+                    self.graphics_cleanup = Some(cleanup);
+                    return Err(error);
+                }
+            };
+            let (candidate, _) = match self.graphics.prepare_cleanup_for_generation(
+                &[],
+                maximum_output,
+                &generation,
+            ) {
+                Ok(result) => result,
+                Err(error) => {
+                    self.graphics_cleanup = Some(cleanup);
+                    return Err(BindingError::invalid_input(format!(
                         "native graphics cleanup generation reset failed: {error}"
-                    ))
-                })?;
+                    )));
+                }
+            };
+            // A failed multi-chunk frame fences the session even when its
+            // graphics belong to a route that is no longer current. The
+            // replacement endpoint must close any partial control sequence,
+            // then clear that fence without sending stale Kitty deletes.
+            if let Err(error) = self.clear_output_fence_after_cleanup() {
+                self.graphics_cleanup = Some(cleanup);
+                return Err(error);
+            }
             self.graphics = candidate;
             return Ok(());
         }
@@ -2319,6 +2339,38 @@ mod tests {
         let output = terminal.take_output(usize::MAX).expect("recovered output");
         assert!(output.windows(4).any(|window| window == b"a=d,"));
         assert!(output.ends_with(b"cells"));
+    }
+
+    #[test]
+    fn output_fence_clears_when_failed_graphics_route_is_replaced() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        queue_write_results(&terminal, [Ok(10_000), Err(TerminalIoError::Failed)]);
+        let failure = terminal
+            .write_committed_graphics_frame(
+                b"",
+                Some(&committed_graphics_fixture(0)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect_err("partial transfer must fail");
+        assert!(failure.is_output_fenced());
+        let _ = terminal.take_output(usize::MAX).expect("partial output");
+
+        terminal
+            .install_trusted_graphics_for_test(8, "replacement", 10, 5, 8, 16, 80, 80)
+            .expect("replacement test evidence");
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("replacement route recovery");
+        let output = terminal.take_output(usize::MAX).expect("recovered output");
+        assert_eq!(output, b"cells");
+        assert!(!output.windows(4).any(|window| window == b"a=d,"));
+        assert!(terminal.graphics_cleanup.is_none());
+        assert!(!terminal.graphics.has_state());
     }
 
     #[test]
