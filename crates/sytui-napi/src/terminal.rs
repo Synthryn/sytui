@@ -771,6 +771,8 @@ pub(super) struct NativeTerminal {
     resize_generation: u64,
     #[cfg(test)]
     test_graphics: bool,
+    #[cfg(test)]
+    cleanup_preparation_failure_hook: Option<Arc<AtomicBool>>,
 }
 
 /// Failure while assembling or publishing one committed cell/graphics frame.
@@ -869,6 +871,8 @@ impl NativeTerminal {
             resize_generation: 0,
             #[cfg(test)]
             test_graphics: false,
+            #[cfg(test)]
+            cleanup_preparation_failure_hook: None,
         };
         if terminal.start_real_graphics_probes().is_err() {
             terminal.disable_graphics_probes();
@@ -896,6 +900,8 @@ impl NativeTerminal {
             resize_generation: 0,
             #[cfg(test)]
             test_graphics: false,
+            #[cfg(test)]
+            cleanup_preparation_failure_hook: None,
         })
     }
 
@@ -1108,6 +1114,11 @@ impl NativeTerminal {
                 io.set_output_delay_hook(hook);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn set_cleanup_preparation_failure_hook(&mut self, hook: Arc<AtomicBool>) {
+        self.cleanup_preparation_failure_hook = Some(hook);
     }
 
     pub(super) fn capabilities(&self) -> TerminalCapabilities {
@@ -1545,13 +1556,23 @@ impl NativeTerminal {
         }
     }
 
-    fn remember_graphics_failure(
+    fn prepare_graphics_failure_cleanup(
         &mut self,
         candidate: &KittyFrameBridge,
         maximum_output: usize,
-    ) -> BindingResult<()> {
+    ) -> BindingResult<Option<KittyGraphicsCleanup>> {
         if !candidate.has_state() && !self.graphics.has_state() {
-            return Ok(());
+            return Ok(None);
+        }
+        #[cfg(test)]
+        if self
+            .cleanup_preparation_failure_hook
+            .as_ref()
+            .is_some_and(|hook| hook.swap(false, Ordering::AcqRel))
+        {
+            return Err(BindingError::invalid_state(
+                "injected native graphics cleanup preparation failure",
+            ));
         }
         let generation = self.probe_generation();
         let (cleanup_candidate, envelope) = self
@@ -1562,12 +1583,11 @@ impl NativeTerminal {
                     "native graphics failure cleanup could not be retained: {error}"
                 ))
             })?;
-        self.graphics_cleanup = Some(KittyGraphicsCleanup {
+        Ok(Some(KittyGraphicsCleanup {
             source_route_generation: generation.route().to_owned(),
             candidate: cleanup_candidate,
             envelope,
-        });
-        Ok(())
+        }))
     }
 
     pub(super) fn write_committed_graphics_frame(
@@ -1657,6 +1677,9 @@ impl NativeTerminal {
                         "native graphics frame assembly failed: {error}"
                     )))
                 })?;
+            let failure_cleanup = self
+                .prepare_graphics_failure_cleanup(&candidate, maximum_output)
+                .map_err(CommittedFrameError::Preparation)?;
             let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
                 Ok(receipt) => receipt,
                 Err(error) => {
@@ -1664,10 +1687,8 @@ impl NativeTerminal {
                     // fence even though the terminal may retain its image id.
                     // Retain a bounded delete candidate for every failed frame;
                     // the next write clears it only after cleanup succeeds.
-                    if let Err(cleanup_error) =
-                        self.remember_graphics_failure(&candidate, maximum_output)
-                    {
-                        return Err(CommittedFrameError::Output(cleanup_error));
+                    if let Some(cleanup) = failure_cleanup {
+                        self.graphics_cleanup = Some(cleanup);
                     }
                     return Err(CommittedFrameError::Output(error));
                 }
@@ -2005,6 +2026,32 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_preparation_failure_emits_no_graphics_bytes() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let hook = Arc::new(AtomicBool::new(true));
+        terminal.set_cleanup_preparation_failure_hook(Arc::clone(&hook));
+        let failure = terminal
+            .write_committed_graphics_frame(
+                b"cells",
+                Some(&committed_graphics_fixture(0)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect_err("cleanup preparation failure");
+        assert!(matches!(failure, CommittedFrameError::Preparation(_)));
+        assert!(!hook.load(Ordering::Acquire));
+        assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+        assert_eq!(terminal.graphics.resource_count(), 0);
+        assert_eq!(terminal.graphics.residency_count(), 0);
+        assert_eq!(terminal.graphics.placement_count(), 0);
+        assert!(!terminal.has_graphics_state());
+    }
+
+    #[test]
     fn injected_frame_failure_matrix_preserves_atomic_planes_and_recovers() {
         let plan = committed_graphics_fixture(0);
         let mut baseline =
@@ -2037,6 +2084,7 @@ mod tests {
             assert_eq!(terminal.graphics.resource_count(), 0);
             assert_eq!(terminal.graphics.residency_count(), 0);
             assert_eq!(terminal.graphics.placement_count(), 0);
+            assert!(terminal.graphics_cleanup.is_some());
             let _ = terminal.take_output(usize::MAX).expect("partial graphics output");
 
             terminal
@@ -2047,6 +2095,7 @@ mod tests {
             assert_eq!(terminal.graphics.resource_count(), 0);
             assert_eq!(terminal.graphics.residency_count(), 0);
             assert_eq!(terminal.graphics.placement_count(), 0);
+            assert!(terminal.graphics_cleanup.is_none());
         }
 
         for prefix in [0, 1, 3, 4] {
@@ -2063,6 +2112,7 @@ mod tests {
             assert!(matches!(failure, CommittedFrameError::Output(_)));
             assert_eq!(terminal.graphics.resource_count(), 0);
             assert_eq!(terminal.graphics.residency_count(), 0);
+            assert!(terminal.graphics_cleanup.is_some());
             let _ = terminal.take_output(usize::MAX).expect("partial cell output");
 
             terminal
@@ -2071,6 +2121,7 @@ mod tests {
             let output = terminal.take_output(usize::MAX).expect("cell recovery output");
             assert!(output.ends_with(b"recovered"));
             assert!(!output.windows(b"cells".len()).any(|window| window == b"cells"));
+            assert!(terminal.graphics_cleanup.is_none());
         }
     }
 
