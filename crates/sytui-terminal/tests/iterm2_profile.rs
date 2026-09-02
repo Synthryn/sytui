@@ -28,6 +28,7 @@ impl FixtureState {
 struct Iterm2ProfileFixture {
     identity_hint: &'static str,
     build: Option<&'static str>,
+    platform: Option<&'static str>,
     static_placement: FixtureState,
     z_order_and_text: FixtureState,
     crop_and_offset: FixtureState,
@@ -42,6 +43,7 @@ impl Iterm2ProfileFixture {
         Self {
             identity_hint: "iTerm2",
             build: None,
+            platform: None,
             static_placement: FixtureState::Unknown,
             z_order_and_text: FixtureState::Unknown,
             crop_and_offset: FixtureState::Unknown,
@@ -53,17 +55,19 @@ impl Iterm2ProfileFixture {
     }
 
     fn from_observations(
-        static_placement: FixtureState,
-        z_order_and_text: FixtureState,
-        crop_and_offset: FixtureState,
+        build: &'static str,
+        platform: &'static str,
+        static_features: [FixtureState; 4],
         replacement_and_deletion: FixtureState,
-        placeholder_and_relative: FixtureState,
         animation_frames: &[FixtureState],
         inline_media: FixtureState,
     ) -> Self {
+        let [static_placement, z_order_and_text, crop_and_offset, placeholder_and_relative] =
+            static_features;
         Self {
             identity_hint: "iTerm2",
-            build: None,
+            build: Some(build),
+            platform: Some(platform),
             static_placement,
             z_order_and_text,
             crop_and_offset,
@@ -138,6 +142,27 @@ fn parse_state(bytes: &[u8]) -> FixtureState {
     }
 }
 
+fn parse_operation_state(bytes: &[u8]) -> FixtureState {
+    let mut parser = InputParser::default();
+    let mut reply = None;
+    for chunk in bytes.chunks(3) {
+        let result = parser.feed(chunk, 0);
+        for event in result.events {
+            if matches!(event.event, InputEvent::Reply { .. }) {
+                reply = Some(event);
+            }
+        }
+    }
+    let Some(record) = reply else {
+        return FixtureState::Unknown;
+    };
+    match record.event {
+        InputEvent::Reply { kind: _, payload, .. } if payload == "OK" => FixtureState::Supported,
+        InputEvent::Reply { .. } => FixtureState::Unsupported,
+        _ => FixtureState::Unknown,
+    }
+}
+
 fn record(generation: u64, state: CapabilityEvidence) -> CapabilityEvidenceRecord {
     CapabilityEvidenceRecord::new(
         state,
@@ -200,11 +225,15 @@ fn animation_requires_every_exercised_operation() {
 #[test]
 fn independent_inline_media_survives_kitty_compositor_failure() {
     let fixture = Iterm2ProfileFixture::from_observations(
-        parse_state(b"\x1b_Gi=31;OK\x1b\\"),
+        "fixture",
+        "synthetic",
+        [
+            parse_state(b"\x1b_Gi=31;OK\x1b\\"),
+            parse_state(b"\x1b_Gi=31;EINVAL\x1b\\"),
+            parse_state(b"\x1b_Gi=31;OK\x1b\\"),
+            parse_state(b"\x1b_Gi=31;OK\x1b\\"),
+        ],
         parse_state(b"\x1b_Gi=31;EINVAL\x1b\\"),
-        parse_state(b"\x1b_Gi=31;OK\x1b\\"),
-        parse_state(b"\x1b_Gi=31;EINVAL\x1b\\"),
-        parse_state(b"\x1b_Gi=31;OK\x1b\\"),
         &[
             parse_state(b"\x1b_Gi=31;OK\x1b\\"),
             parse_state(b"\x1b_Gi=31;OK\x1b"),
@@ -212,7 +241,7 @@ fn independent_inline_media_survives_kitty_compositor_failure() {
         ],
         parse_state(b"\x1b_Gi=31;OK\x1b\\"),
     );
-    assert_eq!(fixture.build, None);
+    assert_eq!(fixture.build, Some("fixture"));
     assert_eq!(fixture.animation, FixtureState::Unknown);
     assert_eq!(media_tier(7, fixture), Some(CapabilityTier::Media));
 
@@ -225,6 +254,30 @@ fn independent_inline_media_survives_kitty_compositor_failure() {
     );
     assert!(encoding.supports_encoding(GraphicsEncoding::Iterm2Image));
     assert!(!fixture.composition(7).supports(CompositionFeature::StaticComposition));
+}
+
+#[test]
+fn exact_build_profile_uses_only_observed_static_features() {
+    let fixture = Iterm2ProfileFixture::from_observations(
+        "3.6.11",
+        "macOS-26.2-arm64",
+        [
+            parse_operation_state(b"\x1b_Gi=1,p=1;OK\x1b\\"),
+            parse_operation_state(b"\x1b_Gi=1,p=1;OK\x1b\\"),
+            parse_operation_state(b"\x1b_Gi=2,p=2;OK\x1b\\"),
+            parse_operation_state(b"\x1b_Gi=1,p=4;OK\x1b\\"),
+        ],
+        parse_operation_state(b"\x1b_Gi=1,p=1;OK\x1b\\"),
+        &[FixtureState::Supported, FixtureState::Unknown, FixtureState::Unknown],
+        FixtureState::Supported,
+    );
+    assert_eq!(fixture.build, Some("3.6.11"));
+    assert_eq!(fixture.platform, Some("macOS-26.2-arm64"));
+    assert_eq!(fixture.animation, FixtureState::Unknown);
+    let composition = fixture.composition(7);
+    assert!(composition.supports(CompositionFeature::StaticMedia));
+    assert!(composition.supports(CompositionFeature::StaticComposition));
+    assert!(composition.supports(CompositionFeature::InteractivePlacement));
 }
 
 #[test]
