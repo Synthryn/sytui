@@ -6,6 +6,7 @@
 //! emitted unless current Sixel, route, and transfer evidence all agree.
 
 use core::fmt;
+use std::num::NonZeroU64;
 
 use crate::{
     CapabilityEvidenceRecord, GraphicsCapabilityProfile, GraphicsEncoding, MAX_GRAPHICS_DIMENSION,
@@ -23,6 +24,8 @@ pub const MAX_SIXEL_ENCODED_BYTES: usize = MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
 pub const MAX_SIXEL_FALLBACK_BYTES: usize = MAX_SIXEL_ENCODED_BYTES;
 /// Number of colors in the fixed 6x6x6 Sixel palette.
 pub const MAX_SIXEL_PALETTE_ENTRIES: usize = 216;
+/// Maximum height-by-palette work admitted before encoding begins.
+pub const MAX_SIXEL_WORK: usize = 524_288;
 const TRANSPARENT_INDEX: u8 = 216;
 
 /// A protocol-specific Sixel draw witness.
@@ -96,12 +99,6 @@ impl SixelCapabilityProfile {
         self.sixel.session_generation
     }
 
-    /// Return whether this evidence is positive for its own generation.
-    #[must_use]
-    pub fn is_supported(self) -> bool {
-        self.supports_for(self.sixel.session_generation)
-    }
-
     /// Return whether this evidence is positive for `session_generation`.
     #[must_use]
     pub fn supports_for(self, session_generation: u64) -> bool {
@@ -136,6 +133,78 @@ impl SixelPlacement {
     }
 }
 
+/// Stable owner identity used to authorize a draw-issued clear.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SixelOwnerId(NonZeroU64);
+
+impl SixelOwnerId {
+    /// Construct a non-zero owner identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SixelError::InvalidOwner`] for zero.
+    pub const fn new(value: u64) -> Result<Self, SixelError> {
+        match NonZeroU64::new(value) {
+            Some(value) => Ok(Self(value)),
+            None => Err(SixelError::InvalidOwner),
+        }
+    }
+
+    /// Return the numeric owner identity.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0.get()
+    }
+}
+
+/// Cell viewport bound captured by a Sixel draw.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SixelViewport {
+    /// Viewport columns.
+    pub columns: u16,
+    /// Viewport rows.
+    pub rows: u16,
+}
+
+impl SixelViewport {
+    /// Construct a viewport bound.
+    #[must_use]
+    pub const fn new(columns: u16, rows: u16) -> Self {
+        Self { columns, rows }
+    }
+}
+
+/// Opaque authority issued by a successful draw for one clear operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SixelClearAuthority {
+    placement: SixelPlacement,
+    columns: u16,
+    rows: u16,
+    owner: SixelOwnerId,
+    session_generation: u64,
+    viewport: SixelViewport,
+}
+
+impl SixelClearAuthority {
+    /// Return the owner that issued this authority.
+    #[must_use]
+    pub const fn owner(self) -> SixelOwnerId {
+        self.owner
+    }
+
+    /// Return the draw session generation.
+    #[must_use]
+    pub const fn session_generation(self) -> u64 {
+        self.session_generation
+    }
+
+    /// Return the draw viewport bound.
+    #[must_use]
+    pub const fn viewport(self) -> SixelViewport {
+        self.viewport
+    }
+}
+
 /// Borrowed RGBA image region for one stateless Sixel draw.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SixelImageRegion<'a> {
@@ -147,50 +216,73 @@ pub struct SixelImageRegion<'a> {
     pub height: u32,
     /// Row-major RGBA pixels.
     pub rgba: &'a [u8],
+    /// Optional owner that receives the draw-issued clear authority.
+    pub owner: Option<SixelOwnerId>,
+    /// Optional viewport bound for the clear authority.
+    pub viewport: Option<SixelViewport>,
+    /// Cell columns covered by the draw, when clear authority is requested.
+    pub clear_columns: u16,
+    /// Cell rows covered by the draw, when clear authority is requested.
+    pub clear_rows: u16,
 }
 
 impl<'a> SixelImageRegion<'a> {
     /// Construct a borrowed RGBA region.  Dimensions and bytes are checked by
-    /// [`SixelEncoder::encode`].
+    /// [`SixelEncoder::encode_for_session`].
     #[must_use]
     pub const fn new(column: u16, row: u16, width: u32, height: u32, rgba: &'a [u8]) -> Self {
-        Self { placement: SixelPlacement::new(column, row), width, height, rgba }
+        Self {
+            placement: SixelPlacement::new(column, row),
+            width,
+            height,
+            rgba,
+            owner: None,
+            viewport: None,
+            clear_columns: 0,
+            clear_rows: 0,
+        }
     }
 
     /// Construct a region from an explicit placement.
     #[must_use]
     pub const fn at(placement: SixelPlacement, width: u32, height: u32, rgba: &'a [u8]) -> Self {
-        Self { placement, width, height, rgba }
+        Self {
+            placement,
+            width,
+            height,
+            rgba,
+            owner: None,
+            viewport: None,
+            clear_columns: 0,
+            clear_rows: 0,
+        }
+    }
+
+    /// Bind an owner for a draw-issued clear authority.
+    #[must_use]
+    pub const fn with_owner(mut self, owner: SixelOwnerId) -> Self {
+        self.owner = Some(owner);
+        self
+    }
+
+    /// Bind the current cell viewport for a draw-issued clear authority.
+    #[must_use]
+    pub const fn with_viewport(mut self, viewport: SixelViewport) -> Self {
+        self.viewport = Some(viewport);
+        self
+    }
+
+    /// Set the cell footprint that a draw-issued clear may erase.
+    #[must_use]
+    pub const fn with_clear_footprint(mut self, columns: u16, rows: u16) -> Self {
+        self.clear_columns = columns;
+        self.clear_rows = rows;
+        self
     }
 }
 
 /// Compatibility spelling for an image region.
 pub type SixelRegion<'a> = SixelImageRegion<'a>;
-
-/// Cell region that can be erased before a redraw.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct SixelClearRegion {
-    /// Absolute one-based terminal-cell origin.
-    pub placement: SixelPlacement,
-    /// Number of columns to erase.
-    pub columns: u16,
-    /// Number of rows to erase.
-    pub rows: u16,
-}
-
-impl SixelClearRegion {
-    /// Construct a cell clear region.
-    #[must_use]
-    pub const fn new(column: u16, row: u16, columns: u16, rows: u16) -> Self {
-        Self { placement: SixelPlacement::new(column, row), columns, rows }
-    }
-
-    /// Construct a clear region from an explicit placement.
-    #[must_use]
-    pub const fn at(placement: SixelPlacement, columns: u16, rows: u16) -> Self {
-        Self { placement, columns, rows }
-    }
-}
 
 /// Stable classification for Sixel validation and output failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -199,6 +291,8 @@ pub enum SixelErrorKind {
     EncodingUnavailable,
     /// The one-based terminal placement is invalid or overflows its region.
     InvalidPlacement,
+    /// An owner identity is zero.
+    InvalidOwner,
     /// An image dimension is zero.
     ZeroDimension,
     /// An image dimension exceeds the hard bound.
@@ -211,6 +305,8 @@ pub enum SixelErrorKind {
     UnsupportedAlpha,
     /// The image contains no opaque pixels after transparent pixels are unset.
     NoVisiblePixels,
+    /// Height multiplied by the fixed palette would exceed the work bound.
+    WorkLimitExceeded,
     /// Cell fallback bytes exceed the hard output bound.
     FallbackLimitExceeded,
     /// Encoded bytes exceed the hard output bound.
@@ -219,6 +315,8 @@ pub enum SixelErrorKind {
     AllocationFailed,
     /// Checked arithmetic overflowed.
     ArithmeticOverflow,
+    /// A clear authority is missing, stale, or outside its viewport.
+    InvalidClearAuthority,
 }
 
 /// Error returned when a Sixel draw or clear cannot be admitted.
@@ -228,6 +326,8 @@ pub enum SixelError {
     EncodingUnavailable,
     /// The one-based terminal placement is invalid or overflows its region.
     InvalidPlacement,
+    /// An owner identity is zero.
+    InvalidOwner,
     /// An image dimension is zero.
     ZeroDimension,
     /// An image dimension exceeds the hard bound.
@@ -258,6 +358,13 @@ pub enum SixelError {
     },
     /// The image contains no opaque pixels after transparent pixels are unset.
     NoVisiblePixels,
+    /// Height multiplied by the fixed palette would exceed the work bound.
+    WorkLimitExceeded {
+        /// Projected height-by-palette work.
+        actual: usize,
+        /// Hard work bound.
+        maximum: usize,
+    },
     /// Cell fallback bytes exceed the hard output bound.
     FallbackLimitExceeded {
         /// Supplied fallback bytes.
@@ -279,6 +386,8 @@ pub enum SixelError {
     },
     /// Checked arithmetic overflowed.
     ArithmeticOverflow,
+    /// A clear authority is missing, stale, or outside its viewport.
+    InvalidClearAuthority,
 }
 
 impl SixelError {
@@ -288,16 +397,19 @@ impl SixelError {
         match self {
             Self::EncodingUnavailable => SixelErrorKind::EncodingUnavailable,
             Self::InvalidPlacement => SixelErrorKind::InvalidPlacement,
+            Self::InvalidOwner => SixelErrorKind::InvalidOwner,
             Self::ZeroDimension => SixelErrorKind::ZeroDimension,
             Self::DimensionLimitExceeded { .. } => SixelErrorKind::DimensionLimitExceeded,
             Self::PixelLimitExceeded { .. } => SixelErrorKind::PixelLimitExceeded,
             Self::PixelDataLengthMismatch { .. } => SixelErrorKind::PixelDataLengthMismatch,
             Self::UnsupportedAlpha { .. } => SixelErrorKind::UnsupportedAlpha,
             Self::NoVisiblePixels => SixelErrorKind::NoVisiblePixels,
+            Self::WorkLimitExceeded { .. } => SixelErrorKind::WorkLimitExceeded,
             Self::FallbackLimitExceeded { .. } => SixelErrorKind::FallbackLimitExceeded,
             Self::EncodedLimitExceeded { .. } => SixelErrorKind::EncodedLimitExceeded,
             Self::AllocationFailed { .. } => SixelErrorKind::AllocationFailed,
             Self::ArithmeticOverflow => SixelErrorKind::ArithmeticOverflow,
+            Self::InvalidClearAuthority => SixelErrorKind::InvalidClearAuthority,
         }
     }
 }
@@ -309,6 +421,7 @@ impl fmt::Display for SixelError {
                 formatter.write_str("Sixel capability evidence is unavailable")
             }
             Self::InvalidPlacement => formatter.write_str("Sixel placement is invalid"),
+            Self::InvalidOwner => formatter.write_str("Sixel owner identity is invalid"),
             Self::ZeroDimension => formatter.write_str("Sixel image dimensions must be non-zero"),
             Self::DimensionLimitExceeded { actual, maximum } => {
                 write!(formatter, "Sixel image dimension {actual} exceeds maximum {maximum}")
@@ -324,6 +437,9 @@ impl fmt::Display for SixelError {
                 write!(formatter, "Sixel cannot represent partial alpha value {alpha}")
             }
             Self::NoVisiblePixels => formatter.write_str("Sixel image has no opaque pixels"),
+            Self::WorkLimitExceeded { actual, maximum } => {
+                write!(formatter, "Sixel height-by-palette work {actual} exceeds maximum {maximum}")
+            }
             Self::FallbackLimitExceeded { actual, maximum } => {
                 write!(formatter, "Sixel cell fallback {actual} exceeds maximum {maximum}")
             }
@@ -334,6 +450,7 @@ impl fmt::Display for SixelError {
                 write!(formatter, "Sixel output allocation of {bytes} bytes failed")
             }
             Self::ArithmeticOverflow => formatter.write_str("Sixel size arithmetic overflowed"),
+            Self::InvalidClearAuthority => formatter.write_str("Sixel clear authority is invalid"),
         }
     }
 }
@@ -356,11 +473,16 @@ pub enum SixelRenderPath {
 pub struct SixelRender {
     bytes: Vec<u8>,
     path: SixelRenderPath,
+    clear_authority: Option<SixelClearAuthority>,
 }
 
 impl SixelRender {
-    fn new(bytes: Vec<u8>, path: SixelRenderPath) -> Self {
-        Self { bytes, path }
+    fn new(
+        bytes: Vec<u8>,
+        path: SixelRenderPath,
+        clear_authority: Option<SixelClearAuthority>,
+    ) -> Self {
+        Self { bytes, path, clear_authority }
     }
 
     /// Return bytes without exposing mutable internal state.
@@ -393,6 +515,12 @@ impl SixelRender {
         matches!(self.path, SixelRenderPath::CellFallback)
     }
 
+    /// Return the opaque authority issued by a successful draw, if any.
+    #[must_use]
+    pub const fn clear_authority(&self) -> Option<SixelClearAuthority> {
+        self.clear_authority
+    }
+
     /// Return the complete write length.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -417,24 +545,6 @@ impl SixelEncoder {
         Self
     }
 
-    /// Encode one complete Sixel draw after requiring positive Sixel, route,
-    /// and direct-transfer evidence.
-    ///
-    /// No bytes escape this method on an error, so callers can safely choose a
-    /// complete cell fallback without leaving a partial DCS on the stream.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when evidence is unavailable, dimensions or pixels
-    /// are malformed, or the encoded output exceeds its bound.
-    pub fn encode(
-        &self,
-        capability: &SixelCapabilityProfile,
-        region: SixelImageRegion<'_>,
-    ) -> Result<Vec<u8>, SixelError> {
-        self.encode_for_session(capability, capability.session_generation(), region)
-    }
-
     /// Encode one draw only when every witness is current for the supplied
     /// terminal session generation.
     ///
@@ -452,23 +562,8 @@ impl SixelEncoder {
             return Err(SixelError::EncodingUnavailable);
         }
         validate_region(region)?;
+        preflight_region(region)?;
         encode_region(region)
-    }
-
-    /// Encode a draw or return the supplied complete cell bytes on any Sixel
-    /// rejection.  The fallback is never combined with a partial Sixel draw.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the fallback exceeds its bound or cannot be
-    /// allocated.
-    pub fn render(
-        &self,
-        capability: &SixelCapabilityProfile,
-        region: SixelImageRegion<'_>,
-        cell_fallback: &[u8],
-    ) -> Result<SixelRender, SixelError> {
-        self.render_for_session(capability, capability.session_generation(), region, cell_fallback)
     }
 
     /// Encode a draw for a session generation, falling back to complete cell
@@ -487,26 +582,12 @@ impl SixelEncoder {
     ) -> Result<SixelRender, SixelError> {
         validate_fallback(cell_fallback)?;
         match self.encode_for_session(capability, session_generation, region) {
-            Ok(bytes) => Ok(SixelRender::new(bytes, SixelRenderPath::Sixel)),
+            Ok(bytes) => match draw_clear_authority(region, session_generation) {
+                Ok(authority) => Ok(SixelRender::new(bytes, SixelRenderPath::Sixel, authority)),
+                Err(_) => fallback_render(cell_fallback),
+            },
             Err(_) => fallback_render(cell_fallback),
         }
-    }
-
-    /// Emit explicit cell erasure for a previously drawn region.
-    ///
-    /// This method retains no placement state.  The caller must provide the
-    /// old region and decide when it is safe to clear it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the clear region is invalid or its output
-    /// exceeds the bound.
-    pub fn clear(
-        &self,
-        capability: &SixelCapabilityProfile,
-        region: SixelClearRegion,
-    ) -> Result<SixelRender, SixelError> {
-        self.clear_for_session(capability, capability.session_generation(), region)
     }
 
     /// Emit explicit cell erasure only when every witness is current for the
@@ -520,49 +601,28 @@ impl SixelEncoder {
         &self,
         capability: &SixelCapabilityProfile,
         session_generation: u64,
-        region: SixelClearRegion,
+        owner: SixelOwnerId,
+        viewport: SixelViewport,
+        authority: SixelClearAuthority,
     ) -> Result<SixelRender, SixelError> {
         if !capability.supports_for(session_generation) {
             return Err(SixelError::EncodingUnavailable);
         }
-        validate_clear_region(region)?;
+        validate_clear_authority(authority, owner, viewport, session_generation)?;
         let mut output = BoundedOutput::new();
-        for offset in 0..u32::from(region.rows) {
-            let row = u32::from(region.placement.row)
+        for offset in 0..u32::from(authority.rows) {
+            let row = u32::from(authority.placement.row)
                 .checked_add(offset)
                 .ok_or(SixelError::ArithmeticOverflow)?;
             output.push(b"\x1b[")?;
             output.push_decimal(u64::from(row))?;
             output.push_byte(b';')?;
-            output.push_decimal(u64::from(region.placement.column))?;
+            output.push_decimal(u64::from(authority.placement.column))?;
             output.push(b"H\x1b[")?;
-            output.push_decimal(u64::from(region.columns))?;
+            output.push_decimal(u64::from(authority.columns))?;
             output.push_byte(b'X')?;
         }
-        Ok(SixelRender::new(output.into_bytes(), SixelRenderPath::Clear))
-    }
-
-    /// Clear a region when all Sixel witnesses are proven, or return complete
-    /// cell bytes when they are not. This keeps redraw/clear ownership explicit
-    /// at call sites and never emits destructive erase controls for stale
-    /// evidence.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the fallback exceeds its bound or cannot be
-    /// allocated.
-    pub fn clear_or_fallback(
-        &self,
-        capability: &SixelCapabilityProfile,
-        region: SixelClearRegion,
-        cell_fallback: &[u8],
-    ) -> Result<SixelRender, SixelError> {
-        self.clear_or_fallback_for_session(
-            capability,
-            capability.session_generation(),
-            region,
-            cell_fallback,
-        )
+        Ok(SixelRender::new(output.into_bytes(), SixelRenderPath::Clear, None))
     }
 
     /// Clear only when every witness is current for the supplied session;
@@ -576,14 +636,16 @@ impl SixelEncoder {
         &self,
         capability: &SixelCapabilityProfile,
         session_generation: u64,
-        region: SixelClearRegion,
+        owner: SixelOwnerId,
+        viewport: SixelViewport,
+        authority: SixelClearAuthority,
         cell_fallback: &[u8],
     ) -> Result<SixelRender, SixelError> {
         validate_fallback(cell_fallback)?;
         if !capability.supports_for(session_generation) {
             return fallback_render(cell_fallback);
         }
-        match self.clear_for_session(capability, session_generation, region) {
+        match self.clear_for_session(capability, session_generation, owner, viewport, authority) {
             Ok(render) => Ok(render),
             Err(_) => fallback_render(cell_fallback),
         }
@@ -623,6 +685,35 @@ fn validate_region(region: SixelImageRegion<'_>) -> Result<(), SixelError> {
     Ok(())
 }
 
+fn preflight_region(region: SixelImageRegion<'_>) -> Result<(), SixelError> {
+    let width = usize::try_from(region.width).map_err(|_| SixelError::ArithmeticOverflow)?;
+    let height = usize::try_from(region.height).map_err(|_| SixelError::ArithmeticOverflow)?;
+    let work =
+        height.checked_mul(MAX_SIXEL_PALETTE_ENTRIES).ok_or(SixelError::ArithmeticOverflow)?;
+    if work > MAX_SIXEL_WORK {
+        return Err(SixelError::WorkLimitExceeded { actual: work, maximum: MAX_SIXEL_WORK });
+    }
+    let bands = height.div_ceil(6);
+    let per_color_line = width
+        .checked_mul(2)
+        .and_then(|bytes| bytes.checked_add(8))
+        .ok_or(SixelError::ArithmeticOverflow)?;
+    let encoded = bands
+        .checked_mul(MAX_SIXEL_PALETTE_ENTRIES)
+        .and_then(|bytes| bytes.checked_mul(per_color_line))
+        .and_then(|bytes| bytes.checked_add(MAX_SIXEL_PALETTE_ENTRIES * 32))
+        .and_then(|bytes| bytes.checked_add(bands))
+        .and_then(|bytes| bytes.checked_add(64))
+        .ok_or(SixelError::ArithmeticOverflow)?;
+    if encoded > MAX_SIXEL_ENCODED_BYTES {
+        return Err(SixelError::EncodedLimitExceeded {
+            actual: encoded,
+            maximum: MAX_SIXEL_ENCODED_BYTES,
+        });
+    }
+    Ok(())
+}
+
 fn validate_placement(placement: SixelPlacement) -> Result<(), SixelError> {
     if placement.column == 0 || placement.row == 0 {
         return Err(SixelError::InvalidPlacement);
@@ -630,22 +721,56 @@ fn validate_placement(placement: SixelPlacement) -> Result<(), SixelError> {
     Ok(())
 }
 
-fn validate_clear_region(region: SixelClearRegion) -> Result<(), SixelError> {
-    validate_placement(region.placement)?;
-    if region.columns == 0 || region.rows == 0 {
-        return Err(SixelError::ZeroDimension);
+fn draw_clear_authority(
+    region: SixelImageRegion<'_>,
+    session_generation: u64,
+) -> Result<Option<SixelClearAuthority>, SixelError> {
+    let requested = region.owner.is_some()
+        || region.viewport.is_some()
+        || region.clear_columns != 0
+        || region.clear_rows != 0;
+    if !requested {
+        return Ok(None);
     }
-    let cells = u64::from(region.columns)
-        .checked_mul(u64::from(region.rows))
-        .ok_or(SixelError::ArithmeticOverflow)?;
-    if cells > MAX_SIXEL_PIXELS {
-        return Err(SixelError::PixelLimitExceeded { actual: cells, maximum: MAX_SIXEL_PIXELS });
+    let owner = region.owner.ok_or(SixelError::InvalidClearAuthority)?;
+    let viewport = region.viewport.ok_or(SixelError::InvalidClearAuthority)?;
+    let authority = SixelClearAuthority {
+        placement: region.placement,
+        columns: region.clear_columns,
+        rows: region.clear_rows,
+        owner,
+        session_generation,
+        viewport,
+    };
+    validate_clear_authority(authority, owner, viewport, session_generation)?;
+    Ok(Some(authority))
+}
+
+fn validate_clear_authority(
+    authority: SixelClearAuthority,
+    owner: SixelOwnerId,
+    viewport: SixelViewport,
+    session_generation: u64,
+) -> Result<(), SixelError> {
+    if authority.owner != owner
+        || authority.viewport != viewport
+        || authority.session_generation != session_generation
+    {
+        return Err(SixelError::InvalidClearAuthority);
     }
-    let last_row = u32::from(region.placement.row)
-        .checked_add(u32::from(region.rows).saturating_sub(1))
+    validate_placement(authority.placement)?;
+    if authority.columns == 0 || authority.rows == 0 || viewport.columns == 0 || viewport.rows == 0
+    {
+        return Err(SixelError::InvalidClearAuthority);
+    }
+    let right = u32::from(authority.placement.column)
+        .checked_add(u32::from(authority.columns).saturating_sub(1))
         .ok_or(SixelError::ArithmeticOverflow)?;
-    if last_row > u32::from(u16::MAX) {
-        return Err(SixelError::InvalidPlacement);
+    let bottom = u32::from(authority.placement.row)
+        .checked_add(u32::from(authority.rows).saturating_sub(1))
+        .ok_or(SixelError::ArithmeticOverflow)?;
+    if right > u32::from(viewport.columns) || bottom > u32::from(viewport.rows) {
+        return Err(SixelError::InvalidClearAuthority);
     }
     Ok(())
 }
@@ -666,7 +791,7 @@ fn fallback_render(bytes: &[u8]) -> Result<SixelRender, SixelError> {
         .try_reserve_exact(bytes.len())
         .map_err(|_| SixelError::AllocationFailed { bytes: bytes.len() })?;
     fallback.extend_from_slice(bytes);
-    Ok(SixelRender::new(fallback, SixelRenderPath::CellFallback))
+    Ok(SixelRender::new(fallback, SixelRenderPath::CellFallback, None))
 }
 
 fn encode_region(region: SixelImageRegion<'_>) -> Result<Vec<u8>, SixelError> {
@@ -938,11 +1063,43 @@ mod tests {
         SixelCapabilityProfile::from_parts(&profile, route, transfer)
     }
 
+    fn owner() -> SixelOwnerId {
+        SixelOwnerId(NonZeroU64::MIN)
+    }
+
+    fn viewport() -> SixelViewport {
+        SixelViewport::new(80, 24)
+    }
+
+    fn draw_authority(generation: u64) -> SixelClearAuthority {
+        let owner = owner();
+        let viewport = viewport();
+        let region = SixelImageRegion::new(4, 3, 1, 1, &[255, 0, 0, 255])
+            .with_owner(owner)
+            .with_viewport(viewport)
+            .with_clear_footprint(2, 2);
+        let render = SixelEncoder::new().render_for_session(
+            &capability(generation),
+            generation,
+            region,
+            b"cells",
+        );
+        assert!(render.is_ok());
+        render.ok().and_then(|render| render.clear_authority()).unwrap_or(SixelClearAuthority {
+            placement: SixelPlacement::new(4, 3),
+            columns: 2,
+            rows: 2,
+            owner,
+            session_generation: generation,
+            viewport,
+        })
+    }
+
     #[test]
     fn one_pixel_vector_is_deterministic_and_positioned() {
         let rgba = [255, 0, 0, 255];
         let region = SixelImageRegion::new(3, 2, 1, 1, &rgba);
-        let bytes = SixelEncoder::new().encode(&capability(7), region);
+        let bytes = SixelEncoder::new().encode_for_session(&capability(7), 7, region);
         assert_eq!(bytes, Ok(b"\x1b[2;3H\x1bPq\"1;1;1;1#180;2;100;0;0#180@\x1b\\".to_vec()));
     }
 
@@ -951,8 +1108,9 @@ mod tests {
         let fallback = b"cells\r\n";
         let rgba = [255, 0, 0, 255];
         let region = SixelImageRegion::new(1, 1, 0, 1, &rgba);
-        let render = SixelEncoder::new().render(
+        let render = SixelEncoder::new().render_for_session(
             &SixelCapabilityProfile::from_profile(&GraphicsCapabilityProfile::unknown(7)),
+            7,
             region,
             fallback,
         );
@@ -967,15 +1125,25 @@ mod tests {
         let region = SixelImageRegion::new(1, 1, 1, 1, &rgba);
         let profile = GraphicsCapabilityProfile::unknown(8);
         assert_eq!(
-            SixelEncoder::new().encode(&SixelCapabilityProfile::from_profile(&profile), region),
+            SixelEncoder::new().encode_for_session(
+                &SixelCapabilityProfile::from_profile(&profile),
+                8,
+                region,
+            ),
             Err(SixelError::EncodingUnavailable)
         );
     }
 
     #[test]
     fn clear_is_explicit_and_stateless() {
-        let clear = SixelClearRegion::new(4, 3, 2, 2);
-        let render = SixelEncoder::new().clear(&capability(7), clear);
+        let authority = draw_authority(7);
+        let render = SixelEncoder::new().clear_for_session(
+            &capability(7),
+            7,
+            owner(),
+            viewport(),
+            authority,
+        );
         assert_eq!(
             render.map(SixelRender::into_bytes),
             Ok(b"\x1b[3;4H\x1b[2X\x1b[4;4H\x1b[2X".to_vec())
@@ -984,9 +1152,16 @@ mod tests {
 
     #[test]
     fn invalid_clear_falls_back_without_partial_erase() {
-        let clear = SixelClearRegion::new(1, 0, 2, 1);
+        let authority = draw_authority(7);
         let fallback = b"full cells";
-        let render = SixelEncoder::new().clear_or_fallback(&capability(7), clear, fallback);
+        let render = SixelEncoder::new().clear_or_fallback_for_session(
+            &capability(7),
+            7,
+            owner(),
+            SixelViewport::new(79, 24),
+            authority,
+            fallback,
+        );
         assert_eq!(render.as_ref().map(SixelRender::as_bytes), Ok(fallback.as_slice()));
         assert!(render.is_ok_and(|render| render.is_cell_fallback()));
     }
@@ -1004,12 +1179,19 @@ mod tests {
         let encoder = SixelEncoder::new();
         assert!(
             encoder
-                .render(&missing_transfer, image, fallback)
+                .render_for_session(&missing_transfer, 7, image, fallback)
                 .is_ok_and(|render| render.is_cell_fallback())
         );
         assert!(
             encoder
-                .clear_or_fallback(&missing_transfer, SixelClearRegion::new(1, 1, 1, 1), fallback)
+                .clear_or_fallback_for_session(
+                    &missing_transfer,
+                    7,
+                    owner(),
+                    viewport(),
+                    draw_authority(7),
+                    fallback,
+                )
                 .is_ok_and(|render| render.is_cell_fallback())
         );
         let stale_route = TransferRouteEvidence::new(
@@ -1033,10 +1215,12 @@ mod tests {
             encoder.clear_or_fallback_for_session(
                 &capability(7),
                 8,
-                SixelClearRegion::new(1, 1, 1, 1),
+                owner(),
+                viewport(),
+                draw_authority(7),
                 fallback,
             ),
-            Ok(SixelRender::new(fallback.to_vec(), SixelRenderPath::CellFallback))
+            Ok(SixelRender::new(fallback.to_vec(), SixelRenderPath::CellFallback, None))
         );
     }
 
@@ -1045,7 +1229,7 @@ mod tests {
         let encoder = SixelEncoder::new();
         let transparent_then_opaque = [255, 0, 0, 0, 0, 255, 0, 255];
         let image = SixelImageRegion::new(1, 1, 2, 1, &transparent_then_opaque);
-        let bytes = encoder.encode(&capability(7), image);
+        let bytes = encoder.encode_for_session(&capability(7), 7, image);
         assert!(bytes.is_ok());
         let bytes = bytes.unwrap_or_default();
         assert!(!bytes.windows(3).any(|window| window == b"180"));
@@ -1054,18 +1238,21 @@ mod tests {
         let partial = [255, 0, 0, 127];
         let partial_image = SixelImageRegion::new(1, 1, 1, 1, &partial);
         assert_eq!(
-            encoder.encode(&capability(7), partial_image),
+            encoder.encode_for_session(&capability(7), 7, partial_image),
             Err(SixelError::UnsupportedAlpha { alpha: 127 })
         );
         let fallback = b"cells";
         assert!(
             encoder
-                .render(&capability(7), partial_image, fallback)
+                .render_for_session(&capability(7), 7, partial_image, fallback)
                 .is_ok_and(|render| render.is_cell_fallback() && render.as_bytes() == fallback)
         );
         let empty = [255, 0, 0, 0];
         let empty_image = SixelImageRegion::new(1, 1, 1, 1, &empty);
-        assert_eq!(encoder.encode(&capability(7), empty_image), Err(SixelError::NoVisiblePixels));
+        assert_eq!(
+            encoder.encode_for_session(&capability(7), 7, empty_image),
+            Err(SixelError::NoVisiblePixels)
+        );
     }
 
     #[test]
@@ -1080,8 +1267,11 @@ mod tests {
                 rgba[offset..offset + 4].copy_from_slice(&[red, green, blue, 255]);
             }
         }
-        let bytes =
-            SixelEncoder::new().encode(&capability(7), SixelImageRegion::new(1, 1, 216, 6, &rgba));
+        let bytes = SixelEncoder::new().encode_for_session(
+            &capability(7),
+            7,
+            SixelImageRegion::new(1, 1, 216, 6, &rgba),
+        );
         assert!(bytes.is_ok());
         let bytes = bytes.unwrap_or_default();
         assert!(bytes.len() <= MAX_SIXEL_ENCODED_BYTES);
@@ -1091,7 +1281,6 @@ mod tests {
     #[test]
     fn capability_adapter_preserves_only_sixel_evidence() {
         let adapter = capability(9);
-        assert!(adapter.is_supported());
         assert!(adapter.supports_for(9));
         assert!(!adapter.supports_for(10));
     }
