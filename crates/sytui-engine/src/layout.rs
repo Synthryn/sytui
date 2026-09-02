@@ -963,6 +963,7 @@ impl IntrinsicMeasurementKey {
 struct IntrinsicBaseKey {
     node_id: u64,
     generation: u64,
+    constraints: IntrinsicConstraints,
     style: IntrinsicStyleKey,
     content_revision: u64,
     profile: u64,
@@ -970,10 +971,15 @@ struct IntrinsicBaseKey {
 }
 
 impl IntrinsicBaseKey {
-    fn from_node(node: &LayoutNode, subtree_fingerprint: u64) -> Self {
+    fn from_node(
+        node: &LayoutNode,
+        constraints: IntrinsicConstraints,
+        subtree_fingerprint: u64,
+    ) -> Self {
         Self {
             node_id: node.id,
             generation: node.generation,
+            constraints,
             style: IntrinsicStyleKey::from_node(node),
             content_revision: node.content_revision,
             profile: node.measurement_profile,
@@ -2066,7 +2072,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 height: Rat::integer(cached.height),
             });
         }
-        let base_key = IntrinsicBaseKey::from_node(node, subtree_fingerprint);
+        let base_key = IntrinsicBaseKey::from_node(node, constraints, subtree_fingerprint);
         if let Some(base) = self.base_measurements.get(&base_key).copied() {
             self.measurement_cache.insert(
                 &key,
@@ -2655,7 +2661,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     .add(track.main)?
                     .add(Rat::integer(track.main_after))
             })?;
-            let free_main = main_available.subtract(line_main)?.maximum(Rat::zero());
+            let fixed_main_gaps = gap_total(main_gap, line.len())?;
+            let free_main =
+                main_available.subtract(line_main)?.subtract(fixed_main_gaps)?.maximum(Rat::zero());
             let (leading_main, between_main) =
                 justify_distribution(node.justify, free_main, line.len())?;
             let mut cursor = leading_main;
@@ -2788,7 +2796,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             };
             let cross_auto = node_is_wrapped(node) && cross_length == LayoutLength::Auto;
             let cross = if cross_auto {
-                cross_intrinsic
+                let (minimum, maximum) = match node.direction {
+                    LayoutAxis::Row => (child.min_height, child.max_height),
+                    LayoutAxis::Column => (child.min_width, child.max_width),
+                };
+                clamp(cross_intrinsic, minimum, maximum)
             } else {
                 Self::resolve_cross(
                     child,
