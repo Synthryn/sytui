@@ -1,18 +1,15 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
 use sytui_engine::{
-    LayoutLength, PaintColor, StyleFallbackCategory, StyleInheritance, StylePropertyId,
-    StyleRegistry, StyleRegistryEntry, StyleSemanticColor, StyleValue, StyleValueType,
+    LayoutLength, PaintColor, StyleDeclarations, StyleFallbackCategory, StyleInheritance,
+    StylePropertyId, StyleRegistry, StyleRegistryEntry, StyleSemanticColor, StyleTheme,
+    StyleThemeDiagnosticCode, StyleThemeResolver, StyleToken, StyleTokenReference, StyleTokenValue,
+    StyleValue, StyleValueOrigin, StyleValueSource, StyleValueType, resolve_style,
 };
 use sytui_protocol::Revision;
-
-// Keep this contract test runnable before lib.rs export wiring lands. The
-// module itself only relies on the canonical public registry/value contracts.
-#[path = "../src/style_theme.rs"]
-mod style_theme;
-
-use style_theme::{
-    StyleDeclarations, StyleTheme, StyleThemeDiagnosticCode, StyleThemeResolver, StyleToken,
-    StyleTokenReference, StyleTokenValue, StyleValueOrigin, StyleValueSource, resolve_style,
-};
 
 fn id(value: u32) -> StylePropertyId {
     StylePropertyId::new(value).expect("valid property id")
