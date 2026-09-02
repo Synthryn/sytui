@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "0.2",
+  "schemaVersion": "0.3",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
@@ -22,6 +22,7 @@
       ],
       "repository": "https://github.com/oyvindln/adler2",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-0BSD",
@@ -53,6 +54,7 @@
       "authors": ["bluss"],
       "repository": "https://github.com/bluss/arrayvec",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -78,6 +80,7 @@
       "authors": ["The Rust Project Developers"],
       "repository": "https://github.com/bitflags/bitflags",
       "dependencies": [],
+      "features": ["std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -103,6 +106,7 @@
       "authors": ["Alex Crichton <alex@alexcrichton.com>"],
       "repository": "https://github.com/rust-lang/cfg-if",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -128,6 +132,7 @@
       "authors": ["rutrum <dave@rutrum.net>"],
       "repository": "https://github.com/rutrum/convert-case",
       "dependencies": ["unicode-segmentation@1.13.3"],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -147,6 +152,7 @@
       "authors": ["Matt Mastracci <matthew@mastracci.com>"],
       "repository": "https://github.com/mmastrac/rust-ctor",
       "dependencies": ["ctor-proc-macro@0.0.7", "dtor@0.1.1"],
+      "features": ["__no_warn_on_missing_unsafe", "default", "dtor", "proc_macro"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -172,6 +178,7 @@
       "authors": ["Matt Mastracci <matthew@mastracci.com>"],
       "repository": "https://github.com/mmastrac/rust-ctor",
       "dependencies": [],
+      "features": ["default"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -197,6 +204,7 @@
       "authors": ["Matt Mastracci <matthew@mastracci.com>"],
       "repository": "https://github.com/mmastrac/rust-ctor",
       "dependencies": ["dtor-proc-macro@0.0.6"],
+      "features": ["__no_warn_on_missing_unsafe", "proc_macro"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -222,6 +230,7 @@
       "authors": ["Matt Mastracci <matthew@mastracci.com>"],
       "repository": "https://github.com/mmastrac/rust-ctor",
       "dependencies": [],
+      "features": ["default"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -247,6 +256,7 @@
       "authors": ["Chris Wong <lambda.fairy@gmail.com>", "Dan Gohman <dev@sunfishcode.online>"],
       "repository": "https://github.com/lambda-fairy/rust-errno",
       "dependencies": ["libc@0.2.189", "windows-sys@0.61.2"],
+      "features": ["std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -272,6 +282,7 @@
       "authors": [],
       "repository": "https://github.com/rust-lang/libc",
       "dependencies": [],
+      "features": ["std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -297,6 +308,7 @@
       "authors": ["Simonas Kazlauskas <libloading@kazlauskas.me>"],
       "repository": "https://github.com/nagisa/rust_libloading/",
       "dependencies": ["cfg-if@1.0.4", "windows-link@0.2.1"],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -316,6 +328,7 @@
       "authors": ["Dan Gohman <dev@sunfishcode.online>"],
       "repository": "https://github.com/sunfishcode/linux-raw-sys",
       "dependencies": [],
+      "features": ["auxvec", "elf", "errno", "general", "ioctl", "no_std", "prctl"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -353,6 +366,7 @@
       "authors": ["Andrew Gallant <jamslam@gmail.com>", "bluss"],
       "repository": "https://github.com/BurntSushi/memchr",
       "dependencies": [],
+      "features": ["alloc", "std"],
       "licenseFiles": [
         {
           "path": "LICENSE-MIT",
@@ -388,13 +402,8 @@
       ],
       "repository": "https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide",
       "dependencies": ["adler2@2.0.1"],
+      "features": ["with-alloc"],
       "licenseFiles": [
-        {
-          "path": "LICENSE",
-          "sha256": "4108245a1f2df9d4e94df8abed5b4ba0759bb2f9b40a6b939f1be141077ae50b",
-          "text": "MIT License\n\nCopyright 2013-2014 RAD Game Tools and Valve Software\nCopyright 2010-2014 Rich Geldreich and Tenacious Software LLC\nCopyright (c) 2017 Frommi\nCopyright (c) 2017-2024 oyvindln\n\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
-          "licenseIds": ["MIT"]
-        },
         {
           "path": "LICENSE-APACHE.md",
           "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
@@ -432,6 +441,7 @@
         "nohash-hasher@0.2.0",
         "rustc-hash@2.1.3"
       ],
+      "features": ["napi1", "napi2", "napi3", "napi4"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -457,6 +467,7 @@
       "authors": ["LongYinan <lynweklm@gmail.com>"],
       "repository": "https://github.com/napi-rs/napi-rs",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -488,6 +499,7 @@
         "quote@1.0.47",
         "syn@2.0.119"
       ],
+      "features": ["strict"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -513,6 +525,7 @@
       "authors": [],
       "repository": "https://github.com/napi-rs/napi-rs",
       "dependencies": ["convert_case@0.8.0", "proc-macro2@1.0.107", "quote@1.0.47", "syn@2.0.119"],
+      "features": ["strict"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -538,6 +551,7 @@
       "authors": ["LongYinan <lynweklm@gmail.com>"],
       "repository": "https://github.com/napi-rs/napi-rs",
       "dependencies": ["libloading@0.8.9"],
+      "features": ["napi1", "napi2", "napi3", "napi4"],
       "licenseFiles": [
         {
           "path": "LICENSE",
@@ -563,6 +577,7 @@
       "authors": ["Parity Technologies <admin@parity.io>"],
       "repository": "https://github.com/paritytech/nohash-hasher",
       "dependencies": [],
+      "features": ["default", "std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -588,6 +603,7 @@
       "authors": ["David Tolnay <dtolnay@gmail.com>", "Alex Crichton <alex@alexcrichton.com>"],
       "repository": "https://github.com/dtolnay/proc-macro2",
       "dependencies": ["unicode-ident@1.0.24"],
+      "features": ["default", "proc-macro"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -613,6 +629,7 @@
       "authors": ["David Tolnay <dtolnay@gmail.com>"],
       "repository": "https://github.com/dtolnay/quote",
       "dependencies": ["proc-macro2@1.0.107"],
+      "features": ["default", "proc-macro"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -638,6 +655,7 @@
       "authors": ["The Rust Project Developers"],
       "repository": "https://github.com/rust-lang/rustc-hash",
       "dependencies": [],
+      "features": ["default", "std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -669,6 +687,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
+      "features": ["alloc", "fs", "process", "pty", "std", "termios"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -706,6 +725,17 @@
       "authors": ["David Tolnay <dtolnay@gmail.com>"],
       "repository": "https://github.com/dtolnay/syn",
       "dependencies": ["proc-macro2@1.0.107", "quote@1.0.47", "unicode-ident@1.0.24"],
+      "features": [
+        "clone-impls",
+        "default",
+        "derive",
+        "extra-traits",
+        "fold",
+        "full",
+        "parsing",
+        "printing",
+        "proc-macro"
+      ],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -731,6 +761,7 @@
       "authors": ["David Tolnay <dtolnay@gmail.com>"],
       "repository": "https://github.com/dtolnay/unicode-ident",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -762,6 +793,7 @@
       "authors": ["kwantam <kwantam@gmail.com>", "Manish Goregaokar <manishsmail@gmail.com>"],
       "repository": "https://github.com/unicode-rs/unicode-segmentation",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -793,6 +825,7 @@
       "authors": ["kwantam <kwantam@gmail.com>", "Manish Goregaokar <manishsmail@gmail.com>"],
       "repository": "https://github.com/unicode-rs/unicode-width",
       "dependencies": [],
+      "features": ["cjk"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -824,6 +857,7 @@
       "authors": ["Joe Wilm <joe@jwilm.com>", "Christian Duerr <contact@christianduerr.com>"],
       "repository": "https://github.com/alacritty/vte",
       "dependencies": ["arrayvec@0.7.8", "memchr@2.8.3"],
+      "features": [],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -849,6 +883,7 @@
       "authors": [],
       "repository": "https://github.com/microsoft/windows-rs",
       "dependencies": [],
+      "features": [],
       "licenseFiles": [
         {
           "path": "license-apache-2.0",
@@ -874,6 +909,17 @@
       "authors": [],
       "repository": "https://github.com/microsoft/windows-rs",
       "dependencies": ["windows-link@0.2.1"],
+      "features": [
+        "default",
+        "Win32",
+        "Win32_Foundation",
+        "Win32_Networking",
+        "Win32_Networking_WinSock",
+        "Win32_System",
+        "Win32_System_Console",
+        "Win32_System_Diagnostics",
+        "Win32_System_Diagnostics_Debug"
+      ],
       "licenseFiles": [
         {
           "path": "license-apache-2.0",
@@ -891,5 +937,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "c8bba3bc82b00dc5a109e6ce21f734207c874281e44fc005400af582e3558483"
+  "inventorySha256": "8b1117ae6b2c5707c9aa5bf5fd3b1d84084c5bb3e8daa71231300e535b16ab5a"
 }

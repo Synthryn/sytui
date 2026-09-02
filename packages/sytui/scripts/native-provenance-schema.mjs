@@ -1,6 +1,103 @@
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { join } from "node:path";
 
+export const SPDX_IDS = Object.freeze([
+  "0BSD",
+  "Apache-2.0 WITH LLVM-exception",
+  "Apache-2.0",
+  "BSD-3-Clause",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]);
+
+export function expressionLicenseIds(expression) {
+  if (typeof expression !== "string" || expression.length === 0) {
+    throw new Error("native provenance package has no SPDX license expression");
+  }
+  const tokens = [];
+  const tokenPattern = /\s+|[()]|[A-Za-z0-9.-]+/y;
+  for (let offset = 0; offset < expression.length;) {
+    tokenPattern.lastIndex = offset;
+    const match = tokenPattern.exec(expression);
+    if (match === null) {
+      throw new Error(`native provenance SPDX license expression is malformed: ${expression}`);
+    }
+    offset += match[0].length;
+    if (!/^\s+$/u.test(match[0])) tokens.push(match[0]);
+  }
+  const identifiers = new Set();
+  let index = 0;
+  const identifier = () => {
+    const token = tokens[index++];
+    if (token === undefined || /^(?:AND|OR|WITH)$/u.test(token) || /[()]/u.test(token)) {
+      throw new Error(`native provenance SPDX license expression is malformed: ${expression}`);
+    }
+    return token;
+  };
+  const license = () => {
+    let value = identifier();
+    if (tokens[index] === "WITH") {
+      index += 1;
+      value = `${value} WITH ${identifier()}`;
+    }
+    if (!SPDX_IDS.includes(value)) {
+      throw new Error(`native provenance unsupported SPDX license identifier ${value}`);
+    }
+    identifiers.add(value);
+  };
+  const primary = () => {
+    if (tokens[index] === "(") {
+      index += 1;
+      orExpression();
+      if (tokens[index++] !== ")") {
+        throw new Error(`native provenance SPDX license expression is malformed: ${expression}`);
+      }
+      return;
+    }
+    license();
+  };
+  const andExpression = () => {
+    primary();
+    while (tokens[index] === "AND") {
+      index += 1;
+      primary();
+    }
+  };
+  const orExpression = () => {
+    andExpression();
+    while (tokens[index] === "OR") {
+      index += 1;
+      andExpression();
+    }
+  };
+  orExpression();
+  if (index !== tokens.length) {
+    throw new Error(`native provenance SPDX license expression is malformed: ${expression}`);
+  }
+  return [...identifiers].toSorted((left, right) => left.localeCompare(right));
+}
+
+export function activatedFeatures(value, label) {
+  if (!Array.isArray(value) || value.some((feature) => typeof feature !== "string")) {
+    throw new Error(`native provenance metadata features are malformed for ${label}`);
+  }
+  const sorted = value.toSorted((left, right) => left.localeCompare(right));
+  if (new Set(value).size !== value.length)
+    throw new Error(`native provenance metadata features are duplicated for ${label}`);
+  return sorted;
+}
+
+export function assertActivatedFeatures(value, label) {
+  const sorted = activatedFeatures(value, label);
+  if (sorted.some((feature, index) => feature !== value[index]))
+    throw new Error(`native provenance metadata features are not canonical for ${label}`);
+  return sorted;
+}
+
 const DEFAULT_SCHEMA = provenanceSchema;
 
 const AGGREGATE_INVARIANT_FIELDS = ["source", "notices", "install"];

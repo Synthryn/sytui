@@ -4,7 +4,7 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 # Locked native dependency inventory
 
 - Cargo.lock SHA-256: 59769c885bbc6e3ccb178e2b6b69d8f5fda47dc6bb4fc012ad5e3bbf148fac8f
-- Inventory SHA-256: c8bba3bc82b00dc5a109e6ce21f734207c874281e44fc005400af582e3558483
+- Inventory SHA-256: 8b1117ae6b2c5707c9aa5bf5fd3b1d84084c5bb3e8daa71231300e535b16ab5a
 
 ## adler2 2.0.1
 
@@ -510,6 +510,7 @@ DEALINGS IN THE SOFTWARE.
 - Registry checksum: b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da
 - Authors: The Rust Project Developers
 - Repository: https://github.com/bitflags/bitflags
+- Activated features: std
 
 ### License files
 
@@ -1030,6 +1031,7 @@ SOFTWARE.
 - Authors: Matt Mastracci <matthew@mastracci.com>
 - Repository: https://github.com/mmastrac/rust-ctor
 - Dependencies: ctor-proc-macro@0.0.7, dtor@0.1.1
+- Activated features: __no_warn_on_missing_unsafe, default, dtor, proc_macro
 
 ### License files
 
@@ -1252,6 +1254,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 - Registry checksum: 52560adf09603e58c9a7ee1fe1dcb95a16927b17c127f0ac02d6e768a0e25bc1
 - Authors: Matt Mastracci <matthew@mastracci.com>
 - Repository: https://github.com/mmastrac/rust-ctor
+- Activated features: default
 
 ### License files
 
@@ -1475,6 +1478,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 - Authors: Matt Mastracci <matthew@mastracci.com>
 - Repository: https://github.com/mmastrac/rust-ctor
 - Dependencies: dtor-proc-macro@0.0.6
+- Activated features: __no_warn_on_missing_unsafe, proc_macro
 
 ### License files
 
@@ -1697,6 +1701,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 - Registry checksum: f678cf4a922c215c63e0de95eb1ff08a958a81d47e485cf9da1e27bf6305cfa5
 - Authors: Matt Mastracci <matthew@mastracci.com>
 - Repository: https://github.com/mmastrac/rust-ctor
+- Activated features: default
 
 ### License files
 
@@ -1920,6 +1925,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 - Authors: Chris Wong <lambda.fairy@gmail.com>, Dan Gohman <dev@sunfishcode.online>
 - Repository: https://github.com/lambda-fairy/rust-errno
 - Dependencies: libc@0.2.189, windows-sys@0.61.2
+- Activated features: std
 
 ### License files
 
@@ -2161,6 +2167,7 @@ DEALINGS IN THE SOFTWARE.
 - Source: registry+https://github.com/rust-lang/crates.io-index
 - Registry checksum: 3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2
 - Repository: https://github.com/rust-lang/libc
+- Activated features: std
 
 ### License files
 
@@ -2404,6 +2411,7 @@ THIS SOFTWARE.
 - Registry checksum: 32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53
 - Authors: Dan Gohman <dev@sunfishcode.online>
 - Repository: https://github.com/sunfishcode/linux-raw-sys
+- Activated features: auxvec, elf, errno, general, ioctl, no_std, prctl
 
 ### License files
 
@@ -2900,6 +2908,7 @@ at your option.
 - Registry checksum: cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98
 - Authors: Andrew Gallant <jamslam@gmail.com>, bluss
 - Repository: https://github.com/BurntSushi/memchr
+- Activated features: alloc, std
 
 ### License files
 
@@ -2970,36 +2979,9 @@ You may use this code under the terms of either license.
 - Authors: Frommi <daniil.liferenko@gmail.com>, oyvindln <oyvindln@users.noreply.github.com>, Rich Geldreich richgel99@gmail.com
 - Repository: https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 - Dependencies: adler2@2.0.1
+- Activated features: with-alloc
 
 ### License files
-
-#### LICENSE
-
-MIT License
-
-Copyright 2013-2014 RAD Game Tools and Valve Software
-Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
-Copyright (c) 2017 Frommi
-Copyright (c) 2017-2024 oyvindln
-
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 #### LICENSE-APACHE.md
 
@@ -3233,6 +3215,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 - Authors: Nathan Sobo <nathan@github.com>, Yinan Long <lynweklm@gmail.com>
 - Repository: https://github.com/napi-rs/napi-rs
 - Dependencies: bitflags@2.13.1, ctor@0.6.3, napi-build@2.2.4, napi-sys@3.0.1, nohash-hasher@0.2.0, rustc-hash@2.1.3
+- Activated features: napi1, napi2, napi3, napi4
 
 ### License files
 
@@ -3346,6 +3329,7 @@ SOFTWARE.
 - Authors: LongYinan <lynweklm@gmail.com>, Forehalo <forehalo@gmail.com>
 - Repository: https://github.com/napi-rs/napi-rs
 - Dependencies: convert_case@0.8.0, napi-derive-backend@3.0.0, proc-macro2@1.0.107, quote@1.0.47, syn@2.0.119
+- Activated features: strict
 
 ### License files
 
@@ -3402,6 +3386,7 @@ SOFTWARE.
 - Registry checksum: 42d55d01423e7264de3acc13b258fa48ca7cf38a4d25db848908ec3c1304a85a
 - Repository: https://github.com/napi-rs/napi-rs
 - Dependencies: convert_case@0.8.0, proc-macro2@1.0.107, quote@1.0.47, syn@2.0.119
+- Activated features: strict
 
 ### License files
 
@@ -3459,6 +3444,7 @@ SOFTWARE.
 - Authors: LongYinan <lynweklm@gmail.com>
 - Repository: https://github.com/napi-rs/napi-rs
 - Dependencies: libloading@0.8.9
+- Activated features: napi1, napi2, napi3, napi4
 
 ### License files
 
@@ -3515,6 +3501,7 @@ SOFTWARE.
 - Registry checksum: 2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451
 - Authors: Parity Technologies <admin@parity.io>
 - Repository: https://github.com/paritytech/nohash-hasher
+- Activated features: default, std
 
 ### License files
 
@@ -3752,6 +3739,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 - Authors: David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
 - Repository: https://github.com/dtolnay/proc-macro2
 - Dependencies: unicode-ident@1.0.24
+- Activated features: default, proc-macro
 
 ### License files
 
@@ -3968,6 +3956,7 @@ DEALINGS IN THE SOFTWARE.
 - Authors: David Tolnay <dtolnay@gmail.com>
 - Repository: https://github.com/dtolnay/quote
 - Dependencies: proc-macro2@1.0.107
+- Activated features: default, proc-macro
 
 ### License files
 
@@ -4183,6 +4172,7 @@ DEALINGS IN THE SOFTWARE.
 - Registry checksum: 6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d
 - Authors: The Rust Project Developers
 - Repository: https://github.com/rust-lang/rustc-hash
+- Activated features: default, std
 
 ### License files
 
@@ -4399,6 +4389,7 @@ DEALINGS IN THE SOFTWARE.
 - Authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 - Repository: https://github.com/bytecodealliance/rustix
 - Dependencies: bitflags@2.13.1, errno@0.3.14, libc@0.2.189, linux-raw-sys@0.12.1, windows-sys@0.61.2
+- Activated features: alloc, fs, process, pty, std, termios
 
 ### License files
 
@@ -4896,6 +4887,7 @@ at your option.
 - Authors: David Tolnay <dtolnay@gmail.com>
 - Repository: https://github.com/dtolnay/syn
 - Dependencies: proc-macro2@1.0.107, quote@1.0.47, unicode-ident@1.0.24
+- Activated features: clone-impls, default, derive, extra-traits, fold, full, parsing, printing, proc-macro
 
 ### License files
 
@@ -5622,6 +5614,7 @@ according to those terms.
 - Registry checksum: b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254
 - Authors: kwantam <kwantam@gmail.com>, Manish Goregaokar <manishsmail@gmail.com>
 - Repository: https://github.com/unicode-rs/unicode-width
+- Activated features: cjk
 
 ### License files
 
@@ -6331,6 +6324,7 @@ DEALINGS IN THE SOFTWARE.
 - Registry checksum: ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc
 - Repository: https://github.com/microsoft/windows-rs
 - Dependencies: windows-link@0.2.1
+- Activated features: default, Win32, Win32_Foundation, Win32_Networking, Win32_Networking_WinSock, Win32_System, Win32_System_Console, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug
 
 ### License files
 

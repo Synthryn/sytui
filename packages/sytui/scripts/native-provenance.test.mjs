@@ -38,6 +38,9 @@ import {
   targetDescriptor,
 } from "./native-provenance.mjs";
 import { runTrustedGit, trustedGitExecutable } from "./native-provenance-format.mjs";
+import * as nativeProvenanceDriftTests from "../test/native-provenance-drift.test.mjs";
+
+void nativeProvenanceDriftTests;
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");

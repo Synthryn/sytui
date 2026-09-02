@@ -16,7 +16,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
-import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
+import {
+  createNativeProvenanceSchema,
+  activatedFeatures,
+  assertActivatedFeatures,
+  expressionLicenseIds,
+  SPDX_IDS,
+} from "./native-provenance-schema.mjs";
 import * as provenanceFormat from "./native-provenance-format.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -103,46 +109,18 @@ const {
 });
 export { assertNativeBuildProvenanceCell, assertNativeBuildProvenanceDocument };
 export { assertNativeAggregateRecords };
-
-const SPDX_IDS = Object.freeze(
-  ["ISC", "MIT", "Unicode-3.0", "Unlicense"].concat(
-    "0BSD",
-    "Apache-2.0 WITH LLVM-exception",
-    "Apache-2.0",
-    "Zlib",
-  ),
-);
+export { expressionLicenseIds };
+export { licenseFileIds };
 const CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index";
 
-const REQUIRED_CRATE_NAMES = Object.freeze([
-  "memchr",
-  "napi",
-  "unicode-segmentation",
-  "unicode-width",
-  "vte",
-]);
-const CARGO_NETWORK_ENVIRONMENT = Object.freeze([
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
-  "NO_PROXY",
-  "http_proxy",
-  "https_proxy",
-  "all_proxy",
-  "no_proxy",
-  "SSL_CERT_FILE",
-  "SSL_CERT_DIR",
-  "CURL_CA_BUNDLE",
-  "CARGO_HTTP_PROXY",
-  "CARGO_HTTP_CAINFO",
-  "CARGO_HTTP_TIMEOUT",
-  "CARGO_HTTP_LOW_SPEED_LIMIT",
-  "CARGO_HTTP_MULTIPLEXING",
-  "CARGO_HTTP_CHECK_REVOKE",
-  "CARGO_NET_RETRY",
-  "CARGO_NET_GIT_FETCH_WITH_CLI",
-  "CARGO_REGISTRIES_CRATES_IO_PROTOCOL",
-]);
+const REQUIRED_CRATE_NAMES = Object.freeze(
+  "memchr napi unicode-segmentation unicode-width vte".split(" "),
+);
+const CARGO_NETWORK_ENVIRONMENT = Object.freeze(
+  "HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE CARGO_HTTP_PROXY CARGO_HTTP_CAINFO CARGO_HTTP_TIMEOUT CARGO_HTTP_LOW_SPEED_LIMIT CARGO_HTTP_MULTIPLEXING CARGO_HTTP_CHECK_REVOKE CARGO_NET_RETRY CARGO_NET_GIT_FETCH_WITH_CLI CARGO_REGISTRIES_CRATES_IO_PROTOCOL".split(
+    " ",
+  ),
+);
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
@@ -244,6 +222,7 @@ function packageDependencyEdges(metadata) {
   const visited = new Set();
   const selected = new Map();
   const dependencies = new Map();
+  const features = new Map();
 
   function visit(packageId) {
     if (visited.has(packageId)) return;
@@ -255,7 +234,11 @@ function packageDependencyEdges(metadata) {
     visited.add(packageId);
     const registry = packageEntry.source !== null;
     const sourceKey = `${packageEntry.name}@${packageEntry.version}`;
-    if (registry) selected.set(sourceKey, packageEntry);
+    if (registry) {
+      const activated = activatedFeatures(node.features, sourceKey);
+      selected.set(sourceKey, packageEntry);
+      features.set(sourceKey, activated);
+    }
     const names = [];
     for (const dependency of node.deps) {
       if (!dependency.dep_kinds.some(({ kind }) => kind !== "dev")) continue;
@@ -275,17 +258,7 @@ function packageDependencyEdges(metadata) {
   }
 
   visit(root.id);
-  return { packages: selected, dependencies };
-}
-
-function expressionLicenseIds(expression) {
-  if (typeof expression !== "string" || expression.length === 0) {
-    throw new Error("native provenance package has no SPDX license expression");
-  }
-  const ids = SPDX_IDS.filter((id) => expression.includes(id));
-  if (ids.length === 0)
-    throw new Error(`native provenance cannot map license expression ${expression}`);
-  return ids.toSorted((left, right) => left.localeCompare(right));
+  return { packages: selected, dependencies, features };
 }
 
 function fileRecords(directory, predicate) {
@@ -303,9 +276,11 @@ function fileRecords(directory, predicate) {
 }
 
 function crateFiles(directory) {
-  const licenseFiles = fileRecords(directory, (name) =>
+  const allLicenseFiles = fileRecords(directory, (name) =>
     /^(?:licen[cs]e(?:[-_.].*)?|unlicense)$/iu.test(name),
   );
+  const namedLicenseFiles = allLicenseFiles.filter((file) => file.path.toLowerCase() !== "license");
+  const licenseFiles = namedLicenseFiles.length > 0 ? namedLicenseFiles : allLicenseFiles;
   const copyrightFiles = fileRecords(directory, (name) =>
     /^(?:copyright|copying|notice)(?:[-_.].*)?$/iu.test(name),
   );
@@ -317,12 +292,19 @@ function licenseFileIds(file, expression) {
   if (lower.includes("0bsd")) return ["0BSD"];
   if (lower.includes("llvm-exception")) return ["Apache-2.0 WITH LLVM-exception"];
   if (lower.includes("apache")) return ["Apache-2.0"];
+  if (lower.includes("mit-0")) return ["MIT-0"];
   if (lower.includes("mit")) return ["MIT"];
   if (lower.includes("unicode")) return ["Unicode-3.0"];
   if (lower.includes("unlicense")) return ["Unlicense"];
   if (lower.includes("zlib")) return ["Zlib"];
+  if (lower.includes("bsd-3") || lower.includes("bsd")) return ["BSD-3-Clause"];
+  if (lower === "license" && expression === "MIT") {
+    if (!file.text.startsWith("MIT License")) {
+      throw new Error("native provenance generic MIT license marker is missing");
+    }
+    return ["MIT"];
+  }
   const ids = expressionLicenseIds(expression);
-  if (lower === "license" && ids.includes("MIT") && file.text.startsWith("MIT ")) return ["MIT"];
   if (ids.length !== 1) {
     throw new Error(
       `native provenance cannot identify ambiguous license file ${file.path} for ${expression}`,
@@ -403,10 +385,17 @@ function packageLicenseFiles(entry, files) {
       );
     }
   }
+  for (const id of represented) {
+    if (!declared.includes(id)) {
+      throw new Error(
+        `native provenance has unrepresented ${id} license text for ${entry.name}@${entry.version}`,
+      );
+    }
+  }
   return records;
 }
 
-function packageRecord(entry, dependencies, checksums) {
+function packageRecord(entry, dependencies, features, checksums) {
   const checksum = checksums.get(`${entry.name}@${entry.version}`);
   if (entry.source !== CRATES_IO_SOURCE || checksum === undefined) {
     throw new Error(`native provenance package ${entry.name} is not a locked registry package`);
@@ -422,6 +411,7 @@ function packageRecord(entry, dependencies, checksums) {
     authors: entry.authors ?? [],
     repository: entry.repository ?? null,
     dependencies: dependencies.get(`${entry.name}@${entry.version}`) ?? [],
+    features: features.get(`${entry.name}@${entry.version}`) ?? [],
     licenseFiles: packageLicenseFiles(entry, files),
     copyrightFiles: files.copyrightFiles,
   };
@@ -431,7 +421,7 @@ function generateNativeDependencyInventoryFromMetadata(metadata) {
   const closure = packageDependencyEdges(metadata);
   const checksums = lockedChecksums();
   const records = [...closure.packages.values()]
-    .map((entry) => packageRecord(entry, closure.dependencies, checksums))
+    .map((entry) => packageRecord(entry, closure.dependencies, closure.features, checksums))
     .toSorted(
       (left, right) =>
         left.name.localeCompare(right.name) || left.version.localeCompare(right.version),
@@ -443,7 +433,7 @@ function generateNativeDependencyInventoryFromMetadata(metadata) {
     }
   }
   const withoutDigest = {
-    schemaVersion: "0.2",
+    schemaVersion: "0.3",
     packageName: NATIVE_PACKAGE_NAME,
     crate: NATIVE_CRATE_NAME,
     lockfile: "Cargo.lock",
@@ -527,7 +517,7 @@ function assertNativeBuildInputRecordsShape(records) {
 
 function assertInventoryShape(inventory) {
   if (
-    inventory?.schemaVersion !== "0.2" ||
+    inventory?.schemaVersion !== "0.3" ||
     inventory.packageName !== NATIVE_PACKAGE_NAME ||
     inventory.crate !== NATIVE_CRATE_NAME
   ) {
@@ -548,6 +538,7 @@ function assertInventoryShape(inventory) {
     throw new Error("native provenance dependency inventory is incomplete");
   }
   for (const entry of inventory.packages) {
+    assertActivatedFeatures(entry.features, entry.name);
     if (
       typeof entry?.name !== "string" ||
       typeof entry.version !== "string" ||
@@ -579,6 +570,13 @@ function assertInventoryShape(inventory) {
     for (const id of declared) {
       if (!represented.has(id)) {
         throw new Error(`native provenance license text is missing for ${entry.name}: ${id}`);
+      }
+    }
+    for (const id of represented) {
+      if (!declared.includes(id)) {
+        throw new Error(
+          `native provenance license identity is unrepresented for ${entry.name}: ${id}`,
+        );
       }
     }
     for (const file of entry.copyrightFiles) {
@@ -641,6 +639,7 @@ export function renderNativeNotice(inventory) {
     if (entry.repository !== null) lines.push(`- Repository: ${entry.repository}`);
     if (entry.dependencies.length > 0)
       lines.push(`- Dependencies: ${entry.dependencies.join(", ")}`);
+    if (entry.features.length > 0) lines.push(`- Activated features: ${entry.features.join(", ")}`);
     lines.push("", "### License files", "");
     for (const file of entry.licenseFiles) {
       lines.push(`#### ${file.path}`, "", file.text.trimEnd(), "");

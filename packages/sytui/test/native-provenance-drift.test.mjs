@@ -4,7 +4,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertNativeDependencyInventory, INVENTORY_PATH } from "../scripts/native-provenance.mjs";
+import {
+  assertNativeDependencyInventory,
+  expressionLicenseIds,
+  INVENTORY_PATH,
+  licenseFileIds,
+} from "../scripts/native-provenance.mjs";
 
 function canonicalJson(value) {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
@@ -25,6 +30,27 @@ function withInventoryDigest(inventory) {
   };
 }
 
+test("native provenance parses complete SPDX identifiers and rejects unsupported values", () => {
+  assert.deepEqual(expressionLicenseIds("MIT OR BSD-3-Clause"), ["BSD-3-Clause", "MIT"]);
+  assert.deepEqual(expressionLicenseIds("MIT-0"), ["MIT-0"]);
+  assert.deepEqual(expressionLicenseIds("Apache-2.0 WITH LLVM-exception"), [
+    "Apache-2.0 WITH LLVM-exception",
+  ]);
+  assert.throws(
+    () => expressionLicenseIds("MIT OR GPL-3.0-only"),
+    /unsupported SPDX license identifier/u,
+  );
+  assert.deepEqual(licenseFileIds({ path: "LICENSE", text: "MIT License\n" }, "MIT"), ["MIT"]);
+  assert.throws(
+    () => licenseFileIds({ path: "LICENSE", text: "MIT\n" }, "MIT"),
+    /generic MIT license marker is missing/u,
+  );
+  assert.throws(
+    () => licenseFileIds({ path: "LICENSE", text: "MIT License\n" }, "MIT OR BSD-3-Clause"),
+    /ambiguous license file/u,
+  );
+});
+
 test("native inventory rejects controlled locked package and dependency drift", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-provenance-drift-"));
   const inventoryPath = join(fixture, "native-dependency-inventory.json");
@@ -34,6 +60,7 @@ test("native inventory rejects controlled locked package and dependency drift", 
     for (const mutate of [
       (value) => (value.version = "0.8.8"),
       (value) => (value.dependencies = []),
+      (value) => (value.features = ["forged"]),
     ]) {
       const mutated = structuredClone(inventory);
       mutate(mutated.packages.find((entry) => entry.name === "miniz_oxide"));
