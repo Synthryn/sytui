@@ -30,7 +30,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "02be8cb76423687af7cbb2e1f6525f7cd0a3414da2f3c16c2b0daa73b4f45cf4";
+    "2623c2fb86b376e93591bc01c3f5b74f085fcf5cf7dc342caf1106ec525c6f12";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -1149,6 +1149,266 @@ impl StyleCatalogValuePolicy {
     }
 }
 
+/// Highest rendering tier currently executable for one style property.
+///
+/// The graphics variants are part of the closed vocabulary so a future
+/// lowering can extend the manifest without changing its shape. The
+/// canonical catalog intentionally uses only `Cell`, `EnhancedCell`, and
+/// `Unsupported` until a style-to-`PaintIR` lowering exists.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StylePaintRichOutcome {
+    /// The property is represented by the portable cell path.
+    Cell,
+    /// The property needs the enhanced cell path, but no graphics protocol.
+    EnhancedCell,
+    /// A bounded static media lowering represents the property.
+    Media,
+    /// A bounded composited-media lowering represents the property.
+    CompositedMedia,
+    /// A placement-aware interactive graphics lowering represents the property.
+    InteractiveGraphics,
+    /// No current rich lowering accepts the property.
+    Unsupported,
+}
+
+impl StylePaintRichOutcome {
+    /// Every rich outcome in stable tier order.
+    pub const ALL: [Self; 6] = [
+        Self::Cell,
+        Self::EnhancedCell,
+        Self::Media,
+        Self::CompositedMedia,
+        Self::InteractiveGraphics,
+        Self::Unsupported,
+    ];
+
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cell => "cell",
+            Self::EnhancedCell => "enhanced-cell",
+            Self::Media => "media",
+            Self::CompositedMedia => "composited-media",
+            Self::InteractiveGraphics => "interactive-graphics",
+            Self::Unsupported => "unsupported",
+        }
+    }
+
+    /// Return whether a current lowering exists.
+    pub const fn is_supported(self) -> bool {
+        !matches!(self, Self::Unsupported)
+    }
+
+    /// Return whether the outcome uses an optional graphics tier.
+    pub const fn is_graphics(self) -> bool {
+        matches!(self, Self::Media | Self::CompositedMedia | Self::InteractiveGraphics)
+    }
+}
+
+/// Cell-tier result for one style property.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StylePaintCellOutcome {
+    /// The value is represented directly without changing its meaning.
+    Direct,
+    /// The value is retained through a deterministic visual approximation.
+    Approximation,
+    /// No safe cell representation is available.
+    Unsupported,
+}
+
+impl StylePaintCellOutcome {
+    /// Every cell outcome in stable order.
+    pub const ALL: [Self; 3] = [Self::Direct, Self::Approximation, Self::Unsupported];
+
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Approximation => "approximation",
+            Self::Unsupported => "unsupported",
+        }
+    }
+
+    /// Return whether the cell tier can represent the value.
+    pub const fn is_supported(self) -> bool {
+        !matches!(self, Self::Unsupported)
+    }
+
+    /// Return whether the cell result intentionally approximates the value.
+    pub const fn is_approximation(self) -> bool {
+        matches!(self, Self::Approximation)
+    }
+}
+
+/// Stable reason code explaining a style-to-paint lowering decision.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StylePaintReasonCode {
+    /// The value is represented directly by cells.
+    DirectCell,
+    /// Rounded geometry is represented by the cell fallback.
+    RoundedCellApproximation,
+    /// Opacity is preblended against the cell backdrop.
+    OpacityCellApproximation,
+    /// Text decoration/style is represented by terminal attributes.
+    TextCellApproximation,
+    /// Focus rings use the enhanced cell border/glyph approximation.
+    FocusRingCellApproximation,
+    /// The style gradient value has no current typed rich lowering.
+    GradientUnavailable,
+    /// The style shadow value has no current typed rich lowering.
+    ShadowUnavailable,
+    /// The style transform value has no current typed rich lowering.
+    TransformUnavailable,
+    /// Motion declarations have no current typed runtime timeline.
+    AnimationUnavailable,
+    /// The property is not part of the executable `StyleIR` subset.
+    UnsupportedProperty,
+}
+
+impl StylePaintReasonCode {
+    /// Every reason code in stable declaration order.
+    pub const ALL: [Self; 10] = [
+        Self::DirectCell,
+        Self::RoundedCellApproximation,
+        Self::OpacityCellApproximation,
+        Self::TextCellApproximation,
+        Self::FocusRingCellApproximation,
+        Self::GradientUnavailable,
+        Self::ShadowUnavailable,
+        Self::TransformUnavailable,
+        Self::AnimationUnavailable,
+        Self::UnsupportedProperty,
+    ];
+
+    /// Return the stable machine-readable code.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DirectCell => "direct-cell",
+            Self::RoundedCellApproximation => "rounded-cell-approximation",
+            Self::OpacityCellApproximation => "opacity-cell-approximation",
+            Self::TextCellApproximation => "text-cell-approximation",
+            Self::FocusRingCellApproximation => "focus-ring-cell-approximation",
+            Self::GradientUnavailable => "gradient-unavailable",
+            Self::ShadowUnavailable => "shadow-unavailable",
+            Self::TransformUnavailable => "transform-unavailable",
+            Self::AnimationUnavailable => "animation-unavailable",
+            Self::UnsupportedProperty => "unsupported-property",
+        }
+    }
+
+    /// Return the bounded human-readable explanation for this code.
+    pub const fn explanation(self) -> &'static str {
+        match self {
+            Self::DirectCell => "represented directly by terminal cells",
+            Self::RoundedCellApproximation => {
+                "rounded geometry uses the deterministic cell approximation"
+            }
+            Self::OpacityCellApproximation => {
+                "opacity is preblended or quantized against the owned cell backdrop"
+            }
+            Self::TextCellApproximation => {
+                "text styling uses the terminal attribute or glyph approximation"
+            }
+            Self::FocusRingCellApproximation => {
+                "focus decoration uses the enhanced-cell border and glyph approximation"
+            }
+            Self::GradientUnavailable => {
+                "style gradient syntax has no current typed rich PaintIR lowering"
+            }
+            Self::ShadowUnavailable => {
+                "style shadow syntax has no current typed rich PaintIR lowering"
+            }
+            Self::TransformUnavailable => {
+                "style transform syntax has no current typed rich PaintIR lowering"
+            }
+            Self::AnimationUnavailable => {
+                "style animation syntax has no current typed runtime timeline"
+            }
+            Self::UnsupportedProperty => {
+                "the property is outside the executable StyleIR paint subset"
+            }
+        }
+    }
+
+    /// Alias for [`Self::as_str`] used by diagnostic consumers.
+    pub const fn code(self) -> &'static str {
+        self.as_str()
+    }
+}
+
+/// Complete style-to-paint lowering coverage for one catalog entry.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StylePaintDegradation {
+    rich: StylePaintRichOutcome,
+    cell: StylePaintCellOutcome,
+    capability: StyleCapabilityRequirement,
+    reason: StylePaintReasonCode,
+}
+
+impl StylePaintDegradation {
+    /// Construct one explicit lowering record.
+    pub const fn new(
+        rich: StylePaintRichOutcome,
+        cell: StylePaintCellOutcome,
+        capability: StyleCapabilityRequirement,
+        reason: StylePaintReasonCode,
+    ) -> Self {
+        Self { rich, cell, capability, reason }
+    }
+
+    /// Return the highest executable rich outcome.
+    pub const fn rich(self) -> StylePaintRichOutcome {
+        self.rich
+    }
+
+    /// Alias for [`Self::rich`] used by manifest consumers.
+    pub const fn rich_outcome(self) -> StylePaintRichOutcome {
+        self.rich()
+    }
+
+    /// Return the safe cell-tier result.
+    pub const fn cell(self) -> StylePaintCellOutcome {
+        self.cell
+    }
+
+    /// Alias for [`Self::cell`] used by manifest consumers.
+    pub const fn cell_outcome(self) -> StylePaintCellOutcome {
+        self.cell()
+    }
+
+    /// Return the capability predicate required by the rich outcome.
+    pub const fn capability(self) -> StyleCapabilityRequirement {
+        self.capability
+    }
+
+    /// Alias for [`Self::capability`] used by requirement consumers.
+    pub const fn required_capability(self) -> StyleCapabilityRequirement {
+        self.capability()
+    }
+
+    /// Return the stable reason enum.
+    pub const fn reason(self) -> StylePaintReasonCode {
+        self.reason
+    }
+
+    /// Return the stable reason code spelling.
+    pub const fn reason_code(self) -> &'static str {
+        self.reason.as_str()
+    }
+
+    /// Return the bounded explanation for the lowering decision.
+    pub const fn reason_text(self) -> &'static str {
+        self.reason.explanation()
+    }
+}
+
+/// Compatibility spelling for rich style outcomes.
+pub type StyleRichOutcome = StylePaintRichOutcome;
+/// Compatibility spelling for cell style outcomes.
+pub type StyleCellOutcome = StylePaintCellOutcome;
+/// Compatibility spelling for style degradation records.
+pub type StylePaintCoverage = StylePaintDegradation;
+
 /// Complete catalog metadata for one `StyleIR` property.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCatalogEntry {
@@ -1159,6 +1419,7 @@ pub struct StyleCatalogEntry {
     value_policy: StyleCatalogValuePolicy,
     capability: StyleCapabilityRequirement,
     degradation_reason: String,
+    paint_degradation: StylePaintDegradation,
 }
 
 impl StyleCatalogEntry {
@@ -1180,6 +1441,8 @@ impl StyleCatalogEntry {
             StyleSupport::Unsupported(reason) => reason.as_str(),
         }
         .to_owned();
+        let paint_degradation =
+            paint_degradation_for(metadata.name(), &support, metadata.fallback(), capability);
         let access = access_for(metadata.name());
         let dependency = dependency_for(metadata.name());
         let unknown_policy = if access == StyleCatalogAccess::ContextOnly {
@@ -1203,6 +1466,7 @@ impl StyleCatalogEntry {
             value_policy,
             capability,
             degradation_reason,
+            paint_degradation,
         }
     }
 
@@ -1333,6 +1597,36 @@ impl StyleCatalogEntry {
     /// Alias for [`Self::degradation_reason`] used by fallback callers.
     pub fn fallback_reason(&self) -> &str {
         self.degradation_reason()
+    }
+
+    /// Return the complete style-to-paint lowering coverage record.
+    pub const fn paint_degradation(&self) -> StylePaintDegradation {
+        self.paint_degradation
+    }
+
+    /// Alias for [`Self::paint_degradation`] used by coverage consumers.
+    pub const fn paint_coverage(&self) -> StylePaintDegradation {
+        self.paint_degradation()
+    }
+
+    /// Return the highest executable rich lowering tier.
+    pub const fn rich_outcome(&self) -> StylePaintRichOutcome {
+        self.paint_degradation.rich()
+    }
+
+    /// Return the safe cell-tier lowering outcome.
+    pub const fn cell_outcome(&self) -> StylePaintCellOutcome {
+        self.paint_degradation.cell()
+    }
+
+    /// Return the stable style-to-paint reason code.
+    pub const fn degradation_code(&self) -> &'static str {
+        self.paint_degradation.reason_code()
+    }
+
+    /// Return the typed style-to-paint reason code.
+    pub const fn paint_reason_code(&self) -> StylePaintReasonCode {
+        self.paint_degradation.reason()
     }
 
     /// Return the lower-tier degradation category.
@@ -1536,6 +1830,7 @@ impl StyleCatalog {
         for entry in &entries {
             validate_catalog_support(entry)?;
             validate_catalog_context(entry)?;
+            validate_paint_degradation(entry)?;
             entry.validate_value(entry.initial_value())?;
         }
         let registry = StyleRegistry::new(
@@ -1670,6 +1965,7 @@ impl StyleCatalog {
         for entry in &self.entries {
             validate_catalog_support(entry)?;
             validate_catalog_context(entry)?;
+            validate_paint_degradation(entry)?;
             entry.validate_value(entry.initial_value())?;
         }
         if self.entries.len() != self.registry.entries().len()
@@ -1724,6 +2020,9 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"position-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\" | \"gradient\" | \"shadow\" | \"transform\" | \"transition-property\" | \"animation-name\";\n");
         output.push_str("export type StyleCatalogCapability = \"none\" | \"truecolor\" | \"mouse\" | \"pixel-geometry\" | \"synchronized-output\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"remote-session\";\n");
         output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
+        output.push_str("export type StyleCatalogRichOutcome = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"unsupported\";\n");
+        output.push_str("export type StyleCatalogCellOutcome = \"direct\" | \"approximation\" | \"unsupported\";\n");
+        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\";\n");
         output.push_str("export type StyleCatalogAccess = \"authorable\" | \"context-only\";\n");
         output.push_str("export type StyleCatalogDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
         output.push_str(
@@ -1734,7 +2033,7 @@ impl StyleCatalog {
             "export type StyleCatalogSemanticColor = \"terminal-default\" | `token:${string}`;\n",
         );
         output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
-        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly name: string; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string; readonly access: StyleCatalogAccess; readonly dependency: StyleCatalogDependency; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly semanticColor?: StyleCatalogSemanticColor } & StyleCatalogSupport;\n");
+        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly name: string; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string; readonly richOutcome: StyleCatalogRichOutcome; readonly cellOutcome: StyleCatalogCellOutcome; readonly degradationCode: StyleCatalogDegradationCode; readonly access: StyleCatalogAccess; readonly dependency: StyleCatalogDependency; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly semanticColor?: StyleCatalogSemanticColor } & StyleCatalogSupport;\n");
         output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly property: string; readonly values: readonly string[] }\n");
         output.push_str("export interface StyleVariantContract { readonly prefix: string; readonly property: string; readonly dependency: StyleCatalogDependency; readonly requiredCapability: StyleCatalogCapability; readonly exactTier: boolean; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly supported: boolean; readonly supportReason?: string; readonly dependencies: readonly string[] }\n");
         output.push_str("export const STYLE_CATALOG_PROPERTIES = [\n");
@@ -1765,7 +2064,13 @@ impl StyleCatalog {
             });
             output.push_str("\", degradationReason: ");
             output.push_str(&json_string(entry.degradation_reason()));
-            output.push_str(", access: \"");
+            output.push_str(", richOutcome: \"");
+            output.push_str(entry.rich_outcome().as_str());
+            output.push_str("\", cellOutcome: \"");
+            output.push_str(entry.cell_outcome().as_str());
+            output.push_str("\", degradationCode: \"");
+            output.push_str(entry.degradation_code());
+            output.push_str("\", access: \"");
             output.push_str(entry.access().as_str());
             output.push_str("\", dependency: \"");
             output.push_str(entry.dependency().as_str());
@@ -3216,6 +3521,17 @@ fn validate_catalog_support(entry: &StyleCatalogEntry) -> Result<(), StyleRegist
     }
 }
 
+fn validate_paint_degradation(entry: &StyleCatalogEntry) -> Result<(), StyleRegistryError> {
+    let expected =
+        paint_degradation_for(entry.name(), entry.support(), entry.fallback(), entry.capability());
+    if entry.paint_degradation() != expected {
+        return Err(StyleRegistryError::new_for_catalog(
+            "style-to-paint degradation metadata does not match the canonical property contract",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_catalog_context(entry: &StyleCatalogEntry) -> Result<(), StyleRegistryError> {
     match entry.access() {
         StyleCatalogAccess::Authorable
@@ -3533,12 +3849,72 @@ fn generation_for(dependency: StyleCatalogDependency) -> StyleContextGeneration 
 
 fn capability_for(name: &str) -> StyleCapabilityRequirement {
     match name {
-        "background-gradient" => StyleCapabilityRequirement::Media,
-        "opacity" => StyleCapabilityRequirement::CompositedMedia,
         "color" | "background-color" | "border-color" | "outline-color" | "caret-color"
         | "cursor-color" => StyleCapabilityRequirement::TrueColor,
         "hover" => StyleCapabilityRequirement::Mouse,
         _ => StyleCapabilityRequirement::None,
+    }
+}
+
+fn paint_degradation_for(
+    name: &str,
+    support: &StyleSupport,
+    fallback: StyleFallbackCategory,
+    capability: StyleCapabilityRequirement,
+) -> StylePaintDegradation {
+    if matches!(support, StyleSupport::Unsupported(_)) {
+        return StylePaintDegradation::new(
+            StylePaintRichOutcome::Unsupported,
+            StylePaintCellOutcome::Unsupported,
+            StyleCapabilityRequirement::None,
+            unsupported_reason_code(name),
+        );
+    }
+
+    let rich = match fallback {
+        StyleFallbackCategory::Cell => StylePaintRichOutcome::Cell,
+        StyleFallbackCategory::EnhancedCell => StylePaintRichOutcome::EnhancedCell,
+        StyleFallbackCategory::Media => StylePaintRichOutcome::Media,
+        StyleFallbackCategory::CompositedMedia => StylePaintRichOutcome::CompositedMedia,
+        StyleFallbackCategory::Unsupported => StylePaintRichOutcome::Unsupported,
+    };
+    let cell = match fallback {
+        StyleFallbackCategory::Cell => StylePaintCellOutcome::Direct,
+        StyleFallbackCategory::EnhancedCell => StylePaintCellOutcome::Approximation,
+        StyleFallbackCategory::Media
+        | StyleFallbackCategory::CompositedMedia
+        | StyleFallbackCategory::Unsupported => StylePaintCellOutcome::Unsupported,
+    };
+    StylePaintDegradation::new(rich, cell, capability, supported_reason_code(name, fallback))
+}
+
+fn supported_reason_code(name: &str, fallback: StyleFallbackCategory) -> StylePaintReasonCode {
+    match (name, fallback) {
+        ("border-radius", StyleFallbackCategory::EnhancedCell) => {
+            StylePaintReasonCode::RoundedCellApproximation
+        }
+        ("opacity", StyleFallbackCategory::EnhancedCell) => {
+            StylePaintReasonCode::OpacityCellApproximation
+        }
+        ("font-style" | "text-decoration", StyleFallbackCategory::EnhancedCell) => {
+            StylePaintReasonCode::TextCellApproximation
+        }
+        ("outline-width" | "outline-color", StyleFallbackCategory::EnhancedCell) => {
+            StylePaintReasonCode::FocusRingCellApproximation
+        }
+        _ => StylePaintReasonCode::DirectCell,
+    }
+}
+
+fn unsupported_reason_code(name: &str) -> StylePaintReasonCode {
+    match name {
+        "background-gradient" => StylePaintReasonCode::GradientUnavailable,
+        "box-shadow" => StylePaintReasonCode::ShadowUnavailable,
+        "transform" => StylePaintReasonCode::TransformUnavailable,
+        name if name.starts_with("transition-") || name.starts_with("animation-") => {
+            StylePaintReasonCode::AnimationUnavailable
+        }
+        _ => StylePaintReasonCode::UnsupportedProperty,
     }
 }
 
@@ -4791,6 +5167,12 @@ mod tests {
             "degradationReason".to_owned(),
             manifest_string_value(entry.degradation_reason()),
         );
+        fields
+            .insert("richOutcome".to_owned(), manifest_string_value(entry.rich_outcome().as_str()));
+        fields
+            .insert("cellOutcome".to_owned(), manifest_string_value(entry.cell_outcome().as_str()));
+        fields
+            .insert("degradationCode".to_owned(), manifest_string_value(entry.degradation_code()));
         fields.insert("access".to_owned(), manifest_string_value(entry.access().as_str()));
         fields.insert("dependency".to_owned(), manifest_string_value(entry.dependency().as_str()));
         fields.insert(
@@ -5265,6 +5647,56 @@ mod tests {
                 .expect("unsupported variant contract");
             assert!(!variant.is_supported());
             assert!(variant.support_reason().is_some());
+        }
+    }
+
+    #[test]
+    fn paint_degradation_is_complete_and_conservative() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        let mut ids = BTreeMap::new();
+        for entry in catalog.entries() {
+            assert!(ids.insert(entry.id(), entry.name()).is_none(), "duplicate {}", entry.id());
+            let coverage = entry.paint_degradation();
+            assert!(!coverage.reason_code().is_empty(), "missing reason code for {}", entry.name());
+            assert_eq!(
+                coverage.capability(),
+                entry.capability(),
+                "capability drift for {}",
+                entry.name()
+            );
+            if entry.is_unsupported() {
+                assert_eq!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
+                assert_eq!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
+            } else {
+                assert_ne!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
+                assert_ne!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
+            }
+        }
+        assert_eq!(ids.len(), STYLE_CATALOG_ENTRY_COUNT);
+        assert!(
+            catalog.entries().iter().all(|entry| !entry.paint_degradation().rich().is_graphics())
+        );
+
+        let radius = catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-radius").expect("radius");
+        assert_eq!(radius.rich_outcome(), StylePaintRichOutcome::EnhancedCell);
+        assert_eq!(radius.cell_outcome(), StylePaintCellOutcome::Approximation);
+        assert_eq!(radius.degradation_code(), "rounded-cell-approximation");
+
+        let opacity = catalog.get_by_name(STYLE_CORE_NAMESPACE, "opacity").expect("opacity");
+        assert_eq!(opacity.capability(), StyleCapabilityRequirement::None);
+        assert_eq!(opacity.cell_outcome(), StylePaintCellOutcome::Approximation);
+        assert_eq!(opacity.degradation_code(), "opacity-cell-approximation");
+
+        for (name, code) in [
+            ("background-gradient", "gradient-unavailable"),
+            ("box-shadow", "shadow-unavailable"),
+            ("transform", "transform-unavailable"),
+            ("animation-name", "animation-unavailable"),
+        ] {
+            let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
+            assert_eq!(entry.rich_outcome(), StylePaintRichOutcome::Unsupported, "{name}");
+            assert_eq!(entry.cell_outcome(), StylePaintCellOutcome::Unsupported, "{name}");
+            assert_eq!(entry.degradation_code(), code, "{name}");
         }
     }
 
