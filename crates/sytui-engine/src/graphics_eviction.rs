@@ -7,6 +7,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
+    num::NonZeroU64,
 };
 
 use crate::{
@@ -20,6 +21,36 @@ pub const DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES: u64 = 2;
 pub const MAX_GRAPHICS_EVICTION_GRACE_FRAMES: u64 = 1_024;
 /// Number of bytes in the canonical graphics-resource content digest.
 pub const GRAPHICS_RESOURCE_DIGEST_BYTES: usize = 32;
+/// Maximum cleanup transactions minted by one manager generation namespace.
+pub const MAX_GRAPHICS_CLEANUP_GENERATION: u64 = 1_000_000;
+
+/// Checked token for one prepared cleanup transaction.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct GraphicsCleanupToken(NonZeroU64);
+
+impl GraphicsCleanupToken {
+    /// Construct a token in the bounded cleanup-generation namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for zero or overlarge generations.
+    pub const fn new(generation: u64) -> Result<Self, GraphicsEvictionError> {
+        if generation == 0 || generation > MAX_GRAPHICS_CLEANUP_GENERATION {
+            return Err(GraphicsEvictionError::InvalidCleanupToken { generation });
+        }
+        // The range check above proves this conversion succeeds.
+        match NonZeroU64::new(generation) {
+            Some(generation) => Ok(Self(generation)),
+            None => Err(GraphicsEvictionError::InvalidCleanupToken { generation: 0 }),
+        }
+    }
+
+    /// Return the bounded transaction generation.
+    #[must_use]
+    pub const fn generation(self) -> u64 {
+        self.0.get()
+    }
+}
 
 /// Stable digest retained as a content witness without retaining payload bytes.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -107,6 +138,14 @@ pub enum GraphicsEvictionErrorKind {
     StaleCleanup,
     /// An acknowledgement does not name a prepared intent.
     UnknownIntent,
+    /// A cleanup token is zero or outside its bounded namespace.
+    InvalidCleanupToken,
+    /// A cleanup acknowledgement uses an old or different token.
+    StaleCleanupToken,
+    /// A cleanup cannot be discarded after any acknowledgement.
+    DiscardAfterAcknowledgement,
+    /// The cleanup-generation namespace is exhausted.
+    CleanupGenerationExhausted,
 }
 
 /// Error returned by graphics residency reconciliation.
@@ -142,6 +181,19 @@ pub enum GraphicsEvictionError {
     StaleCleanup,
     /// An acknowledgement does not name a prepared intent.
     UnknownIntent,
+    /// A cleanup token is zero or outside its bounded namespace.
+    InvalidCleanupToken { generation: u64 },
+    /// A cleanup acknowledgement uses an old or different token.
+    StaleCleanupToken {
+        /// Expected current cleanup token, when one exists.
+        expected: Option<GraphicsCleanupToken>,
+        /// Supplied cleanup token.
+        actual: GraphicsCleanupToken,
+    },
+    /// A cleanup cannot be discarded after any acknowledgement.
+    DiscardAfterAcknowledgement,
+    /// The cleanup-generation namespace is exhausted.
+    CleanupGenerationExhausted,
 }
 
 impl GraphicsEvictionError {
@@ -164,6 +216,14 @@ impl GraphicsEvictionError {
             Self::UnacknowledgedCleanup { .. } => GraphicsEvictionErrorKind::UnacknowledgedCleanup,
             Self::StaleCleanup => GraphicsEvictionErrorKind::StaleCleanup,
             Self::UnknownIntent => GraphicsEvictionErrorKind::UnknownIntent,
+            Self::InvalidCleanupToken { .. } => GraphicsEvictionErrorKind::InvalidCleanupToken,
+            Self::StaleCleanupToken { .. } => GraphicsEvictionErrorKind::StaleCleanupToken,
+            Self::DiscardAfterAcknowledgement => {
+                GraphicsEvictionErrorKind::DiscardAfterAcknowledgement
+            }
+            Self::CleanupGenerationExhausted => {
+                GraphicsEvictionErrorKind::CleanupGenerationExhausted
+            }
         }
     }
 
@@ -185,7 +245,11 @@ impl GraphicsEvictionError {
             | Self::MissingCleanup
             | Self::UnacknowledgedCleanup { .. }
             | Self::StaleCleanup
-            | Self::UnknownIntent => None,
+            | Self::UnknownIntent
+            | Self::InvalidCleanupToken { .. }
+            | Self::StaleCleanupToken { .. }
+            | Self::DiscardAfterAcknowledgement
+            | Self::CleanupGenerationExhausted => None,
         }
     }
 }
@@ -236,6 +300,19 @@ impl fmt::Display for GraphicsEvictionError {
             }
             Self::UnknownIntent => formatter
                 .write_str("graphics eviction acknowledgement does not match a prepared intent"),
+            Self::InvalidCleanupToken { generation } => {
+                write!(formatter, "graphics cleanup token generation {generation} is invalid")
+            }
+            Self::StaleCleanupToken { expected, actual } => write!(
+                formatter,
+                "graphics cleanup token generation {} is stale; expected {expected:?}",
+                actual.generation()
+            ),
+            Self::DiscardAfterAcknowledgement => formatter
+                .write_str("graphics eviction cleanup cannot be discarded after acknowledgement"),
+            Self::CleanupGenerationExhausted => {
+                formatter.write_str("graphics cleanup transaction generation is exhausted")
+            }
         }
     }
 }
@@ -312,10 +389,16 @@ impl GraphicsResidencyResource {
 /// Intent to delete one terminal placement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GraphicsTerminalPlacementDeletion {
+    token: GraphicsCleanupToken,
     placement: GraphicsFramePlacement,
 }
 
 impl GraphicsTerminalPlacementDeletion {
+    /// Return the cleanup transaction token.
+    #[must_use]
+    pub const fn token(self) -> GraphicsCleanupToken {
+        self.token
+    }
     /// Return the placement that a terminal adapter should delete.
     #[must_use]
     pub const fn placement(self) -> GraphicsFramePlacement {
@@ -336,11 +419,17 @@ impl GraphicsTerminalPlacementDeletion {
 /// Intent to release an application-owned graphics resource.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GraphicsResourceReclaim {
+    token: GraphicsCleanupToken,
     resource: PaintResourceRef,
     bytes: usize,
 }
 
 impl GraphicsResourceReclaim {
+    /// Return the cleanup transaction token.
+    #[must_use]
+    pub const fn token(self) -> GraphicsCleanupToken {
+        self.token
+    }
     /// Return the resource that can be reclaimed.
     #[must_use]
     pub const fn resource(self) -> PaintResourceRef {
@@ -354,14 +443,24 @@ impl GraphicsResourceReclaim {
 }
 
 /// Results produced by one reconciliation or pressure pass.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GraphicsEvictionResult {
+    token: GraphicsCleanupToken,
     epoch: u64,
     terminal_deletions: Vec<GraphicsTerminalPlacementDeletion>,
     resource_reclaims: Vec<GraphicsResourceReclaim>,
 }
 
 impl GraphicsEvictionResult {
+    fn new(token: GraphicsCleanupToken, epoch: u64) -> Self {
+        Self { token, epoch, terminal_deletions: Vec::new(), resource_reclaims: Vec::new() }
+    }
+
+    /// Return the idempotency token for this cleanup transaction.
+    #[must_use]
+    pub const fn token(&self) -> GraphicsCleanupToken {
+        self.token
+    }
     /// Return the epoch represented by this result.
     #[must_use]
     pub const fn epoch(&self) -> u64 {
@@ -423,6 +522,7 @@ struct AcceptedPlan {
 #[derive(Clone, Debug)]
 struct PendingEviction {
     base_state: u64,
+    token: GraphicsCleanupToken,
     epoch: u64,
     plan: Option<(u64, u64)>,
     candidate: Box<GraphicsEvictionManager>,
@@ -440,6 +540,7 @@ pub struct GraphicsEvictionManager {
     budget: GraphicsBudget,
     policy: GraphicsEvictionPolicy,
     epoch: u64,
+    next_cleanup_generation: u64,
     resources: BTreeMap<PaintResourceRef, ResourceEntry>,
     placements: BTreeMap<u64, PlacementEntry>,
     accepted: Option<AcceptedPlan>,
@@ -452,6 +553,7 @@ impl Default for GraphicsEvictionManager {
             budget: GraphicsBudget::default_budget(),
             policy: GraphicsEvictionPolicy::default(),
             epoch: 0,
+            next_cleanup_generation: 1,
             resources: BTreeMap::new(),
             placements: BTreeMap::new(),
             accepted: None,
@@ -632,11 +734,15 @@ impl GraphicsEvictionManager {
             }
         }
         plan.validate().map_err(GraphicsEvictionError::Plan)?;
+        let token = self.next_cleanup_token()?;
         let base_state = self.state_fingerprint();
         let mut candidate = self.clone_without_pending();
-        let result = candidate.apply_plan(epoch, plan)?;
+        let result = candidate.apply_plan(epoch, plan, token)?;
+        self.advance_cleanup_token(token)?;
+        candidate.next_cleanup_generation = self.next_cleanup_generation;
         self.pending = Some(Box::new(PendingEviction {
             base_state,
+            token,
             epoch,
             plan: Some((plan.revision(), fingerprint)),
             candidate: Box::new(candidate),
@@ -657,9 +763,20 @@ impl GraphicsEvictionManager {
     /// Returns an error when no cleanup is pending or `id` is not an intent.
     pub fn acknowledge_terminal_deletion(
         &mut self,
+        token: GraphicsCleanupToken,
         id: u64,
     ) -> Result<bool, GraphicsEvictionError> {
-        let pending = self.pending.as_mut().ok_or(GraphicsEvictionError::MissingCleanup)?;
+        let Some(pending) = self.pending.as_mut() else {
+            let expected = self.accepted.as_ref().map(|accepted| accepted.result.token());
+            return Err(GraphicsEvictionError::StaleCleanupToken { expected, actual: token });
+        };
+        let expected = pending.token;
+        if expected != token {
+            return Err(GraphicsEvictionError::StaleCleanupToken {
+                expected: Some(expected),
+                actual: token,
+            });
+        }
         if !pending.result.terminal_deletions().iter().any(|deletion| deletion.id() == id) {
             return Err(GraphicsEvictionError::UnknownIntent);
         }
@@ -674,9 +791,20 @@ impl GraphicsEvictionManager {
     /// intent.
     pub fn acknowledge_resource_reclaim(
         &mut self,
+        token: GraphicsCleanupToken,
         resource: PaintResourceRef,
     ) -> Result<bool, GraphicsEvictionError> {
-        let pending = self.pending.as_mut().ok_or(GraphicsEvictionError::MissingCleanup)?;
+        let Some(pending) = self.pending.as_mut() else {
+            let expected = self.accepted.as_ref().map(|accepted| accepted.result.token());
+            return Err(GraphicsEvictionError::StaleCleanupToken { expected, actual: token });
+        };
+        let expected = pending.token;
+        if expected != token {
+            return Err(GraphicsEvictionError::StaleCleanupToken {
+                expected: Some(expected),
+                actual: token,
+            });
+        }
         if !pending.result.resource_reclaims().iter().any(|reclaim| reclaim.resource() == resource)
         {
             return Err(GraphicsEvictionError::UnknownIntent);
@@ -718,21 +846,38 @@ impl GraphicsEvictionManager {
             self.pending = Some(pending);
             return Err(GraphicsEvictionError::StaleCleanup);
         }
+        let plan = pending.plan;
+        let result = pending.result.clone();
+        let epoch = pending.epoch;
         let mut candidate = *pending.candidate;
         candidate.pending = None;
-        candidate.accepted = pending.plan.map(|(revision, fingerprint)| AcceptedPlan {
-            epoch: pending.epoch,
-            revision,
-            fingerprint,
-            result: pending.result.clone(),
-        });
+        candidate.accepted = match plan {
+            Some((revision, fingerprint)) => {
+                Some(AcceptedPlan { epoch, revision, fingerprint, result: result.clone() })
+            }
+            None if result.is_empty() => self.accepted.clone(),
+            None => None,
+        };
         *self = candidate;
-        Ok(pending.result)
+        Ok(result)
     }
 
-    /// Discard a prepared cleanup without changing authoritative state.
-    pub fn discard_reconcile(&mut self) -> bool {
-        self.pending.take().is_some()
+    /// Discard a prepared cleanup before any acknowledgement.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error after any terminal or resource acknowledgement so a
+    /// partially completed cleanup cannot lose its retry state.
+    pub fn discard_reconcile(&mut self) -> Result<bool, GraphicsEvictionError> {
+        let Some(pending) = self.pending.take() else {
+            return Ok(false);
+        };
+        if pending.acknowledged_terminal.is_empty() && pending.acknowledged_resources.is_empty() {
+            Ok(true)
+        } else {
+            self.pending = Some(pending);
+            Err(GraphicsEvictionError::DiscardAfterAcknowledgement)
+        }
     }
 
     /// Prepare pressure cleanup without changing authoritative state.
@@ -748,13 +893,17 @@ impl GraphicsEvictionManager {
         if self.pending.is_some() {
             return Err(GraphicsEvictionError::PendingCleanup);
         }
+        let token = self.next_cleanup_token()?;
         let base_state = self.state_fingerprint();
         let mut candidate = self.clone_without_pending();
-        let mut result = GraphicsEvictionResult { epoch: self.epoch, ..Default::default() };
+        let mut result = GraphicsEvictionResult::new(token, self.epoch);
         candidate.enforce_budget(&mut result)?;
         result.resource_reclaims.sort_by_key(|reclaim| reclaim.resource);
+        self.advance_cleanup_token(token)?;
+        candidate.next_cleanup_generation = self.next_cleanup_generation;
         self.pending = Some(Box::new(PendingEviction {
             base_state,
+            token,
             epoch: self.epoch,
             plan: None,
             candidate: Box::new(candidate),
@@ -773,6 +922,26 @@ impl GraphicsEvictionManager {
         let mut clone = self.clone();
         clone.pending = None;
         clone
+    }
+
+    fn next_cleanup_token(&self) -> Result<GraphicsCleanupToken, GraphicsEvictionError> {
+        if self.next_cleanup_generation == 0
+            || self.next_cleanup_generation > MAX_GRAPHICS_CLEANUP_GENERATION
+        {
+            return Err(GraphicsEvictionError::CleanupGenerationExhausted);
+        }
+        GraphicsCleanupToken::new(self.next_cleanup_generation)
+    }
+
+    fn advance_cleanup_token(
+        &mut self,
+        token: GraphicsCleanupToken,
+    ) -> Result<(), GraphicsEvictionError> {
+        self.next_cleanup_generation = token
+            .generation()
+            .checked_add(1)
+            .ok_or(GraphicsEvictionError::CleanupGenerationExhausted)?;
+        Ok(())
     }
 
     fn state_fingerprint(&self) -> u64 {
@@ -871,81 +1040,14 @@ impl GraphicsEvictionManager {
         Ok(())
     }
 
-    /// Reconcile one frame at the next deterministic epoch.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the plan is malformed or protected content
-    /// prevents the configured budget from being met.
-    pub fn reconcile(
-        &mut self,
-        plan: &GraphicsFramePlan,
-    ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
-        let epoch = self.epoch.checked_add(1).ok_or(GraphicsEvictionError::EpochOverflow)?;
-        self.reconcile_at(epoch, plan)
-    }
-
-    /// Reconcile one frame at an explicit monotonic epoch.
-    ///
-    /// Equal epochs are idempotent; older epochs are rejected.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the epoch is stale, the plan is malformed, or
-    /// protected content prevents the configured budget from being met.
-    pub fn reconcile_at(
-        &mut self,
-        epoch: u64,
-        plan: &GraphicsFramePlan,
-    ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
-        let fingerprint = plan_fingerprint(plan);
-        match (epoch == self.epoch, self.accepted.as_ref()) {
-            (true, Some(accepted))
-                if accepted.epoch == epoch
-                    && accepted.revision == plan.revision()
-                    && accepted.fingerprint == fingerprint =>
-            {
-                return Ok(accepted.result.clone());
-            }
-            _ => {}
-        }
-        let result = self.prepare_reconcile_at(epoch, plan)?;
-        let terminal =
-            result.terminal_deletions().iter().map(|deletion| deletion.id()).collect::<Vec<_>>();
-        let resources =
-            result.resource_reclaims().iter().map(|reclaim| reclaim.resource()).collect::<Vec<_>>();
-        for id in terminal {
-            self.acknowledge_terminal_deletion(id)?;
-        }
-        for resource in resources {
-            self.acknowledge_resource_reclaim(resource)?;
-        }
-        self.commit_reconcile()
-    }
-
-    /// Run pressure cleanup without changing the epoch.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when protected content prevents the configured budget
-    /// from being met.
-    pub fn evict(&mut self) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
-        let result = self.prepare_eviction()?;
-        let resources =
-            result.resource_reclaims().iter().map(|reclaim| reclaim.resource()).collect::<Vec<_>>();
-        for resource in resources {
-            self.acknowledge_resource_reclaim(resource)?;
-        }
-        self.commit_reconcile()
-    }
-
     fn apply_plan(
         &mut self,
         epoch: u64,
         plan: &GraphicsFramePlan,
+        token: GraphicsCleanupToken,
     ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
         self.epoch = epoch;
-        let mut result = GraphicsEvictionResult { epoch, ..Default::default() };
+        let mut result = GraphicsEvictionResult::new(token, epoch);
         let incoming = plan
             .resources()
             .iter()
@@ -997,7 +1099,7 @@ impl GraphicsEvictionManager {
             if desired.get(&id).is_none_or(|next| *next != old.placement) {
                 result
                     .terminal_deletions
-                    .push(GraphicsTerminalPlacementDeletion { placement: old.placement });
+                    .push(GraphicsTerminalPlacementDeletion { token, placement: old.placement });
                 self.placements.remove(&id);
             }
         }
@@ -1099,9 +1201,11 @@ impl GraphicsEvictionManager {
                     operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
                 },
             ))?;
-            result
-                .resource_reclaims
-                .push(GraphicsResourceReclaim { resource: identity, bytes: entry.bytes });
+            result.resource_reclaims.push(GraphicsResourceReclaim {
+                token: result.token,
+                resource: identity,
+                bytes: entry.bytes,
+            });
         }
         Ok(())
     }
@@ -1253,6 +1357,37 @@ mod tests {
     use super::*;
     use crate::GraphicsFrameResource;
 
+    fn reconcile(
+        manager: &mut GraphicsEvictionManager,
+        plan: &GraphicsFramePlan,
+    ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
+        let result = manager.prepare_reconcile(plan)?;
+        let token = result.token();
+        for deletion in result.terminal_deletions() {
+            manager.acknowledge_terminal_deletion(token, deletion.id())?;
+        }
+        for reclaim in result.resource_reclaims() {
+            manager.acknowledge_resource_reclaim(token, reclaim.resource())?;
+        }
+        manager.commit_reconcile()
+    }
+
+    fn reconcile_at(
+        manager: &mut GraphicsEvictionManager,
+        epoch: u64,
+        plan: &GraphicsFramePlan,
+    ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
+        let result = manager.prepare_reconcile_at(epoch, plan)?;
+        let token = result.token();
+        for deletion in result.terminal_deletions() {
+            manager.acknowledge_terminal_deletion(token, deletion.id())?;
+        }
+        for reclaim in result.resource_reclaims() {
+            manager.acknowledge_resource_reclaim(token, reclaim.resource())?;
+        }
+        manager.commit_reconcile()
+    }
+
     fn resource(id: u64, byte: u8) -> GraphicsFrameResource {
         let identity = PaintResourceRef::image(id, 1).expect("resource identity");
         GraphicsFrameResource::new(identity, 1, 1, [byte; 4]).expect("resource")
@@ -1292,11 +1427,12 @@ mod tests {
             GraphicsEvictionPolicy::new(2).expect("policy"),
         )
         .expect("manager");
-        manager.reconcile(&plan(&[one.clone(), two.clone()], &[])).expect("warm resources");
-        let first = manager.reconcile(&plan(&[two.clone(), three.clone()], &[])).expect("grace");
+        reconcile(&mut manager, &plan(&[one.clone(), two.clone()], &[])).expect("warm resources");
+        let first =
+            reconcile(&mut manager, &plan(&[two.clone(), three.clone()], &[])).expect("grace");
         assert!(first.resource_reclaims().is_empty());
         assert_eq!(manager.stats().resources, 3);
-        let second = manager.reconcile(&plan(&[two, three], &[])).expect("expiry");
+        let second = reconcile(&mut manager, &plan(&[two, three], &[])).expect("expiry");
         assert_eq!(
             second.resource_reclaims().iter().map(|reclaim| reclaim.resource()).collect::<Vec<_>>(),
             vec![one.resource()]
@@ -1313,9 +1449,9 @@ mod tests {
             GraphicsEvictionPolicy::new(MAX_GRAPHICS_EVICTION_GRACE_FRAMES).expect("policy"),
         )
         .expect("manager");
-        manager.reconcile(&plan(std::slice::from_ref(&first), &[])).expect("initial");
+        reconcile(&mut manager, &plan(std::slice::from_ref(&first), &[])).expect("initial");
         let pressure =
-            manager.reconcile(&plan(std::slice::from_ref(&second), &[])).expect("pressure");
+            reconcile(&mut manager, &plan(std::slice::from_ref(&second), &[])).expect("pressure");
         assert_eq!(
             pressure
                 .resource_reclaims()
@@ -1333,9 +1469,9 @@ mod tests {
         let changed = resource(1, 2);
         let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 2, 8, 2, 1).expect("budget");
         let mut manager = GraphicsEvictionManager::new(budget).expect("manager");
-        manager.reconcile(&plan(std::slice::from_ref(&first), &[])).expect("initial");
+        reconcile(&mut manager, &plan(std::slice::from_ref(&first), &[])).expect("initial");
         let error = manager
-            .reconcile(&plan(std::slice::from_ref(&changed), &[]))
+            .prepare_reconcile(&plan(std::slice::from_ref(&changed), &[]))
             .expect_err("changed payload");
         assert_eq!(error.kind(), GraphicsEvictionErrorKind::IdentityCollision);
         assert_eq!(manager.resources().count(), 1);
@@ -1356,22 +1492,26 @@ mod tests {
             GraphicsEvictionPolicy::new(0).expect("policy"),
         )
         .expect("manager");
-        manager
-            .reconcile(&plan(
+        reconcile(
+            &mut manager,
+            &plan(
                 &[visible_resource.clone(), referenced_resource.clone()],
                 &[
                     visible(1, visible_resource.resource()),
                     visible(2, referenced_resource.resource()),
                 ],
-            ))
-            .expect("initial");
+            ),
+        )
+        .expect("initial");
         manager.retain(referenced_resource.resource()).expect("reference");
-        let pressure = manager
-            .reconcile(&plan(
+        let pressure = reconcile(
+            &mut manager,
+            &plan(
                 &[visible_resource.clone(), referenced_resource.clone(), incoming],
                 &[visible(1, visible_resource.resource())],
-            ))
-            .expect("hard pressure evicts only unprotected content");
+            ),
+        )
+        .expect("hard pressure evicts only unprotected content");
         assert_eq!(
             pressure
                 .resource_reclaims()
@@ -1395,16 +1535,19 @@ mod tests {
             GraphicsEvictionPolicy::new(1).expect("policy"),
         )
         .expect("manager");
-        manager
-            .reconcile(&plan(std::slice::from_ref(&image), &[visible(7, image.resource())]))
-            .expect("visible");
-        let hidden = manager.reconcile(&plan(std::slice::from_ref(&image), &[])).expect("hidden");
+        reconcile(
+            &mut manager,
+            &plan(std::slice::from_ref(&image), &[visible(7, image.resource())]),
+        )
+        .expect("visible");
+        let hidden =
+            reconcile(&mut manager, &plan(std::slice::from_ref(&image), &[])).expect("hidden");
         assert_eq!(
             hidden.terminal_deletions().iter().map(|delete| delete.id()).collect::<Vec<_>>(),
             vec![7]
         );
         assert!(hidden.resource_reclaims().is_empty());
-        let reclaimed = manager.reconcile(&plan(&[], &[])).expect("reclaim");
+        let reclaimed = reconcile(&mut manager, &plan(&[], &[])).expect("reclaim");
         assert!(reclaimed.terminal_deletions().is_empty());
         assert_eq!(reclaimed.resource_reclaims().len(), 1);
     }
@@ -1418,21 +1561,34 @@ mod tests {
             GraphicsEvictionPolicy::new(0).expect("policy"),
         )
         .expect("manager");
-        manager
-            .reconcile(&plan(std::slice::from_ref(&image), &[visible(7, image.resource())]))
-            .expect("visible");
+        reconcile(
+            &mut manager,
+            &plan(std::slice::from_ref(&image), &[visible(7, image.resource())]),
+        )
+        .expect("visible");
 
         let hidden = plan(std::slice::from_ref(&image), &[]);
         let prepared = manager.prepare_reconcile(&hidden).expect("prepare");
         assert_eq!(manager.stats().placements, 1);
         assert_eq!(manager.stats().resources, 1);
+        assert!(
+            prepared
+                .terminal_deletions()
+                .iter()
+                .all(|deletion| deletion.token() == prepared.token())
+        );
+        assert!(
+            prepared.resource_reclaims().iter().all(|reclaim| reclaim.token() == prepared.token())
+        );
         assert_eq!(manager.prepare_reconcile(&hidden).expect("replay prepare"), prepared);
 
-        manager.acknowledge_resource_reclaim(image.resource()).expect("resource acknowledgement");
+        manager
+            .acknowledge_resource_reclaim(prepared.token(), image.resource())
+            .expect("resource acknowledgement");
         let error = manager.commit_reconcile().expect_err("terminal acknowledgement");
         assert_eq!(error.kind(), GraphicsEvictionErrorKind::UnacknowledgedCleanup);
         assert_eq!(manager.stats().placements, 1);
-        manager.acknowledge_terminal_deletion(7).expect("terminal retry");
+        manager.acknowledge_terminal_deletion(prepared.token(), 7).expect("terminal retry");
         manager.commit_reconcile().expect("commit");
         assert_eq!(manager.stats().placements, 0);
         assert_eq!(manager.stats().resources, 0);
@@ -1449,6 +1605,109 @@ mod tests {
     }
 
     #[test]
+    fn stale_cleanup_token_cannot_delete_a_reused_placement() {
+        let first = resource(1, 1);
+        let second = resource(2, 2);
+        let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 2, 8, 2, 1).expect("budget");
+        let mut manager = GraphicsEvictionManager::with_policy(
+            budget,
+            GraphicsEvictionPolicy::new(0).expect("policy"),
+        )
+        .expect("manager");
+        let initial = plan(std::slice::from_ref(&first), &[visible(7, first.resource())]);
+        let initial_result = manager.prepare_reconcile(&initial).expect("initial prepare");
+        manager.commit_reconcile().expect("initial commit");
+
+        let hidden =
+            manager.prepare_reconcile(&plan(std::slice::from_ref(&first), &[])).expect("hidden");
+        for deletion in hidden.terminal_deletions() {
+            manager.acknowledge_terminal_deletion(hidden.token(), deletion.id()).expect("delete");
+        }
+        for reclaim in hidden.resource_reclaims() {
+            manager
+                .acknowledge_resource_reclaim(hidden.token(), reclaim.resource())
+                .expect("reclaim");
+        }
+        manager.commit_reconcile().expect("hidden commit");
+
+        let replacement = plan(std::slice::from_ref(&second), &[visible(7, second.resource())]);
+        let replacement_result = manager.prepare_reconcile(&replacement).expect("replacement");
+        assert_ne!(replacement_result.token(), initial_result.token());
+        assert_eq!(
+            manager
+                .acknowledge_terminal_deletion(hidden.token(), 7)
+                .expect_err("late acknowledgement")
+                .kind(),
+            GraphicsEvictionErrorKind::StaleCleanupToken
+        );
+        manager.commit_reconcile().expect("replacement commit");
+        assert_eq!(manager.placements().next().expect("replacement").resource(), second.resource());
+        assert_eq!(
+            manager
+                .acknowledge_terminal_deletion(hidden.token(), 7)
+                .expect_err("late acknowledgement after commit")
+                .kind(),
+            GraphicsEvictionErrorKind::StaleCleanupToken
+        );
+    }
+
+    #[test]
+    fn discard_after_partial_ack_keeps_cleanup_retryable() {
+        let image = resource(1, 1);
+        let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 2, 8, 2, 1).expect("budget");
+        let mut manager = GraphicsEvictionManager::with_policy(
+            budget,
+            GraphicsEvictionPolicy::new(0).expect("policy"),
+        )
+        .expect("manager");
+        reconcile(
+            &mut manager,
+            &plan(std::slice::from_ref(&image), &[visible(7, image.resource())]),
+        )
+        .expect("visible");
+        let prepared =
+            manager.prepare_reconcile(&plan(std::slice::from_ref(&image), &[])).expect("prepare");
+        manager
+            .acknowledge_resource_reclaim(prepared.token(), image.resource())
+            .expect("resource ack");
+        assert_eq!(
+            manager.discard_reconcile().expect_err("partial discard").kind(),
+            GraphicsEvictionErrorKind::DiscardAfterAcknowledgement
+        );
+        assert!(manager.pending_result().is_some());
+        manager.acknowledge_terminal_deletion(prepared.token(), 7).expect("terminal retry");
+        manager.commit_reconcile().expect("commit retry");
+        assert_eq!(manager.stats().resources, 0);
+    }
+
+    #[test]
+    fn planless_noop_pressure_preserves_replay_record() {
+        let image = resource(1, 1);
+        let second = resource(2, 2);
+        let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 1, 8, 1, 1).expect("budget");
+        let mut manager = GraphicsEvictionManager::new(budget).expect("manager");
+        let initial = plan(std::slice::from_ref(&image), &[visible(7, image.resource())]);
+        let initial_result = reconcile(&mut manager, &initial).expect("initial");
+
+        let pressure = manager.prepare_eviction().expect("noop pressure");
+        assert!(pressure.is_empty());
+        manager.commit_reconcile().expect("noop commit");
+        assert_eq!(manager.prepare_reconcile_at(1, &initial).expect("replay"), initial_result);
+
+        let changed = plan(&[image.clone(), second.clone()], &[visible(7, image.resource())]);
+        let changed_result = manager.prepare_reconcile_at(2, &changed).expect("pressure change");
+        assert_eq!(changed_result.resource_reclaims().len(), 1);
+        manager
+            .acknowledge_resource_reclaim(changed_result.token(), second.resource())
+            .expect("pressure reclaim");
+        manager.commit_reconcile().expect("pressure commit");
+        assert_eq!(
+            manager.prepare_reconcile_at(2, &changed).expect("changed replay"),
+            changed_result
+        );
+    }
+
+    #[test]
     fn explicit_epoch_makes_reconciliation_order_reproducible() {
         let first = resource(1, 1);
         let second = resource(2, 2);
@@ -1458,11 +1717,11 @@ mod tests {
         let mut right = GraphicsEvictionManager::with_policy(budget, policy).expect("manager");
         let initial = plan(&[first], &[]);
         let pressure = plan(&[second], &[]);
-        left.reconcile_at(4, &initial).expect("initial");
-        right.reconcile_at(4, &initial).expect("initial");
+        reconcile_at(&mut left, 4, &initial).expect("initial");
+        reconcile_at(&mut right, 4, &initial).expect("initial");
         assert_eq!(
-            left.reconcile_at(5, &pressure).expect("pressure"),
-            right.reconcile_at(5, &pressure).expect("pressure")
+            reconcile_at(&mut left, 5, &pressure).expect("pressure"),
+            reconcile_at(&mut right, 5, &pressure).expect("pressure")
         );
     }
 
@@ -1472,11 +1731,27 @@ mod tests {
         let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 1, 8, 1, 1).expect("budget");
         let mut manager = GraphicsEvictionManager::new(budget).expect("manager");
         manager.epoch = u64::MAX;
-        let error =
-            manager.reconcile(&plan(std::slice::from_ref(&image), &[])).expect_err("overflow");
+        let error = manager
+            .prepare_reconcile(&plan(std::slice::from_ref(&image), &[]))
+            .expect_err("overflow");
         assert_eq!(error.kind(), GraphicsEvictionErrorKind::EpochOverflow);
         assert!(manager.resources.is_empty());
         assert!(manager.pending.is_none());
+    }
+
+    #[test]
+    fn cleanup_generation_is_bounded_and_checked() {
+        let image = resource(1, 1);
+        let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 1, 8, 1, 1).expect("budget");
+        let mut manager = GraphicsEvictionManager::new(budget).expect("manager");
+        manager.next_cleanup_generation = MAX_GRAPHICS_CLEANUP_GENERATION + 1;
+        let error = manager
+            .prepare_reconcile(&plan(std::slice::from_ref(&image), &[]))
+            .expect_err("generation");
+        assert_eq!(error.kind(), GraphicsEvictionErrorKind::CleanupGenerationExhausted);
+        assert_eq!(manager.epoch, 0);
+        assert!(GraphicsCleanupToken::new(0).is_err());
+        assert!(GraphicsCleanupToken::new(MAX_GRAPHICS_CLEANUP_GENERATION + 1).is_err());
     }
 
     #[test]
@@ -1484,7 +1759,7 @@ mod tests {
         let image = resource(1, 1);
         let budget = GraphicsBudget::with_bounds(8, 64, 4, 4, 16, 1, 8, 1, 1).expect("budget");
         let mut manager = GraphicsEvictionManager::new(budget).expect("manager");
-        manager.reconcile(&plan(std::slice::from_ref(&image), &[])).expect("initial");
+        reconcile(&mut manager, &plan(std::slice::from_ref(&image), &[])).expect("initial");
         manager.resources.get_mut(&image.resource()).expect("resource").references = usize::MAX;
         let error = manager.retain(image.resource()).expect_err("overflow");
         assert_eq!(error.kind(), GraphicsEvictionErrorKind::ReferenceOverflow);
@@ -1512,7 +1787,7 @@ mod tests {
                 .enumerate()
                 .map(|(index, resource)| visible(index as u64 + 1, resource.resource()))
                 .collect::<Vec<_>>();
-            manager.reconcile(&plan(visible_resources, &placements)).expect("scroll");
+            reconcile(&mut manager, &plan(visible_resources, &placements)).expect("scroll");
             assert!(manager.stats().resources <= 6);
             assert_eq!(manager.stats().placements, 4);
         }

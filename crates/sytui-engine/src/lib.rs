@@ -76,10 +76,11 @@ pub use graphics_budget::{
     MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
 };
 pub use graphics_eviction::{
-    DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsEvictionError,
-    GraphicsEvictionErrorKind, GraphicsEvictionManager, GraphicsEvictionPolicy,
-    GraphicsEvictionResult, GraphicsEvictionStats, GraphicsResidencyResource,
-    GraphicsResourceContentHash, GraphicsResourceReclaim, GraphicsTerminalPlacementDeletion,
+    DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsCleanupToken,
+    GraphicsEvictionError, GraphicsEvictionErrorKind, GraphicsEvictionManager,
+    GraphicsEvictionPolicy, GraphicsEvictionResult, GraphicsEvictionStats,
+    GraphicsResidencyResource, GraphicsResourceContentHash, GraphicsResourceReclaim,
+    GraphicsTerminalPlacementDeletion, MAX_GRAPHICS_CLEANUP_GENERATION,
     MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
 };
 pub use graphics_frame::{
