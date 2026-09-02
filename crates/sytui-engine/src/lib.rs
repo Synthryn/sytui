@@ -3,6 +3,7 @@
 mod cell_lowering;
 mod compositor;
 mod cross_plane_clip;
+mod custom_paint;
 mod custom_surface;
 mod error;
 mod focus;
@@ -50,6 +51,15 @@ pub use cross_plane_clip::{
     ResolvedCrossPlaneClip, RoundedClipMask, RoundedClipVisibility, cross_plane_damage,
     damage_bounds, damage_regions, plan_cross_plane_damage, resolve_clip_chain,
     resolve_clip_chain_with_mask, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
+};
+pub use custom_paint::{
+    CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID, CustomPaintCapability,
+    CustomPaintCellFallback, CustomPaintError, CustomPaintErrorKind, CustomPaintFallback,
+    CustomPaintGeometry, CustomPaintId, CustomPaintNode, CustomPaintPathCommand,
+    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry,
+    CustomPaintSemanticRole, CustomPaintSemantics, MAX_CUSTOM_PAINT_ID_BYTES,
+    MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_REGISTRATIONS,
+    MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
 };
 pub use custom_surface::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,
