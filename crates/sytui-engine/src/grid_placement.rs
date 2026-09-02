@@ -300,6 +300,63 @@ pub struct GridNamedAreas {
     areas: BTreeMap<String, GridNamedArea>,
 }
 
+fn collect_named_area_rows<R, I, S>(rows: R) -> Result<Vec<Vec<String>>, GridPlacementError>
+where
+    R: IntoIterator<Item = I>,
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut cells = Vec::new();
+    for row in rows {
+        let mut iterator = row.into_iter();
+        let (lower, upper) = iterator.size_hint();
+        if lower > MAX_GRID_PLACEMENT_TRACKS
+            || upper.is_some_and(|count| count > MAX_GRID_PLACEMENT_TRACKS)
+        {
+            return Err(GridPlacementError::limit(format!(
+                "grid named-area columns exceed maximum {MAX_GRID_PLACEMENT_TRACKS}"
+            )));
+        }
+        let mut row = Vec::with_capacity(lower.min(MAX_GRID_PLACEMENT_TRACKS));
+        let mut exhausted = false;
+        for _ in 0..MAX_GRID_PLACEMENT_TRACKS {
+            let Some(cell) = iterator.next() else {
+                exhausted = true;
+                break;
+            };
+            let cell = cell.as_ref().to_owned();
+            if cell.is_empty() {
+                return Err(GridPlacementError::invalid("grid named-area names must not be empty"));
+            }
+            row.push(cell);
+        }
+        // If the iterator did not provide an upper bound, stop at the hard
+        // limit rather than requesting (and retaining) cell 65.
+        if !exhausted && iterator.size_hint().1 != Some(0) {
+            return Err(GridPlacementError::limit(format!(
+                "grid named-area columns exceed maximum {MAX_GRID_PLACEMENT_TRACKS}"
+            )));
+        }
+        if row.is_empty() {
+            return Err(GridPlacementError::invalid("grid named-area rows must not be empty"));
+        }
+        if let Some(width) = cells.first().map(Vec::len) {
+            if row.len() != width {
+                return Err(GridPlacementError::invalid(
+                    "grid named-area template must be rectangular",
+                ));
+            }
+        }
+        cells.push(row);
+        if cells.len() > MAX_GRID_PLACEMENT_TRACKS {
+            return Err(GridPlacementError::limit(format!(
+                "grid named-area rows exceed maximum {MAX_GRID_PLACEMENT_TRACKS}"
+            )));
+        }
+    }
+    Ok(cells)
+}
+
 impl GridNamedAreas {
     /// Validate and retain a named-area matrix.
     ///
@@ -317,26 +374,7 @@ impl GridNamedAreas {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        let mut cells = Vec::new();
-        for row in rows {
-            let row = row.into_iter().map(|cell| cell.as_ref().to_owned()).collect::<Vec<_>>();
-            if row.is_empty() {
-                return Err(GridPlacementError::invalid("grid named-area rows must not be empty"));
-            }
-            if let Some(width) = cells.first().map(Vec::len) {
-                if row.len() != width {
-                    return Err(GridPlacementError::invalid(
-                        "grid named-area template must be rectangular",
-                    ));
-                }
-            }
-            cells.push(row);
-            if cells.len() > MAX_GRID_PLACEMENT_TRACKS {
-                return Err(GridPlacementError::limit(format!(
-                    "grid named-area rows exceed maximum {MAX_GRID_PLACEMENT_TRACKS}"
-                )));
-            }
-        }
+        let cells = collect_named_area_rows(rows)?;
         let width = cells.first().map_or(0, Vec::len);
         if cells.is_empty() {
             return Err(GridPlacementError::invalid("grid named-area template must not be empty"));
@@ -781,15 +819,24 @@ impl GridPlacementPlanner {
         }
 
         let mut cursor = ScanCursor::default();
-        // One-axis definite and span declarations are still explicit intent;
-        // resolve them before ordinary all-auto items.
+        // Auto-placement's first pass is only for items definite on the major
+        // flow axis.  Each major track owns its sparse cursor; a later item in
+        // another row/column must not inherit that cursor.
+        let mut major_cursors = BTreeMap::new();
         for index in 0..items.len() {
-            if !specs[index].is_fully_definite() && specs[index].has_authored_intent() {
-                let position =
-                    place_auto(&mut state, specs[index], flow, &mut cursor, self.limits)?;
+            if !specs[index].is_fully_definite() && specs[index].major_is_definite(flow) {
+                let position = place_major_definite(
+                    &mut state,
+                    specs[index],
+                    flow,
+                    &mut major_cursors,
+                    self.limits,
+                )?;
                 positions[index] = Some(position);
             }
         }
+        // All remaining items, including all-auto, span-only, and
+        // minor-axis-definite items, use one ordinary source-order cursor.
         for index in 0..items.len() {
             if positions[index].is_none() {
                 let position =
@@ -924,25 +971,23 @@ struct AxisSpec {
     start: Option<usize>,
     end: Option<usize>,
     span: usize,
-    authored: bool,
     start_fixed: bool,
     end_fixed: bool,
 }
 
 impl AxisSpec {
-    const fn auto(span: usize, authored: bool) -> Self {
-        Self { start: None, end: None, span, authored, start_fixed: false, end_fixed: false }
+    const fn auto(span: usize) -> Self {
+        Self { start: None, end: None, span, start_fixed: false, end_fixed: false }
     }
 
     const fn definite(
         start: usize,
         end: usize,
         span: usize,
-        authored: bool,
         start_fixed: bool,
         end_fixed: bool,
     ) -> Self {
-        Self { start: Some(start), end: Some(end), span, authored, start_fixed, end_fixed }
+        Self { start: Some(start), end: Some(end), span, start_fixed, end_fixed }
     }
 
     const fn is_definite(self) -> bool {
@@ -961,8 +1006,8 @@ impl ItemSpec {
         self.row.is_definite() && self.column.is_definite()
     }
 
-    const fn has_authored_intent(self) -> bool {
-        self.row.authored || self.column.authored
+    const fn major_is_definite(self, flow: GridAutoFlow) -> bool {
+        if flow.is_row() { self.row.is_definite() } else { self.column.is_definite() }
     }
 }
 
@@ -1240,7 +1285,6 @@ fn resolve_item(
                 .map_err(|_| GridPlacementError::overflow("grid named-area span overflowed"))?,
             true,
             true,
-            true,
         );
         let column = AxisSpec::definite(
             usize::try_from(area.column_start - 1)
@@ -1249,7 +1293,6 @@ fn resolve_item(
                 .map_err(|_| GridPlacementError::overflow("grid named-area column overflowed"))?,
             usize::try_from(area.column_span())
                 .map_err(|_| GridPlacementError::overflow("grid named-area span overflowed"))?,
-            true,
             true,
             true,
         );
@@ -1269,7 +1312,6 @@ fn resolve_axis(
     track_count: usize,
     axis: &str,
 ) -> Result<AxisSpec, GridPlacementError> {
-    let authored = start != GridPlacementLine::Auto || end != GridPlacementLine::Auto;
     let parse_span = |value| -> Result<usize, GridPlacementError> {
         let GridPlacementLine::Span(span) = value else {
             return Err(GridPlacementError::invalid("grid placement expected a span"));
@@ -1304,16 +1346,16 @@ fn resolve_axis(
     };
 
     let spec = match (start, end) {
-        (GridPlacementLine::Auto, GridPlacementLine::Auto) => AxisSpec::auto(1, false),
+        (GridPlacementLine::Auto, GridPlacementLine::Auto) => AxisSpec::auto(1),
         (GridPlacementLine::Line(line), GridPlacementLine::Line(end)) => {
             let start = parse_line(GridPlacementLine::Line(line))?;
             let end = parse_line(GridPlacementLine::Line(end))?;
-            AxisSpec::definite(start, end, end.saturating_sub(start), authored, true, true)
+            AxisSpec::definite(start, end, end.saturating_sub(start), true, true)
         }
         (GridPlacementLine::Line(line), GridPlacementLine::Span(span)) => {
             let start = parse_line(GridPlacementLine::Line(line))?;
             let span = parse_span(GridPlacementLine::Span(span))?;
-            AxisSpec::definite(start, start.saturating_add(span), span, authored, true, false)
+            AxisSpec::definite(start, start.saturating_add(span), span, true, false)
         }
         (GridPlacementLine::Span(span), GridPlacementLine::Line(line)) => {
             let end = parse_line(GridPlacementLine::Line(line))?;
@@ -1323,11 +1365,11 @@ fn resolve_axis(
                     "grid placement {axis} span starts before line one"
                 ))
             })?;
-            AxisSpec::definite(start, end, span, authored, true, true)
+            AxisSpec::definite(start, end, span, true, true)
         }
         (GridPlacementLine::Line(line), GridPlacementLine::Auto) => {
             let start = parse_line(GridPlacementLine::Line(line))?;
-            AxisSpec::definite(start, start.saturating_add(1), 1, authored, true, false)
+            AxisSpec::definite(start, start.saturating_add(1), 1, true, false)
         }
         (GridPlacementLine::Auto, GridPlacementLine::Line(line)) => {
             let end = parse_line(GridPlacementLine::Line(line))?;
@@ -1336,11 +1378,11 @@ fn resolve_axis(
                     "grid placement {axis} line is before line one"
                 ))
             })?;
-            AxisSpec::definite(start, end, 1, authored, false, true)
+            AxisSpec::definite(start, end, 1, false, true)
         }
         (GridPlacementLine::Auto, GridPlacementLine::Span(span))
         | (GridPlacementLine::Span(span), GridPlacementLine::Auto) => {
-            AxisSpec::auto(parse_span(GridPlacementLine::Span(span))?, authored)
+            AxisSpec::auto(parse_span(GridPlacementLine::Span(span))?)
         }
         (GridPlacementLine::Span(_), GridPlacementLine::Span(_)) => {
             return Err(GridPlacementError::invalid(
@@ -1506,6 +1548,30 @@ fn place_auto(
             return Err(GridPlacementError::invalid("grid placement has no auto axis"));
         }
     }
+}
+
+fn place_major_definite(
+    state: &mut PlacementState,
+    spec: ItemSpec,
+    flow: GridAutoFlow,
+    cursors: &mut BTreeMap<usize, usize>,
+    limits: GridPlacementLimits,
+) -> Result<Position, GridPlacementError> {
+    let major = if flow.is_row() { spec.row.start } else { spec.column.start };
+    let major = major
+        .ok_or_else(|| GridPlacementError::invalid("grid major-axis placement is not definite"))?;
+    let minor = cursors.get(&major).copied().unwrap_or_default();
+    let mut cursor = if flow.is_row() {
+        ScanCursor { row: major, column: minor }
+    } else {
+        ScanCursor { row: minor, column: major }
+    };
+    let position = place_auto(state, spec, flow, &mut cursor, limits)?;
+    if !flow.is_dense() {
+        let next_minor = if flow.is_row() { cursor.column } else { cursor.row };
+        cursors.insert(major, next_minor);
+    }
+    Ok(position)
 }
 
 fn ensure_span_capacity(

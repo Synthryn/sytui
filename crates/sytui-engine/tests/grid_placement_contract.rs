@@ -8,6 +8,7 @@ use std::error::Error;
 use sytui_engine::{
     GridAutoFlow, GridNamedAreas, GridPlacementErrorKind, GridPlacementItem, GridPlacementLimits,
     GridPlacementLine, GridPlacementPlanner, GridPlanner, GridTrack, LayoutRect,
+    MAX_GRID_PLACEMENT_TRACKS,
 };
 
 fn tracks(
@@ -106,6 +107,77 @@ fn row_and_column_flow_are_source_ordered_and_dense_reuses_holes() -> Result<(),
 }
 
 #[test]
+fn ordinary_pass_keeps_all_auto_before_span_and_minor_axis_items() -> Result<(), Box<dyn Error>> {
+    let (rows, columns) = tracks(2, 3, 0, 0);
+    let row_items = [
+        GridPlacementItem::new(1),
+        GridPlacementItem::new(2).with_columns(span(2), GridPlacementLine::Auto),
+        GridPlacementItem::new(3).with_columns(line(1), line(2)),
+    ];
+    let row_plan = GridPlacementPlanner::new().plan_without_areas(
+        &rows,
+        &columns,
+        &row_items,
+        GridAutoFlow::Row,
+    )?;
+    assert_eq!(row_plan.boxes()[0].rect, LayoutRect { x: 0, y: 0, width: 2, height: 1 });
+    assert_eq!(row_plan.boxes()[1].rect, LayoutRect { x: 2, y: 0, width: 4, height: 1 });
+    assert_eq!(row_plan.boxes()[2].rect, LayoutRect { x: 0, y: 1, width: 2, height: 1 });
+
+    let column_items = [
+        GridPlacementItem::new(4),
+        GridPlacementItem::new(5).with_rows(span(2), GridPlacementLine::Auto),
+        GridPlacementItem::new(6).with_rows(line(1), line(2)),
+    ];
+    let column_plan = GridPlacementPlanner::new().plan_without_areas(
+        &rows,
+        &columns,
+        &column_items,
+        GridAutoFlow::Column,
+    )?;
+    assert_eq!(column_plan.boxes()[0].rect, LayoutRect { x: 0, y: 0, width: 2, height: 1 });
+    assert_eq!(column_plan.boxes()[1].rect, LayoutRect { x: 2, y: 0, width: 2, height: 2 });
+    assert_eq!(column_plan.boxes()[2].rect, LayoutRect { x: 4, y: 0, width: 2, height: 1 });
+    Ok(())
+}
+
+#[test]
+fn sparse_fixed_major_tracks_keep_independent_cursors_in_row_and_column_flow()
+-> Result<(), Box<dyn Error>> {
+    let (rows, columns) = tracks(2, 3, 0, 0);
+    let row_items = [
+        GridPlacementItem::new(10).with_rows(line(2), line(3)),
+        GridPlacementItem::new(11).with_rows(line(1), line(2)),
+        GridPlacementItem::new(12).with_rows(line(2), line(3)),
+    ];
+    let row_plan = GridPlacementPlanner::new().plan_without_areas(
+        &rows,
+        &columns,
+        &row_items,
+        GridAutoFlow::Row,
+    )?;
+    assert_eq!(row_plan.boxes()[0].rect, LayoutRect { x: 0, y: 1, width: 2, height: 1 });
+    assert_eq!(row_plan.boxes()[1].rect, LayoutRect { x: 0, y: 0, width: 2, height: 1 });
+    assert_eq!(row_plan.boxes()[2].rect, LayoutRect { x: 2, y: 1, width: 2, height: 1 });
+
+    let column_items = [
+        GridPlacementItem::new(20).with_columns(line(3), line(4)),
+        GridPlacementItem::new(21).with_columns(line(2), line(3)),
+        GridPlacementItem::new(22).with_columns(line(3), line(4)),
+    ];
+    let column_plan = GridPlacementPlanner::new().plan_without_areas(
+        &rows,
+        &columns,
+        &column_items,
+        GridAutoFlow::Column,
+    )?;
+    assert_eq!(column_plan.boxes()[0].rect, LayoutRect { x: 4, y: 0, width: 2, height: 1 });
+    assert_eq!(column_plan.boxes()[1].rect, LayoutRect { x: 2, y: 0, width: 2, height: 1 });
+    assert_eq!(column_plan.boxes()[2].rect, LayoutRect { x: 4, y: 1, width: 2, height: 1 });
+    Ok(())
+}
+
+#[test]
 fn named_areas_are_rectangular_and_empty_cells_are_allowed() -> Result<(), Box<dyn Error>> {
     let areas = GridNamedAreas::new([["header", "header", "."], ["side", ".", "main"]])?;
     let (rows, columns) = tracks(2, 3, 0, 0);
@@ -138,6 +210,35 @@ fn named_areas_are_rectangular_and_empty_cells_are_allowed() -> Result<(), Box<d
             .is_err()
     );
     Ok(())
+}
+
+#[test]
+fn named_area_rows_stop_before_consuming_the_first_excess_cell() {
+    struct CountingRow {
+        yielded: usize,
+        total: usize,
+    }
+
+    impl Iterator for CountingRow {
+        type Item = &'static str;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.yielded == self.total {
+                return None;
+            }
+            self.yielded += 1;
+            Some("cell")
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            (0, None)
+        }
+    }
+
+    let mut row = CountingRow { yielded: 0, total: MAX_GRID_PLACEMENT_TRACKS + 1 };
+    let error = GridNamedAreas::new([&mut row]).expect_err("excess cell");
+    assert_eq!(error.kind(), GridPlacementErrorKind::LimitExceeded);
+    assert_eq!(row.yielded, MAX_GRID_PLACEMENT_TRACKS);
 }
 
 #[test]
