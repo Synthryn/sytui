@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::fmt::Display;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 #[cfg(unix)]
 use rustix::termios::{Winsize, tcsetwinsize};
@@ -38,6 +39,116 @@ struct RemoteTraceState {
     output: Vec<u8>,
     writes: Vec<Vec<u8>>,
     flushes: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct RemoteLinkProfile {
+    /// Maximum bytes accepted by one underlying write.
+    bytes_per_write: usize,
+    /// Deterministic delay charged for each accepted write.
+    delay_ms: u64,
+    /// Output budget for decorative motion and media changes.
+    decorative_bytes: usize,
+    /// Output budget reserved for an interactive function frame.
+    function_bytes: usize,
+    /// Maximum virtual delay allowed before an interactive frame is usable.
+    function_deadline_ms: u64,
+}
+
+impl RemoteLinkProfile {
+    const fn constrained() -> Self {
+        Self {
+            bytes_per_write: 256,
+            delay_ms: 1,
+            decorative_bytes: 4 * 1024,
+            function_bytes: 16 * 1024,
+            function_deadline_ms: 100,
+        }
+    }
+
+    fn is_valid(self) -> bool {
+        self.bytes_per_write > 0
+            && self.delay_ms > 0
+            && self.decorative_bytes > 0
+            && self.function_bytes >= self.decorative_bytes
+            && self.function_deadline_ms > 0
+    }
+
+    const fn budget(self, kind: RemoteFrameKind) -> usize {
+        match kind {
+            RemoteFrameKind::Decorative => self.decorative_bytes,
+            RemoteFrameKind::Function => self.function_bytes,
+        }
+    }
+
+    fn virtual_delay_ms(self, bytes: usize) -> u64 {
+        if bytes == 0 {
+            return 0;
+        }
+        let writes =
+            bytes.saturating_add(self.bytes_per_write.saturating_sub(1)) / self.bytes_per_write;
+        u64::try_from(writes).unwrap_or(u64::MAX).saturating_mul(self.delay_ms)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RemoteFrameKind {
+    Decorative,
+    Function,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct RemoteLinkStats {
+    bytes: usize,
+    writes: usize,
+    virtual_delay_ms: u64,
+}
+
+#[derive(Clone, Debug)]
+struct ConstrainedRemoteSink {
+    trace: RemoteTrace,
+    profile: RemoteLinkProfile,
+    stats: Arc<Mutex<RemoteLinkStats>>,
+}
+
+impl ConstrainedRemoteSink {
+    fn new(trace: RemoteTrace, profile: RemoteLinkProfile) -> Self {
+        Self { trace, profile, stats: Arc::new(Mutex::new(RemoteLinkStats::default())) }
+    }
+
+    fn stats(&self) -> RemoteLinkStats {
+        self.stats.lock().map_or_else(|_| RemoteLinkStats::default(), |stats| *stats)
+    }
+}
+
+impl TerminalIo for ConstrainedRemoteSink {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
+        RemoteFeedSink::new(self.trace.clone()).read(buffer)
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The test-only constrained-link adapter injects one bounded physical delay profile."
+    )]
+    fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
+        let count = bytes.len().min(self.profile.bytes_per_write);
+        let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        state.writes.push(bytes[..count].to_vec());
+        state.output.extend_from_slice(&bytes[..count]);
+        drop(state);
+        let mut link_stats = self.stats.lock().map_err(|_| TerminalIoError::Failed)?;
+        link_stats.bytes = link_stats.bytes.saturating_add(count);
+        link_stats.writes = link_stats.writes.saturating_add(1);
+        link_stats.virtual_delay_ms =
+            link_stats.virtual_delay_ms.saturating_add(self.profile.delay_ms);
+        drop(link_stats);
+        std::thread::sleep(Duration::from_millis(self.profile.delay_ms));
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> Result<(), TerminalIoError> {
+        RemoteFeedSink::new(self.trace.clone()).flush()
+    }
 }
 
 impl RemoteTrace {
@@ -264,6 +375,50 @@ fn single_chunked_scene_plan(geometry: KittyFrameGeometry, offset: i32) -> Kitty
     plan
 }
 
+fn decorative_upload_plan(geometry: KittyFrameGeometry, offset: i32) -> KittyFramePlan {
+    let mut plan = single_chunked_scene_plan(geometry, offset);
+    plan.resources[0].generation = 2;
+    plan.placements[0].resource_generation = 2;
+    plan
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The test helper binds one bridge operation to its explicit route proof and link policy."
+)]
+fn prepare_remote_frame(
+    bridge: &KittyFrameBridge,
+    kind: RemoteFrameKind,
+    cell_bytes: &[u8],
+    plan: &KittyFramePlan,
+    text: &TerminalTextGeometryCapabilities,
+    graphics: &KittyGraphicsCapabilities,
+    profile: RemoteLinkProfile,
+    generation: &ProbeGeneration,
+) -> Result<(KittyFrameBridge, sytui_terminal::KittyFrameEnvelope, bool), Box<dyn Error>> {
+    match bridge.prepare_with_budget(
+        cell_bytes,
+        plan,
+        Some(text),
+        Some(graphics),
+        profile.budget(kind),
+    ) {
+        Ok((candidate, envelope)) => Ok((candidate, envelope, false)),
+        Err(error)
+            if kind == RemoteFrameKind::Decorative
+                && error.kind() == sytui_terminal::KittyFramePlanErrorKind::LimitExceeded =>
+        {
+            let (candidate, envelope) = bridge.prepare_cleanup_for_generation(
+                cell_bytes,
+                profile.function_bytes,
+                generation,
+            )?;
+            Ok((candidate, envelope, true))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn write_envelope<IO: TerminalIo, PLATFORM: TerminalPlatform>(
     session: &mut TerminalSession<IO, PLATFORM>,
     envelope: &sytui_terminal::KittyFrameEnvelope,
@@ -465,6 +620,139 @@ fn plain_ssh_transfer_only_admits_in_band_media() -> Result<(), Box<dyn Error>> 
 #[test]
 #[expect(
     clippy::too_many_lines,
+    reason = "The scripted constrained-link trace covers cache reuse, policy fallback, function priority, and cleanup."
+)]
+fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<(), Box<dyn Error>> {
+    let profile = RemoteLinkProfile::constrained();
+    assert!(profile.is_valid());
+    assert!(profile.decorative_bytes < profile.function_bytes);
+
+    let trace = RemoteTrace::with_input(b"remote-function-input");
+    let sink = ConstrainedRemoteSink::new(trace.clone(), profile);
+    let platform = RemotePlatform::new(TerminalSize::new(COLUMNS, ROWS));
+    let mut session = TerminalSession::open_headless(sink.clone(), platform)?;
+    let generation = ProbeGeneration::new(SESSION_GENERATION, ROUTE_GENERATION)?;
+    session.reconnect_probes(generation.clone(), 0)?;
+    assert_eq!(session.read_bytes(64)?.as_slice(), b"remote-function-input");
+
+    let (text, frame_geometry) = geometry(SESSION_GENERATION, COLUMNS, ROWS);
+    let graphics = ssh_graphics_capabilities(SESSION_GENERATION)?;
+    let initial = scene_plan(frame_geometry.clone(), 0);
+    let (mut bridge, initial_frame, initial_fallback) = prepare_remote_frame(
+        &KittyFrameBridge::new(),
+        RemoteFrameKind::Function,
+        b"remote-start\n",
+        &initial,
+        &text,
+        &graphics,
+        profile,
+        &generation,
+    )?;
+    assert!(!initial_fallback);
+    assert!(initial_frame.len() <= profile.function_bytes);
+    assert!(initial_frame.as_bytes().windows(4).any(|window| window == b"t=d,"));
+    write_envelope(&mut session, &initial_frame)?;
+
+    let moved = scene_plan(frame_geometry.clone(), 8);
+    let (moved_bridge, movement, movement_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Decorative,
+        b"decorative-motion\n",
+        &moved,
+        &text,
+        &graphics,
+        profile,
+        &generation,
+    )?;
+    assert!(!movement_fallback);
+    assert!(movement.len() <= profile.decorative_bytes);
+    assert!(!movement.as_bytes().windows(4).any(|window| window == b"t=d,"));
+    assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
+    write_envelope(&mut session, &movement)?;
+    bridge = moved_bridge;
+
+    let upload = decorative_upload_plan(frame_geometry.clone(), 16);
+    let unrestricted_upload =
+        bridge.prepare(b"decorative-upload\n", &upload, Some(&text), Some(&graphics))?;
+    assert!(unrestricted_upload.1.len() > profile.decorative_bytes);
+    let (suppressed_bridge, suppressed, upload_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Decorative,
+        b"decorative-upload\n",
+        &upload,
+        &text,
+        &graphics,
+        profile,
+        &generation,
+    )?;
+    assert!(upload_fallback);
+    assert!(suppressed.len() <= profile.function_bytes);
+    assert!(!suppressed.as_bytes().windows(4).any(|window| window == b"t=d,"));
+    assert!(suppressed.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(suppressed.as_bytes().ends_with(b"decorative-upload\n"));
+    write_envelope(&mut session, &suppressed)?;
+    bridge = suppressed_bridge;
+    assert!(!bridge.has_state());
+
+    let function = scene_plan(frame_geometry, 0);
+    let (function_bridge, function_frame, function_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Function,
+        b"function\n",
+        &function,
+        &text,
+        &graphics,
+        profile,
+        &generation,
+    )?;
+    assert!(!function_fallback);
+    assert!(function_frame.len() <= profile.function_bytes);
+    assert!(function_frame.as_bytes().windows(4).any(|window| window == b"t=d,"));
+    assert!(function_frame.as_bytes().ends_with(b"function\n"));
+    let before_function = sink.stats();
+    write_envelope(&mut session, &function_frame)?;
+    let function_stats = sink.stats();
+    let function_bytes = function_stats.bytes.saturating_sub(before_function.bytes);
+    let function_delay =
+        function_stats.virtual_delay_ms.saturating_sub(before_function.virtual_delay_ms);
+    assert!(function_bytes <= profile.function_bytes);
+    assert!(function_delay <= profile.function_deadline_ms);
+    assert!(function_delay <= profile.virtual_delay_ms(function_frame.len()));
+    bridge = function_bridge;
+
+    let (clean_bridge, cleanup) =
+        bridge.prepare_cleanup_for_generation(b"", profile.function_bytes, &generation)?;
+    assert!(cleanup.len() <= profile.function_bytes);
+    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    write_envelope(&mut session, &cleanup)?;
+    bridge = clean_bridge;
+    assert!(!bridge.has_state());
+    session.close()?;
+
+    let output = trace.output();
+    assert!(ordered_markers(
+        &output,
+        &[b"remote-start\n", b"decorative-motion\n", b"decorative-upload\n", b"function\n",],
+    ));
+    assert_eq!(count_bytes(&output, b"t=d,"), 4);
+    assert!(count_bytes(&output, b"a=p,") >= 4);
+    assert!(count_bytes(&output, b"a=d,") >= 3);
+    let stats = sink.stats();
+    assert!(stats.writes > 0);
+    assert!(stats.bytes <= profile.function_bytes.saturating_mul(8));
+    assert!(stats.virtual_delay_ms <= profile.function_deadline_ms.saturating_mul(8));
+    assert!(trace.writes().iter().all(|write| write.len() <= profile.bytes_per_write));
+    assert!(!output.windows(4).any(|window| window == b"t=f,"));
+    assert!(!output.windows(4).any(|window| window == b"t=t,"));
+    assert!(!output.windows(4).any(|window| window == b"t=s,"));
+    assert!(!output.windows(4).any(|window| window == b"/tmp"));
+    assert!(!output.windows(5).any(|window| window == b"TOKEN"));
+    Ok(())
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
     reason = "One deterministic remote scene trace covers startup, reuse, interaction, resize, fallback, and teardown."
 )]
 fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
@@ -645,6 +933,11 @@ fn plain_ssh_physical_evidence_fixture_is_sanitized_and_exactly_framed() {
     assert!(metadata.contains("\"terminal_version\": \"0.48.1\""));
     assert!(metadata.contains("\"session_generations\": [1, 2]"));
     assert!(metadata.contains("\"native_output_bytes\": 17501"));
+    assert!(metadata.contains("\"bytes_per_write\": 256"));
+    assert!(metadata.contains("\"delay_ms\": 1"));
+    assert!(metadata.contains("\"decorative_output_bytes\": 4096"));
+    assert!(metadata.contains("\"function_output_bytes\": 16384"));
+    assert!(metadata.contains("\"function_deadline_ms\": 100"));
     assert!(!metadata.contains("/tmp"));
     assert!(!metadata.contains("user_key"));
     assert!(!metadata.contains("GH_") && !metadata.contains("TOKEN"));
@@ -675,12 +968,19 @@ fn plain_ssh_physical_evidence_fixture_is_sanitized_and_exactly_framed() {
 struct PhysicalRecordingIo {
     inner: PhysicalTerminalIo,
     output: Arc<Mutex<Vec<u8>>>,
+    profile: RemoteLinkProfile,
+    stats: Arc<Mutex<RemoteLinkStats>>,
 }
 
 #[cfg(unix)]
 impl PhysicalRecordingIo {
-    fn new(inner: PhysicalTerminalIo, output: Arc<Mutex<Vec<u8>>>) -> Self {
-        Self { inner, output }
+    fn with_profile(
+        inner: PhysicalTerminalIo,
+        output: Arc<Mutex<Vec<u8>>>,
+        profile: RemoteLinkProfile,
+    ) -> (Self, Arc<Mutex<RemoteLinkStats>>) {
+        let stats = Arc::new(Mutex::new(RemoteLinkStats::default()));
+        (Self { inner, output, profile, stats: Arc::clone(&stats) }, stats)
     }
 }
 
@@ -691,10 +991,22 @@ impl TerminalIo for PhysicalRecordingIo {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let written = self.inner.write(bytes)?;
+        let input = &bytes[..bytes.len().min(self.profile.bytes_per_write)];
+        let written = self.inner.write(input)?;
         if let Ok(mut output) = self.output.lock() {
             output.extend_from_slice(&bytes[..written]);
         }
+        let mut link_stats = self.stats.lock().map_err(|_| TerminalIoError::Failed)?;
+        link_stats.bytes = link_stats.bytes.saturating_add(written);
+        link_stats.writes = link_stats.writes.saturating_add(1);
+        link_stats.virtual_delay_ms =
+            link_stats.virtual_delay_ms.saturating_add(self.profile.delay_ms);
+        drop(link_stats);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "The ignored physical trace injects one bounded constrained-link delay."
+        )]
+        std::thread::sleep(Duration::from_millis(self.profile.delay_ms));
         Ok(written)
     }
 
@@ -729,10 +1041,10 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     let size = physical.observation().size;
     let output = Arc::new(Mutex::new(Vec::new()));
     let (io, platform) = physical.split();
-    let mut session = stage(
-        "physical session open",
-        TerminalSession::open(PhysicalRecordingIo::new(io, Arc::clone(&output)), platform),
-    )?;
+    let profile = RemoteLinkProfile::constrained();
+    let (recording_io, link_stats) = PhysicalRecordingIo::with_profile(io, output.clone(), profile);
+    let mut session =
+        stage("physical session open", TerminalSession::open(recording_io, platform))?;
     let generation = stage("physical generation", ProbeGeneration::new(1, ROUTE_GENERATION))?;
     stage("physical reconnect", session.reconnect_probes(generation.clone(), 0))?;
     let graphics = physical_kitty_probe(&mut session, &generation)?;
@@ -751,13 +1063,32 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     assert!(!initial_frame.as_bytes().windows(4).any(|window| window == b"t=t,"));
     assert!(!initial_frame.as_bytes().windows(4).any(|window| window == b"t=s,"));
 
-    let (reused, idle) =
-        bridge.prepare(b"physical-ssh\n", &initial, Some(&text), Some(&graphics))?;
+    let (reused, idle, initial_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Decorative,
+        b"physical-ssh\n",
+        &initial,
+        &text,
+        &graphics,
+        profile,
+        &generation,
+    )?;
+    assert!(!initial_fallback);
     assert!(idle.is_empty());
     bridge = reused;
 
     let moved = single_chunked_scene_plan(frame_geometry, 8);
-    let (moved_bridge, movement) = bridge.prepare(b"", &moved, Some(&text), Some(&graphics))?;
+    let (moved_bridge, movement, movement_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Decorative,
+        b"",
+        &moved,
+        &text,
+        &graphics,
+        profile,
+        &generation,
+    )?;
+    assert!(!movement_fallback);
     assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
     physical_write(&mut session, &movement)?;
     bridge = moved_bridge;
@@ -808,12 +1139,17 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     assert_eq!(bridge.residency_count(), 0);
     assert_eq!(bridge.placement_count(), 0);
 
-    let (after_probe, after_probe_frame) = bridge.prepare(
+    let (after_probe, after_probe_frame, after_probe_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Function,
         b"after-probe-reupload\n",
         &resized_plan,
-        Some(&resized_text),
-        Some(&resized_graphics),
+        &resized_text,
+        &resized_graphics,
+        profile,
+        &resized_generation,
     )?;
+    assert!(!after_probe_fallback);
     physical_write(&mut session, &after_probe_frame)?;
     bridge = after_probe;
 
@@ -838,12 +1174,17 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     bridge = clean_after_bandwidth;
     assert_eq!(bridge.residency_count(), 0);
 
-    let (after_bandwidth, after_bandwidth_frame) = bridge.prepare(
+    let (after_bandwidth, after_bandwidth_frame, after_bandwidth_fallback) = prepare_remote_frame(
+        &bridge,
+        RemoteFrameKind::Function,
         b"after-bandwidth-reupload\n",
         &resized_plan,
-        Some(&resized_text),
-        Some(&resized_graphics),
+        &resized_text,
+        &resized_graphics,
+        profile,
+        &resized_generation,
     )?;
+    assert!(!after_bandwidth_fallback);
     physical_write(&mut session, &after_bandwidth_frame)?;
     bridge = after_bandwidth;
     let (clean, teardown) = bridge.prepare_cleanup_for_generation(
@@ -874,8 +1215,11 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
             b"after-bandwidth-reupload\n",
         ],
     ));
+    let link_stats = link_stats.lock().map_or(RemoteLinkStats::default(), |stats| *stats);
+    assert!(link_stats.bytes <= profile.function_bytes.saturating_mul(16));
+    assert!(link_stats.virtual_delay_ms <= profile.function_deadline_ms.saturating_mul(16));
     println!(
-        "SYTUI53_PHYSICAL route={} terminal=kitty terminal_version={} session_generations=1,2 size={}x{} resized={}x{} resize_generation={} bytes={} direct_frames={} chunked_frames={} cleanup_commands={} probe_reply=OK in_band=true no_local_media=true probe_fallback=true bandwidth_fallback=true teardown=true stream_hex={}",
+        "SYTUI60_PHYSICAL route={} terminal=kitty terminal_version={} session_generations=1,2 size={}x{} resized={}x{} resize_generation={} bytes={} direct_frames={} chunked_frames={} cleanup_commands={} probe_reply=OK in_band=true no_local_media=true policy=decorative-upload-suppressed policy_decorative_budget={} policy_function_budget={} link_chunk_bytes={} link_delay_ms={} virtual_delay_ms={} probe_fallback=true bandwidth_fallback=true teardown=true stream_hex={}",
         ROUTE_GENERATION,
         KITTY_VERSION,
         size.columns,
@@ -887,6 +1231,11 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
         count_bytes(&output, b"t=d,"),
         count_bytes(&output, b"m=1;"),
         count_bytes(&output, b"a=d"),
+        profile.decorative_bytes,
+        profile.function_bytes,
+        profile.bytes_per_write,
+        profile.delay_ms,
+        link_stats.virtual_delay_ms,
         hex(&output),
     );
     Ok(())

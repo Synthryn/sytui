@@ -19,5 +19,12 @@
   "local_transfer_media": false,
   "probe_failure_cell_fallback": true,
   "bandwidth_failure_cell_fallback": true,
-  "teardown_cleanup": true
+  "teardown_cleanup": true,
+  "link_profile": {
+    "bytes_per_write": 256,
+    "delay_ms": 1,
+    "decorative_output_bytes": 4096,
+    "function_output_bytes": 16384,
+    "function_deadline_ms": 100
+  }
 }
