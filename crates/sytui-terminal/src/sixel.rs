@@ -3,13 +3,14 @@
 //! Sixel is intentionally kept separate from retained Kitty placement state:
 //! every draw carries its absolute cursor position and complete image data.
 //! Callers own clearing the previous region before a redraw.  No output is
-//! emitted unless the current graphics profile proves Sixel support.
+//! emitted unless current Sixel, route, and transfer evidence all agree.
 
 use core::fmt;
 
 use crate::{
     CapabilityEvidenceRecord, GraphicsCapabilityProfile, GraphicsEncoding, MAX_GRAPHICS_DIMENSION,
-    MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES,
+    MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES, TransferCapabilities, TransferMedia,
+    TransferRoute, TransferRouteEvidence,
 };
 
 /// Maximum Sixel image width or height in pixels.
@@ -22,11 +23,20 @@ pub const MAX_SIXEL_ENCODED_BYTES: usize = MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
 pub const MAX_SIXEL_FALLBACK_BYTES: usize = MAX_SIXEL_ENCODED_BYTES;
 /// Number of colors in the fixed 6x6x6 Sixel palette.
 pub const MAX_SIXEL_PALETTE_ENTRIES: usize = 216;
+const TRANSPARENT_INDEX: u8 = 216;
 
-/// A protocol-specific view of Sixel evidence from the shared graphics profile.
+/// A protocol-specific Sixel draw witness.
+///
+/// Sixel support alone is insufficient: the route and direct transfer medium
+/// must also be independently proven for the same terminal session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SixelCapabilityProfile {
-    evidence: CapabilityEvidenceRecord,
+    /// Protocol-specific Sixel evidence.
+    pub sixel: CapabilityEvidenceRecord,
+    /// Independent route evidence for the transfer endpoint.
+    pub route: TransferRouteEvidence,
+    /// Independent direct-transfer evidence for the route.
+    pub transfer: TransferCapabilities,
 }
 
 impl SixelCapabilityProfile {
@@ -34,7 +44,15 @@ impl SixelCapabilityProfile {
     /// or route identity.
     #[must_use]
     pub const fn from_graphics_profile(profile: &GraphicsCapabilityProfile) -> Self {
-        Self { evidence: profile.encoding(GraphicsEncoding::Sixel) }
+        let generation = profile.session_generation();
+        Self {
+            sixel: profile.encoding(GraphicsEncoding::Sixel),
+            route: TransferRouteEvidence::new(
+                TransferRoute::Unknown,
+                CapabilityEvidenceRecord::unknown(generation),
+            ),
+            transfer: TransferCapabilities::unknown(),
+        }
     }
 
     /// Compatibility spelling for [`Self::from_graphics_profile`].
@@ -43,34 +61,58 @@ impl SixelCapabilityProfile {
         Self::from_graphics_profile(profile)
     }
 
+    /// Combine Sixel, route, and direct-transfer evidence for one endpoint.
+    #[must_use]
+    pub const fn from_parts(
+        profile: &GraphicsCapabilityProfile,
+        route: TransferRouteEvidence,
+        transfer: TransferCapabilities,
+    ) -> Self {
+        Self { sixel: profile.encoding(GraphicsEncoding::Sixel), route, transfer }
+    }
+
     /// Construct an adapter from one already-correlated evidence record.
     #[must_use]
     pub const fn from_evidence(evidence: CapabilityEvidenceRecord) -> Self {
-        Self { evidence }
+        Self {
+            sixel: evidence,
+            route: TransferRouteEvidence::new(
+                TransferRoute::Unknown,
+                CapabilityEvidenceRecord::unknown(evidence.session_generation),
+            ),
+            transfer: TransferCapabilities::unknown(),
+        }
     }
 
     /// Return the Sixel evidence record.
     #[must_use]
     pub const fn evidence(self) -> CapabilityEvidenceRecord {
-        self.evidence
+        self.sixel
     }
 
     /// Return the evidence generation.
     #[must_use]
     pub const fn session_generation(self) -> u64 {
-        self.evidence.session_generation
+        self.sixel.session_generation
     }
 
     /// Return whether this evidence is positive for its own generation.
     #[must_use]
-    pub const fn is_supported(self) -> bool {
-        self.evidence.is_current(self.evidence.session_generation) && self.evidence.enables()
+    pub fn is_supported(self) -> bool {
+        self.supports_for(self.sixel.session_generation)
     }
 
     /// Return whether this evidence is positive for `session_generation`.
     #[must_use]
-    pub const fn supports_for(self, session_generation: u64) -> bool {
-        self.evidence.is_current(session_generation) && self.evidence.enables()
+    pub fn supports_for(self, session_generation: u64) -> bool {
+        self.sixel.is_current(session_generation)
+            && self.sixel.enables()
+            && self.route.route.is_supported()
+            && self.route.evidence.is_current(session_generation)
+            && self.route.evidence.enables()
+            && self.transfer.session_generation == session_generation
+            && self.transfer.route == self.route.route
+            && self.transfer.supports(TransferMedia::Direct)
     }
 }
 
@@ -165,6 +207,10 @@ pub enum SixelErrorKind {
     PixelLimitExceeded,
     /// RGBA bytes do not match the declared dimensions.
     PixelDataLengthMismatch,
+    /// A partially transparent pixel cannot be represented by Sixel.
+    UnsupportedAlpha,
+    /// The image contains no opaque pixels after transparent pixels are unset.
+    NoVisiblePixels,
     /// Cell fallback bytes exceed the hard output bound.
     FallbackLimitExceeded,
     /// Encoded bytes exceed the hard output bound.
@@ -205,6 +251,13 @@ pub enum SixelError {
         /// Supplied byte count.
         actual: usize,
     },
+    /// A partially transparent pixel cannot be represented by Sixel.
+    UnsupportedAlpha {
+        /// Supplied alpha value.
+        alpha: u8,
+    },
+    /// The image contains no opaque pixels after transparent pixels are unset.
+    NoVisiblePixels,
     /// Cell fallback bytes exceed the hard output bound.
     FallbackLimitExceeded {
         /// Supplied fallback bytes.
@@ -239,6 +292,8 @@ impl SixelError {
             Self::DimensionLimitExceeded { .. } => SixelErrorKind::DimensionLimitExceeded,
             Self::PixelLimitExceeded { .. } => SixelErrorKind::PixelLimitExceeded,
             Self::PixelDataLengthMismatch { .. } => SixelErrorKind::PixelDataLengthMismatch,
+            Self::UnsupportedAlpha { .. } => SixelErrorKind::UnsupportedAlpha,
+            Self::NoVisiblePixels => SixelErrorKind::NoVisiblePixels,
             Self::FallbackLimitExceeded { .. } => SixelErrorKind::FallbackLimitExceeded,
             Self::EncodedLimitExceeded { .. } => SixelErrorKind::EncodedLimitExceeded,
             Self::AllocationFailed { .. } => SixelErrorKind::AllocationFailed,
@@ -265,6 +320,10 @@ impl fmt::Display for SixelError {
                 formatter,
                 "Sixel RGBA data length {actual} does not match required {expected}"
             ),
+            Self::UnsupportedAlpha { alpha } => {
+                write!(formatter, "Sixel cannot represent partial alpha value {alpha}")
+            }
+            Self::NoVisiblePixels => formatter.write_str("Sixel image has no opaque pixels"),
             Self::FallbackLimitExceeded { actual, maximum } => {
                 write!(formatter, "Sixel cell fallback {actual} exceeds maximum {maximum}")
             }
@@ -358,7 +417,8 @@ impl SixelEncoder {
         Self
     }
 
-    /// Encode one complete Sixel draw after requiring positive Sixel evidence.
+    /// Encode one complete Sixel draw after requiring positive Sixel, route,
+    /// and direct-transfer evidence.
     ///
     /// No bytes escape this method on an error, so callers can safely choose a
     /// complete cell fallback without leaving a partial DCS on the stream.
@@ -369,11 +429,26 @@ impl SixelEncoder {
     /// are malformed, or the encoded output exceeds its bound.
     pub fn encode(
         &self,
-        profile: &GraphicsCapabilityProfile,
+        capability: &SixelCapabilityProfile,
         region: SixelImageRegion<'_>,
     ) -> Result<Vec<u8>, SixelError> {
-        let capability = SixelCapabilityProfile::from_graphics_profile(profile);
-        if !capability.supports_for(profile.session_generation()) {
+        self.encode_for_session(capability, capability.session_generation(), region)
+    }
+
+    /// Encode one draw only when every witness is current for the supplied
+    /// terminal session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any Sixel, route, or transfer witness is missing,
+    /// contradictory, stale, or when the region/output is malformed.
+    pub fn encode_for_session(
+        &self,
+        capability: &SixelCapabilityProfile,
+        session_generation: u64,
+        region: SixelImageRegion<'_>,
+    ) -> Result<Vec<u8>, SixelError> {
+        if !capability.supports_for(session_generation) {
             return Err(SixelError::EncodingUnavailable);
         }
         validate_region(region)?;
@@ -389,12 +464,29 @@ impl SixelEncoder {
     /// allocated.
     pub fn render(
         &self,
-        profile: &GraphicsCapabilityProfile,
+        capability: &SixelCapabilityProfile,
+        region: SixelImageRegion<'_>,
+        cell_fallback: &[u8],
+    ) -> Result<SixelRender, SixelError> {
+        self.render_for_session(capability, capability.session_generation(), region, cell_fallback)
+    }
+
+    /// Encode a draw for a session generation, falling back to complete cell
+    /// bytes whenever its witnesses or Sixel payload are rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the fallback exceeds its bound or cannot be
+    /// allocated.
+    pub fn render_for_session(
+        &self,
+        capability: &SixelCapabilityProfile,
+        session_generation: u64,
         region: SixelImageRegion<'_>,
         cell_fallback: &[u8],
     ) -> Result<SixelRender, SixelError> {
         validate_fallback(cell_fallback)?;
-        match self.encode(profile, region) {
+        match self.encode_for_session(capability, session_generation, region) {
             Ok(bytes) => Ok(SixelRender::new(bytes, SixelRenderPath::Sixel)),
             Err(_) => fallback_render(cell_fallback),
         }
@@ -409,7 +501,30 @@ impl SixelEncoder {
     ///
     /// Returns an error when the clear region is invalid or its output
     /// exceeds the bound.
-    pub fn clear(&self, region: SixelClearRegion) -> Result<SixelRender, SixelError> {
+    pub fn clear(
+        &self,
+        capability: &SixelCapabilityProfile,
+        region: SixelClearRegion,
+    ) -> Result<SixelRender, SixelError> {
+        self.clear_for_session(capability, capability.session_generation(), region)
+    }
+
+    /// Emit explicit cell erasure only when every witness is current for the
+    /// supplied terminal session generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when evidence is missing or stale, or when the clear
+    /// region/output is invalid.
+    pub fn clear_for_session(
+        &self,
+        capability: &SixelCapabilityProfile,
+        session_generation: u64,
+        region: SixelClearRegion,
+    ) -> Result<SixelRender, SixelError> {
+        if !capability.supports_for(session_generation) {
+            return Err(SixelError::EncodingUnavailable);
+        }
         validate_clear_region(region)?;
         let mut output = BoundedOutput::new();
         for offset in 0..u32::from(region.rows) {
@@ -427,8 +542,10 @@ impl SixelEncoder {
         Ok(SixelRender::new(output.into_bytes(), SixelRenderPath::Clear))
     }
 
-    /// Clear a region when Sixel is proven, or return complete cell bytes when
-    /// it is not.  This keeps redraw/clear ownership explicit at call sites.
+    /// Clear a region when all Sixel witnesses are proven, or return complete
+    /// cell bytes when they are not. This keeps redraw/clear ownership explicit
+    /// at call sites and never emits destructive erase controls for stale
+    /// evidence.
     ///
     /// # Errors
     ///
@@ -436,16 +553,37 @@ impl SixelEncoder {
     /// allocated.
     pub fn clear_or_fallback(
         &self,
-        profile: &GraphicsCapabilityProfile,
+        capability: &SixelCapabilityProfile,
+        region: SixelClearRegion,
+        cell_fallback: &[u8],
+    ) -> Result<SixelRender, SixelError> {
+        self.clear_or_fallback_for_session(
+            capability,
+            capability.session_generation(),
+            region,
+            cell_fallback,
+        )
+    }
+
+    /// Clear only when every witness is current for the supplied session;
+    /// otherwise return complete cell bytes without emitting erase controls.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the fallback exceeds its bound or cannot be
+    /// allocated.
+    pub fn clear_or_fallback_for_session(
+        &self,
+        capability: &SixelCapabilityProfile,
+        session_generation: u64,
         region: SixelClearRegion,
         cell_fallback: &[u8],
     ) -> Result<SixelRender, SixelError> {
         validate_fallback(cell_fallback)?;
-        let capability = SixelCapabilityProfile::from_graphics_profile(profile);
-        if !capability.supports_for(profile.session_generation()) {
+        if !capability.supports_for(session_generation) {
             return fallback_render(cell_fallback);
         }
-        match self.clear(region) {
+        match self.clear_for_session(capability, session_generation, region) {
             Ok(render) => Ok(render),
             Err(_) => fallback_render(cell_fallback),
         }
@@ -532,7 +670,7 @@ fn fallback_render(bytes: &[u8]) -> Result<SixelRender, SixelError> {
 }
 
 fn encode_region(region: SixelImageRegion<'_>) -> Result<Vec<u8>, SixelError> {
-    let palette = used_palette(region);
+    let image = QuantizedImage::new(region)?;
     let mut output = BoundedOutput::new();
     output.push(b"\x1b[")?;
     output.push_decimal(u64::from(region.placement.row))?;
@@ -544,52 +682,84 @@ fn encode_region(region: SixelImageRegion<'_>) -> Result<Vec<u8>, SixelError> {
     output.push_byte(b';')?;
     output.push_decimal(u64::from(region.height))?;
 
-    for (index, used) in palette.iter().copied().enumerate() {
-        if !used {
+    for index in 0..MAX_SIXEL_PALETTE_ENTRIES {
+        if !image.bands.iter().any(|band| mask_has_color(band, index)) {
             continue;
         }
-        let index = u8::try_from(index).map_err(|_| SixelError::ArithmeticOverflow)?;
         output.push_byte(b'#')?;
-        output.push_decimal(u64::from(index))?;
+        output.push_decimal(u64::try_from(index).map_err(|_| SixelError::ArithmeticOverflow)?)?;
         output.push(b";2;")?;
-        output.push_decimal(u64::from(index / 36 * 20))?;
+        output.push_decimal(
+            u64::try_from(index / 36 * 20).map_err(|_| SixelError::ArithmeticOverflow)?,
+        )?;
         output.push_byte(b';')?;
-        output.push_decimal(u64::from((index / 6) % 6 * 20))?;
+        output.push_decimal(
+            u64::try_from((index / 6) % 6 * 20).map_err(|_| SixelError::ArithmeticOverflow)?,
+        )?;
         output.push_byte(b';')?;
-        output.push_decimal(u64::from(index % 6 * 20))?;
+        output.push_decimal(
+            u64::try_from(index % 6 * 20).map_err(|_| SixelError::ArithmeticOverflow)?,
+        )?;
     }
 
-    let bands = region.height.div_ceil(6);
-    for band in 0..bands {
-        let mut band_palette = [0_u8; MAX_SIXEL_PALETTE_ENTRIES];
+    let plane_bytes =
+        MAX_SIXEL_PALETTE_ENTRIES.checked_mul(image.width).ok_or(SixelError::ArithmeticOverflow)?;
+    let mut planes = Vec::new();
+    planes
+        .try_reserve_exact(plane_bytes)
+        .map_err(|_| SixelError::AllocationFailed { bytes: plane_bytes })?;
+    planes.resize(plane_bytes, 0);
+    for (band, mask) in image.bands.iter().enumerate() {
+        planes.fill(0);
+        let first_row = band * 6;
+        for offset in 0..6_usize {
+            let row = first_row + offset;
+            if row >= image.height {
+                break;
+            }
+            for x in 0..image.width {
+                let index = usize::from(image.pixels[row * image.width + x]);
+                if index < MAX_SIXEL_PALETTE_ENTRIES {
+                    planes[index * image.width + x] |= 1_u8 << offset;
+                }
+            }
+        }
         let mut band_len = 0_usize;
-        for (index, used) in palette.iter().copied().enumerate() {
-            let index = u8::try_from(index).map_err(|_| SixelError::ArithmeticOverflow)?;
-            if used && band_has_color(region, band, index) {
-                band_palette[band_len] = index;
+        for index in 0..MAX_SIXEL_PALETTE_ENTRIES {
+            if mask_has_color(mask, index) {
                 band_len += 1;
             }
         }
-        for (color_index, index) in band_palette[..band_len].iter().copied().enumerate() {
+        let mut color_index = 0_usize;
+        for index in 0..MAX_SIXEL_PALETTE_ENTRIES {
+            if !mask_has_color(mask, index) {
+                continue;
+            }
+            let index = u8::try_from(index).map_err(|_| SixelError::ArithmeticOverflow)?;
             output.push_byte(b'#')?;
             output.push_decimal(u64::from(index))?;
-            let mut x = 0_u32;
-            while x < region.width {
-                let value = sixel_value(region, band, x, index);
-                let mut run = 1_u32;
-                while x.saturating_add(run) < region.width
-                    && sixel_value(region, band, x + run, index) == value
+            let mut x = 0_usize;
+            while x < image.width {
+                let value = b'?' + planes[usize::from(index) * image.width + x];
+                let mut run = 1_usize;
+                while x.saturating_add(run) < image.width
+                    && b'?' + planes[usize::from(index) * image.width + x + run] == value
                 {
                     run += 1;
                 }
-                push_sixel_run(&mut output, value, run)?;
+                push_sixel_run(
+                    &mut output,
+                    value,
+                    u64::try_from(run).map_err(|_| SixelError::ArithmeticOverflow)?,
+                )?;
                 x += run;
             }
-            if color_index + 1 < band_len {
+            color_index += 1;
+            if color_index < band_len {
                 output.push_byte(b'$')?;
             }
         }
-        if band + 1 < bands {
+        if band + 1 < image.bands.len() {
             output.push_byte(b'-')?;
         }
     }
@@ -597,64 +767,73 @@ fn encode_region(region: SixelImageRegion<'_>) -> Result<Vec<u8>, SixelError> {
     output.into_result()
 }
 
-fn used_palette(region: SixelImageRegion<'_>) -> [bool; MAX_SIXEL_PALETTE_ENTRIES] {
-    let mut palette = [false; MAX_SIXEL_PALETTE_ENTRIES];
-    for pixel in region.rgba.chunks_exact(4) {
-        palette[palette_index(pixel[0], pixel[1], pixel[2], pixel[3]) as usize] = true;
-    }
-    palette
+struct QuantizedImage {
+    width: usize,
+    height: usize,
+    pixels: Vec<u8>,
+    bands: Vec<[u64; 4]>,
 }
 
-fn band_has_color(region: SixelImageRegion<'_>, band: u32, index: u8) -> bool {
-    let first_row = band.saturating_mul(6);
-    let last_row = (first_row + 6).min(region.height);
-    for row in first_row..last_row {
-        let row_start = row as usize * region.width as usize * 4;
-        for pixel in region.rgba[row_start..row_start + region.width as usize * 4].chunks_exact(4) {
-            if palette_index(pixel[0], pixel[1], pixel[2], pixel[3]) == index {
-                return true;
-            }
+impl QuantizedImage {
+    fn new(region: SixelImageRegion<'_>) -> Result<Self, SixelError> {
+        let width = usize::try_from(region.width).map_err(|_| SixelError::ArithmeticOverflow)?;
+        let height = usize::try_from(region.height).map_err(|_| SixelError::ArithmeticOverflow)?;
+        let pixel_count = width.checked_mul(height).ok_or(SixelError::ArithmeticOverflow)?;
+        let band_count = height.div_ceil(6);
+        let mut pixels = Vec::new();
+        pixels
+            .try_reserve_exact(pixel_count)
+            .map_err(|_| SixelError::AllocationFailed { bytes: pixel_count })?;
+        let mut bands = Vec::new();
+        bands
+            .try_reserve_exact(band_count)
+            .map_err(|_| SixelError::AllocationFailed { bytes: band_count * 32 })?;
+        for _ in 0..band_count {
+            bands.push([0; 4]);
         }
-    }
-    false
-}
 
-fn sixel_value(region: SixelImageRegion<'_>, band: u32, x: u32, index: u8) -> u8 {
-    let first_row = band.saturating_mul(6);
-    let mut value = 0_u8;
-    for offset in 0..6_u32 {
-        let row = first_row + offset;
-        if row >= region.height {
-            break;
+        let mut visible = false;
+        for (pixel_number, pixel) in region.rgba.chunks_exact(4).enumerate() {
+            let index = match quantize_pixel(pixel[0], pixel[1], pixel[2], pixel[3])? {
+                Some(index) => {
+                    visible = true;
+                    let band = pixel_number / width / 6;
+                    let word = usize::from(index) / 64;
+                    bands[band][word] |= 1_u64 << (usize::from(index) % 64);
+                    index
+                }
+                None => TRANSPARENT_INDEX,
+            };
+            pixels.push(index);
         }
-        let pixel = (row as usize * region.width as usize + x as usize) * 4;
-        if palette_index(
-            region.rgba[pixel],
-            region.rgba[pixel + 1],
-            region.rgba[pixel + 2],
-            region.rgba[pixel + 3],
-        ) == index
-        {
-            value |= 1 << offset;
+        if !visible {
+            return Err(SixelError::NoVisiblePixels);
         }
+        Ok(Self { width, height, pixels, bands })
     }
-    b'?' + value
 }
 
-fn palette_index(red: u8, green: u8, blue: u8, alpha: u8) -> u8 {
-    let red = u16::from(red) * u16::from(alpha) / 255;
-    let green = u16::from(green) * u16::from(alpha) / 255;
-    let blue = u16::from(blue) * u16::from(alpha) / 255;
-    let red = u8::try_from((red * 5 + 127) / 255).unwrap_or(5);
-    let green = u8::try_from((green * 5 + 127) / 255).unwrap_or(5);
-    let blue = u8::try_from((blue * 5 + 127) / 255).unwrap_or(5);
-    red * 36 + green * 6 + blue
+fn mask_has_color(mask: &[u64; 4], index: usize) -> bool {
+    mask[index / 64] & (1_u64 << (index % 64)) != 0
 }
 
-fn push_sixel_run(output: &mut BoundedOutput, value: u8, run: u32) -> Result<(), SixelError> {
+fn quantize_pixel(red: u8, green: u8, blue: u8, alpha: u8) -> Result<Option<u8>, SixelError> {
+    if alpha == 0 {
+        return Ok(None);
+    }
+    if alpha != u8::MAX {
+        return Err(SixelError::UnsupportedAlpha { alpha });
+    }
+    let red = u8::try_from((u16::from(red) * 5 + 127) / 255).unwrap_or(5);
+    let green = u8::try_from((u16::from(green) * 5 + 127) / 255).unwrap_or(5);
+    let blue = u8::try_from((u16::from(blue) * 5 + 127) / 255).unwrap_or(5);
+    Ok(Some(red * 36 + green * 6 + blue))
+}
+
+fn push_sixel_run(output: &mut BoundedOutput, value: u8, run: u64) -> Result<(), SixelError> {
     if run >= 3 {
         output.push_byte(b'!')?;
-        output.push_decimal(u64::from(run))?;
+        output.push_decimal(run)?;
         output.push_byte(value)
     } else {
         for _ in 0..run {
@@ -743,11 +922,27 @@ mod tests {
         profile
     }
 
+    fn capability(generation: u64) -> SixelCapabilityProfile {
+        let profile = profile(generation);
+        let evidence = profile.encoding(GraphicsEncoding::Sixel);
+        let route = TransferRouteEvidence::new(TransferRoute::Local, evidence);
+        let transfer = TransferCapabilities::from_observations(
+            route,
+            &[crate::TransferCapabilityObservation::new(
+                TransferMedia::Direct,
+                evidence,
+                crate::TransferReplyExpectation::None,
+                crate::TransferLimits::default_for(TransferMedia::Direct),
+            )],
+        );
+        SixelCapabilityProfile::from_parts(&profile, route, transfer)
+    }
+
     #[test]
     fn one_pixel_vector_is_deterministic_and_positioned() {
         let rgba = [255, 0, 0, 255];
         let region = SixelImageRegion::new(3, 2, 1, 1, &rgba);
-        let bytes = SixelEncoder::new().encode(&profile(7), region);
+        let bytes = SixelEncoder::new().encode(&capability(7), region);
         assert_eq!(bytes, Ok(b"\x1b[2;3H\x1bPq\"1;1;1;1#180;2;100;0;0#180@\x1b\\".to_vec()));
     }
 
@@ -756,8 +951,11 @@ mod tests {
         let fallback = b"cells\r\n";
         let rgba = [255, 0, 0, 255];
         let region = SixelImageRegion::new(1, 1, 0, 1, &rgba);
-        let render =
-            SixelEncoder::new().render(&GraphicsCapabilityProfile::unknown(7), region, fallback);
+        let render = SixelEncoder::new().render(
+            &SixelCapabilityProfile::from_profile(&GraphicsCapabilityProfile::unknown(7)),
+            region,
+            fallback,
+        );
         assert_eq!(render.as_ref().map(SixelRender::as_bytes), Ok(fallback.as_slice()));
         assert!(render.as_ref().is_ok_and(SixelRender::is_cell_fallback));
         assert!(!render.as_ref().is_ok_and(|render| render.as_bytes().contains(&0x1b)));
@@ -769,7 +967,7 @@ mod tests {
         let region = SixelImageRegion::new(1, 1, 1, 1, &rgba);
         let profile = GraphicsCapabilityProfile::unknown(8);
         assert_eq!(
-            SixelEncoder::new().encode(&profile, region),
+            SixelEncoder::new().encode(&SixelCapabilityProfile::from_profile(&profile), region),
             Err(SixelError::EncodingUnavailable)
         );
     }
@@ -777,7 +975,7 @@ mod tests {
     #[test]
     fn clear_is_explicit_and_stateless() {
         let clear = SixelClearRegion::new(4, 3, 2, 2);
-        let render = SixelEncoder::new().clear(clear);
+        let render = SixelEncoder::new().clear(&capability(7), clear);
         assert_eq!(
             render.map(SixelRender::into_bytes),
             Ok(b"\x1b[3;4H\x1b[2X\x1b[4;4H\x1b[2X".to_vec())
@@ -788,14 +986,111 @@ mod tests {
     fn invalid_clear_falls_back_without_partial_erase() {
         let clear = SixelClearRegion::new(1, 0, 2, 1);
         let fallback = b"full cells";
-        let render = SixelEncoder::new().clear_or_fallback(&profile(7), clear, fallback);
+        let render = SixelEncoder::new().clear_or_fallback(&capability(7), clear, fallback);
         assert_eq!(render.as_ref().map(SixelRender::as_bytes), Ok(fallback.as_slice()));
         assert!(render.is_ok_and(|render| render.is_cell_fallback()));
     }
 
     #[test]
+    fn route_and_transfer_witnesses_are_required_for_draw_and_clear() {
+        let profile = profile(7);
+        let evidence = profile.encoding(GraphicsEncoding::Sixel);
+        let route = TransferRouteEvidence::new(TransferRoute::Local, evidence);
+        let missing_transfer =
+            SixelCapabilityProfile::from_parts(&profile, route, TransferCapabilities::unknown());
+        let rgba = [255, 0, 0, 255];
+        let image = SixelImageRegion::new(1, 1, 1, 1, &rgba);
+        let fallback = b"cells";
+        let encoder = SixelEncoder::new();
+        assert!(
+            encoder
+                .render(&missing_transfer, image, fallback)
+                .is_ok_and(|render| render.is_cell_fallback())
+        );
+        assert!(
+            encoder
+                .clear_or_fallback(&missing_transfer, SixelClearRegion::new(1, 1, 1, 1), fallback)
+                .is_ok_and(|render| render.is_cell_fallback())
+        );
+        let stale_route = TransferRouteEvidence::new(
+            TransferRoute::Local,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::ProbeReply,
+                CapabilityConfidence::Confirmed,
+                8,
+                1,
+            ),
+        );
+        let stale =
+            SixelCapabilityProfile::from_parts(&profile, stale_route, missing_transfer.transfer);
+        assert!(
+            encoder
+                .render_for_session(&stale, 7, image, fallback)
+                .is_ok_and(|render| render.is_cell_fallback())
+        );
+        assert_eq!(
+            encoder.clear_or_fallback_for_session(
+                &capability(7),
+                8,
+                SixelClearRegion::new(1, 1, 1, 1),
+                fallback,
+            ),
+            Ok(SixelRender::new(fallback.to_vec(), SixelRenderPath::CellFallback))
+        );
+    }
+
+    #[test]
+    fn transparent_pixels_are_unset_and_partial_alpha_falls_back() {
+        let encoder = SixelEncoder::new();
+        let transparent_then_opaque = [255, 0, 0, 0, 0, 255, 0, 255];
+        let image = SixelImageRegion::new(1, 1, 2, 1, &transparent_then_opaque);
+        let bytes = encoder.encode(&capability(7), image);
+        assert!(bytes.is_ok());
+        let bytes = bytes.unwrap_or_default();
+        assert!(!bytes.windows(3).any(|window| window == b"180"));
+        assert!(bytes.windows(3).any(|window| window == b"#30"));
+
+        let partial = [255, 0, 0, 127];
+        let partial_image = SixelImageRegion::new(1, 1, 1, 1, &partial);
+        assert_eq!(
+            encoder.encode(&capability(7), partial_image),
+            Err(SixelError::UnsupportedAlpha { alpha: 127 })
+        );
+        let fallback = b"cells";
+        assert!(
+            encoder
+                .render(&capability(7), partial_image, fallback)
+                .is_ok_and(|render| render.is_cell_fallback() && render.as_bytes() == fallback)
+        );
+        let empty = [255, 0, 0, 0];
+        let empty_image = SixelImageRegion::new(1, 1, 1, 1, &empty);
+        assert_eq!(encoder.encode(&capability(7), empty_image), Err(SixelError::NoVisiblePixels));
+    }
+
+    #[test]
+    fn multicolor_band_is_bounded_and_deterministic() {
+        let mut rgba = vec![0_u8; MAX_SIXEL_PALETTE_ENTRIES * 6 * 4];
+        for index in 0..MAX_SIXEL_PALETTE_ENTRIES {
+            let red = u8::try_from(index / 36).unwrap_or(0) * 51;
+            let green = u8::try_from((index / 6) % 6).unwrap_or(0) * 51;
+            let blue = u8::try_from(index % 6).unwrap_or(0) * 51;
+            for row in 0..6 {
+                let offset = (row * MAX_SIXEL_PALETTE_ENTRIES + index) * 4;
+                rgba[offset..offset + 4].copy_from_slice(&[red, green, blue, 255]);
+            }
+        }
+        let bytes =
+            SixelEncoder::new().encode(&capability(7), SixelImageRegion::new(1, 1, 216, 6, &rgba));
+        assert!(bytes.is_ok());
+        let bytes = bytes.unwrap_or_default();
+        assert!(bytes.len() <= MAX_SIXEL_ENCODED_BYTES);
+        assert!(bytes.windows(20).any(|window| window.starts_with(b"#215;2;100;100;100")));
+    }
+
+    #[test]
     fn capability_adapter_preserves_only_sixel_evidence() {
-        let adapter = SixelCapabilityProfile::from_profile(&profile(9));
+        let adapter = capability(9);
         assert!(adapter.is_supported());
         assert!(adapter.supports_for(9));
         assert!(!adapter.supports_for(10));
