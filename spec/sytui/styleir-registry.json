@@ -6,18 +6,8 @@
   "binary": {
     "magic": "SYRG",
     "endianness": "little",
-    "headerOrder": [
-      "magic:u8[4]",
-      "major:u16",
-      "minor:u16",
-      "rangeCount:u16",
-      "entryCount:u32"
-    ],
-    "rangeOrder": [
-      "start:u32",
-      "end:u32",
-      "namespace:utf8"
-    ],
+    "headerOrder": ["magic:u8[4]", "major:u16", "minor:u16", "rangeCount:u16", "entryCount:u32"],
+    "rangeOrder": ["start:u32", "end:u32", "namespace:utf8"],
     "entryOrder": [
       "id:u32",
       "namespace:utf8",
@@ -62,79 +52,27 @@
     },
     "valueTypeOrder": {
       "boolean": [],
-      "integer": [
-        "min:i64",
-        "max:i64"
-      ],
-      "fixed-point": [
-        "scale:u8",
-        "minRaw:i64",
-        "maxRaw:i64"
-      ],
-      "fraction": [
-        "maxDenominator:u64",
-        "minNumerator:i64",
-        "maxNumerator:i64"
-      ],
-      "length": [
-        "maxFixed:u32",
-        "maxPercent:u32",
-        "maxFlexWeight:u32"
-      ],
+      "integer": ["min:i64", "max:i64"],
+      "fixed-point": ["scale:u8", "minRaw:i64", "maxRaw:i64"],
+      "fraction": ["maxDenominator:u64", "minNumerator:i64", "maxNumerator:i64"],
+      "length": ["maxFixed:u32", "maxPercent:u32", "maxFlexWeight:u32"],
       "color": [],
-      "text": [
-        "maxBytes:u32"
-      ],
-      "bytes": [
-        "maxBytes:u32"
-      ],
-      "enum": [
-        "count:u16",
-        "values:utf8[]"
-      ],
+      "text": ["maxBytes:u32"],
+      "bytes": ["maxBytes:u32"],
+      "enum": ["count:u16", "values:utf8[]"],
       "semantic-color": []
     },
     "initialValueOrder": {
-      "boolean": [
-        "value:u8"
-      ],
-      "integer": [
-        "value:i64"
-      ],
-      "fixed-point": [
-        "raw:i64",
-        "scale:u8"
-      ],
-      "fraction": [
-        "numerator:i64",
-        "denominator:u64"
-      ],
-      "length": [
-        "lengthTag:u8",
-        "tag-payload"
-      ],
-      "color": [
-        "red:u8",
-        "green:u8",
-        "blue:u8",
-        "alpha:u8"
-      ],
-      "text": [
-        "length:u32",
-        "bytes:utf8"
-      ],
-      "bytes": [
-        "length:u32",
-        "bytes:u8[]"
-      ],
-      "enum": [
-        "length:u32",
-        "bytes:utf8"
-      ],
-      "semantic-color": [
-        "semanticColorTag:u8",
-        "token:utf8 when tag=token"
-      ]
+      "boolean": ["value:u8"],
+      "integer": ["value:i64"],
+      "fixed-point": ["raw:i64", "scale:u8"],
+      "fraction": ["numerator:i64", "denominator:u64"],
+      "length": ["lengthTag:u8", "tag-payload"],
+      "color": ["red:u8", "green:u8", "blue:u8", "alpha:u8"],
+      "text": ["length:u32", "bytes:utf8"],
+      "bytes": ["length:u32", "bytes:u8[]"],
+      "enum": ["length:u32", "bytes:utf8"],
+      "semantic-color": ["semanticColorTag:u8", "token:utf8 when tag=token"]
     },
     "ordering": {
       "ranges": "ascending start then end",
