@@ -96,6 +96,10 @@ impl StyleTokenReference {
     }
 
     /// Construct a token in the adapter-neutral flat theme namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `name` is outside the bounded token-name grammar.
     pub fn named(name: impl Into<String>) -> Result<Self, StyleThemeError> {
         Self::new(STYLE_THEME_DEFAULT_NAMESPACE, name)
     }
@@ -133,6 +137,10 @@ pub enum StyleTokenValue {
 
 impl StyleTokenValue {
     /// Construct a literal token value.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `value` exceeds the bounded theme-value rules.
     pub fn literal(value: StyleValue) -> Result<Self, StyleThemeError> {
         validate_theme_value(&value)?;
         Ok(Self::Literal(value))
@@ -144,6 +152,10 @@ impl StyleTokenValue {
     }
 
     /// Construct a reference from a flat token name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `name` is outside the bounded token-name grammar.
     pub fn named_reference(name: impl Into<String>) -> Result<Self, StyleThemeError> {
         Ok(Self::Reference(StyleTokenReference::named(name)?))
     }
@@ -186,6 +198,10 @@ pub struct StyleToken {
 
 impl StyleToken {
     /// Construct and validate a namespaced token definition.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the namespace/name or literal value is invalid.
     pub fn new(
         namespace: impl Into<String>,
         name: impl Into<String>,
@@ -200,6 +216,10 @@ impl StyleToken {
     }
 
     /// Construct a token in the flat theme namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name or literal value is invalid.
     pub fn named(
         name: impl Into<String>,
         value: impl Into<StyleTokenValue>,
@@ -279,6 +299,11 @@ impl StyleTheme {
     }
 
     /// Add one token to a cloned theme.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the token is invalid, a theme bound is exceeded,
+    /// or the generation cannot advance.
     pub fn with_token(mut self, token: StyleToken) -> Result<Self, StyleThemeError> {
         self.insert_token(token)?;
         Ok(self)
@@ -288,6 +313,11 @@ impl StyleTheme {
     /// its meaning changes.
     ///
     /// Returns `true` when a new generation was committed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the token value or theme bounds are invalid, or
+    /// the generation cannot advance.
     pub fn insert_token(&mut self, token: StyleToken) -> Result<bool, StyleThemeError> {
         self.validate_capacity(&token.reference)?;
         if let StyleTokenValue::Literal(value) = &token.value {
@@ -304,6 +334,11 @@ impl StyleTheme {
     }
 
     /// Insert or replace a token without first constructing a definition.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the value or theme bounds are invalid, or the
+    /// generation cannot advance.
     pub fn set_token(
         &mut self,
         reference: StyleTokenReference,
@@ -313,6 +348,11 @@ impl StyleTheme {
     }
 
     /// Insert or replace a token in the flat theme namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name/value or theme bounds are invalid, or
+    /// the generation cannot advance.
     pub fn set_named_token(
         &mut self,
         name: impl Into<String>,
@@ -361,6 +401,11 @@ impl StyleTheme {
     /// Overlaying tokens is separate from property inheritance: a layer
     /// replaces equal keys, while a computed property inherits according to
     /// its registry entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the overlay would contain an invalid value or
+    /// exceed a theme bound.
     pub fn overlay(&self, layer: &StyleTheme) -> Result<Self, StyleThemeError> {
         let mut merged = self.clone();
         for (reference, value) in &layer.tokens {
@@ -465,6 +510,10 @@ impl StyleValueSource {
     }
 
     /// Construct a flat-namespace token source.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `name` is outside the bounded token-name grammar.
     pub fn named_token(name: impl Into<String>) -> Result<Self, StyleThemeError> {
         Ok(Self::Token(StyleTokenReference::named(name)?))
     }
