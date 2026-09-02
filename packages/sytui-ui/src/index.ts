@@ -88,6 +88,7 @@ import {
   drawerCells,
   drawerStyle,
   shellStyle,
+  withModalBackdrop,
 } from "./shell-render-helpers.ts";
 import { registerCatalogueComponents } from "./catalogue/registry.ts";
 export type * from "./data-grid.ts";
@@ -595,9 +596,8 @@ export interface DialogProps extends UICommonProps {
  * commands for their own dialog lifecycle.
  */
 export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIElement => {
-  if (props.columns === undefined) {
+  if (props.columns === undefined)
     return withResponsiveColumns(props, (resolvedProps) => Dialog(resolvedProps));
-  }
   const {
     children,
     label = "dialog",
@@ -626,7 +626,7 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children,
+      children: withModalBackdrop(children, layer),
       layer,
       className: mergeUIClassName(
         rest.style?.recipe === undefined && !transparent ? "bg-surface" : undefined,
