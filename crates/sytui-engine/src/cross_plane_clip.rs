@@ -1996,6 +1996,29 @@ impl CrossPlaneDamage {
     }
 }
 
+fn merge_cross_plane_damage(
+    left: CrossPlaneDamage,
+    right: CrossPlaneDamage,
+) -> Result<CrossPlaneDamage, CrossPlaneClipError> {
+    let previous = union_optional_damage(left.previous, right.previous)?;
+    let current = union_optional_damage(left.current, right.current)?;
+    let changed = left.changed || right.changed;
+    let bounds = damage_from_visible(previous, current)?
+        .or_else(|| if changed { previous.or(current) } else { None });
+    Ok(CrossPlaneDamage::new_with_changed(previous, current, bounds, changed))
+}
+
+fn union_optional_damage(
+    left: Option<PaintRect>,
+    right: Option<PaintRect>,
+) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    match (left, right) {
+        (Some(left), Some(right)) => union_paint(left, right).map(Some),
+        (Some(rect), None) | (None, Some(rect)) => Ok(Some(rect)),
+        (None, None) => Ok(None),
+    }
+}
+
 impl Default for CrossPlaneDamage {
     fn default() -> Self {
         Self::empty()
@@ -2050,6 +2073,83 @@ impl CrossPlaneDamagePlan {
             resources_changed: false,
             explicit_viewport: None,
         }
+    }
+
+    /// Construct the categorized damage for one custom raster placement.
+    ///
+    /// Custom raster admission has two independent pieces of state: an
+    /// immutable resource identity and its placement. Keeping both categories
+    /// means a replacement can clear the old pixels even when a renderer only
+    /// consumes one aggregate damage list.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the old/new region union cannot be represented in
+    /// the bounded paint rectangle type.
+    pub fn custom_surface(
+        previous: Option<PaintRect>,
+        current: Option<PaintRect>,
+        resources_changed: bool,
+    ) -> Result<Self, CrossPlaneClipError> {
+        Self::custom_surface_with_placement(previous, current, previous, current, resources_changed)
+    }
+
+    /// Construct custom-surface damage with separate content and placement
+    /// rectangles.
+    ///
+    /// Content damage is categorized as raster work while placement damage is
+    /// categorized independently. The aggregate retains the union of both so
+    /// one bounded renderer-facing list cannot lose an old placement.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an old/new region union cannot be represented in
+    /// the bounded paint rectangle type.
+    pub fn custom_surface_with_placement(
+        previous_damage: Option<PaintRect>,
+        current_damage: Option<PaintRect>,
+        previous_placement: Option<PaintRect>,
+        current_placement: Option<PaintRect>,
+        resources_changed: bool,
+    ) -> Result<Self, CrossPlaneClipError> {
+        let mut accumulators = DamageAccumulators::default();
+        if resources_changed {
+            accumulators.pair(previous_damage, current_damage, CrossPlaneDamageKind::Raster);
+        } else {
+            accumulators.all.pair(previous_damage, current_damage);
+        }
+        accumulators.pair(previous_placement, current_placement, CrossPlaneDamageKind::Placement);
+        if previous_placement.is_some() {
+            accumulators.pair(previous_placement, None, CrossPlaneDamageKind::Cleanup);
+        }
+        accumulators.finish(resources_changed)
+    }
+
+    /// Merge categorized damage without discarding an earlier plan.
+    ///
+    /// Category regions are unioned independently while the aggregate keeps a
+    /// conservative old/new result. This is used when a custom surface is
+    /// admitted into a frame that already carries scene damage.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when one of the category unions overflows.
+    pub fn merge(self, other: Self) -> Result<Self, CrossPlaneClipError> {
+        let explicit_viewport = match (self.explicit_viewport, other.explicit_viewport) {
+            (Some(left), Some(right)) => Some(union_paint(left, right)?),
+            (Some(viewport), None) | (None, Some(viewport)) => Some(viewport),
+            (None, None) => None,
+        };
+        Ok(Self {
+            all: merge_cross_plane_damage(self.all, other.all)?,
+            cell: merge_cross_plane_damage(self.cell, other.cell)?,
+            raster: merge_cross_plane_damage(self.raster, other.raster)?,
+            effect_outset: merge_cross_plane_damage(self.effect_outset, other.effect_outset)?,
+            placement: merge_cross_plane_damage(self.placement, other.placement)?,
+            cleanup: merge_cross_plane_damage(self.cleanup, other.cleanup)?,
+            resources_changed: self.resources_changed || other.resources_changed,
+            explicit_viewport,
+        })
     }
 
     /// Construct an explicit full-viewport invalidation.

@@ -75,10 +75,11 @@ pub use custom_surface::{
 };
 pub use custom_surface_resource::{
     CustomCellSurface, CustomCellSurfaceInput, CustomRasterSurface, CustomRasterSurfaceInput,
-    CustomSurfaceAdmission, CustomSurfaceLedger, CustomSurfaceResourceError,
-    CustomSurfaceResourceErrorKind, CustomSurfaceUpdateRate,
-    DEFAULT_CUSTOM_SURFACE_UPDATES_PER_SECOND, MAX_CUSTOM_SURFACE_UPDATE_WINDOW_FRAMES,
-    MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND, RasterSurface, RawCellSurface, admit_custom_raster,
+    CustomSurfaceAdmission, CustomSurfaceInstanceId, CustomSurfaceLedger,
+    CustomSurfaceResourceError, CustomSurfaceResourceErrorKind, CustomSurfaceUpdateRate,
+    DEFAULT_CUSTOM_SURFACE_UPDATES_PER_SECOND, MAX_CUSTOM_SURFACE_REGISTRATIONS,
+    MAX_CUSTOM_SURFACE_UPDATE_WINDOW_FRAMES, MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND, RasterSurface,
+    RawCellSurface, admit_custom_raster,
 };
 pub use error::{EngineError, EngineErrorKind};
 pub use focus::{

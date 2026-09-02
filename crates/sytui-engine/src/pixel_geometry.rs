@@ -9,6 +9,7 @@ use std::fmt;
 
 use sytui_protocol::ClipRect;
 
+use crate::PaintRect;
 use crate::cross_plane_clip::CrossPlaneLogicalVisibility;
 use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport};
 
@@ -915,6 +916,32 @@ impl PixelGeometry {
     #[must_use]
     pub const fn device_bounds(&self) -> PixelRect {
         self.bounds.device
+    }
+
+    /// Project one logical paint rectangle through this geometry witness.
+    ///
+    /// Paint and graphics adapters retain logical cell geometry until this
+    /// method is called. Both edges are snapped from the same witness so a
+    /// raster placement cannot use a logical rectangle as if it were already
+    /// device pixels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the logical rectangle or its projected device
+    /// rectangle is outside the bounded paint domain.
+    pub fn project_paint_rect(&self, logical: PaintRect) -> Result<PaintRect, PixelGeometryError> {
+        logical.validate().map_err(|error| PixelGeometryError::invalid(error.to_string()))?;
+        let projected = project_rect(
+            LayoutRect { x: logical.x, y: logical.y, width: logical.width, height: logical.height },
+            &self.witness,
+        )?;
+        let device = PaintRect::new(projected.x, projected.y, projected.width, projected.height);
+        device.validate().map_err(|error| {
+            PixelGeometryError::overflow(format!(
+                "projected paint rectangle is outside the device domain: {error}"
+            ))
+        })?;
+        Ok(device)
     }
 
     /// Return the generation-scoped observed geometry witness.

@@ -1130,6 +1130,72 @@ impl GraphicsFramePlan {
         Ok(())
     }
 
+    /// Check whether a categorized damage plan can be merged into this frame.
+    ///
+    /// The check includes the existing aggregate regions, so callers can
+    /// perform it before an otherwise atomic resource append.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when category union arithmetic or the aggregate damage
+    /// budget would reject the merge.
+    pub fn preflight_damage_plan(
+        &self,
+        damage_plan: &crate::CrossPlaneDamagePlan,
+    ) -> Result<(), GraphicsFramePlanError> {
+        if let Some(existing) = self.damage_plan {
+            existing
+                .merge(*damage_plan)
+                .map_err(|error| GraphicsFramePlanError::invalid(error.to_string()))?;
+        }
+        let mut additional = 0_usize;
+        for region in damage_plan.regions() {
+            validate_rect(*region, "graphics frame damage")?;
+            if !self.damage.contains(region) {
+                additional = additional.checked_add(1).ok_or_else(|| {
+                    GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    })
+                })?;
+            }
+        }
+        let count = self.damage.len().checked_add(additional).ok_or_else(|| {
+            GraphicsFramePlanError::budget(GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            })
+        })?;
+        self.budget.check_damage_regions(count).map_err(GraphicsFramePlanError::budget)
+    }
+
+    /// Merge a categorized damage explanation into this frame.
+    ///
+    /// Existing aggregate and category evidence is retained. New aggregate
+    /// regions are appended only when they are not already present.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error without changing the frame when the merge is invalid
+    /// or exceeds its bounded damage budget.
+    pub fn merge_damage_plan(
+        &mut self,
+        damage_plan: crate::CrossPlaneDamagePlan,
+    ) -> Result<(), GraphicsFramePlanError> {
+        self.preflight_damage_plan(&damage_plan)?;
+        let merged = match self.damage_plan {
+            Some(existing) => existing
+                .merge(damage_plan)
+                .map_err(|error| GraphicsFramePlanError::invalid(error.to_string()))?,
+            None => damage_plan,
+        };
+        for region in damage_plan.regions() {
+            if !self.damage.contains(region) {
+                self.damage.push(*region);
+            }
+        }
+        self.damage_plan = Some(merged);
+        Ok(())
+    }
+
     /// Attach the localized cross-plane damage explanation for this frame.
     ///
     /// The aggregate regions in [`Self::damage`] remain the renderer-facing

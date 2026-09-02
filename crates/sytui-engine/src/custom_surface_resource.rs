@@ -7,6 +7,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
     fmt,
+    num::NonZeroU64,
 };
 
 use crate::{
@@ -24,6 +25,20 @@ pub const MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND: u32 = 60;
 pub const DEFAULT_CUSTOM_SURFACE_UPDATES_PER_SECOND: u32 = MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND;
 /// Maximum frame window used by the deterministic update-rate tracker.
 pub const MAX_CUSTOM_SURFACE_UPDATE_WINDOW_FRAMES: u32 = 60;
+/// Maximum number of retained logical custom-surface registrations.
+pub const MAX_CUSTOM_SURFACE_REGISTRATIONS: usize = crate::MAX_PAINT_NODES;
+
+/// Opaque identity for one admitted custom-surface instance.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct CustomSurfaceInstanceId(NonZeroU64);
+
+impl CustomSurfaceInstanceId {
+    /// Return the monotonic instance number.
+    #[must_use]
+    pub const fn get(self) -> u64 {
+        self.0.get()
+    }
+}
 
 /// Classification for custom resource admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -283,7 +298,11 @@ impl CustomSurfaceUpdateRate {
     fn stricter(self, other: Self) -> Self {
         let left = u64::from(self.max_updates).saturating_mul(u64::from(other.window_frames));
         let right = u64::from(other.max_updates).saturating_mul(u64::from(self.window_frames));
-        if left <= right { self } else { other }
+        if left < right || (left == right && self.max_updates <= other.max_updates) {
+            self
+        } else {
+            other
+        }
     }
 }
 
@@ -401,6 +420,14 @@ struct SurfaceLedgerEntry {
     resource: PaintResourceRef,
     frame: u64,
     tracker: UpdateTracker,
+    instance: CustomSurfaceInstanceId,
+    active: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PreviousRasterState {
+    damage: PaintRect,
+    bounds: PaintRect,
 }
 
 /// Host-owned admission ledger for custom surfaces.
@@ -408,9 +435,17 @@ struct SurfaceLedgerEntry {
 /// The ledger retains only authority, logical identity, generation, frame,
 /// and quota state. Surface payloads remain owned by the returned immutable
 /// resource or cell artifact.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CustomSurfaceLedger {
     entries: HashMap<SurfaceKey, SurfaceLedgerEntry>,
+    next_instance: u64,
+    active_count: usize,
+}
+
+impl Default for CustomSurfaceLedger {
+    fn default() -> Self {
+        Self { entries: HashMap::new(), next_instance: 1, active_count: 0 }
+    }
 }
 
 impl CustomSurfaceLedger {
@@ -420,16 +455,38 @@ impl CustomSurfaceLedger {
         Self::default()
     }
 
-    /// Return the number of logical surfaces admitted by this ledger.
+    /// Return the number of logical registrations retained by this ledger.
+    ///
+    /// Tombstones remain counted so the bound and stale-identity history stay
+    /// observable. Use [`Self::active_len`] for live instances only.
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// Return whether no logical surfaces have been admitted.
+    /// Return the number of active surface instances.
+    #[must_use]
+    pub const fn active_len(&self) -> usize {
+        self.active_count
+    }
+
+    /// Return the number of logical registrations, including tombstones kept
+    /// for stale-generation rejection.
+    #[must_use]
+    pub fn total_len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Return whether no logical registrations, including tombstones, exist.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Return whether an instance is still the active ledger owner.
+    #[must_use]
+    pub fn is_active(&self, instance: CustomSurfaceInstanceId) -> bool {
+        self.entries.values().any(|entry| entry.active && entry.instance == instance)
     }
 
     /// Admit one native cell surface and record its ownership/quota state.
@@ -445,9 +502,13 @@ impl CustomSurfaceLedger {
     ) -> Result<CustomCellSurface, CustomSurfaceResourceError> {
         let frame = input.frame;
         let initial = UpdateTracker::new(input.update_rate)?;
-        let mut surface = CustomCellSurface::new(node, input, initial)?;
-        let tracker = self.reserve(node, surface.resource(), surface.update_rate(), frame)?;
+        let resource = input.resource;
+        let update_rate = input.update_rate;
+        let mut surface =
+            CustomCellSurface::new(node, input, initial, CustomSurfaceInstanceId(NonZeroU64::MIN))?;
+        let (tracker, instance) = self.reserve(node, resource, update_rate, frame)?;
         surface.tracker = tracker;
+        surface.instance = instance;
         Ok(surface)
     }
 
@@ -514,16 +575,32 @@ impl CustomSurfaceLedger {
         input: CustomRasterSurfaceInput,
         plan: &mut GraphicsFramePlan,
         capabilities: &RendererCapabilities,
-        previous_damage: Option<PaintRect>,
+        previous: Option<PreviousRasterState>,
     ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
         let geometry = scoped_geometry(plan, capabilities, node, input.source_order)?;
         validate_raster_input(node, &input, plan.budget())?;
-        let mut candidate = CustomSurfaceLedger { entries: self.entries.clone() };
-        let tracker = candidate.reserve(node, input.resource, input.update_rate, input.frame)?;
+        let mut candidate = self.clone_for_candidate();
+        let (tracker, instance) =
+            candidate.reserve(node, input.resource, input.update_rate, input.frame)?;
         if !capabilities.supports(RendererBackendKind::KittyGraphics) {
+            candidate.teardown(node, input.resource, instance)?;
             *self = candidate;
             return Ok(fallback_admission(node, input.semantic));
         }
+        let pixel_geometry = plan.pixel_geometry().ok_or_else(|| {
+            CustomSurfaceResourceError::StaleGeometry(
+                "custom raster admission requires projected pixel geometry".to_owned(),
+            )
+        })?;
+        let device_bounds = pixel_geometry
+            .project_paint_rect(input.bounds)
+            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        let device_damage = pixel_geometry
+            .project_paint_rect(input.damage)
+            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        let device_visible_bounds = pixel_geometry
+            .project_paint_rect(node.visible_bounds().unwrap_or(input.bounds))
+            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
         let mut surface = CustomRasterSurface::new(
             node,
             input,
@@ -531,8 +608,15 @@ impl CustomSurfaceLedger {
             capabilities.kitty(),
             geometry,
             tracker,
+            instance,
+            device_bounds,
+            device_damage,
+            device_visible_bounds,
         )?;
-        surface.previous_damage = previous_damage;
+        if let Some(previous) = previous {
+            surface.previous_damage = Some(previous.damage);
+            surface.previous_bounds = Some(previous.bounds);
+        }
         surface.append_to_plan(plan, capabilities)?;
         *self = candidate;
         Ok(CustomSurfaceAdmission::Raster(Box::new(surface)))
@@ -553,9 +637,9 @@ impl CustomSurfaceLedger {
         capabilities: &RendererCapabilities,
     ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
         ensure_same_owner(&current.node, node)?;
-        self.ensure_current(&current.node, current.resource())?;
-        let old_damage = current.damage;
-        self.admit_raster_surface_with_previous(node, input, plan, capabilities, Some(old_damage))
+        self.ensure_current(&current.node, current.resource(), current.instance)?;
+        let previous = PreviousRasterState { damage: current.damage, bounds: current.bounds };
+        self.admit_raster_surface_with_previous(node, input, plan, capabilities, Some(previous))
     }
 
     /// Replace a cell surface through a fresh ledger admission.
@@ -571,7 +655,7 @@ impl CustomSurfaceLedger {
         input: CustomCellSurfaceInput,
     ) -> Result<CustomCellSurface, CustomSurfaceResourceError> {
         ensure_same_owner(&current.node, node)?;
-        self.ensure_current(&current.node, current.resource())?;
+        self.ensure_current(&current.node, current.resource(), current.instance)?;
         let old_damage = current.damage;
         let mut replacement = self.admit_cell_surface(node, input)?;
         replacement.previous_damage = Some(old_damage);
@@ -584,12 +668,13 @@ impl CustomSurfaceLedger {
         resource: PaintResourceRef,
         requested_rate: CustomSurfaceUpdateRate,
         frame: u64,
-    ) -> Result<UpdateTracker, CustomSurfaceResourceError> {
+    ) -> Result<(UpdateTracker, CustomSurfaceInstanceId), CustomSurfaceResourceError> {
         let authority = node.authority().ok_or_else(|| {
             CustomSurfaceResourceError::invalid("custom surface node has no registry authority")
         })?;
         let key = SurfaceKey { authority, logical_id: node.id().clone() };
-        let (tracker, next_frame) = if let Some(entry) = self.entries.get(&key).copied() {
+        let (tracker, next_frame, was_active) = if let Some(entry) = self.entries.get(&key).copied()
+        {
             if entry.resource.kind() != resource.kind()
                 || entry.resource.get() != resource.get()
                 || resource.generation() <= entry.resource.generation()
@@ -608,20 +693,48 @@ impl CustomSurfaceLedger {
             let mut tracker = entry.tracker;
             tracker.rate = tracker.rate.stricter(requested_rate);
             tracker.record(frame)?;
-            (tracker, frame)
+            (tracker, frame, entry.active)
         } else {
             let mut tracker = UpdateTracker::new(requested_rate)?;
             tracker.record(frame)?;
-            (tracker, frame)
+            (tracker, frame, false)
         };
-        self.entries.insert(key, SurfaceLedgerEntry { resource, frame: next_frame, tracker });
-        Ok(tracker)
+        if !self.entries.contains_key(&key)
+            && self.entries.len() >= MAX_CUSTOM_SURFACE_REGISTRATIONS
+        {
+            return Err(CustomSurfaceResourceError::limit(format!(
+                "custom surface registrations exceed maximum {MAX_CUSTOM_SURFACE_REGISTRATIONS}"
+            )));
+        }
+        let next_active_count = if was_active {
+            self.active_count
+        } else {
+            let active_count = self.active_count.checked_add(1).ok_or_else(|| {
+                CustomSurfaceResourceError::limit(
+                    "custom surface active registration count overflowed",
+                )
+            })?;
+            if active_count > MAX_CUSTOM_SURFACE_REGISTRATIONS {
+                return Err(CustomSurfaceResourceError::limit(format!(
+                    "custom surface registrations exceed maximum {MAX_CUSTOM_SURFACE_REGISTRATIONS}"
+                )));
+            }
+            active_count
+        };
+        let instance = self.issue_instance()?;
+        self.active_count = next_active_count;
+        self.entries.insert(
+            key,
+            SurfaceLedgerEntry { resource, frame: next_frame, tracker, instance, active: true },
+        );
+        Ok((tracker, instance))
     }
 
     fn ensure_current(
         &self,
         node: &CustomPaintNode,
         resource: PaintResourceRef,
+        instance: CustomSurfaceInstanceId,
     ) -> Result<(), CustomSurfaceResourceError> {
         let authority = node.authority().ok_or_else(|| {
             CustomSurfaceResourceError::invalid("custom surface node has no registry authority")
@@ -631,13 +744,92 @@ impl CustomSurfaceLedger {
             current: resource,
             requested: resource,
         })?;
-        if entry.resource != resource {
+        if !entry.active || entry.resource != resource || entry.instance != instance {
             return Err(CustomSurfaceResourceError::StaleIdentity {
                 current: entry.resource,
                 requested: resource,
             });
         }
         Ok(())
+    }
+
+    fn clone_for_candidate(&self) -> Self {
+        Self {
+            entries: self.entries.clone(),
+            next_instance: self.next_instance,
+            active_count: self.active_count,
+        }
+    }
+
+    fn issue_instance(&mut self) -> Result<CustomSurfaceInstanceId, CustomSurfaceResourceError> {
+        let instance = NonZeroU64::new(self.next_instance).ok_or_else(|| {
+            CustomSurfaceResourceError::limit("custom surface instance identity is exhausted")
+        })?;
+        self.next_instance = instance.get().checked_add(1).unwrap_or(0);
+        Ok(CustomSurfaceInstanceId(instance))
+    }
+
+    /// Tombstone one admitted surface after its terminal cleanup commits.
+    ///
+    /// Tombstones retain the last resource generation, frame, quota, and
+    /// instance identity so stale re-admissions cannot reset accounting.
+    ///
+    /// # Errors
+    ///
+    /// Returns a stale-identity error when the handle is not the active owner.
+    pub fn teardown(
+        &mut self,
+        node: &CustomPaintNode,
+        resource: PaintResourceRef,
+        instance: CustomSurfaceInstanceId,
+    ) -> Result<(), CustomSurfaceResourceError> {
+        let authority = node.authority().ok_or_else(|| {
+            CustomSurfaceResourceError::invalid("custom surface node has no registry authority")
+        })?;
+        let key = SurfaceKey { authority, logical_id: node.id().clone() };
+        let entry =
+            self.entries.get_mut(&key).ok_or(CustomSurfaceResourceError::StaleIdentity {
+                current: resource,
+                requested: resource,
+            })?;
+        if !entry.active || entry.resource != resource || entry.instance != instance {
+            return Err(CustomSurfaceResourceError::StaleIdentity {
+                current: entry.resource,
+                requested: resource,
+            });
+        }
+        let active_count = self.active_count.checked_sub(1).ok_or_else(|| {
+            CustomSurfaceResourceError::limit(
+                "custom surface active registration accounting is stale",
+            )
+        })?;
+        entry.active = false;
+        self.active_count = active_count;
+        Ok(())
+    }
+
+    /// Tombstone one admitted cell surface after its owner releases it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a stale-identity error when `surface` is not the active owner.
+    pub fn teardown_cell_surface(
+        &mut self,
+        surface: &CustomCellSurface,
+    ) -> Result<(), CustomSurfaceResourceError> {
+        self.teardown(&surface.node, surface.resource, surface.instance)
+    }
+
+    /// Tombstone one admitted raster surface after terminal cleanup commits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a stale-identity error when `surface` is not the active owner.
+    pub fn teardown_raster_surface(
+        &mut self,
+        surface: &CustomRasterSurface,
+    ) -> Result<(), CustomSurfaceResourceError> {
+        self.teardown(&surface.node, surface.resource(), surface.instance)
     }
 }
 
@@ -651,6 +843,7 @@ pub struct CustomCellSurface {
     output: CustomSurfaceRenderOutput,
     semantic: NativeTextSource,
     tracker: UpdateTracker,
+    instance: CustomSurfaceInstanceId,
     previous_damage: Option<PaintRect>,
 }
 
@@ -665,6 +858,7 @@ impl CustomCellSurface {
         node: &CustomPaintNode,
         input: CustomCellSurfaceInput,
         tracker: UpdateTracker,
+        instance: CustomSurfaceInstanceId,
     ) -> Result<Self, CustomSurfaceResourceError> {
         node.validate()?;
         validate_common(node, input.resource, input.bounds, input.damage)?;
@@ -673,7 +867,8 @@ impl CustomCellSurface {
                 "custom cell surfaces require a cell-surface resource reference",
             ));
         }
-        validate_cell_output(&input.output, input.bounds)?;
+        let visible = node.visible_bounds().unwrap_or(input.bounds);
+        validate_cell_output(&input.output, input.bounds, visible, input.damage)?;
         input.semantic.validate().map_err(|error| {
             CustomSurfaceResourceError::invalid(format!(
                 "custom cell semantic text is invalid: {error}"
@@ -692,6 +887,7 @@ impl CustomCellSurface {
             output: input.output,
             semantic: input.semantic,
             tracker,
+            instance,
             previous_damage: None,
         })
     }
@@ -744,6 +940,12 @@ impl CustomCellSurface {
         self.tracker.rate
     }
 
+    /// Return the opaque identity of this retained surface instance.
+    #[must_use]
+    pub const fn instance_id(&self) -> CustomSurfaceInstanceId {
+        self.instance
+    }
+
     /// Return the damage regions required for this surface's current output,
     /// including the previous output after a replacement.
     #[must_use]
@@ -769,9 +971,10 @@ pub struct CustomRasterSurfaceInput {
     pub height: u32,
     /// Unpremultiplied row-major RGBA bytes.
     pub rgba: Vec<u8>,
-    /// Destination bounds in the renderer-neutral coordinate space.
+    /// Logical destination bounds in cell coordinates. Admission projects
+    /// these edges to device pixels using the scoped [`PixelGeometry`].
     pub bounds: PaintRect,
-    /// Damage that contains every visible pixel in this update.
+    /// Logical damage that contains every visible cell in this update.
     pub damage: PaintRect,
     /// Canonical source order used by the graphics placement adapter.
     pub source_order: usize,
@@ -857,13 +1060,17 @@ pub struct CustomRasterSurface {
     node: CustomPaintNode,
     resource: GraphicsFrameResource,
     placement: GraphicsFramePlacement,
+    logical_bounds: PaintRect,
     bounds: PaintRect,
+    logical_damage: PaintRect,
     damage: PaintRect,
     semantic: NativeTextSource,
     tracker: UpdateTracker,
     capability: RendererCapabilityEvidence,
     geometry: PixelGeometryIdentity,
+    instance: CustomSurfaceInstanceId,
     previous_damage: Option<PaintRect>,
+    previous_bounds: Option<PaintRect>,
 }
 
 impl CustomRasterSurface {
@@ -876,6 +1083,10 @@ impl CustomRasterSurface {
     ///
     /// Returns an error when dimensions, bytes, identity, metadata, geometry,
     /// or update limits fail.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The constructor receives the checked logical and projected raster descriptors."
+    )]
     fn new(
         node: &CustomPaintNode,
         input: CustomRasterSurfaceInput,
@@ -883,8 +1094,21 @@ impl CustomRasterSurface {
         capability: RendererCapabilityEvidence,
         geometry: PixelGeometryIdentity,
         tracker: UpdateTracker,
+        instance: CustomSurfaceInstanceId,
+        device_bounds: PaintRect,
+        device_damage: PaintRect,
+        device_visible_bounds: PaintRect,
     ) -> Result<Self, CustomSurfaceResourceError> {
         validate_raster_input(node, &input, budget)?;
+        device_bounds
+            .validate()
+            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        device_damage
+            .validate()
+            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        device_visible_bounds
+            .validate()
+            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
         let resource = GraphicsFrameResource::from_vec_with_budget(
             input.resource,
             input.width,
@@ -895,20 +1119,25 @@ impl CustomRasterSurface {
         .map_err(map_graphics_error)?;
         let placement_id =
             if input.placement_id == 0 { input.resource.get() } else { input.placement_id };
-        let placement = GraphicsFramePlacement::new(placement_id, input.resource, input.bounds)
+        let placement = GraphicsFramePlacement::new(placement_id, input.resource, device_bounds)
+            .with_visible_destination(Some(device_visible_bounds))
             .with_z_index(input.z_index)
             .with_source_order(input.source_order);
         Ok(Self {
             node: node.clone(),
             resource,
             placement,
-            bounds: input.bounds,
-            damage: input.damage,
+            logical_bounds: input.bounds,
+            bounds: device_bounds,
+            logical_damage: input.damage,
+            damage: device_damage,
             semantic: input.semantic,
             tracker,
             capability,
             geometry,
+            instance,
             previous_damage: None,
+            previous_bounds: None,
         })
     }
 
@@ -935,15 +1164,41 @@ impl CustomRasterSurface {
         self.resource.resource()
     }
 
-    /// Return logical destination bounds.
+    /// Return logical cell destination bounds.
     #[must_use]
+    #[expect(
+        clippy::misnamed_getters,
+        reason = "The public bounds API remains logical while device_bounds exposes the projected box."
+    )]
     pub const fn bounds(&self) -> PaintRect {
+        self.logical_bounds
+    }
+
+    /// Return logical cell destination bounds before pixel projection.
+    #[must_use]
+    pub const fn logical_bounds(&self) -> PaintRect {
+        self.logical_bounds
+    }
+
+    /// Return device-pixel destination bounds used by the graphics plan.
+    #[must_use]
+    pub const fn device_bounds(&self) -> PaintRect {
         self.bounds
     }
 
-    /// Return the declared damage region.
+    /// Return the declared logical damage region.
     #[must_use]
+    #[expect(
+        clippy::misnamed_getters,
+        reason = "The public damage API remains logical while device_damage exposes projected damage."
+    )]
     pub const fn damage(&self) -> PaintRect {
+        self.logical_damage
+    }
+
+    /// Return device-pixel damage used by the graphics plan.
+    #[must_use]
+    pub const fn device_damage(&self) -> PaintRect {
         self.damage
     }
 
@@ -963,6 +1218,12 @@ impl CustomRasterSurface {
     #[must_use]
     pub const fn update_rate(&self) -> CustomSurfaceUpdateRate {
         self.tracker.rate
+    }
+
+    /// Return the opaque identity of this retained surface instance.
+    #[must_use]
+    pub const fn instance_id(&self) -> CustomSurfaceInstanceId {
+        self.instance
     }
 
     /// Return the positive Kitty evidence that admitted this surface.
@@ -1018,8 +1279,24 @@ impl CustomRasterSurface {
                 requested: self.resource(),
             });
         }
-        plan.push_raster_surface(self.resource.clone(), self.placement, self.damage_regions())
-            .map_err(Into::into)
+        let damage_plan = crate::CrossPlaneDamagePlan::custom_surface_with_placement(
+            self.previous_damage,
+            Some(self.damage),
+            self.previous_bounds,
+            Some(self.bounds),
+            true,
+        )
+        .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        plan.preflight_damage_plan(&damage_plan).map_err(CustomSurfaceResourceError::from)?;
+        let index = plan
+            .push_raster_surface(
+                self.resource.clone(),
+                self.placement,
+                damage_plan.regions().iter().copied(),
+            )
+            .map_err(CustomSurfaceResourceError::from)?;
+        plan.merge_damage_plan(damage_plan).map_err(CustomSurfaceResourceError::from)?;
+        Ok(index)
     }
 
     /// Prepare normal graphics teardown through the shared eviction ledger.
@@ -1037,6 +1314,28 @@ impl CustomRasterSurface {
         epoch: u64,
     ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
         manager.prepare_surface_cleanup(epoch, self.resource(), self.placement.id())
+    }
+
+    /// Return categorized damage for tearing down this surface.
+    ///
+    /// The cleanup category retains the old placement region so callers can
+    /// merge it with an existing frame explanation before acknowledging the
+    /// manager's terminal deletion.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the retained cleanup region cannot be represented
+    /// by the bounded cross-plane damage plan.
+    pub fn cleanup_damage_plan(
+        &self,
+    ) -> Result<crate::CrossPlaneDamagePlan, crate::CrossPlaneClipError> {
+        crate::CrossPlaneDamagePlan::custom_surface_with_placement(
+            Some(self.damage),
+            None,
+            Some(self.bounds),
+            None,
+            false,
+        )
     }
 }
 
@@ -1165,6 +1464,16 @@ fn scoped_geometry(
             "custom raster admission does not match the scoped PaintIR node".to_owned(),
         ));
     }
+    let pixel_geometry = plan.pixel_geometry().ok_or_else(|| {
+        CustomSurfaceResourceError::StaleGeometry(
+            "custom raster admission requires projected pixel geometry".to_owned(),
+        )
+    })?;
+    if pixel_geometry.identity() != *plan_geometry {
+        return Err(CustomSurfaceResourceError::StaleGeometry(
+            "custom raster admission pixel projection identity is stale".to_owned(),
+        ));
+    }
     if !capabilities.supports(RendererBackendKind::KittyGraphics) {
         return Ok(plan_geometry.clone());
     }
@@ -1256,7 +1565,11 @@ fn validate_common(
 fn validate_cell_output(
     output: &CustomSurfaceRenderOutput,
     node_bounds: PaintRect,
+    node_visible: PaintRect,
+    damage: PaintRect,
 ) -> Result<(), CustomSurfaceResourceError> {
+    crate::custom_surface::validate_render_output(output)
+        .map_err(CustomSurfaceResourceError::from)?;
     if output.columns == 0 || output.rows == 0 {
         return Err(CustomSurfaceResourceError::invalid(
             "custom cell output dimensions must be non-zero",
@@ -1317,6 +1630,8 @@ fn validate_cell_output(
         })?,
         profile,
         clip: output.clip,
+        node_visible,
+        damage,
     };
     validate_viewport(output_bounds, output.origin)?;
     if output.origin.column != node_bounds.x || output.origin.row != node_bounds.y {
@@ -1393,6 +1708,14 @@ fn validate_cell_output(
             || span.row < output_bounds.clip.row
             || end > output_bounds.clip_right()
             || span.row >= output_bounds.clip_bottom()
+            || !contains_rect(
+                output_bounds.node_visible,
+                PaintRect::new(span.column, span.row, span.width, 1),
+            )
+            || !contains_rect(
+                output_bounds.damage,
+                PaintRect::new(span.column, span.row, span.width, 1),
+            )
         {
             return Err(CustomSurfaceResourceError::invalid(
                 "custom cell visual span is outside output bounds",
@@ -1465,6 +1788,8 @@ struct CellOutputBounds {
     rows: i32,
     profile: crate::UnicodeProfile,
     clip: crate::CustomSurfaceRect,
+    node_visible: PaintRect,
+    damage: PaintRect,
 }
 
 impl CellOutputBounds {
@@ -1536,6 +1861,8 @@ fn validate_output_entry(
         || row < bounds.clip.row
         || row >= bounds.clip_bottom()
         || end > bounds.clip_right()
+        || !contains_rect(bounds.node_visible, PaintRect::new(column, row, width, 1))
+        || !contains_rect(bounds.damage, PaintRect::new(column, row, width, 1))
     {
         return Err(CustomSurfaceResourceError::invalid(
             "custom cell output entry is outside its bounds",
@@ -1661,10 +1988,18 @@ fn ensure_same_owner(
 }
 
 fn contains_rect(outer: PaintRect, inner: PaintRect) -> bool {
-    let outer_right = i64::from(outer.x).saturating_add(i64::from(outer.width));
-    let outer_bottom = i64::from(outer.y).saturating_add(i64::from(outer.height));
-    let inner_right = i64::from(inner.x).saturating_add(i64::from(inner.width));
-    let inner_bottom = i64::from(inner.y).saturating_add(i64::from(inner.height));
+    let Some(outer_right) = i64::from(outer.x).checked_add(i64::from(outer.width)) else {
+        return false;
+    };
+    let Some(outer_bottom) = i64::from(outer.y).checked_add(i64::from(outer.height)) else {
+        return false;
+    };
+    let Some(inner_right) = i64::from(inner.x).checked_add(i64::from(inner.width)) else {
+        return false;
+    };
+    let Some(inner_bottom) = i64::from(inner.y).checked_add(i64::from(inner.height)) else {
+        return false;
+    };
     inner.x >= outer.x
         && inner.y >= outer.y
         && inner_right <= outer_right

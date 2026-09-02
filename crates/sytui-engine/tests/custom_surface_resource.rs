@@ -301,6 +301,48 @@ fn cell_output_hash_metadata_and_viewport_provenance_are_checked() -> Result<(),
 }
 
 #[test]
+fn cell_output_must_stay_inside_visible_node_bounds() -> Result<(), Box<dyn Error>> {
+    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let bounds = PaintRect::new(0, 0, 2, 1);
+    let clipped_node = registry.node(
+        "demo.surface",
+        CURRENT_CUSTOM_PAINT_REVISION,
+        CustomPaintPayload::Solid { color: PaintColor::rgb(1, 2, 3) },
+        bounds,
+        Some(PaintRect::new(1, 0, 1, 1)),
+        bounds,
+        CustomPaintSemantics::with_role(CustomPaintSemanticRole::Graphic, "demo")?,
+    )?;
+    let mut request = render_input(2, 1);
+    request.cells.push(sytui_engine::CustomSurfaceCellInput {
+        column: 0,
+        row: 0,
+        text: String::from("a"),
+        text_utf16: vec![u16::from(b'a')],
+        style: None,
+        semantic_owner: None,
+        hit_owner: None,
+    });
+    let output = sytui_engine::render_custom_surface(request)?;
+    let error = CustomSurfaceLedger::new()
+        .admit_cell_surface(
+            &clipped_node,
+            CustomCellSurfaceInput::new(
+                PaintResourceRef::cell_surface(22, 1)?,
+                bounds,
+                bounds,
+                output,
+                semantic()?,
+            ),
+        )
+        .expect_err("output outside visible node clip");
+    assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::InvalidInput);
+    Ok(())
+}
+
+#[test]
 fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback()
 -> Result<(), Box<dyn Error>> {
     let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
@@ -340,7 +382,16 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
         &capabilities,
     )?;
     assert!(accepted.is_raster());
-    assert_eq!(accepted.raster().expect("raster").resource().get(), 8);
+    let accepted_surface = accepted.raster().expect("raster");
+    assert_eq!(accepted_surface.resource().get(), 8);
+    assert_eq!(accepted_surface.logical_bounds(), bounds);
+    assert_eq!(accepted_surface.bounds(), bounds);
+    assert_eq!(accepted_surface.device_bounds(), PaintRect::new(0, 0, 16, 16));
+    assert!(ledger.is_active(accepted_surface.instance_id()));
+    let damage = plan.damage_plan().expect("categorized raster damage");
+    assert!(!damage.raster().is_noop());
+    assert!(!damage.placement().is_noop());
+    assert!(damage.cleanup().is_noop());
 
     let stale_geometry = geometry_with_resize(2)?;
     let stale_capabilities = RendererCapabilities::for_geometry(&stale_geometry);
@@ -457,7 +508,68 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
     let replacement = replacement.raster().expect("replacement raster");
     assert_eq!(replacement.damage_regions().len(), 2);
     assert_eq!(replacement_plan.damage().len(), 2);
+    let damage = replacement_plan.damage_plan().expect("replacement damage");
+    assert!(!damage.raster().is_noop());
+    assert!(!damage.placement().is_noop());
+    assert!(!damage.cleanup().is_noop());
     assert_eq!(ledger.len(), 1);
+
+    let old_instance = replacement.instance_id();
+    ledger.teardown_raster_surface(replacement)?;
+    assert_eq!(ledger.active_len(), 0);
+    assert_eq!(ledger.total_len(), 1);
+    assert!(!ledger.is_active(old_instance));
+    let (mut resurrect_plan, resurrect_capabilities, _) = scoped_plan(&node, budget)?;
+    let resurrected = ledger.admit_raster_surface(
+        &node,
+        raster_input(PaintResourceRef::image(13, 3)?, bounds, rate, 6)?,
+        &mut resurrect_plan,
+        &resurrect_capabilities,
+    )?;
+    let resurrected = resurrected.raster().expect("resurrected raster");
+    assert!(resurrected.instance_id().get() > old_instance.get());
+    assert_eq!(ledger.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn normalized_rate_cannot_be_relaxed_by_a_different_window() -> Result<(), Box<dyn Error>> {
+    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let bounds = PaintRect::new(0, 0, 2, 1);
+    let node = node(&registry, bounds)?;
+    let budget = GraphicsBudget::default();
+    let mut ledger = CustomSurfaceLedger::new();
+    let (mut first_plan, capabilities, _) = scoped_plan(&node, budget)?;
+    let first = ledger.admit_raster_surface(
+        &node,
+        raster_input(
+            PaintResourceRef::image(23, 1)?,
+            bounds,
+            CustomSurfaceUpdateRate::default(),
+            4,
+        )?,
+        &mut first_plan,
+        &capabilities,
+    )?;
+    let first = first.raster().expect("first raster");
+    let (mut same_frame_plan, same_frame_capabilities, _) = scoped_plan(&node, budget)?;
+    let error = ledger
+        .replace_raster_surface(
+            first,
+            &node,
+            raster_input(
+                PaintResourceRef::image(23, 2)?,
+                bounds,
+                CustomSurfaceUpdateRate::per_frame(),
+                4,
+            )?,
+            &mut same_frame_plan,
+            &same_frame_capabilities,
+        )
+        .expect_err("a stricter equal-ratio window must not be bypassed");
+    assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::UpdateRate);
     Ok(())
 }
 
@@ -488,7 +600,9 @@ fn atomic_append_preserves_existing_categorized_damage() -> Result<(), Box<dyn E
     )?;
     assert!(admission.is_raster());
     assert_eq!(plan.damage().len(), 2);
-    assert!(plan.damage_plan().is_some());
+    let damage = plan.damage_plan().expect("existing and custom damage merged");
+    assert!(damage.is_full_viewport());
+    assert!(!damage.raster().is_noop());
     Ok(())
 }
 
@@ -556,6 +670,10 @@ fn per_surface_cleanup_does_not_remove_other_resources() -> Result<(), Box<dyn E
     manager.commit_reconcile()?;
 
     let cleanup = second.prepare_cleanup(&mut manager, 3)?;
+    let cleanup_damage = second.cleanup_damage_plan()?;
+    assert!(cleanup_damage.raster().is_noop());
+    assert!(!cleanup_damage.placement().is_noop());
+    assert!(!cleanup_damage.cleanup().is_noop());
     assert_eq!(cleanup.terminal_deletions().len(), 1);
     assert_eq!(cleanup.resource_reclaims().len(), 1);
     assert_eq!(cleanup.resource_reclaims()[0].resource(), second.resource());
