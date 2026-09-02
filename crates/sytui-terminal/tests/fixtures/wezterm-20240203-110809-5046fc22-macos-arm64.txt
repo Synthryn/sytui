@@ -1,0 +1,14 @@
+capture source=physical profile=WezTerm version=20240203-110809-5046fc22 platform=macos-arm64 route=wezterm-20240203-110809-5046fc22-macos-arm64 generation=7 pty_rows=24 pty_columns=80 window_width=1120 window_height=768 dpi=144
+query kind=kgp id=31 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 request=1b5f47693d33312c733d312c763d312c613d712c743d642c663d32343b414141411b5c reply=1b5f47693d33313b4f4b1b5c result=received
+query kind=da1 id=0 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 request=1b5b63 reply=1b5b3f36353b343b363b31383b323263 result=received
+operation feature=static-composition id=41 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=source-crop id=41 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=pixel-offset id=41 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=signed-z-order id=41 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=text-coexistence id=42 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=unicode-placeholder id=42 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=relative-placement id=42 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=quiet
+operation feature=animation id=41 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=not-exercised
+operation feature=placement-update id=42 generation=7 route=wezterm-20240203-110809-5046fc22-macos-arm64 result=not-exercised
+visual result=not-observed reason=window-capture-unavailable
+text result=observed

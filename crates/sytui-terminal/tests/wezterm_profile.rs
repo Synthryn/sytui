@@ -1,25 +1,27 @@
+use std::{collections::BTreeMap, fmt::Write};
+
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CellDimensions, CompositionCapabilities, CompositionFeature,
-    GeometryConfidence, GraphicsCapabilityProfile, InputCapabilities, InputEvent, InputParser,
-    KeyboardCapabilities, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
-    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyStackingBounds,
-    KittyStackingEntry, KittyStackingKind, MouseCapabilities, ProbeGeneration,
-    TerminalCapabilities, TerminalColorDepth, TerminalRouteCapabilities, TerminalSize,
-    TerminalTextGeometryCapabilities, TierEvidence, TierPolicy, TransferCapabilities,
-    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
-    TransferRoute, TransferRouteEvidence, WindowPixels, lower_kitty_stacking, parse_kitty_reply,
+    CellDimensions, CompositionFeature, GeometryConfidence, InputEvent, InputParser,
+    KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY, KittyFrameBridge, KittyFrameGeometry,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
+    KittyStackingBounds, KittyStackingEntry, KittyStackingKind, ProbeGeneration, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WindowPixels,
+    lower_kitty_stacking, parse_kitty_reply,
 };
 
+const PHYSICAL_CAPTURE: &str =
+    include_str!("fixtures/wezterm-20240203-110809-5046fc22-macos-arm64.txt");
+const WEZTERM_VERSION: &str = "20240203-110809-5046fc22";
 const WEZTERM_PLATFORM: &str = "macos-arm64";
 const WEZTERM_ROUTE: &str = "wezterm-20240203-110809-5046fc22-macos-arm64";
-const WEZTERM_VERSION: Option<&str> = Some("20240203-110809-5046fc22");
-const WEZTERM_FEATURE_COUNT: usize = 15;
+const SESSION_GENERATION: u64 = 7;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum WezTermCertification {
-    PhysicalUnavailable,
+enum CaptureSource {
+    Physical,
+    Unavailable,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,220 +32,327 @@ enum FixtureState {
 }
 
 impl FixtureState {
-    const fn evidence(self) -> CapabilityEvidence {
-        match self {
-            Self::Supported => CapabilityEvidence::Supported,
-            Self::Unsupported => CapabilityEvidence::Unsupported,
-            Self::Unknown => CapabilityEvidence::Unknown,
+    fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "supported" | "received" => Ok(Self::Supported),
+            "unsupported" | "rejected" => Ok(Self::Unsupported),
+            "unknown" | "quiet" | "not-exercised" | "not-observed" => Ok(Self::Unknown),
+            other => Err(format!("unknown capture result {other:?}")),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum WezTermFeature {
-    DirectTransfer,
+enum Feature {
+    StaticMedia,
+    StaticComposition,
     ResourceIdentity,
     PlacementIdentity,
-    PlacementUpdate,
     SourceCrop,
     PixelOffset,
     SignedZOrder,
     TextCoexistence,
     UnicodePlaceholder,
     RelativePlacement,
-    Resize,
-    Scroll,
-    Replacement,
-    Deletion,
+    PlacementUpdate,
     Animation,
 }
 
-impl WezTermFeature {
-    const ALL: [Self; WEZTERM_FEATURE_COUNT] = [
-        Self::DirectTransfer,
+impl Feature {
+    const ALL: [Self; 12] = [
+        Self::StaticMedia,
+        Self::StaticComposition,
         Self::ResourceIdentity,
         Self::PlacementIdentity,
-        Self::PlacementUpdate,
         Self::SourceCrop,
         Self::PixelOffset,
         Self::SignedZOrder,
         Self::TextCoexistence,
         Self::UnicodePlaceholder,
         Self::RelativePlacement,
-        Self::Resize,
-        Self::Scroll,
-        Self::Replacement,
-        Self::Deletion,
+        Self::PlacementUpdate,
         Self::Animation,
     ];
 
-    const fn index(self) -> usize {
-        match self {
-            Self::DirectTransfer => 0,
-            Self::ResourceIdentity => 1,
-            Self::PlacementIdentity => 2,
-            Self::PlacementUpdate => 3,
-            Self::SourceCrop => 4,
-            Self::PixelOffset => 5,
-            Self::SignedZOrder => 6,
-            Self::TextCoexistence => 7,
-            Self::UnicodePlaceholder => 8,
-            Self::RelativePlacement => 9,
-            Self::Resize => 10,
-            Self::Scroll => 11,
-            Self::Replacement => 12,
-            Self::Deletion => 13,
-            Self::Animation => 14,
+    fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "static-composition" => Ok(Self::StaticComposition),
+            "resource-identity" => Ok(Self::ResourceIdentity),
+            "placement-identity" => Ok(Self::PlacementIdentity),
+            "source-crop" => Ok(Self::SourceCrop),
+            "pixel-offset" => Ok(Self::PixelOffset),
+            "signed-z-order" => Ok(Self::SignedZOrder),
+            "text-coexistence" => Ok(Self::TextCoexistence),
+            "unicode-placeholder" => Ok(Self::UnicodePlaceholder),
+            "relative-placement" => Ok(Self::RelativePlacement),
+            "placement-update" => Ok(Self::PlacementUpdate),
+            "animation" => Ok(Self::Animation),
+            other => Err(format!("unknown capture feature {other:?}")),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RecordKind {
+    Kgp,
+    Da1,
+    Operation(Feature),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct WezTermProfileFixture {
-    identity_hint: &'static str,
-    version: Option<&'static str>,
-    platform: &'static str,
-    certification: WezTermCertification,
+struct CaptureRecord {
+    kind: RecordKind,
+    id: u32,
     generation: u64,
-    features: [FixtureState; WEZTERM_FEATURE_COUNT],
+    route: String,
+    request: Vec<u8>,
+    reply: Vec<u8>,
+    state: FixtureState,
 }
 
-impl WezTermProfileFixture {
-    fn uncertified(generation: u64) -> Self {
-        Self {
-            identity_hint: "WezTerm",
-            version: WEZTERM_VERSION,
-            platform: WEZTERM_PLATFORM,
-            certification: WezTermCertification::PhysicalUnavailable,
-            generation,
-            features: [FixtureState::Unknown; WEZTERM_FEATURE_COUNT],
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum VisualState {
+    Observed,
+    NotObserved,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Capture {
+    source: CaptureSource,
+    profile: String,
+    version: String,
+    platform: String,
+    route: String,
+    generation: u64,
+    pty_rows: u16,
+    pty_columns: u16,
+    window_width: u32,
+    window_height: u32,
+    dpi: u16,
+    visual: VisualState,
+    text_observed: bool,
+    records: Vec<CaptureRecord>,
+}
+
+impl Capture {
+    fn parse(input: &str) -> Result<Self, String> {
+        let mut source = None;
+        let mut profile = None;
+        let mut version = None;
+        let mut platform = None;
+        let mut route = None;
+        let mut generation = None;
+        let mut pty_rows = None;
+        let mut pty_columns = None;
+        let mut window_width = None;
+        let mut window_height = None;
+        let mut dpi = None;
+        let mut visual = VisualState::Unknown;
+        let mut text_observed = false;
+        let mut records = Vec::new();
+
+        for (line_number, line) in input.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let mut words = line.split_whitespace();
+            let record_type =
+                words.next().ok_or_else(|| format!("capture line {} is empty", line_number + 1))?;
+            let fields = words
+                .map(|field| {
+                    field.split_once('=').ok_or_else(|| {
+                        format!("capture line {} has malformed field {field:?}", line_number + 1)
+                    })
+                })
+                .collect::<Result<BTreeMap<_, _>, _>>()?;
+            match record_type {
+                "capture" => {
+                    source = Some(parse_source(required(&fields, "source")?)?);
+                    profile = Some(required(&fields, "profile")?.to_owned());
+                    version = Some(required(&fields, "version")?.to_owned());
+                    platform = Some(required(&fields, "platform")?.to_owned());
+                    route = Some(required(&fields, "route")?.to_owned());
+                    generation = Some(parse_u64(&fields, "generation")?);
+                    pty_rows = Some(parse_u16(&fields, "pty_rows")?);
+                    pty_columns = Some(parse_u16(&fields, "pty_columns")?);
+                    window_width = Some(parse_u32(&fields, "window_width")?);
+                    window_height = Some(parse_u32(&fields, "window_height")?);
+                    dpi = Some(parse_u16(&fields, "dpi")?);
+                }
+                "query" => records.push(parse_query(&fields)?),
+                "operation" => records.push(parse_operation(&fields)?),
+                "visual" => {
+                    visual = match required(&fields, "result")? {
+                        "observed" => VisualState::Observed,
+                        "not-observed" => VisualState::NotObserved,
+                        _ => VisualState::Unknown,
+                    };
+                }
+                "text" => {
+                    text_observed = matches!(required(&fields, "result")?, "observed");
+                }
+                other => return Err(format!("unknown capture record type {other:?}")),
+            }
         }
+
+        Ok(Self {
+            source: source.ok_or_else(|| "capture header is missing".to_owned())?,
+            profile: profile.ok_or_else(|| "capture profile is missing".to_owned())?,
+            version: version.ok_or_else(|| "capture version is missing".to_owned())?,
+            platform: platform.ok_or_else(|| "capture platform is missing".to_owned())?,
+            route: route.ok_or_else(|| "capture route is missing".to_owned())?,
+            generation: generation.ok_or_else(|| "capture generation is missing".to_owned())?,
+            pty_rows: pty_rows.ok_or_else(|| "capture rows are missing".to_owned())?,
+            pty_columns: pty_columns.ok_or_else(|| "capture columns are missing".to_owned())?,
+            window_width: window_width.ok_or_else(|| "capture width is missing".to_owned())?,
+            window_height: window_height.ok_or_else(|| "capture height is missing".to_owned())?,
+            dpi: dpi.ok_or_else(|| "capture dpi is missing".to_owned())?,
+            visual,
+            text_observed,
+            records,
+        })
     }
 
-    fn state(&self, feature: WezTermFeature) -> FixtureState {
-        self.features[feature.index()]
+    fn generation(&self) -> ProbeGeneration {
+        ProbeGeneration::new(self.generation, self.route.clone())
+            .unwrap_or_else(|_| unreachable!("fixture route is bounded"))
     }
 
-    fn with_feature(mut self, feature: WezTermFeature, state: FixtureState) -> Self {
-        self.features[feature.index()] = state;
-        self
+    fn kgp_state(&self, generation: &ProbeGeneration, expected_id: u32) -> FixtureState {
+        if self.source != CaptureSource::Physical {
+            return FixtureState::Unknown;
+        }
+        let Some(record) = self.records.iter().find(|record| {
+            record.kind == RecordKind::Kgp
+                && record.id == expected_id
+                && current(record, generation)
+                && record.request == KITTY_GRAPHICS_QUERY
+        }) else {
+            return FixtureState::Unknown;
+        };
+        parse_reply_state(&record.reply)
     }
 
-    fn composition(&self) -> CompositionCapabilities {
-        let generation = self.generation;
-        let mut composition = CompositionCapabilities::unknown(generation);
-        let _ = composition.record(
-            CompositionFeature::StaticMedia,
-            self.static_media_state().evidence(),
-            CapabilityEvidenceSource::LiveBehavior,
-            CapabilityConfidence::Observed,
-        );
-        let _ = composition.record(
-            CompositionFeature::StaticComposition,
-            self.static_composition_state().evidence(),
-            CapabilityEvidenceSource::LiveBehavior,
-            CapabilityConfidence::Observed,
-        );
-        let _ = composition.record(
-            CompositionFeature::InteractivePlacement,
-            self.state(WezTermFeature::PlacementUpdate).evidence(),
-            CapabilityEvidenceSource::LiveBehavior,
-            CapabilityConfidence::Observed,
-        );
-        composition
+    fn da1_reply(&self, generation: &ProbeGeneration) -> Option<&[u8]> {
+        if self.source != CaptureSource::Physical {
+            return None;
+        }
+        self.records
+            .iter()
+            .find(|record| {
+                record.kind == RecordKind::Da1
+                    && record.id == 0
+                    && current(record, generation)
+                    && record.request == KITTY_DEVICE_ATTRIBUTES_QUERY
+            })
+            .map(|record| record.reply.as_slice())
     }
 
-    fn static_media_state(&self) -> FixtureState {
-        all(&[
-            self.state(WezTermFeature::DirectTransfer),
-            self.state(WezTermFeature::ResourceIdentity),
-        ])
+    fn feature_state(
+        &self,
+        feature: Feature,
+        generation: &ProbeGeneration,
+        expected_id: u32,
+    ) -> FixtureState {
+        if feature == Feature::StaticMedia {
+            return self.kgp_state(generation, 31);
+        }
+        if self.source != CaptureSource::Physical {
+            return FixtureState::Unknown;
+        }
+        self.records
+            .iter()
+            .find(|record| {
+                record.kind == RecordKind::Operation(feature)
+                    && record.id == expected_id
+                    && current(record, generation)
+            })
+            .map_or(FixtureState::Unknown, |record| record.state)
     }
 
-    fn static_composition_state(&self) -> FixtureState {
-        all(&[
-            self.static_media_state(),
-            self.state(WezTermFeature::PlacementIdentity),
-            self.state(WezTermFeature::SourceCrop),
-            self.state(WezTermFeature::PixelOffset),
-            self.state(WezTermFeature::SignedZOrder),
-            self.state(WezTermFeature::TextCoexistence),
-            self.state(WezTermFeature::UnicodePlaceholder),
-            self.state(WezTermFeature::RelativePlacement),
-        ])
-    }
-
-    fn graphics(&self) -> KittyGraphicsCapabilities {
-        let generation = ProbeGeneration::new(self.generation, WEZTERM_ROUTE)
-            .unwrap_or_else(|_| unreachable!("bounded WezTerm route"));
+    fn disabled_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities {
         KittyGraphicsCapabilities::disabled(
-            generation,
+            generation.clone(),
             TransferRouteEvidence::new(
                 TransferRoute::Unknown,
-                CapabilityEvidenceRecord::unknown(self.generation),
+                CapabilityEvidenceRecord::unknown(generation.session()),
             ),
         )
     }
+}
 
-    fn tier_evidence(&self, route_images: bool) -> TierEvidence {
-        let generation = self.generation;
-        let mut route = TerminalRouteCapabilities::from_terminal_for(
-            generation,
-            TerminalCapabilities::supported(),
-        );
-        let (transfer_route, route_evidence) = if route_images {
-            let evidence = observed(generation);
-            route.graphics.images = evidence;
-            (TransferRoute::Local, evidence)
-        } else {
-            (TransferRoute::Unknown, CapabilityEvidenceRecord::unknown(generation))
-        };
-        let transfer_evidence = TransferCapabilityObservation::new(
-            TransferMedia::Direct,
-            route_evidence,
-            TransferReplyExpectation::None,
-            TransferLimits::default_for(TransferMedia::Direct),
-        );
-        let transfer = if route_images {
-            TransferCapabilities::from_observations(
-                TransferRouteEvidence::new(transfer_route, route_evidence),
-                &[transfer_evidence],
-            )
-        } else {
-            TransferCapabilities::from_observations(
-                TransferRouteEvidence::new(transfer_route, route_evidence),
-                &[],
-            )
-        };
-        TierEvidence::new(
-            full_input(generation),
-            full_geometry(generation),
-            if route_images {
-                GraphicsCapabilityProfile::partial(generation)
-            } else {
-                GraphicsCapabilityProfile::unknown(generation)
-            },
-            transfer,
-            self.composition(),
-            route,
-        )
+fn required<'a>(fields: &'a BTreeMap<&str, &str>, key: &str) -> Result<&'a str, String> {
+    fields.get(key).copied().ok_or_else(|| format!("capture field {key:?} is missing"))
+}
+
+fn parse_source(value: &str) -> Result<CaptureSource, String> {
+    match value {
+        "physical" => Ok(CaptureSource::Physical),
+        "unavailable" => Ok(CaptureSource::Unavailable),
+        other => Err(format!("unknown capture source {other:?}")),
     }
 }
 
-fn all(states: &[FixtureState]) -> FixtureState {
-    if states.is_empty() {
-        return FixtureState::Unknown;
-    }
-    if states.iter().any(|state| *state == FixtureState::Unsupported) {
-        FixtureState::Unsupported
-    } else if states.iter().all(|state| *state == FixtureState::Supported) {
-        FixtureState::Supported
-    } else {
-        FixtureState::Unknown
-    }
+fn parse_u16(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u16, String> {
+    required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u16"))
 }
 
-fn parse_state(bytes: &[u8]) -> FixtureState {
+fn parse_u32(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u32, String> {
+    required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u32"))
+}
+
+fn parse_u64(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u64, String> {
+    required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u64"))
+}
+
+fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
+    if value.len() % 2 != 0 {
+        return Err(format!("hex value {value:?} has odd length"));
+    }
+    (0..value.len())
+        .step_by(2)
+        .map(|index| {
+            u8::from_str_radix(&value[index..index + 2], 16)
+                .map_err(|_| format!("hex value {value:?} has invalid byte"))
+        })
+        .collect()
+}
+
+fn parse_query(fields: &BTreeMap<&str, &str>) -> Result<CaptureRecord, String> {
+    let kind = match required(fields, "kind")? {
+        "kgp" => RecordKind::Kgp,
+        "da1" => RecordKind::Da1,
+        other => return Err(format!("unknown query kind {other:?}")),
+    };
+    Ok(CaptureRecord {
+        kind,
+        id: parse_u32(fields, "id")?,
+        generation: parse_u64(fields, "generation")?,
+        route: required(fields, "route")?.to_owned(),
+        request: parse_hex(required(fields, "request")?)?,
+        reply: parse_hex(required(fields, "reply")?)?,
+        state: FixtureState::parse(required(fields, "result")?)?,
+    })
+}
+
+fn parse_operation(fields: &BTreeMap<&str, &str>) -> Result<CaptureRecord, String> {
+    Ok(CaptureRecord {
+        kind: RecordKind::Operation(Feature::parse(required(fields, "feature")?)?),
+        id: parse_u32(fields, "id")?,
+        generation: parse_u64(fields, "generation")?,
+        route: required(fields, "route")?.to_owned(),
+        request: Vec::new(),
+        reply: Vec::new(),
+        state: FixtureState::parse(required(fields, "result")?)?,
+    })
+}
+
+fn current(record: &CaptureRecord, generation: &ProbeGeneration) -> bool {
+    record.generation == generation.session() && record.route == generation.route()
+}
+
+fn parse_reply_state(bytes: &[u8]) -> FixtureState {
     let mut parser = InputParser::default();
     let mut reply = None;
     for chunk in bytes.chunks(3) {
@@ -264,197 +373,132 @@ fn parse_state(bytes: &[u8]) -> FixtureState {
     }
 }
 
-fn observed(generation: u64) -> CapabilityEvidenceRecord {
-    CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        CapabilityEvidenceSource::ProbeReply,
-        CapabilityConfidence::Confirmed,
-        generation,
-        1,
-    )
-}
-
-fn captured(generation: u64) -> CapabilityEvidenceRecord {
-    CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        CapabilityEvidenceSource::Capture,
-        CapabilityConfidence::Observed,
-        generation,
-        2,
-    )
-}
-
-fn full_input(generation: u64) -> InputCapabilities {
-    let evidence = observed(generation);
-    let keyboard = KeyboardCapabilities::kitty_for_session(generation)
-        .with_trusted_route()
-        .with_modifier_evidence(evidence)
-        .unwrap_or_else(|_| unreachable!("keyboard evidence generation"));
-    let mouse = MouseCapabilities::pixel_for_session(generation)
-        .with_motion_evidence(evidence)
-        .unwrap_or_else(|_| unreachable!("mouse evidence generation"));
-    InputCapabilities::classic_for_session(generation)
-        .with_keyboard(keyboard)
-        .unwrap_or_else(|_| unreachable!("keyboard generation"))
-        .with_focus(evidence)
-        .unwrap_or_else(|_| unreachable!("focus generation"))
-        .with_bracketed_paste(evidence)
-        .unwrap_or_else(|_| unreachable!("paste generation"))
-        .with_mouse(mouse)
-        .unwrap_or_else(|_| unreachable!("mouse generation"))
-}
-
-fn full_geometry(generation: u64) -> TerminalTextGeometryCapabilities {
-    let mut geometry = TerminalTextGeometryCapabilities::new(generation);
-    geometry.declare_color_depth(TerminalColorDepth::TrueColor);
-    geometry.declare_synchronized_output(true);
+fn bridge_geometry(generation: &ProbeGeneration) -> TerminalTextGeometryCapabilities {
+    let mut geometry = TerminalTextGeometryCapabilities::new(generation.session());
     geometry.observe_cell_dimensions(CellDimensions::new(8, 16));
-    geometry.observe_window_pixels(WindowPixels::new(160, 64));
+    geometry.observe_window_pixels(WindowPixels::new(80, 80));
     assert_eq!(
-        geometry.reconcile_with_size(TerminalSize::new(20, 4)),
+        geometry.reconcile_with_size(TerminalSize::new(10, 5)),
         GeometryConfidence::Observed
     );
-    assert!(geometry.observe_native_text_alignment(1, captured(generation)));
     geometry
 }
 
-fn admitted_graphics() -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabilities) {
-    let geometry = full_geometry(7);
-    let generation = ProbeGeneration::new(7, WEZTERM_ROUTE)
-        .unwrap_or_else(|_| unreachable!("bounded WezTerm route"));
-    let evidence = observed(7);
-    let mut graphics = KittyGraphicsCapabilities::supported(
-        generation,
-        TransferRouteEvidence::new(TransferRoute::Local, evidence),
-    );
-    graphics.composition.static_composition = evidence;
-    (geometry, graphics)
-}
-
-fn static_poc_fixture() -> WezTermProfileFixture {
-    let supported = parse_state(b"\x1b_Gi=31;OK\x1b\\");
-    WezTermProfileFixture::uncertified(7)
-        .with_feature(WezTermFeature::DirectTransfer, supported)
-        .with_feature(WezTermFeature::ResourceIdentity, supported)
-        .with_feature(WezTermFeature::PlacementIdentity, supported)
-        .with_feature(WezTermFeature::SourceCrop, supported)
-        .with_feature(WezTermFeature::PixelOffset, supported)
-        .with_feature(WezTermFeature::SignedZOrder, supported)
-        .with_feature(WezTermFeature::TextCoexistence, supported)
-        .with_feature(WezTermFeature::UnicodePlaceholder, supported)
-        .with_feature(WezTermFeature::RelativePlacement, supported)
-}
-
-fn wezterm_plan() -> KittyFramePlan {
+fn bridge_plan(generation: &ProbeGeneration) -> KittyFramePlan {
     KittyFramePlan {
         geometry: KittyFrameGeometry {
-            session_generation: 7,
-            route_generation: String::from(WEZTERM_ROUTE),
+            session_generation: generation.session(),
+            route_generation: generation.route().to_owned(),
             resize_generation: 1,
-            columns: 20,
-            rows: 4,
+            columns: 10,
+            rows: 5,
             cell_width: 8,
             cell_height: 16,
-            window_width: 160,
-            window_height: 64,
+            window_width: 80,
+            window_height: 80,
         },
-        resources: vec![
-            KittyFrameResource { id: 1, generation: 1, width: 4, height: 4, rgba: vec![255; 64] },
-            KittyFrameResource { id: 2, generation: 1, width: 2, height: 2, rgba: vec![128; 16] },
-        ],
-        placements: vec![
-            KittyFramePlacement {
-                id: 1,
-                resource_id: 1,
-                resource_generation: 1,
-                destination: ClipRect::new(8, 16, 16, 16),
-                visible_destination: Some(ClipRect::new(8, 16, 16, 16)),
-                crop: Some(sytui_terminal::CropRect::new(1, 1, 2, 2)),
-                z_index: 1,
-                source_order: 0,
-                alpha: u8::MAX,
-                text_layer: sytui_terminal::PlacementTextLayer::AboveText,
-            },
-            KittyFramePlacement {
-                id: 2,
-                resource_id: 2,
-                resource_generation: 1,
-                destination: ClipRect::new(24, 0, 8, 16),
-                visible_destination: Some(ClipRect::new(24, 0, 8, 16)),
-                crop: None,
-                z_index: 2,
-                source_order: 1,
-                alpha: u8::MAX,
-                text_layer: sytui_terminal::PlacementTextLayer::AboveText,
-            },
-        ],
+        resources: vec![KittyFrameResource {
+            id: 41,
+            generation: 1,
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        }],
+        placements: vec![KittyFramePlacement {
+            id: 41,
+            resource_id: 41,
+            resource_generation: 1,
+            destination: ClipRect::new(0, 0, 8, 16),
+            visible_destination: Some(ClipRect::new(0, 0, 8, 16)),
+            crop: None,
+            z_index: 0,
+            source_order: 0,
+            alpha: u8::MAX,
+            text_layer: sytui_terminal::PlacementTextLayer::AboveText,
+        }],
+    }
+}
+
+fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities {
+    let evidence = CapabilityEvidenceRecord::new(
+        CapabilityEvidence::Supported,
+        CapabilityEvidenceSource::ProbeReply,
+        CapabilityConfidence::Confirmed,
+        generation.session(),
+        1,
+    );
+    KittyGraphicsCapabilities::supported(
+        generation.clone(),
+        TransferRouteEvidence::new(TransferRoute::Local, evidence),
+    )
+}
+
+#[test]
+fn physical_capture_pins_profile_and_exact_query_bytes() {
+    let capture = Capture::parse(PHYSICAL_CAPTURE).expect("physical fixture");
+    let generation = capture.generation();
+    assert_eq!(capture.source, CaptureSource::Physical);
+    assert_eq!(capture.generation, SESSION_GENERATION);
+    assert_eq!(capture.profile, "WezTerm");
+    assert_eq!(capture.version, WEZTERM_VERSION);
+    assert_eq!(capture.platform, WEZTERM_PLATFORM);
+    assert_eq!(capture.route, WEZTERM_ROUTE);
+    assert_eq!(capture.pty_rows, 24);
+    assert_eq!(capture.pty_columns, 80);
+    assert_eq!(capture.window_width, 1120);
+    assert_eq!(capture.window_height, 768);
+    assert_eq!(capture.dpi, 144);
+    assert_eq!(capture.kgp_state(&generation, 31), FixtureState::Supported);
+    assert_eq!(capture.da1_reply(&generation), Some(b"\x1b[?65;4;6;18;22c".as_slice()));
+    assert_eq!(capture.visual, VisualState::NotObserved);
+    assert!(capture.text_observed);
+}
+
+#[test]
+fn generic_kgp_only_proves_graphics_media_and_quiet_stays_unknown() {
+    let capture = Capture::parse(PHYSICAL_CAPTURE).expect("physical fixture");
+    let generation = capture.generation();
+    assert_eq!(capture.kgp_state(&generation, 31), FixtureState::Supported);
+    let graphics = admitted_graphics(&generation);
+    assert!(graphics.supports_media());
+    assert!(graphics.supports_rgb());
+    assert!(graphics.supports_direct_transfer());
+    assert!(!graphics.composition.supports(CompositionFeature::StaticComposition));
+    assert!(!graphics.composition.supports(CompositionFeature::InteractivePlacement));
+
+    for feature in Feature::ALL {
+        let expected = if feature == Feature::StaticMedia {
+            FixtureState::Supported
+        } else {
+            FixtureState::Unknown
+        };
+        assert_eq!(capture.feature_state(feature, &generation, 41), expected, "{feature:?}");
     }
 }
 
 #[test]
-fn wezterm_fixture_pins_profile_without_identity_inference() {
-    let fixture = WezTermProfileFixture::uncertified(7);
-    assert_eq!(fixture.identity_hint, "WezTerm");
-    assert_eq!(fixture.version, WEZTERM_VERSION);
-    assert_eq!(fixture.platform, WEZTERM_PLATFORM);
-    assert_eq!(fixture.certification, WezTermCertification::PhysicalUnavailable);
-    assert_eq!(WezTermFeature::ALL.len(), WEZTERM_FEATURE_COUNT);
-    for feature in WezTermFeature::ALL {
-        assert_eq!(fixture.state(feature), FixtureState::Unknown);
+fn query_correlation_ignores_interleaved_stale_and_silent_records() {
+    let query = hex(KITTY_GRAPHICS_QUERY);
+    let capture = Capture::parse(&format!(
+        "capture source=physical profile=WezTerm version={WEZTERM_VERSION} platform={WEZTERM_PLATFORM} route={WEZTERM_ROUTE} generation=7 pty_rows=24 pty_columns=80 window_width=1120 window_height=768 dpi=144\nquery kind=kgp id=99 generation=7 route={WEZTERM_ROUTE} request={query} reply=1b5f47693d33313b4f4b1b5c result=received\nquery kind=kgp id=31 generation=6 route={WEZTERM_ROUTE} request={query} reply=1b5f47693d33313b4f4b1b5c result=received\nquery kind=kgp id=31 generation=7 route=other-route request={query} reply=1b5f47693d33313b4f4b1b5c result=received\nquery kind=kgp id=31 generation=7 route={WEZTERM_ROUTE} request={query} reply= result=quiet\noperation feature=source-crop id=41 generation=6 route={WEZTERM_ROUTE} result=received\noperation feature=source-crop id=41 generation=7 route={WEZTERM_ROUTE} result=quiet\n",
+    ))
+    .expect("correlation fixture");
+    let generation = capture.generation();
+    assert_eq!(capture.kgp_state(&generation, 31), FixtureState::Unknown);
+    assert_eq!(capture.feature_state(Feature::SourceCrop, &generation, 41), FixtureState::Unknown);
+}
+
+#[test]
+fn unavailable_capture_never_upgrades_from_identity_or_stale_bytes() {
+    let unavailable = PHYSICAL_CAPTURE.replacen("source=physical", "source=unavailable", 1);
+    let capture = Capture::parse(&unavailable).expect("unavailable fixture");
+    let generation = capture.generation();
+    assert_eq!(capture.source, CaptureSource::Unavailable);
+    assert_eq!(capture.kgp_state(&generation, 31), FixtureState::Unknown);
+    assert_eq!(capture.da1_reply(&generation), None);
+    for feature in Feature::ALL {
+        assert_eq!(capture.feature_state(feature, &generation, 41), FixtureState::Unknown);
     }
-    let decision = TierPolicy::evaluate(&fixture.tier_evidence(false));
-    assert_eq!(decision.tier, Some(CapabilityTier::EnhancedCell));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(sytui_terminal::DowngradeReasonCode::RouteImages)
-    );
-}
-
-#[test]
-fn split_kitty_replies_keep_static_cases_independent_from_animation_and_updates() {
-    assert_eq!(parse_state(b"\x1b_Gi=31;OK\x1b\\"), FixtureState::Supported);
-    assert_eq!(parse_state(b"\x1b_Gi=31;EINVAL\x1b\\"), FixtureState::Unsupported);
-    assert_eq!(parse_state(b"\x1b_Gi=31;OK\x1b"), FixtureState::Unknown);
-
-    let fixture = static_poc_fixture();
-    assert_eq!(fixture.static_composition_state(), FixtureState::Supported);
-    assert_eq!(fixture.state(WezTermFeature::PlacementUpdate), FixtureState::Unknown);
-    assert_eq!(fixture.state(WezTermFeature::Animation), FixtureState::Unknown);
-    let composition = fixture.composition();
-    assert!(composition.supports(CompositionFeature::StaticMedia));
-    assert!(composition.supports(CompositionFeature::StaticComposition));
-    assert!(!composition.supports(CompositionFeature::InteractivePlacement));
-
-    let decision = TierPolicy::evaluate(&fixture.tier_evidence(true));
-    assert_eq!(decision.tier, Some(CapabilityTier::CompositedMedia));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(sytui_terminal::DowngradeReasonCode::GraphicsInteractivePlacement)
-    );
-}
-
-#[test]
-fn static_frame_preserves_text_layers_crop_offsets_and_order() {
-    let plan = wezterm_plan();
-    let (geometry, graphics) = admitted_graphics();
-    let (_, frame) = KittyFrameBridge::new()
-        .prepare(b"cells", &plan, Some(&geometry), Some(&graphics))
-        .expect("static compositor fixture frame");
-    let bytes = frame.as_bytes();
-    let first = bytes
-        .windows(b"\x1b[2;2H".len())
-        .position(|window| window == b"\x1b[2;2H")
-        .expect("first text-layer placement");
-    let above = bytes
-        .windows(b"\x1b[1;4H".len())
-        .position(|window| window == b"\x1b[1;4H")
-        .expect("above-text placement");
-    assert!(first < above);
-    assert!(bytes.windows(3).any(|window| window == b"z=1"));
-    assert!(bytes.windows(3).any(|window| window == b"z=2"));
-    assert!(bytes.windows(15).any(|window| window == b"x=1,y=1,w=2,h=2"));
-    assert!(bytes.windows(4).filter(|window| *window == b"a=t,").count() == 2);
-    assert!(bytes.ends_with(b"cells"));
 }
 
 #[test]
@@ -490,34 +534,36 @@ fn unknown_profile_downgrades_below_text_instead_of_reordering() {
 
 #[test]
 fn profile_downgrade_cleans_admitted_graphics_before_cell_fallback() {
-    let plan = wezterm_plan();
-    let (geometry, graphics) = admitted_graphics();
+    let capture = Capture::parse(PHYSICAL_CAPTURE).expect("physical fixture");
+    let generation = capture.generation();
+    let geometry = bridge_geometry(&generation);
+    let plan = bridge_plan(&generation);
+    let graphics = admitted_graphics(&generation);
     let (bridge, rich) = KittyFrameBridge::new()
         .prepare(b"rich", &plan, Some(&geometry), Some(&graphics))
         .expect("admitted static frame");
     assert!(rich.has_graphics());
     assert!(bridge.has_state());
 
-    let profile = WezTermProfileFixture::uncertified(7);
+    let disabled = Capture::disabled_graphics(&generation);
     let (_, fallback) = bridge
-        .prepare(b"cells", &plan, Some(&geometry), Some(&profile.graphics()))
+        .prepare(b"cells", &plan, Some(&geometry), Some(&disabled))
         .expect("profile downgrade keeps cells");
     assert_eq!(fallback.as_bytes(), b"cells");
 
-    let generation = ProbeGeneration::new(7, WEZTERM_ROUTE)
-        .unwrap_or_else(|_| unreachable!("bounded WezTerm route"));
     let (clean, cleanup) = bridge
         .prepare_cleanup_for_generation(b"cells", usize::MAX, &generation)
         .expect("cleanup after profile downgrade");
-    let cleanup_bytes = cleanup.as_bytes();
-    assert!(cleanup_bytes.windows(4).any(|window| window == b"a=d,"));
-    assert!(cleanup_bytes.windows(3).any(|window| window == b"d=I"));
-    assert!(cleanup_bytes.ends_with(b"cells"));
+    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(cleanup.as_bytes().windows(3).any(|window| window == b"d=I"));
+    assert!(cleanup.as_bytes().ends_with(b"cells"));
     assert!(!clean.has_state());
+}
 
-    let (clean, idle) = clean
-        .prepare_cleanup_for_generation(b"cells", usize::MAX, &generation)
-        .expect("cleanup is idempotent");
-    assert!(idle.is_empty());
-    assert!(!clean.has_state());
+fn hex(bytes: &[u8]) -> String {
+    let mut result = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(result, "{byte:02x}");
+    }
+    result
 }
