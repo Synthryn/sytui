@@ -1,4 +1,4 @@
-import type { UIActionBinding, UIStyle } from "@sytui/jsx";
+import { View as NativeView, type UIActionBinding, type UIChild, type UIStyle } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
 
@@ -57,4 +57,31 @@ export function drawerCells(
     kind: "cells",
     value: Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0,
   });
+}
+
+/** Keep modal overlays tied to a retained non-overlay owner for native scope derivation. */
+export function withModalBackdrop(
+  children: UIChild | undefined,
+  layer: string,
+): UIChild | undefined {
+  if (layer !== "modal" || hasModalBackdrop(children)) return children;
+  const backdrop = NativeView({
+    stacking: "backdrop",
+    style: {
+      layout: { width: drawerCells(0), height: drawerCells(0), overflow: "clip" },
+      interaction: { disabled: false, focusable: false, pointerEvents: "none" },
+    },
+  });
+  return children === undefined ? backdrop : [children, backdrop];
+}
+
+function hasModalBackdrop(children: UIChild | undefined): boolean {
+  if (children === undefined || children === null || typeof children === "boolean") return false;
+  if (isChildArray(children)) return children.some(hasModalBackdrop);
+  if (typeof children !== "object") return false;
+  return children.props.stacking === "backdrop";
+}
+
+function isChildArray(value: UIChild): value is readonly UIChild[] {
+  return Array.isArray(value);
 }

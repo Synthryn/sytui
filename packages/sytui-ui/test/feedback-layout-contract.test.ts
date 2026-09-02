@@ -35,6 +35,27 @@ function expectBounded(rendered: NativeRendered, columns: number): void {
   }
 }
 
+function requiredSceneNode(rendered: NativeRendered, nodeId: string | undefined) {
+  if (nodeId === undefined) throw new Error("native toast scene node is missing");
+  const node = rendered.scene.nodes.find((candidate) => candidate.id === nodeId);
+  if (node === undefined) throw new Error(`native toast scene node ${nodeId} is missing`);
+  return node;
+}
+
+function requiredNativePlacement(rendered: NativeRendered, nodeId: string) {
+  const placement = rendered.native.geometry?.placements.find(
+    (candidate) => candidate.node === nodeId,
+  );
+  if (placement === undefined) throw new Error(`native toast placement ${nodeId} is missing`);
+  return placement;
+}
+
+function requiredOverlayNode(rendered: NativeRendered) {
+  const node = rendered.scene.nodes.find((candidate) => candidate.props.kind === "overlay");
+  if (node === undefined) throw new Error("native toast overlay node is missing");
+  return node;
+}
+
 describe("@sytui/ui feedback and layout contracts", () => {
   it("uses theme defaults while preserving caller classes", () => {
     expect(
@@ -67,6 +88,83 @@ describe("@sytui/ui feedback and layout contracts", () => {
     ];
     expect(surfaces).toHaveLength(4);
     for (const surface of surfaces) expectBounded(renderAt(surface, 20), 20);
+  });
+
+  it("keeps modal toast scope evidence layout-neutral", () => {
+    const modalToast = Toast({
+      id: "toast",
+      layer: "modal",
+      message: "toast",
+      open: true,
+    });
+    const popoverToast = Toast({
+      id: "toast",
+      layer: "popover",
+      message: "toast",
+      open: true,
+    });
+    const modal = renderAt(modalToast, 20);
+    const popover = renderAt(popoverToast, 20);
+    const modalRoot = requiredOverlayNode(modal);
+    const popoverRoot = requiredOverlayNode(popover);
+    expect(modalRoot.props).toMatchObject({ kind: "overlay", layer: "modal" });
+    expect(popoverRoot.props).toMatchObject({ kind: "overlay", layer: "popover" });
+
+    const modalPlacement = requiredNativePlacement(modal, modalRoot.id);
+    const popoverPlacement = requiredNativePlacement(popover, popoverRoot.id);
+    expect({
+      rect: modalPlacement.rect,
+      contentRect: modalPlacement.contentRect,
+      clippedRect: modalPlacement.clippedRect,
+      scrollExtent: modalPlacement.scrollExtent,
+      scrollOffset: modalPlacement.scrollOffset,
+      visible: modalPlacement.visible,
+      isOverlay: modalPlacement.isOverlay,
+    }).toEqual({
+      rect: popoverPlacement.rect,
+      contentRect: popoverPlacement.contentRect,
+      clippedRect: popoverPlacement.clippedRect,
+      scrollExtent: popoverPlacement.scrollExtent,
+      scrollOffset: popoverPlacement.scrollOffset,
+      visible: popoverPlacement.visible,
+      isOverlay: popoverPlacement.isOverlay,
+    });
+    expect(modalPlacement.zIndex).toBe(2);
+    expect(popoverPlacement.zIndex).toBe(1);
+
+    const modalBackdrop = requiredSceneNode(modal, modal.scene.nodes.at(-1)?.id);
+    expect(modalBackdrop.semantics).toBeNull();
+    expect(modalBackdrop.style).toMatchObject({
+      layout: {
+        width: { kind: "cells", value: 0 },
+        height: { kind: "cells", value: 0 },
+        overflow: "clip",
+      },
+      interaction: { focusable: false, pointerEvents: "none" },
+    });
+    expect(modal.accessibility.nodes).not.toContainEqual(
+      expect.objectContaining({ id: modalBackdrop.id }),
+    );
+    expect(modal.interaction.targets).toContainEqual(
+      expect.objectContaining({
+        nodeId: BigInt(modalBackdrop.id),
+        focusable: false,
+        pointerEvents: "none",
+        visible: false,
+      }),
+    );
+    expect(modal.interaction.hitRegions).toContainEqual(
+      expect.objectContaining({
+        targetId: BigInt(modalBackdrop.id),
+        pointerEvents: "none",
+        visible: false,
+      }),
+    );
+    expect(requiredNativePlacement(modal, modalBackdrop.id)).toMatchObject({
+      backdrop: true,
+      rect: { width: 0, height: 0 },
+      visible: false,
+    });
   });
 
   it("keeps the compact split pane inert and pairs divider keyboard and pointer routes", () => {

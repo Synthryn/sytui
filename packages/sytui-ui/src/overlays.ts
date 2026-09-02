@@ -26,6 +26,7 @@ import {
 import { cleanProps, dismissBindings, editorBindings } from "./component-utils.ts";
 import type { CatalogueComponent, EditorProps, PopoverProps } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { mergeUIClassName } from "./theme.ts";
 
 const EDITOR_POINTER_DESCRIPTION =
@@ -69,7 +70,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children: anchoredPopoverChildren(children, anchorId, label),
+      children: withModalBackdrop(anchoredPopoverChildren(children, anchorId, label), layer),
       layer,
       className: mergeUIClassName(
         rest.style?.recipe === undefined && !transparent ? "bg-surface" : undefined,

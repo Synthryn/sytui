@@ -20,6 +20,7 @@ import {
 import { cleanProps, dismissBindings } from "./component-utils.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
+import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
 /** Semantic tones shared by transient and persistent feedback surfaces. */
@@ -217,30 +218,47 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
       }),
     );
   }
+  const content = feedbackChildren({
+    children,
+    ownerId: rest.id,
+    narrow,
+    title: toastTitle,
+    message,
+    description: toastDescription,
+    tone,
+    loading,
+    dismissible,
+    dismissLabel,
+    closeCommandId,
+    unavailable,
+    label,
+  });
+  const surfaceStyle = feedbackStyle(rest.style, unavailable, actions !== undefined, narrow);
+  const modal = overlay && layer === "modal";
   const surface = cleanProps({
     ...rest,
-    children: feedbackChildren({
-      children,
-      ownerId: rest.id,
-      narrow,
-      title: toastTitle,
-      message,
-      description: toastDescription,
-      tone,
-      loading,
-      dismissible,
-      dismissLabel,
-      closeCommandId,
-      unavailable,
-      label,
-    }),
+    children: withModalBackdrop(
+      modal
+        ? NativeView({
+            children: content,
+            style: {
+              layout: {
+                direction: surfaceStyle.layout?.direction ?? "column",
+                gap: rest.style?.layout?.gap ?? 1,
+                overflow: surfaceStyle.layout?.overflow ?? "clip",
+              },
+            },
+          })
+        : content,
+      overlay ? layer : "system",
+    ),
     className: mergeUIClassName(
       rest.style?.recipe === undefined ? feedbackClassName(tone, loading, unavailable) : undefined,
       sourceClassName,
     ),
     ...(overlay ? { layer } : {}),
     label,
-    style: feedbackStyle(rest.style, unavailable, actions !== undefined, narrow),
+    style: modal ? { ...surfaceStyle, layout: { ...surfaceStyle.layout, gap: 0 } } : surfaceStyle,
     semantics: feedbackSemantics(
       rest.semantics,
       label,
@@ -417,7 +435,7 @@ function dialogOverlay(options: DialogOverlayOptions): UIElement {
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children,
+      children: withModalBackdrop(children, layer),
       className: mergeUIClassName(
         style.recipe === undefined
           ? (surfaceClassName ?? UI_THEME_CLASS_NAMES["ui-dialog"])
