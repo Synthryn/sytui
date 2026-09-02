@@ -695,6 +695,16 @@ impl StyleRegistryEntry {
         &self.initial_value
     }
 
+    /// Validate a candidate value against this property's canonical schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns a schema mismatch when the value kind or bounds do not match
+    /// this entry.
+    pub fn validate_value(&self, value: &StyleValue) -> Result<(), StyleRegistryError> {
+        value.validate_against(&self.value_type)
+    }
+
     /// Return the inheritance rule.
     pub const fn inheritance(&self) -> StyleInheritance {
         self.inheritance

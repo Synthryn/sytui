@@ -185,9 +185,10 @@ pub use screen::{
     ScreenBufferError, ScreenCell, ScreenGlyph,
 };
 pub use style_catalog::{
-    CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_MANIFEST_DIGEST,
-    StyleCatalog, StyleCatalogEntry, StyleInvalidation, StyleInvalidationClass,
-    StylePropertyFamily, StyleSupport, canonical_style_catalog, canonical_style_registry,
+    CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
+    STYLE_CATALOG_MANIFEST_DIGEST, STYLE_UTILITY_INVENTORY, StyleCatalog, StyleCatalogEntry,
+    StyleCatalogValuePolicy, StyleInvalidation, StyleInvalidationClass, StylePropertyFamily,
+    StyleSupport, StyleUtilityContract, canonical_style_catalog, canonical_style_registry,
 };
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,
