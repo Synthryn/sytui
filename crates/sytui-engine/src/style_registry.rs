@@ -1,8 +1,7 @@
 //! Canonical, versioned metadata for `StyleIR` properties.
 //!
-//! The registry is the native source of truth for property identity and
-//! admission metadata.  Frontends may consume the generated declaration
-//! text, but they do not define property names, values, inheritance, or
+//! Rust owns property identity and admission metadata. Frontends consume the
+//! generated declaration text; they do not define property values or
 //! fallback behavior.
 
 use std::{fmt, fmt::Write as _, str};
@@ -15,54 +14,74 @@ use crate::{LayoutLength, PaintColor};
 pub const STYLE_REGISTRY_MAGIC: [u8; 4] = *b"SYRG";
 /// Registry revision currently emitted by the engine.
 pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 1);
-/// Alias for callers that refer to the registry's version explicitly.
-pub type StyleRegistryRevision = Revision;
+/// SHA-256 digest of the checked-in registry manifest's canonical contents.
+pub const STYLE_REGISTRY_MANIFEST_DIGEST: &str =
+    "7a58026d1a3632e0a6d37824943e8294b93ea5d26926f456e130f7abb2c273f9";
+/// Namespace reserved for core properties.
+pub const STYLE_CORE_NAMESPACE: &str = "sytui.core";
 
-/// The lowest valid property identifier.
+/// First valid property identifier.
 pub const STYLE_PROPERTY_ID_MIN: u32 = 1;
-/// The highest identifier reserved for core properties.
+/// Last identifier reserved for core properties.
 pub const STYLE_PROPERTY_ID_CORE_MAX: u32 = 0x7fff_ffff;
-/// The first identifier available to an explicitly reserved extension range.
+/// First identifier available to an explicitly owned extension range.
 pub const STYLE_PROPERTY_ID_EXTENSION_MIN: u32 = 0x8000_0000;
-/// The highest representable property identifier.
+/// Maximum representable property identifier.
 pub const STYLE_PROPERTY_ID_MAX: u32 = u32::MAX;
-/// Maximum number of properties in one registry.
-pub const MAX_STYLE_REGISTRY_ENTRIES: usize = 65_536;
-/// Maximum number of reserved extension ranges in one registry.
-pub const MAX_STYLE_EXTENSION_RANGES: usize = 256;
-/// Maximum UTF-8 bytes in one property name.
+
+/// Maximum entries in one registry.
+pub const MAX_STYLE_REGISTRY_ENTRIES: usize = 512;
+/// Maximum owned extension ranges in one registry.
+pub const MAX_STYLE_EXTENSION_RANGES: usize = 64;
+/// Maximum encoded registry bytes.
+pub const MAX_STYLE_REGISTRY_BYTES: usize = 256 * 1024;
+/// Maximum generated frontend declaration bytes.
+pub const MAX_STYLE_FRONTEND_METADATA_BYTES: usize = 512 * 1024;
+/// Maximum UTF-8 bytes in a namespace.
+pub const MAX_STYLE_NAMESPACE_BYTES: usize = 64;
+/// Maximum UTF-8 bytes in a property name.
 pub const MAX_STYLE_PROPERTY_NAME_BYTES: usize = 128;
-/// Maximum UTF-8 bytes in one string-valued initial value.
+/// Maximum UTF-8 bytes in one text or enum value.
 pub const MAX_STYLE_INITIAL_VALUE_BYTES: usize = 4_096;
-/// Maximum bytes in one binary-valued initial value.
+/// Maximum bytes in one opaque initial value.
 pub const MAX_STYLE_INITIAL_BYTES: usize = 4_096;
+/// Maximum enum members in one property vocabulary.
+pub const MAX_STYLE_ENUM_VALUES: usize = 128;
+/// Maximum aggregate UTF-8 bytes in one enum vocabulary.
+pub const MAX_STYLE_ENUM_BYTES: usize = 4_096;
 
 /// Classification for a registry construction or decoding failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StyleRegistryErrorKind {
     /// A registry or requested revision cannot be consumed.
     IncompatibleRevision,
-    /// A property identifier is zero or outside its permitted range.
+    /// A property identifier is zero or invalid.
     InvalidPropertyId,
+    /// A namespace is empty, oversized, or contains forbidden characters.
+    InvalidNamespace,
     /// A property name is empty, oversized, or contains forbidden characters.
     InvalidPropertyName,
-    /// An initial value does not match its declared value type.
+    /// A value schema or initial value is invalid.
     InvalidValue,
+    /// A value does not satisfy its declared schema.
+    SchemaMismatch,
     /// Two entries use the same property identifier.
     DuplicatePropertyId,
-    /// Two entries use the same property name.
+    /// Two entries use the same property name in one namespace.
     DuplicatePropertyName,
     /// An entry refers to an extension range that was not reserved.
     UnknownProperty,
-    /// Two metadata records claim incompatible meanings for one identity.
+    /// Metadata records claim incompatible meanings.
     ConflictingProperty,
     /// An extension range is malformed.
     InvalidExtensionRange,
-    /// Extension ranges overlap without being the same range.
+    /// Extension ranges overlap.
     ExtensionRangeOverlap,
+    /// An extension entry has a different owner from its range.
+    ExtensionOwnershipConflict,
     /// A serialized payload contains an unknown or non-canonical value.
     InvalidEncoding,
-    /// A serialized or constructed collection exceeds a hard bound.
+    /// A collection or aggregate payload exceeds a hard bound.
     LimitExceeded,
 }
 
@@ -123,7 +142,7 @@ impl StylePropertyId {
         self.0
     }
 
-    /// Return whether this identifier belongs to the reserved extension half.
+    /// Return whether this identifier belongs to the extension half.
     pub const fn is_extension(self) -> bool {
         self.0 >= STYLE_PROPERTY_ID_EXTENSION_MIN
     }
@@ -140,21 +159,27 @@ impl fmt::Display for StylePropertyId {
     }
 }
 
-/// An explicitly reserved range for extension-owned properties.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+/// An owned, inclusive range for extension properties.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StyleExtensionRange {
+    namespace: String,
     start: StylePropertyId,
     end: StylePropertyId,
 }
 
 impl StyleExtensionRange {
-    /// Construct an extension range from inclusive raw identifiers.
+    /// Construct an extension range owned by `namespace`.
     ///
     /// # Errors
     ///
-    /// Returns an error when either endpoint is a core/zero identifier or the
-    /// endpoints are reversed.
-    pub fn try_new(start: u32, end: u32) -> Result<Self, StyleRegistryError> {
+    /// Returns an error when the namespace, endpoints, or ordering is invalid.
+    pub fn new(
+        namespace: impl Into<String>,
+        start: u32,
+        end: u32,
+    ) -> Result<Self, StyleRegistryError> {
+        let namespace = namespace.into();
+        validate_namespace(&namespace)?;
         if start < STYLE_PROPERTY_ID_EXTENSION_MIN
             || end < STYLE_PROPERTY_ID_EXTENSION_MIN
             || start > end
@@ -164,67 +189,68 @@ impl StyleExtensionRange {
                 "extension range must be ordered and use extension identifiers",
             ));
         }
-        Ok(Self { start: StylePropertyId(start), end: StylePropertyId(end) })
+        Ok(Self { namespace, start: StylePropertyId(start), end: StylePropertyId(end) })
     }
 
-    /// Alias for [`Self::try_new`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::try_new`].
-    pub fn new(start: u32, end: u32) -> Result<Self, StyleRegistryError> {
-        Self::try_new(start, end)
+    /// Return the stable owning namespace.
+    pub fn namespace(&self) -> &str {
+        &self.namespace
     }
 
     /// Return the first identifier in the inclusive range.
-    pub const fn start(self) -> StylePropertyId {
+    pub const fn start(&self) -> StylePropertyId {
         self.start
     }
 
     /// Return the final identifier in the inclusive range.
-    pub const fn end(self) -> StylePropertyId {
+    pub const fn end(&self) -> StylePropertyId {
         self.end
     }
 
     /// Return whether `id` is covered by this range.
-    pub const fn contains(self, id: StylePropertyId) -> bool {
+    pub const fn contains(&self, id: StylePropertyId) -> bool {
         id.get() >= self.start.get() && id.get() <= self.end.get()
     }
 
-    /// Return whether this range fully contains `other`.
-    pub const fn contains_range(self, other: Self) -> bool {
-        self.start.get() <= other.start.get() && self.end.get() >= other.end.get()
+    /// Return whether this range fully contains `other` for the same owner.
+    pub fn contains_range(&self, other: &Self) -> bool {
+        self.namespace == other.namespace
+            && self.start.get() <= other.start.get()
+            && self.end.get() >= other.end.get()
     }
 }
 
-/// Type contract for a property initial value.
+/// Kind of a typed `StyleIR` property value.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum StyleValueType {
-    /// A boolean value.
+pub enum StyleValueKind {
+    /// Boolean value.
     Boolean,
-    /// A signed integer value.
+    /// Signed integer value.
     Integer,
-    /// A deterministic signed numeric value.
-    Number,
-    /// A bounded cell length consumed by the existing layout model.
+    /// Decimal fixed-point value represented by a raw integer and scale.
+    FixedPoint,
+    /// Rational value represented by a numerator and positive denominator.
+    Fraction,
+    /// Existing bounded cell length.
     Length,
-    /// An RGBA color consumed by the existing paint model.
+    /// Existing RGBA paint color.
     Color,
     /// Arbitrary user-facing text.
     Text,
-    /// Bounded opaque bytes.
+    /// Opaque bounded bytes.
     Bytes,
-    /// A named value from a property-owned enum vocabulary.
+    /// Member of a property-owned vocabulary.
     Enum,
 }
 
-impl StyleValueType {
+impl StyleValueKind {
     /// Return the stable metadata spelling.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Boolean => "boolean",
             Self::Integer => "integer",
-            Self::Number => "number",
+            Self::FixedPoint => "fixed-point",
+            Self::Fraction => "fraction",
             Self::Length => "length",
             Self::Color => "color",
             Self::Text => "text",
@@ -234,51 +260,263 @@ impl StyleValueType {
     }
 }
 
-/// Typed value permitted as a property initial value.
+/// Complete typed schema owned by one registry property.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StyleValueType {
+    /// A boolean schema.
+    Boolean,
+    /// A signed integer with inclusive bounds.
+    Integer { min: i64, max: i64 },
+    /// A fixed-point raw integer with decimal `scale` and raw bounds.
+    FixedPoint { scale: u8, min_raw: i64, max_raw: i64 },
+    /// A fraction with positive denominator and numerator bounds.
+    Fraction { max_denominator: u64, min_numerator: i64, max_numerator: i64 },
+    /// A length constrained by canonical `StyleIR` layout limits.
+    Length { max_fixed: u32, max_percent: u32, max_flex_weight: u32 },
+    /// An RGBA color schema.
+    Color,
+    /// Text with a UTF-8 byte bound.
+    Text { max_bytes: u32 },
+    /// Opaque bytes with a byte bound.
+    Bytes { max_bytes: u32 },
+    /// A sorted, unique enum vocabulary.
+    Enum { values: Vec<String> },
+}
+
+impl StyleValueType {
+    /// Construct an integer schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `min` is greater than `max`.
+    pub fn integer(min: i64, max: i64) -> Result<Self, StyleRegistryError> {
+        if min > max {
+            return Err(invalid_schema("integer schema minimum exceeds maximum"));
+        }
+        Ok(Self::Integer { min, max })
+    }
+
+    /// Construct a fixed-point schema with raw bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when raw bounds are reversed.
+    pub fn fixed_point(scale: u8, min_raw: i64, max_raw: i64) -> Result<Self, StyleRegistryError> {
+        if min_raw > max_raw {
+            return Err(invalid_schema("fixed-point schema minimum exceeds maximum"));
+        }
+        Ok(Self::FixedPoint { scale, min_raw, max_raw })
+    }
+
+    /// Construct a fraction schema with bounded denominator and numerator.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when denominator or numerator bounds are invalid.
+    pub fn fraction(
+        max_denominator: u64,
+        min_numerator: i64,
+        max_numerator: i64,
+    ) -> Result<Self, StyleRegistryError> {
+        if max_denominator == 0 || min_numerator > max_numerator {
+            return Err(invalid_schema("fraction schema bounds are invalid"));
+        }
+        Ok(Self::Fraction { max_denominator, min_numerator, max_numerator })
+    }
+
+    /// Construct the canonical bounded `StyleIR` length schema.
+    pub const fn length() -> Self {
+        Self::Length {
+            max_fixed: crate::style_ir::MAX_STYLE_DIMENSION,
+            max_percent: crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS,
+            max_flex_weight: crate::style_ir::MAX_STYLE_FLEX_WEIGHT,
+        }
+    }
+
+    /// Construct text with a bound no larger than the registry limit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `max_bytes` is zero or exceeds the registry limit.
+    pub fn text(max_bytes: usize) -> Result<Self, StyleRegistryError> {
+        let max_bytes =
+            u32::try_from(max_bytes).map_err(|_| limit_error("text schema bound is too large"))?;
+        if max_bytes == 0
+            || usize::try_from(max_bytes).unwrap_or(usize::MAX) > MAX_STYLE_INITIAL_VALUE_BYTES
+        {
+            return Err(limit_error("text schema bound is outside the registry limit"));
+        }
+        Ok(Self::Text { max_bytes })
+    }
+
+    /// Construct opaque bytes with a bound no larger than the registry limit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `max_bytes` is zero or exceeds the registry limit.
+    pub fn bytes(max_bytes: usize) -> Result<Self, StyleRegistryError> {
+        let max_bytes =
+            u32::try_from(max_bytes).map_err(|_| limit_error("bytes schema bound is too large"))?;
+        if max_bytes == 0
+            || usize::try_from(max_bytes).unwrap_or(usize::MAX) > MAX_STYLE_INITIAL_BYTES
+        {
+            return Err(limit_error("bytes schema bound is outside the registry limit"));
+        }
+        Ok(Self::Bytes { max_bytes })
+    }
+
+    /// Construct a sorted enum vocabulary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an empty, duplicate, oversized, or invalid member.
+    pub fn enumeration<I, S>(values: I) -> Result<Self, StyleRegistryError>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let mut values: Vec<String> =
+            collect_bounded(values, MAX_STYLE_ENUM_VALUES, "enum vocabulary exceeds its limit")?
+                .into_iter()
+                .map(Into::into)
+                .collect();
+        if values.is_empty() {
+            return Err(invalid_schema("enum vocabulary must contain at least one member"));
+        }
+        for value in &values {
+            validate_initial_string(value)?;
+        }
+        values.sort_unstable();
+        if values.windows(2).any(|pair| pair[0] == pair[1]) {
+            return Err(invalid_schema("enum vocabulary members must be unique"));
+        }
+        let bytes = values.iter().try_fold(0_usize, |total, value| {
+            total
+                .checked_add(value.len())
+                .ok_or_else(|| limit_error("enum vocabulary size overflow"))
+        })?;
+        if bytes > MAX_STYLE_ENUM_BYTES {
+            return Err(limit_error("enum vocabulary exceeds its byte limit"));
+        }
+        Ok(Self::Enum { values })
+    }
+
+    /// Return the kind represented by this schema.
+    pub const fn kind(&self) -> StyleValueKind {
+        match self {
+            Self::Boolean => StyleValueKind::Boolean,
+            Self::Integer { .. } => StyleValueKind::Integer,
+            Self::FixedPoint { .. } => StyleValueKind::FixedPoint,
+            Self::Fraction { .. } => StyleValueKind::Fraction,
+            Self::Length { .. } => StyleValueKind::Length,
+            Self::Color => StyleValueKind::Color,
+            Self::Text { .. } => StyleValueKind::Text,
+            Self::Bytes { .. } => StyleValueKind::Bytes,
+            Self::Enum { .. } => StyleValueKind::Enum,
+        }
+    }
+
+    /// Return the enum vocabulary, when this is an enum schema.
+    pub fn enum_values(&self) -> Option<&[String]> {
+        match self {
+            Self::Enum { values } => Some(values),
+            _ => None,
+        }
+    }
+
+    fn validate(&self) -> Result<(), StyleRegistryError> {
+        match self {
+            Self::Boolean | Self::Color => Ok(()),
+            Self::Integer { min, max } if min <= max => Ok(()),
+            Self::Integer { .. } => Err(invalid_schema("integer schema bounds are invalid")),
+            Self::FixedPoint { min_raw, max_raw, .. } if min_raw <= max_raw => Ok(()),
+            Self::FixedPoint { .. } => Err(invalid_schema("fixed-point schema bounds are invalid")),
+            Self::Fraction { max_denominator, min_numerator, max_numerator }
+                if *max_denominator > 0 && min_numerator <= max_numerator =>
+            {
+                Ok(())
+            }
+            Self::Fraction { .. } => Err(invalid_schema("fraction schema bounds are invalid")),
+            Self::Length { max_fixed, max_percent, max_flex_weight }
+                if *max_fixed <= crate::style_ir::MAX_STYLE_DIMENSION
+                    && *max_percent <= crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS
+                    && *max_flex_weight <= crate::style_ir::MAX_STYLE_FLEX_WEIGHT =>
+            {
+                Ok(())
+            }
+            Self::Length { .. } => {
+                Err(invalid_schema("length schema exceeds canonical StyleIR bounds"))
+            }
+            Self::Text { max_bytes }
+                if *max_bytes > 0
+                    && usize::try_from(*max_bytes).unwrap_or(usize::MAX)
+                        <= MAX_STYLE_INITIAL_VALUE_BYTES =>
+            {
+                Ok(())
+            }
+            Self::Text { .. } => Err(invalid_schema("text schema exceeds registry bounds")),
+            Self::Bytes { max_bytes }
+                if *max_bytes > 0
+                    && usize::try_from(*max_bytes).unwrap_or(usize::MAX)
+                        <= MAX_STYLE_INITIAL_BYTES =>
+            {
+                Ok(())
+            }
+            Self::Bytes { .. } => Err(invalid_schema("bytes schema exceeds registry bounds")),
+            Self::Enum { values } => {
+                if values.is_empty() || values.len() > MAX_STYLE_ENUM_VALUES {
+                    return Err(invalid_schema("enum schema has an invalid vocabulary size"));
+                }
+                if values.windows(2).any(|pair| pair[0] >= pair[1]) {
+                    return Err(invalid_schema("enum vocabulary must be sorted and unique"));
+                }
+                let bytes = values.iter().try_fold(0_usize, |total, value| {
+                    validate_initial_string(value)?;
+                    total
+                        .checked_add(value.len())
+                        .ok_or_else(|| limit_error("enum vocabulary size overflow"))
+                })?;
+                if bytes > MAX_STYLE_ENUM_BYTES {
+                    return Err(invalid_schema("enum vocabulary exceeds its byte limit"));
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Typed value used as a property initial value.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StyleValue {
-    /// A boolean initial value.
+    /// Boolean value.
     Boolean(bool),
-    /// A signed integer initial value.
+    /// Signed integer value.
     Integer(i64),
-    /// A deterministic signed numeric initial value.
-    Number(i64),
-    /// A bounded cell length from the existing layout model.
+    /// Fixed-point raw value and decimal scale.
+    FixedPoint { raw: i64, scale: u8 },
+    /// Fraction numerator and positive denominator.
+    Fraction { numerator: i64, denominator: u64 },
+    /// Existing bounded cell length.
     Length(LayoutLength),
-    /// An RGBA color from the existing paint model.
+    /// Existing RGBA paint color.
     Color(PaintColor),
-    /// Arbitrary user-facing text.
+    /// UTF-8 text value.
     Text(String),
-    /// Bounded opaque bytes.
+    /// Opaque bounded bytes.
     Bytes(Vec<u8>),
-    /// A property-owned enum member.
+    /// Enum vocabulary member.
     Enum(String),
 }
 
 impl StyleValue {
-    /// Construct a boolean value.
-    pub const fn boolean(value: bool) -> Self {
-        Self::Boolean(value)
+    /// Construct a fixed-point value.
+    pub const fn fixed_point(raw: i64, scale: u8) -> Self {
+        Self::FixedPoint { raw, scale }
     }
 
-    /// Construct an integer value.
-    pub const fn integer(value: i64) -> Self {
-        Self::Integer(value)
-    }
-
-    /// Construct a numeric value.
-    pub const fn number(value: i64) -> Self {
-        Self::Number(value)
-    }
-
-    /// Construct a length value using the existing layout representation.
-    pub const fn length(value: LayoutLength) -> Self {
-        Self::Length(value)
-    }
-
-    /// Construct a color value using the existing paint representation.
-    pub const fn color(value: PaintColor) -> Self {
-        Self::Color(value)
+    /// Construct a fraction value.
+    pub const fn fraction(numerator: i64, denominator: u64) -> Self {
+        Self::Fraction { numerator, denominator }
     }
 
     /// Construct a text value.
@@ -286,79 +524,169 @@ impl StyleValue {
         Self::Text(value.into())
     }
 
-    /// Construct an opaque byte value.
+    /// Construct opaque bytes.
     pub fn bytes(value: impl Into<Vec<u8>>) -> Self {
         Self::Bytes(value.into())
     }
 
-    /// Construct an enum member value.
-    pub fn enum_value(value: impl Into<String>) -> Self {
+    /// Construct an enum member.
+    pub fn enum_member(value: impl Into<String>) -> Self {
         Self::Enum(value.into())
     }
 
-    /// Return the value's type contract.
-    pub const fn value_type(&self) -> StyleValueType {
+    /// Return the value kind without erasing numeric representation.
+    pub const fn kind(&self) -> StyleValueKind {
         match self {
-            Self::Boolean(_) => StyleValueType::Boolean,
-            Self::Integer(_) => StyleValueType::Integer,
-            Self::Number(_) => StyleValueType::Number,
-            Self::Length(_) => StyleValueType::Length,
-            Self::Color(_) => StyleValueType::Color,
-            Self::Text(_) => StyleValueType::Text,
-            Self::Bytes(_) => StyleValueType::Bytes,
-            Self::Enum(_) => StyleValueType::Enum,
+            Self::Boolean(_) => StyleValueKind::Boolean,
+            Self::Integer(_) => StyleValueKind::Integer,
+            Self::FixedPoint { .. } => StyleValueKind::FixedPoint,
+            Self::Fraction { .. } => StyleValueKind::Fraction,
+            Self::Length(_) => StyleValueKind::Length,
+            Self::Color(_) => StyleValueKind::Color,
+            Self::Text(_) => StyleValueKind::Text,
+            Self::Bytes(_) => StyleValueKind::Bytes,
+            Self::Enum(_) => StyleValueKind::Enum,
         }
     }
 
-    /// Alias for [`Self::value_type`].
-    pub const fn kind(&self) -> StyleValueType {
-        self.value_type()
+    fn validate_against(&self, schema: &StyleValueType) -> Result<(), StyleRegistryError> {
+        if self.kind() != schema.kind() {
+            return Err(schema_mismatch("value kind does not match schema"));
+        }
+        match (self, schema) {
+            (Self::Boolean(_), StyleValueType::Boolean)
+            | (Self::Color(_), StyleValueType::Color) => Ok(()),
+            (Self::Integer(value), StyleValueType::Integer { min, max })
+                if *value >= *min && *value <= *max =>
+            {
+                Ok(())
+            }
+            (Self::Integer(_), StyleValueType::Integer { .. }) => {
+                Err(schema_mismatch("integer is outside schema bounds"))
+            }
+            (
+                Self::FixedPoint { raw, scale },
+                StyleValueType::FixedPoint { scale: expected, min_raw, max_raw },
+            ) if scale == expected && *raw >= *min_raw && *raw <= *max_raw => Ok(()),
+            (Self::FixedPoint { .. }, StyleValueType::FixedPoint { .. }) => {
+                Err(schema_mismatch("fixed-point value is outside schema bounds"))
+            }
+            (
+                Self::Fraction { numerator, denominator },
+                StyleValueType::Fraction { max_denominator, min_numerator, max_numerator },
+            ) if *denominator > 0
+                && *denominator <= *max_denominator
+                && *numerator >= *min_numerator
+                && *numerator <= *max_numerator =>
+            {
+                Ok(())
+            }
+            (Self::Fraction { .. }, StyleValueType::Fraction { .. }) => {
+                Err(schema_mismatch("fraction value is outside schema bounds"))
+            }
+            (
+                Self::Length(value),
+                StyleValueType::Length { max_fixed, max_percent, max_flex_weight },
+            ) => validate_length(*value, *max_fixed, *max_percent, *max_flex_weight),
+            (Self::Text(value), StyleValueType::Text { max_bytes })
+                if value.len() <= usize::try_from(*max_bytes).unwrap_or(usize::MAX)
+                    && !value.chars().any(char::is_control) =>
+            {
+                Ok(())
+            }
+            (Self::Text(_), StyleValueType::Text { .. }) => {
+                Err(schema_mismatch("text value is outside schema bounds"))
+            }
+            (Self::Bytes(value), StyleValueType::Bytes { max_bytes })
+                if value.len() <= usize::try_from(*max_bytes).unwrap_or(usize::MAX) =>
+            {
+                Ok(())
+            }
+            (Self::Bytes(_), StyleValueType::Bytes { .. }) => {
+                Err(schema_mismatch("byte value is outside schema bounds"))
+            }
+            (Self::Enum(value), StyleValueType::Enum { values })
+                if values.binary_search(value).is_ok() =>
+            {
+                Ok(())
+            }
+            (Self::Enum(_), StyleValueType::Enum { .. }) => {
+                Err(schema_mismatch("enum member is not in its vocabulary"))
+            }
+            _ => Err(schema_mismatch("value does not match schema")),
+        }
+    }
+}
+
+/// Complete canonical metadata for one `StyleIR` property.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StyleRegistryEntry {
+    id: StylePropertyId,
+    namespace: String,
+    name: String,
+    value_type: StyleValueType,
+    initial_value: StyleValue,
+    inheritance: StyleInheritance,
+    fallback: StyleFallbackCategory,
+}
+
+impl StyleRegistryEntry {
+    /// Construct and validate one property metadata record.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when identity, schema, or initial value metadata is invalid.
+    pub fn new(
+        id: StylePropertyId,
+        namespace: impl Into<String>,
+        name: impl Into<String>,
+        value_type: StyleValueType,
+        initial_value: StyleValue,
+        inheritance: StyleInheritance,
+        fallback: StyleFallbackCategory,
+    ) -> Result<Self, StyleRegistryError> {
+        let namespace = namespace.into();
+        let name = name.into();
+        validate_namespace(&namespace)?;
+        validate_property_name(&name)?;
+        value_type.validate()?;
+        initial_value.validate_against(&value_type)?;
+        Ok(Self { id, namespace, name, value_type, initial_value, inheritance, fallback })
     }
 
-    fn validate(&self) -> Result<(), StyleRegistryError> {
-        match self {
-            Self::Text(value) => {
-                if value.len() > MAX_STYLE_INITIAL_VALUE_BYTES {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::LimitExceeded,
-                        "style initial string value is oversized",
-                    ));
-                }
-                if value.chars().any(char::is_control) {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::InvalidValue,
-                        "style initial string value contains a control character",
-                    ));
-                }
-            }
-            Self::Enum(value) => {
-                if value.is_empty() || value.len() > MAX_STYLE_INITIAL_VALUE_BYTES {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::LimitExceeded,
-                        "style initial string value is empty or oversized",
-                    ));
-                }
-                if value.chars().any(char::is_control) {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::InvalidValue,
-                        "style initial string value contains a control character",
-                    ));
-                }
-            }
-            Self::Bytes(value) if value.len() > MAX_STYLE_INITIAL_BYTES => {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::LimitExceeded,
-                    "style initial bytes exceed the registry limit",
-                ));
-            }
-            Self::Boolean(_)
-            | Self::Integer(_)
-            | Self::Number(_)
-            | Self::Length(_)
-            | Self::Color(_)
-            | Self::Bytes(_) => {}
-        }
-        Ok(())
+    /// Return the stable property identity.
+    pub const fn id(&self) -> StylePropertyId {
+        self.id
+    }
+
+    /// Return the owning namespace.
+    pub fn namespace(&self) -> &str {
+        &self.namespace
+    }
+
+    /// Return the canonical property name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Return the complete typed value schema.
+    pub fn value_type(&self) -> &StyleValueType {
+        &self.value_type
+    }
+
+    /// Return the typed initial value.
+    pub fn initial_value(&self) -> &StyleValue {
+        &self.initial_value
+    }
+
+    /// Return the inheritance rule.
+    pub const fn inheritance(&self) -> StyleInheritance {
+        self.inheritance
+    }
+
+    /// Return the lower-tier fallback category.
+    pub const fn fallback(&self) -> StyleFallbackCategory {
+        self.fallback
     }
 }
 
@@ -373,8 +701,7 @@ pub enum StyleInheritance {
 }
 
 impl StyleInheritance {
-    /// Return the stable metadata spelling.
-    pub const fn as_str(self) -> &'static str {
+    const fn as_str(self) -> &'static str {
         match self {
             Self::Inherited => "inherited",
             Self::NotInherited => "not-inherited",
@@ -399,8 +726,7 @@ pub enum StyleFallbackCategory {
 }
 
 impl StyleFallbackCategory {
-    /// Return the stable metadata spelling.
-    pub const fn as_str(self) -> &'static str {
+    const fn as_str(self) -> &'static str {
         match self {
             Self::CompositedMedia => "composited-media",
             Self::Media => "media",
@@ -408,199 +734,6 @@ impl StyleFallbackCategory {
             Self::Cell => "cell",
             Self::Unsupported => "unsupported",
         }
-    }
-}
-
-/// Complete canonical metadata for one `StyleIR` property.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StyleRegistryEntry {
-    id: StylePropertyId,
-    name: String,
-    value_type: StyleValueType,
-    initial_value: StyleValue,
-    inheritance: StyleInheritance,
-    fallback: StyleFallbackCategory,
-}
-
-impl StyleRegistryEntry {
-    /// Construct and validate one property metadata record.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the name, identifier, or initial value is invalid
-    /// or the initial value does not match `value_type`.
-    pub fn try_new(
-        id: StylePropertyId,
-        name: impl Into<String>,
-        value_type: StyleValueType,
-        initial_value: StyleValue,
-        inheritance: StyleInheritance,
-        fallback: StyleFallbackCategory,
-    ) -> Result<Self, StyleRegistryError> {
-        let name = name.into();
-        validate_property_name(&name)?;
-        initial_value.validate()?;
-        if initial_value.value_type() != value_type {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::InvalidValue,
-                format!(
-                    "style property {name:?} declares {} but its initial value is {}",
-                    value_type.as_str(),
-                    initial_value.value_type().as_str()
-                ),
-            ));
-        }
-        Ok(Self { id, name, value_type, initial_value, inheritance, fallback })
-    }
-
-    /// Alias for [`Self::try_new`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::try_new`].
-    pub fn new(
-        id: StylePropertyId,
-        name: impl Into<String>,
-        value_type: StyleValueType,
-        initial_value: StyleValue,
-        inheritance: StyleInheritance,
-        fallback: StyleFallbackCategory,
-    ) -> Result<Self, StyleRegistryError> {
-        Self::try_new(id, name, value_type, initial_value, inheritance, fallback)
-    }
-
-    /// Return the stable property identity.
-    pub const fn id(&self) -> StylePropertyId {
-        self.id
-    }
-
-    /// Return the canonical property name.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Return the declared value type.
-    pub const fn value_type(&self) -> StyleValueType {
-        self.value_type
-    }
-
-    /// Return the typed initial value.
-    pub fn initial_value(&self) -> &StyleValue {
-        &self.initial_value
-    }
-
-    /// Return the inheritance rule.
-    pub const fn inheritance(&self) -> StyleInheritance {
-        self.inheritance
-    }
-
-    /// Return the lower-tier fallback category.
-    pub const fn fallback(&self) -> StyleFallbackCategory {
-        self.fallback
-    }
-
-    /// Alias for [`Self::fallback`].
-    pub const fn fallback_category(&self) -> StyleFallbackCategory {
-        self.fallback()
-    }
-
-    /// Return whether this property belongs to an extension range.
-    pub const fn is_extension(&self) -> bool {
-        self.id.is_extension()
-    }
-}
-
-/// Mutable construction helper that makes extension ownership explicit.
-#[derive(Clone, Debug)]
-pub struct StyleRegistryBuilder {
-    revision: Revision,
-    entries: Vec<StyleRegistryEntry>,
-    extension_ranges: Vec<StyleExtensionRange>,
-}
-
-impl StyleRegistryBuilder {
-    /// Start a registry for `revision`.
-    pub fn new(revision: Revision) -> Self {
-        Self { revision, entries: Vec::new(), extension_ranges: Vec::new() }
-    }
-
-    /// Start a registry at [`CURRENT_STYLE_REGISTRY_REVISION`].
-    pub fn current() -> Self {
-        Self::new(CURRENT_STYLE_REGISTRY_REVISION)
-    }
-
-    /// Reserve an inclusive extension range before registering its entries.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the range overlaps a different reservation or
-    /// the registry's range bound is exceeded.
-    pub fn reserve_extension_range(
-        &mut self,
-        range: StyleExtensionRange,
-    ) -> Result<&mut Self, StyleRegistryError> {
-        if self.extension_ranges.len() >= MAX_STYLE_EXTENSION_RANGES {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style extension range limit exceeded",
-            ));
-        }
-        if self.extension_ranges.iter().any(|existing| ranges_overlap(*existing, range)) {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::ExtensionRangeOverlap,
-                "style extension ranges overlap",
-            ));
-        }
-        self.extension_ranges.push(range);
-        self.extension_ranges.sort_unstable();
-        Ok(self)
-    }
-
-    /// Register one core or explicitly reserved extension property.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for duplicate identities/names, unreserved extension
-    /// identifiers, or an over-sized registry.
-    pub fn register(&mut self, entry: StyleRegistryEntry) -> Result<&mut Self, StyleRegistryError> {
-        if self.entries.len() >= MAX_STYLE_REGISTRY_ENTRIES {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style registry entry limit exceeded",
-            ));
-        }
-        if entry.is_extension()
-            && !self.extension_ranges.iter().any(|range| range.contains(entry.id()))
-        {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::UnknownProperty,
-                format!("extension style property {} has no reserved range", entry.id()),
-            ));
-        }
-        if self.entries.iter().any(|existing| existing.id() == entry.id()) {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::DuplicatePropertyId,
-                format!("style property identifier {} is already registered", entry.id()),
-            ));
-        }
-        if self.entries.iter().any(|existing| existing.name() == entry.name()) {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::DuplicatePropertyName,
-                format!("style property name {:?} is already registered", entry.name()),
-            ));
-        }
-        self.entries.push(entry);
-        Ok(self)
-    }
-
-    /// Finish construction and return sorted, validated metadata.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a registered entry or extension reservation is
-    /// invalid or conflicting.
-    pub fn build(self) -> Result<StyleRegistry, StyleRegistryError> {
-        StyleRegistry::try_new_with_extensions(self.revision, self.entries, self.extension_ranges)
     }
 }
 
@@ -613,46 +746,13 @@ pub struct StyleRegistry {
 }
 
 impl StyleRegistry {
-    /// Construct an empty current-revision registry.
-    pub fn empty() -> Self {
-        Self {
-            revision: CURRENT_STYLE_REGISTRY_REVISION,
-            entries: Vec::new(),
-            extension_ranges: Vec::new(),
-        }
-    }
-
-    /// Construct a current-revision registry from core entries.
+    /// Construct a sorted, validated registry.
     ///
     /// # Errors
     ///
-    /// Returns an error when entries contain duplicate or invalid metadata.
-    pub fn new<I>(entries: I) -> Result<Self, StyleRegistryError>
-    where
-        I: IntoIterator<Item = StyleRegistryEntry>,
-    {
-        Self::try_new(CURRENT_STYLE_REGISTRY_REVISION, entries)
-    }
-
-    /// Construct a registry from core entries at an explicit revision.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when entries contain duplicate or invalid metadata.
-    pub fn try_new<I>(revision: Revision, entries: I) -> Result<Self, StyleRegistryError>
-    where
-        I: IntoIterator<Item = StyleRegistryEntry>,
-    {
-        Self::try_new_with_extensions(revision, entries, [])
-    }
-
-    /// Construct a registry with explicitly reserved extension ranges.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when ranges overlap or entries contain duplicate,
-    /// invalid, or unreserved extension metadata.
-    pub fn try_new_with_extensions<I, R>(
+    /// Returns an error when entries/ranges conflict, violate ownership, or
+    /// exceed encoded/generated metadata budgets.
+    pub fn new<I, R>(
         revision: Revision,
         entries: I,
         extension_ranges: R,
@@ -661,30 +761,21 @@ impl StyleRegistry {
         I: IntoIterator<Item = StyleRegistryEntry>,
         R: IntoIterator<Item = StyleExtensionRange>,
     {
-        let extension_ranges = collect_bounded(
-            extension_ranges,
-            MAX_STYLE_EXTENSION_RANGES,
-            "style extension range limit exceeded",
-        )?;
-        let mut sorted_ranges = extension_ranges;
-        sorted_ranges.sort_unstable();
-        for pair in sorted_ranges.windows(2) {
-            if ranges_overlap(pair[0], pair[1]) {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::ExtensionRangeOverlap,
-                    "style extension ranges overlap",
-                ));
-            }
-        }
-
         let entries = collect_bounded(
             entries,
             MAX_STYLE_REGISTRY_ENTRIES,
             "style registry entry limit exceeded",
         )?;
-        let mut registry = Self { revision, entries, extension_ranges: sorted_ranges };
-        registry.validate_entries()?;
+        let extension_ranges = collect_bounded(
+            extension_ranges,
+            MAX_STYLE_EXTENSION_RANGES,
+            "style extension range limit exceeded",
+        )?;
+        let mut registry = Self { revision, entries, extension_ranges };
         registry.entries.sort_unstable_by_key(StyleRegistryEntry::id);
+        registry.extension_ranges.sort_unstable_by_key(|range| (range.start(), range.end()));
+        registry.validate()?;
+        registry.validate_budgets()?;
         Ok(registry)
     }
 
@@ -693,17 +784,12 @@ impl StyleRegistry {
         self.revision
     }
 
-    /// Alias for [`Self::revision`].
-    pub const fn version(&self) -> Revision {
-        self.revision()
-    }
-
     /// Return entries in ascending identifier order.
     pub fn entries(&self) -> &[StyleRegistryEntry] {
         &self.entries
     }
 
-    /// Return reserved extension ranges in ascending endpoint order.
+    /// Return owned extension ranges in ascending endpoint order.
     pub fn extension_ranges(&self) -> &[StyleExtensionRange] {
         &self.extension_ranges
     }
@@ -718,36 +804,6 @@ impl StyleRegistry {
         self.entries.is_empty()
     }
 
-    /// Validate all registry invariants without changing the registry.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when an entry or extension reservation is invalid or
-    /// conflicts with another record.
-    pub fn validate(&self) -> Result<(), StyleRegistryError> {
-        if self.extension_ranges.len() > MAX_STYLE_EXTENSION_RANGES {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style extension range limit exceeded",
-            ));
-        }
-        for pair in self.extension_ranges.windows(2) {
-            if ranges_overlap(pair[0], pair[1]) {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::ExtensionRangeOverlap,
-                    "style extension ranges overlap",
-                ));
-            }
-        }
-        if self.entries.len() > MAX_STYLE_REGISTRY_ENTRIES {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style registry entry limit exceeded",
-            ));
-        }
-        self.validate_entries()
-    }
-
     /// Look up a property by stable identifier.
     pub fn get(&self, id: StylePropertyId) -> Option<&StyleRegistryEntry> {
         self.entries
@@ -756,22 +812,16 @@ impl StyleRegistry {
             .map(|index| &self.entries[index])
     }
 
-    /// Alias for [`Self::get`].
-    pub fn entry(&self, id: StylePropertyId) -> Option<&StyleRegistryEntry> {
-        self.get(id)
-    }
-
-    /// Look up a property by canonical name.
-    pub fn get_by_name(&self, name: &str) -> Option<&StyleRegistryEntry> {
-        self.entries.iter().find(|entry| entry.name() == name)
+    /// Look up a property by namespace and name.
+    pub fn get_by_name(&self, namespace: &str, name: &str) -> Option<&StyleRegistryEntry> {
+        self.entries.iter().find(|entry| entry.namespace() == namespace && entry.name() == name)
     }
 
     /// Require a property to exist in this registry.
     ///
     /// # Errors
     ///
-    /// Returns [`StyleRegistryErrorKind::UnknownProperty`] when `id` is not
-    /// registered.
+    /// Returns [`StyleRegistryErrorKind::UnknownProperty`] when `id` is not registered.
     pub fn require(&self, id: StylePropertyId) -> Result<&StyleRegistryEntry, StyleRegistryError> {
         self.get(id).ok_or_else(|| {
             StyleRegistryError::new(
@@ -796,29 +846,21 @@ impl StyleRegistry {
         self.revision.require_compatible(required).map_err(incompatible_revision)
     }
 
-    /// Return whether this registry is compatible with `required` metadata.
+    /// Return whether this registry contains all metadata in `required`.
     pub fn compatible_with(&self, required: &Self) -> bool {
-        if !self.supports_revision(required.revision) {
-            return false;
-        }
-        if required.extension_ranges.iter().any(|range| {
-            !self.extension_ranges.iter().any(|supported| supported.contains_range(*range))
-        }) {
-            return false;
-        }
-        required.entries.iter().all(|entry| self.get(entry.id()) == Some(entry))
+        self.require_compatible_with(required).is_ok()
     }
 
-    /// Require this registry to support all metadata in `required`.
+    /// Require this registry to contain all metadata in `required`.
     ///
     /// # Errors
     ///
-    /// Returns a stable unknown/conflict/revision error for the first
+    /// Returns an unknown, conflict, or revision error for the first
     /// incompatible part.
     pub fn require_compatible_with(&self, required: &Self) -> Result<(), StyleRegistryError> {
         self.require_revision(required.revision)?;
         for range in &required.extension_ranges {
-            if !self.extension_ranges.iter().any(|supported| supported.contains_range(*range)) {
+            if !self.extension_ranges.iter().any(|supported| supported.contains_range(range)) {
                 return Err(StyleRegistryError::new(
                     StyleRegistryErrorKind::UnknownProperty,
                     "required style extension range is not reserved",
@@ -851,60 +893,88 @@ impl StyleRegistry {
         Ok(())
     }
 
-    /// Merge disjoint metadata while rejecting conflicting identities.
-    ///
-    /// The result uses the newer minor revision.  A major-version mismatch,
-    /// overlapping non-identical extension reservations, or conflicting
-    /// entries is rejected instead of silently choosing one meaning.
+    /// Validate all registry invariants without changing the registry.
     ///
     /// # Errors
     ///
-    /// Returns an error when revisions, extension reservations, or entries
-    /// conflict.
-    pub fn merge(&self, other: &Self) -> Result<Self, StyleRegistryError> {
-        if self.revision.major() != other.revision.major() {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::IncompatibleRevision,
-                "style registries use different major revisions",
-            ));
+    /// Returns an error when an entry/range is malformed, duplicated, or
+    /// owned by the wrong namespace.
+    pub fn validate(&self) -> Result<(), StyleRegistryError> {
+        if self.entries.len() > MAX_STYLE_REGISTRY_ENTRIES {
+            return Err(limit_error("style registry entry limit exceeded"));
         }
-        let revision =
-            Revision::new(self.revision.major(), self.revision.minor().max(other.revision.minor()));
-        let mut ranges = self.extension_ranges.clone();
-        for range in &other.extension_ranges {
-            if ranges.contains(range) {
-                continue;
+        if self.extension_ranges.len() > MAX_STYLE_EXTENSION_RANGES {
+            return Err(limit_error("style extension range limit exceeded"));
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        let mut names = std::collections::BTreeSet::new();
+        for entry in &self.entries {
+            if !ids.insert(entry.id()) {
+                return Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::DuplicatePropertyId,
+                    format!("style property identifier {} is duplicated", entry.id()),
+                ));
             }
-            if ranges.iter().any(|existing| ranges_overlap(*existing, *range)) {
+            if !names.insert((entry.namespace().to_owned(), entry.name().to_owned())) {
+                return Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::DuplicatePropertyName,
+                    format!(
+                        "style property {:?}:{:?} is duplicated",
+                        entry.namespace(),
+                        entry.name()
+                    ),
+                ));
+            }
+            if entry.id().is_core() && entry.namespace() != STYLE_CORE_NAMESPACE {
+                return Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::ConflictingProperty,
+                    "core style properties must use the core namespace",
+                ));
+            }
+            entry.value_type.validate()?;
+            entry.initial_value.validate_against(&entry.value_type)?;
+        }
+        for pair in self.extension_ranges.windows(2) {
+            if ranges_overlap(pair[0].start(), pair[0].end(), pair[1].start(), pair[1].end()) {
                 return Err(StyleRegistryError::new(
                     StyleRegistryErrorKind::ExtensionRangeOverlap,
                     "style extension ranges overlap",
                 ));
             }
-            ranges.push(*range);
         }
-        let mut entries = self.entries.clone();
-        for entry in &other.entries {
-            match entries.iter().find(|existing| existing.id() == entry.id()) {
-                Some(existing) if existing == entry => continue,
-                Some(_) => {
-                    return Err(StyleRegistryError::new(
-                        StyleRegistryErrorKind::ConflictingProperty,
-                        format!(
-                            "style property identifier {} has conflicting metadata",
-                            entry.id()
-                        ),
-                    ));
-                }
-                None => entries.push(entry.clone()),
+        for entry in &self.entries {
+            if !entry.id().is_extension() {
+                continue;
+            }
+            let Some(range) = self.extension_ranges.iter().find(|range| range.contains(entry.id()))
+            else {
+                return Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::UnknownProperty,
+                    format!("extension style property {} has no reserved range", entry.id()),
+                ));
+            };
+            if range.namespace() != entry.namespace() {
+                return Err(StyleRegistryError::new(
+                    StyleRegistryErrorKind::ExtensionOwnershipConflict,
+                    format!(
+                        "style property {} is owned by a different extension namespace",
+                        entry.id()
+                    ),
+                ));
             }
         }
-        Self::try_new_with_extensions(revision, entries, ranges)
+        Ok(())
     }
 
-    /// Return canonical bytes for the registry.
-    pub fn canonical_bytes(&self) -> Vec<u8> {
-        let mut writer = CanonicalWriter::new();
+    /// Encode the registry using the canonical binary format.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the registry exceeds the aggregate byte budget.
+    pub fn canonical_bytes(&self) -> Result<Vec<u8>, StyleRegistryError> {
+        self.validate()?;
+        let size = self.encoded_size()?;
+        let mut writer = Writer::with_capacity(size);
         writer.bytes(&STYLE_REGISTRY_MAGIC);
         writer.u16(self.revision.major());
         writer.u16(self.revision.minor());
@@ -913,33 +983,34 @@ impl StyleRegistry {
         for range in &self.extension_ranges {
             writer.u32(range.start().get());
             writer.u32(range.end().get());
+            writer.string(range.namespace());
         }
         for entry in &self.entries {
             writer.u32(entry.id().get());
+            writer.string(entry.namespace());
             writer.string(entry.name());
-            writer.u8(value_type_tag(entry.value_type()));
-            write_style_value(&mut writer, entry.initial_value());
-            writer.u8(inheritance_tag(entry.inheritance()));
-            writer.u8(fallback_tag(entry.fallback()));
+            write_value_type(&mut writer, entry.value_type());
+            write_value(&mut writer, entry.initial_value());
+            writer.u8(inheritance_tag(entry.inheritance));
+            writer.u8(fallback_tag(entry.fallback));
         }
-        writer.finish()
-    }
-
-    /// Alias for [`Self::canonical_bytes`].
-    pub fn canonical_serialization(&self) -> Vec<u8> {
-        self.canonical_bytes()
+        Ok(writer.finish())
     }
 
     /// Decode a canonical registry payload.
     ///
-    /// Older minor revisions are accepted.  Future minor revisions and all
-    /// unknown major revisions fail closed.
+    /// Older minor revisions are accepted. Future minor revisions and all
+    /// unknown major revisions fail closed. Header counts and aggregate
+    /// budgets are checked before collection allocation.
     ///
     /// # Errors
     ///
     /// Returns an error when the payload is unsupported, malformed, truncated,
-    /// non-canonical, or contains conflicting metadata.
+    /// non-canonical, or exceeds a bound.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, StyleRegistryError> {
+        if bytes.len() > MAX_STYLE_REGISTRY_BYTES {
+            return Err(limit_error("style registry payload exceeds its byte budget"));
+        }
         let mut reader = Reader::new(bytes);
         if reader.take(4)? != STYLE_REGISTRY_MAGIC {
             return Err(invalid_encoding("style registry magic is invalid"));
@@ -950,33 +1021,40 @@ impl StyleRegistry {
             .map_err(incompatible_revision)?;
         let range_count = usize::from(reader.u16()?);
         let entry_count = usize::try_from(reader.u32()?)
-            .map_err(|_| invalid_encoding("style registry entry count cannot be represented"))?;
-        if range_count > MAX_STYLE_EXTENSION_RANGES {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style extension range limit exceeded",
-            ));
+            .map_err(|_| invalid_encoding("entry count cannot be represented"))?;
+        if range_count > MAX_STYLE_EXTENSION_RANGES || entry_count > MAX_STYLE_REGISTRY_ENTRIES {
+            return Err(limit_error("style registry header count exceeds its budget"));
         }
-        if entry_count > MAX_STYLE_REGISTRY_ENTRIES {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style registry entry limit exceeded",
-            ));
+        let minimum = 14_usize
+            .checked_add(
+                range_count
+                    .checked_mul(12)
+                    .ok_or_else(|| limit_error("style registry size overflow"))?,
+            )
+            .and_then(|value| value.checked_add(entry_count.checked_mul(12).unwrap_or(usize::MAX)))
+            .ok_or_else(|| limit_error("style registry size overflow"))?;
+        if minimum > bytes.len() || minimum > MAX_STYLE_REGISTRY_BYTES {
+            return Err(limit_error("style registry payload cannot satisfy its aggregate budget"));
         }
         let mut ranges = Vec::with_capacity(range_count);
         for _ in 0..range_count {
-            ranges.push(StyleExtensionRange::try_new(reader.u32()?, reader.u32()?)?);
+            let start = reader.u32()?;
+            let end = reader.u32()?;
+            let namespace = reader.string(MAX_STYLE_NAMESPACE_BYTES)?;
+            ranges.push(StyleExtensionRange::new(namespace, start, end)?);
         }
         let mut entries = Vec::with_capacity(entry_count);
         for _ in 0..entry_count {
             let id = StylePropertyId::new(reader.u32()?)?;
+            let namespace = reader.string(MAX_STYLE_NAMESPACE_BYTES)?;
             let name = reader.string(MAX_STYLE_PROPERTY_NAME_BYTES)?;
-            let value_type = value_type_from_tag(reader.u8()?)?;
-            let initial_value = read_style_value(&mut reader, value_type)?;
+            let value_type = read_value_type(&mut reader)?;
+            let initial_value = read_value(&mut reader, &value_type)?;
             let inheritance = inheritance_from_tag(reader.u8()?)?;
             let fallback = fallback_from_tag(reader.u8()?)?;
-            entries.push(StyleRegistryEntry::try_new(
+            entries.push(StyleRegistryEntry::new(
                 id,
+                namespace,
                 name,
                 value_type,
                 initial_value,
@@ -987,116 +1065,100 @@ impl StyleRegistry {
         if !reader.is_empty() {
             return Err(invalid_encoding("style registry payload has trailing bytes"));
         }
-        let registry = Self::try_new_with_extensions(revision, entries, ranges)?;
-        if registry.canonical_bytes() != bytes {
+        let registry = Self::new(revision, entries, ranges)?;
+        if registry.canonical_bytes()? != bytes {
             return Err(invalid_encoding("style registry payload is not canonical"));
         }
         Ok(registry)
     }
 
-    /// Alias for [`Self::from_bytes`].
+    /// Generate deterministic TypeScript declarations from Rust metadata.
+    ///
+    /// Numeric integers are emitted as decimal strings in discriminated
+    /// records so JavaScript cannot round them through `number`.
     ///
     /// # Errors
     ///
-    /// Returns the same errors as [`Self::from_bytes`].
-    pub fn from_canonical_bytes(bytes: &[u8]) -> Result<Self, StyleRegistryError> {
-        Self::from_bytes(bytes)
-    }
-
-    /// Return a deterministic FNV-1a hash of [`Self::canonical_bytes`].
-    pub fn stable_hash(&self) -> u64 {
-        fnv1a(&self.canonical_bytes())
-    }
-
-    /// Alias for [`Self::stable_hash`].
-    pub fn canonical_hash(&self) -> u64 {
-        self.stable_hash()
-    }
-
-    /// Generate frontend declarations from the canonical Rust metadata.
-    pub fn generate_frontend_metadata(&self) -> String {
-        let mut output = String::with_capacity(512 + self.entries.len() * 160);
+    /// Returns an error when generated metadata exceeds its aggregate budget.
+    pub fn frontend_metadata(&self) -> Result<String, StyleRegistryError> {
+        self.validate()?;
+        let size = self.frontend_size()?;
+        let mut output = String::with_capacity(size);
         output.push_str("// Generated from the Rust StyleIR registry. Do not edit.\n");
         let _ = writeln!(
             output,
             "export const STYLE_REGISTRY_REVISION = {:?} as const;",
             self.revision.to_string()
         );
-        let _ = writeln!(
-            output,
-            "export const STYLE_REGISTRY_HASH = {:?} as const;",
-            format!("{:016x}", self.stable_hash())
-        );
-        output.push_str(
-            "export interface StylePropertyMetadata { readonly id: number; readonly name: string; readonly valueType: string; readonly initialValue: unknown; readonly inheritance: string; readonly fallback: string; }\n",
-        );
+        output.push_str("export type StyleLengthValue =\n  | { readonly kind: \"fixed\"; readonly value: number }\n  | { readonly kind: \"percent\"; readonly value: number }\n  | { readonly kind: \"auto\" }\n  | { readonly kind: \"flex\"; readonly grow: number; readonly shrink: number };\n");
+        output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
+        output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
+        output.push_str("export interface StylePropertyMetadata { readonly id: number; readonly namespace: string; readonly name: string; readonly valueType: StyleValueType; readonly initialValue: StyleInitialValue; readonly inheritance: \"inherited\" | \"not-inherited\"; readonly fallback: \"composited-media\" | \"media\" | \"enhanced-cell\" | \"cell\" | \"unsupported\" }\n");
         output.push_str("export const STYLE_PROPERTIES: readonly StylePropertyMetadata[] = [\n");
         for entry in &self.entries {
             let _ = writeln!(
                 output,
-                "  {{ id: {}, name: {}, valueType: {:?}, initialValue: {}, inheritance: {:?}, fallback: {:?} }},",
+                "  {{ id: {}, namespace: {}, name: {}, valueType: {}, initialValue: {}, inheritance: {:?}, fallback: {:?} }},",
                 entry.id().get(),
+                json_string(entry.namespace()),
                 json_string(entry.name()),
-                entry.value_type().as_str(),
-                frontend_literal(entry.initial_value()),
-                entry.inheritance().as_str(),
-                entry.fallback().as_str(),
+                schema_literal(entry.value_type()),
+                value_literal(entry.initial_value()),
+                entry.inheritance.as_str(),
+                entry.fallback.as_str()
             );
         }
         output.push_str("] as const;\n");
-        output
-    }
-
-    /// Alias for [`Self::generate_frontend_metadata`].
-    pub fn generate_frontend_declarations(&self) -> String {
-        self.generate_frontend_metadata()
-    }
-
-    /// Alias for [`Self::generate_frontend_metadata`].
-    pub fn frontend_metadata(&self) -> String {
-        self.generate_frontend_metadata()
-    }
-
-    fn validate_entries(&self) -> Result<(), StyleRegistryError> {
-        let mut ids = std::collections::BTreeSet::new();
-        let mut names = std::collections::BTreeSet::new();
-        for entry in &self.entries {
-            if entry.is_extension()
-                && !self.extension_ranges.iter().any(|range| range.contains(entry.id()))
-            {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::UnknownProperty,
-                    format!("extension style property {} has no reserved range", entry.id()),
-                ));
-            }
-            if !ids.insert(entry.id()) {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::DuplicatePropertyId,
-                    format!("style property identifier {} is duplicated", entry.id()),
-                ));
-            }
-            if !names.insert(entry.name().to_owned()) {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::DuplicatePropertyName,
-                    format!("style property name {:?} is duplicated", entry.name()),
-                ));
-            }
+        if output.len() > MAX_STYLE_FRONTEND_METADATA_BYTES {
+            return Err(limit_error("generated style metadata exceeds its byte budget"));
         }
+        Ok(output)
+    }
+
+    fn validate_budgets(&self) -> Result<(), StyleRegistryError> {
+        self.encoded_size()?;
+        self.frontend_size()?;
         Ok(())
+    }
+
+    fn encoded_size(&self) -> Result<usize, StyleRegistryError> {
+        let mut size = 14_usize;
+        for range in &self.extension_ranges {
+            add_size(&mut size, 8 + string_size(range.namespace())?)?;
+        }
+        for entry in &self.entries {
+            add_size(&mut size, 8 + string_size(entry.namespace())? + string_size(entry.name())?)?;
+            add_size(&mut size, value_type_size(entry.value_type())?)?;
+            add_size(&mut size, value_size(entry.initial_value())?)?;
+            add_size(&mut size, 2)?;
+        }
+        if size > MAX_STYLE_REGISTRY_BYTES {
+            return Err(limit_error("style registry payload exceeds its byte budget"));
+        }
+        Ok(size)
+    }
+
+    fn frontend_size(&self) -> Result<usize, StyleRegistryError> {
+        let mut size = 2_048_usize;
+        for entry in &self.entries {
+            add_size(&mut size, 512 + entry.namespace.len() + entry.name.len())?;
+            add_size(&mut size, schema_frontend_size(entry.value_type())?)?;
+            add_size(&mut size, value_frontend_size(entry.initial_value())?)?;
+        }
+        if size > MAX_STYLE_FRONTEND_METADATA_BYTES {
+            return Err(limit_error("generated style metadata exceeds its byte budget"));
+        }
+        Ok(size)
     }
 }
 
 impl Default for StyleRegistry {
     fn default() -> Self {
-        Self::empty()
-    }
-}
-
-impl TryFrom<&[u8]> for StyleRegistry {
-    type Error = StyleRegistryError;
-
-    fn try_from(value: &[u8]) -> Result<Self, Self::Error> {
-        Self::from_bytes(value)
+        Self {
+            revision: CURRENT_STYLE_REGISTRY_REVISION,
+            entries: Vec::new(),
+            extension_ranges: Vec::new(),
+        }
     }
 }
 
@@ -1109,6 +1171,34 @@ fn incompatible_revision(error: RevisionError) -> StyleRegistryError {
 
 fn invalid_encoding(message: impl Into<String>) -> StyleRegistryError {
     StyleRegistryError::new(StyleRegistryErrorKind::InvalidEncoding, message)
+}
+
+fn invalid_schema(message: impl Into<String>) -> StyleRegistryError {
+    StyleRegistryError::new(StyleRegistryErrorKind::InvalidValue, message)
+}
+
+fn schema_mismatch(message: impl Into<String>) -> StyleRegistryError {
+    StyleRegistryError::new(StyleRegistryErrorKind::SchemaMismatch, message)
+}
+
+fn limit_error(message: impl Into<String>) -> StyleRegistryError {
+    StyleRegistryError::new(StyleRegistryErrorKind::LimitExceeded, message)
+}
+
+fn validate_namespace(namespace: &str) -> Result<(), StyleRegistryError> {
+    if namespace.is_empty() || namespace.len() > MAX_STYLE_NAMESPACE_BYTES {
+        return Err(StyleRegistryError::new(
+            StyleRegistryErrorKind::InvalidNamespace,
+            "style namespace is empty or oversized",
+        ));
+    }
+    if namespace.chars().any(|character| character.is_control() || character.is_whitespace()) {
+        return Err(StyleRegistryError::new(
+            StyleRegistryErrorKind::InvalidNamespace,
+            "style namespace contains whitespace or a control character",
+        ));
+    }
+    Ok(())
 }
 
 fn validate_property_name(name: &str) -> Result<(), StyleRegistryError> {
@@ -1127,8 +1217,47 @@ fn validate_property_name(name: &str) -> Result<(), StyleRegistryError> {
     Ok(())
 }
 
-fn ranges_overlap(left: StyleExtensionRange, right: StyleExtensionRange) -> bool {
-    left.start().get() <= right.end().get() && right.start().get() <= left.end().get()
+fn validate_initial_string(value: &str) -> Result<(), StyleRegistryError> {
+    if value.is_empty() || value.len() > MAX_STYLE_INITIAL_VALUE_BYTES {
+        return Err(limit_error("style initial string value is empty or oversized"));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(StyleRegistryError::new(
+            StyleRegistryErrorKind::InvalidValue,
+            "style initial string value contains a control character",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_length(
+    value: LayoutLength,
+    max_fixed: u32,
+    max_percent: u32,
+    max_flex_weight: u32,
+) -> Result<(), StyleRegistryError> {
+    match value {
+        LayoutLength::Fixed(value) if value <= max_fixed => Ok(()),
+        LayoutLength::Percent(value) if value <= max_percent => Ok(()),
+        LayoutLength::Flex { grow, shrink }
+            if grow <= max_flex_weight && shrink <= max_flex_weight =>
+        {
+            Ok(())
+        }
+        LayoutLength::Auto => Ok(()),
+        LayoutLength::Fixed(_) => Err(schema_mismatch("fixed length is outside schema bounds")),
+        LayoutLength::Percent(_) => Err(schema_mismatch("percent length is outside schema bounds")),
+        LayoutLength::Flex { .. } => Err(schema_mismatch("flex length is outside schema bounds")),
+    }
+}
+
+fn ranges_overlap(
+    left_start: StylePropertyId,
+    left_end: StylePropertyId,
+    right_start: StylePropertyId,
+    right_end: StylePropertyId,
+) -> bool {
+    left_start.get() <= right_end.get() && right_start.get() <= left_end.get()
 }
 
 fn collect_bounded<T, I>(
@@ -1142,7 +1271,7 @@ where
     let mut iterator = values.into_iter();
     let (lower, upper) = iterator.size_hint();
     if lower > maximum || upper.is_some_and(|value| value > maximum) {
-        return Err(StyleRegistryError::new(StyleRegistryErrorKind::LimitExceeded, message));
+        return Err(limit_error(message));
     }
     let mut collected = Vec::with_capacity(lower.min(maximum));
     for _ in 0..maximum {
@@ -1150,40 +1279,250 @@ where
         collected.push(value);
     }
     if iterator.next().is_some() {
-        return Err(StyleRegistryError::new(StyleRegistryErrorKind::LimitExceeded, message));
+        return Err(limit_error(message));
     }
     Ok(collected)
 }
 
-fn value_type_tag(value_type: StyleValueType) -> u8 {
+fn add_size(total: &mut usize, amount: usize) -> Result<(), StyleRegistryError> {
+    *total =
+        total.checked_add(amount).ok_or_else(|| limit_error("style metadata size overflow"))?;
+    Ok(())
+}
+
+fn string_size(value: &str) -> Result<usize, StyleRegistryError> {
+    4_usize.checked_add(value.len()).ok_or_else(|| limit_error("style string size overflow"))
+}
+
+fn value_type_size(value_type: &StyleValueType) -> Result<usize, StyleRegistryError> {
+    let size = match value_type {
+        StyleValueType::Boolean | StyleValueType::Color => 1,
+        StyleValueType::Integer { .. } => 1 + 16,
+        StyleValueType::FixedPoint { .. } => 1 + 1 + 16,
+        StyleValueType::Fraction { .. } => 1 + 8 + 16,
+        StyleValueType::Length { .. } => 1 + 12,
+        StyleValueType::Text { .. } | StyleValueType::Bytes { .. } => 1 + 4,
+        StyleValueType::Enum { values } => {
+            let mut total = 3_usize;
+            for value in values {
+                add_size(&mut total, string_size(value)?)?;
+            }
+            total
+        }
+    };
+    Ok(size)
+}
+
+fn value_size(value: &StyleValue) -> Result<usize, StyleRegistryError> {
+    Ok(match value {
+        StyleValue::Boolean(_) => 1,
+        StyleValue::Integer(_) => 8,
+        StyleValue::FixedPoint { .. } => 9,
+        StyleValue::Fraction { .. } => 16,
+        StyleValue::Length(value) => match value {
+            LayoutLength::Fixed(_) | LayoutLength::Percent(_) => 5,
+            LayoutLength::Auto => 1,
+            LayoutLength::Flex { .. } => 9,
+        },
+        StyleValue::Color(_) => 4,
+        StyleValue::Text(value) | StyleValue::Enum(value) => string_size(value)?,
+        StyleValue::Bytes(value) => 4_usize
+            .checked_add(value.len())
+            .ok_or_else(|| limit_error("style byte size overflow"))?,
+    })
+}
+
+fn schema_frontend_size(value_type: &StyleValueType) -> Result<usize, StyleRegistryError> {
+    let mut size = 32_usize;
+    if let StyleValueType::Enum { values } = value_type {
+        for value in values {
+            add_size(&mut size, value.len().saturating_mul(2) + 16)?;
+        }
+    }
+    Ok(size)
+}
+
+fn value_frontend_size(value: &StyleValue) -> Result<usize, StyleRegistryError> {
+    let mut size = 48_usize;
+    match value {
+        StyleValue::Text(value) | StyleValue::Enum(value) => {
+            add_size(&mut size, value.len().saturating_mul(2) + 8)?;
+        }
+        StyleValue::Bytes(value) => add_size(&mut size, value.len().saturating_mul(5))?,
+        _ => {}
+    }
+    Ok(size)
+}
+
+fn write_value_type(writer: &mut Writer, value_type: &StyleValueType) {
+    writer.u8(match value_type.kind() {
+        StyleValueKind::Boolean => 0,
+        StyleValueKind::Integer => 1,
+        StyleValueKind::FixedPoint => 2,
+        StyleValueKind::Fraction => 3,
+        StyleValueKind::Length => 4,
+        StyleValueKind::Color => 5,
+        StyleValueKind::Text => 6,
+        StyleValueKind::Bytes => 7,
+        StyleValueKind::Enum => 8,
+    });
     match value_type {
-        StyleValueType::Boolean => 0,
-        StyleValueType::Integer => 1,
-        StyleValueType::Number => 2,
-        StyleValueType::Length => 3,
-        StyleValueType::Color => 4,
-        StyleValueType::Text => 5,
-        StyleValueType::Bytes => 6,
-        StyleValueType::Enum => 7,
+        StyleValueType::Boolean | StyleValueType::Color => {}
+        StyleValueType::Integer { min, max } => {
+            writer.i64(*min);
+            writer.i64(*max);
+        }
+        StyleValueType::FixedPoint { scale, min_raw, max_raw } => {
+            writer.u8(*scale);
+            writer.i64(*min_raw);
+            writer.i64(*max_raw);
+        }
+        StyleValueType::Fraction { max_denominator, min_numerator, max_numerator } => {
+            writer.u64(*max_denominator);
+            writer.i64(*min_numerator);
+            writer.i64(*max_numerator);
+        }
+        StyleValueType::Length { max_fixed, max_percent, max_flex_weight } => {
+            writer.u32(*max_fixed);
+            writer.u32(*max_percent);
+            writer.u32(*max_flex_weight);
+        }
+        StyleValueType::Text { max_bytes } | StyleValueType::Bytes { max_bytes } => {
+            writer.u32(*max_bytes);
+        }
+        StyleValueType::Enum { values } => {
+            writer.u16(u16::try_from(values.len()).unwrap_or(u16::MAX));
+            for value in values {
+                writer.string(value);
+            }
+        }
     }
 }
 
-fn value_type_from_tag(tag: u8) -> Result<StyleValueType, StyleRegistryError> {
-    match tag {
+fn read_value_type(reader: &mut Reader<'_>) -> Result<StyleValueType, StyleRegistryError> {
+    match reader.u8()? {
         0 => Ok(StyleValueType::Boolean),
-        1 => Ok(StyleValueType::Integer),
-        2 => Ok(StyleValueType::Number),
-        3 => Ok(StyleValueType::Length),
-        4 => Ok(StyleValueType::Color),
-        5 => Ok(StyleValueType::Text),
-        6 => Ok(StyleValueType::Bytes),
-        7 => Ok(StyleValueType::Enum),
+        1 => StyleValueType::integer(reader.i64()?, reader.i64()?),
+        2 => StyleValueType::fixed_point(reader.u8()?, reader.i64()?, reader.i64()?),
+        3 => StyleValueType::fraction(reader.u64()?, reader.i64()?, reader.i64()?),
+        4 => Ok(StyleValueType::Length {
+            max_fixed: reader.u32()?,
+            max_percent: reader.u32()?,
+            max_flex_weight: reader.u32()?,
+        }),
+        5 => Ok(StyleValueType::Color),
+        6 => StyleValueType::text(usize::try_from(reader.u32()?).unwrap_or(usize::MAX)),
+        7 => StyleValueType::bytes(usize::try_from(reader.u32()?).unwrap_or(usize::MAX)),
+        8 => {
+            let count = usize::from(reader.u16()?);
+            if count > MAX_STYLE_ENUM_VALUES {
+                return Err(limit_error("enum vocabulary exceeds its limit"));
+            }
+            let mut values = Vec::with_capacity(count);
+            for _ in 0..count {
+                values.push(reader.string(MAX_STYLE_INITIAL_VALUE_BYTES)?);
+            }
+            StyleValueType::enumeration(values)
+        }
         _ => Err(invalid_encoding("unknown style value type tag")),
     }
 }
 
-fn inheritance_tag(inheritance: StyleInheritance) -> u8 {
-    match inheritance {
+fn write_value(writer: &mut Writer, value: &StyleValue) {
+    match value {
+        StyleValue::Boolean(value) => writer.u8(u8::from(*value)),
+        StyleValue::Integer(value) => writer.i64(*value),
+        StyleValue::FixedPoint { raw, scale } => {
+            writer.i64(*raw);
+            writer.u8(*scale);
+        }
+        StyleValue::Fraction { numerator, denominator } => {
+            writer.i64(*numerator);
+            writer.u64(*denominator);
+        }
+        StyleValue::Length(value) => write_length(writer, *value),
+        StyleValue::Color(value) => {
+            writer.u8(value.red);
+            writer.u8(value.green);
+            writer.u8(value.blue);
+            writer.u8(value.alpha);
+        }
+        StyleValue::Text(value) | StyleValue::Enum(value) => writer.string(value),
+        StyleValue::Bytes(value) => {
+            writer.u32(u32::try_from(value.len()).unwrap_or(u32::MAX));
+            writer.bytes(value);
+        }
+    }
+}
+
+fn read_value(
+    reader: &mut Reader<'_>,
+    value_type: &StyleValueType,
+) -> Result<StyleValue, StyleRegistryError> {
+    Ok(match value_type {
+        StyleValueType::Boolean => match reader.u8()? {
+            0 => StyleValue::Boolean(false),
+            1 => StyleValue::Boolean(true),
+            _ => return Err(invalid_encoding("boolean initial value is not canonical")),
+        },
+        StyleValueType::Integer { .. } => StyleValue::Integer(reader.i64()?),
+        StyleValueType::FixedPoint { .. } => StyleValue::fixed_point(reader.i64()?, reader.u8()?),
+        StyleValueType::Fraction { .. } => StyleValue::fraction(reader.i64()?, reader.u64()?),
+        StyleValueType::Length { .. } => StyleValue::Length(read_length(reader)?),
+        StyleValueType::Color => StyleValue::Color(PaintColor::rgba(
+            reader.u8()?,
+            reader.u8()?,
+            reader.u8()?,
+            reader.u8()?,
+        )),
+        StyleValueType::Text { max_bytes } => {
+            StyleValue::Text(reader.string(usize::try_from(*max_bytes).unwrap_or(usize::MAX))?)
+        }
+        StyleValueType::Bytes { max_bytes } => {
+            let length = usize::try_from(reader.u32()?)
+                .map_err(|_| invalid_encoding("byte length cannot be represented"))?;
+            if length > usize::try_from(*max_bytes).unwrap_or(usize::MAX) {
+                return Err(schema_mismatch("initial bytes exceed schema bounds"));
+            }
+            StyleValue::Bytes(reader.take(length)?.to_vec())
+        }
+        StyleValueType::Enum { .. } => {
+            StyleValue::Enum(reader.string(MAX_STYLE_INITIAL_VALUE_BYTES)?)
+        }
+    })
+}
+
+fn write_length(writer: &mut Writer, value: LayoutLength) {
+    match value {
+        LayoutLength::Fixed(value) => {
+            writer.u8(0);
+            writer.u32(value);
+        }
+        LayoutLength::Percent(value) => {
+            writer.u8(1);
+            writer.u32(value);
+        }
+        LayoutLength::Auto => writer.u8(2),
+        LayoutLength::Flex { grow, shrink } => {
+            writer.u8(3);
+            writer.u32(grow);
+            writer.u32(shrink);
+        }
+    }
+}
+
+fn read_length(reader: &mut Reader<'_>) -> Result<LayoutLength, StyleRegistryError> {
+    match reader.u8()? {
+        0 => Ok(LayoutLength::Fixed(reader.u32()?)),
+        1 => Ok(LayoutLength::Percent(reader.u32()?)),
+        2 => Ok(LayoutLength::Auto),
+        3 => Ok(LayoutLength::Flex { grow: reader.u32()?, shrink: reader.u32()? }),
+        _ => Err(invalid_encoding("unknown style length tag")),
+    }
+}
+
+fn inheritance_tag(value: StyleInheritance) -> u8 {
+    match value {
         StyleInheritance::Inherited => 0,
         StyleInheritance::NotInherited => 1,
     }
@@ -1197,8 +1536,8 @@ fn inheritance_from_tag(tag: u8) -> Result<StyleInheritance, StyleRegistryError>
     }
 }
 
-fn fallback_tag(fallback: StyleFallbackCategory) -> u8 {
-    match fallback {
+fn fallback_tag(value: StyleFallbackCategory) -> u8 {
+    match value {
         StyleFallbackCategory::CompositedMedia => 0,
         StyleFallbackCategory::Media => 1,
         StyleFallbackCategory::EnhancedCell => 2,
@@ -1218,95 +1557,79 @@ fn fallback_from_tag(tag: u8) -> Result<StyleFallbackCategory, StyleRegistryErro
     }
 }
 
-struct CanonicalWriter {
-    bytes: Vec<u8>,
-}
-
-impl CanonicalWriter {
-    fn new() -> Self {
-        Self { bytes: Vec::with_capacity(512) }
-    }
-
-    fn bytes(&mut self, value: &[u8]) {
-        self.bytes.extend_from_slice(value);
-    }
-
-    fn u8(&mut self, value: u8) {
-        self.bytes.push(value);
-    }
-
-    fn u16(&mut self, value: u16) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    fn u32(&mut self, value: u32) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    fn i64(&mut self, value: i64) {
-        self.bytes.extend_from_slice(&value.to_le_bytes());
-    }
-
-    fn string(&mut self, value: &str) {
-        self.u32(u32::try_from(value.len()).unwrap_or(u32::MAX));
-        self.bytes(value.as_bytes());
-    }
-
-    fn finish(self) -> Vec<u8> {
-        self.bytes
-    }
-}
-
-fn write_style_value(writer: &mut CanonicalWriter, value: &StyleValue) {
-    match value {
-        StyleValue::Boolean(value) => writer.u8(u8::from(*value)),
-        StyleValue::Integer(value) | StyleValue::Number(value) => writer.i64(*value),
-        StyleValue::Length(value) => write_layout_length(writer, *value),
-        StyleValue::Color(value) => {
-            writer.u8(value.red);
-            writer.u8(value.green);
-            writer.u8(value.blue);
-            writer.u8(value.alpha);
-        }
-        StyleValue::Text(value) | StyleValue::Enum(value) => writer.string(value),
-        StyleValue::Bytes(value) => {
-            writer.u32(u32::try_from(value.len()).unwrap_or(u32::MAX));
-            writer.bytes(value);
-        }
-    }
-}
-
-fn read_style_value(
-    reader: &mut Reader<'_>,
-    value_type: StyleValueType,
-) -> Result<StyleValue, StyleRegistryError> {
+fn schema_literal(value_type: &StyleValueType) -> String {
     match value_type {
-        StyleValueType::Boolean => match reader.u8()? {
-            0 => Ok(StyleValue::Boolean(false)),
-            1 => Ok(StyleValue::Boolean(true)),
-            _ => Err(invalid_encoding("boolean initial value is not canonical")),
-        },
-        StyleValueType::Integer => Ok(StyleValue::Integer(reader.i64()?)),
-        StyleValueType::Number => Ok(StyleValue::Number(reader.i64()?)),
-        StyleValueType::Length => Ok(StyleValue::Length(read_layout_length(reader)?)),
-        StyleValueType::Color => Ok(StyleValue::Color(PaintColor::rgba(
-            reader.u8()?,
-            reader.u8()?,
-            reader.u8()?,
-            reader.u8()?,
-        ))),
-        StyleValueType::Text => Ok(StyleValue::Text(reader.string(MAX_STYLE_INITIAL_VALUE_BYTES)?)),
-        StyleValueType::Enum => Ok(StyleValue::Enum(reader.string(MAX_STYLE_INITIAL_VALUE_BYTES)?)),
-        StyleValueType::Bytes => {
-            let length = usize::try_from(reader.u32()?)
-                .map_err(|_| invalid_encoding("style initial byte length cannot be represented"))?;
-            if length > MAX_STYLE_INITIAL_BYTES {
-                return Err(StyleRegistryError::new(
-                    StyleRegistryErrorKind::LimitExceeded,
-                    "style initial bytes exceed the registry limit",
-                ));
-            }
-            Ok(StyleValue::Bytes(reader.take(length)?.to_vec()))
+        StyleValueType::Boolean => String::from("{ kind: \"boolean\" }"),
+        StyleValueType::Integer { min, max } => format!(
+            "{{ kind: \"integer\", min: {:?}, max: {:?} }}",
+            min.to_string(),
+            max.to_string()
+        ),
+        StyleValueType::FixedPoint { scale, min_raw, max_raw } => format!(
+            "{{ kind: \"fixed-point\", scale: {scale}, minRaw: {:?}, maxRaw: {:?} }}",
+            min_raw.to_string(),
+            max_raw.to_string()
+        ),
+        StyleValueType::Fraction { max_denominator, min_numerator, max_numerator } => format!(
+            "{{ kind: \"fraction\", maxDenominator: {:?}, minNumerator: {:?}, maxNumerator: {:?} }}",
+            max_denominator.to_string(),
+            min_numerator.to_string(),
+            max_numerator.to_string()
+        ),
+        StyleValueType::Length { max_fixed, max_percent, max_flex_weight } => format!(
+            "{{ kind: \"length\", maxFixed: {max_fixed}, maxPercent: {max_percent}, maxFlexWeight: {max_flex_weight} }}"
+        ),
+        StyleValueType::Color => String::from("{ kind: \"color\" }"),
+        StyleValueType::Text { max_bytes } => {
+            format!("{{ kind: \"text\", maxBytes: {max_bytes} }}")
+        }
+        StyleValueType::Bytes { max_bytes } => {
+            format!("{{ kind: \"bytes\", maxBytes: {max_bytes} }}")
+        }
+        StyleValueType::Enum { values } => format!(
+            "{{ kind: \"enum\", values: [{}] }}",
+            values.iter().map(|value| json_string(value)).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
+fn value_literal(value: &StyleValue) -> String {
+    match value {
+        StyleValue::Boolean(value) => format!("{{ kind: \"boolean\", value: {value} }}"),
+        StyleValue::Integer(value) => {
+            format!("{{ kind: \"integer\", value: {:?} }}", value.to_string())
+        }
+        StyleValue::FixedPoint { raw, scale } => {
+            format!("{{ kind: \"fixed-point\", raw: {:?}, scale: {scale} }}", raw.to_string())
+        }
+        StyleValue::Fraction { numerator, denominator } => format!(
+            "{{ kind: \"fraction\", numerator: {:?}, denominator: {:?} }}",
+            numerator.to_string(),
+            denominator.to_string()
+        ),
+        StyleValue::Length(value) => {
+            format!("{{ kind: \"length\", value: {} }}", length_literal(*value))
+        }
+        StyleValue::Color(value) => format!(
+            "{{ kind: \"color\", value: {{ red: {}, green: {}, blue: {}, alpha: {} }} }}",
+            value.red, value.green, value.blue, value.alpha
+        ),
+        StyleValue::Text(value) => format!("{{ kind: \"text\", value: {} }}", json_string(value)),
+        StyleValue::Bytes(value) => format!(
+            "{{ kind: \"bytes\", value: [{}] }}",
+            value.iter().map(u8::to_string).collect::<Vec<_>>().join(", ")
+        ),
+        StyleValue::Enum(value) => format!("{{ kind: \"enum\", value: {} }}", json_string(value)),
+    }
+}
+
+fn length_literal(value: LayoutLength) -> String {
+    match value {
+        LayoutLength::Fixed(value) => format!("{{ kind: \"fixed\", value: {value} }}"),
+        LayoutLength::Percent(value) => format!("{{ kind: \"percent\", value: {value} }}"),
+        LayoutLength::Auto => String::from("{ kind: \"auto\" }"),
+        LayoutLength::Flex { grow, shrink } => {
+            format!("{{ kind: \"flex\", grow: {grow}, shrink: {shrink} }}")
         }
     }
 }
@@ -1331,78 +1654,47 @@ fn json_string(value: &str) -> String {
     output
 }
 
-fn frontend_literal(value: &StyleValue) -> String {
-    match value {
-        StyleValue::Boolean(value) => value.to_string(),
-        StyleValue::Integer(value) | StyleValue::Number(value) => value.to_string(),
-        StyleValue::Length(value) => json_string(&length_metadata(*value)),
-        StyleValue::Color(value) => json_string(&color_metadata(*value)),
-        StyleValue::Text(value) | StyleValue::Enum(value) => json_string(value),
-        StyleValue::Bytes(value) => {
-            let mut output = String::from("[");
-            for (index, byte) in value.iter().enumerate() {
-                if index != 0 {
-                    output.push_str(", ");
-                }
-                let _ = write!(output, "{byte}");
-            }
-            output.push(']');
-            output
-        }
-    }
+struct Writer {
+    bytes: Vec<u8>,
 }
 
-fn write_layout_length(writer: &mut CanonicalWriter, value: LayoutLength) {
-    match value {
-        LayoutLength::Fixed(value) => {
-            writer.u8(0);
-            writer.u32(value);
-        }
-        LayoutLength::Percent(value) => {
-            writer.u8(1);
-            writer.u32(value);
-        }
-        LayoutLength::Auto => writer.u8(2),
-        LayoutLength::Flex { grow, shrink } => {
-            writer.u8(3);
-            writer.u32(grow);
-            writer.u32(shrink);
-        }
+impl Writer {
+    fn with_capacity(capacity: usize) -> Self {
+        Self { bytes: Vec::with_capacity(capacity) }
     }
-}
 
-fn read_layout_length(reader: &mut Reader<'_>) -> Result<LayoutLength, StyleRegistryError> {
-    match reader.u8()? {
-        0 => Ok(LayoutLength::Fixed(reader.u32()?)),
-        1 => Ok(LayoutLength::Percent(reader.u32()?)),
-        2 => Ok(LayoutLength::Auto),
-        3 => Ok(LayoutLength::Flex { grow: reader.u32()?, shrink: reader.u32()? }),
-        _ => Err(invalid_encoding("unknown style length tag")),
+    fn bytes(&mut self, value: &[u8]) {
+        self.bytes.extend_from_slice(value);
     }
-}
 
-fn length_metadata(value: LayoutLength) -> String {
-    match value {
-        LayoutLength::Fixed(value) => format!("fixed:{value}"),
-        LayoutLength::Percent(value) => format!("percent:{value}"),
-        LayoutLength::Auto => String::from("auto"),
-        LayoutLength::Flex { grow, shrink } => format!("flex:{grow}:{shrink}"),
+    fn u8(&mut self, value: u8) {
+        self.bytes.push(value);
     }
-}
 
-fn color_metadata(value: PaintColor) -> String {
-    format!("#{:02x}{:02x}{:02x}{:02x}", value.red, value.green, value.blue, value.alpha)
-}
-
-fn fnv1a(bytes: &[u8]) -> u64 {
-    const FNV_OFFSET: u64 = 14_695_981_039_346_656_037;
-    const FNV_PRIME: u64 = 1_099_511_628_211;
-    let mut hash = FNV_OFFSET;
-    for byte in bytes {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(FNV_PRIME);
+    fn u16(&mut self, value: u16) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
     }
-    hash
+
+    fn u32(&mut self, value: u32) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn u64(&mut self, value: u64) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn i64(&mut self, value: i64) {
+        self.bytes.extend_from_slice(&value.to_le_bytes());
+    }
+
+    fn string(&mut self, value: &str) {
+        self.u32(u32::try_from(value.len()).unwrap_or(u32::MAX));
+        self.bytes(value.as_bytes());
+    }
+
+    fn finish(self) -> Vec<u8> {
+        self.bytes
+    }
 }
 
 struct Reader<'a> {
@@ -1429,7 +1721,7 @@ impl<'a> Reader<'a> {
     }
 
     fn u8(&mut self) -> Result<u8, StyleRegistryError> {
-        self.take(1).map(|value| value[0])
+        Ok(self.take(1)?[0])
     }
 
     fn u16(&mut self) -> Result<u16, StyleRegistryError> {
@@ -1442,6 +1734,13 @@ impl<'a> Reader<'a> {
         Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
     }
 
+    fn u64(&mut self) -> Result<u64, StyleRegistryError> {
+        let value = self.take(8)?;
+        Ok(u64::from_le_bytes([
+            value[0], value[1], value[2], value[3], value[4], value[5], value[6], value[7],
+        ]))
+    }
+
     fn i64(&mut self) -> Result<i64, StyleRegistryError> {
         let value = self.take(8)?;
         Ok(i64::from_le_bytes([
@@ -1451,15 +1750,11 @@ impl<'a> Reader<'a> {
 
     fn string(&mut self, maximum: usize) -> Result<String, StyleRegistryError> {
         let length = usize::try_from(self.u32()?)
-            .map_err(|_| invalid_encoding("style registry string length cannot be represented"))?;
+            .map_err(|_| invalid_encoding("string length cannot be represented"))?;
         if length > maximum {
-            return Err(StyleRegistryError::new(
-                StyleRegistryErrorKind::LimitExceeded,
-                "style registry string exceeds its limit",
-            ));
+            return Err(limit_error("style registry string exceeds its limit"));
         }
-        let value = self.take(length)?;
-        str::from_utf8(value)
+        str::from_utf8(self.take(length)?)
             .map(str::to_owned)
             .map_err(|_| invalid_encoding("style registry string is not UTF-8"))
     }
@@ -1473,245 +1768,370 @@ impl<'a> Reader<'a> {
 mod tests {
     use super::*;
 
-    fn property(
+    fn core_entry(
         id: u32,
         name: &str,
+        schema: StyleValueType,
         value: StyleValue,
-        value_type: StyleValueType,
     ) -> StyleRegistryEntry {
-        StyleRegistryEntry::try_new(
-            StylePropertyId::new(id).expect("property id"),
+        StyleRegistryEntry::new(
+            StylePropertyId::new(id).expect("id"),
+            STYLE_CORE_NAMESPACE,
             name,
-            value_type,
+            schema,
             value,
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         )
-        .expect("property")
+        .expect("entry")
     }
 
-    fn registry() -> StyleRegistry {
-        StyleRegistry::try_new(
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut output, byte| {
+            let _ = write!(output, "{byte:02x}");
+            output
+        })
+    }
+
+    fn manifest_field<'a>(manifest: &'a str, key: &str) -> &'a str {
+        let marker = format!("\"{key}\": \"");
+        let start = manifest.find(&marker).expect("manifest field") + marker.len();
+        let rest = &manifest[start..];
+        let end = rest.find('"').expect("manifest field end");
+        &rest[..end]
+    }
+
+    fn golden_registry() -> StyleRegistry {
+        let extension_id = STYLE_PROPERTY_ID_EXTENSION_MIN + 1;
+        StyleRegistry::new(
             CURRENT_STYLE_REGISTRY_REVISION,
             [
-                property(
-                    20,
-                    "background",
-                    StyleValue::color(PaintColor::rgb(0x11, 0x22, 0x33)),
-                    StyleValueType::Color,
+                core_entry(1, "enabled", StyleValueType::Boolean, StyleValue::Boolean(false)),
+                core_entry(
+                    2,
+                    "integer",
+                    StyleValueType::integer(-10, 10).expect("integer"),
+                    StyleValue::Integer(-3),
                 ),
-                property(2, "visible", StyleValue::boolean(true), StyleValueType::Boolean),
+                core_entry(
+                    3,
+                    "fixed",
+                    StyleValueType::fixed_point(3, -10_000, 10_000).expect("fixed"),
+                    StyleValue::fixed_point(1_234, 3),
+                ),
+                core_entry(
+                    4,
+                    "fraction",
+                    StyleValueType::fraction(100, -100, 100).expect("fraction"),
+                    StyleValue::fraction(-3, 7),
+                ),
+                core_entry(
+                    5,
+                    "width",
+                    StyleValueType::length(),
+                    StyleValue::Length(LayoutLength::Percent(5_000)),
+                ),
+                core_entry(
+                    6,
+                    "color",
+                    StyleValueType::Color,
+                    StyleValue::Color(PaintColor::rgba(1, 2, 3, 4)),
+                ),
+                core_entry(
+                    7,
+                    "label",
+                    StyleValueType::text(32).expect("text"),
+                    StyleValue::text("hello"),
+                ),
+                core_entry(
+                    8,
+                    "bytes",
+                    StyleValueType::bytes(4).expect("bytes"),
+                    StyleValue::bytes([1, 2, 3]),
+                ),
+                core_entry(
+                    9,
+                    "mode",
+                    StyleValueType::enumeration(["off", "on"]).expect("enum"),
+                    StyleValue::enum_member("on"),
+                ),
+                StyleRegistryEntry::new(
+                    StylePropertyId::new(extension_id).expect("extension id"),
+                    "plugin.alpha",
+                    "enabled",
+                    StyleValueType::Boolean,
+                    StyleValue::Boolean(true),
+                    StyleInheritance::Inherited,
+                    StyleFallbackCategory::EnhancedCell,
+                )
+                .expect("extension"),
             ],
+            [StyleExtensionRange::new("plugin.alpha", extension_id, extension_id + 1)
+                .expect("range")],
         )
-        .expect("registry")
+        .expect("golden registry")
     }
 
     #[test]
-    fn metadata_is_sorted_and_duplicate_ids_or_names_are_rejected() {
-        let registry = registry();
-        registry.validate().expect("constructed registry is valid");
-        assert_eq!(registry.entries()[0].id().get(), 2);
-        assert_eq!(registry.entries()[1].id().get(), 20);
-
-        let duplicate_id = StyleRegistry::try_new(
+    fn metadata_is_sorted_and_duplicates_reject() {
+        let registry = StyleRegistry::new(
             CURRENT_STYLE_REGISTRY_REVISION,
             [
-                property(1, "one", StyleValue::boolean(false), StyleValueType::Boolean),
-                property(1, "two", StyleValue::boolean(false), StyleValueType::Boolean),
+                core_entry(2, "visible", StyleValueType::Boolean, StyleValue::Boolean(true)),
+                core_entry(
+                    1,
+                    "background",
+                    StyleValueType::Color,
+                    StyleValue::Color(PaintColor::rgb(1, 2, 3)),
+                ),
             ],
+            [],
         )
-        .expect_err("duplicate ids must reject");
+        .expect("registry");
+        assert_eq!(registry.entries()[0].id().get(), 1);
+        let duplicate_id = StyleRegistry::new(
+            CURRENT_STYLE_REGISTRY_REVISION,
+            [
+                core_entry(1, "one", StyleValueType::Boolean, StyleValue::Boolean(false)),
+                core_entry(1, "two", StyleValueType::Boolean, StyleValue::Boolean(false)),
+            ],
+            [],
+        )
+        .expect_err("duplicate id");
         assert_eq!(duplicate_id.kind(), StyleRegistryErrorKind::DuplicatePropertyId);
-
-        let duplicate_name = StyleRegistry::try_new(
+        let duplicate_name = StyleRegistry::new(
             CURRENT_STYLE_REGISTRY_REVISION,
             [
-                property(1, "same", StyleValue::boolean(false), StyleValueType::Boolean),
-                property(2, "same", StyleValue::boolean(true), StyleValueType::Boolean),
+                core_entry(1, "same", StyleValueType::Boolean, StyleValue::Boolean(false)),
+                core_entry(2, "same", StyleValueType::Boolean, StyleValue::Boolean(true)),
             ],
+            [],
         )
-        .expect_err("duplicate names must reject");
+        .expect_err("duplicate name");
         assert_eq!(duplicate_name.kind(), StyleRegistryErrorKind::DuplicatePropertyName);
     }
 
     #[test]
-    fn typed_initial_values_are_checked_at_construction() {
-        let error = StyleRegistryEntry::try_new(
-            StylePropertyId::new(1).expect("id"),
-            "width",
-            StyleValueType::Length,
-            StyleValue::integer(3),
+    fn schemas_validate_enum_numeric_and_canonical_lengths() {
+        let enum_schema = StyleValueType::enumeration(["off", "on"]).expect("enum");
+        let entry = core_entry(1, "mode", enum_schema, StyleValue::enum_member("on"));
+        assert_eq!(entry.value_type().enum_values().expect("values"), ["off", "on"]);
+        let wrong = StyleRegistryEntry::new(
+            StylePropertyId::new(2).expect("id"),
+            STYLE_CORE_NAMESPACE,
+            "mode",
+            StyleValueType::enumeration(["off", "on"]).expect("enum"),
+            StyleValue::enum_member("other"),
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         )
-        .expect_err("mismatched values must reject");
-        assert_eq!(error.kind(), StyleRegistryErrorKind::InvalidValue);
-    }
-
-    #[test]
-    fn extension_ranges_are_reserved_and_outside_entries_are_unknown() {
-        let range = StyleExtensionRange::try_new(
-            STYLE_PROPERTY_ID_EXTENSION_MIN,
-            STYLE_PROPERTY_ID_EXTENSION_MIN + 3,
-        )
-        .expect("range");
-        let extension = property(
-            STYLE_PROPERTY_ID_EXTENSION_MIN + 1,
-            "extension.value",
-            StyleValue::text("x"),
-            StyleValueType::Text,
-        );
-        let mut builder = StyleRegistryBuilder::current();
-        let error = builder.register(extension.clone()).expect_err("unreserved extension");
-        assert_eq!(error.kind(), StyleRegistryErrorKind::UnknownProperty);
-        builder.reserve_extension_range(range).expect("reserve");
-        builder.register(extension).expect("reserved extension");
-        assert_eq!(builder.build().expect("build").len(), 1);
+        .expect_err("unknown enum");
+        assert_eq!(wrong.kind(), StyleRegistryErrorKind::SchemaMismatch);
         assert!(
-            StyleExtensionRange::try_new(STYLE_PROPERTY_ID_CORE_MAX, STYLE_PROPERTY_ID_CORE_MAX)
-                .is_err()
+            StyleRegistryEntry::new(
+                StylePropertyId::new(3).expect("id"),
+                STYLE_CORE_NAMESPACE,
+                "width",
+                StyleValueType::length(),
+                StyleValue::Length(LayoutLength::Fixed(crate::style_ir::MAX_STYLE_DIMENSION + 1)),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell
+            )
+            .is_err()
+        );
+        assert!(
+            StyleRegistryEntry::new(
+                StylePropertyId::new(4).expect("id"),
+                STYLE_CORE_NAMESPACE,
+                "percent",
+                StyleValueType::length(),
+                StyleValue::Length(LayoutLength::Percent(
+                    crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS + 1
+                )),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell
+            )
+            .is_err()
+        );
+        assert!(
+            StyleRegistryEntry::new(
+                StylePropertyId::new(5).expect("id"),
+                STYLE_CORE_NAMESPACE,
+                "flex",
+                StyleValueType::length(),
+                StyleValue::Length(LayoutLength::Flex {
+                    grow: crate::style_ir::MAX_STYLE_FLEX_WEIGHT + 1,
+                    shrink: 0,
+                }),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell,
+            )
+            .is_err()
         );
     }
 
     #[test]
-    fn overlapping_extension_ranges_are_rejected() {
-        let first = StyleExtensionRange::try_new(
-            STYLE_PROPERTY_ID_EXTENSION_MIN,
-            STYLE_PROPERTY_ID_EXTENSION_MIN + 10,
+    fn numeric_values_are_lossless_and_distinct_in_generated_metadata() {
+        let registry = StyleRegistry::new(
+            CURRENT_STYLE_REGISTRY_REVISION,
+            [
+                core_entry(
+                    1,
+                    "integer",
+                    StyleValueType::integer(i64::MIN, i64::MAX).expect("integer"),
+                    StyleValue::Integer(i64::MAX),
+                ),
+                core_entry(
+                    2,
+                    "fixed",
+                    StyleValueType::fixed_point(3, -10_000, 10_000).expect("fixed"),
+                    StyleValue::fixed_point(-1_234, 3),
+                ),
+                core_entry(
+                    3,
+                    "fraction",
+                    StyleValueType::fraction(u64::MAX, i64::MIN, i64::MAX).expect("fraction"),
+                    StyleValue::fraction(i64::MIN, u64::MAX),
+                ),
+            ],
+            [],
         )
-        .expect("range");
-        let second = StyleExtensionRange::try_new(
-            STYLE_PROPERTY_ID_EXTENSION_MIN + 10,
-            STYLE_PROPERTY_ID_EXTENSION_MIN + 20,
-        )
-        .expect("range");
-        let mut builder = StyleRegistryBuilder::current();
-        builder.reserve_extension_range(first).expect("first range");
-        let error = builder.reserve_extension_range(second).expect_err("overlap");
-        assert_eq!(error.kind(), StyleRegistryErrorKind::ExtensionRangeOverlap);
+        .expect("registry");
+        let metadata = registry.frontend_metadata().expect("metadata");
+        assert!(metadata.contains("value: \"9223372036854775807\""));
+        assert!(metadata.contains("kind: \"fixed-point\""));
+        assert!(metadata.contains("kind: \"fraction\""));
+        let bytes = registry.canonical_bytes().expect("bytes");
+        assert_eq!(StyleRegistry::from_bytes(&bytes).expect("round trip"), registry);
     }
 
     #[test]
-    fn revision_compatibility_is_minor_forward_only() {
-        let supported = StyleRegistry::try_new(Revision::new(0, 2), []).expect("registry");
+    fn extension_ranges_require_the_same_stable_owner() {
+        let range = StyleExtensionRange::new(
+            "plugin.alpha",
+            STYLE_PROPERTY_ID_EXTENSION_MIN,
+            STYLE_PROPERTY_ID_EXTENSION_MIN + 2,
+        )
+        .expect("range");
+        let entry = StyleRegistryEntry::new(
+            StylePropertyId::new(STYLE_PROPERTY_ID_EXTENSION_MIN + 1).expect("id"),
+            "plugin.alpha",
+            "value",
+            StyleValueType::Boolean,
+            StyleValue::Boolean(false),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        )
+        .expect("entry");
+        assert_eq!(
+            StyleRegistry::new(CURRENT_STYLE_REGISTRY_REVISION, [entry.clone()], [])
+                .expect_err("unreserved")
+                .kind(),
+            StyleRegistryErrorKind::UnknownProperty
+        );
+        let registry =
+            StyleRegistry::new(CURRENT_STYLE_REGISTRY_REVISION, [entry], [range.clone()])
+                .expect("owned");
+        assert_eq!(registry.extension_ranges()[0].namespace(), "plugin.alpha");
+        let bytes = registry.canonical_bytes().expect("extension bytes");
+        assert_eq!(StyleRegistry::from_bytes(&bytes).expect("extension round trip"), registry);
+        let wrong_owner = StyleRegistryEntry::new(
+            StylePropertyId::new(STYLE_PROPERTY_ID_EXTENSION_MIN + 1).expect("id"),
+            "plugin.beta",
+            "other",
+            StyleValueType::Boolean,
+            StyleValue::Boolean(false),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        )
+        .expect("entry");
+        assert_eq!(
+            StyleRegistry::new(CURRENT_STYLE_REGISTRY_REVISION, [wrong_owner], [range])
+                .expect_err("owner conflict")
+                .kind(),
+            StyleRegistryErrorKind::ExtensionOwnershipConflict
+        );
+        let overlap = StyleExtensionRange::new(
+            "plugin.beta",
+            STYLE_PROPERTY_ID_EXTENSION_MIN + 2,
+            STYLE_PROPERTY_ID_EXTENSION_MIN + 4,
+        )
+        .expect("range");
+        let first = StyleExtensionRange::new(
+            "plugin.alpha",
+            STYLE_PROPERTY_ID_EXTENSION_MIN,
+            STYLE_PROPERTY_ID_EXTENSION_MIN + 2,
+        )
+        .expect("range");
+        assert_eq!(
+            StyleRegistry::new(CURRENT_STYLE_REGISTRY_REVISION, [], [first, overlap])
+                .expect_err("overlap")
+                .kind(),
+            StyleRegistryErrorKind::ExtensionRangeOverlap
+        );
+    }
+
+    #[test]
+    fn version_compatibility_is_minor_forward_only() {
+        let supported = StyleRegistry::new(Revision::new(0, 2), [], []).expect("registry");
         assert!(supported.supports_revision(Revision::new(0, 1)));
-        assert!(supported.supports_revision(Revision::new(0, 2)));
         assert!(!supported.supports_revision(Revision::new(0, 3)));
         assert!(!supported.supports_revision(Revision::new(1, 0)));
-        assert_eq!(
-            supported.require_revision(Revision::new(1, 0)).expect_err("major mismatch").kind(),
-            StyleRegistryErrorKind::IncompatibleRevision
-        );
     }
 
     #[test]
-    fn canonical_bytes_round_trip() {
-        let registry = registry();
-        let bytes = registry.canonical_bytes();
-        assert_eq!(&bytes[..4], b"SYRG");
-        assert_eq!(StyleRegistry::from_bytes(&bytes).expect("round trip"), registry);
-        assert_eq!(StyleRegistry::from_canonical_bytes(&bytes).expect("alias"), registry);
-    }
-
-    #[test]
-    fn unknown_encoding_and_trailing_bytes_fail_closed() {
-        let mut bytes = registry().canonical_bytes();
-        bytes[4] = 1;
+    fn aggregate_budget_rejects_before_encoding_and_decode_allocation() {
+        let schema = StyleValueType::text(MAX_STYLE_INITIAL_VALUE_BYTES).expect("schema");
+        let value = "x".repeat(MAX_STYLE_INITIAL_VALUE_BYTES);
+        let entries = (0..70_u32).map(|id| {
+            core_entry(
+                id + 1,
+                &format!("text-{id}"),
+                schema.clone(),
+                StyleValue::text(value.clone()),
+            )
+        });
         assert_eq!(
-            StyleRegistry::from_bytes(&bytes).expect_err("future major").kind(),
-            StyleRegistryErrorKind::IncompatibleRevision
+            StyleRegistry::new(CURRENT_STYLE_REGISTRY_REVISION, entries, [])
+                .expect_err("budget")
+                .kind(),
+            StyleRegistryErrorKind::LimitExceeded
         );
-        let mut bytes = registry().canonical_bytes();
-        bytes.push(0);
-        assert_eq!(
-            StyleRegistry::from_bytes(&bytes).expect_err("trailing bytes").kind(),
-            StyleRegistryErrorKind::InvalidEncoding
-        );
-    }
-
-    #[test]
-    fn compatible_registries_allow_new_properties_but_reject_conflicts() {
-        let older = registry();
-        let newer = StyleRegistry::try_new(
-            Revision::new(0, 2),
-            [
-                property(2, "visible", StyleValue::boolean(true), StyleValueType::Boolean),
-                property(
-                    20,
-                    "background",
-                    StyleValue::color(PaintColor::rgb(0x11, 0x22, 0x33)),
-                    StyleValueType::Color,
-                ),
-                property(21, "label", StyleValue::text("default"), StyleValueType::Text),
-            ],
-        )
-        .expect("newer");
-        assert!(newer.compatible_with(&older));
-        newer.require_compatible_with(&older).expect("older is supported");
-
-        let conflict = StyleRegistry::try_new(
-            Revision::new(0, 2),
-            [property(2, "visible", StyleValue::boolean(false), StyleValueType::Boolean)],
-        )
-        .expect("conflicting registry");
-        assert_eq!(
-            newer.require_compatible_with(&conflict).expect_err("conflict").kind(),
-            StyleRegistryErrorKind::ConflictingProperty
-        );
-    }
-
-    #[test]
-    fn frontend_metadata_is_deterministic_and_rust_owned() {
-        let first = registry();
-        let second = StyleRegistry::try_new(
+        let registry = StyleRegistry::new(
             CURRENT_STYLE_REGISTRY_REVISION,
-            [
-                property(2, "visible", StyleValue::boolean(true), StyleValueType::Boolean),
-                property(
-                    20,
-                    "background",
-                    StyleValue::color(PaintColor::rgb(0x11, 0x22, 0x33)),
-                    StyleValueType::Color,
-                ),
-            ],
+            [core_entry(1, "enabled", StyleValueType::Boolean, StyleValue::Boolean(false))],
+            [],
         )
-        .expect("same metadata");
-        assert_eq!(first.generate_frontend_metadata(), second.generate_frontend_declarations());
-        assert!(
-            first.frontend_metadata().starts_with("// Generated from the Rust StyleIR registry")
+        .expect("registry");
+        let mut bytes = registry.canonical_bytes().expect("bytes");
+        bytes[10..14].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(
+            StyleRegistry::from_bytes(&bytes).expect_err("header").kind(),
+            StyleRegistryErrorKind::LimitExceeded
         );
-        assert!(first.frontend_metadata().contains("STYLE_REGISTRY_REVISION"));
-        assert!(first.frontend_metadata().contains("name: \"visible\""));
     }
 
     #[test]
-    fn merge_accepts_equal_entries_and_rejects_conflicting_ids() {
-        let left = registry();
-        let right = StyleRegistry::try_new(
-            CURRENT_STYLE_REGISTRY_REVISION,
-            [property(
-                20,
-                "background",
-                StyleValue::color(PaintColor::rgb(0x11, 0x22, 0x33)),
-                StyleValueType::Color,
-            )],
-        )
-        .expect("right");
-        assert_eq!(left.merge(&right).expect("equal merge"), left);
-
-        let conflict = StyleRegistry::try_new(
-            CURRENT_STYLE_REGISTRY_REVISION,
-            [property(
-                20,
-                "background",
-                StyleValue::color(PaintColor::rgb(0x44, 0x55, 0x66)),
-                StyleValueType::Color,
-            )],
-        )
-        .expect("conflict");
+    fn frontend_metadata_is_deterministic_and_manifest_bound() {
+        let registry = golden_registry();
+        let metadata = registry.frontend_metadata().expect("metadata");
+        assert_eq!(metadata, registry.frontend_metadata().expect("repeat"));
+        assert!(metadata.contains("export type StyleValueType"));
+        assert!(metadata.contains("initialValue: { kind: \"boolean\", value: false }"));
+        assert!(metadata.contains("kind: \"fixed-point\""));
+        assert!(metadata.contains("kind: \"fraction\""));
+        let manifest = include_str!("../../../spec/sytui/styleir-registry.json");
+        assert!(manifest.contains("\"contractId\": \"sytui.style-registry\""));
+        assert!(manifest.contains("\"revision\": \"0.1\""));
+        assert!(manifest.contains("\"valueTypeTags\": {"));
+        assert_eq!(manifest_field(manifest, "manifestDigest"), STYLE_REGISTRY_MANIFEST_DIGEST);
         assert_eq!(
-            left.merge(&conflict).expect_err("conflicting merge").kind(),
-            StyleRegistryErrorKind::ConflictingProperty
+            hex(registry.canonical_bytes().expect("bytes").as_slice()),
+            manifest_field(manifest, "canonicalBytesHex")
         );
+        assert_eq!(hex(metadata.as_bytes()), manifest_field(manifest, "frontendMetadataUtf8Hex"));
+        let digest = manifest_field(manifest, "manifestDigest");
+        assert_eq!(digest.len(), 64);
+        assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
     }
 }
