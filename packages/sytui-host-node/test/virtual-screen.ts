@@ -19,26 +19,33 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
 
   const cells = Array.from({ length: rows }, () => Array.from({ length: columns }, () => " "));
   const decoder = new TextDecoder();
+  let pending = "";
   let cursorColumn = 0;
   let cursorRow = 0;
   let cursorVisible = true;
 
   const apply = (bytes: Uint8Array): void => {
-    const text = decoder.decode(bytes);
+    pending += decoder.decode(bytes, { stream: true });
     let index = 0;
-    while (index < text.length) {
-      const character = text[index];
+    while (index < pending.length) {
+      const character = pending[index];
       const code = character?.codePointAt(0);
       if (character === "\u001b") {
-        index = applyEscape(text, index + 1);
+        const next = applyEscape(pending, index + 1);
+        if (next === null) break;
+        index = next;
         continue;
       }
       if (code === 0x9b) {
-        index = applyCsi(text, index + 1);
+        const next = applyCsi(pending, index + 1);
+        if (next === null) break;
+        index = next;
         continue;
       }
       if (code === 0x9d || code === 0x90 || code === 0x9f || code === 0x98 || code === 0x9e) {
-        index = skipString(text, index + 1, code === 0x9d);
+        const next = skipString(pending, index + 1, code === 0x9d);
+        if (next === null) break;
+        index = next;
         continue;
       }
       if (character === "\n") {
@@ -58,10 +65,12 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
       }
       index += 1;
     }
+    pending = pending.slice(index);
   };
 
-  const applyEscape = (text: string, start: number): number => {
+  const applyEscape = (text: string, start: number): number | null => {
     const kind = text[start];
+    if (kind === undefined) return null;
     if (kind === "[") return applyCsi(text, start + 1);
     if (kind === "]") return skipString(text, start + 1, true);
     if (kind === "P" || kind === "_" || kind === "X" || kind === "^") {
@@ -70,14 +79,14 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
     return Math.min(text.length, start + 1);
   };
 
-  const applyCsi = (text: string, start: number): number => {
+  const applyCsi = (text: string, start: number): number | null => {
     let end = start;
     while (end < text.length) {
       const code = text.charCodeAt(end);
       if (code >= 0x40 && code <= 0x7e) break;
       end += 1;
     }
-    if (end >= text.length) return end;
+    if (end >= text.length) return null;
     const final = text[end];
     const payload = text.slice(start, end);
     const privateMode = payload.startsWith("?");
@@ -111,7 +120,7 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
   });
 }
 
-function skipString(text: string, start: number, bellTerminated: boolean): number {
+function skipString(text: string, start: number, bellTerminated: boolean): number | null {
   let index = start;
   while (index < text.length) {
     if (bellTerminated && text[index] === "\u0007") return index + 1;
@@ -119,7 +128,7 @@ function skipString(text: string, start: number, bellTerminated: boolean): numbe
     if (text.charCodeAt(index) === 0x9c) return index + 1;
     index += 1;
   }
-  return index;
+  return null;
 }
 
 function parseParameters(value: string): readonly number[] {

@@ -1857,6 +1857,21 @@ mod tests {
         assert!(output.windows(4).any(|window| window == b"a=t,"));
     }
 
+    #[test]
+    fn unproven_graphics_fall_back_to_cells_without_kitty_controls() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        let plan = committed_graphics_fixture(0);
+
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("output");
+
+        assert_eq!(output, b"cells");
+        assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
+    }
+
     fn committed_graphics_fixture(source_order: usize) -> sytui_engine::GraphicsFramePlan {
         committed_graphics_fixture_at(
             source_order,

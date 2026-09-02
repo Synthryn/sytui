@@ -1,9 +1,9 @@
 /** @jsxImportSource @sytui/jsx */
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { createCustomSurface, DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
-import { Button, Input, Text } from "@sytui/ui";
+import { Button, Input, mountCustomSurface, Text } from "@sytui/ui";
 import {
   createApp,
   createAppSource,
@@ -66,6 +66,12 @@ import {
   type PublicLifecycleAssemblyLeak,
   type PublicRenderAssemblyLeak,
 } from "./public-facade-fixtures.tsx";
+
+function requireCustomSurface(result: ReturnType<typeof createCustomSurface>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 describe("sytui public facade", () => {
   it("accepts ordinary void command observers without exposing host callback contracts", () => {
     const calls: SytuiCommandInvocation[] = [];
@@ -1412,6 +1418,47 @@ describe("sytui public facade", () => {
     const finalOutput = new TextDecoder().decode(Uint8Array.from(output.bytes));
     expect(finalOutput).toContain("\u001b[?1049l");
     expect(finalOutput).toContain("\u001b[?25h");
+  });
+
+  it("keeps a non-empty media request readable when ConPTY lacks Kitty evidence", async () => {
+    let renderCalls = 0;
+    const created = createCustomSurface({
+      alt: "image preview unavailable",
+      protocol: "media.test",
+      render: () => {
+        renderCalls += 1;
+        return { runs: [{ column: 0, row: 0, text: "decoded image" }] };
+      },
+    });
+    const surface = requireCustomSurface(created);
+
+    const input = new TestInput();
+    const output = new TestOutput();
+    const app = createApp({
+      ...appOptions(input, output),
+      advanced: {
+        ...appOptions(input, output).advanced,
+        environment: {
+          conptyBuild: { build: 17_763, major: 10, minor: 0 },
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "win32",
+          rawModeAvailable: true,
+          term: "kitty",
+        },
+      },
+      source: staticSource(mountCustomSurface(surface, null)),
+    });
+
+    await app.start();
+    expect(renderCalls).toBeGreaterThan(0);
+    const initialOutput = new TextDecoder().decode(Uint8Array.from(output.bytes));
+    expect(initialOutput).not.toContain("\u001b_G");
+    const screen = createVirtualScreen(output.columns, output.rows);
+    screen.apply(Uint8Array.from(output.bytes));
+    expect(screen.snapshot().rows[0]).toMatch(/^image preview unavailable/u);
+    await expect(app.close()).resolves.toMatchObject({ outcome: "closed" });
   });
 
   it("applies app style options and preserves the host NO_COLOR constraint", async () => {
