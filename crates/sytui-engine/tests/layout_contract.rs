@@ -1,7 +1,7 @@
 use sytui_engine::{
-    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutJustify,
-    LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest,
-    LayoutScroll, LayoutSize, LayoutViewport,
+    LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutInset,
+    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay,
+    LayoutPosition, LayoutPositionInsets, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
 };
 
 fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
@@ -21,6 +21,58 @@ fn placement(result: &sytui_engine::LayoutResult, id: u64) -> sytui_engine::Layo
     let matching = result.placements.iter().find(|placement| placement.id == id).copied();
     assert!(matching.is_some(), "contract fixture must contain the requested placement");
     matching.unwrap_or_default()
+}
+
+#[test]
+fn public_positioning_types_construct_absolute_geometry() {
+    let mut child = LayoutNode::new(2);
+    child.position = LayoutPosition::Absolute;
+    child.width = LayoutLength::fixed(3);
+    child.height = LayoutLength::fixed(1);
+    child.inset = LayoutPositionInsets {
+        top: LayoutInset::fixed(2),
+        right: LayoutInset::unset(),
+        bottom: LayoutInset::auto(),
+        left: LayoutInset::fixed(4),
+    };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(
+            LayoutViewport { columns: 10, rows: 6 },
+            root(vec![child], 10, 6),
+        ))
+        .expect("public positioning fixture should solve");
+    assert_eq!(
+        placement(&result, 2).rect,
+        sytui_engine::LayoutRect { x: 4, y: 2, width: 3, height: 1 }
+    );
+}
+
+#[test]
+fn absolute_overflow_contributes_to_scroll_bounds_without_joining_flow() {
+    for wrapped in [false, true] {
+        let mut absolute = LayoutNode::new(2);
+        absolute.position = LayoutPosition::Absolute;
+        absolute.width = LayoutLength::fixed(4);
+        absolute.height = LayoutLength::fixed(3);
+        absolute.inset.left = LayoutInset::fixed(8);
+        absolute.inset.top = LayoutInset::fixed(4);
+
+        let mut root = root(vec![absolute], 5, 2);
+        root.wrap = wrapped;
+        root.overflow = LayoutOverflow::Scroll;
+        root.scroll = LayoutScroll { columns: 99, rows: 99 };
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 5, rows: 2 }, root))
+            .expect("absolute overflow fixture should solve");
+
+        let root_placement = placement(&result, 1);
+        assert_eq!(root_placement.scroll_extent, LayoutSize { width: 12, height: 7 });
+        assert_eq!(root_placement.scroll_offset, LayoutScroll { columns: 7, rows: 5 });
+        assert_eq!(
+            placement(&result, 2).rect,
+            sytui_engine::LayoutRect { x: 1, y: -1, width: 4, height: 3 }
+        );
+    }
 }
 
 #[test]

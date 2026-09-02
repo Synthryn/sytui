@@ -136,11 +136,12 @@ pub use invalidation::{
 pub use layout::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCache, LayoutCondition, LayoutError,
-    LayoutErrorKind, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode,
-    LayoutOverflow, LayoutOverlay, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult,
-    LayoutScroll, LayoutSize, LayoutViewport, LayoutWorkStats, MAX_INTRINSIC_DEPTH,
-    MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH,
-    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutErrorKind, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits,
+    LayoutNode, LayoutOverflow, LayoutOverlay, LayoutPlacement, LayoutPosition,
+    LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutSize,
+    LayoutViewport, LayoutWorkStats, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES,
+    MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
+    MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, WrappedLine, hard_bound,

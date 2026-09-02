@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use crate::layout::{
-    LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInsets, LayoutJustify,
-    LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutSize,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutAlign, LayoutAxis, LayoutError, LayoutErrorKind, LayoutInset, LayoutInsets,
+    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutPosition,
+    LayoutPositionInsets, LayoutSize, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
@@ -18,6 +18,14 @@ pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
 
 const STYLE_DIRECTION: &str = "direction";
 const STYLE_DISPLAY: &str = "display";
+const STYLE_POSITION: &str = "position";
+const STYLE_INSET: &str = "inset";
+const STYLE_INSET_INLINE: &str = "inset-inline";
+const STYLE_INSET_BLOCK: &str = "inset-block";
+const STYLE_TOP: &str = "top";
+const STYLE_RIGHT: &str = "right";
+const STYLE_BOTTOM: &str = "bottom";
+const STYLE_LEFT: &str = "left";
 const STYLE_FLEX_DIRECTION: &str = "flex-direction";
 const STYLE_FLEX_WRAP: &str = "flex-wrap";
 const STYLE_FLEX_GROW: &str = "flex-grow";
@@ -230,15 +238,39 @@ impl LayoutMapper {
         Ok(node)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The retained style vocabulary stays in one deterministic lowering match."
+    )]
     fn map_styles_for_parent(
         self,
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
     ) -> Result<(), LayoutMappingError> {
+        let mut block_display = false;
+        let mut inset = None;
+        let mut inset_inline = None;
+        let mut inset_block = None;
+        let mut top = None;
+        let mut right = None;
+        let mut bottom = None;
+        let mut left = None;
         for (key, value) in styles {
             match key.as_str() {
-                STYLE_DISPLAY => parse_display(value)?,
+                STYLE_DISPLAY => block_display = parse_display(value)?,
+                STYLE_POSITION => node.position = parse_position(value)?,
+                STYLE_INSET => inset = Some(self.inset(value, key)?),
+                STYLE_INSET_INLINE | "insetInline" => {
+                    inset_inline = Some(self.inset(value, key)?);
+                }
+                STYLE_INSET_BLOCK | "insetBlock" => {
+                    inset_block = Some(self.inset(value, key)?);
+                }
+                STYLE_TOP => top = Some(self.inset(value, key)?),
+                STYLE_RIGHT => right = Some(self.inset(value, key)?),
+                STYLE_BOTTOM => bottom = Some(self.inset(value, key)?),
+                STYLE_LEFT => left = Some(self.inset(value, key)?),
                 STYLE_DIRECTION => node.direction = parse_direction(value)?,
                 STYLE_FLEX_DIRECTION | "flexDirection" => {
                     let (direction, reverse) = parse_flex_direction(value)?;
@@ -314,6 +346,37 @@ impl LayoutMapper {
                 }
             }
         }
+        if let Some(value) = inset {
+            node.inset =
+                LayoutPositionInsets { top: value, right: value, bottom: value, left: value };
+        }
+        if let Some(value) = inset_inline {
+            node.inset.left = value;
+            node.inset.right = value;
+        }
+        if let Some(value) = inset_block {
+            node.inset.top = value;
+            node.inset.bottom = value;
+        }
+        if let Some(value) = top {
+            node.inset.top = value;
+        }
+        if let Some(value) = right {
+            node.inset.right = value;
+        }
+        if let Some(value) = bottom {
+            node.inset.bottom = value;
+        }
+        if let Some(value) = left {
+            node.inset.left = value;
+        }
+        if block_display {
+            node.direction = LayoutAxis::Column;
+            node.reverse = false;
+            node.wrap = false;
+            node.flex_wrap = false;
+            node.wrap_reverse = false;
+        }
         if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
             if minimum > maximum {
                 return Err(LayoutMappingError::invalid(
@@ -381,6 +444,40 @@ impl LayoutMapper {
             PropertyValue::Integer(value) => self.integer(*value, key),
             _ => Err(LayoutMappingError::invalid(format!(
                 "style {key:?} expects a non-negative integer"
+            ))),
+        }
+    }
+
+    fn inset(&self, value: &PropertyValue, key: &str) -> Result<LayoutInset, LayoutMappingError> {
+        match value {
+            PropertyValue::Integer(value) => Ok(LayoutInset::Fixed(self.integer(*value, key)?)),
+            PropertyValue::Text(value) => {
+                let value = value.as_str();
+                if value == "auto" {
+                    return Ok(LayoutInset::Auto);
+                }
+                if value == "unset" {
+                    return Ok(LayoutInset::Unset);
+                }
+                let (kind, encoded) = value.split_once(':').ok_or_else(|| {
+                    LayoutMappingError::invalid(format!(
+                        "style {key:?} expects an integer or auto/unset/cells/percent token"
+                    ))
+                })?;
+                let number = Self::token_integer(encoded, key)?;
+                match kind {
+                    "cells" => Ok(LayoutInset::Fixed(self.bound_dimension(number, key)?)),
+                    "percent" if number <= 100_000 => Ok(LayoutInset::Percent(number)),
+                    "percent" => Err(LayoutMappingError::limit(format!(
+                        "style {key:?} percentage exceeds 100000 basis points"
+                    ))),
+                    _ => Err(LayoutMappingError::invalid(format!(
+                        "style {key:?} has unknown inset token {kind:?}"
+                    ))),
+                }
+            }
+            _ => Err(LayoutMappingError::invalid(format!(
+                "style {key:?} expects a non-negative integer or text inset"
             ))),
         }
     }
@@ -558,13 +655,26 @@ fn parse_direction(value: &PropertyValue) -> Result<LayoutAxis, LayoutMappingErr
     }
 }
 
-fn parse_display(value: &PropertyValue) -> Result<(), LayoutMappingError> {
+fn parse_display(value: &PropertyValue) -> Result<bool, LayoutMappingError> {
     match value {
-        PropertyValue::Text(value) if matches!(value.as_str(), "block" | "flex") => Ok(()),
+        PropertyValue::Text(value) if value.as_str() == "block" => Ok(true),
+        PropertyValue::Text(value) if value.as_str() == "flex" => Ok(false),
         PropertyValue::Text(_) => Err(LayoutMappingError::invalid(
             "display must be block or flex in the native flex subset",
         )),
         _ => Err(LayoutMappingError::invalid("display must be text")),
+    }
+}
+
+fn parse_position(value: &PropertyValue) -> Result<LayoutPosition, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "static" => Ok(LayoutPosition::Static),
+            "relative" => Ok(LayoutPosition::Relative),
+            "absolute" => Ok(LayoutPosition::Absolute),
+            _ => Err(LayoutMappingError::invalid("position must be static, relative, or absolute")),
+        },
+        _ => Err(LayoutMappingError::invalid("position must be text")),
     }
 }
 
@@ -707,6 +817,45 @@ mod tests {
         assert_eq!(node.height, LayoutLength::percent(10_000));
         assert_eq!(node.gap, 2);
         assert_eq!(node.overflow, LayoutOverflow::Clip);
+    }
+
+    #[test]
+    fn maps_position_and_typed_inset_values() {
+        let styles = BTreeMap::from([
+            (String::from(STYLE_DISPLAY), text("block")),
+            (String::from(STYLE_DIRECTION), text("row")),
+            (String::from(STYLE_POSITION), text("absolute")),
+            (String::from(STYLE_INSET), text("percent:2500")),
+            (String::from(STYLE_INSET_INLINE), text("percent:3000")),
+            (String::from(STYLE_INSET_BLOCK), text("percent:4000")),
+            (String::from(STYLE_LEFT), text("cells:1")),
+            (String::from(STYLE_BOTTOM), text("cells:2")),
+        ]);
+        let mut node = LayoutNode::new(2);
+        mapper()
+            .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+            .expect("positioning styles map");
+        assert_eq!(node.position, LayoutPosition::Absolute);
+        assert_eq!(node.direction, LayoutAxis::Column);
+        assert_eq!(node.inset.left, LayoutInset::Fixed(1));
+        assert_eq!(node.inset.right, LayoutInset::Percent(3_000));
+        assert_eq!(node.inset.top, LayoutInset::Percent(4_000));
+        assert_eq!(node.inset.bottom, LayoutInset::Fixed(2));
+    }
+
+    #[test]
+    fn rejects_negative_or_flex_positioning_insets() {
+        let mut node = LayoutNode::new(2);
+        let negative = BTreeMap::from([(String::from(STYLE_LEFT), PropertyValue::Integer(-1))]);
+        assert_eq!(
+            mapper().map_styles_for_parent(&negative, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::InvalidInput
+        );
+        let flex = BTreeMap::from([(String::from(STYLE_LEFT), text("fraction:1"))]);
+        assert_eq!(
+            mapper().map_styles_for_parent(&flex, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::InvalidInput
+        );
     }
 
     #[test]

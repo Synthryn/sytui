@@ -494,6 +494,15 @@ impl StyleValueType {
         }
     }
 
+    /// Construct a bounded positioning length schema without flex values.
+    pub const fn position_length() -> Self {
+        Self::Length {
+            max_fixed: crate::style_ir::MAX_STYLE_DIMENSION,
+            max_percent: crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS,
+            max_flex_weight: 0,
+        }
+    }
+
     /// Construct text with a bound no larger than the registry limit.
     ///
     /// # Errors
