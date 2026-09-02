@@ -208,8 +208,9 @@ pub use screen::{
 };
 pub use style_catalog::{
     CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
-    STYLE_CATALOG_MANIFEST_DIGEST, STYLE_UTILITY_INVENTORY, StyleCatalog, StyleCatalogEntry,
-    StyleCatalogValuePolicy, StyleInvalidation, StyleInvalidationClass, StylePropertyFamily,
+    STYLE_CATALOG_MANIFEST_DIGEST, STYLE_UTILITY_INVENTORY, StyleCapability,
+    StyleCapabilityRequirement, StyleCatalog, StyleCatalogEntry, StyleCatalogValuePolicy,
+    StyleDegradationCategory, StyleInvalidation, StyleInvalidationClass, StylePropertyFamily,
     StyleSupport, StyleUtilityContract, canonical_style_catalog, canonical_style_registry,
 };
 pub use style_registry::{

@@ -1,10 +1,9 @@
-//! The canonical layout, text, and terminal-cell style vocabulary.
+//! The canonical `StyleIR` property vocabulary.
 //!
 //! [`StyleRegistry`](crate::StyleRegistry) owns the wire-level property
-//! metadata. This module adds the small amount of authoring-facing catalog
-//! metadata that is specific to the accepted layout/text/cell families:
-//! family, invalidation, and an explicit unsupported marker for browser or
-//! document concepts that have no terminal meaning.
+//! metadata. This module adds the authoring-facing catalog metadata that is
+//! specific to each accepted `StyleIR` family: family, invalidation, capability
+//! requirement, lower-tier degradation, and explicit support boundaries.
 
 use std::{fmt::Write as _, sync::OnceLock};
 
@@ -19,14 +18,14 @@ use crate::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 1);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 2);
 
-/// Number of rows in the checked-in layout/text/cell catalog.
-pub const STYLE_CATALOG_ENTRY_COUNT: usize = 136;
+/// Number of rows in the checked-in `StyleIR` catalog.
+pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
-/// SHA-256 digest of the checked-in layout/text/cell catalog manifest.
+/// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "a6b429817c10396b38ba92badd14bbf1cb717849124bb6c3532d8a4353e923a5";
+    "0fcd6b5f9013f84ef19faa0f4c8d3fd0d96c918d0947a579b550068f2771107b";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -166,6 +165,64 @@ pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
     (134, "appearance"),
     (135, "user-select"),
     (136, "cursor"),
+    (137, "color"),
+    (138, "background-color"),
+    (139, "background-gradient"),
+    (140, "opacity"),
+    (141, "box-shadow"),
+    (142, "transform"),
+    (143, "disabled"),
+    (144, "focusable"),
+    (145, "pointer-events"),
+    (146, "hover"),
+    (147, "focus"),
+    (148, "focus-visible"),
+    (149, "focus-within"),
+    (150, "active"),
+    (151, "selected"),
+    (152, "checked"),
+    (153, "expanded"),
+    (154, "viewport-width"),
+    (155, "viewport-height"),
+    (156, "viewport-min-width"),
+    (157, "viewport-max-width"),
+    (158, "viewport-min-height"),
+    (159, "viewport-max-height"),
+    (160, "container-width"),
+    (161, "container-height"),
+    (162, "container-min-width"),
+    (163, "container-max-width"),
+    (164, "container-min-height"),
+    (165, "container-max-height"),
+    (166, "container-name"),
+    (167, "container-type"),
+    (168, "color-depth"),
+    (169, "mouse"),
+    (170, "graphics"),
+    (171, "pixel-geometry"),
+    (172, "synchronized-output"),
+    (173, "render-tier"),
+    (174, "route"),
+    (175, "remote"),
+    (176, "multiplexer"),
+    (177, "bandwidth"),
+    (178, "passthrough"),
+    (179, "transition-property"),
+    (180, "transition-duration"),
+    (181, "transition-delay"),
+    (182, "transition-timing-function"),
+    (183, "animation-name"),
+    (184, "animation-duration"),
+    (185, "animation-delay"),
+    (186, "animation-timing-function"),
+    (187, "animation-iteration-count"),
+    (188, "animation-direction"),
+    (189, "animation-fill-mode"),
+    (190, "animation-play-state"),
+    (191, "reduced-motion"),
+    (192, "data-state"),
+    (193, "outline-width"),
+    (194, "outline-color"),
 ];
 
 /// One accepted utility-to-property mapping for the closed catalog.
@@ -193,7 +250,7 @@ impl StyleUtilityContract {
     }
 }
 
-/// Exact accepted layout/text/cell utility inventory.
+/// Exact accepted `StyleIR` utility inventory.
 pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "row", property: "direction", values: &["row"] },
     StyleUtilityContract { utility: "col", property: "direction", values: &["column"] },
@@ -225,9 +282,139 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     },
     StyleUtilityContract { utility: "truncate", property: "text-overflow", values: &["ellipsis"] },
     StyleUtilityContract { utility: "selectable", property: "selectable", values: &["true"] },
+    StyleUtilityContract { utility: "fg-<color>", property: "color", values: &[] },
+    StyleUtilityContract { utility: "text-<color>", property: "color", values: &[] },
+    StyleUtilityContract { utility: "bg-<color>", property: "background-color", values: &[] },
+    StyleUtilityContract { utility: "border-<color>", property: "border-color", values: &[] },
+    StyleUtilityContract { utility: "opacity-<percent>", property: "opacity", values: &[] },
+    StyleUtilityContract { utility: "rounded-<length>", property: "border-radius", values: &[] },
+    StyleUtilityContract {
+        utility: "gradient-<value>",
+        property: "background-gradient",
+        values: &[],
+    },
+    StyleUtilityContract { utility: "shadow-<value>", property: "box-shadow", values: &[] },
+    StyleUtilityContract { utility: "transform-<value>", property: "transform", values: &[] },
+    StyleUtilityContract { utility: "ring-<length>", property: "outline-width", values: &[] },
+    StyleUtilityContract { utility: "ring-<color>", property: "outline-color", values: &[] },
+    StyleUtilityContract { utility: "disabled", property: "disabled", values: &["true"] },
+    StyleUtilityContract { utility: "focusable", property: "focusable", values: &["true"] },
+    StyleUtilityContract {
+        utility: "pointer-events-auto",
+        property: "pointer-events",
+        values: &["auto"],
+    },
+    StyleUtilityContract {
+        utility: "pointer-events-none",
+        property: "pointer-events",
+        values: &["none"],
+    },
+    StyleUtilityContract { utility: "hover", property: "hover", values: &["true"] },
+    StyleUtilityContract { utility: "focus", property: "focus", values: &["true"] },
+    StyleUtilityContract { utility: "focus-visible", property: "focus-visible", values: &["true"] },
+    StyleUtilityContract { utility: "focus-within", property: "focus-within", values: &["true"] },
+    StyleUtilityContract { utility: "active", property: "active", values: &["true"] },
+    StyleUtilityContract { utility: "selected", property: "selected", values: &["true"] },
+    StyleUtilityContract { utility: "checked", property: "checked", values: &["true"] },
+    StyleUtilityContract { utility: "expanded", property: "expanded", values: &["true"] },
+    StyleUtilityContract { utility: "data-<key>", property: "data-state", values: &[] },
+    StyleUtilityContract { utility: "@<condition>", property: "viewport-width", values: &[] },
+    StyleUtilityContract { utility: "cell", property: "render-tier", values: &["cell"] },
+    StyleUtilityContract {
+        utility: "enhanced-cell",
+        property: "render-tier",
+        values: &["enhanced-cell"],
+    },
+    StyleUtilityContract { utility: "media", property: "render-tier", values: &["media"] },
+    StyleUtilityContract {
+        utility: "composited-media",
+        property: "render-tier",
+        values: &["composited-media"],
+    },
+    StyleUtilityContract {
+        utility: "interactive-graphics",
+        property: "render-tier",
+        values: &["interactive-graphics"],
+    },
+    StyleUtilityContract { utility: "mono", property: "color-depth", values: &["monochrome"] },
+    StyleUtilityContract { utility: "ansi16", property: "color-depth", values: &["ansi16"] },
+    StyleUtilityContract { utility: "ansi256", property: "color-depth", values: &["ansi256"] },
+    StyleUtilityContract { utility: "truecolor", property: "color-depth", values: &["truecolor"] },
+    StyleUtilityContract { utility: "mouse", property: "mouse", values: &["true"] },
+    StyleUtilityContract { utility: "gfx", property: "graphics", values: &["true"] },
+    StyleUtilityContract {
+        utility: "pixel-geometry",
+        property: "pixel-geometry",
+        values: &["true"],
+    },
+    StyleUtilityContract {
+        utility: "sync-output",
+        property: "synchronized-output",
+        values: &["true"],
+    },
+    StyleUtilityContract { utility: "local", property: "route", values: &["local"] },
+    StyleUtilityContract { utility: "ssh", property: "route", values: &["ssh"] },
+    StyleUtilityContract { utility: "tmux", property: "route", values: &["tmux"] },
+    StyleUtilityContract { utility: "zellij", property: "route", values: &["zellij"] },
+    StyleUtilityContract { utility: "mosh", property: "route", values: &["mosh"] },
+    StyleUtilityContract { utility: "conpty", property: "route", values: &["conpty"] },
+    StyleUtilityContract { utility: "nested", property: "route", values: &["nested"] },
+    StyleUtilityContract { utility: "remote", property: "remote", values: &["true"] },
+    StyleUtilityContract {
+        utility: "bandwidth-constrained",
+        property: "bandwidth",
+        values: &["constrained"],
+    },
+    StyleUtilityContract {
+        utility: "transition",
+        property: "transition-property",
+        values: &["all"],
+    },
+    StyleUtilityContract {
+        utility: "transition-<property>",
+        property: "transition-property",
+        values: &[],
+    },
+    StyleUtilityContract {
+        utility: "duration-<milliseconds>",
+        property: "transition-duration",
+        values: &[],
+    },
+    StyleUtilityContract {
+        utility: "delay-<milliseconds>",
+        property: "transition-delay",
+        values: &[],
+    },
+    StyleUtilityContract {
+        utility: "ease-linear",
+        property: "transition-timing-function",
+        values: &["linear"],
+    },
+    StyleUtilityContract {
+        utility: "ease-in",
+        property: "transition-timing-function",
+        values: &["ease-in"],
+    },
+    StyleUtilityContract {
+        utility: "ease-out",
+        property: "transition-timing-function",
+        values: &["ease-out"],
+    },
+    StyleUtilityContract {
+        utility: "ease-in-out",
+        property: "transition-timing-function",
+        values: &["ease-in-out"],
+    },
+    StyleUtilityContract { utility: "animate-<name>", property: "animation-name", values: &[] },
+    StyleUtilityContract { utility: "motion-safe", property: "reduced-motion", values: &["false"] },
+    StyleUtilityContract {
+        utility: "motion-reduce",
+        property: "reduced-motion",
+        values: &["true"],
+    },
 ];
 
-/// A closed family of layout, text, and terminal-cell properties.
+/// A closed family of `StyleIR` properties.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StylePropertyFamily {
     /// Width, height, min/max, display, and box-sizing properties.
@@ -248,6 +435,18 @@ pub enum StylePropertyFamily {
     Border,
     /// Native caret and terminal cursor properties.
     Cursor,
+    /// Cross-backend colors and visual paint intents.
+    Paint,
+    /// Local interaction state and pointer policy.
+    Interaction,
+    /// Viewport and container query inputs.
+    Responsive,
+    /// Feature-level terminal capability observations.
+    Capability,
+    /// Transport and multiplexer route observations.
+    Route,
+    /// Bounded transition and animation declarations.
+    Motion,
 }
 
 impl StylePropertyFamily {
@@ -263,6 +462,12 @@ impl StylePropertyFamily {
             Self::TerminalCell => "terminal-cell",
             Self::Border => "border",
             Self::Cursor => "cursor",
+            Self::Paint => "paint",
+            Self::Interaction => "interaction",
+            Self::Responsive => "responsive",
+            Self::Capability => "capability",
+            Self::Route => "route",
+            Self::Motion => "motion",
         }
     }
 }
@@ -337,6 +542,69 @@ impl From<StyleInvalidation> for DirtyFlags {
     }
 }
 
+/// Minimum independently observed capability needed for the strongest
+/// lowering of one accepted property.  The value is a feature predicate, not
+/// a terminal-brand check; lower tiers use the entry's fallback category.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleCapabilityRequirement {
+    /// The property is representable by the ordinary cell path.
+    #[default]
+    None,
+    /// Direct truecolor output is useful for the requested value.
+    TrueColor,
+    /// Pointer/mouse evidence is required to evaluate the state.
+    Mouse,
+    /// Measured cell and window pixel dimensions are required.
+    PixelGeometry,
+    /// Synchronized output is required for the strongest update behavior.
+    SynchronizedOutput,
+    /// A static media transfer path is required.
+    Media,
+    /// Alpha, clipping, or stacking requires composited media.
+    CompositedMedia,
+    /// Placement updates or animation require interactive graphics.
+    InteractiveGraphics,
+    /// The property is meaningful only on an explicitly observed remote route.
+    RemoteSession,
+}
+
+impl StyleCapabilityRequirement {
+    /// Every capability predicate in deterministic manifest order.
+    pub const ALL: [Self; 9] = [
+        Self::None,
+        Self::TrueColor,
+        Self::Mouse,
+        Self::PixelGeometry,
+        Self::SynchronizedOutput,
+        Self::Media,
+        Self::CompositedMedia,
+        Self::InteractiveGraphics,
+        Self::RemoteSession,
+    ];
+
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::TrueColor => "truecolor",
+            Self::Mouse => "mouse",
+            Self::PixelGeometry => "pixel-geometry",
+            Self::SynchronizedOutput => "synchronized-output",
+            Self::Media => "media",
+            Self::CompositedMedia => "composited-media",
+            Self::InteractiveGraphics => "interactive-graphics",
+            Self::RemoteSession => "remote-session",
+        }
+    }
+}
+
+/// Compatibility spelling for callers that call the field a capability.
+pub type StyleCapability = StyleCapabilityRequirement;
+
+/// Compatibility spelling for callers that call fallback the degradation
+/// category.
+pub type StyleDegradationCategory = StyleFallbackCategory;
+
 /// Whether a catalog entry is accepted by SyTUI or is retained only as an
 /// explicit diagnostic boundary for a browser/document property.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -370,7 +638,7 @@ impl StyleSupport {
     }
 }
 
-/// Additional value restriction applied by the layout/text/cell catalog.
+/// Additional value restriction applied by the `StyleIR` catalog.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleCatalogValuePolicy {
     /// The registry schema is sufficient for this property.
@@ -383,6 +651,16 @@ pub enum StyleCatalogValuePolicy {
     GridTrackList,
     /// Fractions must be strictly positive.
     PositiveFraction,
+    /// Bounded terminal gradient source syntax.
+    Gradient,
+    /// Bounded terminal shadow source syntax.
+    Shadow,
+    /// Bounded transform source syntax.
+    Transform,
+    /// Bounded transition property list syntax.
+    TransitionProperty,
+    /// Bounded animation identifier syntax.
+    AnimationName,
 }
 
 impl StyleCatalogValuePolicy {
@@ -394,11 +672,16 @@ impl StyleCatalogValuePolicy {
             Self::FixedLength => "fixed-length",
             Self::GridTrackList => "grid-track-list",
             Self::PositiveFraction => "positive-fraction",
+            Self::Gradient => "gradient",
+            Self::Shadow => "shadow",
+            Self::Transform => "transform",
+            Self::TransitionProperty => "transition-property",
+            Self::AnimationName => "animation-name",
         }
     }
 }
 
-/// Complete catalog metadata for one layout, text, or cell-style property.
+/// Complete catalog metadata for one `StyleIR` property.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCatalogEntry {
     metadata: StyleRegistryEntry,
@@ -406,6 +689,8 @@ pub struct StyleCatalogEntry {
     invalidation: StyleInvalidation,
     support: StyleSupport,
     value_policy: StyleCatalogValuePolicy,
+    capability: StyleCapabilityRequirement,
+    degradation_reason: String,
 }
 
 impl StyleCatalogEntry {
@@ -417,7 +702,21 @@ impl StyleCatalogEntry {
         support: StyleSupport,
     ) -> Self {
         let value_policy = value_policy_for(metadata.name());
-        Self { metadata, family, invalidation, support, value_policy }
+        let capability = capability_for(metadata.name());
+        let degradation_reason = match &support {
+            StyleSupport::Accepted => degradation_reason_for(metadata.name(), metadata.fallback()),
+            StyleSupport::Unsupported(reason) => reason.as_str(),
+        }
+        .to_owned();
+        Self {
+            metadata,
+            family,
+            invalidation,
+            support,
+            value_policy,
+            capability,
+            degradation_reason,
+        }
     }
 
     /// Return the underlying canonical registry metadata.
@@ -470,6 +769,42 @@ impl StyleCatalogEntry {
         self.metadata.fallback()
     }
 
+    /// Return the strongest independently observed capability needed by the
+    /// property before its lower-tier fallback is selected.
+    pub const fn capability(&self) -> StyleCapabilityRequirement {
+        self.capability
+    }
+
+    /// Alias for [`Self::capability`] used by requirement-oriented callers.
+    pub const fn required_capability(&self) -> StyleCapabilityRequirement {
+        self.capability()
+    }
+
+    /// Explicitly named alias for manifest and compiler consumers.
+    pub const fn capability_requirement(&self) -> StyleCapabilityRequirement {
+        self.capability()
+    }
+
+    /// Return the deterministic explanation for the lower-tier degradation.
+    pub fn degradation_reason(&self) -> &str {
+        &self.degradation_reason
+    }
+
+    /// Alias for [`Self::degradation_reason`] used by fallback callers.
+    pub fn fallback_reason(&self) -> &str {
+        self.degradation_reason()
+    }
+
+    /// Return the lower-tier degradation category.
+    pub const fn degradation(&self) -> StyleFallbackCategory {
+        self.fallback()
+    }
+
+    /// Explicitly named alias for manifest and compiler consumers.
+    pub const fn degradation_category(&self) -> StyleFallbackCategory {
+        self.degradation()
+    }
+
     /// Return the property family.
     pub const fn family(&self) -> StylePropertyFamily {
         self.family
@@ -518,6 +853,11 @@ impl StyleCatalogEntry {
     /// Return the unsupported reason, when this entry is not accepted.
     pub fn unsupported_reason(&self) -> Option<&str> {
         self.support.reason()
+    }
+
+    /// Return the explicit support reason for an unsupported entry.
+    pub fn support_reason(&self) -> Option<&str> {
+        self.unsupported_reason()
     }
 
     /// Return the catalog-specific value restriction.
@@ -569,11 +909,16 @@ impl StyleCatalogEntry {
                     "aspect ratio must be a positive fraction",
                 )),
             },
+            StyleCatalogValuePolicy::Gradient => validate_paint_text(value, "gradient"),
+            StyleCatalogValuePolicy::Shadow => validate_paint_text(value, "shadow"),
+            StyleCatalogValuePolicy::Transform => validate_paint_text(value, "transform"),
+            StyleCatalogValuePolicy::TransitionProperty => validate_transition_property(value),
+            StyleCatalogValuePolicy::AnimationName => validate_animation_name(value),
         }
     }
 }
 
-/// Canonical collection of layout, text, and terminal-cell properties.
+/// Canonical collection of `StyleIR` properties.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCatalog {
     revision: Revision,
@@ -711,10 +1056,7 @@ impl StyleCatalog {
     /// Resolve a utility spelling to its canonical property entry.
     pub fn property_for_utility(&self, utility: &str) -> Option<&StyleCatalogEntry> {
         let contract = STYLE_UTILITY_INVENTORY.iter().find(|contract| {
-            contract.utility == utility
-                || (contract.utility.ends_with("<length>")
-                    && utility.starts_with(contract.utility.trim_end_matches("<length>"))
-                    && utility.len() > contract.utility.len() - "<length>".len())
+            contract.utility == utility || utility_matches_pattern(contract.utility, utility)
         })?;
         self.get_by_name(STYLE_CORE_NAMESPACE, contract.property)
     }
@@ -782,12 +1124,14 @@ impl StyleCatalog {
             output,
             "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"
         );
-        output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\";\n");
+        output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\" | \"paint\" | \"interaction\" | \"responsive\" | \"capability\" | \"route\" | \"motion\";\n");
         output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"layout-text-paint\";\n");
         output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
-        output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\";\n");
+        output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\" | \"gradient\" | \"shadow\" | \"transform\" | \"transition-property\" | \"animation-name\";\n");
+        output.push_str("export type StyleCatalogCapability = \"none\" | \"truecolor\" | \"mouse\" | \"pixel-geometry\" | \"synchronized-output\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"remote-session\";\n");
+        output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
-        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy } & StyleCatalogSupport;\n");
+        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string } & StyleCatalogSupport;\n");
         output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly property: string; readonly values: readonly string[] }\n");
         output.push_str(
             "export const STYLE_CATALOG_PROPERTIES: readonly StyleCatalogPropertyMetadata[] = [\n",
@@ -805,7 +1149,19 @@ impl StyleCatalog {
             );
             output.push_str("], valuePolicy: \"");
             output.push_str(entry.value_policy().as_str());
-            output.push_str("\", support: \"");
+            output.push_str("\", capability: \"");
+            output.push_str(entry.capability().as_str());
+            output.push_str("\", degradation: \"");
+            output.push_str(match entry.degradation() {
+                StyleFallbackCategory::CompositedMedia => "composited-media",
+                StyleFallbackCategory::Media => "media",
+                StyleFallbackCategory::EnhancedCell => "enhanced-cell",
+                StyleFallbackCategory::Cell => "cell",
+                StyleFallbackCategory::Unsupported => "unsupported",
+            });
+            output.push_str("\", degradationReason: ");
+            output.push_str(&json_string(entry.degradation_reason()));
+            output.push_str(", support: \"");
             output.push_str(entry.support().as_str());
             if let Some(reason) = entry.unsupported_reason() {
                 output.push_str("\", unsupportedReason: ");
@@ -844,7 +1200,7 @@ impl StyleCatalog {
         Ok(output)
     }
 
-    /// Build the checked-in canonical layout/text/cell catalog.
+    /// Build the checked-in canonical `StyleIR` catalog.
     ///
     /// # Errors
     ///
@@ -1727,6 +2083,455 @@ impl StyleCatalog {
             "browser pointer cursors have no portable terminal equivalent",
         );
 
+        // Cross-backend visual paint intents.  Backend escape sequences are
+        // deliberately not values here; rich paint lowering owns its typed
+        // StyleIR/PaintIR representation in later phases.
+        push_color(
+            &mut builder,
+            "color",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            PaintColor::rgba(255, 255, 255, 255),
+            StyleInheritance::Inherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_color(
+            &mut builder,
+            "background-color",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            PaintColor::default(),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_text(
+            &mut builder,
+            "background-gradient",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            4_096,
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Media,
+        );
+        push_fixed_point(
+            &mut builder,
+            "opacity",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            3,
+            0,
+            1_000,
+            StyleValue::fixed_point(1_000, 3),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::EnhancedCell,
+        );
+        push_text(
+            &mut builder,
+            "box-shadow",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            1_024,
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::EnhancedCell,
+        );
+        push_text(
+            &mut builder,
+            "transform",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::LayoutPaint,
+            256,
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+
+        // Interaction state is data, not a backend selector.  State changes
+        // close over every retained result that a matching style can change.
+        push_bool(
+            &mut builder,
+            "disabled",
+            StylePropertyFamily::Interaction,
+            StyleInvalidation::SemanticsHitTest,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "focusable",
+            StylePropertyFamily::Interaction,
+            StyleInvalidation::SemanticsHitTest,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "pointer-events",
+            StylePropertyFamily::Interaction,
+            StyleInvalidation::SemanticsHitTest,
+            &["auto", "none"],
+            "auto",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        for name in [
+            "hover",
+            "focus",
+            "focus-visible",
+            "focus-within",
+            "active",
+            "selected",
+            "checked",
+            "expanded",
+        ] {
+            push_bool(
+                &mut builder,
+                name,
+                StylePropertyFamily::Interaction,
+                StyleInvalidation::LayoutTextPaint,
+                false,
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell,
+            );
+        }
+        // Viewport and container observations remain bounded integer inputs;
+        // S09 owns parsing breakpoint syntax and query dependency indexes.
+        for name in ["viewport-width", "viewport-height"] {
+            push_integer(
+                &mut builder,
+                name,
+                StylePropertyFamily::Responsive,
+                StyleInvalidation::LayoutTextPaint,
+                0,
+                i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
+                StyleValue::Integer(0),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell,
+            );
+        }
+        for name in [
+            "viewport-min-width",
+            "viewport-max-width",
+            "viewport-min-height",
+            "viewport-max-height",
+            "container-width",
+            "container-height",
+            "container-min-width",
+            "container-max-width",
+            "container-min-height",
+            "container-max-height",
+        ] {
+            push_integer(
+                &mut builder,
+                name,
+                StylePropertyFamily::Responsive,
+                StyleInvalidation::LayoutTextPaint,
+                0,
+                i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
+                StyleValue::Integer(0),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell,
+            );
+        }
+        push_text(
+            &mut builder,
+            "container-name",
+            StylePropertyFamily::Responsive,
+            StyleInvalidation::LayoutTextPaint,
+            64,
+            "nearest",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "container-type",
+            StylePropertyFamily::Responsive,
+            StyleInvalidation::LayoutTextPaint,
+            &["inline-size", "normal", "size"],
+            "normal",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+
+        // Capability predicates are feature-level observations.  They never
+        // mention a terminal brand and remain useful when a route changes.
+        push_enum(
+            &mut builder,
+            "color-depth",
+            StylePropertyFamily::Capability,
+            StyleInvalidation::Paint,
+            &["ansi16", "ansi256", "monochrome", "truecolor"],
+            "truecolor",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "mouse",
+            StylePropertyFamily::Capability,
+            StyleInvalidation::SemanticsHitTest,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "graphics",
+            StylePropertyFamily::Capability,
+            StyleInvalidation::Paint,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "pixel-geometry",
+            StylePropertyFamily::Capability,
+            StyleInvalidation::LayoutPaint,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "synchronized-output",
+            StylePropertyFamily::Capability,
+            StyleInvalidation::Paint,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "render-tier",
+            StylePropertyFamily::Capability,
+            StyleInvalidation::Paint,
+            &["cell", "enhanced-cell", "media", "composited-media", "interactive-graphics"],
+            "cell",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+
+        // Route values describe observed transport/intermediary state.  They
+        // are not terminal identity hints and never carry protocol strings.
+        push_enum(
+            &mut builder,
+            "route",
+            StylePropertyFamily::Route,
+            StyleInvalidation::LayoutTextPaint,
+            &["conpty", "local", "mosh", "nested", "ssh", "tmux", "zellij"],
+            "local",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "remote",
+            StylePropertyFamily::Route,
+            StyleInvalidation::LayoutTextPaint,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "multiplexer",
+            StylePropertyFamily::Route,
+            StyleInvalidation::LayoutTextPaint,
+            &["none", "tmux", "zellij"],
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "bandwidth",
+            StylePropertyFamily::Route,
+            StyleInvalidation::Paint,
+            &["constrained", "normal"],
+            "normal",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "passthrough",
+            StylePropertyFamily::Route,
+            StyleInvalidation::Paint,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+
+        // Motion contracts are bounded declarations.  S09 owns interpolation
+        // and clock policy; this catalog only admits their typed inputs.
+        push_text(
+            &mut builder,
+            "transition-property",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            256,
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_integer(
+            &mut builder,
+            "transition-duration",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            0,
+            60_000,
+            StyleValue::Integer(0),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_integer(
+            &mut builder,
+            "transition-delay",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            -60_000,
+            60_000,
+            StyleValue::Integer(0),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "transition-timing-function",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"],
+            "ease",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_text(
+            &mut builder,
+            "animation-name",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            128,
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_integer(
+            &mut builder,
+            "animation-duration",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            0,
+            60_000,
+            StyleValue::Integer(0),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_integer(
+            &mut builder,
+            "animation-delay",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            -60_000,
+            60_000,
+            StyleValue::Integer(0),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "animation-timing-function",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"],
+            "ease",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_integer(
+            &mut builder,
+            "animation-iteration-count",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            1,
+            64,
+            StyleValue::Integer(1),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "animation-direction",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            &["alternate", "alternate-reverse", "normal", "reverse"],
+            "normal",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "animation-fill-mode",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            &["backwards", "both", "forwards", "none"],
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_enum(
+            &mut builder,
+            "animation-play-state",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            &["paused", "running"],
+            "running",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_bool(
+            &mut builder,
+            "reduced-motion",
+            StylePropertyFamily::Motion,
+            StyleInvalidation::Paint,
+            false,
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_text(
+            &mut builder,
+            "data-state",
+            StylePropertyFamily::Interaction,
+            StyleInvalidation::LayoutTextPaint,
+            128,
+            "none",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        );
+        push_length(
+            &mut builder,
+            "outline-width",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            StyleValue::Length(LayoutLength::Fixed(0)),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::EnhancedCell,
+        );
+        push_color(
+            &mut builder,
+            "outline-color",
+            StylePropertyFamily::Paint,
+            StyleInvalidation::Paint,
+            PaintColor::rgba(255, 255, 0, 255),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::EnhancedCell,
+        );
+
         let entries = builder.finish()?;
         validate_id_name_lock(&entries)?;
         Self::new_with_registry_revision(
@@ -1750,7 +2555,7 @@ impl StyleCatalog {
     }
 }
 
-/// Return the checked-in canonical layout/text/cell catalog.
+/// Return the checked-in canonical `StyleIR` catalog.
 ///
 /// # Errors
 ///
@@ -1899,7 +2704,7 @@ fn value_policy_for(name: &str) -> StyleCatalogValuePolicy {
     ) {
         return StyleCatalogValuePolicy::GridTrackList;
     }
-    if name.starts_with("border-") && name.ends_with("-width") {
+    if (name.starts_with("border-") || name == "outline-width") && name.ends_with("-width") {
         return StyleCatalogValuePolicy::FixedLength;
     }
     if matches!(
@@ -1924,7 +2729,162 @@ fn value_policy_for(name: &str) -> StyleCatalogValuePolicy {
     ) {
         return StyleCatalogValuePolicy::FixedPercentLength;
     }
+    if name == "background-gradient" {
+        return StyleCatalogValuePolicy::Gradient;
+    }
+    if name == "box-shadow" {
+        return StyleCatalogValuePolicy::Shadow;
+    }
+    if name == "transform" {
+        return StyleCatalogValuePolicy::Transform;
+    }
+    if name == "transition-property" {
+        return StyleCatalogValuePolicy::TransitionProperty;
+    }
+    if name == "animation-name" {
+        return StyleCatalogValuePolicy::AnimationName;
+    }
     StyleCatalogValuePolicy::Registry
+}
+
+fn utility_matches_pattern(pattern: &str, utility: &str) -> bool {
+    let Some(open) = pattern.find('<') else { return false };
+    let Some(close) = pattern[open..].find('>').map(|offset| open + offset) else {
+        return false;
+    };
+    let prefix = &pattern[..open];
+    let suffix = &pattern[close + 1..];
+    utility.starts_with(prefix)
+        && utility.ends_with(suffix)
+        && utility.len() > prefix.len() + suffix.len()
+}
+
+fn capability_for(name: &str) -> StyleCapabilityRequirement {
+    match name {
+        "background-gradient" | "graphics" | "render-tier" => StyleCapabilityRequirement::Media,
+        "box-shadow" | "opacity" | "transform" => StyleCapabilityRequirement::CompositedMedia,
+        "color" | "background-color" | "border-color" | "outline-color" | "caret-color"
+        | "cursor-color" => StyleCapabilityRequirement::TrueColor,
+        "mouse" | "hover" => StyleCapabilityRequirement::Mouse,
+        "pixel-geometry" => StyleCapabilityRequirement::PixelGeometry,
+        "synchronized-output" => StyleCapabilityRequirement::SynchronizedOutput,
+        "route" | "remote" | "multiplexer" | "bandwidth" | "passthrough" => {
+            StyleCapabilityRequirement::RemoteSession
+        }
+        _ => StyleCapabilityRequirement::None,
+    }
+}
+
+fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory) -> &'static str {
+    let specific = match name {
+        "background-gradient" => Some("samples or quantizes the gradient to cell colors"),
+        "box-shadow" => Some("uses a hard or stepped shadow and omits unsupported blur"),
+        "opacity" => Some("preblends or quantizes alpha against the owned cell backdrop"),
+        "transform" => Some("preserves the layout box and omits non-cell geometric transforms"),
+        name if name == "outline-width" || name == "outline-color" => {
+            Some("uses the terminal border and focus-ring glyph approximation")
+        }
+        name if name.starts_with("transition-") || name.starts_with("animation-") => {
+            Some("renders a bounded state-change frame when continuous motion is unavailable")
+        }
+        _ => None,
+    };
+    if let Some(reason) = specific {
+        return reason;
+    }
+    match fallback {
+        StyleFallbackCategory::Cell => "represented directly by terminal cells",
+        StyleFallbackCategory::EnhancedCell => {
+            "uses the enhanced-cell approximation when available"
+        }
+        StyleFallbackCategory::Media => "uses a static media fallback when available",
+        StyleFallbackCategory::CompositedMedia => {
+            "uses the composited-media lowering when its capability predicate passes"
+        }
+        StyleFallbackCategory::Unsupported => "no lower-tier representation is available",
+    }
+}
+
+fn validate_paint_text(value: &StyleValue, property: &str) -> Result<(), StyleRegistryError> {
+    let StyleValue::Text(value) = value else {
+        return Err(StyleRegistryError::new_for_catalog(format!(
+            "{property} requires bounded StyleIR text syntax"
+        )));
+    };
+    if value == "none" {
+        return Ok(());
+    }
+    if value.chars().any(char::is_control) {
+        return Err(StyleRegistryError::new_for_catalog(format!(
+            "{property} cannot contain control characters"
+        )));
+    }
+    if value.starts_with("\\e") || value.contains("\\u001b") || value.contains('\x1b') {
+        return Err(StyleRegistryError::new_for_catalog(format!(
+            "{property} cannot contain backend escape strings"
+        )));
+    }
+    let allowed_prefixes: &[&str] = match property {
+        "gradient" => &["linear-gradient(", "radial-gradient(", "var("],
+        "shadow" => &["shadow(", "var("],
+        "transform" => &["translate(", "translate-x(", "translate-y(", "scale(", "rotate(", "var("],
+        _ => &[],
+    };
+    if !allowed_prefixes.iter().any(|prefix| value.starts_with(prefix))
+        || !value.ends_with(')')
+        || value.contains("url(")
+        || value.contains("filter")
+        || value.contains("backdrop")
+        || value.contains("matrix3d")
+        || value.contains("perspective")
+    {
+        return Err(StyleRegistryError::new_for_catalog(format!(
+            "{property} is not in the closed StyleIR paint grammar"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_transition_property(value: &StyleValue) -> Result<(), StyleRegistryError> {
+    let StyleValue::Text(value) = value else {
+        return Err(StyleRegistryError::new_for_catalog(
+            "transition-property requires a bounded property list",
+        ));
+    };
+    if value == "none" || value == "all" {
+        return Ok(());
+    }
+    for property in value.split(',').map(str::trim) {
+        if !matches!(
+            property,
+            "background-color" | "border-color" | "color" | "opacity" | "transform"
+        ) {
+            return Err(StyleRegistryError::new_for_catalog(
+                "transition-property contains a non-animatable StyleIR property",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_animation_name(value: &StyleValue) -> Result<(), StyleRegistryError> {
+    let StyleValue::Text(value) = value else {
+        return Err(StyleRegistryError::new_for_catalog(
+            "animation-name requires a bounded identifier",
+        ));
+    };
+    if value == "none"
+        || (value.bytes().next().is_some_and(|byte| byte.is_ascii_alphabetic())
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'))
+    {
+        Ok(())
+    } else {
+        Err(StyleRegistryError::new_for_catalog(
+            "animation-name must be none or an ASCII identifier",
+        ))
+    }
 }
 
 fn invalidation_flag(kind: crate::DirtyKind) -> &'static str {
@@ -2518,7 +3478,7 @@ fn json_string(value: &str) -> String {
 
 impl StylePropertyFamily {
     /// Stable family order used by the manifest and completeness checks.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 15] = [
         Self::Sizing,
         Self::Flow,
         Self::Grid,
@@ -2528,6 +3488,12 @@ impl StylePropertyFamily {
         Self::TerminalCell,
         Self::Border,
         Self::Cursor,
+        Self::Paint,
+        Self::Interaction,
+        Self::Responsive,
+        Self::Capability,
+        Self::Route,
+        Self::Motion,
     ];
 }
 
@@ -2991,6 +3957,21 @@ mod tests {
         fields
             .insert("valuePolicy".to_owned(), manifest_string_value(entry.value_policy().as_str()));
         fields.insert("schema".to_owned(), schema_json(entry.value_type()));
+        fields.insert("capability".to_owned(), manifest_string_value(entry.capability().as_str()));
+        fields.insert(
+            "degradation".to_owned(),
+            manifest_string_value(match entry.degradation() {
+                StyleFallbackCategory::CompositedMedia => "composited-media",
+                StyleFallbackCategory::Media => "media",
+                StyleFallbackCategory::EnhancedCell => "enhanced-cell",
+                StyleFallbackCategory::Cell => "cell",
+                StyleFallbackCategory::Unsupported => "unsupported",
+            }),
+        );
+        fields.insert(
+            "degradationReason".to_owned(),
+            manifest_string_value(entry.degradation_reason()),
+        );
         JsonValue::Object(fields)
     }
 
@@ -3305,6 +4286,73 @@ mod tests {
     }
 
     #[test]
+    fn paint_state_responsive_capability_route_and_motion_contracts_are_explicit() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        let paint =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
+        assert_eq!(paint.capability(), StyleCapabilityRequirement::Media);
+        assert_eq!(paint.degradation(), StyleFallbackCategory::Media);
+        assert!(!paint.degradation_reason().is_empty());
+        let ring = catalog.get_by_name(STYLE_CORE_NAMESPACE, "outline-width").expect("focus ring");
+        assert_eq!(ring.value_policy(), StyleCatalogValuePolicy::FixedLength);
+        assert_eq!(ring.fallback(), StyleFallbackCategory::EnhancedCell);
+
+        let hover = catalog.get_by_name(STYLE_CORE_NAMESPACE, "hover").expect("hover");
+        assert_eq!(hover.capability(), StyleCapabilityRequirement::Mouse);
+        assert_eq!(
+            hover.dirty_flags(),
+            DirtyFlags::LAYOUT
+                .union(DirtyFlags::TEXT)
+                .union(DirtyFlags::PAINT)
+                .union(DirtyFlags::HIT_TEST)
+        );
+
+        let viewport =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "viewport-width").expect("viewport");
+        assert_eq!(viewport.family(), StylePropertyFamily::Responsive);
+        assert_eq!(viewport.initial_value(), &StyleValue::Integer(0));
+        assert!(viewport.validate_value(&StyleValue::Integer(80)).is_ok());
+        assert!(viewport.validate_value(&StyleValue::Integer(-1)).is_err());
+
+        let graphics = catalog.get_by_name(STYLE_CORE_NAMESPACE, "graphics").expect("graphics");
+        assert_eq!(graphics.family(), StylePropertyFamily::Capability);
+        assert_eq!(graphics.degradation(), StyleFallbackCategory::Cell);
+        let route = catalog.get_by_name(STYLE_CORE_NAMESPACE, "route").expect("route");
+        assert_eq!(route.family(), StylePropertyFamily::Route);
+        assert!(route.validate_value(&StyleValue::enum_member("ssh")).is_ok());
+        assert!(route.validate_value(&StyleValue::enum_member("kitty")).is_err());
+
+        let motion = catalog
+            .get_by_name(STYLE_CORE_NAMESPACE, "transition-property")
+            .expect("transition property");
+        assert!(motion.validate_value(&StyleValue::text("color, opacity")).is_ok());
+        assert!(motion.validate_value(&StyleValue::text("box-shadow")).is_err());
+        let animation =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "animation-name").expect("animation name");
+        assert!(animation.validate_value(&StyleValue::text("pulse_border")).is_ok());
+        assert!(animation.validate_value(&StyleValue::text("pulse name")).is_err());
+    }
+
+    #[test]
+    fn paint_schemas_reject_backend_strings_and_keep_typed_bounds() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        let gradient =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
+        assert!(gradient.validate_value(&StyleValue::text("linear-gradient(red, blue)")).is_ok());
+        assert!(gradient.validate_value(&StyleValue::text("\\e[31mred")).is_err());
+        assert!(gradient.validate_value(&StyleValue::text("url(image.png)")).is_err());
+
+        let opacity = catalog.get_by_name(STYLE_CORE_NAMESPACE, "opacity").expect("opacity");
+        assert!(opacity.validate_value(&StyleValue::fixed_point(0, 3)).is_ok());
+        assert!(opacity.validate_value(&StyleValue::fixed_point(1_000, 3)).is_ok());
+        assert!(opacity.validate_value(&StyleValue::fixed_point(1_001, 3)).is_err());
+
+        let transform = catalog.get_by_name(STYLE_CORE_NAMESPACE, "transform").expect("transform");
+        assert!(transform.validate_value(&StyleValue::text("translate-x(3c)")).is_ok());
+        assert!(transform.validate_value(&StyleValue::text("\\e[2J")).is_err());
+    }
+
+    #[test]
     fn metric_text_properties_close_over_layout_text_paint_and_hit_test() {
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
         let required = DirtyFlags::LAYOUT
@@ -3366,7 +4414,10 @@ mod tests {
         assert!(metadata.contains("STYLE_REGISTRY_REVISION"));
         assert!(metadata.contains("StyleCatalogFamily = \"sizing\""));
         assert!(metadata.contains("StyleCatalogInvalidation = \"none\""));
+        assert!(metadata.contains("StyleCatalogCapability = \"none\""));
+        assert!(metadata.contains("StyleCatalogDegradation = \"cell\""));
         assert!(metadata.contains("unsupportedReason: string"));
+        assert!(metadata.contains("degradationReason: string"));
 
         let document = JsonParser::new(MANIFEST).parse();
         let root = manifest_object(&document, "catalog manifest");
@@ -3382,6 +4433,8 @@ mod tests {
                 "entryOrder",
                 "families",
                 "invalidationClasses",
+                "capabilityRequirements",
+                "degradationCategories",
                 "unsupportedPolicy",
                 "idNameLock",
                 "utilityInventory",
@@ -3394,7 +4447,7 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.1");
+        assert_eq!(manifest_string(root, "revision"), "0.2");
         assert_eq!(manifest_string(root, "registryRevision"), "0.1");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -3419,6 +4472,12 @@ mod tests {
                 "terminal-cell",
                 "border",
                 "cursor",
+                "paint",
+                "interaction",
+                "responsive",
+                "capability",
+                "route",
+                "motion",
             ]
         );
         assert_eq!(
@@ -3439,6 +4498,30 @@ mod tests {
             ]
         );
         assert_eq!(
+            manifest_string_array(
+                manifest_field(root, "capabilityRequirements"),
+                "capability requirements"
+            ),
+            vec![
+                "none",
+                "truecolor",
+                "mouse",
+                "pixel-geometry",
+                "synchronized-output",
+                "media",
+                "composited-media",
+                "interactive-graphics",
+                "remote-session",
+            ]
+        );
+        assert_eq!(
+            manifest_string_array(
+                manifest_field(root, "degradationCategories"),
+                "degradation categories"
+            ),
+            vec!["cell", "enhanced-cell", "media", "composited-media", "unsupported"]
+        );
+        assert_eq!(
             manifest_number(manifest_field(root, "entryCount").as_u64()),
             manifest_number(catalog.len() as u64)
         );
@@ -3455,6 +4538,17 @@ mod tests {
                     ("family", manifest_string_value(entry.family().as_str())),
                     ("valueKind", manifest_string_value(entry.value_type().kind().as_str())),
                     ("valuePolicy", manifest_string_value(entry.value_policy().as_str())),
+                    ("capability", manifest_string_value(entry.capability().as_str())),
+                    (
+                        "degradation",
+                        manifest_string_value(match entry.degradation() {
+                            StyleFallbackCategory::CompositedMedia => "composited-media",
+                            StyleFallbackCategory::Media => "media",
+                            StyleFallbackCategory::EnhancedCell => "enhanced-cell",
+                            StyleFallbackCategory::Cell => "cell",
+                            StyleFallbackCategory::Unsupported => "unsupported",
+                        }),
+                    ),
                 ])
             })
             .collect::<Vec<_>>();
@@ -3538,7 +4632,7 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.1");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.2");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.1");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));

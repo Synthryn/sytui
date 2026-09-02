@@ -752,7 +752,8 @@ pub enum StyleFallbackCategory {
 }
 
 impl StyleFallbackCategory {
-    const fn as_str(self) -> &'static str {
+    /// Return the stable lower-tier degradation spelling.
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::CompositedMedia => "composited-media",
             Self::Media => "media",
