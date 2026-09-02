@@ -20,6 +20,7 @@ import {
 import { cleanProps, dismissBindings } from "./component-utils.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
+import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
 /** Semantic tones shared by transient and persistent feedback surfaces. */
@@ -417,7 +418,7 @@ function dialogOverlay(options: DialogOverlayOptions): UIElement {
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children,
+      children: withModalBackdrop(children, layer),
       className: mergeUIClassName(
         style.recipe === undefined
           ? (surfaceClassName ?? UI_THEME_CLASS_NAMES["ui-dialog"])

@@ -80,15 +80,28 @@ function overlayScene(baseText: string, overlayText: string) {
             style: {
               layout: { height: { kind: "cells", value: 1 }, width: { kind: "cells", value: 15 } },
             },
-            children: Text({
-              text: overlayText,
-              style: {
-                layout: {
-                  height: { kind: "cells", value: 1 },
-                  width: { kind: "cells", value: 15 },
+            children: [
+              View({
+                stacking: "backdrop",
+                style: {
+                  layout: {
+                    height: { kind: "cells", value: 0 },
+                    width: { kind: "cells", value: 0 },
+                    overflow: "clip",
+                  },
+                  interaction: { focusable: false, pointerEvents: "none" },
                 },
-              },
-            }),
+              }),
+              Text({
+                text: overlayText,
+                style: {
+                  layout: {
+                    height: { kind: "cells", value: 1 },
+                    width: { kind: "cells", value: 15 },
+                  },
+                },
+              }),
+            ],
           }),
         ],
       }),
