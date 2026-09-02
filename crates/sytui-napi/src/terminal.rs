@@ -14,13 +14,14 @@ use std::time::{Duration, Instant};
 
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    GeometryProbe, GeometryProbeKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyGraphicsProbe, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform,
-    PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
-    TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
-    TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferRoute,
-    TransferRouteEvidence, WritePolicy, WriteReceipt,
+    GeometryProbe, GeometryProbeKind, InputEvent, InputReplyKind, KittyFrameBridge,
+    KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
+    KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe, MAX_KITTY_IN_FLIGHT_UPLOADS,
+    PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, ProbeEventSink, ProbeGeneration,
+    ProbeStart, ProbeSubmission, SessionError, TerminalCapabilities, TerminalInputEvent,
+    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WritePolicy,
+    WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -32,6 +33,12 @@ pub(super) const DEFAULT_ROWS: u16 = 24;
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 /// Bounded retry window for nonblocking physical PTY output.
 const PHYSICAL_WRITE_RETRY_DEADLINE_MS: u64 = 250;
+/// Bounded reply window for runtime Kitty uploads and placements.
+const RUNTIME_KITTY_REPLY_DEADLINE_MS: u64 = 5_000;
+/// Maximum runtime Kitty replies retained across frames.
+const MAX_RUNTIME_KITTY_REPLIES: usize = 4_096;
+/// Maximum bytes retained while parsing one runtime Kitty reply command.
+const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NativeTerminalMode {
@@ -765,6 +772,8 @@ pub(super) struct NativeTerminal {
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
+    runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
+    runtime_kitty_clock: u64,
     graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
     kitty_probe: Option<KittyGraphicsProbe>,
@@ -804,6 +813,39 @@ struct KittyGraphicsCleanup {
     source_route_generation: String,
     candidate: KittyFrameBridge,
     envelope: KittyFrameEnvelope,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RuntimeKittyOperation {
+    Upload,
+    Placement,
+    Delete,
+}
+
+impl RuntimeKittyOperation {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Upload => "upload",
+            Self::Placement => "placement",
+            Self::Delete => "delete",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct RuntimeKittyReplyExpectation {
+    command: String,
+    operation: RuntimeKittyOperation,
+    requires_success: bool,
+}
+
+#[derive(Clone, Debug)]
+struct RuntimeKittyFrame {
+    generation: ProbeGeneration,
+    submitted_at: u64,
+    expectations: Vec<RuntimeKittyReplyExpectation>,
+    source: KittyFrameBridge,
+    candidate: KittyFrameBridge,
 }
 
 impl NativeTerminal {
@@ -865,6 +907,8 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
+            runtime_kitty_frames: VecDeque::new(),
+            runtime_kitty_clock: 0,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
@@ -894,6 +938,8 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
+            runtime_kitty_frames: VecDeque::new(),
+            runtime_kitty_clock: 0,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
@@ -1014,8 +1060,11 @@ impl NativeTerminal {
         record: &TerminalInputEvent,
         at_ms: u64,
     ) -> BindingResult<()> {
+        let timeout_error = self.poll_runtime_kitty_replies(at_ms)?;
+        let reply_error = self.observe_runtime_kitty_reply(record)?;
+        let runtime_error = reply_error.or(timeout_error);
         if self.geometry_probe.is_none() && self.kitty_probe.is_none() {
-            return Ok(());
+            return runtime_error.map_or(Ok(()), Err);
         }
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
@@ -1040,7 +1089,7 @@ impl NativeTerminal {
             self.update_trusted_graphics();
             self.start_next_graphics_probe(at_ms)?;
         }
-        Ok(())
+        runtime_error.map_or(Ok(()), Err)
     }
 
     pub(super) fn disable_graphics_probes(&mut self) {
@@ -1518,6 +1567,170 @@ impl NativeTerminal {
         Some(plan)
     }
 
+    fn poll_runtime_kitty_replies(&mut self, at_ms: u64) -> BindingResult<Option<BindingError>> {
+        self.runtime_kitty_clock = self.runtime_kitty_clock.max(at_ms);
+        if self.runtime_kitty_frames.iter().any(|frame| frame.generation != self.probe_generation())
+        {
+            self.runtime_kitty_frames.clear();
+        }
+        let Some(index) = self.runtime_kitty_frames.iter().position(|frame| {
+            frame.expectations.iter().any(|expectation| {
+                expectation.requires_success
+                    && at_ms.saturating_sub(frame.submitted_at) >= RUNTIME_KITTY_REPLY_DEADLINE_MS
+            })
+        }) else {
+            return Ok(None);
+        };
+        let frame = self
+            .runtime_kitty_frames
+            .remove(index)
+            .ok_or_else(|| BindingError::internal("native Kitty reply state changed"))?;
+        let operation = frame
+            .expectations
+            .iter()
+            .find(|expectation| expectation.requires_success)
+            .map_or(RuntimeKittyOperation::Upload, |expectation| expectation.operation);
+        self.runtime_kitty_frames.clear();
+        let error = BindingError::invalid_state(format!(
+            "native Kitty {} reply timed out",
+            operation.name()
+        ));
+        self.invalidate_graphics_after_runtime_failure(Some(frame))?;
+        Ok(Some(error))
+    }
+
+    fn observe_runtime_kitty_reply(
+        &mut self,
+        record: &TerminalInputEvent,
+    ) -> BindingResult<Option<BindingError>> {
+        let InputEvent::Reply { kind: InputReplyKind::Apc, command, payload } = &record.event
+        else {
+            return Ok(None);
+        };
+        let Ok(generation) =
+            ProbeGeneration::new(record.session_generation, record.route_generation.clone())
+        else {
+            return Ok(None);
+        };
+        if generation != self.probe_generation() {
+            return Ok(None);
+        }
+        let Some((frame_index, expectation_index)) =
+            self.runtime_kitty_frames.iter().enumerate().find_map(|(frame_index, frame)| {
+                frame
+                    .expectations
+                    .iter()
+                    .position(|expectation| expectation.command == *command)
+                    .map(|expectation_index| (frame_index, expectation_index))
+            })
+        else {
+            return Ok(None);
+        };
+        let frame = self
+            .runtime_kitty_frames
+            .get_mut(frame_index)
+            .ok_or_else(|| BindingError::internal("native Kitty reply frame changed"))?;
+        let expectation = frame
+            .expectations
+            .get(expectation_index)
+            .cloned()
+            .ok_or_else(|| BindingError::internal("native Kitty reply expectation changed"))?;
+        if payload == "OK" {
+            frame.expectations.remove(expectation_index);
+            if frame.expectations.is_empty() {
+                let _ = self.runtime_kitty_frames.remove(frame_index);
+            }
+            return Ok(None);
+        }
+        let frame = self
+            .runtime_kitty_frames
+            .remove(frame_index)
+            .ok_or_else(|| BindingError::internal("native Kitty reply frame changed"))?;
+        self.runtime_kitty_frames.clear();
+        let detail = if payload.is_empty() { "malformed reply" } else { payload.as_str() };
+        let error = BindingError::invalid_state(format!(
+            "native Kitty {} reply rejected for {}: {detail}",
+            expectation.operation.name(),
+            expectation.command
+        ));
+        self.invalidate_graphics_after_runtime_failure(Some(frame))?;
+        Ok(Some(error))
+    }
+
+    fn invalidate_graphics_after_runtime_failure(
+        &mut self,
+        frame: Option<RuntimeKittyFrame>,
+    ) -> BindingResult<()> {
+        self.trusted_graphics = None;
+        let generation = self.probe_generation();
+        let maximum_output = self.maximum_output()?;
+        let (candidate, envelope) = match frame {
+            Some(frame) => frame
+                .source
+                .prepare_cleanup_after_failure(&frame.candidate, &[], maximum_output, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_state(format!(
+                        "native Kitty runtime cleanup could not be retained: {error}"
+                    ))
+                })?,
+            None => self
+                .graphics
+                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_state(format!(
+                        "native Kitty runtime cleanup could not be retained: {error}"
+                    ))
+                })?,
+        };
+        if envelope.is_empty() {
+            self.graphics_cleanup = None;
+        } else {
+            self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                source_route_generation: generation.route().to_owned(),
+                candidate,
+                envelope,
+            });
+        }
+        Ok(())
+    }
+
+    fn retain_runtime_kitty_frame(
+        &mut self,
+        envelope: &KittyFrameEnvelope,
+        source: KittyFrameBridge,
+        candidate: KittyFrameBridge,
+    ) -> BindingResult<()> {
+        let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())?;
+        if expectations.is_empty() {
+            return Ok(());
+        }
+        let pending =
+            self.runtime_kitty_frames.iter().map(|frame| frame.expectations.len()).sum::<usize>();
+        let total = pending
+            .checked_add(expectations.len())
+            .ok_or_else(|| BindingError::invalid_state("native Kitty reply state overflowed"))?;
+        if total > MAX_RUNTIME_KITTY_REPLIES {
+            self.trusted_graphics = None;
+            self.invalidate_graphics_after_runtime_failure(Some(RuntimeKittyFrame {
+                generation: self.probe_generation(),
+                submitted_at: self.runtime_kitty_clock,
+                expectations,
+                source,
+                candidate,
+            }))?;
+            return Err(BindingError::invalid_state("native Kitty runtime reply budget exhausted"));
+        }
+        let generation = self.probe_generation();
+        self.runtime_kitty_frames.push_back(RuntimeKittyFrame {
+            generation,
+            submitted_at: self.runtime_kitty_clock,
+            expectations,
+            source,
+            candidate,
+        });
+        Ok(())
+    }
+
     fn recover_graphics_cleanup(
         &mut self,
         maximum_writes: usize,
@@ -1563,10 +1776,12 @@ impl NativeTerminal {
             self.graphics_cleanup = Some(cleanup);
             return Err(error);
         }
+        let source = self.graphics.clone();
         let result = self.write_frame_envelope(&cleanup.envelope, None, maximum_writes, cancel);
         match result {
             Ok(_) => {
                 self.graphics = cleanup.candidate;
+                self.retain_runtime_kitty_frame(&cleanup.envelope, source, self.graphics.clone())?;
                 Ok(())
             }
             Err(error) => {
@@ -1617,6 +1832,8 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.poll_runtime_kitty_replies(self.runtime_kitty_clock)
+            .map_err(CommittedFrameError::Output)?;
         self.recover_graphics_cleanup(maximum_writes, cancel)
             .map_err(CommittedFrameError::Output)?;
         let maximum_output = self.maximum_output().map_err(CommittedFrameError::Preparation)?;
@@ -1638,6 +1855,7 @@ impl NativeTerminal {
             }
         });
         let Some(plan) = plan else {
+            let source = self.graphics.clone();
             let generation = self.probe_generation();
             let (candidate, envelope) = self
                 .graphics
@@ -1671,6 +1889,8 @@ impl NativeTerminal {
                 }
             };
             self.graphics = candidate;
+            self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
+                .map_err(CommittedFrameError::Output)?;
             return Ok(receipt);
         };
         let Some(trusted) = self.trusted_graphics_evidence() else {
@@ -1680,6 +1900,7 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
+        let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let result = (|| -> Result<WriteReceipt, CommittedFrameError> {
             let (candidate, envelope) = self
@@ -1714,6 +1935,8 @@ impl NativeTerminal {
                 }
             };
             self.graphics = candidate;
+            self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
+                .map_err(CommittedFrameError::Output)?;
             Ok(receipt)
         })();
         self.release_graphics_upload();
@@ -1741,6 +1964,7 @@ impl NativeTerminal {
         };
         if result.is_ok() {
             self.trusted_graphics = None;
+            self.runtime_kitty_frames.clear();
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
             #[cfg(test)]
@@ -1819,6 +2043,91 @@ impl NativeTerminal {
     }
 }
 
+fn runtime_kitty_reply_expectations(
+    bytes: &[u8],
+) -> BindingResult<Vec<RuntimeKittyReplyExpectation>> {
+    let mut expectations = Vec::new();
+    let mut offset = 0;
+    while let Some(relative) = bytes[offset..]
+        .windows(sytui_terminal::KITTY_APC_PREFIX.len())
+        .position(|window| window == sytui_terminal::KITTY_APC_PREFIX)
+    {
+        let start = offset + relative + sytui_terminal::KITTY_APC_PREFIX.len();
+        let Some(terminator) = bytes[start..]
+            .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
+            .position(|window| window == sytui_terminal::KITTY_APC_TERMINATOR)
+        else {
+            return Err(BindingError::invalid_state(
+                "native Kitty frame has an unterminated APC command",
+            ));
+        };
+        let body = &bytes[start..start + terminator];
+        let command_end = body.iter().position(|byte| *byte == b';').unwrap_or(body.len());
+        if command_end > MAX_RUNTIME_KITTY_COMMAND_BYTES {
+            return Err(BindingError::invalid_state(
+                "native Kitty frame command exceeds the reply correlation bound",
+            ));
+        }
+        if let Ok(command) = std::str::from_utf8(&body[..command_end]) {
+            let mut action = None;
+            let mut image = None;
+            let mut placement = None;
+            let mut quiet = None;
+            for field in command.split(',') {
+                let Some((key, value)) = field.split_once('=') else { continue };
+                match key {
+                    "a" => action = value.as_bytes().first().copied(),
+                    "i" => image = parse_runtime_kitty_id(value),
+                    "p" => placement = parse_runtime_kitty_id(value),
+                    "q" => quiet = value.parse::<u8>().ok(),
+                    _ => {}
+                }
+            }
+            let operation = match action {
+                Some(b't' | b'T') => Some(RuntimeKittyOperation::Upload),
+                Some(b'p') if image.is_some() && placement.is_some() => {
+                    Some(RuntimeKittyOperation::Placement)
+                }
+                Some(b'd') if image.is_some() => Some(RuntimeKittyOperation::Delete),
+                _ => None,
+            };
+            if let (Some(operation), Some(image)) = (operation, image) {
+                let mut reply = format!("Gi={image}");
+                if matches!(operation, RuntimeKittyOperation::Placement)
+                    || (matches!(operation, RuntimeKittyOperation::Delete) && placement.is_some())
+                {
+                    if let Some(placement) = placement {
+                        reply.push_str(&format!(",p={placement}"));
+                    }
+                }
+                if quiet != Some(2) {
+                    expectations.push(RuntimeKittyReplyExpectation {
+                        command: reply,
+                        operation,
+                        requires_success: !matches!(operation, RuntimeKittyOperation::Delete)
+                            && quiet != Some(1),
+                    });
+                    if expectations.len() > MAX_RUNTIME_KITTY_REPLIES {
+                        return Err(BindingError::invalid_state(
+                            "native Kitty frame reply count exceeds the correlation bound",
+                        ));
+                    }
+                }
+            }
+        }
+        offset = start + terminator + sytui_terminal::KITTY_APC_TERMINATOR.len();
+    }
+    Ok(expectations)
+}
+
+fn parse_runtime_kitty_id(value: &str) -> Option<u32> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let value = value.parse::<u32>().ok()?;
+    (value > 0).then_some(value)
+}
+
 fn resident_graphics_resources(
     graphics: &sytui_engine::GraphicsFramePlan,
     plan: &KittyFramePlan,
@@ -1875,10 +2184,11 @@ mod tests {
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation,
         MutationBatch, NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
     };
-    use sytui_terminal::TerminalIoError;
+    use sytui_terminal::{InputEvent, InputReplyKind, TerminalIoError};
 
     use super::{
-        CommittedFrameError, NativeTerminal, NativeTerminalBackend, OutputDelayHook, TerminalSize,
+        CommittedFrameError, NativeTerminal, NativeTerminalBackend, OutputDelayHook,
+        RUNTIME_KITTY_REPLY_DEADLINE_MS, TerminalSize,
     };
 
     fn queue_write_results(
@@ -1903,6 +2213,23 @@ mod tests {
 
     fn text(value: &str) -> BoundedText {
         BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+    }
+
+    fn kitty_reply(
+        session_generation: u64,
+        route_generation: &str,
+        command: &str,
+        payload: &str,
+    ) -> sytui_terminal::TerminalInputEvent {
+        sytui_terminal::TerminalInputEvent {
+            session_generation,
+            route_generation: route_generation.to_owned(),
+            event: InputEvent::Reply {
+                kind: InputReplyKind::Apc,
+                command: command.to_owned(),
+                payload: payload.to_owned(),
+            },
+        }
     }
 
     #[test]
@@ -2015,6 +2342,184 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(terminal.graphics_uploads_in_flight, 0);
+    }
+
+    #[test]
+    fn kitty_upload_error_downgrades_and_cleans_before_cells() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        let initial = terminal.take_output(usize::MAX).expect("initial output");
+        assert!(initial.windows(4).any(|window| window == b"a=t,"));
+
+        let error = terminal
+            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: upload rejected"), 1)
+            .expect_err("upload error reply");
+        assert!(error.message().contains("upload"));
+        assert!(terminal.trusted_graphics.is_none());
+        assert!(terminal.graphics_cleanup.is_some());
+
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("fallback output");
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+        assert!(!output.windows(4).any(|window| window == b"a=t,"));
+        assert!(output.ends_with(b"cells"));
+        assert!(terminal.graphics_cleanup.is_none());
+    }
+
+    #[test]
+    fn kitty_malformed_upload_reply_downgrades_without_emitting_more_graphics() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        terminal
+            .write_committed_graphics_frame(
+                b"",
+                Some(&committed_graphics_fixture(0)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        let error = terminal
+            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", ""), 1)
+            .expect_err("malformed upload reply");
+        assert!(error.message().contains("malformed"));
+        assert!(terminal.trusted_graphics.is_none());
+        assert!(terminal.graphics_cleanup.is_some());
+
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("fallback output");
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+        assert!(!output.windows(4).any(|window| window == b"a=t,"));
+        assert!(output.ends_with(b"cells"));
+    }
+
+    #[test]
+    fn kitty_placement_error_downgrades_and_cleans_before_cells() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+        terminal
+            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+            .expect("upload acknowledgement");
+
+        let error = terminal
+            .observe_probe_record(
+                &kitty_reply(7, "kitty", "Gi=1,p=1", "EINVAL: placement rejected"),
+                2,
+            )
+            .expect_err("placement error reply");
+        assert!(error.message().contains("placement"));
+        assert!(terminal.trusted_graphics.is_none());
+        assert!(terminal.graphics_cleanup.is_some());
+
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("fallback output");
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+        assert!(!output.windows(4).any(|window| window == b"a=t,"));
+        assert!(output.ends_with(b"cells"));
+        assert!(terminal.graphics_cleanup.is_none());
+    }
+
+    #[test]
+    fn kitty_delete_error_retains_ownership_for_retry_and_close() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+        terminal
+            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+            .expect("upload acknowledgement");
+        terminal
+            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"), 2)
+            .expect("placement acknowledgement");
+
+        terminal
+            .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
+            .expect("initial cell cleanup");
+        let _ = terminal.take_output(usize::MAX).expect("initial cleanup output");
+        assert!(!terminal.graphics.has_state());
+
+        let error = terminal
+            .observe_probe_record(
+                &kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"),
+                3,
+            )
+            .expect_err("delete error reply");
+        assert!(error.message().contains("delete"));
+        assert!(terminal.graphics_cleanup.is_some());
+
+        terminal
+            .write_committed_graphics_frame(b"retry", None, 8, &AtomicBool::new(false))
+            .expect("delete retry and cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("retry output");
+        assert!(output.windows(4).any(|window| window == b"a=d,"));
+        assert!(output.ends_with(b"retry"));
+        assert!(terminal.graphics_cleanup.is_none());
+
+        terminal.close().expect("close after delete error");
+        terminal.close().expect("idempotent close");
+    }
+
+    #[test]
+    fn kitty_required_reply_timeout_downgrades_before_cells() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        terminal
+            .write_committed_graphics_frame(
+                b"",
+                Some(&committed_graphics_fixture(0)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+
+        let timeout = terminal
+            .observe_probe_record(
+                &sytui_terminal::TerminalInputEvent {
+                    session_generation: 7,
+                    route_generation: String::from("kitty"),
+                    event: InputEvent::Focus(true),
+                },
+                RUNTIME_KITTY_REPLY_DEADLINE_MS + 1,
+            )
+            .expect_err("required reply timeout");
+        assert!(timeout.message().contains("timed out"));
+        assert!(terminal.trusted_graphics.is_none());
+        assert!(terminal.graphics_cleanup.is_some());
     }
 
     #[test]
