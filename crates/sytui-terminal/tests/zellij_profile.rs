@@ -3,12 +3,12 @@ use std::collections::BTreeMap;
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CellDimensions, CompositionCapabilities, GeometryConfidence,
-    GraphicsCapabilityProfile, InputCapabilities, InputEvent, InputParser, KeyboardCapabilities,
-    KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
-    KittyGraphicsCapabilities, KittyProbeReply, MouseCapabilities, ProbeGeneration,
-    TerminalColorDepth, TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack,
-    TerminalSize, TerminalTextGeometryCapabilities, TierEvidence, TierFailureCode, TierPolicy,
+    CapabilityTier, CellDimensions, CompositionCapabilities, CompositionFeature,
+    GeometryConfidence, GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent,
+    InputParser, KeyPhase, KeyboardProtocol, KittyFrameBridge, KittyFrameGeometry,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
+    KittyProbeReply, MouseProtocol, ProbeGeneration, TerminalRouteCapabilities, TerminalRouteHop,
+    TerminalRouteStack, TerminalSize, TerminalTextGeometryCapabilities, TierEvidence, TierPolicy,
     TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
     TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
     parse_kitty_reply,
@@ -46,6 +46,14 @@ enum FixtureState {
 }
 
 impl FixtureState {
+    const fn evidence(self) -> CapabilityEvidence {
+        match self {
+            Self::Supported => CapabilityEvidence::Supported,
+            Self::Unsupported => CapabilityEvidence::Unsupported,
+            Self::Unknown => CapabilityEvidence::Unknown,
+        }
+    }
+
     fn parse(value: &str) -> Result<Self, String> {
         match value {
             "supported" | "received" => Ok(Self::Supported),
@@ -290,6 +298,122 @@ impl Capture {
             FixtureState::Unknown => PlacementOutcome::Unknown,
         }
     }
+
+    fn route_state(&self) -> FixtureState {
+        let features = [
+            (Feature::PaneCreate, "terminal_1"),
+            (Feature::PaneScroll, "terminal_0"),
+            (Feature::PaneMove, "terminal_1"),
+            (Feature::PaneResize, "terminal_1"),
+            (Feature::PaneStack, "terminal_0,terminal_1"),
+            (Feature::PaneTeardown, "terminal_1"),
+        ];
+        if self.source != CaptureSource::Physical
+            || self.query_state() != FixtureState::Supported
+            || self.text_marker.is_none()
+            || features
+                .iter()
+                .any(|(feature, id)| self.operation_state(*feature, id) != FixtureState::Supported)
+        {
+            FixtureState::Unknown
+        } else {
+            FixtureState::Supported
+        }
+    }
+
+    fn observed_input(&self) -> InputCapabilities {
+        let generation = self.generation;
+        let record =
+            state_record(self.route_state(), generation, CapabilityEvidenceSource::LiveBehavior);
+        let mut input = InputCapabilities::new(generation);
+        input.keyboard.protocol_evidence = record;
+        input.keyboard.phases.press = record;
+        input.mouse.classic = record;
+        input
+    }
+
+    fn observed_geometry(&self) -> TerminalTextGeometryCapabilities {
+        assert!(self.pty_columns != 0 && self.pty_rows != 0);
+        let cell_width = self.window_width / u32::from(self.pty_columns);
+        let cell_height = self.window_height / u32::from(self.pty_rows);
+        let mut geometry = TerminalTextGeometryCapabilities::new(self.generation);
+        geometry.observe_cell_dimensions(CellDimensions::new(cell_width, cell_height));
+        geometry.observe_window_pixels(WindowPixels::new(self.window_width, self.window_height));
+        assert_eq!(
+            geometry.reconcile_with_size(TerminalSize::new(self.pty_columns, self.pty_rows)),
+            GeometryConfidence::Observed
+        );
+        geometry
+    }
+
+    fn observed_encoding(&self) -> GraphicsCapabilityProfile {
+        let mut encoding = GraphicsCapabilityProfile::unknown(self.generation);
+        let _ = encoding.observe_encoding(
+            GraphicsEncoding::RawRgb,
+            self.query_state().evidence(),
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Observed,
+        );
+        encoding
+    }
+
+    fn observed_transfer(&self) -> TransferCapabilities {
+        let evidence =
+            state_record(self.query_state(), self.generation, CapabilityEvidenceSource::ProbeReply);
+        let route = TransferRouteEvidence::new(
+            TransferRoute::Multiplexer,
+            state_record(
+                self.query_state(),
+                self.generation,
+                CapabilityEvidenceSource::RouteObservation,
+            ),
+        );
+        let direct = TransferCapabilityObservation::new(
+            TransferMedia::Direct,
+            evidence,
+            TransferReplyExpectation::None,
+            TransferLimits::default_for(TransferMedia::Direct),
+        );
+        TransferCapabilities::from_observations(route, &[direct])
+    }
+
+    fn observed_composition(&self) -> CompositionCapabilities {
+        let mut composition = CompositionCapabilities::unknown(self.generation);
+        let _ = composition.record(
+            CompositionFeature::StaticMedia,
+            self.query_state().evidence(),
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+        );
+        composition
+    }
+
+    fn observed_route(&self, source: CapabilityEvidenceSource) -> TerminalRouteCapabilities {
+        let generation = self.generation;
+        let mut route = TerminalRouteCapabilities::unavailable_for(generation);
+        let state = self.route_state();
+        for capability in ["raw-mode", "alternate-screen", "cursor", "unicode", "keyboard"] {
+            let _ = route.terminal.observe(
+                capability,
+                state.evidence(),
+                CapabilityEvidenceSource::LiveBehavior,
+                CapabilityConfidence::Observed,
+            );
+        }
+        route.graphics.images = state_record(self.query_state(), generation, source);
+        route
+    }
+
+    fn tier_evidence(&self, route: TerminalRouteCapabilities) -> TierEvidence {
+        TierEvidence::new(
+            self.observed_input(),
+            self.observed_geometry(),
+            self.observed_encoding(),
+            self.observed_transfer(),
+            self.observed_composition(),
+            route,
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -384,110 +508,51 @@ fn parse_reply_state(bytes: &[u8]) -> FixtureState {
     }
 }
 
-fn observed(generation: u64, source: CapabilityEvidenceSource) -> CapabilityEvidenceRecord {
-    CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        source,
-        CapabilityConfidence::Confirmed,
-        generation,
-        1,
-    )
+fn state_record(
+    state: FixtureState,
+    generation: u64,
+    source: CapabilityEvidenceSource,
+) -> CapabilityEvidenceRecord {
+    match state {
+        FixtureState::Supported => CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            source,
+            CapabilityConfidence::Observed,
+            generation,
+            1,
+        ),
+        FixtureState::Unsupported => CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Unsupported,
+            source,
+            CapabilityConfidence::Observed,
+            generation,
+            1,
+        ),
+        FixtureState::Unknown => CapabilityEvidenceRecord::unknown(generation),
+    }
 }
 
-fn outer_route() -> TerminalRouteCapabilities {
-    let mut route = TerminalRouteCapabilities::supported_for(SESSION_GENERATION);
-    route.graphics.images = observed(SESSION_GENERATION, CapabilityEvidenceSource::Capture);
-    route
+fn outer_route(capture: &Capture) -> TerminalRouteCapabilities {
+    capture.observed_route(CapabilityEvidenceSource::Capture)
 }
 
-fn mediated_route() -> TerminalRouteCapabilities {
-    let mut route = TerminalRouteCapabilities::supported_for(SESSION_GENERATION);
-    route.graphics.images =
-        observed(SESSION_GENERATION, CapabilityEvidenceSource::RouteObservation);
-    route
+fn mediated_route(capture: &Capture) -> TerminalRouteCapabilities {
+    capture.observed_route(CapabilityEvidenceSource::RouteObservation)
 }
 
-fn route_stack() -> TerminalRouteStack {
+fn route_stack(capture: &Capture) -> TerminalRouteStack {
     TerminalRouteStack::new(
         SESSION_GENERATION,
         vec![
-            TerminalRouteHop::terminal("kitty", outer_route()),
+            TerminalRouteHop::terminal("kitty", outer_route(capture)),
             TerminalRouteHop::zellij(
                 ZELLIJ_VERSION,
                 vec![String::from("pane_frames"), String::from("kitty_graphics")],
-                mediated_route(),
+                mediated_route(capture),
             ),
         ],
     )
     .unwrap_or_else(|_| unreachable!("physical Zellij route"))
-}
-
-fn full_input(generation: u64) -> InputCapabilities {
-    let evidence = observed(generation, CapabilityEvidenceSource::ProbeReply);
-    let keyboard = KeyboardCapabilities::kitty_for_session(generation)
-        .with_trusted_route()
-        .with_modifier_evidence(evidence)
-        .unwrap_or_else(|_| unreachable!("keyboard evidence generation"));
-    let mouse = MouseCapabilities::pixel_for_session(generation)
-        .with_motion_evidence(evidence)
-        .unwrap_or_else(|_| unreachable!("mouse evidence generation"));
-    InputCapabilities::classic_for_session(generation)
-        .with_keyboard(keyboard)
-        .and_then(|input| input.with_focus(evidence))
-        .and_then(|input| input.with_bracketed_paste(evidence))
-        .and_then(|input| input.with_mouse(mouse))
-        .unwrap_or_else(|_| unreachable!("input evidence generation"))
-}
-
-fn full_geometry(generation: u64) -> TerminalTextGeometryCapabilities {
-    let mut geometry = TerminalTextGeometryCapabilities::new(generation);
-    geometry.declare_color_depth(TerminalColorDepth::TrueColor);
-    geometry.declare_synchronized_output(true);
-    geometry.observe_cell_dimensions(CellDimensions::new(17, 37));
-    geometry.observe_window_pixels(WindowPixels::new(374, 1_924));
-    assert_eq!(
-        geometry.reconcile_with_size(TerminalSize::new(22, 52)),
-        GeometryConfidence::Observed
-    );
-    assert!(
-        geometry.observe_native_text_alignment(
-            1,
-            observed(generation, CapabilityEvidenceSource::Capture),
-        )
-    );
-    geometry
-}
-
-fn full_transfer(generation: u64) -> TransferCapabilities {
-    let evidence = observed(generation, CapabilityEvidenceSource::ProbeReply);
-    let route = TransferRouteEvidence::new(TransferRoute::Multiplexer, evidence);
-    let observations = TransferMedia::ALL.map(|media| {
-        TransferCapabilityObservation::new(
-            media,
-            evidence,
-            match media {
-                TransferMedia::Direct => TransferReplyExpectation::None,
-                TransferMedia::Chunked => TransferReplyExpectation::Ack,
-                TransferMedia::File | TransferMedia::TemporaryFile => {
-                    TransferReplyExpectation::Completion
-                }
-                TransferMedia::SharedMemory => TransferReplyExpectation::Release,
-            },
-            TransferLimits::default_for(media),
-        )
-    });
-    TransferCapabilities::from_observations(route, &observations)
-}
-
-fn tier_evidence(route: TerminalRouteCapabilities) -> TierEvidence {
-    TierEvidence::new(
-        full_input(SESSION_GENERATION),
-        full_geometry(SESSION_GENERATION),
-        GraphicsCapabilityProfile::partial(SESSION_GENERATION),
-        full_transfer(SESSION_GENERATION),
-        CompositionCapabilities::supported(SESSION_GENERATION),
-        route,
-    )
 }
 
 fn disabled_graphics() -> KittyGraphicsCapabilities {
@@ -500,6 +565,127 @@ fn disabled_graphics() -> KittyGraphicsCapabilities {
             CapabilityEvidenceRecord::unknown(SESSION_GENERATION),
         ),
     )
+}
+
+fn assert_evidence_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+    assert_eq!(outer.session_generation(), mediated.session_generation());
+    assert_route_is_bounded(outer, mediated);
+    assert_graphics_is_bounded(outer, mediated);
+    assert_input_is_bounded(outer, mediated);
+    assert_geometry_is_bounded(outer, mediated);
+    assert!(TierPolicy::evaluate(mediated).tier <= TierPolicy::evaluate(outer).tier);
+}
+
+fn assert_route_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+    for capability in [
+        "raw-mode",
+        "alternate-screen",
+        "cursor",
+        "unicode",
+        "keyboard",
+        "color",
+        "synchronized-output",
+        "bracketed-paste",
+        "mouse",
+        "images",
+    ] {
+        assert!(!mediated.route.supports(capability) || outer.route.supports(capability));
+    }
+}
+
+fn assert_graphics_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+    for encoding in [
+        GraphicsEncoding::RawRgb,
+        GraphicsEncoding::RawRgba,
+        GraphicsEncoding::Png,
+        GraphicsEncoding::Sixel,
+        GraphicsEncoding::Iterm2Image,
+    ] {
+        assert!(
+            !mediated.encoding.supports_encoding(encoding)
+                || outer.encoding.supports_encoding(encoding)
+        );
+    }
+    for media in TransferMedia::ALL {
+        assert!(!mediated.transfer.supports(media) || outer.transfer.supports(media));
+    }
+    for feature in CompositionFeature::ALL {
+        assert!(!mediated.composition.supports(feature) || outer.composition.supports(feature));
+    }
+}
+
+fn assert_input_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+    let input = [
+        ("classic keyboard", mediated.input.supports_keyboard(), outer.input.supports_keyboard()),
+        (
+            "CSI-u keyboard",
+            mediated.input.supports_keyboard_protocol(KeyboardProtocol::CsiU),
+            outer.input.supports_keyboard_protocol(KeyboardProtocol::CsiU),
+        ),
+        (
+            "Kitty keyboard",
+            mediated.input.supports_keyboard_protocol(KeyboardProtocol::Kitty),
+            outer.input.supports_keyboard_protocol(KeyboardProtocol::Kitty),
+        ),
+        (
+            "key repeat",
+            mediated.input.supports_key_phase(KeyPhase::Repeat),
+            outer.input.supports_key_phase(KeyPhase::Repeat),
+        ),
+        (
+            "key release",
+            mediated.input.supports_key_phase(KeyPhase::Release),
+            outer.input.supports_key_phase(KeyPhase::Release),
+        ),
+        (
+            "key modifiers",
+            mediated.input.supports_keyboard_modifiers(),
+            outer.input.supports_keyboard_modifiers(),
+        ),
+        ("focus", mediated.input.supports_focus(), outer.input.supports_focus()),
+        ("paste", mediated.input.supports_paste(), outer.input.supports_paste()),
+        (
+            "classic mouse",
+            mediated.input.supports_mouse(MouseProtocol::Classic),
+            outer.input.supports_mouse(MouseProtocol::Classic),
+        ),
+        (
+            "mouse motion",
+            mediated.input.supports_mouse_motion(),
+            outer.input.supports_mouse_motion(),
+        ),
+        (
+            "pixel mouse",
+            mediated.input.supports_mouse(MouseProtocol::Pixel),
+            outer.input.supports_mouse(MouseProtocol::Pixel),
+        ),
+    ];
+    for (family, mediated, outer) in input {
+        assert!(!mediated || outer, "{family}");
+    }
+}
+
+fn assert_geometry_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+    for (family, mediated, outer) in [
+        ("truecolor", mediated.geometry.supports_truecolor(), outer.geometry.supports_truecolor()),
+        (
+            "synchronized output",
+            mediated.geometry.synchronized_output() == Some(true),
+            outer.geometry.synchronized_output() == Some(true),
+        ),
+        (
+            "pixel geometry",
+            mediated.geometry.supports_compositing(),
+            outer.geometry.supports_compositing(),
+        ),
+        (
+            "native text alignment",
+            mediated.geometry.supports_native_text_alignment(),
+            outer.geometry.supports_native_text_alignment(),
+        ),
+    ] {
+        assert!(!mediated || outer, "{family}");
+    }
 }
 
 fn forced_cell_plan() -> KittyFramePlan {
@@ -556,6 +742,26 @@ fn physical_capture_pins_zellij_route_and_trace() {
     assert_eq!(capture.visual, VisualState::NotObserved);
     assert_eq!(capture.text_marker.as_deref(), Some("forced-cell"));
     assert_eq!(capture.query_state(), FixtureState::Supported);
+    let captured_evidence = capture.tier_evidence(mediated_route(&capture));
+    assert!(captured_evidence.transfer.supports(TransferMedia::Direct));
+    for media in [
+        TransferMedia::Chunked,
+        TransferMedia::File,
+        TransferMedia::TemporaryFile,
+        TransferMedia::SharedMemory,
+    ] {
+        assert!(!captured_evidence.transfer.supports(media));
+        assert!(captured_evidence.transfer.get(media).evidence.state.is_unknown());
+    }
+    assert!(captured_evidence.encoding.supports_encoding(GraphicsEncoding::RawRgb));
+    for encoding in [
+        GraphicsEncoding::RawRgba,
+        GraphicsEncoding::Png,
+        GraphicsEncoding::Sixel,
+        GraphicsEncoding::Iterm2Image,
+    ] {
+        assert!(!captured_evidence.encoding.supports_encoding(encoding));
+    }
     assert_eq!(
         capture.traces.iter().map(|trace| trace.step.as_str()).collect::<Vec<_>>(),
         vec![
@@ -651,7 +857,7 @@ fn stale_or_unavailable_route_evidence_cannot_upgrade_zellij() {
 #[test]
 fn zellij_never_exceeds_outer_kitty_and_host_downgrades_placements() {
     let capture = Capture::parse(PHYSICAL_CAPTURE).expect("physical fixture");
-    let mut route = route_stack();
+    let mut route = route_stack(&capture);
     let outer = route.hops()[0].capabilities.clone();
     let effective = route.safe_intersection();
     for capability in [
@@ -671,19 +877,13 @@ fn zellij_never_exceeds_outer_kitty_and_host_downgrades_placements() {
     assert!(route.hops()[1].is_mediator());
     assert_eq!(route.hops()[1].version.as_deref(), Some(ZELLIJ_VERSION));
 
-    let outer_decision = TierPolicy::evaluate(&tier_evidence(outer));
-    let mut mediated = tier_evidence(effective);
-    if capture.placement_outcome() == PlacementOutcome::Downgraded {
-        mediated.composition = CompositionCapabilities::media_only(SESSION_GENERATION);
-    }
+    let outer_evidence = capture.tier_evidence(outer);
+    let mediated = capture.tier_evidence(effective);
+    let outer_decision = TierPolicy::evaluate(&outer_evidence);
     let mediated_decision = TierPolicy::evaluate(&mediated);
-    assert_eq!(outer_decision.tier, Some(CapabilityTier::InteractiveGraphics));
     assert_eq!(mediated_decision.tier, Some(CapabilityTier::Media));
-    assert!(mediated_decision.tier < outer_decision.tier);
-    assert_eq!(
-        mediated_decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::GraphicsStaticComposition)
-    );
+    assert_evidence_is_bounded(&outer_evidence, &mediated);
+    assert!(mediated_decision.tier <= outer_decision.tier);
 
     let witness = route.admit_placement();
     match capture.placement_outcome() {
