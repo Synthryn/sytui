@@ -221,6 +221,28 @@ fn paint_list_rejects_conflicting_cross_registry_schemas() -> Result<(), Box<dyn
 }
 
 #[test]
+fn paint_list_rejects_same_schema_from_a_different_registry() -> Result<(), Box<dyn Error>> {
+    let first = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let second = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let first_node = node(&first, CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)))?;
+    let second_node = node(&second, CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)))?;
+    assert_eq!(first_node.registration(), second_node.registration());
+    assert_ne!(first_node.authority(), second_node.authority());
+    let mut paint = PaintIR::new();
+    paint.push(PaintNode::custom(first_node))?;
+    let error =
+        paint.push(PaintNode::custom(second_node)).expect_err("same schema with another registry");
+    assert_eq!(error.kind(), sytui_engine::PaintErrorKind::InvalidInput);
+    assert_eq!(paint.len(), 1);
+    paint.validate()?;
+    Ok(())
+}
+
+#[test]
 fn paint_list_persists_and_checks_custom_usage_counters() -> Result<(), Box<dyn Error>> {
     let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
         PaintColor::rgb(1, 2, 3),

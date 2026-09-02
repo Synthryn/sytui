@@ -4431,6 +4431,9 @@ fn admit_node(
     match node {
         PaintNode::Custom(value) => {
             value.validate().map_err(|error| custom_paint_error(&error))?;
+            let Some(authority) = value.authority() else {
+                return Err(PaintError::invalid("custom paint registry authority is missing"));
+            };
             validate_rect(value.bounds(), dimension, "custom paint bounds")?;
             if let Some(clip) = value.clip() {
                 validate_rect(clip, dimension, "custom paint clip")?;
@@ -4446,11 +4449,16 @@ fn admit_node(
                         ),
                     )));
                 }
+                if custom_authorities.get(value.id()).copied() != Some(authority) {
+                    return Err(custom_paint_error(&CustomPaintError::conflicting_registration(
+                        format!(
+                            "custom paint identity {} has a conflicting registry authority",
+                            value.id()
+                        ),
+                    )));
+                }
             } else {
                 custom_registrations.insert(value.id().clone(), value.registration().clone());
-                let Some(authority) = value.authority() else {
-                    return Err(PaintError::invalid("custom paint registry authority is missing"));
-                };
                 custom_authorities.insert(value.id().clone(), authority);
             }
             *custom_usage = usage;
