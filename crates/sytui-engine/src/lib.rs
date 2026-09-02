@@ -261,8 +261,9 @@ pub use screen::{
 pub use style_cascade::{
     ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
     StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
-    StyleCascadeProvenance, StyleCascadeResult, StyleCascadeValue, StyleDeclaration, StyleLayer,
-    StyleProvenance, resolve_style_cascade,
+    StyleCascadeProvenance, StyleCascadeResult, StyleCascadeTypedDeclaration,
+    StyleCascadeTypedInput, StyleCascadeTypedResult, StyleCascadeTypedValue, StyleCascadeValue,
+    StyleDeclaration, StyleLayer, StyleProvenance, TypedComputedStyle, resolve_style_cascade,
 };
 pub use style_catalog::{
     CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
