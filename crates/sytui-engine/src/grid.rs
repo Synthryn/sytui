@@ -457,7 +457,7 @@ impl GridPlanner {
         let available = Rational::integer(available);
         let mut resolved = expanded
             .iter()
-            .map(|length| resolve_track(length, available))
+            .map(|length| resolve_track(length, available, self.limits.max_dimension))
             .collect::<Result<Vec<_>, _>>()?;
         let target = available.subtract_nonnegative(gap_total)?;
         distribute(&mut resolved, target)?;
@@ -554,7 +554,7 @@ struct ResolvedTrack {
 fn expanded_count(track: &GridTrack, depth: usize, limits: GridLimits) -> Result<usize, GridError> {
     match track {
         GridTrack::Size(length) => {
-            validate_length(length)?;
+            validate_length(length, limits.max_dimension)?;
             Ok(1)
         }
         GridTrack::Repeat { count, tracks } => {
@@ -624,13 +624,13 @@ fn expand_track(
     Ok(())
 }
 
-fn validate_length(length: &StyleLength) -> Result<(), GridError> {
+fn validate_length(length: &StyleLength, max_dimension: u32) -> Result<(), GridError> {
     length.validate().map_err(GridError::from)?;
     match length {
-        StyleLength::Layout(LayoutLength::Fixed(value)) if *value <= MAX_LAYOUT_DIMENSION => Ok(()),
-        StyleLength::Layout(LayoutLength::Fixed(_)) => Err(GridError::limit(format!(
-            "grid fixed track exceeds maximum {MAX_LAYOUT_DIMENSION}"
-        ))),
+        StyleLength::Layout(LayoutLength::Fixed(value)) if *value <= max_dimension => Ok(()),
+        StyleLength::Layout(LayoutLength::Fixed(_)) => {
+            Err(GridError::limit(format!("grid fixed track exceeds maximum {max_dimension}")))
+        }
         StyleLength::Layout(LayoutLength::Percent(value))
             if *value <= MAX_STYLE_UNIT_PERCENT_BASIS_POINTS =>
         {
@@ -652,8 +652,8 @@ fn validate_length(length: &StyleLength) -> Result<(), GridError> {
             "grid flex weight exceeds maximum {MAX_STYLE_UNIT_FLEX_WEIGHT}"
         ))),
         StyleLength::MinMax { minimum, maximum } => {
-            validate_length(minimum)?;
-            validate_length(maximum)
+            validate_length(minimum, max_dimension)?;
+            validate_length(maximum, max_dimension)
         }
         StyleLength::PixelLogical(_)
         | StyleLength::Viewport { .. }
@@ -663,8 +663,12 @@ fn validate_length(length: &StyleLength) -> Result<(), GridError> {
     }
 }
 
-fn resolve_track(length: &StyleLength, available: Rational) -> Result<ResolvedTrack, GridError> {
-    validate_length(length)?;
+fn resolve_track(
+    length: &StyleLength,
+    available: Rational,
+    max_dimension: u32,
+) -> Result<ResolvedTrack, GridError> {
+    validate_length(length, max_dimension)?;
     match length {
         StyleLength::Layout(LayoutLength::Fixed(value)) => Ok(ResolvedTrack {
             size: Rational::integer(*value),
@@ -687,8 +691,8 @@ fn resolve_track(length: &StyleLength, available: Rational) -> Result<ResolvedTr
             flex: Some(Rational::integer(*grow)),
         }),
         StyleLength::MinMax { minimum, maximum } => {
-            let minimum = resolve_minimum(minimum, available)?;
-            let maximum = resolve_maximum(maximum, available)?;
+            let minimum = resolve_minimum(minimum, available, max_dimension)?;
+            let maximum = resolve_maximum(maximum, available, max_dimension)?;
             if let Some(limit) = maximum.maximum {
                 if minimum.size.compare(limit)? == std::cmp::Ordering::Greater {
                     return Err(GridError::invalid("grid minmax minimum exceeds maximum"));
@@ -704,16 +708,24 @@ fn resolve_track(length: &StyleLength, available: Rational) -> Result<ResolvedTr
     }
 }
 
-fn resolve_minimum(length: &StyleLength, available: Rational) -> Result<ResolvedTrack, GridError> {
-    let resolved = resolve_track(length, available)?;
+fn resolve_minimum(
+    length: &StyleLength,
+    available: Rational,
+    max_dimension: u32,
+) -> Result<ResolvedTrack, GridError> {
+    let resolved = resolve_track(length, available, max_dimension)?;
     if resolved.flex.is_some() {
         return Err(GridError::invalid("grid minmax minimum cannot be flexible"));
     }
     Ok(resolved)
 }
 
-fn resolve_maximum(length: &StyleLength, available: Rational) -> Result<ResolvedTrack, GridError> {
-    resolve_track(length, available)
+fn resolve_maximum(
+    length: &StyleLength,
+    available: Rational,
+    max_dimension: u32,
+) -> Result<ResolvedTrack, GridError> {
+    resolve_track(length, available, max_dimension)
 }
 
 fn distribute(tracks: &mut [ResolvedTrack], target: Rational) -> Result<(), GridError> {
