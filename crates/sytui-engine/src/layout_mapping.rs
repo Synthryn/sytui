@@ -17,7 +17,15 @@ use crate::unicode::{UnicodeClusterKind, default_unicode_profile, try_segment_ut
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
 
 const STYLE_DIRECTION: &str = "direction";
+const STYLE_DISPLAY: &str = "display";
+const STYLE_FLEX_DIRECTION: &str = "flex-direction";
+const STYLE_FLEX_WRAP: &str = "flex-wrap";
+const STYLE_FLEX_GROW: &str = "flex-grow";
+const STYLE_FLEX_SHRINK: &str = "flex-shrink";
+const STYLE_FLEX_BASIS: &str = "flex-basis";
 const STYLE_GAP: &str = "gap";
+const STYLE_ROW_GAP: &str = "row-gap";
+const STYLE_COLUMN_GAP: &str = "column-gap";
 const STYLE_HEIGHT: &str = "height";
 const STYLE_MIN_HEIGHT: &str = "minHeight";
 const STYLE_MAX_HEIGHT: &str = "maxHeight";
@@ -28,7 +36,11 @@ const STYLE_PADDING: &str = "padding";
 const STYLE_WIDTH: &str = "width";
 const STYLE_MARGIN: &str = "margin";
 const STYLE_JUSTIFY: &str = "justify";
+const STYLE_JUSTIFY_CONTENT: &str = "justify-content";
 const STYLE_ALIGN: &str = "align";
+const STYLE_ALIGN_ITEMS: &str = "align-items";
+const STYLE_ALIGN_CONTENT: &str = "align-content";
+const STYLE_ALIGN_SELF: &str = "align-self";
 const STYLE_REVERSE: &str = "reverse";
 
 const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
@@ -226,23 +238,58 @@ impl LayoutMapper {
     ) -> Result<(), LayoutMappingError> {
         for (key, value) in styles {
             match key.as_str() {
+                STYLE_DISPLAY => parse_display(value)?,
                 STYLE_DIRECTION => node.direction = parse_direction(value)?,
+                STYLE_FLEX_DIRECTION | "flexDirection" => {
+                    let (direction, reverse) = parse_flex_direction(value)?;
+                    node.direction = direction;
+                    node.reverse = reverse;
+                }
+                STYLE_FLEX_WRAP | "flexWrap" => {
+                    let (wrap, reverse) = parse_flex_wrap(value)?;
+                    node.wrap = wrap;
+                    node.flex_wrap = wrap;
+                    node.wrap_reverse = reverse;
+                }
+                STYLE_FLEX_GROW | "flexGrow" => node.flex_grow = Self::flex_weight(value, key)?,
+                STYLE_FLEX_SHRINK | "flexShrink" => {
+                    node.flex_shrink = Self::flex_weight(value, key)?;
+                }
+                STYLE_FLEX_BASIS | "flexBasis" => node.flex_basis = self.flex_basis(value, key)?,
                 STYLE_GAP => node.gap = self.dimension(value, key)?,
+                STYLE_ROW_GAP | "rowGap" => node.row_gap = self.dimension(value, key)?,
+                STYLE_COLUMN_GAP | "columnGap" => node.column_gap = self.dimension(value, key)?,
                 STYLE_HEIGHT => {
                     node.height = self.length(value, key, parent_axis == LayoutAxis::Column)?;
                 }
-                STYLE_MIN_HEIGHT => node.min_height = Some(self.dimension(value, key)?),
-                STYLE_MAX_HEIGHT => node.max_height = Some(self.dimension(value, key)?),
-                STYLE_MIN_WIDTH => node.min_width = Some(self.dimension(value, key)?),
-                STYLE_MAX_WIDTH => node.max_width = Some(self.dimension(value, key)?),
+                STYLE_MIN_HEIGHT | "min-height" => {
+                    node.min_height = Some(self.dimension(value, key)?);
+                }
+                STYLE_MAX_HEIGHT | "max-height" => {
+                    node.max_height = Some(self.dimension(value, key)?);
+                }
+                STYLE_MIN_WIDTH | "min-width" => {
+                    node.min_width = Some(self.dimension(value, key)?);
+                }
+                STYLE_MAX_WIDTH | "max-width" => {
+                    node.max_width = Some(self.dimension(value, key)?);
+                }
                 STYLE_OVERFLOW => node.overflow = parse_overflow(value)?,
                 STYLE_PADDING => node.padding = uniform_insets(self.dimension(value, key)?),
                 STYLE_WIDTH => {
                     node.width = self.length(value, key, parent_axis == LayoutAxis::Row)?;
                 }
                 STYLE_MARGIN => node.margin = uniform_insets(self.dimension(value, key)?),
-                STYLE_JUSTIFY => node.justify = parse_justify(value)?,
-                STYLE_ALIGN => node.align = parse_align(value)?,
+                STYLE_JUSTIFY | STYLE_JUSTIFY_CONTENT | "justifyContent" => {
+                    node.justify = parse_justify(value)?;
+                }
+                STYLE_ALIGN | STYLE_ALIGN_ITEMS | "alignItems" => {
+                    node.align = parse_align(value)?;
+                }
+                STYLE_ALIGN_CONTENT | "alignContent" => {
+                    node.align_content = parse_align_content(value)?;
+                }
+                STYLE_ALIGN_SELF | "alignSelf" => node.align_self = parse_align_self(value)?,
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
                 "background"
                 | "border"
@@ -336,6 +383,39 @@ impl LayoutMapper {
                 "style {key:?} expects a non-negative integer"
             ))),
         }
+    }
+
+    fn flex_weight(value: &PropertyValue, key: &str) -> Result<u32, LayoutMappingError> {
+        let PropertyValue::Integer(value) = value else {
+            return Err(LayoutMappingError::invalid(format!(
+                "style {key:?} expects a non-negative integer"
+            )));
+        };
+        let value = u32::try_from(*value).map_err(|_| {
+            LayoutMappingError::invalid(format!(
+                "style {key:?} expects a non-negative 32-bit integer"
+            ))
+        })?;
+        if value > 1_000_000 {
+            return Err(LayoutMappingError::limit(format!(
+                "style {key:?} weight {value} exceeds maximum 1000000"
+            )));
+        }
+        Ok(value)
+    }
+
+    fn flex_basis(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+    ) -> Result<LayoutLength, LayoutMappingError> {
+        let length = self.length(value, key, true)?;
+        if matches!(length, LayoutLength::Flex { .. }) {
+            return Err(LayoutMappingError::invalid(format!(
+                "style {key:?} cannot use a fraction token"
+            )));
+        }
+        Ok(length)
     }
 
     fn property_dimension(
@@ -478,6 +558,45 @@ fn parse_direction(value: &PropertyValue) -> Result<LayoutAxis, LayoutMappingErr
     }
 }
 
+fn parse_display(value: &PropertyValue) -> Result<(), LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) if matches!(value.as_str(), "block" | "flex") => Ok(()),
+        PropertyValue::Text(_) => Err(LayoutMappingError::invalid(
+            "display must be block or flex in the native flex subset",
+        )),
+        _ => Err(LayoutMappingError::invalid("display must be text")),
+    }
+}
+
+fn parse_flex_direction(value: &PropertyValue) -> Result<(LayoutAxis, bool), LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "row" => Ok((LayoutAxis::Row, false)),
+            "row-reverse" => Ok((LayoutAxis::Row, true)),
+            "column" => Ok((LayoutAxis::Column, false)),
+            "column-reverse" => Ok((LayoutAxis::Column, true)),
+            _ => Err(LayoutMappingError::invalid(
+                "flex-direction must be row, row-reverse, column, or column-reverse",
+            )),
+        },
+        _ => Err(LayoutMappingError::invalid("flex-direction must be text")),
+    }
+}
+
+fn parse_flex_wrap(value: &PropertyValue) -> Result<(bool, bool), LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "nowrap" => Ok((false, false)),
+            "wrap" => Ok((true, false)),
+            "wrap-reverse" => Ok((true, true)),
+            _ => {
+                Err(LayoutMappingError::invalid("flex-wrap must be nowrap, wrap, or wrap-reverse"))
+            }
+        },
+        _ => Err(LayoutMappingError::invalid("flex-wrap must be text")),
+    }
+}
+
 fn parse_overflow(value: &PropertyValue) -> Result<LayoutOverflow, LayoutMappingError> {
     match value {
         PropertyValue::Text(value) => match value.as_str() {
@@ -497,8 +616,10 @@ fn parse_justify(value: &PropertyValue) -> Result<LayoutJustify, LayoutMappingEr
             "center" => Ok(LayoutJustify::Center),
             "end" => Ok(LayoutJustify::End),
             "space-between" => Ok(LayoutJustify::SpaceBetween),
+            "space-around" => Ok(LayoutJustify::SpaceAround),
+            "space-evenly" => Ok(LayoutJustify::SpaceEvenly),
             _ => Err(LayoutMappingError::invalid(
-                "justify must be start, center, end, or space-between",
+                "justify must be start, center, end, space-between, space-around, or space-evenly",
             )),
         },
         _ => Err(LayoutMappingError::invalid("justify must be text")),
@@ -512,9 +633,36 @@ fn parse_align(value: &PropertyValue) -> Result<LayoutAlign, LayoutMappingError>
             "center" => Ok(LayoutAlign::Center),
             "end" => Ok(LayoutAlign::End),
             "stretch" => Ok(LayoutAlign::Stretch),
-            _ => Err(LayoutMappingError::invalid("align must be start, center, end, or stretch")),
+            "baseline" => Ok(LayoutAlign::Baseline),
+            _ => Err(LayoutMappingError::invalid(
+                "align must be start, center, end, stretch, or baseline",
+            )),
         },
         _ => Err(LayoutMappingError::invalid("align must be text")),
+    }
+}
+
+fn parse_align_content(value: &PropertyValue) -> Result<LayoutAlign, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) => match value.as_str() {
+            "start" => Ok(LayoutAlign::Start),
+            "center" => Ok(LayoutAlign::Center),
+            "end" => Ok(LayoutAlign::End),
+            "stretch" => Ok(LayoutAlign::Stretch),
+            "baseline" => Ok(LayoutAlign::Baseline),
+            "space-between" => Ok(LayoutAlign::SpaceBetween),
+            "space-around" => Ok(LayoutAlign::SpaceAround),
+            "space-evenly" => Ok(LayoutAlign::SpaceEvenly),
+            _ => Err(LayoutMappingError::invalid("align-content has an unsupported value")),
+        },
+        _ => Err(LayoutMappingError::invalid("align-content must be text")),
+    }
+}
+
+fn parse_align_self(value: &PropertyValue) -> Result<Option<LayoutAlign>, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(value) if value.as_str() == "auto" => Ok(None),
+        _ => parse_align(value).map(Some),
     }
 }
 

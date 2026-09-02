@@ -57,6 +57,10 @@ pub enum LayoutJustify {
     End,
     /// Place equal extra space between children.
     SpaceBetween,
+    /// Place equal space around children.
+    SpaceAround,
+    /// Place equal space between and around children.
+    SpaceEvenly,
 }
 
 /// Cross-axis alignment for a layout container.
@@ -71,6 +75,14 @@ pub enum LayoutAlign {
     /// Stretch auto-sized children across the cross axis.
     #[default]
     Stretch,
+    /// Align the baseline of child content.
+    Baseline,
+    /// Distribute cross-axis lines with space between them.
+    SpaceBetween,
+    /// Distribute cross-axis lines with space around them.
+    SpaceAround,
+    /// Distribute cross-axis lines with space evenly around them.
+    SpaceEvenly,
 }
 
 /// Overflow policy for a layout node's content box.
@@ -176,6 +188,10 @@ pub struct LayoutViewport {
 }
 
 /// A retained layout node independent of protocol handles or layout crates.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Retained layout flags are independent wire-level booleans."
+)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LayoutNode {
     /// Stable SyTUI-local node identity.
@@ -190,10 +206,22 @@ pub struct LayoutNode {
     pub direction: LayoutAxis,
     /// Lay out children from the trailing edge when set.
     pub reverse: bool,
+    /// Allow children to form multiple lines when the main axis is full.
+    pub wrap: bool,
+    /// Compatibility spelling for callers using the canonical flex property name.
+    pub flex_wrap: bool,
+    /// Place wrapped lines from the trailing cross-axis edge.
+    pub wrap_reverse: bool,
     /// Requested width.
     pub width: LayoutLength,
     /// Requested height.
     pub height: LayoutLength,
+    /// Explicit flex base size. `Auto` keeps width/height as the base size.
+    pub flex_basis: LayoutLength,
+    /// Positive free-space weight independent of the base size.
+    pub flex_grow: u32,
+    /// Negative free-space weight independent of the base size.
+    pub flex_shrink: u32,
     /// Optional minimum width.
     pub min_width: Option<u32>,
     /// Optional maximum width.
@@ -210,10 +238,20 @@ pub struct LayoutNode {
     pub border: LayoutInsets,
     /// Main-axis gap between children.
     pub gap: u32,
+    /// Cross-axis gap for a row container, or main-axis gap for a column.
+    /// Zero falls back to [`Self::gap`].
+    pub row_gap: u32,
+    /// Main-axis gap for a row container, or cross-axis gap for a column.
+    /// Zero falls back to [`Self::gap`].
+    pub column_gap: u32,
     /// Main-axis distribution.
     pub justify: LayoutJustify,
     /// Cross-axis alignment.
     pub align: LayoutAlign,
+    /// Alignment of wrapped lines in the cross axis.
+    pub align_content: LayoutAlign,
+    /// Optional per-node cross-axis alignment override.
+    pub align_self: Option<LayoutAlign>,
     /// Whether this retained node is admitted as an intrinsically sized overlay source.
     pub overlay: bool,
     /// Content overflow policy.
@@ -236,8 +274,14 @@ impl LayoutNode {
             measurement_profile: 0,
             direction: LayoutAxis::default(),
             reverse: false,
+            wrap: false,
+            flex_wrap: false,
+            wrap_reverse: false,
             width: LayoutLength::default(),
             height: LayoutLength::default(),
+            flex_basis: LayoutLength::default(),
+            flex_grow: 0,
+            flex_shrink: 0,
             min_width: None,
             max_width: None,
             min_height: None,
@@ -246,8 +290,12 @@ impl LayoutNode {
             padding: LayoutInsets::default(),
             border: LayoutInsets::default(),
             gap: 0,
+            row_gap: 0,
+            column_gap: 0,
             justify: LayoutJustify::default(),
             align: LayoutAlign::default(),
+            align_content: LayoutAlign::default(),
+            align_self: None,
             overlay: false,
             overflow: LayoutOverflow::default(),
             scroll: LayoutScroll::default(),
@@ -813,12 +861,22 @@ struct IntrinsicConstraints {
     height: Rat,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The cache key mirrors independent retained layout flags."
+)]
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 struct IntrinsicStyleKey {
     direction: LayoutAxis,
     reverse: bool,
+    wrap: bool,
+    flex_wrap: bool,
+    wrap_reverse: bool,
     width: LayoutLength,
     height: LayoutLength,
+    flex_basis: LayoutLength,
+    flex_grow: u32,
+    flex_shrink: u32,
     min_width: Option<u32>,
     max_width: Option<u32>,
     min_height: Option<u32>,
@@ -827,8 +885,12 @@ struct IntrinsicStyleKey {
     padding: LayoutInsets,
     border: LayoutInsets,
     gap: u32,
+    row_gap: u32,
+    column_gap: u32,
     justify: LayoutJustify,
     align: LayoutAlign,
+    align_content: LayoutAlign,
+    align_self: Option<LayoutAlign>,
     overflow: LayoutOverflow,
     scroll: LayoutScroll,
     intrinsic: Option<LayoutSize>,
@@ -839,8 +901,14 @@ impl IntrinsicStyleKey {
         Self {
             direction: node.direction,
             reverse: node.reverse,
+            wrap: node.wrap,
+            flex_wrap: node.flex_wrap,
+            wrap_reverse: node.wrap_reverse,
             width: node.width,
             height: node.height,
+            flex_basis: node.flex_basis,
+            flex_grow: node.flex_grow,
+            flex_shrink: node.flex_shrink,
             min_width: node.min_width,
             max_width: node.max_width,
             min_height: node.min_height,
@@ -849,8 +917,12 @@ impl IntrinsicStyleKey {
             padding: node.padding,
             border: node.border,
             gap: node.gap,
+            row_gap: node.row_gap,
+            column_gap: node.column_gap,
             justify: node.justify,
             align: node.align,
+            align_content: node.align_content,
+            align_self: node.align_self,
             overflow: node.overflow,
             scroll: node.scroll,
             intrinsic: node.intrinsic,
@@ -1030,12 +1102,12 @@ impl IntrinsicMeasurementCache {
         Some(entry.value)
     }
 
-    fn insert(&mut self, key: IntrinsicMeasurementKey, value: LayoutSize, weight: usize) {
+    fn insert(&mut self, key: &IntrinsicMeasurementKey, value: LayoutSize, weight: usize) {
         let weight = weight.max(1);
         if weight > self.limits.max_weight {
             return;
         }
-        if let Some(previous) = self.entries.remove(&key) {
+        if let Some(previous) = self.entries.remove(key) {
             self.weight = self.weight.saturating_sub(previous.weight);
         }
         while self.entries.len() >= self.limits.max_entries
@@ -1055,7 +1127,7 @@ impl IntrinsicMeasurementCache {
         }
         let last_used = self.tick.saturating_add(1);
         self.tick = last_used;
-        self.entries.insert(key, IntrinsicCacheEntry { value, weight, last_used });
+        self.entries.insert(*key, IntrinsicCacheEntry { value, weight, last_used });
         self.weight = self.weight.saturating_add(weight);
     }
 }
@@ -1709,12 +1781,22 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         self.work.validated_nodes = self.work.validated_nodes.saturating_add(1);
         self.validate_length(node.width)?;
         self.validate_length(node.height)?;
+        self.validate_length(node.flex_basis)?;
+        if matches!(node.flex_basis, LayoutLength::Flex { .. }) {
+            return Err(LayoutError::invalid(
+                "explicit flex basis cannot carry grow or shrink weights",
+            ));
+        }
+        Self::validate_flex_weight(node.flex_grow, "flex grow weight")?;
+        Self::validate_flex_weight(node.flex_shrink, "flex shrink weight")?;
         self.validate_bounds(node.min_width, node.max_width, "width")?;
         self.validate_bounds(node.min_height, node.max_height, "height")?;
         self.validate_insets(node.margin)?;
         self.validate_insets(node.padding)?;
         self.validate_insets(node.border)?;
         self.validate_dimension(node.gap, "layout gap")?;
+        self.validate_dimension(node.row_gap, "row gap")?;
+        self.validate_dimension(node.column_gap, "column gap")?;
         self.validate_dimension(node.scroll.columns, "horizontal scroll offset")?;
         self.validate_dimension(node.scroll.rows, "vertical scroll offset")?;
         if let Some(intrinsic) = node.intrinsic {
@@ -1754,8 +1836,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_u64(&mut hash, node.measurement_profile);
         fingerprint_layout_axis(&mut hash, node.direction);
         fingerprint_bool(&mut hash, node.reverse);
+        fingerprint_bool(&mut hash, node.wrap);
+        fingerprint_bool(&mut hash, node.flex_wrap);
+        fingerprint_bool(&mut hash, node.wrap_reverse);
         fingerprint_layout_length(&mut hash, node.width);
         fingerprint_layout_length(&mut hash, node.height);
+        fingerprint_layout_length(&mut hash, node.flex_basis);
+        fingerprint_u64(&mut hash, u64::from(node.flex_grow));
+        fingerprint_u64(&mut hash, u64::from(node.flex_shrink));
         fingerprint_option_u32(&mut hash, node.min_width);
         fingerprint_option_u32(&mut hash, node.max_width);
         fingerprint_option_u32(&mut hash, node.min_height);
@@ -1764,8 +1852,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_insets(&mut hash, node.padding);
         fingerprint_insets(&mut hash, node.border);
         fingerprint_u64(&mut hash, u64::from(node.gap));
+        fingerprint_u64(&mut hash, u64::from(node.row_gap));
+        fingerprint_u64(&mut hash, u64::from(node.column_gap));
         fingerprint_layout_justify(&mut hash, node.justify);
         fingerprint_layout_align(&mut hash, node.align);
+        fingerprint_layout_align(&mut hash, node.align_content);
+        fingerprint_option_layout_align(&mut hash, node.align_self);
         fingerprint_bool(&mut hash, node.overlay);
         fingerprint_layout_overflow(&mut hash, node.overflow);
         fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
@@ -1887,6 +1979,15 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         }
     }
 
+    fn validate_flex_weight(value: u32, label: &str) -> Result<(), LayoutError> {
+        if value > MAX_FLEX_WEIGHT {
+            return Err(LayoutError::invalid_owned(format!(
+                "{label} exceeds the bound of {MAX_FLEX_WEIGHT}"
+            )));
+        }
+        Ok(())
+    }
+
     fn validate_bounds(
         &self,
         minimum: Option<u32>,
@@ -1927,6 +2028,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Intrinsic sizing keeps the bounded cache and recursion policy in one path."
+    )]
     fn intrinsic_size(
         &mut self,
         node: &LayoutNode,
@@ -1964,7 +2069,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let base_key = IntrinsicBaseKey::from_node(node, subtree_fingerprint);
         if let Some(base) = self.base_measurements.get(&base_key).copied() {
             self.measurement_cache.insert(
-                key,
+                &key,
                 Self::cache_value(base)?,
                 node.children.len().saturating_add(1),
             );
@@ -1974,9 +2079,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             SizeRat { width: Rat::integer(intrinsic.width), height: Rat::integer(intrinsic.height) }
         } else if node.children.is_empty() {
             SizeRat { width: Rat::zero(), height: Rat::zero() }
+        } else if node_is_wrapped(node) {
+            self.intrinsic_wrap_size(node, constraints, depth)?
         } else {
             let mut width = Rat::zero();
             let mut height = Rat::zero();
+            let main_gap = Rat::integer(main_gap(node, node.direction));
             for (index, child) in node.children.iter().enumerate() {
                 let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
                 let child_width = child_size
@@ -1999,8 +2107,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 }
                 if index > 0 {
                     match node.direction {
-                        LayoutAxis::Row => width = width.add(Rat::integer(node.gap))?,
-                        LayoutAxis::Column => height = height.add(Rat::integer(node.gap))?,
+                        LayoutAxis::Row => width = width.add(main_gap)?,
+                        LayoutAxis::Column => height = height.add(main_gap)?,
                     }
                 }
             }
@@ -2026,11 +2134,103 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         };
         self.base_measurements.insert(base_key, result);
         self.measurement_cache.insert(
-            key,
+            &key,
             Self::cache_value(result)?,
             node.children.len().saturating_add(1),
         );
         Ok(result)
+    }
+
+    fn intrinsic_wrap_size(
+        &mut self,
+        node: &LayoutNode,
+        constraints: IntrinsicConstraints,
+        depth: usize,
+    ) -> Result<SizeRat, LayoutError> {
+        let main_available = match node.direction {
+            LayoutAxis::Row => constraints.width,
+            LayoutAxis::Column => constraints.height,
+        };
+        let cross_available = match node.direction {
+            LayoutAxis::Row => constraints.height,
+            LayoutAxis::Column => constraints.width,
+        };
+        let main_gap = Rat::integer(main_gap(node, node.direction));
+        let cross_gap = Rat::integer(cross_gap(node, node.direction));
+        let mut lines: Vec<(Rat, Rat)> = Vec::new();
+        let mut line_main = Rat::zero();
+        let mut line_cross = Rat::zero();
+        let mut line_items = 0_usize;
+        for child in &node.children {
+            let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
+            let (child_main, child_cross, main_length, cross_length, minimum, maximum) =
+                match node.direction {
+                    LayoutAxis::Row => (
+                        child_size.width,
+                        child_size.height,
+                        child.width,
+                        child.height,
+                        child.min_width,
+                        child.max_width,
+                    ),
+                    LayoutAxis::Column => (
+                        child_size.height,
+                        child_size.width,
+                        child.height,
+                        child.width,
+                        child.min_height,
+                        child.max_height,
+                    ),
+                };
+            let basis_length =
+                if child.flex_basis == LayoutLength::Auto { main_length } else { child.flex_basis };
+            let basis = Self::resolve_length(basis_length, main_available, child_main)?.size;
+            let main = clamp(basis, Some(minimum.unwrap_or(0)), maximum);
+            let cross = if cross_length == LayoutLength::Auto {
+                child_cross
+            } else {
+                Self::resolve_length(cross_length, cross_available, child_cross)?.size
+            };
+            let (main_before, main_after) =
+                main_margins_oriented(child.margin, node.direction, false);
+            let (cross_before, cross_after) = cross_margins(child.margin, node.direction);
+            let outer_main = main.add(Rat::integer(main_before))?.add(Rat::integer(main_after))?;
+            let candidate = if line_items == 0 {
+                outer_main
+            } else {
+                line_main.add(main_gap)?.add(outer_main)?
+            };
+            if line_items > 0
+                && main_available.is_positive()
+                && candidate.compare(main_available).is_gt()
+            {
+                lines.push((line_main, line_cross));
+                line_main = outer_main;
+                line_cross = Rat::zero();
+                line_items = 0;
+            } else {
+                line_main = candidate;
+            }
+            line_cross = line_cross
+                .maximum(cross.add(Rat::integer(cross_before))?.add(Rat::integer(cross_after))?);
+            line_items = line_items.saturating_add(1);
+        }
+        if line_items > 0 {
+            lines.push((line_main, line_cross));
+        }
+        let mut main_extent = Rat::zero();
+        let mut cross_extent = Rat::zero();
+        for (index, (line_main, line_cross)) in lines.into_iter().enumerate() {
+            main_extent = main_extent.maximum(line_main);
+            cross_extent = cross_extent.add(line_cross)?;
+            if index > 0 {
+                cross_extent = cross_extent.add(cross_gap)?;
+            }
+        }
+        Ok(match node.direction {
+            LayoutAxis::Row => SizeRat { width: main_extent, height: cross_extent },
+            LayoutAxis::Column => SizeRat { width: cross_extent, height: main_extent },
+        })
     }
 
     fn cache_value(size: SizeRat) -> Result<LayoutSize, LayoutError> {
@@ -2281,7 +2481,20 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             LayoutAxis::Column => available_width,
         };
         let mut tracks = self.build_tracks(node, main_available, cross_available)?;
-        let gap = Rat::integer(node.gap);
+        let gap = Rat::integer(main_gap(node, node.direction));
+        if node_is_wrapped(node) {
+            return self.place_wrapped_children(
+                node,
+                origin_x,
+                origin_y,
+                available_width,
+                available_height,
+                main_available,
+                cross_available,
+                child_clip,
+                tracks,
+            );
+        }
         let margins = tracks.iter().try_fold(Rat::zero(), |sum, track| {
             sum.add(Rat::integer(track.main_before))?.add(Rat::integer(track.main_after))
         })?;
@@ -2295,21 +2508,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         distribute_flex(&mut tracks, main_available.subtract(margins)?.subtract(gaps)?)?;
         let used = track_sum(&tracks)?.add(margins)?.add(gaps)?;
         let free = main_available.subtract(used)?.maximum(Rat::zero());
-        let between = if node.justify == LayoutJustify::SpaceBetween
-            && tracks.len() > 1
-            && free.is_positive()
-        {
-            free.divide(Rat::integer(
-                u32::try_from(tracks.len() - 1).map_err(|_| LayoutError::overflow())?,
-            ))?
-        } else {
-            Rat::zero()
-        };
-        let leading = match node.justify {
-            LayoutJustify::Center => free.divide(Rat::integer(2))?,
-            LayoutJustify::End => free,
-            _ => Rat::zero(),
-        };
+        let (leading, between) = justify_distribution(node.justify, free, tracks.len())?;
         let child_count = tracks.len();
         let mut plans = Vec::with_capacity(child_count);
         let mut bounds = ScrollBounds::new(available_width, available_height);
@@ -2319,8 +2518,13 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 node,
                 origin_x,
                 origin_y,
+                cross_origin: match node.direction {
+                    LayoutAxis::Row => origin_y,
+                    LayoutAxis::Column => origin_x,
+                },
                 cross_available,
                 main_available,
+                cross_reverse: false,
                 reverse: node.reverse,
                 cursor,
                 gap,
@@ -2332,6 +2536,168 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             plans.push(PlannedChild { child: track.child, node_box: child_box });
             cursor = next_cursor;
         }
+        let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
+        for plan in plans {
+            let child_x = plan
+                .node_box
+                .x
+                .subtract(Rat::from_i128(scroll_geometry.leading_x, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.columns))?;
+            let child_y = plan
+                .node_box
+                .y
+                .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.rows))?;
+            self.place_or_reuse(
+                plan.child,
+                NodeBox {
+                    x: child_x,
+                    y: child_y,
+                    width: plan.node_box.width,
+                    height: plan.node_box.height,
+                },
+                NodePlacement { owner_id: Some(node.id), inherited_clip: child_clip },
+            )?;
+        }
+        Ok(scroll_geometry)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        reason = "Wrapped placement receives one immutable solve context and its bounded geometry inputs."
+    )]
+    fn place_wrapped_children(
+        &mut self,
+        node: &LayoutNode,
+        origin_x: Rat,
+        origin_y: Rat,
+        available_width: Rat,
+        available_height: Rat,
+        main_available: Rat,
+        cross_available: Rat,
+        child_clip: Option<LayoutRect>,
+        tracks: Vec<Track<'_>>,
+    ) -> Result<ScrollGeometry, LayoutError> {
+        let main_gap = Rat::integer(main_gap(node, node.direction));
+        let cross_gap = Rat::integer(cross_gap(node, node.direction));
+        let mut lines: Vec<Vec<Track<'_>>> = Vec::new();
+        let mut line = Vec::new();
+        let mut line_used = Rat::zero();
+        for track in tracks {
+            let outer = Rat::integer(track.main_before)
+                .add(track.main)?
+                .add(Rat::integer(track.main_after))?;
+            let candidate =
+                if line.is_empty() { outer } else { line_used.add(main_gap)?.add(outer)? };
+            if !line.is_empty()
+                && main_available.is_positive()
+                && candidate.compare(main_available).is_gt()
+            {
+                lines.push(line);
+                line = Vec::new();
+                line_used = Rat::zero();
+            }
+            line_used =
+                if line.is_empty() { outer } else { line_used.add(main_gap)?.add(outer)? };
+            line.push(track);
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+
+        let mut line_cross_sizes = Vec::with_capacity(lines.len());
+        for line in &mut lines {
+            let margins = line.iter().try_fold(Rat::zero(), |sum, track| {
+                sum.add(Rat::integer(track.main_before))?.add(Rat::integer(track.main_after))
+            })?;
+            let gaps = gap_total(main_gap, line.len())?;
+            distribute_flex(line, main_available.subtract(margins)?.subtract(gaps)?)?;
+            let mut cross = Rat::zero();
+            for track in line.iter() {
+                let extent = track
+                    .cross
+                    .add(Rat::integer(track.cross_before))?
+                    .add(Rat::integer(track.cross_after))?;
+                cross = cross.maximum(extent);
+            }
+            line_cross_sizes.push(cross);
+        }
+
+        let line_gaps = gap_total(cross_gap, line_cross_sizes.len())?;
+        let line_total = line_cross_sizes.iter().try_fold(line_gaps, |sum, size| sum.add(*size))?;
+        let free_cross = cross_available.subtract(line_total)?.maximum(Rat::zero());
+        let (leading_cross, between_cross, stretch_cross) =
+            align_content_distribution(node.align_content, free_cross, line_cross_sizes.len())?;
+        if stretch_cross.is_positive() {
+            for size in &mut line_cross_sizes {
+                *size = size.add(stretch_cross)?;
+            }
+        }
+
+        let mut plans = Vec::new();
+        let mut bounds = ScrollBounds::new(available_width, available_height);
+        let mut cross_cursor = if node.wrap_reverse {
+            cross_available.subtract(leading_cross)?
+        } else {
+            leading_cross
+        };
+        let line_gap = cross_gap.add(between_cross)?;
+        for (line, line_cross) in lines.into_iter().zip(line_cross_sizes) {
+            let cross_origin = if node.wrap_reverse {
+                cross_cursor = cross_cursor.subtract(line_cross)?;
+                cross_cursor
+            } else {
+                cross_cursor
+            };
+            let line_main = line.iter().try_fold(Rat::zero(), |sum, track| {
+                sum.add(Rat::integer(track.main_before))?
+                    .add(track.main)?
+                    .add(Rat::integer(track.main_after))
+            })?;
+            let free_main = main_available.subtract(line_main)?.maximum(Rat::zero());
+            let (leading_main, between_main) =
+                justify_distribution(node.justify, free_main, line.len())?;
+            let mut cursor = leading_main;
+            let line_len = line.len();
+            for (index, mut track) in line.into_iter().enumerate() {
+                if track.cross_auto && track.align == LayoutAlign::Stretch {
+                    let stretched = line_cross
+                        .subtract(Rat::integer(track.cross_before))?
+                        .subtract(Rat::integer(track.cross_after))?
+                        .maximum(Rat::zero());
+                    let (minimum, maximum) = match node.direction {
+                        LayoutAxis::Row => (track.child.min_height, track.child.max_height),
+                        LayoutAxis::Column => (track.child.min_width, track.child.max_width),
+                    };
+                    track.cross = clamp(stretched, minimum, maximum);
+                }
+                let placement = ChildPlacement {
+                    node,
+                    origin_x,
+                    origin_y,
+                    cross_origin,
+                    cross_available: line_cross,
+                    main_available,
+                    cross_reverse: node.wrap_reverse,
+                    reverse: node.reverse,
+                    cursor,
+                    gap: main_gap,
+                    between: between_main,
+                    has_next: index + 1 < line_len,
+                };
+                let (next_cursor, child_box) = Self::plan_track(&placement, &track)?;
+                bounds.include(&child_box, origin_x, origin_y, &track, node.direction)?;
+                plans.push(PlannedChild { child: track.child, node_box: child_box });
+                cursor = next_cursor;
+            }
+            if node.wrap_reverse {
+                cross_cursor = cross_cursor.subtract(line_gap)?;
+            } else {
+                cross_cursor = cross_cursor.add(line_cross)?.add(line_gap)?;
+            }
+        }
+
         let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
         for plan in plans {
             let child_x = plan
@@ -2394,7 +2760,20 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                         child.max_height,
                     ),
                 };
-            let resolved = Self::resolve_length(main_length, main_available, main_intrinsic)?;
+            let legacy_flex = match main_length {
+                LayoutLength::Flex { grow, shrink } => (grow, shrink),
+                _ => (0, 0),
+            };
+            let basis_length = if child.flex_basis == LayoutLength::Auto
+                && !matches!(main_length, LayoutLength::Flex { .. })
+            {
+                main_length
+            } else if child.flex_basis != LayoutLength::Auto {
+                child.flex_basis
+            } else {
+                LayoutLength::Auto
+            };
+            let resolved = Self::resolve_length(basis_length, main_available, main_intrinsic)?;
             let (main_before, main_after) =
                 main_margins_oriented(child.margin, node.direction, node.reverse);
             let (cross_before, cross_after) = cross_margins(child.margin, node.direction);
@@ -2402,30 +2781,47 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 .subtract(Rat::integer(cross_before))?
                 .subtract(Rat::integer(cross_after))?
                 .maximum(Rat::zero());
-            tracks.push(Track {
-                child,
-                main: clamp(resolved.size, Some(minimum.unwrap_or(0)), maximum),
-                cross: Self::resolve_cross(
+            let align = if child.overlay && cross_length == LayoutLength::Auto {
+                LayoutAlign::Start
+            } else {
+                child.align_self.unwrap_or(node.align)
+            };
+            let cross_auto = node_is_wrapped(node) && cross_length == LayoutLength::Auto;
+            let cross = if cross_auto {
+                cross_intrinsic
+            } else {
+                Self::resolve_cross(
                     child,
                     cross_length,
                     available_cross,
                     cross_intrinsic,
-                    if child.overlay && cross_length == LayoutLength::Auto {
-                        LayoutAlign::Start
-                    } else {
-                        node.align
-                    },
+                    align,
                     node.direction,
-                )?,
+                )?
+            };
+            tracks.push(Track {
+                child,
+                main: clamp(resolved.size, Some(minimum.unwrap_or(0)), maximum),
+                cross,
                 basis: resolved.size,
-                grow: resolved.grow,
-                shrink: resolved.shrink,
+                grow: if child.flex_grow == 0 {
+                    resolved.grow.maximum(Rat::integer(legacy_flex.0))
+                } else {
+                    Rat::integer(child.flex_grow)
+                },
+                shrink: if child.flex_shrink == 0 {
+                    resolved.shrink.maximum(Rat::integer(legacy_flex.1))
+                } else {
+                    Rat::integer(child.flex_shrink)
+                },
                 main_minimum: minimum.unwrap_or(0),
                 main_maximum: maximum,
                 main_before,
                 main_after,
                 cross_before,
                 cross_after,
+                cross_auto,
+                align,
             });
         }
         Ok(tracks)
@@ -2439,8 +2835,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             node,
             origin_x,
             origin_y,
+            cross_origin,
             cross_available,
             main_available,
+            cross_reverse,
             reverse,
             mut cursor,
             gap,
@@ -2453,12 +2851,17 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             .subtract(Rat::integer(track.cross_after))?
             .subtract(track.cross)?
             .maximum(Rat::zero());
-        let cross_offset = match node.align {
+        let cross_offset = match track.align {
             LayoutAlign::Center => cross_free.divide(Rat::integer(2))?,
-            LayoutAlign::End => cross_free,
+            LayoutAlign::End | LayoutAlign::Baseline => cross_free,
             _ => Rat::zero(),
         };
         let cross_position = cross_offset.add(Rat::integer(track.cross_before))?;
+        let cross_position = if cross_reverse {
+            cross_available.subtract(cross_position)?.subtract(track.cross)?
+        } else {
+            cross_position
+        };
         let logical_end = cursor.add(track.main)?;
         let main_origin = match node.direction {
             LayoutAxis::Row => origin_x,
@@ -2475,12 +2878,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let (child_x, child_y, child_width, child_height) = match node.direction {
             LayoutAxis::Row => (
                 main_start,
-                origin_y.add(cross_position)?,
+                cross_origin.add(cross_position)?,
                 main_end.subtract(main_start)?,
                 track.cross,
             ),
             LayoutAxis::Column => (
-                origin_x.add(cross_position)?,
+                cross_origin.add(cross_position)?,
                 main_start,
                 track.cross,
                 main_end.subtract(main_start)?,
@@ -2746,6 +3149,8 @@ struct Track<'a> {
     main_after: u32,
     cross_before: u32,
     cross_after: u32,
+    cross_auto: bool,
+    align: LayoutAlign,
 }
 
 #[derive(Clone, Copy)]
@@ -2753,8 +3158,10 @@ struct ChildPlacement<'a> {
     node: &'a LayoutNode,
     origin_x: Rat,
     origin_y: Rat,
+    cross_origin: Rat,
     cross_available: Rat,
     main_available: Rat,
+    cross_reverse: bool,
     reverse: bool,
     cursor: Rat,
     gap: Rat,
@@ -2804,6 +3211,16 @@ fn fingerprint_option_u32(hash: &mut u64, value: Option<u32>) {
     }
 }
 
+fn fingerprint_option_layout_align(hash: &mut u64, value: Option<LayoutAlign>) {
+    match value {
+        Some(value) => {
+            fingerprint_u64(hash, 1);
+            fingerprint_layout_align(hash, value);
+        }
+        None => fingerprint_u64(hash, 0),
+    }
+}
+
 fn fingerprint_insets(hash: &mut u64, insets: LayoutInsets) {
     fingerprint_u64(hash, u64::from(insets.top));
     fingerprint_u64(hash, u64::from(insets.right));
@@ -2829,6 +3246,8 @@ fn fingerprint_layout_justify(hash: &mut u64, justify: LayoutJustify) {
             LayoutJustify::Center => 1,
             LayoutJustify::End => 2,
             LayoutJustify::SpaceBetween => 3,
+            LayoutJustify::SpaceAround => 4,
+            LayoutJustify::SpaceEvenly => 5,
         },
     );
 }
@@ -2841,6 +3260,10 @@ fn fingerprint_layout_align(hash: &mut u64, align: LayoutAlign) {
             LayoutAlign::Center => 1,
             LayoutAlign::End => 2,
             LayoutAlign::Stretch => 3,
+            LayoutAlign::Baseline => 4,
+            LayoutAlign::SpaceBetween => 5,
+            LayoutAlign::SpaceAround => 6,
+            LayoutAlign::SpaceEvenly => 7,
         },
     );
 }
@@ -2892,6 +3315,28 @@ fn main_margins_oriented(insets: LayoutInsets, axis: LayoutAxis, reverse: bool) 
     if reverse { (after, before) } else { (before, after) }
 }
 
+fn main_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
+    match axis {
+        LayoutAxis::Row => nonzero_or(node.column_gap, node.gap),
+        LayoutAxis::Column => nonzero_or(node.row_gap, node.gap),
+    }
+}
+
+fn node_is_wrapped(node: &LayoutNode) -> bool {
+    node.wrap || node.flex_wrap
+}
+
+fn cross_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
+    match axis {
+        LayoutAxis::Row => nonzero_or(node.row_gap, node.gap),
+        LayoutAxis::Column => nonzero_or(node.column_gap, node.gap),
+    }
+}
+
+fn nonzero_or(value: u32, fallback: u32) -> u32 {
+    if value == 0 { fallback } else { value }
+}
+
 fn cross_margins(insets: LayoutInsets, axis: LayoutAxis) -> (u32, u32) {
     match axis {
         LayoutAxis::Row => (insets.top, insets.bottom),
@@ -2926,6 +3371,84 @@ fn is_visible(rect: Option<LayoutRect>) -> bool {
 
 fn track_sum(tracks: &[Track<'_>]) -> Result<Rat, LayoutError> {
     tracks.iter().try_fold(Rat::zero(), |sum, track| sum.add(track.main))
+}
+
+fn gap_total(gap: Rat, item_count: usize) -> Result<Rat, LayoutError> {
+    if item_count < 2 {
+        return Ok(Rat::zero());
+    }
+    gap.multiply(Rat::from_i128(
+        i128::try_from(item_count - 1).map_err(|_| LayoutError::overflow())?,
+        1,
+    )?)
+}
+
+fn justify_distribution(
+    justify: LayoutJustify,
+    free: Rat,
+    item_count: usize,
+) -> Result<(Rat, Rat), LayoutError> {
+    if item_count < 2 && matches!(justify, LayoutJustify::SpaceBetween) {
+        return Ok((Rat::zero(), Rat::zero()));
+    }
+    let count =
+        Rat::from_i128(i128::try_from(item_count).map_err(|_| LayoutError::overflow())?, 1)?;
+    let (leading, between) = match justify {
+        LayoutJustify::Center => (free.divide(Rat::integer(2))?, Rat::zero()),
+        LayoutJustify::End => (free, Rat::zero()),
+        LayoutJustify::SpaceBetween if item_count > 1 => (
+            Rat::zero(),
+            free.divide(Rat::from_i128(
+                i128::try_from(item_count - 1).map_err(|_| LayoutError::overflow())?,
+                1,
+            )?)?,
+        ),
+        LayoutJustify::SpaceAround if item_count > 0 => {
+            let unit = free.divide(count)?;
+            (unit.divide(Rat::integer(2))?, unit)
+        }
+        LayoutJustify::SpaceEvenly if item_count > 0 => {
+            let unit = free.divide(count.add(Rat::integer(1))?)?;
+            (unit, unit)
+        }
+        _ => (Rat::zero(), Rat::zero()),
+    };
+    Ok((leading, between))
+}
+
+fn align_content_distribution(
+    align: LayoutAlign,
+    free: Rat,
+    line_count: usize,
+) -> Result<(Rat, Rat, Rat), LayoutError> {
+    if line_count == 0 {
+        return Ok((Rat::zero(), Rat::zero(), Rat::zero()));
+    }
+    let count =
+        Rat::from_i128(i128::try_from(line_count).map_err(|_| LayoutError::overflow())?, 1)?;
+    let result = match align {
+        LayoutAlign::Center => (free.divide(Rat::integer(2))?, Rat::zero(), Rat::zero()),
+        LayoutAlign::End => (free, Rat::zero(), Rat::zero()),
+        LayoutAlign::SpaceBetween if line_count > 1 => (
+            Rat::zero(),
+            free.divide(Rat::from_i128(
+                i128::try_from(line_count - 1).map_err(|_| LayoutError::overflow())?,
+                1,
+            )?)?,
+            Rat::zero(),
+        ),
+        LayoutAlign::SpaceAround => {
+            let unit = free.divide(count)?;
+            (unit.divide(Rat::integer(2))?, unit, Rat::zero())
+        }
+        LayoutAlign::SpaceEvenly => {
+            let unit = free.divide(count.add(Rat::integer(1))?)?;
+            (unit, unit, Rat::zero())
+        }
+        LayoutAlign::Stretch => (Rat::zero(), Rat::zero(), free.divide(count)?),
+        _ => (Rat::zero(), Rat::zero(), Rat::zero()),
+    };
+    Ok(result)
 }
 
 fn distribute_flex(tracks: &mut [Track<'_>], available: Rat) -> Result<(), LayoutError> {
