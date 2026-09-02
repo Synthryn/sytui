@@ -401,12 +401,26 @@ impl GridIntrinsicCache {
 
     /// Look up a measurement by its complete key.
     pub fn get(&mut self, key: GridIntrinsicCacheKey) -> Option<GridIntrinsicContribution> {
+        if self.limits.validate().is_err()
+            || validate_item(key.item).is_err()
+            || validate_constraints(key.constraints, self.limits.max_dimension).is_err()
+        {
+            self.stats.misses = self.stats.misses.saturating_add(1);
+            return None;
+        }
         let stamp = self.allocate_stamp();
-        let Some(entry) = self.entries.get_mut(&key) else {
+        let Some(entry) = self.entries.get(&key).copied() else {
             self.stats.misses = self.stats.misses.saturating_add(1);
             return None;
         };
-        entry.stamp = stamp;
+        if entry.value.validate(self.limits.max_dimension).is_err() {
+            self.entries.remove(&key);
+            self.stats.misses = self.stats.misses.saturating_add(1);
+            return None;
+        }
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.stamp = stamp;
+        }
         self.stats.hits = self.stats.hits.saturating_add(1);
         Some(entry.value)
     }
@@ -421,7 +435,20 @@ impl GridIntrinsicCache {
     }
 
     /// Insert a measurement if it fits the cache bound.
-    pub fn insert(&mut self, key: GridIntrinsicCacheKey, value: GridIntrinsicContribution) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the cache limits, key, or contribution is
+    /// invalid.
+    pub fn insert(
+        &mut self,
+        key: GridIntrinsicCacheKey,
+        value: GridIntrinsicContribution,
+    ) -> Result<(), GridIntrinsicError> {
+        self.limits.validate()?;
+        validate_item(key.item)?;
+        validate_constraints(key.constraints, self.limits.max_dimension)?;
+        value.validate(self.limits.max_dimension)?;
         self.entries.remove(&key);
         while self.entries.len() >= self.limits.max_entries {
             let Some(oldest_key) = self
@@ -437,16 +464,21 @@ impl GridIntrinsicCache {
         }
         let stamp = self.allocate_stamp();
         self.entries.insert(key, CacheEntry { value, stamp });
-        true
+        Ok(())
     }
 
     /// Insert a measurement using item and constraint values.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the cache limits, key, or contribution is
+    /// invalid.
     pub fn insert_for(
         &mut self,
         item: GridIntrinsicItem,
         constraints: GridIntrinsicConstraints,
         value: GridIntrinsicContribution,
-    ) -> bool {
+    ) -> Result<(), GridIntrinsicError> {
         self.insert(GridIntrinsicCacheKey::new(item, constraints), value)
     }
 
@@ -472,7 +504,7 @@ impl GridIntrinsicCache {
         let value = measurer.measure(&item, constraints)?;
         value.validate(self.limits.max_dimension)?;
         self.stats.measurements = self.stats.measurements.saturating_add(1);
-        self.insert(key, value);
+        self.insert(key, value)?;
         Ok(value)
     }
 
@@ -621,11 +653,6 @@ impl GridIntrinsicPlanner {
         &self.cache
     }
 
-    /// Return mutable access to the retained measurement cache.
-    pub fn cache_mut(&mut self) -> &mut GridIntrinsicCache {
-        &mut self.cache
-    }
-
     /// Return cache counters for this planner.
     #[must_use]
     pub fn cache_stats(&self) -> GridIntrinsicCacheStats {
@@ -716,6 +743,10 @@ impl GridIntrinsicPlanner {
             self.solve_stats = GridIntrinsicSolveStats { iterations: 1, measured_tracks: 0 };
             return self.resolve_plan(&expanded, &[], available, gap);
         }
+        if !expanded.iter().any(|track| depends_on_auto(&track.length)) {
+            self.solve_stats = GridIntrinsicSolveStats { iterations: 1, measured_tracks: 0 };
+            return self.resolve_plan(&expanded, &[], available, gap);
+        }
 
         let mut constraints = vec![initial_constraints; expanded.len()];
         let mut previous_plan: Option<GridPlan> = None;
@@ -724,12 +755,12 @@ impl GridIntrinsicPlanner {
             let mut contributions = Vec::with_capacity(expanded.len());
             let mut measured_tracks = 0_usize;
             for (index, item) in mapped_items.iter().enumerate() {
-                let contribution = match item {
-                    Some(item) => {
+                let contribution = match (item, depends_on_auto(&expanded[index].length)) {
+                    (Some(item), true) => {
                         measured_tracks = measured_tracks.saturating_add(1);
                         self.cache.get_or_measure(*item, constraints[index], measurer)?
                     }
-                    None => GridIntrinsicContribution::default(),
+                    (None, _) | (Some(_), false) => GridIntrinsicContribution::default(),
                 };
                 contributions.push(contribution);
             }
@@ -871,7 +902,6 @@ pub fn plan_grid_intrinsic_with_contributions(
 #[derive(Clone, Debug)]
 struct ExpandedTrack {
     length: StyleLength,
-    source: usize,
 }
 
 fn expand_tracks(tracks: &[GridTrack]) -> Result<Vec<ExpandedTrack>, GridIntrinsicError> {
@@ -884,8 +914,8 @@ fn expand_tracks(tracks: &[GridTrack]) -> Result<Vec<ExpandedTrack>, GridIntrins
         )));
     }
     let mut expanded = Vec::new();
-    for (source, track) in tracks.iter().enumerate() {
-        expand_track(track, source, 0, &mut expanded)?;
+    for track in tracks {
+        expand_track(track, 0, &mut expanded)?;
     }
     if expanded.len() > MAX_GRID_TRACKS {
         return Err(GridIntrinsicError::limit(format!(
@@ -897,13 +927,12 @@ fn expand_tracks(tracks: &[GridTrack]) -> Result<Vec<ExpandedTrack>, GridIntrins
 
 fn expand_track(
     track: &GridTrack,
-    source: usize,
     depth: usize,
     output: &mut Vec<ExpandedTrack>,
 ) -> Result<(), GridIntrinsicError> {
     match track {
         GridTrack::Size(length) => {
-            output.push(ExpandedTrack { length: length.clone(), source });
+            output.push(ExpandedTrack { length: length.clone() });
             Ok(())
         }
         GridTrack::Repeat { count, tracks } => {
@@ -922,7 +951,7 @@ fn expand_track(
             }
             for _ in 0..*count {
                 for nested in tracks {
-                    expand_track(nested, source, depth.saturating_add(1), output)?;
+                    expand_track(nested, depth.saturating_add(1), output)?;
                     if output.len() > MAX_GRID_TRACKS {
                         return Err(GridIntrinsicError::limit(format!(
                             "grid expanded track list exceeds maximum {MAX_GRID_TRACKS} tracks"
@@ -942,16 +971,12 @@ fn map_items(
     if items.is_empty() {
         return Ok(vec![None; expanded.len()]);
     }
-    if items.len() > expanded.len() {
+    if !items.is_empty() && items.len() != expanded.len() {
         return Err(GridIntrinsicError::invalid(
-            "grid intrinsic item list exceeds expanded tracks",
+            "grid intrinsic item list must be empty or match expanded tracks",
         ));
     }
-    Ok(if items.len() == expanded.len() {
-        items.iter().copied().map(Some).collect()
-    } else {
-        expanded.iter().map(|track| items.get(track.source).copied()).collect()
-    })
+    Ok(items.iter().copied().map(Some).collect())
 }
 
 fn validate_item(item: GridIntrinsicItem) -> Result<(), GridIntrinsicError> {
@@ -988,7 +1013,27 @@ fn resolve_length(
     length: &StyleLength,
     contribution: GridIntrinsicContribution,
 ) -> Result<StyleLength, GridIntrinsicError> {
-    resolve_length_at(length, contribution, IntrinsicEdge::Maximum)
+    match length {
+        StyleLength::Layout(crate::LayoutLength::Auto) => Ok(StyleLength::minmax(
+            StyleLength::cells(contribution.min_content.width),
+            StyleLength::cells(contribution.max_content.width),
+        )),
+        StyleLength::MinMax { minimum, maximum } => Ok(StyleLength::minmax(
+            resolve_length_at(minimum, contribution, IntrinsicEdge::Minimum)?,
+            resolve_length_at(maximum, contribution, IntrinsicEdge::Maximum)?,
+        )),
+        _ => Ok(length.clone()),
+    }
+}
+
+fn depends_on_auto(length: &StyleLength) -> bool {
+    match length {
+        StyleLength::Layout(crate::LayoutLength::Auto) => true,
+        StyleLength::MinMax { minimum, maximum } => {
+            depends_on_auto(minimum) || depends_on_auto(maximum)
+        }
+        _ => false,
+    }
 }
 
 fn resolve_length_at(

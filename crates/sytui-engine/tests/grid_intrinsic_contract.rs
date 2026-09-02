@@ -30,6 +30,22 @@ fn auto_and_minmax_tracks_use_min_and_max_content() -> Result<(), Box<dyn Error>
         GridIntrinsicPlanner::new().plan_with_contributions(&tracks, 20, 1, &contributions)?;
 
     assert_eq!(edges(&plan), vec![(0, 5, 5), (6, 14, 8), (15, 20, 5)]);
+
+    let constrained = GridIntrinsicPlanner::new().plan_with_contributions(
+        &[GridTrack::auto()],
+        7,
+        0,
+        &[contribution(3, 10)],
+    )?;
+    assert_eq!(edges(&constrained), vec![(0, 7, 7)]);
+
+    let authored_minmax = GridIntrinsicPlanner::new().plan_with_contributions(
+        &[GridTrack::minmax(StyleLength::auto(), StyleLength::cells(8))],
+        20,
+        0,
+        &[contribution(3, 10)],
+    )?;
+    assert_eq!(edges(&authored_minmax), vec![(0, 8, 8)]);
     Ok(())
 }
 
@@ -71,6 +87,65 @@ fn resize_uses_a_new_two_dimensional_constraint_key() -> Result<(), Box<dyn Erro
 
     assert!(second.misses > first.misses);
     assert!(second.entries > 0);
+    Ok(())
+}
+
+#[test]
+fn item_mapping_is_positional_and_requires_every_expanded_track() {
+    let item = GridIntrinsicItem::new(1, 1, 0, 0);
+    let mut planner = GridIntrinsicPlanner::new();
+    let mut measure = |_: &GridIntrinsicItem, _: GridIntrinsicConstraints| Ok(contribution(1, 2));
+
+    let fewer = planner.plan(&[GridTrack::auto(), GridTrack::auto()], 10, 0, &[item], &mut measure);
+    assert_eq!(
+        fewer.expect_err("fewer items must be rejected").kind(),
+        GridIntrinsicErrorKind::InvalidInput
+    );
+
+    let extra = planner.plan(
+        &[GridTrack::auto()],
+        10,
+        0,
+        &[item, GridIntrinsicItem::new(2, 1, 0, 0)],
+        &mut measure,
+    );
+    assert_eq!(
+        extra.expect_err("extra items must be rejected").kind(),
+        GridIntrinsicErrorKind::InvalidInput
+    );
+}
+
+#[test]
+fn measurement_hook_is_skipped_for_non_intrinsic_tracks() -> Result<(), Box<dyn Error>> {
+    let calls = Cell::new(0_usize);
+    let mut measure = |_: &GridIntrinsicItem, _: GridIntrinsicConstraints| {
+        calls.set(calls.get().saturating_add(1));
+        Ok(contribution(1, 2))
+    };
+    let item = GridIntrinsicItem::new(1, 1, 0, 0);
+    let mut planner = GridIntrinsicPlanner::new();
+    planner.plan(&[GridTrack::fixed(4)], 10, 0, &[item], &mut measure)?;
+    assert_eq!(calls.get(), 0);
+    assert_eq!(planner.cache_stats().entries, 0);
+    Ok(())
+}
+
+#[test]
+fn cache_insertion_validates_key_and_contribution() -> Result<(), Box<dyn Error>> {
+    let mut cache = GridIntrinsicCache::new();
+    let constraints = GridIntrinsicConstraints::new(10, 2);
+    let invalid_item = GridIntrinsicItem::new(0, 1, 0, 0);
+    assert!(cache.insert_for(invalid_item, constraints, contribution(1, 2)).is_err());
+    assert!(
+        cache
+            .insert_for(GridIntrinsicItem::new(1, 1, 0, 0), constraints, contribution(3, 2),)
+            .is_err()
+    );
+
+    let item = GridIntrinsicItem::new(1, 1, 0, 0);
+    cache.insert_for(item, constraints, contribution(1, 2))?;
+    assert!(cache.get_for(item, constraints).is_some());
+    assert!(cache.get_for(GridIntrinsicItem::new(0, 1, 0, 0), constraints).is_none());
     Ok(())
 }
 
