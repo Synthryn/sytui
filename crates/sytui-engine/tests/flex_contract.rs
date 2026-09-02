@@ -182,3 +182,103 @@ fn canonical_flex_styles_lower_without_frontend_layout_logic() {
     assert_eq!(retained.children[0].flex_basis, LayoutLength::fixed(2));
     assert_eq!(retained.children[0].flex_grow, 1);
 }
+
+fn justify_request(justify: sytui_engine::LayoutJustify, reverse: bool) -> LayoutRequest {
+    let width = if matches!(justify, sytui_engine::LayoutJustify::SpaceEvenly) { 12 } else { 14 };
+    let mut first = LayoutNode::new(2);
+    first.width = LayoutLength::fixed(2);
+    first.height = LayoutLength::fixed(1);
+    let mut second = LayoutNode::new(3);
+    second.width = LayoutLength::fixed(2);
+    second.height = LayoutLength::fixed(1);
+    let mut root = row_root(width, 1, vec![first, second]);
+    root.wrap = true;
+    root.gap = 2;
+    root.justify = justify;
+    root.reverse = reverse;
+    root.align_content = LayoutAlign::Start;
+    LayoutRequest::new(LayoutViewport { columns: width, rows: 1 }, root)
+}
+
+#[test]
+fn wrapped_justification_accounts_for_fixed_gap_once_and_mirrors_reverse() {
+    let cases = [
+        (sytui_engine::LayoutJustify::Start, 0, 4),
+        (sytui_engine::LayoutJustify::Center, 4, 8),
+        (sytui_engine::LayoutJustify::End, 8, 12),
+        (sytui_engine::LayoutJustify::SpaceBetween, 0, 12),
+        (sytui_engine::LayoutJustify::SpaceAround, 2, 10),
+        (sytui_engine::LayoutJustify::SpaceEvenly, 2, 8),
+    ];
+    for (justify, first_x, second_x) in cases {
+        let width =
+            if matches!(justify, sytui_engine::LayoutJustify::SpaceEvenly) { 12 } else { 14 };
+        let normal = LayoutAdapter::new()
+            .solve(&justify_request(justify, false))
+            .expect("wrapped justification");
+        assert_eq!(placement(&normal, 2).rect.x, first_x);
+        assert_eq!(placement(&normal, 3).rect.x, second_x);
+
+        let reverse = LayoutAdapter::new()
+            .solve(&justify_request(justify, true))
+            .expect("reverse wrapped justification");
+        assert_eq!(placement(&reverse, 2).rect.x, width - first_x - 2);
+        assert_eq!(placement(&reverse, 3).rect.x, width - second_x - 2);
+    }
+}
+
+#[test]
+fn wrapped_auto_cross_sizes_are_clamped_before_line_alignment() {
+    for align in [LayoutAlign::Start, LayoutAlign::Center, LayoutAlign::End, LayoutAlign::Stretch] {
+        let mut first = LayoutNode::new(2);
+        first.width = LayoutLength::fixed(4);
+        first.height = LayoutLength::auto();
+        first.intrinsic = Some(sytui_engine::LayoutSize { width: 4, height: 4 });
+        first.min_height = Some(2);
+        first.max_height = Some(3);
+        let mut second = LayoutNode::new(3);
+        second.width = LayoutLength::fixed(4);
+        second.height = LayoutLength::fixed(1);
+
+        let mut root = row_root(4, 8, vec![first, second]);
+        root.wrap = true;
+        root.row_gap = 1;
+        root.align = align;
+        root.align_content = LayoutAlign::Start;
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 8 }, root))
+            .expect("clamped cross-size fixture");
+        assert_eq!(placement(&result, 2).rect.height, 3);
+        assert_eq!(placement(&result, 3).rect.y, 4);
+    }
+}
+
+#[test]
+fn padded_parent_remeasures_wrapped_intrinsic_size_under_content_constraints() {
+    let mut first = LayoutNode::new(3);
+    first.width = LayoutLength::fixed(3);
+    first.height = LayoutLength::fixed(1);
+    let mut second = LayoutNode::new(4);
+    second.width = LayoutLength::fixed(3);
+    second.height = LayoutLength::fixed(1);
+
+    let mut wrapped = LayoutNode::new(2);
+    wrapped.direction = LayoutAxis::Row;
+    wrapped.wrap = true;
+    wrapped.width = LayoutLength::auto();
+    wrapped.height = LayoutLength::auto();
+    wrapped.children = vec![first, second];
+
+    let mut root = LayoutNode::new(1);
+    root.direction = LayoutAxis::Column;
+    root.width = LayoutLength::fixed(6);
+    root.height = LayoutLength::fixed(6);
+    root.padding = sytui_engine::LayoutInsets { top: 0, right: 1, bottom: 0, left: 1 };
+    root.children = vec![wrapped];
+
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 6 }, root))
+        .expect("padded wrapped intrinsic fixture");
+    assert_eq!(placement(&result, 2).rect, LayoutRect { x: 1, y: 0, width: 4, height: 2 });
+    assert_eq!(placement(&result, 4).rect.y, 1);
+}
