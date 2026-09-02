@@ -1,0 +1,26 @@
+capture source=physical profile=Zellij version=0.45.1 platform=macos-arm64 outer_profile=Kitty outer_version=0.48.1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 generation=1 pty_rows=52 pty_columns=22 window_width=374 window_height=1924 dpi=144
+trace step=route-start generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64
+trace step=graphics-transfer generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+query kind=kgp id=17 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 request=1b5f47613d742c663d32342c733d312c763d312c693d31373b415149441b5c reply=1b5f47693d31373b4f4b1b5c result=supported
+trace step=placement generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=unsupported reason=cell-size-unknown
+operation feature=placement id=1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 request=1b5f47613d702c693d31372c703d312c633d312c723d311b5c reply=1b5f47693d31372c703d313b454e4f54535550504f525445443a63656c6c2073697a6520756e6b6e6f776e1b5c result=unsupported reason=cell-size-unknown
+trace step=forced-cell generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=forced-cell id=1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+trace step=pane-create id=terminal_1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=pane-create id=terminal_1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+trace step=pane-scroll generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=pane-scroll id=terminal_0 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+trace step=pane-move generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=pane-move id=terminal_1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported before=0,1 after=1,0
+trace step=pane-resize generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=pane-resize id=terminal_1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported before=11x50 after=12x50
+trace step=pane-stack generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=pane-stack id=terminal_0,terminal_1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported stacked=true
+trace step=pane-teardown generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=pane-teardown id=terminal_1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported remaining=terminal_0
+trace step=graphics-teardown generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+operation feature=placement-teardown id=1 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 request=1b5f47613d642c693d31372c703d312c643d691b5c reply=1b5f47693d31372c703d313b4f4b1b5c result=supported
+operation feature=image-teardown id=17 generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 request=1b5f47613d642c693d31372c643d491b5c reply= result=supported
+trace step=route-end generation=1 route=zellij-v0.45.1-over-kitty-v0.48.1-macos-arm64 result=supported
+visual result=not-observed reason=window-capture-unavailable
+text result=observed marker=forced-cell
