@@ -1,0 +1,191 @@
+use sytui_engine::{
+    LayoutLength, PaintColor, StyleFallbackCategory, StyleInheritance, StylePropertyId,
+    StyleRegistry, StyleRegistryEntry, StyleSemanticColor, StyleValue, StyleValueType,
+};
+use sytui_protocol::Revision;
+
+// Keep this contract test runnable before lib.rs export wiring lands. The
+// module itself only relies on the canonical public registry/value contracts.
+#[path = "../src/style_theme.rs"]
+mod style_theme;
+
+use style_theme::{
+    StyleDeclarations, StyleTheme, StyleThemeDiagnosticCode, StyleThemeResolver, StyleToken,
+    StyleTokenReference, StyleTokenValue, StyleValueOrigin, StyleValueSource, resolve_style,
+};
+
+fn id(value: u32) -> StylePropertyId {
+    StylePropertyId::new(value).expect("valid property id")
+}
+
+fn registry() -> StyleRegistry {
+    StyleRegistry::new(
+        Revision::new(0, 2),
+        [
+            StyleRegistryEntry::new(
+                id(1),
+                "sytui.core",
+                "color",
+                StyleValueType::SemanticColor,
+                StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
+                StyleInheritance::Inherited,
+                StyleFallbackCategory::Cell,
+            )
+            .expect("color metadata"),
+            StyleRegistryEntry::new(
+                id(2),
+                "sytui.core",
+                "width",
+                StyleValueType::length(),
+                StyleValue::Length(LayoutLength::Auto),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell,
+            )
+            .expect("width metadata"),
+        ],
+        [],
+    )
+    .expect("valid registry")
+}
+
+fn token(name: &str) -> StyleTokenReference {
+    StyleTokenReference::named(name).expect("valid token")
+}
+
+#[test]
+fn late_bound_tokens_resolve_with_stable_dependencies() {
+    let registry = registry();
+    let theme = StyleTheme::from_tokens([
+        StyleToken::named("surface", StyleValue::Color(PaintColor::rgb(1, 2, 3)))
+            .expect("surface token"),
+        StyleToken::named("panel", StyleTokenValue::reference(token("surface")))
+            .expect("panel token"),
+    ])
+    .expect("theme");
+    let result = StyleThemeResolver::new(&registry, &theme).resolve_token(&token("panel"));
+
+    assert_eq!(result.value(), Some(&StyleValue::Color(PaintColor::rgb(1, 2, 3))));
+    assert!(result.diagnostics().is_empty());
+    assert_eq!(result.token_chain(), &[token("panel"), token("surface")]);
+    assert!(result.dependencies().contains(&token("panel")));
+    assert!(result.dependencies().contains(&token("surface")));
+}
+
+#[test]
+fn inherited_values_yield_to_valid_local_overrides() {
+    let registry = registry();
+    let theme = StyleTheme::from_tokens([StyleToken::named(
+        "accent",
+        StyleValue::Color(PaintColor::rgb(10, 20, 30)),
+    )
+    .expect("accent token")])
+    .expect("theme");
+    let mut parent_declarations = StyleDeclarations::new();
+    parent_declarations.set(id(1), StyleValueSource::token(token("accent")));
+    let parent = resolve_style(&registry, &theme, &parent_declarations, None);
+    assert_eq!(parent.value(id(1)), Some(&StyleValue::Color(PaintColor::rgb(10, 20, 30))));
+    assert_eq!(
+        parent.provenance(id(1)).expect("parent provenance").origin(),
+        StyleValueOrigin::ThemeToken
+    );
+
+    let child = resolve_style(&registry, &theme, &StyleDeclarations::new(), Some(&parent));
+    assert_eq!(child.value(id(1)), parent.value(id(1)));
+    assert_eq!(
+        child.provenance(id(1)).expect("inherited provenance").origin(),
+        StyleValueOrigin::ThemeToken
+    );
+
+    let mut local = StyleDeclarations::new();
+    local.set(id(1), StyleValue::Color(PaintColor::rgb(40, 50, 60)));
+    let overridden = resolve_style(&registry, &theme, &local, Some(&parent));
+    assert_eq!(overridden.value(id(1)), Some(&StyleValue::Color(PaintColor::rgb(40, 50, 60))));
+    assert_eq!(
+        overridden.provenance(id(1)).expect("local provenance").origin(),
+        StyleValueOrigin::Local
+    );
+}
+
+#[test]
+fn cycles_and_missing_tokens_use_initial_fallbacks_and_stable_diagnostics() {
+    let registry = registry();
+    let theme = StyleTheme::from_tokens([
+        StyleToken::named("first", StyleTokenValue::reference(token("second")))
+            .expect("first token"),
+        StyleToken::named("second", StyleTokenValue::reference(token("first")))
+            .expect("second token"),
+    ])
+    .expect("theme");
+    let mut cycle_local = StyleDeclarations::new();
+    cycle_local.set(id(1), StyleValueSource::token(token("first")));
+    let cycle = resolve_style(&registry, &theme, &cycle_local, None);
+    let cycle_diagnostic = cycle.diagnostics().first().expect("cycle diagnostic");
+    assert_eq!(cycle_diagnostic.code(), StyleThemeDiagnosticCode::Cycle);
+    assert_eq!(
+        cycle.value(id(1)),
+        Some(&StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault))
+    );
+    assert!(cycle.provenance(id(1)).expect("cycle fallback").is_fallback());
+    assert_eq!(
+        cycle_diagnostic.message(),
+        "SYTUI_THEME_CYCLE: reference cycle (theme:first -> theme:second -> theme:first)"
+    );
+
+    let mut missing_local = StyleDeclarations::new();
+    missing_local.set(id(1), StyleValueSource::token(token("missing")));
+    let missing = resolve_style(&registry, &theme, &missing_local, None);
+    let missing_diagnostic = missing.diagnostics().first().expect("missing diagnostic");
+    assert_eq!(missing_diagnostic.code(), StyleThemeDiagnosticCode::Unresolved);
+    assert_eq!(
+        missing_diagnostic.message(),
+        "SYTUI_THEME_UNRESOLVED: unresolved token (theme:missing)"
+    );
+    assert!(missing.provenance(id(1)).expect("missing fallback").is_fallback());
+}
+
+#[test]
+fn only_dependent_styles_become_stale_after_a_theme_change() {
+    let registry = registry();
+    let mut theme = StyleTheme::from_tokens([
+        StyleToken::named("color", StyleValue::Color(PaintColor::rgb(1, 2, 3))).expect("color"),
+        StyleToken::named("width", StyleValue::Length(LayoutLength::Fixed(4))).expect("width"),
+    ])
+    .expect("theme");
+    let mut local = StyleDeclarations::new();
+    local.set(id(1), StyleValueSource::token(token("color")));
+    let computed = resolve_style(&registry, &theme, &local, None);
+    let generation = computed.theme_generation();
+    assert!(!computed.is_stale(&theme));
+
+    assert!(
+        theme
+            .set_named_token("width", StyleValue::Length(LayoutLength::Fixed(8)))
+            .expect("update width")
+    );
+    assert_eq!(theme.generation(), generation + 1);
+    assert!(!computed.is_stale(&theme));
+
+    assert!(
+        theme
+            .set_named_token("color", StyleValue::Color(PaintColor::rgb(9, 8, 7)))
+            .expect("update color")
+    );
+    assert!(computed.is_stale(&theme));
+}
+
+#[test]
+fn unchanged_theme_values_do_not_advance_generation() {
+    let mut theme = StyleTheme::new();
+    assert!(
+        theme
+            .set_named_token("color", StyleValue::Color(PaintColor::rgb(1, 2, 3)))
+            .expect("insert")
+    );
+    let generation = theme.generation();
+    assert!(
+        !theme
+            .set_named_token("color", StyleValue::Color(PaintColor::rgb(1, 2, 3)))
+            .expect("same value")
+    );
+    assert_eq!(theme.generation(), generation);
+}
