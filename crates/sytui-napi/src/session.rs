@@ -1820,7 +1820,18 @@ fn publish_worker_outcome(
     ) = match outcome {
         WorkerOutcome::Startup { error } => (error, false, None, true, false, None, false, true),
         WorkerOutcome::Commit { error, transaction, full_frame } => {
-            (error, false, Some(true), full_frame, !full_frame, Some(transaction), full_frame, true)
+            // A preparation/lowering failure never reached the terminal. Keep
+            // earlier accepted output records available to the headless host.
+            (
+                error,
+                false,
+                Some(true),
+                full_frame,
+                !full_frame,
+                Some(transaction),
+                full_frame,
+                false,
+            )
         }
         WorkerOutcome::Output { error, transaction, full_frame } => {
             (error, true, Some(true), full_frame, !full_frame, Some(transaction), full_frame, true)
@@ -4205,6 +4216,72 @@ mod viewport_tests {
         let events = drain_ready_events(&session, 1);
         assert_eq!(events[0].transaction, "2");
         assert!(!session.drain_output_handle(u32::MAX).expect("recovered output").is_empty());
+    }
+
+    #[test]
+    fn preparation_failure_preserves_undrained_headless_output_records() {
+        let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
+        session
+            .commit_with_context_handle(&styled_root_batch(1), context(1))
+            .expect("initial frame accepted");
+        drain_ready_events(&session, 1);
+        assert_eq!(
+            session
+                .peek_output_with_provenance_handle()
+                .expect("initial output peek")
+                .expect("initial output record")
+                .transaction,
+            "1"
+        );
+
+        let mut invalid = context(2);
+        invalid.target_bindings = Some(vec![NativeTargetBinding {
+            public_node: String::from("9001"),
+            native_node: String::from("999"),
+            generation: String::from("1"),
+        }]);
+        session
+            .commit_with_context_handle(&update_child_batch(2), invalid)
+            .expect("preparation failure is discovered during execution");
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") > 0 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        session
+            .drain_events_handle(1)
+            .expect_err("invalid lowering must fail without clearing output");
+        assert_eq!(
+            session
+                .peek_output_with_provenance_handle()
+                .expect("output peek after failure")
+                .expect("prior output record")
+                .transaction,
+            "1"
+        );
+
+        session
+            .commit_with_context_handle(&update_child_batch(3), context(3))
+            .expect("incremental frame accepted after preparation failure");
+        drain_ready_events(&session, 1);
+        assert_eq!(
+            session
+                .peek_output_with_provenance_handle()
+                .expect("output peek before drain")
+                .expect("prior output record")
+                .transaction,
+            "1"
+        );
+        session.drain_output_handle(u32::MAX).expect("prior output drain");
+        assert_eq!(
+            session
+                .peek_output_with_provenance_handle()
+                .expect("next output peek")
+                .expect("incremental output record")
+                .transaction,
+            "3"
+        );
     }
 
     #[test]
