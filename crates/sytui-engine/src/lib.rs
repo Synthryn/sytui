@@ -2,6 +2,7 @@
 
 mod cell_lowering;
 mod compositor;
+mod container_query;
 mod cross_plane_clip;
 mod custom_paint;
 mod custom_surface;
@@ -49,6 +50,15 @@ mod tree;
 mod unicode;
 
 pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
+pub use container_query::{
+    ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
+    ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
+    ContainerQueryError, ContainerQueryErrorKind, ContainerQueryEvaluation, ContainerQueryLimits,
+    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryResolver,
+    ContainerQueryResult, ContainerQueryRuntime, ContainerQueryState, ContainerQueryTarget,
+    MAX_CONTAINER_QUERY_CONTAINERS, MAX_CONTAINER_QUERY_NAME_BYTES, MAX_CONTAINER_QUERY_PASSES,
+    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES, QueryContainerMeasurement,
+};
 pub use cross_plane_clip::{
     CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
     CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneDamageKind,

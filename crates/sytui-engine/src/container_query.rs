@@ -1,0 +1,1394 @@
+//! Bounded, layout-owned container-query evaluation.
+//!
+//! Container queries consume solved cell geometry.  They do not parse style
+//! text or run a second layout engine: the only size exposed to a query is the
+//! final inner content viewport reported by [`LayoutPlacement::content_rect`].
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use crate::{
+    LayoutError, LayoutErrorKind, LayoutPlacement, LayoutResult, LayoutSize, MAX_LAYOUT_DIMENSION,
+};
+
+/// Maximum query containers retained by one evaluation.
+pub const MAX_CONTAINER_QUERY_CONTAINERS: usize = crate::MAX_LAYOUT_NODES;
+/// Maximum predicates retained by one evaluation.
+pub const MAX_CONTAINER_QUERY_QUERIES: usize = crate::MAX_LAYOUT_NODES;
+/// Maximum predicates attached to one query.
+pub const MAX_CONTAINER_QUERY_PREDICATES: usize = 16;
+/// Maximum layout passes used by stabilization.
+pub const MAX_CONTAINER_QUERY_PASSES: usize = 8;
+/// Maximum UTF-8 bytes in one container or target name.
+pub const MAX_CONTAINER_QUERY_NAME_BYTES: usize = 64;
+
+/// Stable identity for a retained layout node used as a query container.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ContainerIdentity {
+    /// Stable retained node identity.
+    pub node_id: u64,
+    /// Generation paired with the node identity.
+    pub generation: u64,
+}
+
+impl ContainerIdentity {
+    /// Construct an identity.  [`Self::validate`] checks admission-boundary values.
+    #[must_use]
+    pub const fn new(node_id: u64, generation: u64) -> Self {
+        Self { node_id, generation }
+    }
+
+    /// Return the retained node identity.
+    #[must_use]
+    pub const fn id(self) -> u64 {
+        self.node_id
+    }
+
+    /// Validate the stable identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either the node identity or generation is zero.
+    pub fn validate(self) -> Result<(), ContainerQueryError> {
+        if self.node_id == 0 {
+            return Err(ContainerQueryError::invalid("container node IDs must be non-zero"));
+        }
+        if self.generation == 0 {
+            return Err(ContainerQueryError::invalid(
+                "container node generations must be non-zero",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// A query-container declaration attached to one retained node.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ContainerQueryContainer {
+    /// Stable node identity and generation.
+    pub identity: ContainerIdentity,
+    /// Optional name used by a named query target.
+    pub name: Option<String>,
+}
+
+impl ContainerQueryContainer {
+    /// Construct an unnamed query container.
+    #[must_use]
+    pub const fn new(identity: ContainerIdentity) -> Self {
+        Self { identity, name: None }
+    }
+
+    /// Construct a named query container.
+    #[must_use]
+    pub fn named(identity: ContainerIdentity, name: impl Into<String>) -> Self {
+        Self { identity, name: Some(name.into()) }
+    }
+
+    /// Attach or replace the query-container name.
+    #[must_use]
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// Measure this container from a solved layout.
+    ///
+    /// The measurement intentionally uses the final content rectangle rather
+    /// than [`LayoutPlacement::scroll_extent`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the container is absent, stale, malformed, or an overlay.
+    pub fn measure(
+        &self,
+        layout: &LayoutResult,
+    ) -> Result<ContainerQueryMeasurement, ContainerQueryError> {
+        self.identity.validate()?;
+        validate_name(self.name.as_deref(), "container name")?;
+        let placement = layout
+            .placements
+            .iter()
+            .find(|placement| placement.id == self.identity.node_id)
+            .ok_or_else(|| {
+                ContainerQueryError::missing(format!(
+                    "query container {} is absent from the solved layout",
+                    self.identity.node_id
+                ))
+            })?;
+        if placement.is_overlay {
+            return Err(ContainerQueryError::invalid("overlays cannot establish query containers"));
+        }
+        if placement.generation != self.identity.generation {
+            return Err(ContainerQueryError::stale(format!(
+                "query container {} has generation {}, expected {}",
+                self.identity.node_id, placement.generation, self.identity.generation
+            )));
+        }
+        Ok(ContainerQueryMeasurement {
+            identity: self.identity,
+            name: self.name.clone(),
+            inner_size: LayoutSize {
+                width: placement.content_rect.width,
+                height: placement.content_rect.height,
+            },
+        })
+    }
+}
+
+/// A measured query-container inner viewport.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ContainerQueryMeasurement {
+    /// Stable container identity.
+    pub identity: ContainerIdentity,
+    /// Name retained for named-target resolution.
+    pub name: Option<String>,
+    /// Final inner content viewport in terminal cells.
+    pub inner_size: LayoutSize,
+}
+
+impl ContainerQueryMeasurement {
+    /// Construct a measurement from one solved placement.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the placement is an overlay or has an invalid identity/name.
+    pub fn from_placement(
+        placement: &LayoutPlacement,
+        name: Option<String>,
+    ) -> Result<Self, ContainerQueryError> {
+        if placement.is_overlay {
+            return Err(ContainerQueryError::invalid("overlays cannot establish query containers"));
+        }
+        let identity = ContainerIdentity::new(placement.id, placement.generation);
+        identity.validate()?;
+        validate_name(name.as_deref(), "container name")?;
+        Ok(Self {
+            identity,
+            name,
+            inner_size: LayoutSize {
+                width: placement.content_rect.width,
+                height: placement.content_rect.height,
+            },
+        })
+    }
+
+    /// Return the measured inner width.
+    #[must_use]
+    pub const fn width(&self) -> u32 {
+        self.inner_size.width
+    }
+
+    /// Return the measured inner height.
+    #[must_use]
+    pub const fn height(&self) -> u32 {
+        self.inner_size.height
+    }
+}
+
+/// Axis used by a container-size predicate.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ContainerQueryAxis {
+    /// Inner content width.
+    #[default]
+    Width,
+    /// Inner content height.
+    Height,
+}
+
+/// A typed inclusive container-size predicate.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ContainerQueryPredicate {
+    /// Require width greater than or equal to the value.
+    MinWidth(u32),
+    /// Require width less than or equal to the value.
+    MaxWidth(u32),
+    /// Require height greater than or equal to the value.
+    MinHeight(u32),
+    /// Require height less than or equal to the value.
+    MaxHeight(u32),
+}
+
+impl ContainerQueryPredicate {
+    /// Construct a minimum-width predicate.
+    #[must_use]
+    pub const fn min_width(value: u32) -> Self {
+        Self::MinWidth(value)
+    }
+
+    /// Construct a maximum-width predicate.
+    #[must_use]
+    pub const fn max_width(value: u32) -> Self {
+        Self::MaxWidth(value)
+    }
+
+    /// Construct a minimum-height predicate.
+    #[must_use]
+    pub const fn min_height(value: u32) -> Self {
+        Self::MinHeight(value)
+    }
+
+    /// Construct a maximum-height predicate.
+    #[must_use]
+    pub const fn max_height(value: u32) -> Self {
+        Self::MaxHeight(value)
+    }
+
+    /// Return the predicate axis.
+    #[must_use]
+    pub const fn axis(self) -> ContainerQueryAxis {
+        match self {
+            Self::MinWidth(_) | Self::MaxWidth(_) => ContainerQueryAxis::Width,
+            Self::MinHeight(_) | Self::MaxHeight(_) => ContainerQueryAxis::Height,
+        }
+    }
+
+    /// Return the inclusive threshold.
+    #[must_use]
+    pub const fn value(self) -> u32 {
+        match self {
+            Self::MinWidth(value)
+            | Self::MaxWidth(value)
+            | Self::MinHeight(value)
+            | Self::MaxHeight(value) => value,
+        }
+    }
+
+    /// Evaluate against one measured inner size.
+    #[must_use]
+    pub const fn matches(self, size: LayoutSize) -> bool {
+        match self {
+            Self::MinWidth(value) => size.width >= value,
+            Self::MaxWidth(value) => size.width <= value,
+            Self::MinHeight(value) => size.height >= value,
+            Self::MaxHeight(value) => size.height <= value,
+        }
+    }
+
+    fn validate(self) -> Result<(), ContainerQueryError> {
+        if self.value() > MAX_LAYOUT_DIMENSION {
+            return Err(ContainerQueryError::limit(format!(
+                "container query threshold {} exceeds maximum {MAX_LAYOUT_DIMENSION}",
+                self.value()
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Container selected by a query.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ContainerQueryTarget {
+    /// The nearest declared ancestor container.
+    Nearest,
+    /// The nearest declared ancestor with this name.
+    Named(String),
+    /// One exact retained container identity.
+    Identity(ContainerIdentity),
+}
+
+impl ContainerQueryTarget {
+    /// Construct a nearest-container target.
+    #[must_use]
+    pub const fn nearest() -> Self {
+        Self::Nearest
+    }
+
+    /// Construct a named-container target.
+    #[must_use]
+    pub fn named(name: impl Into<String>) -> Self {
+        Self::Named(name.into())
+    }
+
+    /// Construct an identity target.
+    #[must_use]
+    pub const fn identity(identity: ContainerIdentity) -> Self {
+        Self::Identity(identity)
+    }
+}
+
+/// One query evaluated for a retained node.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ContainerQuery {
+    /// Stable query identity.
+    pub id: u64,
+    /// Node whose style/layout depends on this query.
+    pub consumer: ContainerIdentity,
+    /// Ancestor container selected by this query.
+    pub target: ContainerQueryTarget,
+    /// Conjunctive typed predicates.
+    pub predicates: Vec<ContainerQueryPredicate>,
+}
+
+impl ContainerQuery {
+    /// Construct a query with an explicit stable identity.
+    #[must_use]
+    pub const fn new(
+        id: u64,
+        consumer: ContainerIdentity,
+        target: ContainerQueryTarget,
+        predicates: Vec<ContainerQueryPredicate>,
+    ) -> Self {
+        Self { id, consumer, target, predicates }
+    }
+
+    /// Append one predicate while retaining source-order construction ergonomics.
+    #[must_use]
+    pub fn with_predicate(mut self, predicate: ContainerQueryPredicate) -> Self {
+        self.predicates.push(predicate);
+        self
+    }
+
+    fn validate(&self, limits: ContainerQueryLimits) -> Result<(), ContainerQueryError> {
+        if self.id == 0 {
+            return Err(ContainerQueryError::invalid("container query IDs must be non-zero"));
+        }
+        self.consumer.validate()?;
+        if self.predicates.len() > limits.max_predicates {
+            return Err(ContainerQueryError::limit(format!(
+                "query {} has {} predicates, maximum is {}",
+                self.id,
+                self.predicates.len(),
+                limits.max_predicates
+            )));
+        }
+        let mut predicates = BTreeSet::new();
+        for predicate in &self.predicates {
+            predicate.validate()?;
+            if !predicates.insert(*predicate) {
+                return Err(ContainerQueryError::invalid(format!(
+                    "query {} repeats a predicate",
+                    self.id
+                )));
+            }
+        }
+        match &self.target {
+            ContainerQueryTarget::Nearest => {}
+            ContainerQueryTarget::Named(name) => validate_name(Some(name), "query target name")?,
+            ContainerQueryTarget::Identity(identity) => identity.validate()?,
+        }
+        Ok(())
+    }
+}
+
+/// Limits applied before query evaluation or stabilization.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ContainerQueryLimits {
+    /// Maximum query containers.
+    pub max_containers: usize,
+    /// Maximum queries.
+    pub max_queries: usize,
+    /// Maximum predicates per query.
+    pub max_predicates: usize,
+    /// Maximum layout passes in one stabilization request.
+    pub max_passes: usize,
+}
+
+impl ContainerQueryLimits {
+    /// Construct and validate query limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any configured bound is zero or exceeds its hard limit.
+    pub fn new(
+        max_containers: usize,
+        max_queries: usize,
+        max_predicates: usize,
+        max_passes: usize,
+    ) -> Result<Self, ContainerQueryError> {
+        let limits = Self { max_containers, max_queries, max_predicates, max_passes };
+        limits.validate()?;
+        Ok(limits)
+    }
+
+    /// Validate query limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when any configured bound is zero or exceeds its hard limit.
+    pub fn validate(self) -> Result<(), ContainerQueryError> {
+        if self.max_containers == 0 || self.max_containers > MAX_CONTAINER_QUERY_CONTAINERS {
+            return Err(ContainerQueryError::limit(format!(
+                "container limit {} is outside 1..={MAX_CONTAINER_QUERY_CONTAINERS}",
+                self.max_containers
+            )));
+        }
+        if self.max_queries == 0 || self.max_queries > MAX_CONTAINER_QUERY_QUERIES {
+            return Err(ContainerQueryError::limit(format!(
+                "query limit {} is outside 1..={MAX_CONTAINER_QUERY_QUERIES}",
+                self.max_queries
+            )));
+        }
+        if self.max_predicates == 0 || self.max_predicates > MAX_CONTAINER_QUERY_PREDICATES {
+            return Err(ContainerQueryError::limit(format!(
+                "predicate limit {} is outside 1..={MAX_CONTAINER_QUERY_PREDICATES}",
+                self.max_predicates
+            )));
+        }
+        if self.max_passes == 0 || self.max_passes > MAX_CONTAINER_QUERY_PASSES {
+            return Err(ContainerQueryError::limit(format!(
+                "pass limit {} is outside 1..={MAX_CONTAINER_QUERY_PASSES}",
+                self.max_passes
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl Default for ContainerQueryLimits {
+    fn default() -> Self {
+        Self {
+            max_containers: MAX_CONTAINER_QUERY_CONTAINERS,
+            max_queries: MAX_CONTAINER_QUERY_QUERIES,
+            max_predicates: MAX_CONTAINER_QUERY_PREDICATES,
+            max_passes: MAX_CONTAINER_QUERY_PASSES,
+        }
+    }
+}
+
+/// Why a query depends on one measured container.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ContainerQueryDependencyKind {
+    /// Predicate thresholds depend on the container's inner size.
+    Size,
+    /// The selected ancestor relationship is structural.
+    Nesting,
+    /// Named target resolution depends on the container name.
+    Name,
+    /// Retained identity generation must remain current.
+    Generation,
+}
+
+/// One typed query dependency edge.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ContainerQueryDependency {
+    /// Query identity.
+    pub query_id: u64,
+    /// Query consumer identity.
+    pub consumer: ContainerIdentity,
+    /// Measured container identity.
+    pub container: ContainerIdentity,
+    /// Dependency dimension.
+    pub kind: ContainerQueryDependencyKind,
+}
+
+/// Deterministic dependency index for selective invalidation.
+#[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ContainerQueryDependencies {
+    entries: BTreeSet<ContainerQueryDependency>,
+    query_consumers: BTreeMap<u64, ContainerIdentity>,
+}
+
+impl ContainerQueryDependencies {
+    /// Return all edges in stable tuple order.
+    pub fn iter(&self) -> impl Iterator<Item = &ContainerQueryDependency> {
+        self.entries.iter()
+    }
+
+    /// Return the number of indexed dependency edges.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Return whether no dependency edges are indexed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Return query IDs whose measured container identity changed.
+    pub fn affected_queries(&self, changed: &[ContainerIdentity]) -> BTreeSet<u64> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                changed.iter().any(|identity| {
+                    identity.node_id == entry.container.node_id
+                        && (identity.generation == entry.container.generation
+                            || identity.generation != 0)
+                })
+            })
+            .map(|entry| entry.query_id)
+            .collect()
+    }
+
+    /// Return consumer identities affected by changed sizes or generations.
+    pub fn invalidated(&self, changed: &[ContainerIdentity]) -> BTreeSet<ContainerIdentity> {
+        self.consumers_for_queries(&self.affected_queries(changed))
+    }
+
+    /// Return consumers affected by a retained node generation change.
+    pub fn invalidated_for_generation(&self, node_ids: &[u64]) -> BTreeSet<ContainerIdentity> {
+        let queries: BTreeSet<_> = self
+            .entries
+            .iter()
+            .filter(|entry| {
+                node_ids.iter().any(|node_id| {
+                    *node_id == entry.container.node_id || *node_id == entry.consumer.node_id
+                })
+            })
+            .map(|entry| entry.query_id)
+            .collect();
+        self.consumers_for_queries(&queries)
+    }
+
+    /// Return the indexed consumer for a query ID.
+    #[must_use]
+    pub fn consumer(&self, query_id: u64) -> Option<ContainerIdentity> {
+        self.query_consumers.get(&query_id).copied()
+    }
+
+    fn insert_query(&mut self, query: &ContainerQuery) {
+        self.query_consumers.insert(query.id, query.consumer);
+    }
+
+    fn insert(&mut self, dependency: ContainerQueryDependency) {
+        self.entries.insert(dependency);
+    }
+
+    fn consumers_for_queries(&self, queries: &BTreeSet<u64>) -> BTreeSet<ContainerIdentity> {
+        queries.iter().filter_map(|id| self.consumer(*id)).collect()
+    }
+}
+
+/// Complete typed query state used for fixed-point equality and diagnostics.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ContainerQueryState {
+    /// Runtime/layout generation that produced this state.
+    pub generation: u64,
+    /// Measured final inner viewports in stable identity order.
+    pub measurements: BTreeMap<ContainerIdentity, LayoutSize>,
+    /// Active conjunctive predicates in stable query/predicate order.
+    pub active_predicates: BTreeMap<u64, BTreeSet<ContainerQueryPredicate>>,
+    /// Resolved dependency edges, including named/nesting identity.
+    pub dependencies: ContainerQueryDependencies,
+}
+
+/// One query evaluation against a solved layout.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContainerQueryEvaluation {
+    /// Runtime/layout generation that produced this evaluation.
+    pub generation: u64,
+    /// Measured final inner viewports.
+    pub measurements: BTreeMap<ContainerIdentity, LayoutSize>,
+    /// Active query predicates.
+    pub active_predicates: BTreeMap<u64, BTreeSet<ContainerQueryPredicate>>,
+    /// Dependency index used for selective invalidation.
+    pub dependencies: ContainerQueryDependencies,
+    /// Queries whose target has no current ancestor container.
+    pub unresolved_queries: BTreeSet<u64>,
+}
+
+impl ContainerQueryEvaluation {
+    /// Return active query identities in deterministic order.
+    pub fn active_queries(&self) -> BTreeSet<u64> {
+        self.active_predicates.keys().copied().collect()
+    }
+
+    /// Return whether one query is active.
+    #[must_use]
+    pub fn is_active(&self, query_id: u64) -> bool {
+        self.active_predicates.contains_key(&query_id)
+    }
+
+    /// Return the fixed-point state represented by this evaluation.
+    #[must_use]
+    pub fn state(&self) -> ContainerQueryState {
+        ContainerQueryState {
+            generation: self.generation,
+            measurements: self.measurements.clone(),
+            active_predicates: self.active_predicates.clone(),
+            dependencies: self.dependencies.clone(),
+        }
+    }
+
+    /// Return consumers affected when this evaluation replaces a prior one.
+    pub fn invalidated_consumers(&self, previous: &Self) -> BTreeSet<ContainerIdentity> {
+        let mut queries = BTreeSet::new();
+        if self.generation != previous.generation {
+            queries.extend(self.dependencies.query_consumers.keys().copied());
+            queries.extend(previous.dependencies.query_consumers.keys().copied());
+        }
+        for (identity, size) in &self.measurements {
+            if previous.measurements.get(identity) != Some(size) {
+                queries.extend(self.dependencies.affected_queries(&[*identity]));
+                queries.extend(previous.dependencies.affected_queries(&[*identity]));
+            }
+        }
+        for identity in self.measurements.keys() {
+            if previous
+                .measurements
+                .keys()
+                .any(|old| old.node_id == identity.node_id && old.generation != identity.generation)
+            {
+                queries.extend(
+                    self.dependencies
+                        .invalidated_for_generation(&[identity.node_id])
+                        .iter()
+                        .filter_map(|consumer| {
+                            self.dependencies
+                                .query_consumers
+                                .iter()
+                                .find_map(|(id, candidate)| (candidate == consumer).then_some(*id))
+                        }),
+                );
+                queries.extend(
+                    previous
+                        .dependencies
+                        .invalidated_for_generation(&[identity.node_id])
+                        .iter()
+                        .filter_map(|consumer| {
+                            previous
+                                .dependencies
+                                .query_consumers
+                                .iter()
+                                .find_map(|(id, candidate)| (candidate == consumer).then_some(*id))
+                        }),
+                );
+            }
+        }
+        let mut query_ids = BTreeSet::new();
+        query_ids.extend(self.active_predicates.keys().copied());
+        query_ids.extend(previous.active_predicates.keys().copied());
+        query_ids.extend(self.dependencies.query_consumers.keys().copied());
+        query_ids.extend(previous.dependencies.query_consumers.keys().copied());
+        for query_id in query_ids {
+            if self.active_predicates.get(&query_id) != previous.active_predicates.get(&query_id) {
+                queries.insert(query_id);
+            }
+            if self.dependencies.entries_for(query_id)
+                != previous.dependencies.entries_for(query_id)
+            {
+                queries.insert(query_id);
+            }
+        }
+        let mut consumers = self.dependencies.consumers_for_queries(&queries);
+        consumers.extend(previous.dependencies.consumers_for_queries(&queries));
+        consumers
+    }
+}
+
+impl ContainerQueryDependencies {
+    fn entries_for(&self, query_id: u64) -> BTreeSet<ContainerQueryDependency> {
+        self.entries.iter().filter(|entry| entry.query_id == query_id).copied().collect()
+    }
+}
+
+/// Deterministic reason a fixed point was not reached.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ContainerQueryDiagnostic {
+    /// A non-consecutive state repeated.
+    Cycle { first_pass: usize, repeated_pass: usize },
+    /// A two-state oscillation repeated.
+    Oscillation { first_pass: usize, repeated_pass: usize },
+    /// The explicit pass cap was reached.
+    PassLimit { passes: usize, max_passes: usize },
+}
+
+impl ContainerQueryDiagnostic {
+    /// Return a stable diagnostic message.
+    #[must_use]
+    pub fn message(self) -> String {
+        self.to_string()
+    }
+}
+
+impl fmt::Display for ContainerQueryDiagnostic {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Cycle { first_pass, repeated_pass } => write!(
+                formatter,
+                "container-query cycle repeated state from pass {first_pass} at pass {repeated_pass}"
+            ),
+            Self::Oscillation { first_pass, repeated_pass } => write!(
+                formatter,
+                "container-query oscillation repeated state from pass {first_pass} at pass {repeated_pass}"
+            ),
+            Self::PassLimit { passes, max_passes } => write!(
+                formatter,
+                "container-query stabilization reached pass limit {max_passes} after {passes} passes"
+            ),
+        }
+    }
+}
+
+/// Stabilized or fail-closed result returned by the query runtime.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContainerQueryResult {
+    /// Layout selected for the caller.
+    pub layout: LayoutResult,
+    /// Active predicates selected for that layout.
+    pub evaluation: ContainerQueryEvaluation,
+    /// Number of evaluations performed.
+    pub passes: usize,
+    /// Absent for a fixed point; present when fallback was required.
+    pub diagnostic: Option<ContainerQueryDiagnostic>,
+}
+
+impl ContainerQueryResult {
+    /// Return whether a fixed point was reached without fallback.
+    #[must_use]
+    pub const fn is_stable(&self) -> bool {
+        self.diagnostic.is_none()
+    }
+
+    /// Return whether this result used fail-closed or last-stable fallback.
+    #[must_use]
+    pub const fn used_fallback(&self) -> bool {
+        self.diagnostic.is_some()
+    }
+}
+
+#[derive(Clone, Debug)]
+struct StableRecord {
+    generation: u64,
+    containers: Vec<ContainerQueryContainer>,
+    queries: Vec<ContainerQuery>,
+    result: ContainerQueryResult,
+}
+
+/// Bounded container-query evaluator and fixed-point runtime.
+#[derive(Clone, Debug)]
+pub struct ContainerQueryRuntime {
+    limits: ContainerQueryLimits,
+    stable: Option<StableRecord>,
+}
+
+impl ContainerQueryRuntime {
+    /// Construct a runtime with protocol-aligned defaults.
+    #[must_use]
+    pub fn new() -> Self {
+        Self { limits: ContainerQueryLimits::default(), stable: None }
+    }
+
+    /// Construct a runtime with explicit limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `limits` contains an unsupported bound.
+    pub fn with_limits(limits: ContainerQueryLimits) -> Result<Self, ContainerQueryError> {
+        limits.validate()?;
+        Ok(Self { limits, stable: None })
+    }
+
+    /// Return configured limits.
+    #[must_use]
+    pub const fn limits(&self) -> ContainerQueryLimits {
+        self.limits
+    }
+
+    /// Clear the last-stable fallback while retaining limits.
+    pub fn clear(&mut self) {
+        self.stable = None;
+    }
+
+    /// Evaluate typed predicates against final layout content rectangles.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when input identities, bounds, placements, or generations are invalid.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Admission, target resolution, and deterministic dependency construction stay together."
+    )]
+    pub fn evaluate(
+        &self,
+        layout: &LayoutResult,
+        containers: &[ContainerQueryContainer],
+        queries: &[ContainerQuery],
+        generation: u64,
+    ) -> Result<ContainerQueryEvaluation, ContainerQueryError> {
+        self.limits.validate()?;
+        if generation == 0 {
+            return Err(ContainerQueryError::invalid(
+                "container-query generation must be non-zero",
+            ));
+        }
+        if containers.len() > self.limits.max_containers {
+            return Err(ContainerQueryError::limit(format!(
+                "query container count {} exceeds maximum {}",
+                containers.len(),
+                self.limits.max_containers
+            )));
+        }
+        if queries.len() > self.limits.max_queries {
+            return Err(ContainerQueryError::limit(format!(
+                "query count {} exceeds maximum {}",
+                queries.len(),
+                self.limits.max_queries
+            )));
+        }
+        let placements = placements_by_id(layout)?;
+        let mut measured = BTreeMap::new();
+        let mut measurements = BTreeMap::new();
+        for container in containers {
+            let measurement = container.measure(layout)?;
+            if measured.insert(measurement.identity, measurement.clone()).is_some() {
+                return Err(ContainerQueryError::invalid(format!(
+                    "query container {} is duplicated",
+                    measurement.identity.node_id
+                )));
+            }
+            measurements.insert(measurement.identity, measurement.inner_size);
+        }
+        let mut ordered_queries = BTreeMap::new();
+        for query in queries {
+            query.validate(self.limits)?;
+            if ordered_queries.insert(query.id, query).is_some() {
+                return Err(ContainerQueryError::invalid(format!(
+                    "container query {} is duplicated",
+                    query.id
+                )));
+            }
+        }
+        let mut dependencies = ContainerQueryDependencies::default();
+        let mut active_predicates = BTreeMap::new();
+        let mut unresolved_queries = BTreeSet::new();
+        for query in ordered_queries.values() {
+            dependencies.insert_query(query);
+            let consumer = placements.get(&query.consumer.node_id).ok_or_else(|| {
+                ContainerQueryError::missing(format!(
+                    "query consumer {} is absent from the solved layout",
+                    query.consumer.node_id
+                ))
+            })?;
+            if consumer.generation != query.consumer.generation {
+                return Err(ContainerQueryError::stale(format!(
+                    "query consumer {} has generation {}, expected {}",
+                    query.consumer.node_id, consumer.generation, query.consumer.generation
+                )));
+            }
+            let ancestors = ancestors_of(consumer, &placements)?;
+            let target = resolve_target(&query.target, &ancestors, &measured);
+            let Some(target) = target else {
+                unresolved_queries.insert(query.id);
+                continue;
+            };
+            dependencies.insert(ContainerQueryDependency {
+                query_id: query.id,
+                consumer: query.consumer,
+                container: target,
+                kind: ContainerQueryDependencyKind::Size,
+            });
+            dependencies.insert(ContainerQueryDependency {
+                query_id: query.id,
+                consumer: query.consumer,
+                container: target,
+                kind: ContainerQueryDependencyKind::Generation,
+            });
+            dependencies.insert(ContainerQueryDependency {
+                query_id: query.id,
+                consumer: query.consumer,
+                container: target,
+                kind: ContainerQueryDependencyKind::Nesting,
+            });
+            if matches!(query.target, ContainerQueryTarget::Named(_)) {
+                dependencies.insert(ContainerQueryDependency {
+                    query_id: query.id,
+                    consumer: query.consumer,
+                    container: target,
+                    kind: ContainerQueryDependencyKind::Name,
+                });
+            }
+            let size = measured.get(&target).map(|measurement| measurement.inner_size).ok_or_else(
+                || ContainerQueryError::missing("resolved query container measurement is missing"),
+            )?;
+            let predicates: BTreeSet<_> = query.predicates.iter().copied().collect();
+            if query.predicates.iter().all(|predicate| predicate.matches(size)) {
+                active_predicates.insert(query.id, predicates);
+            }
+        }
+        Ok(ContainerQueryEvaluation {
+            generation,
+            measurements,
+            active_predicates,
+            dependencies,
+            unresolved_queries,
+        })
+    }
+
+    /// Stabilize query-driven layouts with a bounded callback loop.
+    ///
+    /// The callback receives only typed query state.  A repeated non-adjacent
+    /// state returns a deterministic diagnostic and a usable fallback: the
+    /// last stable result for the same request, or the initial layout with all
+    /// query predicates inactive when no stable result exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when query admission fails or the recomputation callback fails.
+    pub fn stabilize<F>(
+        &mut self,
+        initial: LayoutResult,
+        containers: &[ContainerQueryContainer],
+        queries: &[ContainerQuery],
+        generation: u64,
+        mut recompute: F,
+    ) -> Result<ContainerQueryResult, ContainerQueryError>
+    where
+        F: FnMut(&ContainerQueryEvaluation) -> Result<LayoutResult, ContainerQueryError>,
+    {
+        self.limits.validate()?;
+        let request_containers = containers.to_vec();
+        let request_queries = queries.to_vec();
+        if queries.is_empty() {
+            let evaluation = self.evaluate(&initial, containers, queries, generation)?;
+            let result =
+                ContainerQueryResult { layout: initial, evaluation, passes: 1, diagnostic: None };
+            self.stable = Some(StableRecord {
+                generation,
+                containers: request_containers,
+                queries: request_queries,
+                result: result.clone(),
+            });
+            return Ok(result);
+        }
+        let initial_layout = initial.clone();
+        let mut current = initial;
+        let mut seen = BTreeMap::<ContainerQueryState, usize>::new();
+        let mut pass = 0_usize;
+        loop {
+            let evaluation = self.evaluate(&current, containers, queries, generation)?;
+            let state = evaluation.state();
+            if let Some(first_pass) = seen.insert(state, pass) {
+                if first_pass.saturating_add(1) == pass {
+                    let result = ContainerQueryResult {
+                        layout: current,
+                        evaluation,
+                        passes: pass.saturating_add(1),
+                        diagnostic: None,
+                    };
+                    self.stable = Some(StableRecord {
+                        generation,
+                        containers: request_containers,
+                        queries: request_queries,
+                        result: result.clone(),
+                    });
+                    return Ok(result);
+                }
+                let diagnostic = if pass.saturating_sub(first_pass) == 2 {
+                    ContainerQueryDiagnostic::Oscillation { first_pass, repeated_pass: pass }
+                } else {
+                    ContainerQueryDiagnostic::Cycle { first_pass, repeated_pass: pass }
+                };
+                return Ok(self.fallback(
+                    initial_layout,
+                    evaluation,
+                    generation,
+                    containers,
+                    queries,
+                    pass.saturating_add(1),
+                    diagnostic,
+                ));
+            }
+            if pass.saturating_add(1) >= self.limits.max_passes {
+                let diagnostic = ContainerQueryDiagnostic::PassLimit {
+                    passes: pass.saturating_add(1),
+                    max_passes: self.limits.max_passes,
+                };
+                return Ok(self.fallback(
+                    initial_layout,
+                    evaluation,
+                    generation,
+                    containers,
+                    queries,
+                    pass.saturating_add(1),
+                    diagnostic,
+                ));
+            }
+            current = recompute(&evaluation)?;
+            pass = pass.saturating_add(1);
+        }
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Fallback needs the current solve and exact request identity to avoid stale reuse."
+    )]
+    fn fallback(
+        &self,
+        initial: LayoutResult,
+        current: ContainerQueryEvaluation,
+        generation: u64,
+        containers: &[ContainerQueryContainer],
+        queries: &[ContainerQuery],
+        passes: usize,
+        diagnostic: ContainerQueryDiagnostic,
+    ) -> ContainerQueryResult {
+        if let Some(stable) = &self.stable {
+            if stable.generation == generation
+                && stable.containers == containers
+                && stable.queries == queries
+            {
+                return ContainerQueryResult {
+                    layout: stable.result.layout.clone(),
+                    evaluation: stable.result.evaluation.clone(),
+                    passes,
+                    diagnostic: Some(diagnostic),
+                };
+            }
+        }
+        let mut evaluation = current;
+        evaluation.active_predicates.clear();
+        ContainerQueryResult { layout: initial, evaluation, passes, diagnostic: Some(diagnostic) }
+    }
+}
+
+impl Default for ContainerQueryRuntime {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Compatibility spelling for the runtime evaluator.
+pub type ContainerQueryResolver = ContainerQueryRuntime;
+/// Compatibility spelling for a measured query container.
+pub type QueryContainerMeasurement = ContainerQueryMeasurement;
+
+fn placements_by_id(
+    layout: &LayoutResult,
+) -> Result<BTreeMap<u64, &LayoutPlacement>, ContainerQueryError> {
+    let mut placements = BTreeMap::new();
+    for placement in &layout.placements {
+        if placements.insert(placement.id, placement).is_some() {
+            return Err(ContainerQueryError::invalid(format!(
+                "solved layout placement ID {} is duplicated",
+                placement.id
+            )));
+        }
+    }
+    Ok(placements)
+}
+
+fn ancestors_of<'a>(
+    consumer: &'a LayoutPlacement,
+    placements: &BTreeMap<u64, &'a LayoutPlacement>,
+) -> Result<Vec<ContainerIdentity>, ContainerQueryError> {
+    let mut ancestors = Vec::new();
+    let mut current = consumer.owner_id;
+    let mut seen = BTreeSet::new();
+    while let Some(owner_id) = current {
+        if !seen.insert(owner_id) {
+            return Err(ContainerQueryError::invalid("solved layout owner chain contains a cycle"));
+        }
+        let owner = placements.get(&owner_id).ok_or_else(|| {
+            ContainerQueryError::invalid(format!(
+                "solved layout owner {owner_id} is absent from placements"
+            ))
+        })?;
+        if owner.is_overlay {
+            return Err(ContainerQueryError::invalid("overlay cannot own a query consumer"));
+        }
+        ancestors.push(ContainerIdentity::new(owner.id, owner.generation));
+        current = owner.owner_id;
+    }
+    Ok(ancestors)
+}
+
+fn resolve_target(
+    target: &ContainerQueryTarget,
+    ancestors: &[ContainerIdentity],
+    containers: &BTreeMap<ContainerIdentity, ContainerQueryMeasurement>,
+) -> Option<ContainerIdentity> {
+    match target {
+        ContainerQueryTarget::Nearest => {
+            ancestors.iter().find(|identity| containers.contains_key(identity)).copied()
+        }
+        ContainerQueryTarget::Identity(identity) => ancestors
+            .iter()
+            .find(|candidate| *candidate == identity && containers.contains_key(candidate))
+            .copied(),
+        ContainerQueryTarget::Named(name) => ancestors.iter().find_map(|identity| {
+            containers
+                .get(identity)
+                .filter(|container| container.name.as_deref() == Some(name.as_str()))
+                .map(|_| *identity)
+        }),
+    }
+}
+
+fn validate_name(name: Option<&str>, label: &str) -> Result<(), ContainerQueryError> {
+    let Some(name) = name else { return Ok(()) };
+    if name.is_empty()
+        || name.len() > MAX_CONTAINER_QUERY_NAME_BYTES
+        || name.chars().any(|character| character.is_whitespace() || character.is_control())
+    {
+        return Err(ContainerQueryError::invalid(format!(
+            "{label} must be 1..={MAX_CONTAINER_QUERY_NAME_BYTES} non-whitespace bytes"
+        )));
+    }
+    Ok(())
+}
+
+/// Classification for query-runtime failures.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContainerQueryErrorKind {
+    /// The typed query input is malformed.
+    InvalidInput,
+    /// A bounded query budget was exceeded.
+    LimitExceeded,
+    /// A referenced container is absent.
+    MissingContainer,
+    /// A stable identity's generation is stale.
+    StaleGeneration,
+    /// The layout callback failed.
+    LayoutFailure,
+}
+
+/// Error returned by query admission, measurement, or callback execution.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContainerQueryError {
+    kind: ContainerQueryErrorKind,
+    message: String,
+}
+
+impl ContainerQueryError {
+    fn invalid(message: impl Into<String>) -> Self {
+        Self { kind: ContainerQueryErrorKind::InvalidInput, message: message.into() }
+    }
+
+    fn limit(message: impl Into<String>) -> Self {
+        Self { kind: ContainerQueryErrorKind::LimitExceeded, message: message.into() }
+    }
+
+    fn missing(message: impl Into<String>) -> Self {
+        Self { kind: ContainerQueryErrorKind::MissingContainer, message: message.into() }
+    }
+
+    fn stale(message: impl Into<String>) -> Self {
+        Self { kind: ContainerQueryErrorKind::StaleGeneration, message: message.into() }
+    }
+
+    /// Return the failure classification.
+    #[must_use]
+    pub const fn kind(&self) -> ContainerQueryErrorKind {
+        self.kind
+    }
+
+    /// Return actionable failure text.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl fmt::Display for ContainerQueryError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ContainerQueryError {}
+
+impl From<LayoutError> for ContainerQueryError {
+    fn from(error: LayoutError) -> Self {
+        let kind = match error.kind() {
+            LayoutErrorKind::LimitExceeded => ContainerQueryErrorKind::LimitExceeded,
+            LayoutErrorKind::InvalidInput => ContainerQueryErrorKind::InvalidInput,
+            LayoutErrorKind::ArithmeticOverflow => ContainerQueryErrorKind::LayoutFailure,
+        };
+        Self { kind, message: error.to_string() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutOverflow, LayoutRequest,
+        LayoutScroll, LayoutViewport,
+    };
+
+    fn layout(root: LayoutNode, columns: u32, rows: u32) -> LayoutResult {
+        LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns, rows }, root))
+            .expect("container-query fixture should solve")
+    }
+
+    fn row_root(width: u32, height: u32, child: LayoutNode) -> LayoutNode {
+        let mut root = LayoutNode::new(1);
+        root.direction = LayoutAxis::Row;
+        root.width = LayoutLength::fixed(width);
+        root.height = LayoutLength::fixed(height);
+        root.children.push(child);
+        root
+    }
+
+    fn child_query(width: u32, generation: u64) -> (LayoutNode, ContainerQuery) {
+        let child = LayoutNode::new(2);
+        let query = ContainerQuery::new(
+            7,
+            ContainerIdentity::new(2, generation),
+            ContainerQueryTarget::nearest(),
+            vec![ContainerQueryPredicate::min_width(width)],
+        );
+        (child, query)
+    }
+
+    #[test]
+    fn stable_query_uses_final_inner_viewport() {
+        let (child, query) = child_query(4, 1);
+        let mut root = row_root(8, 2, child);
+        root.padding.left = 1;
+        root.padding.right = 1;
+        root.overflow = LayoutOverflow::Scroll;
+        root.scrollbar_width = 1;
+        root.scroll = LayoutScroll { columns: 99, rows: 99 };
+        let solved = layout(root, 8, 2);
+        let stable_layout = solved.clone();
+        let mut runtime = ContainerQueryRuntime::new();
+        let result = runtime
+            .stabilize(
+                solved,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+                |_| Ok::<_, ContainerQueryError>(stable_layout.clone()),
+            )
+            .expect("stable query should resolve");
+        assert!(result.is_stable());
+        assert!(result.evaluation.is_active(7));
+        assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 5);
+    }
+
+    #[test]
+    fn resize_rechecks_predicates_and_reports_only_affected_consumer() {
+        let (child, query) = child_query(6, 1);
+        let wide = layout(row_root(8, 1, child.clone()), 8, 1);
+        let narrow = layout(row_root(4, 1, child), 4, 1);
+        let runtime = ContainerQueryRuntime::new();
+        let container = ContainerQueryContainer::new(ContainerIdentity::new(1, 1));
+        let first = runtime
+            .evaluate(&wide, &[container.clone()], std::slice::from_ref(&query), 1)
+            .expect("wide query should evaluate");
+        let second = runtime
+            .evaluate(&narrow, &[container], std::slice::from_ref(&query), 1)
+            .expect("narrow query should evaluate");
+        assert!(first.is_active(7));
+        assert!(!second.is_active(7));
+        assert!(second.invalidated_consumers(&first).contains(&ContainerIdentity::new(2, 1)));
+    }
+
+    #[test]
+    fn nearest_and_named_targets_follow_nested_ancestor_order() {
+        let mut leaf = LayoutNode::new(3);
+        leaf.width = LayoutLength::fixed(1);
+        let mut inner = row_root(5, 1, leaf);
+        inner.id = 2;
+        let mut root = row_root(10, 1, inner);
+        let solved = layout(root.clone(), 10, 1);
+        let queries = [
+            ContainerQuery::new(
+                1,
+                ContainerIdentity::new(3, 1),
+                ContainerQueryTarget::nearest(),
+                vec![ContainerQueryPredicate::min_width(5)],
+            ),
+            ContainerQuery::new(
+                2,
+                ContainerIdentity::new(3, 1),
+                ContainerQueryTarget::named("shell"),
+                vec![ContainerQueryPredicate::min_width(10)],
+            ),
+        ];
+        let containers = [
+            ContainerQueryContainer::named(ContainerIdentity::new(1, 1), "shell"),
+            ContainerQueryContainer::new(ContainerIdentity::new(2, 1)),
+        ];
+        let runtime = ContainerQueryRuntime::new();
+        let evaluation = runtime
+            .evaluate(&solved, &containers, &queries, 1)
+            .expect("nested query should evaluate");
+        assert!(evaluation.is_active(1));
+        assert!(evaluation.is_active(2));
+        assert!(
+            evaluation
+                .dependencies
+                .iter()
+                .any(|edge| edge.query_id == 2 && edge.container.node_id == 1)
+        );
+        root.children[0].width = LayoutLength::fixed(3);
+        let changed = layout(root, 10, 1);
+        let changed_eval = runtime
+            .evaluate(&changed, &containers, &queries, 1)
+            .expect("changed nested query should evaluate");
+        assert!(
+            changed_eval.invalidated_consumers(&evaluation).contains(&ContainerIdentity::new(3, 1))
+        );
+    }
+
+    #[test]
+    fn generation_change_invalidates_old_container_dependencies() {
+        let (child, query) = child_query(1, 1);
+        let solved = layout(row_root(4, 1, child), 4, 1);
+        let runtime = ContainerQueryRuntime::new();
+        let old = runtime
+            .evaluate(
+                &solved,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+            )
+            .expect("old generation should evaluate");
+        let mut replaced = LayoutNode::new(2);
+        replaced.generation = 2;
+        let replaced_layout = layout(row_root(4, 1, replaced), 4, 1);
+        let mut next_query = child_query(1, 2).1;
+        next_query.id = 7;
+        let next = runtime
+            .evaluate(
+                &replaced_layout,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[next_query],
+                1,
+            )
+            .expect("new generation should evaluate");
+        assert!(next.invalidated_consumers(&old).contains(&ContainerIdentity::new(2, 2)));
+    }
+
+    #[test]
+    fn oscillation_returns_fail_closed_fallback_and_diagnostic() {
+        let (child, query) = child_query(4, 1);
+        let initial = layout(row_root(8, 1, child), 8, 1);
+        let mut runtime = ContainerQueryRuntime::with_limits(
+            ContainerQueryLimits::new(4, 4, 4, 4).expect("bounded test limits"),
+        )
+        .expect("runtime limits should validate");
+        let mut flip = false;
+        let result = runtime
+            .stabilize(
+                initial.clone(),
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+                |_evaluation| {
+                    flip = !flip;
+                    let width = if flip { 3 } else { 8 };
+                    Ok(layout(row_root(width, 1, LayoutNode::new(2)), width, 1))
+                },
+            )
+            .expect("oscillation should return a fallback result");
+        assert!(result.used_fallback());
+        assert!(matches!(result.diagnostic, Some(ContainerQueryDiagnostic::Oscillation { .. })));
+        assert!(result.evaluation.active_queries().is_empty());
+        assert_eq!(result.layout.geometry_hash(), initial.geometry_hash());
+    }
+
+    #[test]
+    fn pass_cap_returns_deterministic_fallback_without_looping() {
+        let (child, query) = child_query(1, 1);
+        let initial = layout(row_root(4, 1, child), 4, 1);
+        let limits = ContainerQueryLimits::new(4, 4, 4, 2).expect("bounded pass limits");
+        let mut runtime = ContainerQueryRuntime::with_limits(limits).expect("runtime limits");
+        let result = runtime
+            .stabilize(
+                initial,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+                |_evaluation| Ok(layout(row_root(3, 1, LayoutNode::new(2)), 3, 1)),
+            )
+            .expect("pass cap should return fallback");
+        assert!(matches!(result.diagnostic, Some(ContainerQueryDiagnostic::PassLimit { .. })));
+        assert_eq!(result.passes, 2);
+    }
+}
