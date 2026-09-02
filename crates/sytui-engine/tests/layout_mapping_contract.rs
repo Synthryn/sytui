@@ -94,6 +94,41 @@ fn maps_scroll_offsets_from_retained_properties() {
 }
 
 #[test]
+fn maps_axis_overflow_hidden_and_checked_scrollbar_width() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("overflow-x"),
+                value: PropertyValue::Text(text("scroll")),
+            },
+            Mutation::SetStyle {
+                handle: root,
+                name: text("overflow-y"),
+                value: PropertyValue::Text(text("hidden")),
+            },
+            Mutation::SetProperty {
+                handle: root,
+                name: text("scrollbarWidth"),
+                value: PropertyValue::Integer(1),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("axis overflow styles apply");
+
+    let request = engine
+        .layout_request(LayoutViewport { columns: 20, rows: 8 })
+        .expect("axis overflow styles map");
+    let mapped = &request.root.children[0];
+    assert_eq!(mapped.overflow_x, LayoutOverflow::Scroll);
+    assert_eq!(mapped.overflow_y, LayoutOverflow::Hidden);
+    assert_eq!(mapped.scrollbar_width, 1);
+}
+
+#[test]
 fn synthetic_row_root_lowers_top_level_fraction_axes() {
     let first = handle(1);
     let second = handle(2);

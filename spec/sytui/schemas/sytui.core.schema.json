@@ -276,7 +276,7 @@
             },
             "overflow": {
               "type": "string",
-              "enum": ["clip", "scroll", "visible"]
+              "enum": ["clip", "hidden", "scroll", "visible"]
             }
           },
           "required": ["direction", "width", "height", "gap", "padding", "overflow"],

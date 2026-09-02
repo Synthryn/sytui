@@ -30,7 +30,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "7f9f745ffc41c60861fecd56102954a1a05844096c109701ddd30e05feffd7bb";
+    "beb6dcab4eeb43b685e5286a6e94457b5e22aa1e58d44d4bfd748709d0682f7e";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -783,6 +783,7 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "min-w-<length>", property: "min-width", values: &[] },
     StyleUtilityContract { utility: "min-h-<length>", property: "min-height", values: &[] },
     StyleUtilityContract { utility: "overflow-clip", property: "overflow", values: &["clip"] },
+    StyleUtilityContract { utility: "overflow-hidden", property: "overflow", values: &["hidden"] },
     StyleUtilityContract { utility: "overflow-scroll", property: "overflow", values: &["scroll"] },
     StyleUtilityContract {
         utility: "overflow-visible",
@@ -2301,7 +2302,7 @@ impl StyleCatalog {
                 name,
                 StylePropertyFamily::Overflow,
                 StyleInvalidation::LayoutPaint,
-                &["clip", "scroll", "visible"],
+                &["clip", "hidden", "scroll", "visible"],
                 "visible",
                 StyleInheritance::NotInherited,
                 StyleFallbackCategory::Cell,

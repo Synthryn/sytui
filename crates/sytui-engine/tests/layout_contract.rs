@@ -1,7 +1,8 @@
 use sytui_engine::{
     LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutInset,
     LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay,
-    LayoutPosition, LayoutPositionInsets, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutScroll, LayoutSize,
+    LayoutViewport,
 };
 
 fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
@@ -275,6 +276,68 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
         placement(&result, 2).clipped_rect,
         Some(sytui_engine::LayoutRect { x: 0, y: 0, width: 4, height: 1 })
     );
+}
+
+#[test]
+fn hidden_overflow_clips_without_reserving_or_exposing_content() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(6);
+    child.height = LayoutLength::fixed(4);
+
+    let mut root = root(vec![child], 4, 2);
+    root.overflow = LayoutOverflow::Hidden;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 2 }, root))
+        .expect("hidden overflow should solve");
+
+    assert_eq!(placement(&result, 1).content_rect, LayoutRect { x: 0, y: 0, width: 4, height: 2 });
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(LayoutRect { x: 0, y: 0, width: 4, height: 2 })
+    );
+    assert_eq!(placement(&result, 1).scroll_extent, LayoutSize { width: 6, height: 4 });
+}
+
+#[test]
+fn axis_overflow_clips_only_the_selected_axis() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(6);
+    child.height = LayoutLength::fixed(6);
+
+    let mut root = root(vec![child], 4, 4);
+    root.overflow_x = LayoutOverflow::Clip;
+    root.overflow_y = LayoutOverflow::Visible;
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 6 }, root))
+        .expect("axis overflow should solve");
+
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(LayoutRect { x: 0, y: 0, width: 4, height: 6 })
+    );
+}
+
+#[test]
+fn scrollbars_reserve_transposed_cell_gutters_in_the_effective_viewport() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(8);
+    child.height = LayoutLength::fixed(6);
+
+    let mut root = root(vec![child], 6, 4);
+    root.overflow = LayoutOverflow::Scroll;
+    root.scrollbar_width = 1;
+    root.scroll = LayoutScroll { columns: 99, rows: 99 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 6, rows: 4 }, root))
+        .expect("scrollbar reservation should solve");
+
+    assert_eq!(placement(&result, 1).content_rect, LayoutRect { x: 0, y: 0, width: 5, height: 3 });
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(LayoutRect { x: 0, y: 0, width: 5, height: 3 })
+    );
+    assert_eq!(placement(&result, 1).scroll_extent, LayoutSize { width: 8, height: 6 });
+    assert_eq!(placement(&result, 1).scroll_offset, LayoutScroll { columns: 3, rows: 3 });
 }
 
 #[test]

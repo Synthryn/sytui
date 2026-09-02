@@ -501,12 +501,13 @@ fn computed_style(
     let overflow = match node.styles.get(STYLE_OVERFLOW) {
         Some(PropertyValue::Text(value)) => match value.as_str() {
             "clip" => LayoutOverflow::Clip,
+            "hidden" => LayoutOverflow::Hidden,
             "scroll" => LayoutOverflow::Scroll,
             "visible" => LayoutOverflow::Visible,
-            _ => return Err(invalid_style(STYLE_OVERFLOW, "clip, scroll, or visible")),
+            _ => return Err(invalid_style(STYLE_OVERFLOW, "clip, hidden, scroll, or visible")),
         },
         None => LayoutOverflow::Visible,
-        Some(_) => return Err(invalid_style(STYLE_OVERFLOW, "clip, scroll, or visible")),
+        Some(_) => return Err(invalid_style(STYLE_OVERFLOW, "clip, hidden, scroll, or visible")),
     };
     StyleIR::try_new(
         layout,

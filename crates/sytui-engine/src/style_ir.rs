@@ -1093,6 +1093,7 @@ fn apply_style_value(
         "overflow" => {
             style.overflow = match enum_value(value, entry.name())? {
                 "clip" => LayoutOverflow::Clip,
+                "hidden" => LayoutOverflow::Hidden,
                 "scroll" => LayoutOverflow::Scroll,
                 "visible" => LayoutOverflow::Visible,
                 _ => return Err(StyleError::invalid("overflow has an unknown value")),
@@ -1409,6 +1410,7 @@ fn write_overflow(writer: &mut CanonicalWriter, value: LayoutOverflow) {
         LayoutOverflow::Clip => 0,
         LayoutOverflow::Scroll => 1,
         LayoutOverflow::Visible => 2,
+        LayoutOverflow::Hidden => 3,
     });
 }
 

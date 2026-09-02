@@ -40,6 +40,8 @@ const STYLE_MAX_HEIGHT: &str = "maxHeight";
 const STYLE_MIN_WIDTH: &str = "minWidth";
 const STYLE_MAX_WIDTH: &str = "maxWidth";
 const STYLE_OVERFLOW: &str = "overflow";
+const STYLE_OVERFLOW_X: &str = "overflow-x";
+const STYLE_OVERFLOW_Y: &str = "overflow-y";
 const STYLE_PADDING: &str = "padding";
 const STYLE_WIDTH: &str = "width";
 const STYLE_MARGIN: &str = "margin";
@@ -54,6 +56,7 @@ const STYLE_REVERSE: &str = "reverse";
 const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
 const PROPERTY_OFFSET_ROW: &str = "offsetRow";
 const PROPERTY_OVERLAY: &str = "overlay";
+const PROPERTY_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
@@ -218,6 +221,11 @@ impl LayoutMapper {
         )?;
         node.scroll.rows =
             self.property_dimension(&retained.properties, PROPERTY_OFFSET_ROW, node.scroll.rows)?;
+        node.scrollbar_width = self.property_dimension(
+            &retained.properties,
+            PROPERTY_SCROLLBAR_WIDTH,
+            node.scrollbar_width,
+        )?;
         node.intrinsic = match measurements.get(&id).copied() {
             Some(measurement) => Some(measurement),
             None => self.measurement(retained)?,
@@ -256,6 +264,9 @@ impl LayoutMapper {
         let mut right = None;
         let mut bottom = None;
         let mut left = None;
+        let mut overflow = None;
+        let mut overflow_x = None;
+        let mut overflow_y = None;
         for (key, value) in styles {
             match key.as_str() {
                 STYLE_DISPLAY => block_display = parse_display(value)?,
@@ -306,7 +317,9 @@ impl LayoutMapper {
                 STYLE_MAX_WIDTH | "max-width" => {
                     node.max_width = Some(self.dimension(value, key)?);
                 }
-                STYLE_OVERFLOW => node.overflow = parse_overflow(value)?,
+                STYLE_OVERFLOW => overflow = Some(parse_overflow(value)?),
+                STYLE_OVERFLOW_X | "overflowX" => overflow_x = Some(parse_overflow(value)?),
+                STYLE_OVERFLOW_Y | "overflowY" => overflow_y = Some(parse_overflow(value)?),
                 STYLE_PADDING => node.padding = uniform_insets(self.dimension(value, key)?),
                 STYLE_WIDTH => {
                     node.width = self.length(value, key, parent_axis == LayoutAxis::Row)?;
@@ -370,6 +383,11 @@ impl LayoutMapper {
         if let Some(value) = left {
             node.inset.left = value;
         }
+        if let Some(value) = overflow {
+            node.overflow = value;
+        }
+        node.overflow_x = overflow_x.unwrap_or(node.overflow);
+        node.overflow_y = overflow_y.unwrap_or(node.overflow);
         if block_display {
             node.direction = LayoutAxis::Column;
             node.reverse = false;
@@ -711,9 +729,12 @@ fn parse_overflow(value: &PropertyValue) -> Result<LayoutOverflow, LayoutMapping
     match value {
         PropertyValue::Text(value) => match value.as_str() {
             "clip" => Ok(LayoutOverflow::Clip),
+            "hidden" => Ok(LayoutOverflow::Hidden),
             "scroll" => Ok(LayoutOverflow::Scroll),
             "visible" => Ok(LayoutOverflow::Visible),
-            _ => Err(LayoutMappingError::invalid("overflow must be clip, scroll, or visible")),
+            _ => Err(LayoutMappingError::invalid(
+                "overflow must be clip, hidden, scroll, or visible",
+            )),
         },
         _ => Err(LayoutMappingError::invalid("overflow must be text")),
     }
@@ -817,6 +838,29 @@ mod tests {
         assert_eq!(node.height, LayoutLength::percent(10_000));
         assert_eq!(node.gap, 2);
         assert_eq!(node.overflow, LayoutOverflow::Clip);
+    }
+
+    #[test]
+    fn maps_hidden_and_axis_overflow_with_shorthand_fallback() {
+        let styles = BTreeMap::from([
+            (String::from(STYLE_OVERFLOW), text("scroll")),
+            (String::from(STYLE_OVERFLOW_X), text("hidden")),
+        ]);
+        let mut node = LayoutNode::new(2);
+        mapper()
+            .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
+            .expect("axis overflow styles map");
+        assert_eq!(node.overflow, LayoutOverflow::Scroll);
+        assert_eq!(node.overflow_x, LayoutOverflow::Hidden);
+        assert_eq!(node.overflow_y, LayoutOverflow::Scroll);
+
+        let hidden = BTreeMap::from([(String::from(STYLE_OVERFLOW), text("hidden"))]);
+        mapper()
+            .map_styles_for_parent(&hidden, &mut node, LayoutAxis::Row)
+            .expect("hidden overflow maps");
+        assert_eq!(node.overflow, LayoutOverflow::Hidden);
+        assert_eq!(node.overflow_x, LayoutOverflow::Hidden);
+        assert_eq!(node.overflow_y, LayoutOverflow::Hidden);
     }
 
     #[test]

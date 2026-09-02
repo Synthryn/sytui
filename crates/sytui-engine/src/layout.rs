@@ -90,11 +90,34 @@ pub enum LayoutAlign {
 pub enum LayoutOverflow {
     /// Clip content to the node's content box.
     Clip,
+    /// Clip content and establish a contained scroll region without reserving
+    /// scrollbar space.
+    Hidden,
     /// Allow the compositor to expose a scrollable content region.
     Scroll,
     /// Keep content outside the node's box visible.
     #[default]
     Visible,
+}
+
+impl LayoutOverflow {
+    /// Return whether this policy clips content at the node boundary.
+    #[must_use]
+    pub const fn clips(self) -> bool {
+        !matches!(self, Self::Visible)
+    }
+
+    /// Return whether this policy establishes a contained scroll region.
+    #[must_use]
+    pub const fn contains(self) -> bool {
+        matches!(self, Self::Hidden | Self::Scroll)
+    }
+
+    /// Return whether this policy reserves a scrollbar gutter.
+    #[must_use]
+    pub const fn reserves_scrollbar(self) -> bool {
+        matches!(self, Self::Scroll)
+    }
 }
 
 /// Positioning mode for a retained layout node.
@@ -325,6 +348,18 @@ pub struct LayoutNode {
     pub overlay: bool,
     /// Content overflow policy.
     pub overflow: LayoutOverflow,
+    /// Optional horizontal overflow policy. `Visible` keeps the shorthand
+    /// policy when both axis overrides are left at their default.
+    pub overflow_x: LayoutOverflow,
+    /// Optional vertical overflow policy. `Visible` keeps the shorthand
+    /// policy when both axis overrides are left at their default.
+    pub overflow_y: LayoutOverflow,
+    /// Cell width reserved for each scrollable axis' scrollbar gutter.
+    ///
+    /// The gutter is transposed: horizontal scrolling reserves rows while
+    /// vertical scrolling reserves columns. Zero preserves the historical
+    /// overlay scrollbar behavior.
+    pub scrollbar_width: u32,
     /// Integer scroll offset applied to child geometry.
     pub scroll: LayoutScroll,
     /// Optional measured intrinsic size.
@@ -369,6 +404,9 @@ impl LayoutNode {
             align_self: None,
             overlay: false,
             overflow: LayoutOverflow::default(),
+            overflow_x: LayoutOverflow::Visible,
+            overflow_y: LayoutOverflow::Visible,
+            scrollbar_width: 0,
             scroll: LayoutScroll::default(),
             intrinsic: None,
             children: Vec::new(),
@@ -456,7 +494,8 @@ pub struct LayoutPlacement {
     pub owner_id: Option<u64>,
     /// Border-box rectangle.
     pub rect: LayoutRect,
-    /// Content-box rectangle after padding and border.
+    /// Effective content-box rectangle after padding, border, and scrollbar
+    /// gutter reservation.
     pub content_rect: LayoutRect,
     /// Rectangle after inherited viewport and overflow clipping.
     pub clipped_rect: Option<LayoutRect>,
@@ -966,6 +1005,9 @@ struct IntrinsicStyleKey {
     align_content: LayoutAlign,
     align_self: Option<LayoutAlign>,
     overflow: LayoutOverflow,
+    overflow_x: LayoutOverflow,
+    overflow_y: LayoutOverflow,
+    scrollbar_width: u32,
     scroll: LayoutScroll,
     intrinsic: Option<LayoutSize>,
 }
@@ -1000,6 +1042,9 @@ impl IntrinsicStyleKey {
             align_content: node.align_content,
             align_self: node.align_self,
             overflow: node.overflow,
+            overflow_x: node.overflow_x,
+            overflow_y: node.overflow_y,
+            scrollbar_width: node.scrollbar_width,
             scroll: node.scroll,
             intrinsic: node.intrinsic,
         }
@@ -1885,6 +1930,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         self.validate_dimension(node.gap, "layout gap")?;
         self.validate_dimension(node.row_gap, "row gap")?;
         self.validate_dimension(node.column_gap, "column gap")?;
+        self.validate_dimension(node.scrollbar_width, "scrollbar width")?;
         self.validate_dimension(node.scroll.columns, "horizontal scroll offset")?;
         self.validate_dimension(node.scroll.rows, "vertical scroll offset")?;
         if let Some(intrinsic) = node.intrinsic {
@@ -1950,6 +1996,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_layout_align(&mut hash, node.align_self);
         fingerprint_bool(&mut hash, node.overlay);
         fingerprint_layout_overflow(&mut hash, node.overflow);
+        fingerprint_layout_overflow(&mut hash, node.overflow_x);
+        fingerprint_layout_overflow(&mut hash, node.overflow_y);
+        fingerprint_u64(&mut hash, u64::from(node.scrollbar_width));
         fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
         fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
         match node.intrinsic {
@@ -2490,6 +2539,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
     ) -> Result<NodeGeometry, LayoutError> {
         let NodeBox { x, y, width, height } = node_box;
         let rect = Self::quantize_rect(x, y, width, height)?;
+        let (scrollbar_columns, scrollbar_rows) = scrollbar_gutters(node);
         let horizontal = node
             .border
             .left
@@ -2508,8 +2558,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             x.add(Rat::integer(node.border.left))?.add(Rat::integer(node.padding.left))?;
         let content_y =
             y.add(Rat::integer(node.border.top))?.add(Rat::integer(node.padding.top))?;
-        let content_width = width.subtract(Rat::integer(horizontal))?;
-        let content_height = height.subtract(Rat::integer(vertical))?;
+        let content_width =
+            width.subtract(Rat::integer(horizontal))?.subtract(Rat::integer(scrollbar_columns))?;
+        let content_height =
+            height.subtract(Rat::integer(vertical))?.subtract(Rat::integer(scrollbar_rows))?;
         let content_width = if content_width.is_negative() { Rat::zero() } else { content_width };
         let content_height =
             if content_height.is_negative() { Rat::zero() } else { content_height };
@@ -2555,12 +2607,13 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             z_index: 0,
             source_order,
         });
-        let child_clip = match node.overflow {
-            LayoutOverflow::Visible => inherited_clip,
-            LayoutOverflow::Clip | LayoutOverflow::Scroll => {
-                intersect(inherited_clip, geometry.content_rect)
-            }
-        };
+        let axes = overflow_axes(node);
+        let child_clip = clip_for_axes(
+            inherited_clip,
+            geometry.content_rect,
+            axes,
+            scrollbar_gutters(node) != (0, 0),
+        );
         let own_containing_block = NodeBox {
             x: geometry.content_x,
             y: geometry.content_y,
@@ -3601,6 +3654,7 @@ fn fingerprint_layout_overflow(hash: &mut u64, overflow: LayoutOverflow) {
             LayoutOverflow::Clip => 0,
             LayoutOverflow::Scroll => 1,
             LayoutOverflow::Visible => 2,
+            LayoutOverflow::Hidden => 3,
         },
     );
 }
@@ -3650,6 +3704,57 @@ fn main_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
 
 fn node_is_wrapped(node: &LayoutNode) -> bool {
     node.wrap || node.flex_wrap
+}
+
+fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
+    if node.overflow_x == LayoutOverflow::Visible && node.overflow_y == LayoutOverflow::Visible {
+        (node.overflow, node.overflow)
+    } else {
+        (node.overflow_x, node.overflow_y)
+    }
+}
+
+fn scrollbar_gutters(node: &LayoutNode) -> (u32, u32) {
+    let (horizontal, vertical) = overflow_axes(node);
+    (
+        if vertical.reserves_scrollbar() { node.scrollbar_width } else { 0 },
+        if horizontal.reserves_scrollbar() { node.scrollbar_width } else { 0 },
+    )
+}
+
+fn clip_for_axes(
+    inherited: Option<LayoutRect>,
+    content: LayoutRect,
+    (horizontal, vertical): (LayoutOverflow, LayoutOverflow),
+    reserve_gutter: bool,
+) -> Option<LayoutRect> {
+    let inherited = inherited?;
+    let horizontal = if !reserve_gutter && !horizontal.clips() {
+        inherited
+    } else {
+        intersect(
+            Some(inherited),
+            LayoutRect {
+                x: content.x,
+                y: inherited.y,
+                width: content.width,
+                height: inherited.height,
+            },
+        )?
+    };
+    if !reserve_gutter && !vertical.clips() {
+        Some(horizontal)
+    } else {
+        intersect(
+            Some(horizontal),
+            LayoutRect {
+                x: horizontal.x,
+                y: content.y,
+                width: horizontal.width,
+                height: content.height,
+            },
+        )
+    }
 }
 
 fn cross_gap(node: &LayoutNode, axis: LayoutAxis) -> u32 {
