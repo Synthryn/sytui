@@ -22,6 +22,9 @@ use crate::{
     TerminalPlatform, TerminalSize,
 };
 
+// ponytail: bounded yield retries avoid a readiness dependency; use fd polling if sustained PTY backpressure exceeds this ceiling.
+const MAX_PHYSICAL_WRITE_RETRIES: usize = 256;
+
 #[derive(Debug)]
 struct PosixState {
     input: Stdin,
@@ -224,7 +227,20 @@ impl TerminalIo for PhysicalTerminalIo {
         if state.closed {
             return Err(TerminalIoError::Closed);
         }
-        state.output.write(bytes).map_err(|error| map_io_error(&error))
+        let mut retries = 0;
+        loop {
+            match state.output.write(bytes) {
+                Ok(written) => return Ok(written),
+                Err(error)
+                    if error.kind() == io::ErrorKind::WouldBlock
+                        && retries < MAX_PHYSICAL_WRITE_RETRIES =>
+                {
+                    retries += 1;
+                    std::thread::yield_now();
+                }
+                Err(error) => return Err(map_io_error(&error)),
+            }
+        }
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {

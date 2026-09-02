@@ -1,0 +1,16 @@
+{
+  "route": "ssh",
+  "terminal": "kitty",
+  "platform": "macos-arm64",
+  "size": { "columns": 47, "rows": 52 },
+  "resize_generation": 2,
+  "resized": { "columns": 52, "rows": 52 },
+  "native_output_bytes": 17313,
+  "native_output_hex": "plain_ssh_physical_stream.hex",
+  "direct_transfer": true,
+  "chunked_transfer": true,
+  "local_transfer_media": false,
+  "probe_failure_cell_fallback": true,
+  "bandwidth_failure_cell_fallback": true,
+  "teardown_cleanup": true
+}
