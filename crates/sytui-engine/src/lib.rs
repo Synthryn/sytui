@@ -162,12 +162,15 @@ pub use screen::{
     ScreenBufferError, ScreenCell, ScreenGlyph,
 };
 pub use style_registry::{
-    CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_INITIAL_BYTES,
-    MAX_STYLE_INITIAL_VALUE_BYTES, MAX_STYLE_PROPERTY_NAME_BYTES, MAX_STYLE_REGISTRY_ENTRIES,
+    CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,
+    MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_FRONTEND_METADATA_BYTES, MAX_STYLE_INITIAL_BYTES,
+    MAX_STYLE_INITIAL_VALUE_BYTES, MAX_STYLE_NAMESPACE_BYTES, MAX_STYLE_PROPERTY_NAME_BYTES,
+    MAX_STYLE_REGISTRY_BYTES, MAX_STYLE_REGISTRY_ENTRIES, STYLE_CORE_NAMESPACE,
     STYLE_PROPERTY_ID_CORE_MAX, STYLE_PROPERTY_ID_EXTENSION_MIN, STYLE_PROPERTY_ID_MAX,
-    STYLE_PROPERTY_ID_MIN, STYLE_REGISTRY_MAGIC, StyleExtensionRange, StyleFallbackCategory,
-    StyleInheritance, StylePropertyId, StyleRegistry, StyleRegistryBuilder, StyleRegistryEntry,
-    StyleRegistryError, StyleRegistryErrorKind, StyleRegistryRevision, StyleValue, StyleValueType,
+    STYLE_PROPERTY_ID_MIN, STYLE_REGISTRY_MAGIC, STYLE_REGISTRY_MANIFEST_DIGEST,
+    StyleExtensionRange, StyleFallbackCategory, StyleInheritance, StylePropertyId, StyleRegistry,
+    StyleRegistryEntry, StyleRegistryError, StyleRegistryErrorKind, StyleValue, StyleValueKind,
+    StyleValueType,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
