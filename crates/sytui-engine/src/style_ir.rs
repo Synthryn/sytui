@@ -859,6 +859,14 @@ impl StyleIR {
     ) -> Result<Self, StyleError> {
         let mut style = Self::default();
         for (property, winner) in cascade.values() {
+            let entry = catalog.get(*property).ok_or_else(|| {
+                StyleError::invalid(format!("style property {property} is not registered"))
+            })?;
+            if winner.provenance().is_default()
+                && !crate::style_catalog::style_ir_lowers_property(entry.name())
+            {
+                continue;
+            }
             apply_style_value(&mut style, catalog, *property, winner.value())?;
         }
         style.cascade_provenance = Some(
@@ -888,6 +896,14 @@ impl StyleIR {
     ) -> Result<Self, StyleError> {
         let mut style = Self::default();
         for (property, value) in computed.values() {
+            let entry = catalog.get(*property).ok_or_else(|| {
+                StyleError::invalid(format!("style property {property} is not registered"))
+            })?;
+            if value == entry.initial_value()
+                && !crate::style_catalog::style_ir_lowers_property(entry.name())
+            {
+                continue;
+            }
             apply_style_value(&mut style, catalog, *property, value)?;
         }
         style.validate()?;
@@ -1131,7 +1147,12 @@ fn apply_style_value(
             let z_index = integer_i32_value(value, entry.name())?;
             style.stacking.z_index = z_index;
         }
-        _ => {}
+        _ => {
+            return Err(StyleError::invalid(format!(
+                "style property {} has no executable StyleIR lowering",
+                entry.name()
+            )));
+        }
     }
     Ok(())
 }
