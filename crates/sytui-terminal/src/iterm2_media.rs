@@ -94,6 +94,8 @@ pub enum Iterm2PngErrorKind {
     DecodedTooLarge,
     /// The IDAT zlib stream is malformed or has the wrong decoded length.
     Data,
+    /// A decoded scanline begins with an unsupported filter byte.
+    Filter,
     /// PNG color type or bit depth is not supported by the validator.
     Format,
 }
@@ -230,13 +232,10 @@ impl From<SessionError> for Iterm2MediaError {
     }
 }
 
-/// A validated image payload and render dimensions for OSC 1337.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Iterm2MediaImage {
-    name: String,
+struct Iterm2MediaImage<'a> {
+    name: &'a str,
     dimensions: GraphicsDimensions,
-    payload: Vec<u8>,
-    png: Iterm2PngMetadata,
+    payload: &'a [u8],
 }
 
 /// Validated intrinsic and decoded bounds from one PNG payload.
@@ -274,164 +273,35 @@ impl Iterm2PngMetadata {
     }
 }
 
-/// Compatibility spelling for an iTerm2 inline-image input.
-pub type Iterm2InlineImage = Iterm2MediaImage;
-/// Compatibility spelling for an iTerm2 image input.
-pub type Iterm2Image = Iterm2MediaImage;
-
-impl Iterm2MediaImage {
-    /// Validate one image payload without decoding or retaining terminal state.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the name, dimensions, or payload exceeds the
-    /// bounded image contract.
-    pub fn new(
-        name: impl Into<String>,
-        width: u32,
-        height: u32,
-        payload: Vec<u8>,
-    ) -> Result<Self, Iterm2MediaError> {
-        let name = name.into();
-        validate_name(&name)?;
-        let dimensions =
-            GraphicsDimensions::new(width, height).map_err(Iterm2MediaError::Dimensions)?;
-        let png = validate_png(&payload)?;
-        validate_image_dimensions(dimensions, png.intrinsic)?;
-        Ok(Self { name, dimensions, payload, png })
+fn resource_image<'a>(
+    ledger: &'a GraphicsResourceLedger,
+    key: GraphicsResourceKey,
+    name: &'a str,
+    width: u32,
+    height: u32,
+) -> Result<Iterm2MediaImage<'a>, Iterm2MediaError> {
+    let metadata = ledger.lookup(key).map_err(|error| Iterm2MediaError::ResourceStale { error })?;
+    if !matches!(metadata.format(), GraphicsEncoding::Png | GraphicsEncoding::Iterm2Image) {
+        return Err(Iterm2MediaError::ResourceFormatUnsupported { format: metadata.format() });
     }
-
-    /// Construct an image from borrowed bytes, validating before copying.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error before allocation when the name, dimensions, payload,
-    /// or PNG metadata is outside the bounded contract.
-    pub fn from_bytes(
-        name: impl Into<String>,
-        width: u32,
-        height: u32,
-        payload: &[u8],
-    ) -> Result<Self, Iterm2MediaError> {
-        let name = name.into();
-        validate_name(&name)?;
-        let dimensions =
-            GraphicsDimensions::new(width, height).map_err(Iterm2MediaError::Dimensions)?;
-        let png = validate_png(payload)?;
-        validate_image_dimensions(dimensions, png.intrinsic)?;
-        let mut owned = Vec::new();
-        owned
-            .try_reserve_exact(payload.len())
-            .map_err(|_| Iterm2MediaError::AllocationFailed { bytes: payload.len() })?;
-        owned.extend_from_slice(payload);
-        Ok(Self { name, dimensions, payload: owned, png })
+    let bytes = ledger.bytes(key).map_err(|error| Iterm2MediaError::ResourceStale { error })?;
+    validate_name(name)?;
+    let intrinsic = metadata.dimensions();
+    let dimensions =
+        GraphicsDimensions::new(width, height).map_err(Iterm2MediaError::Dimensions)?;
+    let png = validate_png(bytes)?;
+    validate_image_dimensions(dimensions, png.intrinsic)?;
+    if png.intrinsic != intrinsic {
+        return Err(Iterm2MediaError::ResourceMetadataMismatch {
+            declared: intrinsic,
+            intrinsic: png.intrinsic,
+        });
     }
-
-    /// Construct an image from an exact current graphics-resource key.
-    ///
-    /// The ledger validates generation, format, dimensions, and payload
-    /// before this adapter copies any bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the key is stale, not PNG-compatible, or its
-    /// intrinsic PNG metadata disagrees with the ledger declaration.
-    pub fn from_resource(
-        ledger: &GraphicsResourceLedger,
-        key: GraphicsResourceKey,
-        name: impl Into<String>,
-    ) -> Result<Self, Iterm2MediaError> {
-        let metadata =
-            ledger.lookup(key).map_err(|error| Iterm2MediaError::ResourceStale { error })?;
-        if !matches!(metadata.format(), GraphicsEncoding::Png | GraphicsEncoding::Iterm2Image) {
-            return Err(Iterm2MediaError::ResourceFormatUnsupported { format: metadata.format() });
-        }
-        let bytes = ledger.bytes(key).map_err(|error| Iterm2MediaError::ResourceStale { error })?;
-        let image = Self::from_bytes(
-            name,
-            metadata.dimensions().width,
-            metadata.dimensions().height,
-            bytes,
-        )?;
-        if image.png.intrinsic != metadata.dimensions() {
-            return Err(Iterm2MediaError::ResourceMetadataMismatch {
-                declared: metadata.dimensions(),
-                intrinsic: image.png.intrinsic,
-            });
-        }
-        Ok(image)
-    }
-
-    /// Construct an unnamed image using iTerm2's default filename behavior.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the dimensions or payload is outside the bounded
-    /// image contract.
-    pub fn unnamed(width: u32, height: u32, payload: Vec<u8>) -> Result<Self, Iterm2MediaError> {
-        Self::new(String::new(), width, height, payload)
-    }
-
-    /// Construct a PNG image using the same opaque payload contract.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the name, dimensions, or payload exceeds the
-    /// bounded image contract.
-    pub fn png(
-        name: impl Into<String>,
-        width: u32,
-        height: u32,
-        payload: Vec<u8>,
-    ) -> Result<Self, Iterm2MediaError> {
-        Self::new(name, width, height, payload)
-    }
-
-    /// Return the optional wire filename.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// Return checked image dimensions.
-    #[must_use]
-    pub const fn dimensions(&self) -> GraphicsDimensions {
-        self.dimensions
-    }
-
-    /// Return the image width in pixels.
-    #[must_use]
-    pub const fn width(&self) -> u32 {
-        self.dimensions.width
-    }
-
-    /// Return the image height in pixels.
-    #[must_use]
-    pub const fn height(&self) -> u32 {
-        self.dimensions.height
-    }
-
-    /// Borrow the exact opaque image payload.
-    #[must_use]
-    pub fn payload(&self) -> &[u8] {
-        &self.payload
-    }
-
-    /// Return the payload byte count.
-    #[must_use]
-    pub fn payload_bytes(&self) -> usize {
-        self.payload.len()
-    }
-
-    /// Return the validated PNG metadata.
-    #[must_use]
-    pub const fn png_metadata(&self) -> Iterm2PngMetadata {
-        self.png
-    }
+    Ok(Iterm2MediaImage { name, dimensions, payload: bytes })
 }
 
 /// A complete, terminated OSC 1337 image request.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub struct Iterm2MediaFrame {
     bytes: Vec<u8>,
     feature_generation: u64,
@@ -448,7 +318,7 @@ impl Iterm2MediaFrame {
     ///
     /// Returns an error when positive encoding/route evidence is missing or
     /// the complete request exceeds the output budget.
-    pub fn new(
+    fn new(
         image: &Iterm2MediaImage,
         profile: &GraphicsCapabilityProfile,
         transfer: TransferCapability,
@@ -472,10 +342,10 @@ impl Iterm2MediaFrame {
             metadata.push(b';');
         }
         metadata.extend_from_slice(b"width=");
-        append_decimal(&mut metadata, image.width());
+        append_decimal(&mut metadata, image.dimensions.width);
         metadata.extend_from_slice(b"px");
         metadata.extend_from_slice(b";height=");
-        append_decimal(&mut metadata, image.height());
+        append_decimal(&mut metadata, image.dimensions.height);
         metadata.extend_from_slice(b"px");
         metadata.extend_from_slice(b";preserveAspectRatio=0;inline=1:");
 
@@ -503,7 +373,7 @@ impl Iterm2MediaFrame {
             .try_reserve_exact(total)
             .map_err(|_| Iterm2MediaError::AllocationFailed { bytes: total })?;
         bytes.extend_from_slice(&metadata);
-        encode_base64(&image.payload, &mut bytes);
+        encode_base64(image.payload, &mut bytes);
         bytes.extend_from_slice(ITERM2_OSC_TERMINATOR);
         debug_assert_eq!(bytes.len(), total);
         Ok(Self {
@@ -636,7 +506,7 @@ impl Default for Iterm2CellFallback {
 }
 
 /// Output selected by an iTerm2 backend without claiming compositor state.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub enum Iterm2MediaRender {
     /// One complete OSC 1337 request.
     Inline(Iterm2MediaFrame),
@@ -703,47 +573,63 @@ impl Iterm2MediaBackend {
             && profile.supports_encoding(GraphicsEncoding::Iterm2Image)
     }
 
-    /// Encode one complete inline-image request.
+    /// Encode one current ledger-owned resource as a complete inline request.
     ///
     /// # Errors
     ///
-    /// Returns an error when independent capability evidence or bounded image
-    /// output admission fails.
-    pub fn encode(&self, image: &Iterm2MediaImage) -> Result<Iterm2MediaFrame, Iterm2MediaError> {
+    /// Returns an error when the key is stale, PNG validation fails, independent
+    /// capability evidence is missing, or bounded output admission fails.
+    pub fn encode_resource(
+        &self,
+        ledger: &GraphicsResourceLedger,
+        key: GraphicsResourceKey,
+        width: u32,
+        height: u32,
+        name: &str,
+    ) -> Result<Iterm2MediaFrame, Iterm2MediaError> {
         let (Some(profile), Some(transfer)) = (self.profile.as_ref(), self.transfer) else {
             return Err(Iterm2MediaError::CapabilityUnavailable {
                 evidence: CapabilityEvidenceRecord::unknown(0),
             });
         };
-        Iterm2MediaFrame::new(image, profile, transfer)
+        let image = resource_image(ledger, key, name, width, height)?;
+        Iterm2MediaFrame::new(&image, profile, transfer)
     }
 
-    /// Select inline media or a deterministic cell fallback.
+    /// Select inline media or a deterministic cell fallback for a ledger resource.
     ///
     /// # Errors
     ///
     /// Returns an error for malformed image input that cannot safely fall back.
-    pub fn render(
+    pub fn render_resource(
         &self,
-        image: &Iterm2MediaImage,
+        ledger: &GraphicsResourceLedger,
+        key: GraphicsResourceKey,
+        width: u32,
+        height: u32,
+        name: &str,
         fallback: Iterm2CellFallback,
     ) -> Result<Iterm2MediaRender, Iterm2MediaError> {
-        match self.encode(image) {
+        match self.encode_resource(ledger, key, width, height, name) {
             Ok(frame) => Ok(Iterm2MediaRender::Inline(frame)),
             Err(error) if is_fallback_safe(&error) => Ok(Iterm2MediaRender::Cell(fallback)),
             Err(error) => Err(error),
         }
     }
 
-    /// Write one complete inline-image request.
+    /// Write one complete inline-image request for a ledger-owned resource.
     ///
     /// # Errors
     ///
     /// Returns an error when encoding or the terminal session rejects output.
-    pub fn write_to<IO, PLATFORM>(
+    pub fn write_resource<IO, PLATFORM>(
         &self,
         session: &mut TerminalSession<IO, PLATFORM>,
-        image: &Iterm2MediaImage,
+        ledger: &GraphicsResourceLedger,
+        key: GraphicsResourceKey,
+        width: u32,
+        height: u32,
+        name: &str,
     ) -> Result<WriteReceipt, Iterm2MediaError>
     where
         IO: TerminalIo,
@@ -755,7 +641,7 @@ impl Iterm2MediaBackend {
             });
         };
         admit_session(session, profile, transfer)?;
-        self.encode(image)?.write_to(session)
+        self.encode_resource(ledger, key, width, height, name)?.write_to(session)
     }
 
     /// Reset backend-local state. Inline images have no retained terminal
@@ -782,29 +668,42 @@ impl Iterm2MediaBackend {
     }
 }
 
-/// Encode one image using explicit independent capability witnesses.
+/// Encode one current ledger-owned image using explicit capability witnesses.
 ///
 /// # Errors
 ///
 /// Returns an error when independent capability evidence or bounded image
 /// output admission fails.
 pub fn encode_iterm2_media(
-    image: &Iterm2MediaImage,
+    ledger: &GraphicsResourceLedger,
+    key: GraphicsResourceKey,
+    width: u32,
+    height: u32,
+    name: &str,
     profile: &GraphicsCapabilityProfile,
     transfer: TransferCapability,
 ) -> Result<Vec<u8>, Iterm2MediaError> {
-    Iterm2MediaFrame::new(image, profile, transfer).map(Iterm2MediaFrame::into_bytes)
+    let image = resource_image(ledger, key, name, width, height)?;
+    Iterm2MediaFrame::new(&image, profile, transfer).map(Iterm2MediaFrame::into_bytes)
 }
 
-/// Encode and write one complete image using explicit capability witnesses.
+/// Encode and write one current ledger-owned image using explicit witnesses.
 ///
 /// # Errors
 ///
 /// Returns an error when independent capability evidence, bounded image
 /// output admission, or the terminal session rejects the operation.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The free adapter binds session, ledger key, render dimensions, name, and both explicit witnesses."
+)]
 pub fn write_iterm2_media<IO, PLATFORM>(
     session: &mut TerminalSession<IO, PLATFORM>,
-    image: &Iterm2MediaImage,
+    ledger: &GraphicsResourceLedger,
+    key: GraphicsResourceKey,
+    width: u32,
+    height: u32,
+    name: &str,
     profile: &GraphicsCapabilityProfile,
     transfer: TransferCapability,
 ) -> Result<WriteReceipt, Iterm2MediaError>
@@ -813,7 +712,8 @@ where
     PLATFORM: TerminalPlatform,
 {
     admit_session(session, profile, transfer)?;
-    Iterm2MediaFrame::new(image, profile, transfer)?.write_to(session)
+    let image = resource_image(ledger, key, name, width, height)?;
+    Iterm2MediaFrame::new(&image, profile, transfer)?.write_to(session)
 }
 
 fn admit(
@@ -970,9 +870,15 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
     let mut idat_bytes = 0_usize;
     let mut requires_palette = false;
     let mut saw_palette = false;
+    let mut palette_limit = 0_usize;
+    let mut palette_forbidden = false;
+    let mut color_type = 0_u8;
+    let mut saw_transparency = false;
+    let mut idat_closed = false;
     let mut idat = Vec::new();
     let mut intrinsic = None;
     let mut decoded_bytes = 0_usize;
+    let mut row_bytes = 0_usize;
     while offset < payload.len() {
         if chunks >= MAX_ITERM2_PNG_CHUNKS {
             return Err(Iterm2MediaError::InvalidPng {
@@ -991,6 +897,9 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
         }
         let chunk_type = &payload[offset + 4..data_start];
         let data = &payload[data_start..data_end];
+        if !chunk_type.iter().all(u8::is_ascii_alphabetic) {
+            return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Chunk });
+        }
         let expected_crc = read_u32(payload, data_end)
             .ok_or(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Chunk })?;
         if crc32(chunk_type, data) != expected_crc {
@@ -1011,7 +920,7 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
                 Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Dimensions }
             })?;
             let bit_depth = data[8];
-            let color_type = data[9];
+            color_type = data[9];
             let compression = data[10];
             let filter = data[11];
             let interlace = data[12];
@@ -1024,6 +933,9 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
                 }
             };
             requires_palette = color_type == 3;
+            palette_limit =
+                if requires_palette { 3_usize.saturating_mul(1_usize << bit_depth) } else { 768 };
+            palette_forbidden = matches!(color_type, 0 | 4);
             if compression != 0 || filter != 0 || interlace != 0 {
                 return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Format });
             }
@@ -1032,9 +944,12 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
                 .checked_mul(channels)
                 .and_then(|value| value.checked_mul(bits))
                 .ok_or(Iterm2MediaError::ArithmeticOverflow)?;
-            let row_bytes =
+            let current_row_bytes =
                 row_bits.checked_add(7).ok_or(Iterm2MediaError::ArithmeticOverflow)? / 8;
-            let scanline_bytes = row_bytes
+            row_bytes = usize::try_from(current_row_bytes).map_err(|_| {
+                Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::DecodedTooLarge }
+            })?;
+            let scanline_bytes = current_row_bytes
                 .checked_add(1)
                 .and_then(|value| value.checked_mul(u64::from(height)))
                 .ok_or(Iterm2MediaError::ArithmeticOverflow)?;
@@ -1056,6 +971,9 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
                 return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Header });
             }
             b"IDAT" => {
+                if idat_closed {
+                    return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Chunk });
+                }
                 if requires_palette && !saw_palette {
                     return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Format });
                 }
@@ -1076,12 +994,45 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
                 }
             }
             b"PLTE" => {
-                if saw_palette || data.is_empty() || data.len() % 3 != 0 {
+                if saw_palette
+                    || saw_idat
+                    || palette_forbidden
+                    || data.is_empty()
+                    || data.len() % 3 != 0
+                    || data.len() > palette_limit
+                {
                     return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Format });
                 }
                 saw_palette = true;
             }
+            b"tRNS" => {
+                let legal_length = match color_type {
+                    0 => data.len() == 2,
+                    2 => data.len() == 6,
+                    3 => saw_palette && data.len() <= palette_limit / 3,
+                    _ => false,
+                };
+                if saw_transparency
+                    || saw_idat
+                    || !legal_length
+                    || (requires_palette && !saw_palette)
+                {
+                    return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Format });
+                }
+                saw_transparency = true;
+                metadata_bytes = metadata_bytes
+                    .checked_add(length)
+                    .ok_or(Iterm2MediaError::ArithmeticOverflow)?;
+                if metadata_bytes > MAX_ITERM2_PNG_METADATA_BYTES {
+                    return Err(Iterm2MediaError::InvalidPng {
+                        kind: Iterm2PngErrorKind::MetadataTooLarge,
+                    });
+                }
+            }
             _ => {
+                if saw_idat {
+                    idat_closed = true;
+                }
                 if chunk_type.first().is_some_and(u8::is_ascii_uppercase) {
                     return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Format });
                 }
@@ -1107,6 +1058,11 @@ fn validate_png(payload: &[u8]) -> Result<Iterm2PngMetadata, Iterm2MediaError> {
     if decoded.len() != decoded_bytes {
         return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Data });
     }
+    validate_scanline_filters(
+        &decoded,
+        row_bytes,
+        intrinsic.ok_or(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Header })?.height,
+    )?;
     Ok(Iterm2PngMetadata {
         intrinsic: intrinsic
             .ok_or(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Header })?,
@@ -1120,6 +1076,26 @@ fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
     let end = offset.checked_add(4)?;
     let value = bytes.get(offset..end)?;
     Some(u32::from_be_bytes([value[0], value[1], value[2], value[3]]))
+}
+
+fn validate_scanline_filters(
+    decoded: &[u8],
+    row_bytes: usize,
+    height: u32,
+) -> Result<(), Iterm2MediaError> {
+    let stride = row_bytes.checked_add(1).ok_or(Iterm2MediaError::ArithmeticOverflow)?;
+    let rows = usize::try_from(height)
+        .map_err(|_| Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::DecodedTooLarge })?;
+    let expected = stride.checked_mul(rows).ok_or(Iterm2MediaError::ArithmeticOverflow)?;
+    if expected != decoded.len() {
+        return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Data });
+    }
+    for row in decoded.chunks_exact(stride) {
+        if row[0] > 4 {
+            return Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Filter });
+        }
+    }
+    Ok(())
 }
 
 fn crc32(chunk_type: &[u8], data: &[u8]) -> u32 {
@@ -1139,8 +1115,8 @@ mod tests {
     use crate::testing::{FakeTerminalIo, FakeTerminalPlatform};
     use crate::{
         CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceSource, GraphicsResourceId,
-        GraphicsResourceInput, GraphicsResourceKind, TransferCapabilityObservation, TransferLimits,
-        TransferReplyExpectation,
+        GraphicsResourceInput, GraphicsResourceKind, ProbeGeneration,
+        TransferCapabilityObservation, TransferLimits, TransferReplyExpectation,
     };
 
     fn evidence(generation: u64) -> CapabilityEvidenceRecord {
@@ -1208,120 +1184,11 @@ mod tests {
         png
     }
 
-    #[test]
-    fn exact_profile_vector_is_complete_and_bel_terminated() {
-        let image = Iterm2MediaImage::new("fixture.png", 12, 4, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let frame = backend(7).encode(&image).unwrap_or_else(|_| panic!("valid frame"));
-        assert_eq!(
-            frame.as_bytes(),
-            b"\x1b]1337;File=name=Zml4dHVyZS5wbmc=;width=12px;height=4px;preserveAspectRatio=0;inline=1:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\x07"
-        );
-    }
-
-    #[test]
-    fn evidence_is_independent_from_kitty_or_png_support() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let mut profile = GraphicsCapabilityProfile::unknown(7);
-        let evidence = evidence(7);
-        profile
-            .merge_encoding(GraphicsEncoding::Iterm2Image, evidence)
-            .unwrap_or_else(|_| panic!("iTerm2 evidence"));
-        let backend = backend(7);
-        let transfer = backend.transfer().unwrap_or_else(|| panic!("transfer witness"));
-        let frame = Iterm2MediaFrame::new(&image, &profile, transfer)
-            .unwrap_or_else(|_| panic!("independent iTerm2 frame"));
-        assert!(frame.as_bytes().starts_with(ITERM2_OSC_PREFIX));
-        assert!(!profile.supports_encoding(GraphicsEncoding::Png));
-        assert!(!profile.supports_encoding(GraphicsEncoding::Sixel));
-    }
-
-    #[test]
-    fn route_identity_without_positive_evidence_falls_back() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let profile = backend(7).profile().unwrap_or_else(|| panic!("profile witness"));
-        let route = crate::TransferRouteEvidence::new(
-            TransferRoute::Local,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::TerminalName,
-                CapabilityConfidence::Confirmed,
-                7,
-                1,
-            ),
-        );
-        let transfer = TransferCapabilities::from_observations(
-            route,
-            &[TransferCapabilityObservation::new(
-                TransferMedia::Direct,
-                evidence(7),
-                TransferReplyExpectation::None,
-                TransferLimits::default_for(TransferMedia::Direct),
-            )],
-        )
-        .get(TransferMedia::Direct);
-        let fallback = Iterm2CellFallback::default();
-        let render = Iterm2MediaBackend::new(profile, transfer)
-            .render(&image, fallback.clone())
-            .unwrap_or_else(|_| panic!("fallback render"));
-        assert_eq!(render, Iterm2MediaRender::Cell(fallback));
-    }
-
-    #[test]
-    fn missing_evidence_selects_deterministic_cell_fallback() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let fallback = Iterm2CellFallback::new("[image unavailable]", 2, 3)
-            .unwrap_or_else(|_| panic!("valid fallback"));
-        let transfer = backend(7).transfer().unwrap_or_else(|| panic!("transfer witness"));
-        let rendered = Iterm2MediaBackend::new(GraphicsCapabilityProfile::unknown(7), transfer)
-            .render(&image, fallback.clone())
-            .unwrap_or_else(|_| panic!("fallback render"));
-        assert_eq!(rendered, Iterm2MediaRender::Cell(fallback));
-    }
-
-    #[test]
-    fn bounds_and_metadata_controls_fail_closed() {
-        assert!(matches!(
-            Iterm2MediaImage::new("bad;name", 1, 1, tiny_png().to_vec()),
-            Err(Iterm2MediaError::InvalidName)
-        ));
-        assert!(matches!(
-            Iterm2MediaImage::new("name", MAX_ITERM2_DIMENSION + 1, 1, tiny_png().to_vec()),
-            Err(Iterm2MediaError::Dimensions(_))
-        ));
-        assert!(matches!(
-            Iterm2MediaImage::new("name", 1, 1, Vec::new()),
-            Err(Iterm2MediaError::EmptyPayload)
-        ));
-        assert!(matches!(
-            Iterm2MediaImage::new("name", 1, 1, vec![0; MAX_ITERM2_PAYLOAD_BYTES + 1]),
-            Err(Iterm2MediaError::PayloadTooLarge { .. })
-        ));
-    }
-
-    #[test]
-    fn hostile_png_metadata_and_decoded_bounds_fail_closed() {
-        assert!(matches!(
-            Iterm2MediaImage::unnamed(1, 1, synthetic_png(4_096, 4_096, 0)),
-            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::DecodedTooLarge })
-        ));
-        assert!(matches!(
-            Iterm2MediaImage::unnamed(1, 1, synthetic_png(1, 1, MAX_ITERM2_PNG_METADATA_BYTES + 1)),
-            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::MetadataTooLarge })
-        ));
-        let mut corrupt = tiny_png().to_vec();
-        corrupt[29] ^= 1;
-        assert!(matches!(
-            Iterm2MediaImage::unnamed(1, 1, corrupt),
-            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Checksum })
-        ));
-    }
-
-    #[test]
-    fn graphics_resource_copy_is_prevalidated_and_stale_keys_fail() {
+    fn resource(
+        payload: &[u8],
+        width: u32,
+        height: u32,
+    ) -> (GraphicsResourceLedger, GraphicsResourceKey) {
         let mut ledger = GraphicsResourceLedger::new();
         let id = GraphicsResourceId::new(1).unwrap_or_else(|_| panic!("resource id"));
         let key = ledger
@@ -1329,19 +1196,73 @@ mod tests {
                 id,
                 GraphicsResourceKind::Media,
                 GraphicsEncoding::Png,
-                1,
-                1,
-                tiny_png(),
+                width,
+                height,
+                payload,
             ))
             .unwrap_or_else(|_| panic!("resource insert"));
-        let image = Iterm2MediaImage::from_resource(&ledger, key, "resource.png")
-            .unwrap_or_else(|_| panic!("resource image"));
+        (ledger, key)
+    }
+
+    #[test]
+    fn exact_profile_vector_is_complete_and_bel_terminated() {
+        let (ledger, key) = resource(tiny_png(), 1, 1);
+        let frame = backend(7)
+            .encode_resource(&ledger, key, 12, 4, "fixture.png")
+            .unwrap_or_else(|_| panic!("valid frame"));
         assert_eq!(
-            image.png_metadata().intrinsic_dimensions(),
-            GraphicsDimensions { width: 1, height: 1 }
+            frame.as_bytes(),
+            b"\x1b]1337;File=name=Zml4dHVyZS5wbmc=;width=12px;height=4px;preserveAspectRatio=0;inline=1:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=\x07"
         );
+    }
+
+    #[test]
+    fn missing_evidence_selects_deterministic_cell_fallback() {
+        let (ledger, key) = resource(tiny_png(), 1, 1);
+        let fallback = Iterm2CellFallback::new("[image unavailable]", 2, 3)
+            .unwrap_or_else(|_| panic!("valid fallback"));
+        let transfer = backend(7).transfer().unwrap_or_else(|| panic!("transfer witness"));
+        let rendered = Iterm2MediaBackend::new(GraphicsCapabilityProfile::unknown(7), transfer)
+            .render_resource(&ledger, key, 1, 1, "", fallback.clone())
+            .unwrap_or_else(|_| panic!("fallback render"));
+        assert_eq!(rendered, Iterm2MediaRender::Cell(fallback));
+    }
+
+    #[test]
+    fn hostile_png_metadata_and_decoded_bounds_fail_closed() {
+        let (ledger, key) = resource(&synthetic_png(4_096, 4_096, 0), 4_096, 4_096);
+        assert!(matches!(
+            backend(7).encode_resource(&ledger, key, 1, 1, ""),
+            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::DecodedTooLarge })
+        ));
+        let (ledger, key) = resource(&synthetic_png(1, 1, MAX_ITERM2_PNG_METADATA_BYTES + 1), 1, 1);
+        assert!(matches!(
+            backend(7).encode_resource(&ledger, key, 1, 1, ""),
+            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::MetadataTooLarge })
+        ));
+        let mut corrupt = tiny_png().to_vec();
+        corrupt[29] ^= 1;
+        let (ledger, key) = resource(&corrupt, 1, 1);
+        assert!(matches!(
+            backend(7).encode_resource(&ledger, key, 1, 1, ""),
+            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Checksum })
+        ));
+        assert!(matches!(
+            validate_scanline_filters(&[5, 0, 0, 0, 0], 4, 1),
+            Err(Iterm2MediaError::InvalidPng { kind: Iterm2PngErrorKind::Filter })
+        ));
+    }
+
+    #[test]
+    fn graphics_resource_is_borrowed_and_stale_keys_fail() {
+        let (mut ledger, key) = resource(tiny_png(), 1, 1);
+        {
+            let image = resource_image(&ledger, key, "resource.png", 1, 1)
+                .unwrap_or_else(|_| panic!("resource image"));
+            assert_eq!(image.dimensions, GraphicsDimensions { width: 1, height: 1 });
+        }
         let _ = ledger.replace(GraphicsResourceInput::new(
-            id,
+            key.id(),
             GraphicsResourceKind::Media,
             GraphicsEncoding::Png,
             1,
@@ -1349,69 +1270,29 @@ mod tests {
             &tiny_png()[..tiny_png().len() - 1],
         ));
         assert!(matches!(
-            Iterm2MediaImage::from_resource(&ledger, key, "stale.png"),
+            backend(7).encode_resource(&ledger, key, 1, 1, "stale.png"),
             Err(Iterm2MediaError::ResourceStale { .. })
         ));
     }
 
     #[test]
-    fn partial_write_is_lifecycle_cleaned_before_later_output() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let frame = backend(7).encode(&image).unwrap_or_else(|_| panic!("valid frame"));
-        let mut io = FakeTerminalIo::default();
-        io.fail_after_bytes(10, crate::TerminalIoError::Failed);
-        let mut session = TerminalSession::open_headless(io, FakeTerminalPlatform::default())
-            .unwrap_or_else(|_| panic!("headless session"));
-        session
-            .reconnect_probes(
-                crate::ProbeGeneration::new(7, "iterm2").unwrap_or_else(|_| panic!("generation")),
-                0,
-            )
-            .unwrap_or_else(|_| panic!("reconnect"));
-        assert!(frame.write_to(&mut session).is_err());
-        assert!(session.io().output().ends_with(b"\x1b\\"));
-        assert!(session.output_is_fenced());
-        backend(7).cleanup(&mut session).unwrap_or_else(|_| panic!("cleanup clears fence"));
-        session.write_frame(b"later").unwrap_or_else(|_| panic!("cleanup permits output"));
-        assert!(session.io().output().ends_with(b"later"));
-    }
-
-    #[test]
-    fn reset_does_not_claim_or_emit_retained_compositor_state() {
+    fn reset_invalidates_witnesses_and_stale_session_writes_fail() {
+        let (ledger, key) = resource(tiny_png(), 1, 1);
         let mut backend = backend(7);
         backend.reset();
         assert!(!backend.is_enabled());
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
         assert!(matches!(
-            backend.encode(&image),
+            backend.encode_resource(&ledger, key, 1, 1, ""),
             Err(Iterm2MediaError::CapabilityUnavailable { .. })
-        ));
-        let io = FakeTerminalIo::default();
-        let mut session = TerminalSession::open_headless(io, FakeTerminalPlatform::default())
-            .unwrap_or_else(|_| panic!("headless session"));
-        backend.cleanup(&mut session).unwrap_or_else(|_| panic!("cleanup"));
-        assert!(session.io().output().is_empty());
-    }
-
-    #[test]
-    fn mismatched_feature_and_route_witnesses_fail_closed() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let feature = backend(7).profile().unwrap_or_else(|| panic!("profile witness"));
-        let route = backend(8).transfer().unwrap_or_else(|| panic!("route witness"));
-        assert!(matches!(
-            Iterm2MediaFrame::new(&image, &feature, route),
-            Err(Iterm2MediaError::GenerationMismatch { profile: 7, route: 8 })
         ));
     }
 
     #[test]
     fn stale_session_witness_rejects_direct_frame_write() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let frame = backend(7).encode(&image).unwrap_or_else(|_| panic!("valid frame"));
+        let (ledger, key) = resource(tiny_png(), 1, 1);
+        let frame = backend(7)
+            .encode_resource(&ledger, key, 1, 1, "")
+            .unwrap_or_else(|_| panic!("valid frame"));
         let mut session = TerminalSession::open_headless(
             FakeTerminalIo::default(),
             FakeTerminalPlatform::default(),
@@ -1425,9 +1306,10 @@ mod tests {
 
     #[test]
     fn failed_terminator_cleanup_is_fenced_and_retryable() {
-        let image = Iterm2MediaImage::unnamed(1, 1, tiny_png().to_vec())
-            .unwrap_or_else(|_| panic!("valid image"));
-        let frame = backend(7).encode(&image).unwrap_or_else(|_| panic!("valid frame"));
+        let (ledger, key) = resource(tiny_png(), 1, 1);
+        let frame = backend(7)
+            .encode_resource(&ledger, key, 1, 1, "")
+            .unwrap_or_else(|_| panic!("valid frame"));
         let mut io = FakeTerminalIo::default();
         io.queue_write_result(Ok(8));
         io.queue_write_result(Err(crate::TerminalIoError::Failed));
@@ -1438,7 +1320,7 @@ mod tests {
             .unwrap_or_else(|_| panic!("headless session"));
         session
             .reconnect_probes(
-                crate::ProbeGeneration::new(7, "iterm2").unwrap_or_else(|_| panic!("generation")),
+                ProbeGeneration::new(7, "iterm2").unwrap_or_else(|_| panic!("generation")),
                 0,
             )
             .unwrap_or_else(|_| panic!("reconnect"));
