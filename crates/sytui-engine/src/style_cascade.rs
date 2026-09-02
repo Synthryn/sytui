@@ -9,8 +9,9 @@
 use std::{collections::BTreeMap, fmt};
 
 use crate::{
-    ResolvedStyleLength, StyleCatalog, StylePropertyId, StyleResolutionContext,
-    StyleResolutionTarget, StyleValue,
+    CompiledStyleValue, MAX_STYLE_VALUE_SLOTS, ResolvedStyleLength, StyleCatalog,
+    StyleCatalogEntry, StyleLength, StylePropertyId, StyleResolutionContext, StyleResolutionTarget,
+    StyleValue, StyleValueSlot, UtilityTokenProvenance,
 };
 
 /// Maximum number of authored declarations accepted by one cascade input.
@@ -320,6 +321,340 @@ impl StyleCascadeValue {
     }
 }
 
+/// One declaration carrying a typed value that may remain late-bound.
+///
+/// This is the shared cascade input for compiled utility values. Static
+/// [`StyleValue`] declarations use [`StyleCascadeInput`] and are adapted to
+/// this representation by the canonical resolver.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StyleCascadeTypedDeclaration {
+    layer: StyleCascadeLayer,
+    property: StylePropertyId,
+    value: CompiledStyleValue,
+    active: bool,
+    token_provenance: Option<UtilityTokenProvenance>,
+}
+
+impl StyleCascadeTypedDeclaration {
+    /// Construct an active typed declaration in one cascade layer.
+    pub fn new(
+        layer: StyleCascadeLayer,
+        property: StylePropertyId,
+        value: CompiledStyleValue,
+    ) -> Self {
+        Self { layer, property, value, active: true, token_provenance: None }
+    }
+
+    /// Construct a typed declaration with an explicit active result.
+    pub fn conditional(
+        layer: StyleCascadeLayer,
+        property: StylePropertyId,
+        value: CompiledStyleValue,
+        active: bool,
+    ) -> Self {
+        Self { layer, property, value, active, token_provenance: None }
+    }
+
+    /// Construct an active typed declaration while retaining token metadata.
+    pub fn with_token_provenance(
+        layer: StyleCascadeLayer,
+        property: StylePropertyId,
+        value: CompiledStyleValue,
+        token_provenance: UtilityTokenProvenance,
+    ) -> Self {
+        Self { layer, property, value, active: true, token_provenance: Some(token_provenance) }
+    }
+
+    /// Return the declaration's precedence layer.
+    pub const fn layer(&self) -> StyleCascadeLayer {
+        self.layer
+    }
+
+    /// Return the canonical property identity.
+    pub const fn property(&self) -> StylePropertyId {
+        self.property
+    }
+
+    /// Return the typed declaration value.
+    pub const fn value(&self) -> &CompiledStyleValue {
+        &self.value
+    }
+
+    /// Return whether the declaration participates in resolution.
+    pub const fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// Return retained utility-token metadata, when applicable.
+    pub const fn token_provenance(&self) -> Option<&UtilityTokenProvenance> {
+        self.token_provenance.as_ref()
+    }
+}
+
+/// Bounded typed declarations and their runtime slots.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct StyleCascadeTypedInput {
+    declarations: Vec<StyleCascadeTypedDeclaration>,
+    slots: Vec<StyleValueSlot>,
+}
+
+impl StyleCascadeTypedInput {
+    /// Construct an empty typed cascade input.
+    pub const fn new() -> Self {
+        Self { declarations: Vec::new(), slots: Vec::new() }
+    }
+
+    /// Construct an input from bounded typed declarations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the declaration count exceeds the cascade bound.
+    pub fn from_declarations<I>(declarations: I) -> Result<Self, StyleCascadeError>
+    where
+        I: IntoIterator<Item = StyleCascadeTypedDeclaration>,
+    {
+        let mut input = Self::new();
+        for declaration in declarations {
+            input.push_declaration(declaration)?;
+        }
+        Ok(input)
+    }
+
+    /// Append an active typed declaration.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when the input is full.
+    pub fn push(
+        &mut self,
+        layer: StyleCascadeLayer,
+        property: StylePropertyId,
+        value: CompiledStyleValue,
+    ) -> Result<(), StyleCascadeError> {
+        self.push_declaration(StyleCascadeTypedDeclaration::new(layer, property, value))
+    }
+
+    /// Append a typed declaration with an explicit active result.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when the input is full.
+    pub fn push_conditional(
+        &mut self,
+        layer: StyleCascadeLayer,
+        property: StylePropertyId,
+        value: CompiledStyleValue,
+        active: bool,
+    ) -> Result<(), StyleCascadeError> {
+        self.push_declaration(StyleCascadeTypedDeclaration::conditional(
+            layer, property, value, active,
+        ))
+    }
+
+    /// Append a preconstructed typed declaration.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when the input is full.
+    pub fn push_declaration(
+        &mut self,
+        declaration: StyleCascadeTypedDeclaration,
+    ) -> Result<(), StyleCascadeError> {
+        if self.declarations.len() >= MAX_STYLE_CASCADE_DECLARATIONS {
+            return Err(StyleCascadeError::limit("style cascade declaration limit exceeded"));
+        }
+        self.declarations.push(declaration);
+        Ok(())
+    }
+
+    /// Replace the bounded runtime slot table for this input.
+    ///
+    /// # Errors
+    ///
+    /// Returns a limit error when the slot table exceeds its hard bound.
+    pub fn set_slots<I>(&mut self, slots: I) -> Result<(), StyleCascadeError>
+    where
+        I: IntoIterator<Item = StyleValueSlot>,
+    {
+        let mut retained = Vec::new();
+        for slot in slots {
+            if retained.len() >= MAX_STYLE_VALUE_SLOTS {
+                return Err(StyleCascadeError::limit("style value slot limit exceeded"));
+            }
+            retained.push(slot);
+        }
+        self.slots = retained;
+        Ok(())
+    }
+
+    /// Return declarations in submitted order.
+    pub fn declarations(&self) -> &[StyleCascadeTypedDeclaration] {
+        &self.declarations
+    }
+
+    /// Return runtime slots in stable allocation order.
+    pub fn slots(&self) -> &[StyleValueSlot] {
+        &self.slots
+    }
+
+    /// Return the number of typed declarations.
+    pub fn len(&self) -> usize {
+        self.declarations.len()
+    }
+
+    /// Return whether no typed declarations were submitted.
+    pub fn is_empty(&self) -> bool {
+        self.declarations.is_empty()
+    }
+}
+
+/// One winning typed value and its compact source metadata.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StyleCascadeTypedValue {
+    value: CompiledStyleValue,
+    provenance: StyleCascadeProvenance,
+    token_provenance: Option<UtilityTokenProvenance>,
+}
+
+impl StyleCascadeTypedValue {
+    /// Return the winning typed value.
+    pub const fn value(&self) -> &CompiledStyleValue {
+        &self.value
+    }
+
+    /// Return the winning layer and declaration order.
+    pub const fn provenance(&self) -> StyleCascadeProvenance {
+        self.provenance
+    }
+
+    /// Return utility-token metadata for a class winner, when applicable.
+    pub const fn token_provenance(&self) -> Option<&UtilityTokenProvenance> {
+        self.token_provenance.as_ref()
+    }
+
+    /// Return token metadata as a source alias.
+    pub const fn source(&self) -> Option<&UtilityTokenProvenance> {
+        self.token_provenance()
+    }
+}
+
+/// Deterministic typed cascade values keyed by canonical property identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TypedComputedStyle {
+    values: BTreeMap<StylePropertyId, StyleCascadeTypedValue>,
+    slots: Vec<StyleValueSlot>,
+}
+
+impl TypedComputedStyle {
+    /// Return a winning typed value by property identifier.
+    pub fn get(&self, property: StylePropertyId) -> Option<&StyleCascadeTypedValue> {
+        self.values.get(&property)
+    }
+
+    /// Return a winning compiled value by property identifier.
+    pub fn value(&self, property: StylePropertyId) -> Option<&CompiledStyleValue> {
+        self.get(property).map(StyleCascadeTypedValue::value)
+    }
+
+    /// Return winning provenance by property identifier.
+    pub fn provenance(&self, property: StylePropertyId) -> Option<StyleCascadeProvenance> {
+        self.get(property).map(StyleCascadeTypedValue::provenance)
+    }
+
+    /// Return all winners in ascending canonical property order.
+    pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleCascadeTypedValue> {
+        &self.values
+    }
+
+    /// Iterate winners in ascending canonical property order.
+    pub fn iter(&self) -> impl Iterator<Item = (&StylePropertyId, &StyleCascadeTypedValue)> {
+        self.values.iter()
+    }
+
+    /// Return runtime slots in stable allocation order.
+    pub fn slots(&self) -> &[StyleValueSlot] {
+        &self.slots
+    }
+
+    /// Return the number of canonical properties retained.
+    pub fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    /// Return whether no canonical properties were retained.
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+}
+
+/// Alias emphasizing that typed computed style is a cascade result.
+pub type StyleCascadeTypedResult = TypedComputedStyle;
+
+#[derive(Clone)]
+struct CascadeCandidate<T, M> {
+    layer: StyleCascadeLayer,
+    property: StylePropertyId,
+    value: T,
+    active: bool,
+    metadata: M,
+}
+
+struct CascadeWinner<T, M> {
+    value: T,
+    provenance: StyleCascadeProvenance,
+    metadata: M,
+}
+
+fn resolve_candidates<T, M, F>(
+    catalog: &StyleCatalog,
+    candidates: &[CascadeCandidate<T, M>],
+    initial: F,
+) -> Result<BTreeMap<StylePropertyId, CascadeWinner<T, M>>, StyleCascadeError>
+where
+    T: Clone,
+    M: Clone + Default,
+    F: Fn(&StyleCatalogEntry) -> T,
+{
+    let mut values = catalog
+        .entries()
+        .iter()
+        .map(|entry| {
+            (
+                entry.id(),
+                CascadeWinner {
+                    value: initial(entry),
+                    provenance: StyleCascadeProvenance::default_value(),
+                    metadata: M::default(),
+                },
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
+    for layer in StyleCascadeLayer::ALL {
+        for candidate in candidates.iter().filter(|candidate| candidate.layer == layer) {
+            let layer_index = usize::from(layer.precedence());
+            let order = layer_orders[layer_index]
+                .checked_add(1)
+                .ok_or_else(|| StyleCascadeError::limit("style declaration order overflow"))?;
+            if order > MAX_STYLE_CASCADE_DECLARATIONS {
+                return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
+            }
+            layer_orders[layer_index] = order;
+            if candidate.active {
+                values.insert(
+                    candidate.property,
+                    CascadeWinner {
+                        value: candidate.value.clone(),
+                        provenance: StyleCascadeProvenance::new(layer, order)?,
+                        metadata: candidate.metadata.clone(),
+                    },
+                );
+            }
+        }
+    }
+    Ok(values)
+}
+
 /// Deterministic computed style values keyed by canonical property identity.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ComputedStyle {
@@ -419,31 +754,8 @@ impl<'a> StyleCascade<'a> {
     /// context-only property, supplies a value outside its catalog schema, or
     /// exceeds the bounded source order.
     pub fn resolve(&self, input: &StyleCascadeInput) -> Result<ComputedStyle, StyleCascadeError> {
-        let mut values = BTreeMap::new();
-        for entry in self.catalog.entries() {
-            values.insert(
-                entry.id(),
-                StyleCascadeValue {
-                    value: entry.initial_value().clone(),
-                    provenance: StyleCascadeProvenance::default_value(),
-                },
-            );
-        }
-
-        // Validate every submitted value before publishing any computed map.
-        // This keeps malformed inactive branches from becoming a silent
-        // frontend-specific fallback.
-        let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
-        let mut admitted = Vec::with_capacity(input.len());
+        let mut candidates = Vec::with_capacity(input.len());
         for declaration in input.declarations() {
-            let layer_index = usize::from(declaration.layer().rank());
-            let order = layer_orders[layer_index]
-                .checked_add(1)
-                .ok_or_else(|| StyleCascadeError::limit("style declaration order overflow"))?;
-            if order > MAX_STYLE_CASCADE_DECLARATIONS {
-                return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
-            }
-            layer_orders[layer_index] = order;
             let entry = self
                 .catalog
                 .get(declaration.property())
@@ -458,24 +770,81 @@ impl<'a> StyleCascade<'a> {
                 let detail = error.to_string();
                 StyleCascadeError::invalid_value(entry.name(), &detail)
             })?;
-            admitted.push((declaration, order));
+            candidates.push(CascadeCandidate {
+                layer: declaration.layer(),
+                property: declaration.property(),
+                value: declaration.value().clone(),
+                active: declaration.is_active(),
+                metadata: (),
+            });
         }
+        let values =
+            resolve_candidates(self.catalog, &candidates, |entry| entry.initial_value().clone())?;
+        Ok(ComputedStyle {
+            values: values
+                .into_iter()
+                .map(|(property, winner)| {
+                    (
+                        property,
+                        StyleCascadeValue { value: winner.value, provenance: winner.provenance },
+                    )
+                })
+                .collect(),
+        })
+    }
 
-        for layer in StyleCascadeLayer::ALL {
-            for (declaration, order) in admitted
-                .iter()
-                .filter(|(declaration, _)| declaration.layer() == layer && declaration.is_active())
-            {
-                values.insert(
-                    declaration.property(),
-                    StyleCascadeValue {
-                        value: declaration.value().clone(),
-                        provenance: StyleCascadeProvenance::new(layer, *order)?,
-                    },
-                );
+    /// Resolve typed compiled values through the same layer/order path as
+    /// [`Self::resolve`]. Context-bearing lengths and runtime slots remain
+    /// typed instead of being converted to CSS text.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a declaration or slot is unknown, unsupported,
+    /// malformed, or outside the bounded cascade contract.
+    pub fn resolve_typed(
+        &self,
+        input: &StyleCascadeTypedInput,
+    ) -> Result<TypedComputedStyle, StyleCascadeError> {
+        let mut candidates = Vec::with_capacity(input.len());
+        for declaration in input.declarations() {
+            let entry = self
+                .catalog
+                .get(declaration.property())
+                .ok_or_else(|| StyleCascadeError::unknown_property(declaration.property()))?;
+            if !entry.is_supported() {
+                return Err(StyleCascadeError::unsupported_property(entry.name()));
             }
+            if declaration.layer() != StyleCascadeLayer::State && !entry.is_authorable() {
+                return Err(StyleCascadeError::context_only_property(entry.name()));
+            }
+            validate_compiled_value(entry, declaration.value(), input.slots())?;
+            candidates.push(CascadeCandidate {
+                layer: declaration.layer(),
+                property: declaration.property(),
+                value: declaration.value().clone(),
+                active: declaration.is_active(),
+                metadata: declaration.token_provenance().cloned(),
+            });
         }
-        Ok(ComputedStyle { values })
+        let values = resolve_candidates(self.catalog, &candidates, |entry| {
+            CompiledStyleValue::Static(entry.initial_value().clone())
+        })?;
+        Ok(TypedComputedStyle {
+            values: values
+                .into_iter()
+                .map(|(property, winner)| {
+                    (
+                        property,
+                        StyleCascadeTypedValue {
+                            value: winner.value,
+                            provenance: winner.provenance,
+                            token_provenance: winner.metadata,
+                        },
+                    )
+                })
+                .collect(),
+            slots: input.slots().to_vec(),
+        })
     }
 
     /// Resolve cascade winners through the existing `StyleIR` length boundary.
@@ -503,6 +872,109 @@ impl<'a> StyleCascade<'a> {
             .resolve_layout_lengths(context, target)
             .map_err(|error| StyleCascadeError::invalid_value("StyleIR", &error.to_string()))?;
         Ok((layout.width(), layout.height()))
+    }
+}
+
+fn validate_compiled_value(
+    entry: &StyleCatalogEntry,
+    value: &CompiledStyleValue,
+    slots: &[StyleValueSlot],
+) -> Result<(), StyleCascadeError> {
+    match value {
+        CompiledStyleValue::Static(value) => entry
+            .validate_value(value)
+            .map_err(|error| StyleCascadeError::invalid_value(entry.name(), &error.to_string())),
+        CompiledStyleValue::Length(length) => validate_compiled_length(entry, length),
+        CompiledStyleValue::Slot(slot) => {
+            if slot.property() != entry.id() || slot.value_type() != entry.value_type() {
+                return Err(StyleCascadeError::invalid_value(
+                    entry.name(),
+                    "runtime slot schema does not match the property",
+                ));
+            }
+            if slots.get(slot.index()) != Some(slot) {
+                return Err(StyleCascadeError::invalid_value(
+                    entry.name(),
+                    "runtime slot is not present at its declared index",
+                ));
+            }
+            Ok(())
+        }
+    }
+}
+
+fn validate_compiled_length(
+    entry: &StyleCatalogEntry,
+    length: &StyleLength,
+) -> Result<(), StyleCascadeError> {
+    let crate::StyleValueType::Length { max_fixed, max_percent, max_flex_weight } =
+        entry.value_type()
+    else {
+        return Err(StyleCascadeError::invalid_value(
+            entry.name(),
+            "typed length does not match the property schema",
+        ));
+    };
+    length
+        .validate()
+        .map_err(|error| StyleCascadeError::invalid_value(entry.name(), &error.to_string()))?;
+    validate_length_schema(length, *max_fixed, *max_percent, *max_flex_weight)
+        .map_err(|detail| StyleCascadeError::invalid_value(entry.name(), &detail))?;
+    if !matches!(entry.value_policy(), crate::StyleCatalogValuePolicy::Registry)
+        && length.layout_length().is_none()
+    {
+        return Err(StyleCascadeError::invalid_value(
+            entry.name(),
+            "this property only accepts canonical layout lengths",
+        ));
+    }
+    if let Some(length) = length.layout_length() {
+        entry
+            .validate_value(&StyleValue::Length(length))
+            .map_err(|error| StyleCascadeError::invalid_value(entry.name(), &error.to_string()))?;
+    }
+    Ok(())
+}
+
+fn validate_length_schema(
+    length: &StyleLength,
+    max_fixed: u32,
+    max_percent: u32,
+    max_flex_weight: u32,
+) -> Result<(), String> {
+    match length {
+        StyleLength::Layout(crate::LayoutLength::Fixed(value)) if *value <= max_fixed => Ok(()),
+        StyleLength::Layout(crate::LayoutLength::Fixed(_)) => {
+            Err("cell length exceeds the property schema".to_owned())
+        }
+        StyleLength::Layout(crate::LayoutLength::Percent(value)) if *value <= max_percent => Ok(()),
+        StyleLength::Layout(crate::LayoutLength::Percent(_)) => {
+            Err("percentage exceeds the property schema".to_owned())
+        }
+        StyleLength::Layout(crate::LayoutLength::Flex { grow, shrink })
+            if *grow <= max_flex_weight && *shrink <= max_flex_weight =>
+        {
+            Ok(())
+        }
+        StyleLength::Layout(crate::LayoutLength::Flex { .. }) => {
+            Err("fraction length exceeds the property schema".to_owned())
+        }
+        StyleLength::Layout(crate::LayoutLength::Auto) => Ok(()),
+        StyleLength::PixelLogical(value) if *value <= max_fixed => Ok(()),
+        StyleLength::PixelLogical(_) => Err("logical pixels exceed the property schema".to_owned()),
+        StyleLength::Viewport { basis_points, .. }
+        | StyleLength::Container { basis_points, .. }
+            if *basis_points <= max_percent =>
+        {
+            Ok(())
+        }
+        StyleLength::Viewport { .. } | StyleLength::Container { .. } => {
+            Err("relative percentage exceeds the property schema".to_owned())
+        }
+        StyleLength::MinMax { minimum, maximum } => {
+            validate_length_schema(minimum, max_fixed, max_percent, max_flex_weight)?;
+            validate_length_schema(maximum, max_fixed, max_percent, max_flex_weight)
+        }
     }
 }
 
