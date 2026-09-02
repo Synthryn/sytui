@@ -13,9 +13,10 @@ use crate::cell_lowering::{
 };
 use crate::style_ir::CellOpacityFallback;
 use crate::{
-    CompositeClip, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
-    GraphicsFramePlanErrorKind, NativeTextPolicy, PaintColor, PaintIR, PaintNodeKind, PaintPoint,
-    PaintRect, PaintResourceRef, StackingMetadata,
+    CompositeClip, GraphicsBudget, GraphicsBudgetError, GraphicsFramePlacement, GraphicsFramePlan,
+    GraphicsFramePlanError, GraphicsFramePlanErrorKind, NativeTextPolicy, PaintColor, PaintIR,
+    PaintNodeKind, PaintPoint, PaintRect, PaintResourceRef, PixelGeometry, PixelGeometryIdentity,
+    StackingMetadata,
 };
 
 /// Maximum paint-node results retained by one backend plan.
@@ -26,6 +27,11 @@ pub const MAX_RENDERER_RESOURCE_REQUESTS: usize = crate::MAX_PAINT_RESOURCES;
 pub const MAX_RENDERER_PLACEMENT_COMMANDS: usize = crate::MAX_GRAPHICS_FRAME_PLACEMENTS;
 /// Maximum explicit fallback records retained by one backend plan.
 pub const MAX_RENDERER_FALLBACKS: usize = MAX_RENDERER_NODE_RESULTS.saturating_add(1);
+
+const RENDERER_ENCODED_FRAME_OVERHEAD: usize = 256;
+const RENDERER_ENCODED_NODE_OVERHEAD: usize = 64;
+const RENDERER_ENCODED_RESOURCE_OVERHEAD: usize = 128;
+const RENDERER_ENCODED_PLACEMENT_OVERHEAD: usize = 128;
 
 /// Capability state supplied by a terminal adapter.
 ///
@@ -130,11 +136,12 @@ impl RendererCapabilityEvidence {
 /// generation-matched evidence supplied by the terminal/session owner. This
 /// small value is intentionally convertible from the richer terminal ledger
 /// without making the engine depend on terminal protocol types.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RendererCapabilities {
     session_generation: u64,
     kitty: RendererCapabilityEvidence,
     media: RendererCapabilityEvidence,
+    geometry: Option<PixelGeometryIdentity>,
 }
 
 impl RendererCapabilities {
@@ -145,6 +152,7 @@ impl RendererCapabilities {
             session_generation,
             kitty: RendererCapabilityEvidence::unknown(session_generation),
             media: RendererCapabilityEvidence::unknown(session_generation),
+            geometry: None,
         }
     }
 
@@ -161,6 +169,13 @@ impl RendererCapabilities {
             .with_kitty(RendererCapabilityEvidence::supported(session_generation))
     }
 
+    /// Construct Kitty-only capabilities bound to one projected geometry.
+    #[must_use]
+    pub fn for_geometry(geometry: &PixelGeometry) -> Self {
+        Self::kitty_only(geometry.identity().generation().session())
+            .with_geometry_identity(geometry.identity())
+    }
+
     /// Attach Kitty evidence without changing the owning generation.
     #[must_use]
     pub const fn with_kitty(mut self, evidence: RendererCapabilityEvidence) -> Self {
@@ -175,28 +190,41 @@ impl RendererCapabilities {
         self
     }
 
+    /// Bind optional backend evidence to the complete projected geometry.
+    #[must_use]
+    pub fn with_geometry_identity(mut self, identity: PixelGeometryIdentity) -> Self {
+        self.geometry = Some(identity);
+        self
+    }
+
+    /// Return the complete geometry identity paired with capability evidence.
+    #[must_use]
+    pub fn geometry_identity(&self) -> Option<&PixelGeometryIdentity> {
+        self.geometry.as_ref()
+    }
+
     /// Return the session generation for all current evidence.
     #[must_use]
-    pub const fn session_generation(self) -> u64 {
+    pub const fn session_generation(&self) -> u64 {
         self.session_generation
     }
 
     /// Return Kitty evidence.
     #[must_use]
-    pub const fn kitty(self) -> RendererCapabilityEvidence {
+    pub const fn kitty(&self) -> RendererCapabilityEvidence {
         self.kitty
     }
 
     /// Return media evidence.
     #[must_use]
-    pub const fn media(self) -> RendererCapabilityEvidence {
+    pub const fn media(&self) -> RendererCapabilityEvidence {
         self.media
     }
 
     /// Return evidence for an optional backend.
     #[must_use]
     pub const fn evidence(
-        self,
+        &self,
         backend: RendererBackendKind,
     ) -> Option<RendererCapabilityEvidence> {
         match backend {
@@ -208,7 +236,7 @@ impl RendererCapabilities {
 
     /// Return whether this backend is enabled by current positive evidence.
     #[must_use]
-    pub const fn supports(self, backend: RendererBackendKind) -> bool {
+    pub const fn supports(&self, backend: RendererBackendKind) -> bool {
         match backend {
             RendererBackendKind::Cell => true,
             RendererBackendKind::KittyGraphics => self.kitty.enables_for(self.session_generation),
@@ -312,6 +340,16 @@ pub enum RendererFallbackReason {
     CapabilityUnsupported,
     /// Evidence belongs to another session generation.
     StaleCapability,
+    /// No projected geometry identity was supplied for the optional backend.
+    MissingGeometry,
+    /// The session generation differs from the graphics geometry.
+    StaleSession,
+    /// The route generation differs from the graphics geometry.
+    StaleRoute,
+    /// The resize generation differs from the graphics geometry.
+    StaleResize,
+    /// Layout or pixel dimensions differ from the graphics geometry.
+    StaleGeometry,
     /// The node's cell representation is intentionally approximate.
     CellApproximation,
     /// The node is an image without a graphics placement.
@@ -328,6 +366,11 @@ impl RendererFallbackReason {
             Self::CapabilityUnknown => "capability_unknown",
             Self::CapabilityUnsupported => "capability_unsupported",
             Self::StaleCapability => "stale_capability",
+            Self::MissingGeometry => "missing_geometry",
+            Self::StaleSession => "stale_session",
+            Self::StaleRoute => "stale_route",
+            Self::StaleResize => "stale_resize",
+            Self::StaleGeometry => "stale_geometry",
             Self::CellApproximation => "cell_approximation",
             Self::MissingGraphicsPlacement => "missing_graphics_placement",
             Self::PromotionFallback => "promotion_fallback",
@@ -773,6 +816,8 @@ impl<'a> RendererInput<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RendererBackendPlan {
     revision: u64,
+    budget: GraphicsBudget,
+    geometry: Option<PixelGeometryIdentity>,
     selection: RendererSelection,
     cell: CellArtifact,
     resource_requests: Vec<RendererResourceRequest>,
@@ -786,6 +831,19 @@ impl RendererBackendPlan {
     #[must_use]
     pub const fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Return the graphics budget admitted with this plan.
+    #[must_use]
+    pub const fn budget(&self) -> GraphicsBudget {
+        self.budget
+    }
+
+    /// Return the full session/route/resize and pixel geometry identity used
+    /// to admit this plan.
+    #[must_use]
+    pub fn geometry_identity(&self) -> Option<&PixelGeometryIdentity> {
+        self.geometry.as_ref()
     }
 
     /// Return backend selection and any frame-level fallback.
@@ -855,7 +913,13 @@ impl RendererBackendPlan {
     /// Returns an error when collection bounds or immutable identities are
     /// inconsistent.
     pub fn validate(&self) -> Result<(), RendererBackendError> {
+        self.budget.validate().map_err(RendererBackendError::budget)?;
         self.cell.validate()?;
+        if self.selected_backend().requires_capability() && self.geometry.is_none() {
+            return Err(RendererBackendError::stale(
+                "optional renderer plan is missing its geometry identity",
+            ));
+        }
         if self.resource_requests.len() > MAX_RENDERER_RESOURCE_REQUESTS
             || self.placement_commands.len() > MAX_RENDERER_PLACEMENT_COMMANDS
             || self.node_results.len() > MAX_RENDERER_NODE_RESULTS
@@ -899,7 +963,65 @@ impl RendererBackendPlan {
                 ));
             }
         }
+        let graphics_resources = self
+            .resource_requests
+            .iter()
+            .filter(|request| request.class() == RendererResourceClass::Graphics)
+            .count();
+        self.budget.check_resources(graphics_resources).map_err(RendererBackendError::budget)?;
+        self.budget
+            .check_placements(self.placement_commands.len())
+            .map_err(RendererBackendError::budget)?;
         Ok(())
+    }
+
+    /// Return a conservative upper bound for one protocol encoding.
+    ///
+    /// The estimate includes worst-case base64 expansion for every requested
+    /// RGBA resource plus bounded command metadata. It intentionally errs high
+    /// so a protocol adapter cannot begin an encoding that the admitted budget
+    /// cannot retain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when checked size arithmetic overflows.
+    pub fn conservative_encoded_size(&self) -> Result<usize, RendererBackendError> {
+        conservative_encoded_size(self)
+    }
+
+    /// Preflight the conservative encoded-size bound against this plan's
+    /// admitted graphics budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns a structured encoding error before an adapter allocates or
+    /// frames bytes when the conservative bound exceeds the budget.
+    pub fn preflight_encoded_size(&self) -> Result<usize, RendererEncodingError> {
+        self.validate().map_err(|error| RendererEncodingError::invalid_plan(error.to_string()))?;
+        let estimate = self
+            .conservative_encoded_size()
+            .map_err(|error| RendererEncodingError::invalid_plan(error.to_string()))?;
+        self.budget.check_encoded_bytes(estimate).map_err(RendererEncodingError::budget)?;
+        Ok(estimate)
+    }
+
+    /// Verify actual adapter output against the selected backend and budget.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the adapter returned bytes for another backend or
+    /// exceeded this plan's admitted encoded-byte limit.
+    pub fn verify_encoded_frame(
+        &self,
+        frame: &RendererEncodedFrame,
+    ) -> Result<(), RendererEncodingError> {
+        if frame.backend() != self.selected_backend() {
+            return Err(RendererEncodingError::output_mismatch(
+                self.selected_backend(),
+                frame.backend(),
+            ));
+        }
+        self.budget.check_encoded_bytes(frame.len()).map_err(RendererEncodingError::budget)
     }
 
     /// Encode this plan through a protocol-owned byte encoder.
@@ -914,7 +1036,10 @@ impl RendererBackendPlan {
         &self,
         encoder: &E,
     ) -> Result<RendererEncodedFrame, RendererEncodingError> {
-        encoder.encode(self)
+        self.preflight_encoded_size()?;
+        let frame = encoder.encode(self)?;
+        self.verify_encoded_frame(&frame)?;
+        Ok(frame)
     }
 }
 
@@ -936,23 +1061,36 @@ pub enum RendererBackendErrorKind {
 pub struct RendererBackendError {
     kind: RendererBackendErrorKind,
     message: String,
+    budget: Option<crate::GraphicsBudgetLimit>,
 }
 
 impl RendererBackendError {
     fn invalid(message: impl Into<String>) -> Self {
-        Self { kind: RendererBackendErrorKind::InvalidInput, message: message.into() }
+        Self { kind: RendererBackendErrorKind::InvalidInput, message: message.into(), budget: None }
     }
 
     fn limit(message: impl Into<String>) -> Self {
-        Self { kind: RendererBackendErrorKind::LimitExceeded, message: message.into() }
+        Self {
+            kind: RendererBackendErrorKind::LimitExceeded,
+            message: message.into(),
+            budget: None,
+        }
     }
 
     fn stale(message: impl Into<String>) -> Self {
-        Self { kind: RendererBackendErrorKind::StaleInput, message: message.into() }
+        Self { kind: RendererBackendErrorKind::StaleInput, message: message.into(), budget: None }
     }
 
     fn cell_lowering(message: impl Into<String>) -> Self {
-        Self { kind: RendererBackendErrorKind::CellLowering, message: message.into() }
+        Self { kind: RendererBackendErrorKind::CellLowering, message: message.into(), budget: None }
+    }
+
+    fn budget(error: GraphicsBudgetError) -> Self {
+        Self {
+            kind: RendererBackendErrorKind::LimitExceeded,
+            message: error.to_string(),
+            budget: error.limit(),
+        }
     }
 
     /// Return the stable failure classification.
@@ -966,6 +1104,12 @@ impl RendererBackendError {
     pub fn message(&self) -> &str {
         &self.message
     }
+
+    /// Return the exact graphics budget that rejected the value, if any.
+    #[must_use]
+    pub const fn budget_limit(&self) -> Option<crate::GraphicsBudgetLimit> {
+        self.budget
+    }
 }
 
 impl fmt::Display for RendererBackendError {
@@ -975,6 +1119,12 @@ impl fmt::Display for RendererBackendError {
 }
 
 impl std::error::Error for RendererBackendError {}
+
+impl From<GraphicsBudgetError> for RendererBackendError {
+    fn from(error: GraphicsBudgetError) -> Self {
+        Self::budget(error)
+    }
+}
 
 impl From<GraphicsFramePlanError> for RendererBackendError {
     fn from(error: GraphicsFramePlanError) -> Self {
@@ -994,6 +1144,10 @@ pub enum RendererEncodingErrorKind {
     InvalidPlan,
     /// The encoder cannot represent the selected backend.
     UnsupportedBackend,
+    /// Encoded output exceeded the admitted graphics budget.
+    BudgetExceeded,
+    /// The encoder returned output for a different selected backend.
+    OutputMismatch,
 }
 
 /// Error returned by a protocol-owned renderer byte encoder.
@@ -1001,11 +1155,46 @@ pub enum RendererEncodingErrorKind {
 pub struct RendererEncodingError {
     kind: RendererEncodingErrorKind,
     message: String,
+    budget: Option<crate::GraphicsBudgetLimit>,
 }
 
 impl RendererEncodingError {
-    fn invalid(message: impl Into<String>) -> Self {
-        Self { kind: RendererEncodingErrorKind::InvalidPlan, message: message.into() }
+    /// Construct an invalid-plan error for a protocol adapter.
+    #[must_use]
+    pub fn invalid_plan(message: impl Into<String>) -> Self {
+        Self { kind: RendererEncodingErrorKind::InvalidPlan, message: message.into(), budget: None }
+    }
+
+    /// Construct an unsupported-backend error for a protocol adapter.
+    #[must_use]
+    pub fn unsupported_backend(backend: RendererBackendKind) -> Self {
+        Self {
+            kind: RendererEncodingErrorKind::UnsupportedBackend,
+            message: format!("renderer backend {backend} is unsupported by this encoder"),
+            budget: None,
+        }
+    }
+
+    /// Construct a budget error while retaining its exact limit category.
+    #[must_use]
+    pub fn budget(error: GraphicsBudgetError) -> Self {
+        Self {
+            kind: RendererEncodingErrorKind::BudgetExceeded,
+            message: error.to_string(),
+            budget: error.limit(),
+        }
+    }
+
+    /// Construct an output/backend mismatch error.
+    #[must_use]
+    pub fn output_mismatch(expected: RendererBackendKind, actual: RendererBackendKind) -> Self {
+        Self {
+            kind: RendererEncodingErrorKind::OutputMismatch,
+            message: format!(
+                "renderer encoder returned {actual} output for selected {expected} backend"
+            ),
+            budget: None,
+        }
     }
 
     /// Return the stable failure classification.
@@ -1018,6 +1207,12 @@ impl RendererEncodingError {
     #[must_use]
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// Return the exact graphics budget that rejected the output, if any.
+    #[must_use]
+    pub const fn budget_limit(&self) -> Option<crate::GraphicsBudgetLimit> {
+        self.budget
     }
 }
 
@@ -1037,6 +1232,53 @@ pub struct RendererEncodedFrame {
 }
 
 impl RendererEncodedFrame {
+    /// Construct and validate an encoded frame from borrowed bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a budget error when the output exceeds `budget` or the budget
+    /// itself is invalid.
+    pub fn try_new(
+        backend: RendererBackendKind,
+        bytes: impl AsRef<[u8]>,
+        budget: GraphicsBudget,
+    ) -> Result<Self, RendererEncodingError> {
+        let bytes = bytes.as_ref();
+        budget.validate().map_err(RendererEncodingError::budget)?;
+        budget.check_encoded_bytes(bytes.len()).map_err(RendererEncodingError::budget)?;
+        Ok(Self { backend, bytes: bytes.to_vec() })
+    }
+
+    /// Construct and validate an encoded frame while taking ownership of its
+    /// already-produced bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a budget error when the output exceeds `budget` or the budget
+    /// itself is invalid.
+    pub fn try_from_vec(
+        backend: RendererBackendKind,
+        bytes: Vec<u8>,
+        budget: GraphicsBudget,
+    ) -> Result<Self, RendererEncodingError> {
+        budget.validate().map_err(RendererEncodingError::budget)?;
+        budget.check_encoded_bytes(bytes.len()).map_err(RendererEncodingError::budget)?;
+        Ok(Self { backend, bytes })
+    }
+
+    /// Compatibility spelling for [`Self::try_new`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a budget error when the output exceeds `budget`.
+    pub fn try_from_bytes(
+        backend: RendererBackendKind,
+        bytes: &[u8],
+        budget: GraphicsBudget,
+    ) -> Result<Self, RendererEncodingError> {
+        Self::try_new(backend, bytes, budget)
+    }
+
     /// Return the backend represented by these bytes.
     #[must_use]
     pub const fn backend(&self) -> RendererBackendKind {
@@ -1088,7 +1330,7 @@ impl RendererByteEncoder for DeterministicRendererEncoder {
         &self,
         plan: &RendererBackendPlan,
     ) -> Result<RendererEncodedFrame, RendererEncodingError> {
-        plan.validate().map_err(|error| RendererEncodingError::invalid(error.to_string()))?;
+        plan.preflight_encoded_size()?;
         let mut bytes = Vec::new();
         bytes.extend_from_slice(b"sytui:");
         bytes.extend_from_slice(plan.selected_backend().as_str().as_bytes());
@@ -1104,7 +1346,7 @@ impl RendererByteEncoder for DeterministicRendererEncoder {
             bytes.push(b'=');
             bytes.extend_from_slice(paint_node_kind_code(node.kind).as_bytes());
         }
-        Ok(RendererEncodedFrame { backend: plan.selected_backend(), bytes })
+        RendererEncodedFrame::try_from_vec(plan.selected_backend(), bytes, plan.budget())
     }
 }
 
@@ -1191,7 +1433,7 @@ pub fn plan_renderer_backend(
 ) -> Result<RendererBackendPlan, RendererBackendError> {
     validate_input(input)?;
     let cell = lower_cell_artifact(input.paint)?;
-    let selection = select_backend(requested, input.capabilities);
+    let selection = select_backend(requested, input.capabilities, input.graphics.geometry());
     let mut node_results = cell
         .nodes()
         .iter()
@@ -1272,6 +1514,8 @@ pub fn plan_renderer_backend(
     }
     let plan = RendererBackendPlan {
         revision: input.graphics.revision(),
+        budget: input.graphics.budget(),
+        geometry: input.graphics.geometry().cloned(),
         selection,
         cell,
         resource_requests,
@@ -1299,8 +1543,19 @@ fn validate_input(input: &RendererInput<'_>) -> Result<(), RendererBackendError>
 fn select_backend(
     requested: RendererBackendKind,
     capabilities: &RendererCapabilities,
+    graphics_identity: Option<&PixelGeometryIdentity>,
 ) -> RendererSelection {
-    if !requested.requires_capability() || capabilities.supports(requested) {
+    if !requested.requires_capability() {
+        return RendererSelection::Native(requested);
+    }
+    if let Some(reason) = geometry_identity_failure(capabilities, graphics_identity) {
+        return RendererSelection::Fallback {
+            requested,
+            selected: RendererBackendKind::Cell,
+            reason,
+        };
+    }
+    if capabilities.supports(requested) {
         return RendererSelection::Native(requested);
     }
     let reason = match capabilities.evidence(requested) {
@@ -1313,6 +1568,30 @@ fn select_backend(
         Some(_) | None => RendererFallbackReason::CapabilityUnsupported,
     };
     RendererSelection::Fallback { requested, selected: RendererBackendKind::Cell, reason }
+}
+
+fn geometry_identity_failure(
+    capabilities: &RendererCapabilities,
+    graphics: Option<&PixelGeometryIdentity>,
+) -> Option<RendererFallbackReason> {
+    let (Some(capability), Some(graphics)) = (capabilities.geometry_identity(), graphics) else {
+        return Some(RendererFallbackReason::MissingGeometry);
+    };
+    let capability_generation = capability.generation();
+    let graphics_generation = graphics.generation();
+    if capability_generation.session() != capabilities.session_generation() {
+        return Some(RendererFallbackReason::StaleSession);
+    }
+    if capability_generation.session() != graphics_generation.session() {
+        return Some(RendererFallbackReason::StaleSession);
+    }
+    if capability_generation.route() != graphics_generation.route() {
+        return Some(RendererFallbackReason::StaleRoute);
+    }
+    if capability_generation.resize() != graphics_generation.resize() {
+        return Some(RendererFallbackReason::StaleResize);
+    }
+    (capability != graphics).then_some(RendererFallbackReason::StaleGeometry)
 }
 
 fn lower_cell_artifact(paint: &PaintIR) -> Result<CellArtifact, RendererBackendError> {
@@ -1443,6 +1722,60 @@ fn push_resource_request(
     Ok(())
 }
 
+fn conservative_encoded_size(plan: &RendererBackendPlan) -> Result<usize, RendererBackendError> {
+    if plan.selected_backend() == RendererBackendKind::Cell {
+        return Ok(0);
+    }
+    let nodes =
+        plan.node_results.len().checked_mul(RENDERER_ENCODED_NODE_OVERHEAD).ok_or_else(|| {
+            RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+        })?;
+    let resources =
+        plan.resource_requests.len().checked_mul(RENDERER_ENCODED_RESOURCE_OVERHEAD).ok_or_else(
+            || RendererBackendError::invalid("renderer encoded-size estimate overflowed"),
+        )?;
+    let placements =
+        plan.placement_commands.len().checked_mul(RENDERER_ENCODED_PLACEMENT_OVERHEAD).ok_or_else(
+            || RendererBackendError::invalid("renderer encoded-size estimate overflowed"),
+        )?;
+    let mut total = RENDERER_ENCODED_FRAME_OVERHEAD
+        .checked_add(nodes)
+        .and_then(|value| value.checked_add(resources))
+        .and_then(|value| value.checked_add(placements))
+        .ok_or_else(|| {
+            RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+        })?;
+    for request in &plan.resource_requests {
+        if request.class() != RendererResourceClass::Graphics {
+            continue;
+        }
+        let (width, height) = request.dimensions().ok_or_else(|| {
+            RendererBackendError::stale("graphics resource request is missing dimensions")
+        })?;
+        let pixels = usize::try_from(width)
+            .ok()
+            .and_then(|width| {
+                usize::try_from(height).ok().and_then(|height| width.checked_mul(height))
+            })
+            .ok_or_else(|| {
+                RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+            })?;
+        let raw = pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+            RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+        })?;
+        let rounded = raw.checked_add(2).ok_or_else(|| {
+            RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+        })?;
+        let encoded = (rounded / 3).checked_mul(4).ok_or_else(|| {
+            RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+        })?;
+        total = total.checked_add(encoded).ok_or_else(|| {
+            RendererBackendError::invalid("renderer encoded-size estimate overflowed")
+        })?;
+    }
+    Ok(total)
+}
+
 fn map_cell_error(error: &CellLoweringError) -> RendererBackendError {
     let message = error.message().to_owned();
     match error.kind() {
@@ -1501,7 +1834,10 @@ fn unsupported_reason(reason: CellFallbackReason) -> RendererUnsupportedReason {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{GraphicsFrameResource, PaintNode};
+    use crate::{
+        GraphicsFrameResource, LayoutResult, LayoutViewport, PaintNode, PixelDimensions,
+        PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    };
 
     fn image_resource() -> Result<(PaintResourceRef, GraphicsFrameResource), RendererBackendError> {
         let reference = PaintResourceRef::image(1, 1)
@@ -1515,12 +1851,41 @@ mod tests {
             .map_err(|error| RendererBackendError::invalid(error.to_string()))
     }
 
+    fn geometry(
+        session: u64,
+        route: &str,
+        resize: u64,
+        columns: u16,
+    ) -> Result<PixelGeometry, RendererBackendError> {
+        let viewport = LayoutViewport { columns: columns.into(), rows: 5 };
+        let layout =
+            LayoutResult { viewport, placements: Vec::new(), active_conditions: Vec::new() };
+        let generation = PixelGeometryGeneration::new(session, route, resize)
+            .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        let cell = PixelDimensions::try_new(8, 16)
+            .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        let window = PixelDimensions::try_new(u32::from(columns) * 8, 80)
+            .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        let witness = PixelGeometryWitness::try_new(
+            viewport,
+            generation.clone(),
+            PixelGeometryEvidence::observed(cell, generation.clone()),
+            PixelGeometryEvidence::observed(window, generation.clone()),
+        )
+        .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+            .map_err(|error| RendererBackendError::invalid(error.to_string()))?
+            .ok_or_else(|| RendererBackendError::invalid("geometry observation was unavailable"))
+    }
+
     #[test]
     fn unknown_kitty_evidence_is_an_explicit_cell_fallback() -> Result<(), RendererBackendError> {
         let (reference, _) = image_resource()?;
         let paint = image_paint(reference)?;
-        let graphics = GraphicsFramePlan::empty();
-        let capabilities = RendererCapabilities::cell_only(7);
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let graphics = GraphicsFramePlan::for_geometry(&geometry);
+        let capabilities =
+            RendererCapabilities::cell_only(7).with_geometry_identity(geometry.identity());
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -1543,14 +1908,15 @@ mod tests {
     {
         let (reference, resource) = image_resource()?;
         let paint = image_paint(reference)?;
-        let mut graphics = GraphicsFramePlan::empty();
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
         graphics.push_resource(resource)?;
         graphics.push_placement(GraphicsFramePlacement::new(
             9,
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::kitty_only(7);
+        let capabilities = RendererCapabilities::for_geometry(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = FakeRendererBackend::new(RendererBackendKind::KittyGraphics).plan(&input)?;
 
@@ -1572,17 +1938,35 @@ mod tests {
     fn media_selection_requires_its_own_positive_evidence() -> Result<(), RendererBackendError> {
         let (reference, resource) = image_resource()?;
         let paint = image_paint(reference)?;
-        let mut graphics = GraphicsFramePlan::empty();
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
         graphics.push_resource(resource)?;
         graphics.push_placement(GraphicsFramePlacement::new(
             9,
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities =
-            RendererCapabilities::new(7).with_media(RendererCapabilityEvidence::supported(7));
-        let input = RendererInput::new(&paint, &graphics, &capabilities);
-        let plan = MediaBackend.plan(&input)?;
+        let kitty_only = RendererCapabilities::for_geometry(&geometry);
+        let input = RendererInput::new(&paint, &graphics, &kitty_only);
+        let kitty_only_plan = MediaBackend.plan(&input)?;
+        assert_eq!(kitty_only_plan.selected_backend(), RendererBackendKind::Cell);
+        assert_eq!(
+            kitty_only_plan.selection().fallback_reason(),
+            Some(RendererFallbackReason::CapabilityUnknown)
+        );
+        let unsupported_media = RendererCapabilities::for_geometry(&geometry)
+            .with_media(RendererCapabilityEvidence::unsupported(7));
+        let unsupported_plan =
+            MediaBackend.plan(&RendererInput::new(&paint, &graphics, &unsupported_media))?;
+        assert_eq!(unsupported_plan.selected_backend(), RendererBackendKind::Cell);
+        assert_eq!(
+            unsupported_plan.selection().fallback_reason(),
+            Some(RendererFallbackReason::CapabilityUnsupported)
+        );
+        let capabilities = RendererCapabilities::new(7)
+            .with_media(RendererCapabilityEvidence::supported(7))
+            .with_geometry_identity(geometry.identity());
+        let plan = MediaBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
 
         assert_eq!(plan.selected_backend(), RendererBackendKind::Media);
         assert!(!plan.is_fallback());
@@ -1600,12 +1984,13 @@ mod tests {
             PaintNode::image(image, PaintRect::new(3, 0, 2, 2)),
         ])
         .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
-        let mut graphics = GraphicsFramePlan::empty();
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
         graphics.push_resource(resource)?;
         graphics.push_placement(
             GraphicsFramePlacement::new(9, image, PaintRect::new(3, 0, 2, 2)).with_source_order(1),
         )?;
-        let capabilities = RendererCapabilities::kitty_only(7);
+        let capabilities = RendererCapabilities::for_geometry(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -1630,14 +2015,15 @@ mod tests {
         let (reference, resource) = image_resource()?;
         let paint = image_paint(reference)?;
         let original = paint.serialize_debug();
-        let mut graphics = GraphicsFramePlan::empty();
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
         graphics.push_resource(resource)?;
         graphics.push_placement(GraphicsFramePlacement::new(
             9,
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities = RendererCapabilities::kitty_only(7);
+        let capabilities = RendererCapabilities::for_geometry(&geometry);
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = FakeRendererBackend::new(RendererBackendKind::KittyGraphics).plan(&input)?;
         let encoder = DeterministicRendererEncoder;
@@ -1659,15 +2045,16 @@ mod tests {
     -> Result<(), RendererBackendError> {
         let (reference, resource) = image_resource()?;
         let paint = image_paint(reference)?;
-        let mut graphics = GraphicsFramePlan::empty();
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
         graphics.push_resource(resource)?;
         graphics.push_placement(GraphicsFramePlacement::new(
             9,
             reference,
             PaintRect::new(3, 4, 2, 2),
         ))?;
-        let capabilities =
-            RendererCapabilities::new(7).with_kitty(RendererCapabilityEvidence::supported(6));
+        let capabilities = RendererCapabilities::for_geometry(&geometry)
+            .with_kitty(RendererCapabilityEvidence::supported(6));
         let input = RendererInput::new(&paint, &graphics, &capabilities);
         let plan = KittyGraphicsBackend.plan(&input)?;
 
@@ -1677,6 +2064,167 @@ mod tests {
             Some(RendererFallbackReason::StaleCapability)
         );
         assert!(plan.placement_commands().is_empty());
+        Ok(())
+    }
+
+    fn selection_for_geometry(
+        frame_geometry: &PixelGeometry,
+        capabilities: &RendererCapabilities,
+    ) -> Result<RendererSelection, RendererBackendError> {
+        let (reference, resource) = image_resource()?;
+        let paint = image_paint(reference)?;
+        let mut graphics = GraphicsFramePlan::for_geometry(frame_geometry);
+        graphics.push_resource(resource)?;
+        graphics.push_placement(GraphicsFramePlacement::new(
+            9,
+            reference,
+            PaintRect::new(3, 4, 2, 2),
+        ))?;
+        let input = RendererInput::new(&paint, &graphics, capabilities);
+        Ok(KittyGraphicsBackend.plan(&input)?.selection())
+    }
+
+    #[test]
+    fn optional_backends_require_a_matching_full_geometry_identity()
+    -> Result<(), RendererBackendError> {
+        let frame = geometry(7, "kitty", 1, 10)?;
+        let same = RendererCapabilities::for_geometry(&frame);
+        assert_eq!(
+            selection_for_geometry(&frame, &same)?.selected(),
+            RendererBackendKind::KittyGraphics
+        );
+
+        let stale_session = RendererCapabilities::for_geometry(&geometry(6, "kitty", 1, 10)?);
+        assert_eq!(
+            selection_for_geometry(&frame, &stale_session)?.fallback_reason(),
+            Some(RendererFallbackReason::StaleSession)
+        );
+        let stale_route = RendererCapabilities::for_geometry(&geometry(7, "other", 1, 10)?);
+        assert_eq!(
+            selection_for_geometry(&frame, &stale_route)?.fallback_reason(),
+            Some(RendererFallbackReason::StaleRoute)
+        );
+        let stale_resize = RendererCapabilities::for_geometry(&geometry(7, "kitty", 2, 10)?);
+        assert_eq!(
+            selection_for_geometry(&frame, &stale_resize)?.fallback_reason(),
+            Some(RendererFallbackReason::StaleResize)
+        );
+        let stale_geometry = RendererCapabilities::for_geometry(&geometry(7, "kitty", 1, 11)?);
+        assert_eq!(
+            selection_for_geometry(&frame, &stale_geometry)?.fallback_reason(),
+            Some(RendererFallbackReason::StaleGeometry)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn missing_geometry_evidence_falls_back_even_with_positive_kitty_proof()
+    -> Result<(), RendererBackendError> {
+        let frame = geometry(7, "kitty", 1, 10)?;
+        let graphics = GraphicsFramePlan::for_geometry(&frame);
+        let capabilities = RendererCapabilities::kitty_only(7);
+        let (reference, resource) = image_resource()?;
+        let paint = image_paint(reference)?;
+        let mut graphics = graphics;
+        graphics.push_resource(resource)?;
+        graphics.push_placement(GraphicsFramePlacement::new(
+            9,
+            reference,
+            PaintRect::new(3, 4, 2, 2),
+        ))?;
+        let input = RendererInput::new(&paint, &graphics, &capabilities);
+        let selection = KittyGraphicsBackend.plan(&input)?.selection();
+
+        assert_eq!(selection.selected(), RendererBackendKind::Cell);
+        assert_eq!(selection.fallback_reason(), Some(RendererFallbackReason::MissingGeometry));
+        Ok(())
+    }
+
+    #[test]
+    fn conservative_encoded_size_is_checked_before_adapter_encoding()
+    -> Result<(), RendererBackendError> {
+        let (reference, resource) = image_resource()?;
+        let paint = image_paint(reference)?;
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let budget = GraphicsBudget { max_encoded_bytes: 512, ..GraphicsBudget::default() };
+        let mut graphics = GraphicsFramePlan::for_geometry_with_budget(&geometry, budget)?;
+        graphics.push_resource(resource)?;
+        graphics.push_placement(GraphicsFramePlacement::new(
+            9,
+            reference,
+            PaintRect::new(3, 4, 2, 2),
+        ))?;
+        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let input = RendererInput::new(&paint, &graphics, &capabilities);
+        let plan = KittyGraphicsBackend.plan(&input)?;
+
+        assert!(plan.conservative_encoded_size()? > budget.max_encoded_bytes);
+        let error = match plan.preflight_encoded_size() {
+            Ok(_) => {
+                return Err(RendererBackendError::invalid("encoded preflight unexpectedly passed"));
+            }
+            Err(error) => error,
+        };
+        assert_eq!(error.kind(), RendererEncodingErrorKind::BudgetExceeded);
+        assert_eq!(error.budget_limit(), Some(crate::GraphicsBudgetLimit::EncodedBytes));
+
+        let mismatch = RendererEncodedFrame::try_from_vec(
+            RendererBackendKind::Cell,
+            Vec::new(),
+            GraphicsBudget::default(),
+        )
+        .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        let error = match plan.verify_encoded_frame(&mismatch) {
+            Ok(()) => {
+                return Err(RendererBackendError::invalid("backend mismatch unexpectedly passed"));
+            }
+            Err(error) => error,
+        };
+        assert_eq!(error.kind(), RendererEncodingErrorKind::OutputMismatch);
+        Ok(())
+    }
+
+    struct OversizedEncoder;
+
+    impl RendererByteEncoder for OversizedEncoder {
+        fn encode(
+            &self,
+            plan: &RendererBackendPlan,
+        ) -> Result<RendererEncodedFrame, RendererEncodingError> {
+            RendererEncodedFrame::try_from_vec(
+                plan.selected_backend(),
+                vec![0; 2048],
+                GraphicsBudget::default(),
+            )
+        }
+    }
+
+    #[test]
+    fn actual_encoder_output_is_verified_against_the_admitted_budget()
+    -> Result<(), RendererBackendError> {
+        let (reference, resource) = image_resource()?;
+        let paint = image_paint(reference)?;
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let budget = GraphicsBudget { max_encoded_bytes: 1024, ..GraphicsBudget::default() };
+        let mut graphics = GraphicsFramePlan::for_geometry_with_budget(&geometry, budget)?;
+        graphics.push_resource(resource)?;
+        graphics.push_placement(GraphicsFramePlacement::new(
+            9,
+            reference,
+            PaintRect::new(3, 4, 2, 2),
+        ))?;
+        let capabilities = RendererCapabilities::for_geometry(&geometry);
+        let input = RendererInput::new(&paint, &graphics, &capabilities);
+        let plan = KittyGraphicsBackend.plan(&input)?;
+        let error = match plan.encode(&OversizedEncoder) {
+            Ok(_) => {
+                return Err(RendererBackendError::invalid("oversized output unexpectedly passed"));
+            }
+            Err(error) => error,
+        };
+
+        assert_eq!(error.kind(), RendererEncodingErrorKind::BudgetExceeded);
+        assert_eq!(error.budget_limit(), Some(crate::GraphicsBudgetLimit::EncodedBytes));
         Ok(())
     }
 }
