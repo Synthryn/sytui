@@ -283,10 +283,6 @@ impl UtilityToken {
     }
 
     /// Important markers are not admitted by this grammar.
-    #[expect(
-        clippy::unused_self,
-        reason = "The method mirrors other token predicates in the public parser API."
-    )]
     pub const fn is_important(&self) -> bool {
         false
     }
@@ -395,24 +391,31 @@ impl StyleUtilityParser {
     }
 
     /// Tokenize one ordered class list.
-    #[expect(
-        clippy::unused_self,
-        reason = "The parser is intentionally stateless; the value keeps adapter calls uniform."
-    )]
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UtilityParseError`] when the source violates a bounded
+    /// class-list, token, escape, delimiter, or identifier rule.
     pub fn tokenize(self, source: &str) -> Result<ParsedUtilityList, UtilityParseError> {
         tokenize_utility_list(source)
     }
 
     /// Parse one ordered class list.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UtilityParseError`] when the source violates a bounded
+    /// class-list, token, escape, delimiter, or identifier rule.
     pub fn parse(self, source: &str) -> Result<ParsedUtilityList, UtilityParseError> {
         self.tokenize(source)
     }
 
     /// Parse a source expected to contain exactly one utility token.
-    #[expect(
-        clippy::unused_self,
-        reason = "The parser is intentionally stateless; the value keeps adapter calls uniform."
-    )]
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UtilityParseError`] when the source is malformed or contains
+    /// more than one token.
     pub fn token(self, source: &str) -> Result<UtilityToken, UtilityParseError> {
         parse_utility_token(source)
     }
@@ -422,6 +425,11 @@ impl StyleUtilityParser {
 pub type UtilityParser = StyleUtilityParser;
 
 /// Tokenize one ordered class list with exact source provenance.
+///
+/// # Errors
+///
+/// Returns [`UtilityParseError`] when the source violates a bounded
+/// class-list, token, escape, delimiter, or identifier rule.
 pub fn tokenize_utility_list(source: &str) -> Result<ParsedUtilityList, UtilityParseError> {
     if source.len() > MAX_CLASS_NAME_LENGTH {
         return Err(UtilityParseError::new(
@@ -461,11 +469,21 @@ pub fn tokenize_utility_list(source: &str) -> Result<ParsedUtilityList, UtilityP
 }
 
 /// Compatibility spelling for callers that use `class` terminology.
+///
+/// # Errors
+///
+/// Returns [`UtilityParseError`] when the source violates a bounded
+/// class-list, token, escape, delimiter, or identifier rule.
 pub fn tokenize_class_list(source: &str) -> Result<ParsedClassList, UtilityParseError> {
     tokenize_utility_list(source)
 }
 
 /// Parse one source containing exactly one utility token.
+///
+/// # Errors
+///
+/// Returns [`UtilityParseError`] when the source is malformed or contains
+/// more than one token.
 pub fn parse_utility_token(source: &str) -> Result<UtilityToken, UtilityParseError> {
     let parsed = tokenize_utility_list(source)?;
     let source_span = parsed.span();
@@ -888,6 +906,11 @@ impl StyleUtilityInterner {
     }
 
     /// Parse and retain a source once, returning the existing entry on a hit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UtilityParseError`] when the source is malformed, exceeds a
+    /// grammar bound, or the interner has reached its entry limit.
     pub fn intern(&mut self, source: &str) -> Result<InternedUtilityList, UtilityParseError> {
         if source.len() > MAX_CLASS_NAME_LENGTH {
             return Err(UtilityParseError::new(
