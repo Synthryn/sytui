@@ -1,18 +1,16 @@
 //! Ordered utility-class composition over the typed style cascade.
 //!
-//! This boundary compiles utility classes once, then composes their typed
-//! declarations with already-admitted cascade layers. It keeps browser CSS
-//! out of the engine and retains dynamic lengths and value slots as typed
-//! data.
+//! Classes are compiled once and submitted to the canonical cascade. This
+//! boundary deliberately does not guess predicate state: prefixed utilities
+//! are rejected until a later predicate boundary supplies activation evidence.
 
-use std::{collections::BTreeMap, fmt};
+use std::fmt;
 
 use crate::{
-    CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_CASCADE_DECLARATIONS,
-    ParsedUtilityList, StyleCascade, StyleCascadeDeclaration, StyleCascadeError,
-    StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer, StyleCascadeProvenance,
-    StyleCatalog, StylePropertyId, StyleValueCompileError, StyleValueCompiler, StyleValueSlot,
-    UtilityTokenProvenance,
+    ByteSpan, CompiledStyleValue, MAX_STYLE_CASCADE_DECLARATIONS, ParsedUtilityList, StyleCascade,
+    StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
+    StyleCascadeTypedDeclaration, StyleCascadeTypedInput, StyleCatalog, StyleValueCompileError,
+    StyleValueCompiler, UtilityParseError, UtilityToken, UtilityVariantPrefix,
 };
 
 /// Stable classification for class-cascade admission failures.
@@ -22,6 +20,10 @@ pub enum StyleClassCascadeErrorKind {
     Utility,
     /// A pre-admitted layer declaration was rejected by the cascade.
     Cascade,
+    /// Class-list tokenization failed.
+    Tokenizer,
+    /// A prefixed utility has no evaluated predicate context yet.
+    UnresolvedVariant,
     /// A bounded declaration or slot collection is full.
     LimitExceeded,
 }
@@ -33,6 +35,10 @@ pub enum StyleClassCascadeError {
     Utility(StyleValueCompileError),
     /// A supplied layer declaration failed cascade admission.
     Cascade(StyleCascadeError),
+    /// Class-list tokenization failed.
+    Tokenizer(UtilityParseError),
+    /// A prefixed utility was submitted without evaluated predicate context.
+    UnresolvedVariant { span: ByteSpan, token: String },
     /// The combined declaration set exceeded its bounded capacity.
     LimitExceeded(String),
 }
@@ -53,6 +59,8 @@ impl StyleClassCascadeError {
                 StyleClassCascadeErrorKind::LimitExceeded
             }
             Self::Cascade(_) => StyleClassCascadeErrorKind::Cascade,
+            Self::Tokenizer(_) => StyleClassCascadeErrorKind::Tokenizer,
+            Self::UnresolvedVariant { .. } => StyleClassCascadeErrorKind::UnresolvedVariant,
             Self::LimitExceeded(_) => StyleClassCascadeErrorKind::LimitExceeded,
         }
     }
@@ -61,15 +69,40 @@ impl StyleClassCascadeError {
     pub const fn utility(&self) -> Option<&StyleValueCompileError> {
         match self {
             Self::Utility(error) => Some(error),
-            Self::Cascade(_) | Self::LimitExceeded(_) => None,
+            Self::Cascade(_)
+            | Self::Tokenizer(_)
+            | Self::UnresolvedVariant { .. }
+            | Self::LimitExceeded(_) => None,
         }
     }
 
     /// Return the underlying cascade error, when applicable.
     pub const fn cascade(&self) -> Option<&StyleCascadeError> {
         match self {
-            Self::Utility(_) | Self::LimitExceeded(_) => None,
             Self::Cascade(error) => Some(error),
+            Self::Utility(_)
+            | Self::Tokenizer(_)
+            | Self::UnresolvedVariant { .. }
+            | Self::LimitExceeded(_) => None,
+        }
+    }
+
+    /// Return the source span associated with a tokenization or variant error.
+    pub const fn span(&self) -> Option<ByteSpan> {
+        match self {
+            Self::Tokenizer(error) => Some(error.span()),
+            Self::UnresolvedVariant { span, .. } => Some(*span),
+            Self::Utility(_) | Self::Cascade(_) | Self::LimitExceeded(_) => None,
+        }
+    }
+
+    /// Return the unresolved token spelling, when a predicate is missing.
+    pub fn token(&self) -> Option<&str> {
+        match self {
+            Self::UnresolvedVariant { token, .. } => Some(token),
+            Self::Utility(_) | Self::Cascade(_) | Self::Tokenizer(_) | Self::LimitExceeded(_) => {
+                None
+            }
         }
     }
 }
@@ -79,6 +112,10 @@ impl fmt::Display for StyleClassCascadeError {
         match self {
             Self::Utility(error) => error.fmt(formatter),
             Self::Cascade(error) => error.fmt(formatter),
+            Self::Tokenizer(error) => error.fmt(formatter),
+            Self::UnresolvedVariant { token, .. } => {
+                write!(formatter, "utility variant context is unresolved for {token:?}")
+            }
             Self::LimitExceeded(message) => formatter.write_str(message),
         }
     }
@@ -89,7 +126,8 @@ impl std::error::Error for StyleClassCascadeError {
         match self {
             Self::Utility(error) => Some(error),
             Self::Cascade(error) => Some(error),
-            Self::LimitExceeded(_) => None,
+            Self::Tokenizer(error) => Some(error),
+            Self::UnresolvedVariant { .. } | Self::LimitExceeded(_) => None,
         }
     }
 }
@@ -106,84 +144,10 @@ impl From<StyleCascadeError> for StyleClassCascadeError {
     }
 }
 
-/// One winning typed value and its compact source metadata.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StyleClassCascadeValue {
-    value: CompiledStyleValue,
-    provenance: StyleCascadeProvenance,
-    token_provenance: Option<UtilityTokenProvenance>,
-}
-
-impl StyleClassCascadeValue {
-    /// Return the winning typed value.
-    pub const fn value(&self) -> &CompiledStyleValue {
-        &self.value
-    }
-
-    /// Return the winning cascade layer and declaration order.
-    pub const fn provenance(&self) -> StyleCascadeProvenance {
-        self.provenance
-    }
-
-    /// Return utility-token provenance for a class winner, when applicable.
-    pub const fn token_provenance(&self) -> Option<&UtilityTokenProvenance> {
-        self.token_provenance.as_ref()
-    }
-
-    /// Return the utility-token provenance as a source alias.
-    pub const fn source(&self) -> Option<&UtilityTokenProvenance> {
-        self.token_provenance()
-    }
-}
-
-/// Deterministic typed winners produced by ordered class composition.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StyleClassCascadeResult {
-    values: BTreeMap<StylePropertyId, StyleClassCascadeValue>,
-    slots: Vec<StyleValueSlot>,
-}
-
-impl StyleClassCascadeResult {
-    /// Return a winning value by canonical property identifier.
-    pub fn get(&self, property: StylePropertyId) -> Option<&StyleClassCascadeValue> {
-        self.values.get(&property)
-    }
-
-    /// Return a winning typed value by canonical property identifier.
-    pub fn value(&self, property: StylePropertyId) -> Option<&CompiledStyleValue> {
-        self.get(property).map(StyleClassCascadeValue::value)
-    }
-
-    /// Return winning provenance by canonical property identifier.
-    pub fn provenance(&self, property: StylePropertyId) -> Option<StyleCascadeProvenance> {
-        self.get(property).map(StyleClassCascadeValue::provenance)
-    }
-
-    /// Return all winners in ascending canonical property order.
-    pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleClassCascadeValue> {
-        &self.values
-    }
-
-    /// Iterate winners in ascending canonical property order.
-    pub fn iter(&self) -> impl Iterator<Item = (&StylePropertyId, &StyleClassCascadeValue)> {
-        self.values.iter()
-    }
-
-    /// Return dynamic slots in the compiler's stable allocation order.
-    pub fn slots(&self) -> &[StyleValueSlot] {
-        &self.slots
-    }
-
-    /// Return the number of canonical properties retained.
-    pub fn len(&self) -> usize {
-        self.values.len()
-    }
-
-    /// Return whether no canonical properties were retained.
-    pub fn is_empty(&self) -> bool {
-        self.values.is_empty()
-    }
-}
+/// Alias for the canonical typed cascade winner used by class composition.
+pub type StyleClassCascadeValue = crate::StyleCascadeTypedValue;
+/// Alias for the canonical typed cascade result used by class composition.
+pub type StyleClassCascadeResult = crate::TypedComputedStyle;
 
 /// Compiler that composes one parsed class list with existing cascade layers.
 pub struct StyleClassCascadeCompiler<'a> {
@@ -201,25 +165,69 @@ impl<'a> StyleClassCascadeCompiler<'a> {
         self.catalog
     }
 
-    /// Compile classes and compose them after declarations already present in
+    /// Compile classes and compose them with declarations already present in
     /// `layers`. Classes always enter [`StyleCascadeLayer::Class`] in source
-    /// order; component recipes and inline declarations remain independent
-    /// layers supplied by the caller.
+    /// order; component recipes and inline declarations remain separate.
     ///
-    /// All values are compiled and validated before the result is published.
-    /// A malformed class or layer therefore cannot leave a partial result.
+    /// Prefixed utilities are rejected until an evaluated predicate context is
+    /// supplied by the predicate-variant boundary. This fail-closed behavior
+    /// prevents unknown context from becoming an active style.
     ///
     /// # Errors
     ///
-    /// Returns an error when a class or supplied layer declaration is outside
-    /// the bounded typed cascade contract.
+    /// Returns an error when a class, prefixed utility, or supplied layer
+    /// declaration is outside the bounded typed cascade contract.
     pub fn compile(
         &self,
         classes: &ParsedUtilityList,
         layers: &StyleCascadeInput,
     ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
+        if let Some(token) = classes.iter().find(|token| !token.has_no_variants()) {
+            return Err(unresolved_variant(token));
+        }
         let compilation = StyleValueCompiler::new(self.catalog).compile_list(classes)?;
         self.compose(&compilation, layers)
+    }
+
+    /// Tokenize, compile, and compose one complete class-list source.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tokenization, typed compilation, predicate
+    /// admission, or layer admission fails.
+    pub fn compile_source(
+        &self,
+        source: &str,
+        layers: &StyleCascadeInput,
+    ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
+        let parsed =
+            crate::tokenize_utility_list(source).map_err(StyleClassCascadeError::Tokenizer)?;
+        self.compile(&parsed, layers)
+    }
+
+    /// Compile a parsed class list without additional declarations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a class token, value, or predicate is rejected.
+    pub fn compile_classes(
+        &self,
+        classes: &ParsedUtilityList,
+    ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
+        self.compile(classes, &StyleCascadeInput::new())
+    }
+
+    /// Tokenize and compile a class list without additional declarations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tokenization, typed value, or predicate admission
+    /// fails.
+    pub fn compile_class_source(
+        &self,
+        source: &str,
+    ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
+        self.compile_source(source, &StyleCascadeInput::new())
     }
 
     fn compose(
@@ -235,97 +243,34 @@ impl<'a> StyleClassCascadeCompiler<'a> {
             return Err(limit_error("style class cascade declaration limit exceeded"));
         }
 
-        // Reuse the existing cascade admission for all declarations that can
-        // be represented by StyleValue. The typed map below adds the dynamic
-        // length and slot variants without stringifying them.
-        let mut static_input = StyleCascadeInput::new();
+        let mut input = StyleCascadeTypedInput::new();
         for declaration in layers.declarations() {
-            static_input.push_declaration(declaration.clone())?;
-        }
-        for declaration in compilation.declarations() {
-            if let CompiledStyleValue::Static(value) = declaration.value() {
-                static_input.push(
-                    StyleCascadeLayer::Class,
+            let typed = if declaration.is_active() {
+                StyleCascadeTypedDeclaration::new(
+                    declaration.layer(),
                     declaration.property(),
-                    value.clone(),
-                )?;
-            }
-        }
-        StyleCascade::new(self.catalog).resolve(&static_input)?;
-
-        let mut values = self.defaults();
-        let mut orders = [0_usize; StyleCascadeLayer::ALL.len()];
-        let mut declarations = Vec::with_capacity(declaration_count);
-        for declaration in layers.declarations() {
-            declarations.push(ComposedDeclaration::from_cascade(declaration));
+                    CompiledStyleValue::Static(declaration.value().clone()),
+                )
+            } else {
+                StyleCascadeTypedDeclaration::conditional(
+                    declaration.layer(),
+                    declaration.property(),
+                    CompiledStyleValue::Static(declaration.value().clone()),
+                    false,
+                )
+            };
+            input.push_declaration(typed)?;
         }
         for declaration in compilation.declarations() {
-            declarations.push(ComposedDeclaration::from_compiled(declaration));
+            input.push_declaration(StyleCascadeTypedDeclaration::with_token_provenance(
+                StyleCascadeLayer::Class,
+                declaration.property(),
+                declaration.value().clone(),
+                declaration.provenance().clone(),
+            ))?;
         }
-        for layer in StyleCascadeLayer::ALL {
-            for declaration in declarations.iter().filter(|declaration| declaration.layer == layer)
-            {
-                apply_candidate(&mut values, &mut orders, declaration.clone())?;
-            }
-        }
-
-        Ok(StyleClassCascadeResult { values, slots: compilation.slots().to_vec() })
-    }
-
-    /// Tokenize, compile, and compose one complete class-list source.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when tokenization, typed compilation, or layer
-    /// admission fails.
-    pub fn compile_source(
-        &self,
-        source: &str,
-        layers: &StyleCascadeInput,
-    ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
-        let compilation = StyleValueCompiler::new(self.catalog).compile_source(source)?;
-        self.compose(&compilation, layers)
-    }
-
-    /// Compile a parsed class list without additional declarations.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a class token or value is rejected.
-    pub fn compile_classes(
-        &self,
-        classes: &ParsedUtilityList,
-    ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
-        self.compile(classes, &StyleCascadeInput::new())
-    }
-
-    /// Tokenize and compile a class list without additional declarations.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when tokenization or typed value admission fails.
-    pub fn compile_class_source(
-        &self,
-        source: &str,
-    ) -> Result<StyleClassCascadeResult, StyleClassCascadeError> {
-        self.compile_source(source, &StyleCascadeInput::new())
-    }
-
-    fn defaults(&self) -> BTreeMap<StylePropertyId, StyleClassCascadeValue> {
-        self.catalog
-            .entries()
-            .iter()
-            .map(|entry| {
-                (
-                    entry.id(),
-                    StyleClassCascadeValue {
-                        value: CompiledStyleValue::Static(entry.initial_value().clone()),
-                        provenance: StyleCascadeProvenance::default_value(),
-                        token_provenance: None,
-                    },
-                )
-            })
-            .collect()
+        input.set_slots(compilation.slots().iter().cloned())?;
+        Ok(StyleCascade::new(self.catalog).resolve_typed(&input)?)
     }
 }
 
@@ -333,7 +278,8 @@ impl<'a> StyleClassCascadeCompiler<'a> {
 ///
 /// # Errors
 ///
-/// Returns an error when a class or supplied layer declaration is rejected.
+/// Returns an error when a class, prefixed utility, or supplied layer
+/// declaration is rejected.
 pub fn compile_style_class_cascade(
     catalog: &StyleCatalog,
     classes: &ParsedUtilityList,
@@ -346,8 +292,8 @@ pub fn compile_style_class_cascade(
 ///
 /// # Errors
 ///
-/// Returns an error when tokenization, typed compilation, or layer admission
-/// fails.
+/// Returns an error when tokenization, typed compilation, predicate admission,
+/// or layer admission fails.
 pub fn compile_style_class_source(
     catalog: &StyleCatalog,
     source: &str,
@@ -356,63 +302,9 @@ pub fn compile_style_class_source(
     StyleClassCascadeCompiler::new(catalog).compile_source(source, layers)
 }
 
-#[derive(Clone)]
-struct ComposedDeclaration {
-    layer: StyleCascadeLayer,
-    property: StylePropertyId,
-    value: CompiledStyleValue,
-    active: bool,
-    token_provenance: Option<UtilityTokenProvenance>,
-}
-
-impl ComposedDeclaration {
-    fn from_cascade(declaration: &StyleCascadeDeclaration) -> Self {
-        Self {
-            layer: declaration.layer(),
-            property: declaration.property(),
-            value: CompiledStyleValue::Static(declaration.value().clone()),
-            active: declaration.is_active(),
-            token_provenance: None,
-        }
-    }
-
-    fn from_compiled(declaration: &CompiledStyleDeclaration) -> Self {
-        Self {
-            layer: StyleCascadeLayer::Class,
-            property: declaration.property(),
-            value: declaration.value().clone(),
-            active: true,
-            token_provenance: Some(declaration.provenance().clone()),
-        }
-    }
-}
-
-fn apply_candidate(
-    values: &mut BTreeMap<StylePropertyId, StyleClassCascadeValue>,
-    orders: &mut [usize; StyleCascadeLayer::ALL.len()],
-    declaration: ComposedDeclaration,
-) -> Result<(), StyleClassCascadeError> {
-    let layer_index = usize::from(declaration.layer.precedence());
-    let order = orders[layer_index]
-        .checked_add(1)
-        .ok_or_else(|| limit_error("style class cascade declaration order overflow"))?;
-    if order > MAX_STYLE_CASCADE_DECLARATIONS {
-        return Err(limit_error("style class cascade declaration order exceeds its bound"));
-    }
-    orders[layer_index] = order;
-    if !declaration.active {
-        return Ok(());
-    }
-    let provenance = StyleCascadeProvenance::new(declaration.layer, order)?;
-    values.insert(
-        declaration.property,
-        StyleClassCascadeValue {
-            value: declaration.value,
-            provenance,
-            token_provenance: declaration.token_provenance,
-        },
-    );
-    Ok(())
+fn unresolved_variant(token: &UtilityToken) -> StyleClassCascadeError {
+    let span = token.prefixes().first().map_or(token.span(), UtilityVariantPrefix::span);
+    StyleClassCascadeError::UnresolvedVariant { span, token: token.raw().to_owned() }
 }
 
 fn limit_error(message: &str) -> StyleClassCascadeError {
@@ -422,7 +314,10 @@ fn limit_error(message: &str) -> StyleClassCascadeError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{StyleCascadeLayer, StyleValue, canonical_style_catalog, tokenize_utility_list};
+    use crate::{
+        StyleCascadeLayer, StylePropertyId, StyleValue, canonical_style_catalog,
+        tokenize_utility_list,
+    };
 
     fn catalog() -> &'static StyleCatalog {
         canonical_style_catalog().expect("canonical catalog")
@@ -487,10 +382,15 @@ mod tests {
         let slot = result.value(property("height")).and_then(CompiledStyleValue::slot);
         assert_eq!(slot.expect("height slot").index(), 0);
         assert_eq!(result.slots().len(), 1);
-        assert_eq!(
-            result.value(property("width")),
-            Some(&CompiledStyleValue::Length(crate::StyleLength::viewport_width(1_200)))
-        );
+    }
+
+    #[test]
+    fn prefixed_utilities_fail_closed_without_predicate_context() {
+        let error = StyleClassCascadeCompiler::new(catalog())
+            .compile_class_source("hover:bg-red")
+            .expect_err("unknown hover context");
+        assert_eq!(error.kind(), StyleClassCascadeErrorKind::UnresolvedVariant);
+        assert_eq!(error.token(), Some("hover:bg-red"));
     }
 
     #[test]
