@@ -1,10 +1,11 @@
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityTier, CompositionCapabilities, CompositionFeature, GraphicsCapabilityProfile,
-    GraphicsEncoding, InputCapabilities, InputEvent, InputParser, TerminalCapabilities,
-    TerminalRouteCapabilities, TerminalTextGeometryCapabilities, TierEvidence,
-    TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
-    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, parse_kitty_reply,
+    GraphicsEncoding, InputCapabilities, InputEvent, InputParser, InputReplyKind,
+    TerminalCapabilities, TerminalRouteCapabilities, TerminalTextGeometryCapabilities,
+    TierEvidence, TransferCapabilities, TransferCapabilityObservation, TransferLimits,
+    TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
+    parse_kitty_reply,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,8 +158,10 @@ fn parse_operation_state(bytes: &[u8]) -> FixtureState {
         return FixtureState::Unknown;
     };
     match record.event {
-        InputEvent::Reply { kind: _, payload, .. } if payload == "OK" => FixtureState::Supported,
-        InputEvent::Reply { .. } => FixtureState::Unsupported,
+        InputEvent::Reply { kind: InputReplyKind::Apc, payload, .. } if payload == "OK" => {
+            FixtureState::Supported
+        }
+        InputEvent::Reply { kind: InputReplyKind::Apc, .. } => FixtureState::Unsupported,
         _ => FixtureState::Unknown,
     }
 }
