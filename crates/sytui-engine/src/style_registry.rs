@@ -97,6 +97,10 @@ impl StyleRegistryError {
         Self { kind, message: message.into() }
     }
 
+    pub(crate) fn new_for_catalog(message: impl Into<String>) -> Self {
+        Self::new(StyleRegistryErrorKind::ConflictingProperty, message)
+    }
+
     /// Return the stable error classification.
     pub const fn kind(&self) -> StyleRegistryErrorKind {
         self.kind
@@ -814,6 +818,16 @@ impl StyleRegistry {
     /// Return whether no property is registered.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Return an owned copy of the checked-in core style catalog registry.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first invariant failure if the canonical catalog is
+    /// malformed.
+    pub fn canonical() -> Result<Self, StyleRegistryError> {
+        crate::canonical_style_registry().cloned()
     }
 
     /// Look up a property by stable identifier.
