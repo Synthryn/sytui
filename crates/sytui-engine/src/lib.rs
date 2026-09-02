@@ -14,6 +14,7 @@ mod graphics_budget;
 mod graphics_eviction;
 mod graphics_frame;
 mod grid;
+mod grid_intrinsic;
 mod handles;
 mod headless;
 mod hit_test;
@@ -122,6 +123,15 @@ pub use grid::{
     GridBox, GridError, GridErrorKind, GridLimits, GridPlan, GridPlanner, GridTrack, GridTrackBox,
     GridTrackDefinition, GridTrackPlan, GridTrackPlanner, MAX_GRID_NESTING, MAX_GRID_REPEAT,
     MAX_GRID_TRACKS, plan_grid, plan_grid_tracks,
+};
+pub use grid_intrinsic::{
+    GridContentContribution, GridIntrinsicCache, GridIntrinsicCacheKey, GridIntrinsicCacheStats,
+    GridIntrinsicConstraints, GridIntrinsicContribution, GridIntrinsicError,
+    GridIntrinsicErrorKind, GridIntrinsicIdentity, GridIntrinsicItem, GridIntrinsicKey,
+    GridIntrinsicLimits, GridIntrinsicMeasure, GridIntrinsicMeasurement, GridIntrinsicMeasurer,
+    GridIntrinsicPlan, GridIntrinsicPlanner, GridIntrinsicSolveStats, GridTrackContribution,
+    MAX_GRID_INTRINSIC_ENTRIES, MAX_GRID_INTRINSIC_ITEMS, MAX_GRID_INTRINSIC_ITERATIONS,
+    plan_grid_intrinsic, plan_grid_intrinsic_with_contributions,
 };
 pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
