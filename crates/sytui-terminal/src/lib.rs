@@ -26,6 +26,7 @@ mod geometry_probe;
 mod graphics_resource;
 mod input_probe;
 mod io;
+mod iterm2_media;
 mod key;
 mod kitty_command;
 mod kitty_crop;
@@ -187,6 +188,13 @@ pub use input_probe::{
     TerminalInputCapabilityProbe, TerminalInputProbe,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
+pub use iterm2_media::{
+    DEFAULT_ITERM2_PLACEHOLDER, ITERM2_OSC_PREFIX, ITERM2_OSC_TERMINATOR, Iterm2CellFallback,
+    Iterm2Image, Iterm2InlineFrame, Iterm2InlineImage, Iterm2MediaBackend, Iterm2MediaError,
+    Iterm2MediaErrorKind, Iterm2MediaFrame, Iterm2MediaImage, Iterm2MediaRender,
+    MAX_ITERM2_DIMENSION, MAX_ITERM2_NAME_BYTES, MAX_ITERM2_OUTPUT_BYTES, MAX_ITERM2_PAYLOAD_BYTES,
+    MAX_ITERM2_PLACEHOLDER_BYTES, encode_iterm2_media, write_iterm2_media,
+};
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
     DEFAULT_SEQUENCE_TIMEOUT_MS, InputControlKind, InputErrorClass, InputErrorCode, InputEvent,
