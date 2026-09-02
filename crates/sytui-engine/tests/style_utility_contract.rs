@@ -168,14 +168,27 @@ fn fuzz_style_bounded_sources_never_escape_their_input_spans() {
 fn interning_returns_stable_handles_without_reparsing_hits() {
     let mut interner = StyleUtilityInterner::with_max_entries(2);
     let first = interner.intern("hover:bg-red").expect("first intern");
+    let stale_id = first.id();
     let again = interner.intern("hover:bg-red").expect("cache hit");
     assert_eq!(first.id(), again.id());
     assert_eq!(interner.parse_count(), 1);
     assert_eq!(first.parsed(), again.parsed());
+
+    let mut other = StyleUtilityInterner::new();
+    let other_entry = other.intern("hover:bg-red").expect("other intern");
+    assert_ne!(stale_id, other_entry.id());
+    assert!(other.get(stale_id).is_none());
 
     let second = interner.intern("focus:bg-blue").expect("second intern");
     assert_eq!(interner.get(second.id()).expect("stored list").as_str(), "focus:bg-blue");
     let error = interner.intern("active:bg-green").expect_err("interner limit");
     assert_eq!(error.kind(), UtilityParseErrorKind::InternerFull);
     assert_eq!(interner.len(), 2);
+
+    interner.clear();
+    assert!(interner.get(stale_id).is_none());
+    let replacement = interner.intern("hover:bg-red").expect("reinsert after clear");
+    assert_ne!(stale_id, replacement.id());
+    assert!(interner.get(stale_id).is_none());
+    assert!(interner.get(replacement.id()).is_some());
 }
