@@ -10,13 +10,13 @@ use crate::node::RetainedNode;
 use crate::render;
 use crate::{
     AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
-    FramePipelineError, FramePipelineOptions, GraphicsFramePlan, GraphicsFramePlanError,
-    HandleArena, HitRegion, HitTestIndex, HitTestResult, IntrinsicMeasurementCache,
-    IntrinsicMeasurementLimits, IntrinsicMeasurementStats, InvalidationRevision, InvalidationState,
-    LayoutAdapter, LayoutCache, LayoutError, LayoutLimits, LayoutOverlay, LayoutRequest,
-    LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
-    PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey, RenderCacheStats,
-    ScreenBuffer,
+    FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
+    GraphicsFramePlanError, HandleArena, HitRegion, HitTestIndex, HitTestResult,
+    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
+    InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
+    LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
+    NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey,
+    RenderCacheStats, ScreenBuffer,
 };
 
 /// Opaque retained engine state.
@@ -396,8 +396,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Returns an error when the geometry is stale or retained graphics work
-    /// cannot be bounded.
+    /// Graphics budget rejections are retained as a diagnostic-bearing
+    /// cell-only fallback; malformed graphics or stale geometry remain errors.
     pub fn commit_frame_with_pixel_geometry(
         &mut self,
         options: FramePipelineOptions,
@@ -413,19 +413,48 @@ impl Engine {
     /// Assemble a frame and derive graphics using an explicit promotion
     /// profile selected by the trusted renderer boundary.
     ///
+    /// Graphics budget rejections are retained as a diagnostic-bearing
+    /// cell-only fallback; malformed graphics or stale geometry remain errors.
+    ///
     /// # Errors
     ///
-    /// Returns an error when the geometry is stale or retained graphics work
-    /// cannot be bounded.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "The public frame boundary consumes one immutable geometry snapshot."
-    )]
+    /// Returns an error when the geometry, cell frame, or malformed graphics
+    /// semantics cannot be admitted.
     pub fn commit_frame_with_pixel_geometry_profile(
         &mut self,
         options: FramePipelineOptions,
         geometry: PixelGeometry,
         profile: RasterPromotionProfile,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_pixel_geometry_profile_and_budget(
+            options,
+            geometry,
+            profile,
+            GraphicsBudget::default(),
+        )
+    }
+
+    /// Assemble a frame and derive graphics using an explicit promotion
+    /// profile and graphics budget.
+    ///
+    /// A graphics budget rejection publishes the cell frame with a diagnostic
+    /// carrying cell-only graphics fallback. Malformed graphics semantics and
+    /// stale identities remain errors.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the geometry, cell frame, or malformed graphics
+    /// semantics cannot be admitted.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "The public frame boundary consumes one immutable geometry snapshot."
+    )]
+    pub fn commit_frame_with_pixel_geometry_profile_and_budget(
+        &mut self,
+        options: FramePipelineOptions,
+        geometry: PixelGeometry,
+        profile: RasterPromotionProfile,
+        budget: GraphicsBudget,
     ) -> Result<CommittedFrame, FramePipelineError> {
         let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_state(
@@ -445,14 +474,26 @@ impl Engine {
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
-        let graphics = crate::retained_render::derive_graphics_plan(
+        let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
             &self.state,
             &layout,
             &geometry,
             self.state.last_graphics.as_ref(),
             profile,
             self.state.revision,
-        )?;
+            budget,
+        ) {
+            Ok(graphics) => graphics,
+            Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
+                GraphicsFramePlan::cell_fallback_with_budget(
+                    self.state.revision,
+                    Some(&geometry),
+                    error,
+                    budget,
+                )
+            }
+            Err(error) => return Err(error),
+        };
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_screen.as_ref(),
             self.state.revision,
@@ -493,12 +534,23 @@ impl Engine {
         options: FramePipelineOptions,
         graphics: GraphicsFramePlan,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        graphics.validate()?;
         if graphics.revision() != self.state.revision {
             return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
                 "manual graphics frame revision does not match the retained revision",
             )));
         }
+        let graphics = match graphics.validate() {
+            Ok(()) => graphics,
+            Err(error) if error.is_cell_safe_limit() => {
+                GraphicsFramePlan::cell_fallback_with_budget(
+                    self.state.revision,
+                    graphics.pixel_geometry(),
+                    error,
+                    graphics.budget(),
+                )
+            }
+            Err(error) => return Err(FramePipelineError::Graphics(error)),
+        };
         if !graphics.is_empty() && graphics.pixel_geometry().is_none() {
             return Err(FramePipelineError::Graphics(GraphicsFramePlanError::stale(
                 "manual graphics frame requires current pixel geometry",

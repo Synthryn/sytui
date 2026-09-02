@@ -32,26 +32,6 @@ const STYLE_SHADOW: &str = "shadow";
 const STYLE_GRADIENT: &str = "gradient";
 const STYLE_TEXT_POLICY: &str = "textPolicy";
 
-/// Build the graphics artifact for one solved retained scene.
-pub(crate) fn derive_graphics_plan(
-    state: &EngineState,
-    layout: &LayoutResult,
-    geometry: &PixelGeometry,
-    previous: Option<&GraphicsFramePlan>,
-    profile: RasterPromotionProfile,
-    revision: u64,
-) -> Result<GraphicsFramePlan, FramePipelineError> {
-    derive_graphics_plan_with_budget(
-        state,
-        layout,
-        geometry,
-        previous,
-        profile,
-        revision,
-        GraphicsBudget::default(),
-    )
-}
-
 /// Build a graphics artifact under an explicit renderer-neutral budget.
 #[expect(
     clippy::too_many_lines,
