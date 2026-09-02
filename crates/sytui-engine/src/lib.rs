@@ -42,6 +42,7 @@ mod style_ir;
 mod style_registry;
 mod style_theme;
 mod style_units;
+mod style_utility;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -287,6 +288,15 @@ pub use style_units::{
     MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, StyleAxis, StyleLength, StyleLengthValue,
     StyleResolutionContext, StyleResolutionTarget, StyleSnap, StyleUnit, StyleUnitAxis,
     StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
+};
+pub use style_utility::{
+    ByteSpan, IMPORTANT_MARKERS_ACCEPTED, InternedUtilityList, MAX_ARBITRARY_NESTING,
+    MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, MAX_UTILITY_INTERNED_LISTS, MAX_UTILITY_LENGTH,
+    MAX_VARIANT_PREFIXES, ParsedClassList, ParsedUtilityList, ParsedUtilityToken, SourceSpan,
+    StyleUtilityInterner, StyleUtilityParser, UtilityInternId, UtilityInterner, UtilityParseError,
+    UtilityParseErrorKind, UtilityParser, UtilityPrefixKind, UtilityToken, UtilityTokenList,
+    UtilityTokenProvenance, UtilityVariantPrefix, important_markers_accepted, parse_utility_token,
+    tokenize_class_list, tokenize_utility_list,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{

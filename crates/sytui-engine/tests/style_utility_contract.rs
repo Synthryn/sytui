@@ -1,20 +1,7 @@
-#![allow(
-    clippy::expect_used,
-    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
-)]
-
-#[expect(
-    dead_code,
-    unreachable_pub,
-    reason = "The standalone contract harness includes the not-yet-wired public module."
-)]
-#[path = "../src/style_utility.rs"]
-mod style_utility;
-
-use style_utility::{
+use sytui_engine::{
     ByteSpan, MAX_ARBITRARY_NESTING, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS,
     MAX_UTILITY_LENGTH, StyleUtilityInterner, UtilityParseErrorKind, UtilityPrefixKind,
-    parse_utility_token, tokenize_utility_list,
+    UtilityToken, parse_utility_token, tokenize_utility_list,
 };
 
 #[test]
@@ -23,7 +10,7 @@ fn golden_tokens_preserve_order_raw_text_and_byte_provenance() {
     let parsed = tokenize_utility_list(source).expect("class list");
     assert_eq!(parsed.as_str(), source);
     assert_eq!(
-        parsed.tokens().iter().map(style_utility::UtilityToken::raw).collect::<Vec<_>>(),
+        parsed.tokens().iter().map(UtilityToken::raw).collect::<Vec<_>>(),
         ["hover:focus:bg-[rgb(1, 2)]", "p-1",]
     );
 
@@ -59,7 +46,7 @@ fn escaping_keeps_reserved_bytes_inside_one_token() {
     let parsed = tokenize_utility_list(r"hover\:literal foo\ bar bg-[url(foo\]bar)]")
         .expect("escaped source");
     assert_eq!(
-        parsed.tokens().iter().map(style_utility::UtilityToken::raw).collect::<Vec<_>>(),
+        parsed.tokens().iter().map(UtilityToken::raw).collect::<Vec<_>>(),
         [r"hover\:literal", r"foo\ bar", r"bg-[url(foo\]bar)]",]
     );
     assert_eq!(parsed.tokens()[0].prefixes().len(), 0);
@@ -74,7 +61,7 @@ fn important_marker_policy_matches_current_typescript_boundary() {
         let error = tokenize_utility_list(source).expect_err("important marker is rejected");
         assert_eq!(error.kind(), UtilityParseErrorKind::ImportantMarkerUnsupported);
     }
-    assert!(!style_utility::important_markers_accepted());
+    assert!(!sytui_engine::important_markers_accepted());
     assert!(parse_utility_token(r"p-\!1").is_ok());
 }
 
@@ -140,8 +127,7 @@ fn simple_generated_inputs_round_trip_without_reordering() {
         source.push_str(&(index % 10).to_string());
     }
     let parsed = tokenize_utility_list(&source).expect("generated bounded list");
-    let round_trip =
-        parsed.tokens().iter().map(style_utility::UtilityToken::raw).collect::<Vec<_>>().join(" ");
+    let round_trip = parsed.tokens().iter().map(UtilityToken::raw).collect::<Vec<_>>().join(" ");
     assert_eq!(round_trip, source.replace('\t', " "));
 }
 
