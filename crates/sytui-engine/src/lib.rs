@@ -30,6 +30,7 @@ mod renderer_backend;
 mod retained_render;
 mod rgba_surface;
 mod screen;
+mod style_catalog;
 mod style_ir;
 mod style_registry;
 mod text_cache;
@@ -182,6 +183,11 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
+};
+pub use style_catalog::{
+    CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_MANIFEST_DIGEST,
+    StyleCatalog, StyleCatalogEntry, StyleInvalidation, StyleInvalidationClass,
+    StylePropertyFamily, StyleSupport, canonical_style_catalog, canonical_style_registry,
 };
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,
