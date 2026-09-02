@@ -8,6 +8,7 @@ mod error;
 mod focus;
 mod frame_diff;
 mod frame_pipeline;
+mod graphics_budget;
 mod graphics_frame;
 mod handles;
 mod headless;
@@ -66,10 +67,18 @@ pub use frame_diff::{
     SpanReplacement, diff_frames,
 };
 pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions};
+pub use graphics_budget::{
+    GraphicsBudget, GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsBudgetErrorKind,
+    GraphicsBudgetLimit, GraphicsFrameLimits, MAX_GRAPHICS_DAMAGE_REGIONS,
+    MAX_GRAPHICS_DECODED_BYTES, MAX_GRAPHICS_ENCODED_BYTES, MAX_GRAPHICS_HEIGHT,
+    MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
+    MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
+};
 pub use graphics_frame::{
     GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
     GraphicsFramePlanErrorKind, GraphicsFrameResource, MAX_GRAPHICS_FRAME_BYTES,
     MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, MAX_GRAPHICS_FRAME_PLACEMENTS, MAX_GRAPHICS_FRAME_RESOURCES,
+    MAX_GRAPHICS_FRAME_SURFACES,
 };
 pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
