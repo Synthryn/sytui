@@ -30,6 +30,7 @@ mod retained_render;
 mod rgba_surface;
 mod screen;
 mod style_ir;
+mod style_registry;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -168,6 +169,14 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
+};
+pub use style_registry::{
+    CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_INITIAL_BYTES,
+    MAX_STYLE_INITIAL_VALUE_BYTES, MAX_STYLE_PROPERTY_NAME_BYTES, MAX_STYLE_REGISTRY_ENTRIES,
+    STYLE_PROPERTY_ID_CORE_MAX, STYLE_PROPERTY_ID_EXTENSION_MIN, STYLE_PROPERTY_ID_MAX,
+    STYLE_PROPERTY_ID_MIN, STYLE_REGISTRY_MAGIC, StyleExtensionRange, StyleFallbackCategory,
+    StyleInheritance, StylePropertyId, StyleRegistry, StyleRegistryBuilder, StyleRegistryEntry,
+    StyleRegistryError, StyleRegistryErrorKind, StyleRegistryRevision, StyleValue, StyleValueType,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
