@@ -742,10 +742,13 @@ function authorLayout(
 
 function optionalOverflow(value: UIPropValue | undefined, label: string): OptionalOverflow {
   const valueText = optionalString(value, label);
-  if (valueText !== undefined && !["clip", "hidden", "scroll", "visible"].includes(valueText))
+  if (valueText !== undefined && !isOverflowValue(valueText))
     throw styleValueError(label, valueText, "clip, hidden, scroll, or visible");
   return valueText;
 }
+
+const isOverflowValue = (value: string): value is OverflowValue =>
+  value === "clip" || value === "hidden" || value === "scroll" || value === "visible";
 
 function authorPaint(
   source: Readonly<Record<string, UIPropValue>>,
@@ -792,9 +795,7 @@ function authorInteraction(
 
 function authorLength(value: UIPropValue, label: string): LengthValue {
   const source = recordValue(value);
-  if (source === null) {
-    throw styleValueError(label, value, "a bounded length object");
-  }
+  if (source === null) throw styleValueError(label, value, "a bounded length object");
   const kind = requiredString(source.kind, `${label} kind`);
   switch (kind) {
     case "auto":
@@ -818,9 +819,7 @@ function utilityInput(value: UIPropValue | undefined): string | readonly string[
   if (value === undefined) return undefined;
   if (typeof value === "string") return value;
   const values = arrayValue(value);
-  if (values === null) {
-    throw styleValueError("style.utilities", value, "text or a text array");
-  }
+  if (values === null) throw styleValueError("style.utilities", value, "text or a text array");
   return Object.freeze(values.map((item, index) => requiredString(item, `style utility ${index}`)));
 }
 
