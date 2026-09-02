@@ -47,6 +47,7 @@ mod probe_limits;
 mod records;
 mod route;
 mod signals;
+mod sixel;
 mod synchronized_output_probe;
 mod terminal_placement;
 mod terminal_residency;
@@ -290,6 +291,12 @@ pub use route::{
     TerminalRouteMetadata, TerminalRouteSession, TerminalRouteStack,
 };
 pub use signals::{SignalController, SignalError, SignalState, SignalTransition, TerminalSignal};
+pub use sixel::{
+    MAX_SIXEL_DIMENSION, MAX_SIXEL_ENCODED_BYTES, MAX_SIXEL_FALLBACK_BYTES,
+    MAX_SIXEL_PALETTE_ENTRIES, MAX_SIXEL_PIXELS, SixelCapabilities, SixelCapabilityProfile,
+    SixelClearRegion, SixelEncoder, SixelError, SixelErrorKind, SixelImageRegion, SixelPlacement,
+    SixelRegion, SixelRender, SixelRenderPath,
+};
 pub use synchronized_output_probe::{
     ProbeEventApplier, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_PROBE_NAME,
     SYNCHRONIZED_OUTPUT_PROBE_REQUEST, SYNCHRONIZED_OUTPUT_QUERY,
