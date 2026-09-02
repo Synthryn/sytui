@@ -580,6 +580,7 @@ pub struct GraphicsFramePlan {
     surface_count: usize,
     placements: Vec<GraphicsFramePlacement>,
     damage: Vec<PaintRect>,
+    damage_plan: Option<crate::CrossPlaneDamagePlan>,
 }
 
 impl GraphicsFramePlan {
@@ -601,6 +602,7 @@ impl GraphicsFramePlan {
             surface_count: 0,
             placements: Vec::new(),
             damage: Vec::new(),
+            damage_plan: None,
         }
     }
 
@@ -995,7 +997,19 @@ impl GraphicsFramePlan {
             regions.push(rect);
         }
         self.damage = regions;
+        self.damage_plan = None;
         Ok(())
+    }
+
+    /// Attach the localized cross-plane damage explanation for this frame.
+    ///
+    /// The aggregate regions in [`Self::damage`] remain the renderer-facing
+    /// bound; this optional plan preserves the cell, raster, effect, placement,
+    /// and cleanup categories for adapters and diagnostics.
+    #[must_use]
+    pub fn with_damage_plan(mut self, damage_plan: crate::CrossPlaneDamagePlan) -> Self {
+        self.damage_plan = Some(damage_plan);
+        self
     }
 
     /// Return the optional geometry identity bound to this plan.
@@ -1084,6 +1098,12 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn damage(&self) -> &[PaintRect] {
         &self.damage
+    }
+
+    /// Return the localized cross-plane damage explanation, if one was kept.
+    #[must_use]
+    pub const fn damage_plan(&self) -> Option<&crate::CrossPlaneDamagePlan> {
+        self.damage_plan.as_ref()
     }
 
     /// Return whether a placement source order has a planner fallback.
