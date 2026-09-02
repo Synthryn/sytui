@@ -1336,10 +1336,33 @@ fn worker_loop(
                     }
                     break work;
                 }
-                guard = match signal.wait(guard) {
-                    Ok(guard) => guard,
-                    Err(_) => return,
-                };
+                if let Some(deadline) = runtime.terminal.next_runtime_kitty_reply_deadline() {
+                    let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, deadline) else {
+                        return;
+                    };
+                    guard = next_guard;
+                    if wait_result.timed_out() {
+                        drop(guard);
+                        if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
+                            publish_worker_outcome(
+                                state,
+                                signal,
+                                notifier,
+                                WorkerOutcome::Startup { error },
+                            );
+                            return;
+                        }
+                        guard = match state.lock() {
+                            Ok(guard) => guard,
+                            Err(_) => return,
+                        };
+                    }
+                } else {
+                    guard = match signal.wait(guard) {
+                        Ok(guard) => guard,
+                        Err(_) => return,
+                    };
+                }
             }
         };
 
