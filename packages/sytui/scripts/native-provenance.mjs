@@ -101,18 +101,17 @@ const {
   cellIdentity,
   nativeArtifactConfig,
 });
-export { assertNativeBuildProvenanceCell };
-export { assertNativeBuildProvenanceDocument };
+export { assertNativeBuildProvenanceCell, assertNativeBuildProvenanceDocument };
 export { assertNativeAggregateRecords };
 
-const SPDX_IDS = Object.freeze([
-  "Apache-2.0 WITH LLVM-exception",
-  "Apache-2.0",
-  "ISC",
-  "MIT",
-  "Unicode-3.0",
-  "Unlicense",
-]);
+const SPDX_IDS = Object.freeze(
+  ["ISC", "MIT", "Unicode-3.0", "Unlicense"].concat(
+    "0BSD",
+    "Apache-2.0 WITH LLVM-exception",
+    "Apache-2.0",
+    "Zlib",
+  ),
+);
 const CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index";
 
 const REQUIRED_CRATE_NAMES = Object.freeze([
@@ -313,17 +312,20 @@ function crateFiles(directory) {
   return { licenseFiles, copyrightFiles };
 }
 
-function licenseFileIds(path, expression) {
-  const lower = path.toLowerCase();
+function licenseFileIds(file, expression) {
+  const lower = file.path.toLowerCase();
+  if (lower.includes("0bsd")) return ["0BSD"];
   if (lower.includes("llvm-exception")) return ["Apache-2.0 WITH LLVM-exception"];
   if (lower.includes("apache")) return ["Apache-2.0"];
   if (lower.includes("mit")) return ["MIT"];
   if (lower.includes("unicode")) return ["Unicode-3.0"];
   if (lower.includes("unlicense")) return ["Unlicense"];
+  if (lower.includes("zlib")) return ["Zlib"];
   const ids = expressionLicenseIds(expression);
+  if (lower === "license" && ids.includes("MIT") && file.text.startsWith("MIT ")) return ["MIT"];
   if (ids.length !== 1) {
     throw new Error(
-      `native provenance cannot identify ambiguous license file ${path} for ${expression}`,
+      `native provenance cannot identify ambiguous license file ${file.path} for ${expression}`,
     );
   }
   return ids;
@@ -367,7 +369,7 @@ function overrideLicenseFiles(entry, files) {
     if (typeof record.path !== "string" || typeof record.text !== "string") {
       throw new Error(`native provenance license override is malformed for ${sourceKey}`);
     }
-    const ids = licenseFileIds(record.path, entry.license);
+    const ids = licenseFileIds(record, entry.license);
     if (record.path !== sourceRecord.path) {
       throw new Error(`native provenance license source path is stale for ${sourceKey}`);
     }
@@ -391,7 +393,7 @@ function packageLicenseFiles(entry, files) {
   const declared = expressionLicenseIds(entry.license);
   const records = overrideLicenseFiles(entry, files).map((file) => {
     if (file.licenseIds !== undefined) return file;
-    return Object.freeze({ ...file, licenseIds: licenseFileIds(file.path, entry.license) });
+    return Object.freeze({ ...file, licenseIds: licenseFileIds(file, entry.license) });
   });
   const represented = new Set(records.flatMap(({ licenseIds }) => licenseIds));
   for (const id of declared) {
