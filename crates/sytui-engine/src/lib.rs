@@ -15,6 +15,7 @@ mod graphics_eviction;
 mod graphics_frame;
 mod grid;
 mod grid_intrinsic;
+mod grid_placement;
 mod handles;
 mod headless;
 mod hit_test;
@@ -132,6 +133,14 @@ pub use grid_intrinsic::{
     GridIntrinsicPlan, GridIntrinsicPlanner, GridIntrinsicSolveStats, GridTrackContribution,
     MAX_GRID_INTRINSIC_ENTRIES, MAX_GRID_INTRINSIC_ITEMS, MAX_GRID_INTRINSIC_ITERATIONS,
     plan_grid_intrinsic, plan_grid_intrinsic_with_contributions,
+};
+pub use grid_placement::{
+    GridAutoFlow, GridItem, GridLine, GridNamedArea, GridNamedAreas, GridNamedAreasInput,
+    GridPlacement, GridPlacementBox, GridPlacementError, GridPlacementErrorKind, GridPlacementItem,
+    GridPlacementLimits, GridPlacementLine, GridPlacementPlan, GridPlacementPlanner,
+    GridPlacementSpec, GridPlacementValue, MAX_GRID_IMPLICIT_TRACKS, MAX_GRID_NAMED_AREAS,
+    MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
+    plan_grid_placement, plan_grid_placements,
 };
 pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
