@@ -268,7 +268,7 @@ fn exact_build_profile_uses_only_observed_static_features() {
             parse_operation_state(b"\x1b_Gi=1,p=4;OK\x1b\\"),
         ],
         parse_operation_state(b"\x1b_Gi=1,p=1;OK\x1b\\"),
-        &[FixtureState::Supported, FixtureState::Unknown, FixtureState::Unknown],
+        &[FixtureState::Unknown, FixtureState::Unknown, FixtureState::Unknown],
         FixtureState::Supported,
     );
     assert_eq!(fixture.build, Some("3.6.11"));
