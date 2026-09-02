@@ -25,6 +25,7 @@ mod raster_shadow;
 mod raster_solid;
 mod render;
 mod render_cache;
+mod renderer_backend;
 mod retained_render;
 mod rgba_surface;
 mod screen;
@@ -146,6 +147,18 @@ pub use render::{
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
     RenderCacheKey, RenderCacheStats,
+};
+pub use renderer_backend::{
+    CellAlpha, CellArtifact, CellBackend, CellFallbackReason, CellNodeArtifact, CellOperation,
+    DeterministicRendererEncoder, FakeRendererBackend, KittyGraphicsBackend,
+    MAX_RENDERER_FALLBACKS, MAX_RENDERER_NODE_RESULTS, MAX_RENDERER_PLACEMENT_COMMANDS,
+    MAX_RENDERER_RESOURCE_REQUESTS, MediaBackend, RendererBackend, RendererBackendError,
+    RendererBackendErrorKind, RendererBackendKind, RendererBackendPlan, RendererByteEncoder,
+    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityState,
+    RendererEncodedFrame, RendererEncodingError, RendererEncodingErrorKind, RendererFallback,
+    RendererFallbackReason, RendererInput, RendererNodeOutcome, RendererNodeResult,
+    RendererPlacementCommand, RendererResourceClass, RendererResourceRequest, RendererSelection,
+    RendererUnsupportedReason, plan_renderer_backend,
 };
 pub use rgba_surface::{
     MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
