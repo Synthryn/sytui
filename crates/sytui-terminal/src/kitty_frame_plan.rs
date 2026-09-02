@@ -28,6 +28,12 @@ use crate::{
 /// Number of terminal cells retained as graphics overscan for virtualized
 /// placements.
 pub const DEFAULT_KITTY_NEAR_VISIBLE_CELLS: u32 = 1;
+/// Maximum encoded graphics bytes admitted by one Kitty frame.
+pub const MAX_KITTY_ENCODED_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_BYTES;
+/// Maximum simultaneous Kitty uploads admitted by the frame builder.
+pub const MAX_KITTY_IN_FLIGHT_UPLOADS: usize = 1;
+/// Default finite output bound used by the production convenience entrypoint.
+pub const MAX_KITTY_FRAME_OUTPUT_BYTES: usize = MAX_KITTY_ENCODED_BYTES;
 
 /// One renderer-neutral resource supplied to the Kitty adapter.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -143,6 +149,36 @@ pub struct KittyFrameBridge {
     last_cell_bytes: Option<Vec<u8>>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct KittyUploadSlots {
+    in_flight: usize,
+}
+
+impl KittyUploadSlots {
+    fn reserve(&mut self) -> Result<(), KittyFramePlanError> {
+        let next = self.in_flight.checked_add(1).ok_or_else(|| {
+            KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                "Kitty in-flight upload count overflowed",
+            )
+        })?;
+        if next > MAX_KITTY_IN_FLIGHT_UPLOADS {
+            return Err(KittyFramePlanError::new(
+                KittyFramePlanErrorKind::LimitExceeded,
+                format!(
+                    "Kitty in-flight upload count {next} exceeds maximum {MAX_KITTY_IN_FLIGHT_UPLOADS}"
+                ),
+            ));
+        }
+        self.in_flight = next;
+        Ok(())
+    }
+
+    fn release(&mut self) {
+        self.in_flight = self.in_flight.saturating_sub(1);
+    }
+}
+
 impl Default for KittyFrameBridge {
     fn default() -> Self {
         Self::new()
@@ -204,7 +240,7 @@ impl KittyFrameBridge {
         geometry: Option<&TerminalTextGeometryCapabilities>,
         graphics: Option<&KittyGraphicsCapabilities>,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
-        self.prepare_with_budget(cell_bytes, plan, geometry, graphics, usize::MAX)
+        self.prepare_with_budget(cell_bytes, plan, geometry, graphics, MAX_KITTY_FRAME_OUTPUT_BYTES)
     }
 
     /// Prepare one frame after checking the caller's terminal output budget.
@@ -224,7 +260,36 @@ impl KittyFrameBridge {
         graphics: Option<&KittyGraphicsCapabilities>,
         maximum_output: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
-        if maximum_output != usize::MAX && cell_bytes.len() > maximum_output {
+        self.prepare_with_graphics_budget(
+            cell_bytes,
+            plan,
+            geometry,
+            graphics,
+            maximum_output,
+            MAX_KITTY_ENCODED_BYTES,
+        )
+    }
+
+    /// Prepare one frame with explicit output and encoded-graphics budgets.
+    ///
+    /// The encoded budget is checked before transfer framing and again against
+    /// the actual framed bytes before the candidate can be published.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either budget or the plan is invalid.
+    pub fn prepare_with_graphics_budget(
+        &self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+        maximum_output: usize,
+        maximum_encoded_bytes: usize,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        let maximum_output = bounded_output_budget(maximum_output);
+        validate_encoded_budget(maximum_encoded_bytes)?;
+        if cell_bytes.len() > maximum_output {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
                 "Kitty frame cell bytes exceed the terminal output budget",
@@ -248,7 +313,7 @@ impl KittyFrameBridge {
         if !proof_matches(plan, geometry, graphics) {
             return Ok(self.prepare_without_proof(cell_bytes, plan));
         }
-        preflight_output_budget(self, cell_bytes, plan, maximum_output)?;
+        preflight_output_budget(self, cell_bytes, plan, maximum_output, maximum_encoded_bytes)?;
         let stale_cleanup = self
             .generation
             .as_ref()
@@ -260,11 +325,17 @@ impl KittyFrameBridge {
             .transpose()?
             .map(|(_, envelope)| envelope);
         let mut candidate = self.for_plan_generation(plan);
-        let mut envelope = candidate.prepare_supported(cell_bytes, plan, geometry, graphics)?;
+        let mut envelope = candidate.prepare_supported(
+            cell_bytes,
+            plan,
+            geometry,
+            graphics,
+            maximum_encoded_bytes,
+        )?;
         if let Some(stale_cleanup) = stale_cleanup {
             envelope.prepend_graphics(stale_cleanup.as_bytes());
         }
-        if maximum_output != usize::MAX && envelope.len() > maximum_output {
+        if envelope.len() > maximum_output {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
                 "Kitty frame exceeds the terminal output budget",
@@ -302,7 +373,7 @@ impl KittyFrameBridge {
             envelope.push_cells_after_graphics(cell_bytes);
             candidate.last_cell_bytes = Some(cell_bytes.to_vec());
         }
-        if maximum_output != usize::MAX && envelope.len() > maximum_output {
+        if envelope.len() > maximum_output {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
                 "Kitty cleanup exceeds the terminal output budget",
@@ -329,6 +400,7 @@ impl KittyFrameBridge {
         maximum_output: usize,
         generation: &crate::ProbeGeneration,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        let maximum_output = bounded_output_budget(maximum_output);
         let endpoint = (generation.session(), generation.route());
         let source_matches = |bridge: &Self| {
             bridge
@@ -341,7 +413,7 @@ impl KittyFrameBridge {
             .as_ref()
             .is_some_and(|current| current.0 == endpoint.0 && current.1 == endpoint.1);
         if !candidate_matches {
-            if maximum_output != usize::MAX && cell_bytes.len() > maximum_output {
+            if cell_bytes.len() > maximum_output {
                 return Err(KittyFramePlanError::new(
                     KittyFramePlanErrorKind::LimitExceeded,
                     "Kitty failure cleanup cell bytes exceed the terminal output budget",
@@ -392,6 +464,7 @@ impl KittyFrameBridge {
         maximum_output: usize,
         generation: &crate::ProbeGeneration,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        let maximum_output = bounded_output_budget(maximum_output);
         let same_route = self.generation.as_ref().is_some_and(|current| {
             current.1 == generation.route() && generation.session() >= current.0
         });
@@ -400,7 +473,7 @@ impl KittyFrameBridge {
         {
             return self.prepare_cleanup(cell_bytes, maximum_output);
         }
-        if maximum_output != usize::MAX && cell_bytes.len() > maximum_output {
+        if cell_bytes.len() > maximum_output {
             return Err(KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
                 "Kitty cleanup cell bytes exceed the terminal output budget",
@@ -542,6 +615,7 @@ impl KittyFrameBridge {
         plan: &KittyFramePlan,
         geometry: Option<&TerminalTextGeometryCapabilities>,
         graphics: Option<&KittyGraphicsCapabilities>,
+        maximum_encoded_bytes: usize,
     ) -> Result<KittyFrameEnvelope, KittyFramePlanError> {
         let geometry = geometry.ok_or_else(|| {
             KittyFramePlanError::new(
@@ -681,6 +755,7 @@ impl KittyFrameBridge {
             }
         }
 
+        let mut upload_slots = KittyUploadSlots::default();
         for ((id, generation), image) in transfer_images {
             let resource = desired_resources.get(&(id, generation)).copied().ok_or_else(|| {
                 KittyFramePlanError::new(
@@ -688,20 +763,27 @@ impl KittyFrameBridge {
                     "Kitty transfer resource disappeared",
                 )
             })?;
-            let payload =
-                KittyTransferPayload::rgba(resource.width, resource.height, &resource.rgba)
-                    .map_err(|error| {
-                        KittyFramePlanError::new(
-                            KittyFramePlanErrorKind::Framing,
-                            error.to_string(),
-                        )
-                    })?;
-            let transfer = KittyTransferFrame::new(
-                &payload,
-                TransferLimits::default_for(crate::TransferMedia::Chunked),
-            )?
-            .with_image_id(image.image_id())
-            .map_err(KittyFramePlanError::from)?;
+            upload_slots.reserve()?;
+            let transfer = (|| -> Result<KittyTransferFrame, KittyFramePlanError> {
+                let payload =
+                    KittyTransferPayload::rgba(resource.width, resource.height, &resource.rgba)
+                        .map_err(|error| {
+                            KittyFramePlanError::new(
+                                KittyFramePlanErrorKind::Framing,
+                                error.to_string(),
+                            )
+                        })?;
+                let transfer = KittyTransferFrame::new(
+                    &payload,
+                    TransferLimits::default_for(crate::TransferMedia::Chunked),
+                )?
+                .with_image_id(image.image_id())
+                .map_err(KittyFramePlanError::from)?;
+                check_encoded_budget(transfer.as_bytes().len(), maximum_encoded_bytes)?;
+                Ok(transfer)
+            })();
+            upload_slots.release();
+            let transfer = transfer?;
             envelope = envelope.with_transfer(&transfer);
             self.images.confirm(image).map_err(|error| {
                 KittyFramePlanError::new(
@@ -1220,10 +1302,9 @@ fn preflight_output_budget(
     cell_bytes: &[u8],
     plan: &KittyFramePlan,
     maximum_output: usize,
+    maximum_encoded_bytes: usize,
 ) -> Result<(), KittyFramePlanError> {
-    if maximum_output == usize::MAX {
-        return Ok(());
-    }
+    let maximum_output = bounded_output_budget(maximum_output);
     // Base64 plus APC framing is bounded below by the raw payload and below
     // the conservative two-byte-per-input estimate. Account for command
     // headers before any resource bytes are cloned into a terminal ledger.
@@ -1255,6 +1336,7 @@ fn preflight_output_budget(
                 "Kitty frame output byte estimate overflowed",
             )
         })?;
+        check_encoded_budget(encoded, maximum_encoded_bytes)?;
         estimate = estimate.checked_add(encoded).ok_or_else(|| {
             KittyFramePlanError::new(
                 KittyFramePlanErrorKind::LimitExceeded,
@@ -1326,6 +1408,28 @@ fn preflight_output_budget(
     Ok(())
 }
 
+fn validate_encoded_budget(maximum: usize) -> Result<(), KittyFramePlanError> {
+    if maximum == 0 || maximum > MAX_KITTY_ENCODED_BYTES {
+        return Err(KittyFramePlanError::new(
+            KittyFramePlanErrorKind::LimitExceeded,
+            format!(
+                "Kitty encoded graphics budget {maximum} exceeds maximum {MAX_KITTY_ENCODED_BYTES}"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+fn check_encoded_budget(bytes: usize, maximum: usize) -> Result<(), KittyFramePlanError> {
+    if bytes > maximum {
+        return Err(KittyFramePlanError::new(
+            KittyFramePlanErrorKind::LimitExceeded,
+            format!("Kitty encoded graphics bytes {bytes} exceed maximum {maximum}"),
+        ));
+    }
+    Ok(())
+}
+
 /// Keep one cell of overscan around the terminal viewport. This admits the
 /// next virtualized item without retaining an unbounded offscreen list.
 fn resident_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
@@ -1369,9 +1473,6 @@ fn preflight_cleanup_budget(
     bridge: &KittyFrameBridge,
     maximum_output: usize,
 ) -> Result<(), KittyFramePlanError> {
-    if maximum_output == usize::MAX {
-        return Ok(());
-    }
     let identities =
         bridge.placement_tokens.len().checked_add(bridge.images.len()).ok_or_else(|| {
             KittyFramePlanError::new(
@@ -1489,10 +1590,14 @@ fn ensure_output_budget(
     maximum_output: usize,
     message: &'static str,
 ) -> Result<(), KittyFramePlanError> {
-    if maximum_output != usize::MAX && envelope.len() > maximum_output {
+    if envelope.len() > bounded_output_budget(maximum_output) {
         return Err(KittyFramePlanError::new(KittyFramePlanErrorKind::LimitExceeded, message));
     }
     Ok(())
+}
+
+fn bounded_output_budget(maximum_output: usize) -> usize {
+    if maximum_output == usize::MAX { MAX_KITTY_FRAME_OUTPUT_BYTES } else { maximum_output }
 }
 
 fn failure_cleanup_commands(
@@ -1712,6 +1817,29 @@ mod tests {
             .prepare(b"cells", &plan, Some(&text), None)
             .expect("cell fallback");
         assert_eq!(envelope.as_bytes(), b"cells");
+    }
+
+    #[test]
+    fn encoded_graphics_budget_is_checked_before_transfer_framing() {
+        let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (text, graphics) = proof();
+        let error = KittyFrameBridge::new()
+            .prepare_with_graphics_budget(b"cells", &plan, Some(&text), Some(&graphics), 1024, 1)
+            .expect_err("encoded budget");
+        assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
+        assert!(error.message().contains("encoded graphics bytes"));
+        assert!(error.message().contains("maximum 1"));
+    }
+
+    #[test]
+    fn upload_slots_release_after_each_serial_transfer() {
+        let mut slots = KittyUploadSlots::default();
+        slots.reserve().expect("first upload slot");
+        assert!(slots.reserve().is_err());
+        slots.release();
+        slots.reserve().expect("released upload slot");
+        slots.release();
+        assert_eq!(slots.in_flight, 0);
     }
 
     fn bridge_plan(destination: ClipRect, visible_destination: Option<ClipRect>) -> KittyFramePlan {
