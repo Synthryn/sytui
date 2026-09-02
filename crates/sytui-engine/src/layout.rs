@@ -97,6 +97,71 @@ pub enum LayoutOverflow {
     Visible,
 }
 
+/// Positioning mode for a retained layout node.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutPosition {
+    /// Participate in the parent's normal flow.
+    #[default]
+    Static,
+    /// Participate in flow while applying the supplied offsets.
+    Relative,
+    /// Leave normal flow and resolve offsets against a containing content box.
+    Absolute,
+}
+
+/// One typed positioning inset.
+///
+/// `Unset` represents an omitted declaration while `Auto` represents an
+/// explicit `auto` value. Both are non-constraining during placement, but are
+/// retained separately so mapping and cache keys do not lose authored intent.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutInset {
+    /// No declaration was supplied.
+    #[default]
+    Unset,
+    /// An explicit automatic inset.
+    Auto,
+    /// A fixed number of terminal cells.
+    Fixed(u32),
+    /// A percentage of the containing content dimension in basis points.
+    Percent(u32),
+}
+
+impl LayoutInset {
+    /// Construct a fixed-cell inset.
+    pub const fn fixed(value: u32) -> Self {
+        Self::Fixed(value)
+    }
+
+    /// Construct a basis-point percentage inset.
+    pub const fn percent(value: u32) -> Self {
+        Self::Percent(value)
+    }
+
+    /// Construct an explicit automatic inset.
+    pub const fn auto() -> Self {
+        Self::Auto
+    }
+
+    /// Construct an omitted inset.
+    pub const fn unset() -> Self {
+        Self::Unset
+    }
+}
+
+/// Four-sided typed positioning insets.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutPositionInsets {
+    /// Leading vertical inset.
+    pub top: LayoutInset,
+    /// Trailing horizontal inset.
+    pub right: LayoutInset,
+    /// Trailing vertical inset.
+    pub bottom: LayoutInset,
+    /// Leading horizontal inset.
+    pub left: LayoutInset,
+}
+
 /// A bounded length accepted by the layout adapter.
 ///
 /// Percent values are expressed in basis points (`10_000` is 100%). Values up
@@ -204,6 +269,10 @@ pub struct LayoutNode {
     pub measurement_profile: u64,
     /// Child flow direction.
     pub direction: LayoutAxis,
+    /// Positioning mode.
+    pub position: LayoutPosition,
+    /// Typed positioning insets.
+    pub inset: LayoutPositionInsets,
     /// Lay out children from the trailing edge when set.
     pub reverse: bool,
     /// Allow children to form multiple lines when the main axis is full.
@@ -273,6 +342,8 @@ impl LayoutNode {
             content_revision: 0,
             measurement_profile: 0,
             direction: LayoutAxis::default(),
+            position: LayoutPosition::default(),
+            inset: LayoutPositionInsets::default(),
             reverse: false,
             wrap: false,
             flex_wrap: false,
@@ -598,6 +669,7 @@ struct LayoutSnapshot {
     node_paths: BTreeMap<(u64, u64), Vec<usize>>,
     placement_ranges: BTreeMap<u64, (usize, usize)>,
     inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
+    containing_blocks: BTreeMap<u64, Option<NodeBox>>,
 }
 
 /// Limits injected into one adapter instance.
@@ -868,6 +940,8 @@ struct IntrinsicConstraints {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 struct IntrinsicStyleKey {
     direction: LayoutAxis,
+    position: LayoutPosition,
+    inset: LayoutPositionInsets,
     reverse: bool,
     wrap: bool,
     flex_wrap: bool,
@@ -900,6 +974,8 @@ impl IntrinsicStyleKey {
     fn from_node(node: &LayoutNode) -> Self {
         Self {
             direction: node.direction,
+            position: node.position,
+            inset: node.inset,
             reverse: node.reverse,
             wrap: node.wrap,
             flex_wrap: node.flex_wrap,
@@ -1314,6 +1390,7 @@ impl LayoutAdapter {
             node_paths: build_node_paths(&request.root)?,
             placement_ranges: build_placement_ranges(&request.root, &output.result.placements)?,
             inherited_clips: output.inherited_clips,
+            containing_blocks: output.containing_blocks,
         };
         *measurement_cache = measurement_candidate;
         layout_cache.snapshot = Some(snapshot);
@@ -1459,7 +1536,7 @@ impl LayoutAdapter {
         context.place_or_reuse(
             &request.root,
             NodeBox { x: Rat::zero(), y: Rat::zero(), width, height },
-            NodePlacement { owner_id: None, inherited_clip: viewport_clip },
+            NodePlacement { owner_id: None, inherited_clip: viewport_clip, containing_block: None },
         )?;
         context.place_overlays(&request.overlays, viewport_clip)?;
         let active_conditions = request
@@ -1478,6 +1555,7 @@ impl LayoutAdapter {
             work: context.work,
             fingerprints: context.subtree_fingerprints,
             inherited_clips: context.inherited_clips,
+            containing_blocks: context.containing_blocks,
         })
     }
 }
@@ -1629,6 +1707,7 @@ struct SolveOutput {
     work: SolveWork,
     fingerprints: BTreeMap<(u64, u64), u64>,
     inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
+    containing_blocks: BTreeMap<u64, Option<NodeBox>>,
 }
 
 #[derive(Clone, Copy)]
@@ -1712,6 +1791,7 @@ struct SolveContext<'cache, 'previous> {
     subtree_counts: BTreeMap<(u64, u64), usize>,
     subtree_dirty: BTreeMap<(u64, u64), bool>,
     inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
+    containing_blocks: BTreeMap<u64, Option<NodeBox>>,
     seen: BTreeSet<u64>,
     node_count: usize,
     placements: Vec<LayoutPlacement>,
@@ -1753,6 +1833,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             subtree_counts: BTreeMap::new(),
             subtree_dirty: BTreeMap::new(),
             inherited_clips: BTreeMap::new(),
+            containing_blocks: BTreeMap::new(),
             seen: BTreeSet::new(),
             node_count: 0,
             placements: Vec::new(),
@@ -1788,6 +1869,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         self.validate_length(node.width)?;
         self.validate_length(node.height)?;
         self.validate_length(node.flex_basis)?;
+        self.validate_position_insets(node.inset)?;
         if matches!(node.flex_basis, LayoutLength::Flex { .. }) {
             return Err(LayoutError::invalid(
                 "explicit flex basis cannot carry grow or shrink weights",
@@ -1841,6 +1923,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_u64(&mut hash, node.content_revision);
         fingerprint_u64(&mut hash, node.measurement_profile);
         fingerprint_layout_axis(&mut hash, node.direction);
+        fingerprint_layout_position(&mut hash, node.position);
+        fingerprint_position_insets(&mut hash, node.inset);
         fingerprint_bool(&mut hash, node.reverse);
         fingerprint_bool(&mut hash, node.wrap);
         fingerprint_bool(&mut hash, node.flex_wrap);
@@ -2023,6 +2107,20 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
+    fn validate_position_insets(&self, insets: LayoutPositionInsets) -> Result<(), LayoutError> {
+        for value in [insets.top, insets.right, insets.bottom, insets.left] {
+            match value {
+                LayoutInset::Fixed(value) => self.validate_dimension(value, "position inset")?,
+                LayoutInset::Percent(value) if value <= MAX_PERCENT_BASIS_POINTS => {}
+                LayoutInset::Percent(_) => {
+                    return Err(LayoutError::invalid("position inset percentage exceeds 1000%"));
+                }
+                LayoutInset::Auto | LayoutInset::Unset => {}
+            }
+        }
+        Ok(())
+    }
+
     fn validate_dimension(&self, value: u32, label: &str) -> Result<(), LayoutError> {
         if value > self.limits.max_dimension {
             return Err(LayoutError::limit(
@@ -2091,7 +2189,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             let mut width = Rat::zero();
             let mut height = Rat::zero();
             let main_gap = Rat::integer(main_gap(node, node.direction));
-            for (index, child) in node.children.iter().enumerate() {
+            for (index, child) in node
+                .children
+                .iter()
+                .filter(|child| child.position != LayoutPosition::Absolute)
+                .enumerate()
+            {
                 let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
                 let child_width = child_size
                     .width
@@ -2167,7 +2270,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let mut line_main = Rat::zero();
         let mut line_cross = Rat::zero();
         let mut line_items = 0_usize;
-        for child in &node.children {
+        for child in node.children.iter().filter(|child| child.position != LayoutPosition::Absolute)
+        {
             let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
             let (child_main, child_cross, main_length, cross_length, minimum, maximum) =
                 match node.direction {
@@ -2351,6 +2455,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             || previous_placement.clipped_rect != geometry.clipped_rect
             || previous_placement.visible != is_visible(geometry.clipped_rect)
             || previous.inherited_clips.get(&node.id).copied() != Some(placement.inherited_clip)
+            || previous.containing_blocks.get(&node.id).copied() != Some(placement.containing_block)
         {
             return Ok(false);
         }
@@ -2367,6 +2472,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 .copied()
                 .ok_or_else(|| LayoutError::invalid("layout inherited clip is missing"))?;
             self.inherited_clips.insert(old.id, inherited_clip);
+            let containing_block = previous
+                .containing_blocks
+                .get(&old.id)
+                .copied()
+                .ok_or_else(|| LayoutError::invalid("layout containing block is missing"))?;
+            self.containing_blocks.insert(old.id, containing_block);
         }
         self.work.reused_nodes = self.work.reused_nodes.saturating_add(expected_count);
         Ok(true)
@@ -2424,8 +2535,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
     ) -> Result<(), LayoutError> {
         self.work.visited_nodes = self.work.visited_nodes.saturating_add(1);
         self.work.solved_nodes = self.work.solved_nodes.saturating_add(1);
-        let NodePlacement { owner_id, inherited_clip } = placement;
+        let NodePlacement { owner_id, inherited_clip, containing_block } = placement;
         self.inherited_clips.insert(node.id, inherited_clip);
+        self.containing_blocks.insert(node.id, containing_block);
         let geometry = Self::node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
         let placement_index = source_order;
@@ -2449,6 +2561,17 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 intersect(inherited_clip, geometry.content_rect)
             }
         };
+        let own_containing_block = NodeBox {
+            x: geometry.content_x,
+            y: geometry.content_y,
+            width: geometry.content_width,
+            height: geometry.content_height,
+        };
+        let absolute_containing_block = if node.position == LayoutPosition::Static {
+            containing_block.unwrap_or(own_containing_block)
+        } else {
+            own_containing_block
+        };
         let scroll_geometry = self.place_children(
             node,
             geometry.content_x,
@@ -2456,6 +2579,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             geometry.content_width,
             geometry.content_height,
             child_clip,
+            absolute_containing_block,
         )?;
         let placement = self
             .placements
@@ -2466,6 +2590,11 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        clippy::too_many_lines,
+        reason = "Placement keeps the bounded flow, scroll, clipping, and containing-block inputs together."
+    )]
     fn place_children(
         &mut self,
         node: &LayoutNode,
@@ -2474,6 +2603,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         available_width: Rat,
         available_height: Rat,
         child_clip: Option<LayoutRect>,
+        absolute_containing_block: NodeBox,
     ) -> Result<ScrollGeometry, LayoutError> {
         if node.children.is_empty() {
             return ScrollGeometry::new(available_width, available_height, node.scroll);
@@ -2499,6 +2629,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 cross_available,
                 child_clip,
                 tracks,
+                absolute_containing_block,
             );
         }
         let margins = tracks.iter().try_fold(Rat::zero(), |sum, track| {
@@ -2516,7 +2647,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         let free = main_available.subtract(used)?.maximum(Rat::zero());
         let (leading, between) = justify_distribution(node.justify, free, tracks.len())?;
         let child_count = tracks.len();
-        let mut plans = Vec::with_capacity(child_count);
+        let mut plans = BTreeMap::new();
         let mut bounds = ScrollBounds::new(available_width, available_height);
         let mut cursor = leading;
         for (index, track) in tracks.into_iter().enumerate() {
@@ -2538,31 +2669,47 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 has_next: index + 1 < child_count,
             };
             let (next_cursor, child_box) = Self::plan_track(&placement, &track)?;
+            let child_box =
+                Self::relative_node_box(track.child, child_box, available_width, available_height)?;
             bounds.include(&child_box, origin_x, origin_y, &track, node.direction)?;
-            plans.push(PlannedChild { child: track.child, node_box: child_box });
+            plans.insert(track.child.id, child_box);
             cursor = next_cursor;
         }
+        for child in &node.children {
+            if child.position == LayoutPosition::Absolute {
+                plans.insert(child.id, self.absolute_node_box(child, absolute_containing_block)?);
+            }
+        }
         let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
-        for plan in plans {
-            let child_x = plan
-                .node_box
+        let child_containing_block = NodeBox {
+            x: absolute_containing_block
+                .x
+                .subtract(Rat::from_i128(scroll_geometry.leading_x, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.columns))?,
+            y: absolute_containing_block
+                .y
+                .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.rows))?,
+            ..absolute_containing_block
+        };
+        for child in &node.children {
+            let Some(node_box) = plans.get(&child.id).copied() else { continue };
+            let child_x = node_box
                 .x
                 .subtract(Rat::from_i128(scroll_geometry.leading_x, 1)?)?
                 .subtract(Rat::integer(scroll_geometry.offset.columns))?;
-            let child_y = plan
-                .node_box
+            let child_y = node_box
                 .y
                 .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
                 .subtract(Rat::integer(scroll_geometry.offset.rows))?;
             self.place_or_reuse(
-                plan.child,
-                NodeBox {
-                    x: child_x,
-                    y: child_y,
-                    width: plan.node_box.width,
-                    height: plan.node_box.height,
+                child,
+                NodeBox { x: child_x, y: child_y, width: node_box.width, height: node_box.height },
+                NodePlacement {
+                    owner_id: Some(node.id),
+                    inherited_clip: child_clip,
+                    containing_block: Some(child_containing_block),
                 },
-                NodePlacement { owner_id: Some(node.id), inherited_clip: child_clip },
             )?;
         }
         Ok(scroll_geometry)
@@ -2584,6 +2731,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         cross_available: Rat,
         child_clip: Option<LayoutRect>,
         tracks: Vec<Track<'_>>,
+        absolute_containing_block: NodeBox,
     ) -> Result<ScrollGeometry, LayoutError> {
         let main_gap = Rat::integer(main_gap(node, node.direction));
         let cross_gap = Rat::integer(cross_gap(node, node.direction));
@@ -2641,7 +2789,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             }
         }
 
-        let mut plans = Vec::new();
+        let mut plans = BTreeMap::new();
         let mut bounds = ScrollBounds::new(available_width, available_height);
         let mut cross_cursor = if node.wrap_reverse {
             cross_available.subtract(leading_cross)?
@@ -2695,8 +2843,14 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     has_next: index + 1 < line_len,
                 };
                 let (next_cursor, child_box) = Self::plan_track(&placement, &track)?;
+                let child_box = Self::relative_node_box(
+                    track.child,
+                    child_box,
+                    available_width,
+                    available_height,
+                )?;
                 bounds.include(&child_box, origin_x, origin_y, &track, node.direction)?;
-                plans.push(PlannedChild { child: track.child, node_box: child_box });
+                plans.insert(track.child.id, child_box);
                 cursor = next_cursor;
             }
             if node.wrap_reverse {
@@ -2706,27 +2860,41 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             }
         }
 
+        for child in &node.children {
+            if child.position == LayoutPosition::Absolute {
+                plans.insert(child.id, self.absolute_node_box(child, absolute_containing_block)?);
+            }
+        }
         let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
-        for plan in plans {
-            let child_x = plan
-                .node_box
+        let child_containing_block = NodeBox {
+            x: absolute_containing_block
+                .x
+                .subtract(Rat::from_i128(scroll_geometry.leading_x, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.columns))?,
+            y: absolute_containing_block
+                .y
+                .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
+                .subtract(Rat::integer(scroll_geometry.offset.rows))?,
+            ..absolute_containing_block
+        };
+        for child in &node.children {
+            let Some(node_box) = plans.get(&child.id).copied() else { continue };
+            let child_x = node_box
                 .x
                 .subtract(Rat::from_i128(scroll_geometry.leading_x, 1)?)?
                 .subtract(Rat::integer(scroll_geometry.offset.columns))?;
-            let child_y = plan
-                .node_box
+            let child_y = node_box
                 .y
                 .subtract(Rat::from_i128(scroll_geometry.leading_y, 1)?)?
                 .subtract(Rat::integer(scroll_geometry.offset.rows))?;
             self.place_or_reuse(
-                plan.child,
-                NodeBox {
-                    x: child_x,
-                    y: child_y,
-                    width: plan.node_box.width,
-                    height: plan.node_box.height,
+                child,
+                NodeBox { x: child_x, y: child_y, width: node_box.width, height: node_box.height },
+                NodePlacement {
+                    owner_id: Some(node.id),
+                    inherited_clip: child_clip,
+                    containing_block: Some(child_containing_block),
                 },
-                NodePlacement { owner_id: Some(node.id), inherited_clip: child_clip },
             )?;
         }
         Ok(scroll_geometry)
@@ -2739,7 +2907,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         cross_available: Rat,
     ) -> Result<Vec<Track<'node>>, LayoutError> {
         let mut tracks = Vec::with_capacity(node.children.len());
-        for child in &node.children {
+        for child in node.children.iter().filter(|child| child.position != LayoutPosition::Absolute)
+        {
             let constraints = match node.direction {
                 LayoutAxis::Row => {
                     IntrinsicConstraints { width: main_available, height: cross_available }
@@ -2837,6 +3006,107 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             });
         }
         Ok(tracks)
+    }
+
+    fn relative_node_box(
+        node: &LayoutNode,
+        node_box: NodeBox,
+        available_width: Rat,
+        available_height: Rat,
+    ) -> Result<NodeBox, LayoutError> {
+        if node.position != LayoutPosition::Relative {
+            return Ok(node_box);
+        }
+        let horizontal = Self::relative_offset(node.inset.left, node.inset.right, available_width)?;
+        let vertical = Self::relative_offset(node.inset.top, node.inset.bottom, available_height)?;
+        Ok(NodeBox { x: node_box.x.add(horizontal)?, y: node_box.y.add(vertical)?, ..node_box })
+    }
+
+    fn relative_offset(
+        leading: LayoutInset,
+        trailing: LayoutInset,
+        basis: Rat,
+    ) -> Result<Rat, LayoutError> {
+        if let Some(value) = Self::resolve_inset(leading, basis)? {
+            return Ok(value);
+        }
+        if let Some(value) = Self::resolve_inset(trailing, basis)? {
+            return Rat::zero().subtract(value);
+        }
+        Ok(Rat::zero())
+    }
+
+    fn absolute_node_box(
+        &mut self,
+        node: &LayoutNode,
+        containing_block: NodeBox,
+    ) -> Result<NodeBox, LayoutError> {
+        let intrinsic = self.intrinsic_size(
+            node,
+            IntrinsicConstraints { width: containing_block.width, height: containing_block.height },
+            0,
+        )?;
+        let (x, width) = Self::resolve_position_axis(
+            node.inset.left,
+            node.inset.right,
+            node.width,
+            containing_block.width,
+            intrinsic.width,
+            node.min_width,
+            node.max_width,
+        )?;
+        let (y, height) = Self::resolve_position_axis(
+            node.inset.top,
+            node.inset.bottom,
+            node.height,
+            containing_block.height,
+            intrinsic.height,
+            node.min_height,
+            node.max_height,
+        )?;
+        Ok(NodeBox { x: containing_block.x.add(x)?, y: containing_block.y.add(y)?, width, height })
+    }
+
+    fn resolve_position_axis(
+        leading: LayoutInset,
+        trailing: LayoutInset,
+        length: LayoutLength,
+        basis: Rat,
+        intrinsic: Rat,
+        minimum: Option<u32>,
+        maximum: Option<u32>,
+    ) -> Result<(Rat, Rat), LayoutError> {
+        let leading = Self::resolve_inset(leading, basis)?;
+        let trailing = Self::resolve_inset(trailing, basis)?;
+        let size =
+            if matches!(length, LayoutLength::Auto) && leading.is_some() && trailing.is_some() {
+                basis
+                    .subtract(leading.unwrap_or_else(Rat::zero))?
+                    .subtract(trailing.unwrap_or_else(Rat::zero))?
+                    .maximum(Rat::zero())
+            } else {
+                Self::resolve_length(length, basis, intrinsic)?.size
+            };
+        let size = clamp(size.maximum(Rat::zero()), minimum, maximum);
+        let offset = if let Some(leading) = leading {
+            leading
+        } else if let Some(trailing) = trailing {
+            basis.subtract(trailing)?.subtract(size)?
+        } else {
+            Rat::zero()
+        };
+        Ok((offset, size))
+    }
+
+    fn resolve_inset(inset: LayoutInset, basis: Rat) -> Result<Option<Rat>, LayoutError> {
+        match inset {
+            LayoutInset::Unset | LayoutInset::Auto => Ok(None),
+            LayoutInset::Fixed(value) => Ok(Some(Rat::integer(value))),
+            LayoutInset::Percent(value) => Ok(Some(basis.multiply(Rat::from_i128(
+                i128::from(value),
+                i128::from(PERCENT_BASIS_POINTS_PER_HUNDRED),
+            )?)?)),
+        }
     }
 
     fn plan_track(
@@ -3012,7 +3282,7 @@ struct ResolvedLength {
     shrink: Rat,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct NodeBox {
     x: Rat,
     y: Rat,
@@ -3024,12 +3294,7 @@ struct NodeBox {
 struct NodePlacement {
     owner_id: Option<u64>,
     inherited_clip: Option<LayoutRect>,
-}
-
-#[derive(Clone, Copy)]
-struct PlannedChild<'a> {
-    child: &'a LayoutNode,
-    node_box: NodeBox,
+    containing_block: Option<NodeBox>,
 }
 
 #[derive(Clone, Copy)]
@@ -3248,6 +3513,34 @@ fn fingerprint_layout_axis(hash: &mut u64, axis: LayoutAxis) {
             LayoutAxis::Column => 1,
         },
     );
+}
+
+fn fingerprint_layout_position(hash: &mut u64, position: LayoutPosition) {
+    fingerprint_u64(
+        hash,
+        match position {
+            LayoutPosition::Static => 0,
+            LayoutPosition::Relative => 1,
+            LayoutPosition::Absolute => 2,
+        },
+    );
+}
+
+fn fingerprint_position_insets(hash: &mut u64, insets: LayoutPositionInsets) {
+    for inset in [insets.top, insets.right, insets.bottom, insets.left] {
+        match inset {
+            LayoutInset::Unset => fingerprint_u64(hash, 0),
+            LayoutInset::Auto => fingerprint_u64(hash, 1),
+            LayoutInset::Fixed(value) => {
+                fingerprint_u64(hash, 2);
+                fingerprint_u64(hash, u64::from(value));
+            }
+            LayoutInset::Percent(value) => {
+                fingerprint_u64(hash, 3);
+                fingerprint_u64(hash, u64::from(value));
+            }
+        }
+    }
 }
 
 fn fingerprint_layout_justify(hash: &mut u64, justify: LayoutJustify) {
@@ -3582,5 +3875,85 @@ mod tests {
             .expect("collision-safe changed solve");
         assert_eq!(result.placements[1].rect.width, 2);
         assert_eq!(cache.stats().reused_nodes, 0);
+    }
+
+    #[test]
+    fn absolute_children_leave_flow_and_intrinsic_geometry_untouched() {
+        let mut flow = LayoutNode::new(2);
+        flow.width = LayoutLength::fixed(3);
+        flow.height = LayoutLength::fixed(1);
+
+        let mut absolute = LayoutNode::new(3);
+        absolute.position = LayoutPosition::Absolute;
+        absolute.width = LayoutLength::fixed(4);
+        absolute.height = LayoutLength::fixed(2);
+        absolute.inset.left = LayoutInset::fixed(5);
+        absolute.inset.top = LayoutInset::fixed(2);
+
+        let mut root = LayoutNode::new(1);
+        root.width = LayoutLength::fixed(12);
+        root.height = LayoutLength::fixed(6);
+        root.children = vec![flow, absolute];
+
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 12, rows: 6 }, root))
+            .expect("absolute layout should solve");
+        assert_eq!(result.placements[1].rect, LayoutRect { x: 0, y: 0, width: 3, height: 1 });
+        assert_eq!(result.placements[2].rect, LayoutRect { x: 5, y: 2, width: 4, height: 2 });
+    }
+
+    #[test]
+    fn absolute_insets_use_percentage_basis_and_deterministic_size_precedence() {
+        let mut absolute = LayoutNode::new(2);
+        absolute.position = LayoutPosition::Absolute;
+        absolute.width = LayoutLength::fixed(4);
+        absolute.height = LayoutLength::auto();
+        absolute.inset.left = LayoutInset::percent(2_500);
+        absolute.inset.right = LayoutInset::percent(2_500);
+        absolute.inset.top = LayoutInset::percent(5_000);
+        absolute.inset.bottom = LayoutInset::fixed(1);
+        absolute.min_height = Some(3);
+        absolute.max_height = Some(4);
+
+        let mut root = LayoutNode::new(1);
+        root.width = LayoutLength::fixed(20);
+        root.height = LayoutLength::fixed(10);
+        root.children.push(absolute);
+
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
+            .expect("absolute inset layout should solve");
+        assert_eq!(result.placements[1].rect, LayoutRect { x: 5, y: 5, width: 4, height: 4 });
+    }
+
+    #[test]
+    fn absolute_descendants_use_the_nearest_positioned_content_box() {
+        let mut absolute = LayoutNode::new(3);
+        absolute.position = LayoutPosition::Absolute;
+        absolute.width = LayoutLength::fixed(2);
+        absolute.height = LayoutLength::fixed(1);
+        absolute.inset.left = LayoutInset::fixed(1);
+        absolute.inset.top = LayoutInset::fixed(1);
+
+        let mut positioned = LayoutNode::new(2);
+        positioned.position = LayoutPosition::Relative;
+        positioned.width = LayoutLength::fixed(8);
+        positioned.height = LayoutLength::fixed(5);
+        positioned.padding.left = 2;
+        positioned.padding.top = 1;
+        positioned.children.push(absolute);
+
+        let mut root = LayoutNode::new(1);
+        root.width = LayoutLength::fixed(20);
+        root.height = LayoutLength::fixed(10);
+        root.padding.left = 3;
+        root.padding.top = 2;
+        root.children.push(positioned);
+
+        let result = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 10 }, root))
+            .expect("nested absolute layout should solve");
+        assert_eq!(result.placements[1].rect, LayoutRect { x: 3, y: 2, width: 8, height: 5 });
+        assert_eq!(result.placements[2].rect, LayoutRect { x: 6, y: 4, width: 2, height: 1 });
     }
 }

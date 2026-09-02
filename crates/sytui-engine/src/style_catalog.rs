@@ -30,7 +30,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "208d53cec4420832c62247811da11390b5d58e7e9675ba98025b1c2e708bf5f9";
+    "4adc09b820cf8f7df42f3b5f089da650f1c57ea465ceb909bf0d8d4944938668";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -2162,34 +2162,42 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        unsupported_length(
+        push_length(
             &mut builder,
             "inset",
             StylePropertyFamily::Flow,
+            StyleInvalidation::Layout,
             StyleValue::Length(LayoutLength::Auto),
-            "offset positioning is retained until its terminal layout contract is implemented",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
         );
-        unsupported_length(
+        push_length(
             &mut builder,
             "inset-inline",
             StylePropertyFamily::Flow,
+            StyleInvalidation::Layout,
             StyleValue::Length(LayoutLength::Auto),
-            "offset positioning is retained until its terminal layout contract is implemented",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
         );
-        unsupported_length(
+        push_length(
             &mut builder,
             "inset-block",
             StylePropertyFamily::Flow,
+            StyleInvalidation::Layout,
             StyleValue::Length(LayoutLength::Auto),
-            "offset positioning is retained until its terminal layout contract is implemented",
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
         );
         for name in ["top", "right", "bottom", "left"] {
-            unsupported_length(
+            push_length(
                 &mut builder,
                 name,
                 StylePropertyFamily::Flow,
+                StyleInvalidation::Layout,
                 StyleValue::Length(LayoutLength::Auto),
-                "offset positioning is retained until its terminal layout contract is implemented",
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::Cell,
             );
         }
 
@@ -4185,16 +4193,6 @@ fn unsupported_text(
     unsupported_entry(builder, name, family, value_type, StyleValue::text(initial), reason);
 }
 
-fn unsupported_length(
-    builder: &mut CatalogBuilder,
-    name: &str,
-    family: StylePropertyFamily,
-    initial: StyleValue,
-    reason: &str,
-) {
-    unsupported_entry(builder, name, family, StyleValueType::length(), initial, reason);
-}
-
 fn unsupported_fraction(
     builder: &mut CatalogBuilder,
     name: &str,
@@ -5060,6 +5058,29 @@ mod tests {
 
         let z_index = catalog.get_by_name(STYLE_CORE_NAMESPACE, "z-index").expect("z-index");
         assert!(z_index.dirty_flags().contains(DirtyFlags::HIT_TEST));
+    }
+
+    #[test]
+    fn positioning_catalog_rows_are_accepted_with_bounded_length_values() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        for name in
+            ["position", "inset", "inset-inline", "inset-block", "top", "right", "bottom", "left"]
+        {
+            let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
+            assert!(entry.is_supported(), "{name}");
+            assert!(entry.is_authorable(), "{name}");
+            assert_eq!(entry.invalidation(), StyleInvalidation::Layout, "{name}");
+        }
+        let inset = catalog.get_by_name(STYLE_CORE_NAMESPACE, "inset").expect("inset");
+        assert!(inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Auto)).is_ok());
+        assert!(
+            inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Fixed(2))).is_ok()
+        );
+        assert!(
+            inset
+                .validate_authorable_value(&StyleValue::Length(LayoutLength::Percent(2_500)))
+                .is_ok()
+        );
     }
 
     #[test]
