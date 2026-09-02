@@ -256,7 +256,7 @@ impl Capture {
         expected_id: u32,
     ) -> FixtureState {
         if feature == Feature::StaticMedia {
-            return self.kgp_state(generation, 31);
+            return self.kgp_state(generation, expected_id);
         }
         if self.source != CaptureSource::Physical {
             return FixtureState::Unknown;
@@ -472,7 +472,12 @@ fn generic_kgp_only_proves_graphics_media_and_quiet_stays_unknown() {
         } else {
             FixtureState::Unknown
         };
-        assert_eq!(capture.feature_state(feature, &generation, 41), expected, "{feature:?}");
+        let expected_id = if feature == Feature::StaticMedia { 31 } else { 41 };
+        assert_eq!(
+            capture.feature_state(feature, &generation, expected_id),
+            expected,
+            "{feature:?}"
+        );
     }
 }
 
