@@ -9,6 +9,7 @@ mod focus;
 mod frame_diff;
 mod frame_pipeline;
 mod graphics_budget;
+mod graphics_eviction;
 mod graphics_frame;
 mod handles;
 mod headless;
@@ -73,6 +74,12 @@ pub use graphics_budget::{
     MAX_GRAPHICS_DECODED_BYTES, MAX_GRAPHICS_ENCODED_BYTES, MAX_GRAPHICS_HEIGHT,
     MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
     MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
+};
+pub use graphics_eviction::{
+    DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES, GraphicsEvictionError, GraphicsEvictionErrorKind,
+    GraphicsEvictionManager, GraphicsEvictionPolicy, GraphicsEvictionResult, GraphicsEvictionStats,
+    GraphicsResidencyResource, GraphicsResourceReclaim, GraphicsTerminalPlacementDeletion,
+    MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
 };
 pub use graphics_frame::{
     GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
