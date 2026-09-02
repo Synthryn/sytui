@@ -5,6 +5,7 @@ mod compositor;
 mod cross_plane_clip;
 mod custom_paint;
 mod custom_surface;
+mod custom_surface_resource;
 mod error;
 mod focus;
 mod frame_diff;
@@ -71,6 +72,13 @@ pub use custom_surface::{
     MAX_CUSTOM_SURFACE_METADATA_BYTES, MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS,
     MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES, MAX_CUSTOM_SURFACE_TEXT_BYTES,
     MAX_CUSTOM_SURFACE_TEXT_UNITS, render_custom_surface,
+};
+pub use custom_surface_resource::{
+    CustomCellSurface, CustomCellSurfaceInput, CustomRasterSurface, CustomRasterSurfaceInput,
+    CustomSurfaceAdmission, CustomSurfaceResourceError, CustomSurfaceResourceErrorKind,
+    CustomSurfaceUpdateRate, DEFAULT_CUSTOM_SURFACE_UPDATES_PER_SECOND,
+    MAX_CUSTOM_SURFACE_UPDATE_WINDOW_FRAMES, MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND, RasterSurface,
+    RawCellSurface, admit_custom_raster,
 };
 pub use error::{EngineError, EngineErrorKind};
 pub use focus::{
