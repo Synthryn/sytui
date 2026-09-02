@@ -1613,7 +1613,16 @@ impl KittyRecovery {
         PLATFORM: TerminalPlatform,
     {
         Self::ensure_live_session(session)?;
-        self.reset_for_generation_local(session.probe_generation().clone())
+        let generation = session.probe_generation().clone();
+        // Replaying a successful reconnect is harmless. A pending recovery
+        // still requires a newer endpoint, so do not let a repeated call
+        // make the same uncertain terminal state look healthy.
+        if generation == self.generation
+            && matches!(self.state, KittyRecoveryState::Ready | KittyRecoveryState::Uploading)
+        {
+            return Ok(());
+        }
+        self.reset_for_generation_local(generation)
     }
 
     /// Reset from a live terminal session's current witness.
@@ -2269,20 +2278,21 @@ impl KittyRecovery {
         }
         for (resource, requested) in &self.requested_formats {
             if let Ok(metadata) = self.resources.lookup(*resource) {
-                if metadata.is_visible() {
-                    let expected = kitty_format(metadata.format())?;
-                    if requested.iter().any(|format| *format != expected) {
-                        return Err(KittyRecoveryError::FormatMismatch {
-                            encoding: metadata.format(),
-                            requested: requested
-                                .iter()
-                                .copied()
-                                .find(|format| *format != expected)
-                                .unwrap_or(expected),
-                        });
-                    }
-                    formats.entry(*resource).or_default().extend(requested.iter().copied());
+                let expected = kitty_format(metadata.format())?;
+                if requested.iter().any(|format| *format != expected) {
+                    return Err(KittyRecoveryError::FormatMismatch {
+                        encoding: metadata.format(),
+                        requested: requested
+                            .iter()
+                            .copied()
+                            .find(|format| *format != expected)
+                            .unwrap_or(expected),
+                    });
                 }
+                // An explicit residency request is a retained dependency even
+                // when the resource is hidden. Unrequested hidden resources
+                // stay absent and are uploaded only on demand.
+                formats.entry(*resource).or_default().extend(requested.iter().copied());
             }
         }
         for (id, spec) in &self.intents {
@@ -2844,6 +2854,29 @@ mod tests {
     }
 
     #[test]
+    fn explicit_hidden_residency_is_rebuilt_but_unrequested_hidden_stays_lazy() {
+        let (mut resources, requested) = resource(1, false);
+        let unrequested = resources
+            .insert(GraphicsResourceInput::new(
+                GraphicsResourceId::new(2).unwrap_or_else(|_| panic!("resource id")),
+                GraphicsResourceKind::Media,
+                GraphicsEncoding::RawRgba,
+                1,
+                1,
+                &[5, 6, 7, 8],
+            ))
+            .unwrap_or_else(|_| panic!("resource"));
+        let mut recovery = KittyRecovery::new(resources);
+        recovery
+            .ensure_residency_local(requested, KittyFormat::Rgba)
+            .unwrap_or_else(|_| panic!("requested residency"));
+        recovery.reset_for_test().unwrap_or_else(|_| panic!("reset"));
+
+        assert!(recovery.lookup_residency(requested, KittyFormat::Rgba).is_ok());
+        assert!(recovery.lookup_residency(unrequested, KittyFormat::Rgba).is_err());
+    }
+
+    #[test]
     fn visible_resource_is_admitted_lazily_once_without_an_explicit_reset() {
         let (resources, key) = resource(1, true);
         let mut recovery = KittyRecovery::new(resources);
@@ -3215,6 +3248,21 @@ mod tests {
         assert_eq!(recovery.generation().route(), "reconnected");
         assert_eq!(recovery.write_pending(&mut session), Ok(1));
         assert!(recovery.lookup_residency(key, KittyFormat::Rgba).is_ok());
+    }
+
+    #[test]
+    fn repeated_reconnect_after_success_is_idempotent() {
+        let (resources, key) = resource(1, true);
+        let mut recovery = KittyRecovery::new(resources);
+        let mut session = session(FakeTerminalIo::default());
+        recovery.bind_session(&session).unwrap_or_else(|_| panic!("bind"));
+        recovery
+            .ensure_residency(&session, key, KittyFormat::Rgba)
+            .unwrap_or_else(|_| panic!("residency"));
+        assert_eq!(recovery.reconnect_session(&session), Ok(()));
+        assert_eq!(recovery.write_pending(&mut session), Ok(1));
+        assert_eq!(recovery.reconnect_session(&session), Ok(()));
+        assert_eq!(recovery.session_generation(), session.probe_generation().session());
     }
 
     #[test]
