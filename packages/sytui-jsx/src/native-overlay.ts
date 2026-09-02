@@ -473,6 +473,9 @@ function hiddenNativeOverlayStyle(value: UIPropValue | undefined): UIPropValue {
       width: Object.freeze({ kind: "cells", value: 0 }),
       height: Object.freeze({ kind: "cells", value: 0 }),
       overflow: "clip",
+      overflowX: "clip",
+      overflowY: "clip",
+      scrollbarWidth: 0,
     }),
   });
 }

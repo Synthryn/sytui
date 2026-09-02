@@ -121,7 +121,7 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
+      "18ecdf9d116e47e03ae58dabbab3e29e894dfd17d960c0cabf1de1767382b579",
     );
     expect(Object.isFrozen(verified)).toBe(true);
     expect(Object.isFrozen(verified.protocolRevision)).toBe(true);
@@ -202,7 +202,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7");
+    expect(manifestDigest).toBe("18ecdf9d116e47e03ae58dabbab3e29e894dfd17d960c0cabf1de1767382b579");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     expect(manifest.vectors).toEqual([
       { id: "mutation-commit", hex: "5359544d000001000100070100000000000000" },
@@ -361,7 +361,7 @@ describe("native slice revision ledger", () => {
     const ledger = readLedger();
     expect(ledger).toEqual(TRUSTED_NATIVE_SLICE_REVISION_LEDGER);
     const manifest = readManifest();
-    const entry = ledger.entries.find((candidate) => candidate.contractId === manifest.contractId);
+    const entry = ledger.entries.at(-1);
     expect(entry).toEqual({
       contractId: manifest.contractId,
       revision: manifest.revision,

@@ -120,7 +120,7 @@ state directory for core rendering.
 
 ## Compatibility contract
 
-- The current core contract is `sytui.core:0.8`. Contract `major.minor` is
+- The current core contract is `sytui.core:0.9`. Contract `major.minor` is
   independent from package build versions; migrations branch on the contract
   revision, not the package patch number.
 - Import package roots only. Internal source paths, workspace links, and
@@ -142,7 +142,7 @@ is required; when it is `true`, treat the snapshot as bounded and do not assume
 it contains every command, binding, or diagnostic.
 
 This is a package API migration within the incubation `0.x` surface, not a
-change to the `sytui.core:0.8` wire/spec revision. Consumers must not branch on
+change to the `sytui.core:0.9` wire/spec revision. Consumers must not branch on
 that unchanged contract revision to select this shape. The package release note
 and version transition will record the migration when a versioned package line
 is authorized; until then, update the private package consumer directly.

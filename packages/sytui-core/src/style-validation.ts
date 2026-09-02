@@ -4,6 +4,7 @@ import {
   contractFailure,
   type ContractResult,
   type LengthValue,
+  type OverflowValue,
 } from "@sytui/spec";
 
 import type {
@@ -112,6 +113,12 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
     if (layout.minHeight !== undefined) validateBound(layout.minHeight, `${label} minHeight`);
     if (layout.width !== undefined) validateLength(layout.width, `${label} width`);
     if (layout.height !== undefined) validateLength(layout.height, `${label} height`);
+    if (layout.scrollbarWidth !== undefined) {
+      validateBound(layout.scrollbarWidth, `${label} scrollbarWidth`);
+    }
+    if (layout.overflow !== undefined) validateOverflow(layout.overflow, `${label} overflow`);
+    if (layout.overflowX !== undefined) validateOverflow(layout.overflowX, `${label} overflowX`);
+    if (layout.overflowY !== undefined) validateOverflow(layout.overflowY, `${label} overflowY`);
   }
   if (style.paint !== undefined) {
     const paint = style.paint;
@@ -121,6 +128,12 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
       validateColorReference(paint.background, `${label} background`);
     if (paint.border !== undefined) validateColorReference(paint.border, `${label} border`);
     if (paint.emphasis !== undefined) validateAttributes(paint.emphasis, label);
+  }
+}
+
+function validateOverflow(value: OverflowValue, label: string): void {
+  if (value !== "clip" && value !== "hidden" && value !== "scroll" && value !== "visible") {
+    invalid("clip, hidden, scroll, or visible overflow", `${label}=${String(value)}`);
   }
 }
 

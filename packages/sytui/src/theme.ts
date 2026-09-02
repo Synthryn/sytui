@@ -91,7 +91,10 @@ export interface ThemeCompiledStyle {
     readonly height: SytuiStyleLength;
     readonly gap: number;
     readonly padding: number;
-    readonly overflow: "clip" | "scroll" | "visible";
+    readonly overflow: "clip" | "hidden" | "scroll" | "visible";
+    readonly overflowX: "clip" | "hidden" | "scroll" | "visible";
+    readonly overflowY: "clip" | "hidden" | "scroll" | "visible";
+    readonly scrollbarWidth: number;
   }>;
   readonly paint: Readonly<{
     readonly foreground: string;

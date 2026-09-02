@@ -148,6 +148,9 @@ function sceneNode(id: string, elementKind: "overlay" | "view"): SceneSnapshot["
         gap: 0,
         padding: 0,
         overflow: "visible" as const,
+        overflowX: "visible" as const,
+        overflowY: "visible" as const,
+        scrollbarWidth: 0,
       }),
       paint: Object.freeze({
         foreground: "default",

@@ -105,9 +105,9 @@ const DEFAULT_STYLE: DeclaredStyle = Object.freeze({
     direction: "column",
     width: Object.freeze({ kind: "auto" }),
     height: Object.freeze({ kind: "auto" }),
-    gap: 0,
-    padding: 0,
+    ...Object.freeze({ gap: 0, padding: 0 }),
     overflow: "visible",
+    ...Object.freeze({ overflowX: "visible", overflowY: "visible", scrollbarWidth: 0 }),
   }),
   paint: Object.freeze({
     foreground: "default",

@@ -655,6 +655,9 @@ function fixtureStyle(): JsonValue {
       gap: 0,
       padding: 0,
       overflow: "visible",
+      overflowX: "visible",
+      overflowY: "visible",
+      scrollbarWidth: 0,
     }),
     paint: Object.freeze({
       foreground: "default",

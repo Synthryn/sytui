@@ -739,6 +739,9 @@ function styleForNative(style: DeclaredStyle): UIPropValue {
       gap: style.layout.gap,
       padding: style.layout.padding,
       overflow: style.layout.overflow,
+      overflowX: style.layout.overflowX,
+      overflowY: style.layout.overflowY,
+      scrollbarWidth: style.layout.scrollbarWidth,
     }),
     paint: Object.freeze({
       foreground: style.paint.foreground,

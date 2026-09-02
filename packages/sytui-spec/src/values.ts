@@ -9,9 +9,11 @@ export type NodeId = bigint;
 export type Revision = bigint;
 export type SurfaceId = bigint;
 
+export type OverflowValue = "clip" | "hidden" | "scroll" | "visible";
+
 export interface ContractIdentity {
   readonly contractId: "sytui.core";
-  readonly revision: "0.8";
+  readonly revision: "0.9";
 }
 
 export type SurfaceKind = "fixed" | "fullscreen" | "inline" | "virtual";
@@ -50,7 +52,10 @@ export interface LayoutStyle {
   readonly height: LengthValue;
   readonly gap: number;
   readonly padding: number;
-  readonly overflow: "clip" | "scroll" | "visible";
+  readonly overflow: OverflowValue;
+  readonly overflowX: OverflowValue;
+  readonly overflowY: OverflowValue;
+  readonly scrollbarWidth: number;
 }
 
 export interface PaintStyle {
@@ -446,7 +451,7 @@ export interface ExtensionManifest {
   readonly artifactVersion: string;
   readonly artifactDigest: Sha256Digest;
   readonly contractId: "sytui.core";
-  readonly contractRevision: "0.8";
+  readonly contractRevision: "0.9";
   readonly semanticHash: Sha256Digest;
   readonly contributionId: string;
   readonly displayName: string;

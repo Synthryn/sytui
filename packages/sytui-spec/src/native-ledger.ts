@@ -10,8 +10,10 @@ import { isSha256Digest, sha256Text } from "./manifest.ts";
 
 /** The native mutation/event boundary has its own revision identity. */
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = "sytui.native.slice" as const;
-export const SYTUI_NATIVE_SLICE_REVISION = "0.1" as const;
-export const SYTUI_NATIVE_SLICE_SPEC_REVISION = "0.8" as const;
+export const SYTUI_NATIVE_SLICE_REVISION = "0.2" as const;
+export const SYTUI_NATIVE_SLICE_SPEC_REVISION = "0.9" as const;
+export type NativeSliceRevision = "0.1" | "0.2";
+export type NativeSliceSpecRevision = "0.8" | "0.9";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = Object.freeze({
   major: 0,
   minor: 1,
@@ -67,9 +69,9 @@ export interface NativeSliceVector extends Readonly<Record<string, JsonValue>> {
 
 export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>> {
   readonly contractId: typeof SYTUI_NATIVE_SLICE_CONTRACT_ID;
-  readonly revision: typeof SYTUI_NATIVE_SLICE_REVISION;
+  readonly revision: NativeSliceRevision;
   readonly hashAlgorithm: "sha256";
-  readonly specRevision: typeof SYTUI_NATIVE_SLICE_SPEC_REVISION;
+  readonly specRevision: NativeSliceSpecRevision;
   readonly protocolRevision: NativeSliceProtocolRevision;
   readonly mutationMagic: "5359544d";
   readonly eventMagic: "53595445";
@@ -88,8 +90,8 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
 
 export interface NativeSliceRevisionLedgerEntry {
   readonly contractId: typeof SYTUI_NATIVE_SLICE_CONTRACT_ID;
-  readonly revision: typeof SYTUI_NATIVE_SLICE_REVISION;
-  readonly specRevision: typeof SYTUI_NATIVE_SLICE_SPEC_REVISION;
+  readonly revision: NativeSliceRevision;
+  readonly specRevision: NativeSliceSpecRevision;
   readonly protocolRevision: typeof SYTUI_NATIVE_SLICE_PROTOCOL_REVISION;
   readonly manifestDigest: string;
 }
@@ -106,10 +108,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
   entries: Object.freeze([
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.1",
+      specRevision: "0.8",
+      protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
+      manifestDigest: "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
+      manifestDigest: "18ecdf9d116e47e03ae58dabbab3e29e894dfd17d960c0cabf1de1767382b579",
     }),
   ]),
 });

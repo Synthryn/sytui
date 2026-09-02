@@ -299,9 +299,16 @@ impl FocusGeometry {
                 owner_id = current.owner_id;
                 continue;
             };
-            let max_columns =
-                current.scroll_extent.width.saturating_sub(current.content_rect.width);
-            let max_rows = current.scroll_extent.height.saturating_sub(current.content_rect.height);
+            let max_columns = if current.scroll_axes.columns {
+                current.scroll_extent.width.saturating_sub(current.content_rect.width)
+            } else {
+                0
+            };
+            let max_rows = if current.scroll_axes.rows {
+                current.scroll_extent.height.saturating_sub(current.content_rect.height)
+            } else {
+                0
+            };
             let delta = reveal_delta(target_rect, viewport)?;
             let next_columns = checked_offset(current.scroll_offset.columns, delta.columns)?
                 .min(u64::from(max_columns));
@@ -508,13 +515,25 @@ fn validate_placement(placement: &LayoutPlacement) -> Result<(), FocusGeometryEr
             "focus placement visibility disagrees with clipped geometry",
         ));
     }
-    if placement.scroll_offset.columns
-        > placement.scroll_extent.width.saturating_sub(placement.content_rect.width)
+    if !placement.scroll_axes.columns && placement.scroll_offset.columns != 0 {
+        return Err(FocusGeometryError::invalid(
+            "focus horizontal scroll offset is disabled by overflow policy",
+        ));
+    }
+    if placement.scroll_axes.columns
+        && placement.scroll_offset.columns
+            > placement.scroll_extent.width.saturating_sub(placement.content_rect.width)
     {
         return Err(FocusGeometryError::invalid("focus horizontal scroll offset exceeds extent"));
     }
-    if placement.scroll_offset.rows
-        > placement.scroll_extent.height.saturating_sub(placement.content_rect.height)
+    if !placement.scroll_axes.rows && placement.scroll_offset.rows != 0 {
+        return Err(FocusGeometryError::invalid(
+            "focus vertical scroll offset is disabled by overflow policy",
+        ));
+    }
+    if placement.scroll_axes.rows
+        && placement.scroll_offset.rows
+            > placement.scroll_extent.height.saturating_sub(placement.content_rect.height)
     {
         return Err(FocusGeometryError::invalid("focus vertical scroll offset exceeds extent"));
     }

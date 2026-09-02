@@ -156,6 +156,9 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   styles.set("gap", integerValue(layout.gap));
   styles.set("padding", integerValue(layout.padding));
   styles.set("overflow", textValue(layout.overflow));
+  styles.set("overflowX", textValue(layout.overflowX));
+  styles.set("overflowY", textValue(layout.overflowY));
+  styles.set("scrollbarWidth", integerValue(layout.scrollbarWidth));
   if (layout.minWidth !== null) styles.set("minWidth", integerValue(layout.minWidth));
   if (layout.minHeight !== null) styles.set("minHeight", integerValue(layout.minHeight));
   styles.set("foreground", textValue(paint.foreground));

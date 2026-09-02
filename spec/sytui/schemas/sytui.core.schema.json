@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sytui.dev/spec/0.8/sytui.core.schema.json",
+  "$id": "https://sytui.dev/spec/0.9/sytui.core.schema.json",
   "title": "SyTUI scene contract",
   "$ref": "#/$defs/SceneSnapshot",
   "$defs": {
@@ -29,7 +29,7 @@
           "const": "sytui.core"
         },
         "revision": {
-          "const": "0.8"
+          "const": "0.9"
         }
       },
       "required": ["contractId", "revision"],
@@ -276,10 +276,33 @@
             },
             "overflow": {
               "type": "string",
-              "enum": ["clip", "scroll", "visible"]
+              "enum": ["clip", "hidden", "scroll", "visible"]
+            },
+            "overflowX": {
+              "type": "string",
+              "enum": ["clip", "hidden", "scroll", "visible"]
+            },
+            "overflowY": {
+              "type": "string",
+              "enum": ["clip", "hidden", "scroll", "visible"]
+            },
+            "scrollbarWidth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
             }
           },
-          "required": ["direction", "width", "height", "gap", "padding", "overflow"],
+          "required": [
+            "direction",
+            "width",
+            "height",
+            "gap",
+            "padding",
+            "overflow",
+            "overflowX",
+            "overflowY",
+            "scrollbarWidth"
+          ],
           "additionalProperties": false
         },
         "paint": {
@@ -845,7 +868,7 @@
         },
         "revision": {
           "type": "string",
-          "enum": ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"]
+          "enum": ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"]
         },
         "semanticHash": {
           "$ref": "#/$defs/Sha256"
@@ -908,7 +931,7 @@
           "const": "sytui.core"
         },
         "revision": {
-          "const": "0.8"
+          "const": "0.9"
         },
         "hashAlgorithm": {
           "const": "sha256"
@@ -1026,7 +1049,7 @@
           "const": "sytui.core"
         },
         "contractRevision": {
-          "const": "0.8"
+          "const": "0.9"
         },
         "semanticHash": {
           "$ref": "#/$defs/Sha256"

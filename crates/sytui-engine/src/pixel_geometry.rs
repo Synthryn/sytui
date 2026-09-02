@@ -1441,6 +1441,7 @@ mod tests {
             clipped_rect: Some(rect),
             scroll_extent: crate::LayoutSize { width: rect.width, height: rect.height },
             scroll_offset: crate::LayoutScroll::default(),
+            scroll_axes: crate::LayoutScrollAxes::default(),
             visible: rect.width > 0 && rect.height > 0,
             is_overlay: false,
             z_index: 0,

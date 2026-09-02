@@ -49,8 +49,10 @@ export {
   type NativeSliceManifest,
   type NativeSliceMutationTags,
   type NativeSliceProtocolRevision,
+  type NativeSliceRevision,
   type NativeSliceRevisionLedger,
   type NativeSliceRevisionLedgerEntry,
+  type NativeSliceSpecRevision,
   type NativeSliceVector,
 } from "./native-ledger.ts";
 export {
@@ -136,6 +138,7 @@ export type {
   KeyboardRoute,
   LayoutStyle,
   LengthValue,
+  OverflowValue,
   ModeLease,
   NodeId,
   OwnerSpan,

@@ -7,7 +7,7 @@ function sceneWithTextProps(
   foreground = "default",
 ): unknown {
   return {
-    spec: { contractId: "sytui.core", revision: "0.8" },
+    spec: { contractId: "sytui.core", revision: "0.9" },
     sessionGeneration: "1",
     baseRevision: null,
     revision: "1",
@@ -27,6 +27,9 @@ function sceneWithTextProps(
             gap: 0,
             padding: 0,
             overflow: "visible",
+            overflowX: "visible",
+            overflowY: "visible",
+            scrollbarWidth: 0,
           },
           paint: { foreground, background: "default", emphasis: [] },
           interaction: { disabled: false, focusable: false, pointerEvents: "auto" },

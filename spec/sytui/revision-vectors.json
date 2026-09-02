@@ -1,5 +1,5 @@
 {
-  "fixtureRevision": "0.8",
+  "fixtureRevision": "0.9",
   "hashAlgorithm": "sha256",
   "identityArtifacts": {
     "semantic": "semantic-identities.json"
@@ -17,9 +17,9 @@
   "identityDigests": [
     {
       "contractId": "sytui.core",
-      "revision": "0.8",
-      "semanticHash": "a8039c94ca57352576ed14d3ff9e9d799927792965daed21531f1380b47fd593",
-      "schemaHash": "0cb36db6c8e05aea2282c201bceee383bbaa60e6fd1ceb4119d9e23416d1a3cf"
+      "revision": "0.9",
+      "semanticHash": "adb11ea6d4326b16ebf452aed7c0cb6b79b977fec865fdbdbdb9173ca276e066",
+      "schemaHash": "6beceff5f70b33b257d4b24333eb2fa5121a39d6593ce56ef558f17671ee3e47"
     },
     {
       "contractId": "events",
@@ -63,7 +63,7 @@
       "id": "current-exact",
       "mutation": {
         "kind": "none",
-        "value": "0.8"
+        "value": "0.9"
       },
       "expected": "accepted"
     },
@@ -79,7 +79,7 @@
       "id": "next-revision",
       "mutation": {
         "kind": "spec-revision",
-        "value": "0.9"
+        "value": "0.10"
       },
       "expected": "SYTUI_CONTRACT_REVISION_UNSUPPORTED"
     },
@@ -145,7 +145,7 @@
         "kind": "package-and-spec-revision",
         "value": "0.1.0/0.9"
       },
-      "expected": "SYTUI_CONTRACT_REVISION_UNSUPPORTED"
+      "expected": "SYTUI_PACKAGE_VERSION_UNSUPPORTED"
     },
     {
       "id": "required-feature-unavailable",
