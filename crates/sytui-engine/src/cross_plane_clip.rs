@@ -17,7 +17,8 @@ use sytui_protocol::ClipRect;
 
 use crate::{
     CellSpan, InteractionRect, LayoutPlacement, LayoutRect, LayoutResult, PaintClipChain,
-    PaintClipShape, PaintError, PaintErrorKind, PaintPoint, PaintRect, PaintTransform,
+    PaintClipShape, PaintError, PaintErrorKind, PaintIR, PaintNode, PaintPoint, PaintRect,
+    PaintTransform, PaintTraversalEvent,
 };
 
 /// The largest rectangular clip chain accepted by this cross-plane adapter.
@@ -35,6 +36,8 @@ pub const MAX_CROSS_PLANE_MASK_DEPTH: usize = crate::MAX_PAINT_CLIP_DEPTH;
 pub const MAX_CROSS_PLANE_MASK_WORK_PIXELS: usize = 4 * 1024 * 1024;
 /// The bounded number of old/new regions retained by one damage result.
 pub const MAX_CROSS_PLANE_DAMAGE_REGIONS: usize = 2;
+/// The maximum number of paint nodes admitted to one damage comparison.
+pub const MAX_CROSS_PLANE_DAMAGE_NODES: usize = crate::MAX_PAINT_NODES;
 
 static NEXT_CROSS_PLANE_SHAPE_GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -1847,6 +1850,19 @@ pub struct CrossPlaneDamage {
 }
 
 impl CrossPlaneDamage {
+    /// Return an unchanged damage result.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            previous: None,
+            current: None,
+            bounds: None,
+            regions: [PaintRect::new(0, 0, 0, 0); MAX_CROSS_PLANE_DAMAGE_REGIONS],
+            region_count: 0,
+            changed: false,
+        }
+    }
+
     /// Compute damage between two resolved visibility results.
     ///
     /// # Errors
@@ -1968,7 +1984,7 @@ impl CrossPlaneDamage {
 
     /// Return whether the replacement is a no-op.
     #[must_use]
-    pub fn is_noop(self) -> bool {
+    pub const fn is_noop(self) -> bool {
         !self.changed
     }
 
@@ -1978,6 +1994,801 @@ impl CrossPlaneDamage {
     pub fn clears_stale_pixels(self) -> bool {
         self.previous.is_some() && self.changed
     }
+}
+
+impl Default for CrossPlaneDamage {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+/// The output plane affected by a retained paint change.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CrossPlaneDamageKind {
+    /// Native cell or text output.
+    Cell,
+    /// Raster content or an immutable raster resource.
+    Raster,
+    /// Pixels outside the source bounds produced by an effect such as a
+    /// shadow, clip, transform, or opacity group.
+    EffectOutset,
+    /// A placement changed while its immutable resource stayed unchanged.
+    Placement,
+    /// Pixels that must be cleared because old output disappeared.
+    Cleanup,
+}
+
+/// Damage for the retained cell, raster, effect, placement, and cleanup
+/// planes.
+///
+/// Each category is independently bounded to the old and new regions. The
+/// aggregate `all` result is the conservative set a renderer can repaint when
+/// it does not need to distinguish the output plane.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CrossPlaneDamagePlan {
+    all: CrossPlaneDamage,
+    cell: CrossPlaneDamage,
+    raster: CrossPlaneDamage,
+    effect_outset: CrossPlaneDamage,
+    placement: CrossPlaneDamage,
+    cleanup: CrossPlaneDamage,
+    resources_changed: bool,
+    explicit_viewport: Option<PaintRect>,
+}
+
+impl CrossPlaneDamagePlan {
+    /// Return an unchanged plan.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            all: CrossPlaneDamage::empty(),
+            cell: CrossPlaneDamage::empty(),
+            raster: CrossPlaneDamage::empty(),
+            effect_outset: CrossPlaneDamage::empty(),
+            placement: CrossPlaneDamage::empty(),
+            cleanup: CrossPlaneDamage::empty(),
+            resources_changed: false,
+            explicit_viewport: None,
+        }
+    }
+
+    /// Construct an explicit full-viewport invalidation.
+    ///
+    /// A viewport repaint is never inferred by [`CrossPlaneDamagePlanner`].
+    /// Callers use this constructor only when a protocol, renderer, or
+    /// terminal rule explicitly invalidates the current viewport.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `viewport` is empty or outside the paint domain.
+    pub fn full_viewport(viewport: PaintRect) -> Result<Self, CrossPlaneClipError> {
+        validate_damage_rect(viewport)?;
+        let damage = CrossPlaneDamage::new_with_changed(None, Some(viewport), Some(viewport), true);
+        Ok(Self {
+            all: damage,
+            cell: damage,
+            raster: damage,
+            effect_outset: damage,
+            placement: damage,
+            cleanup: damage,
+            resources_changed: false,
+            explicit_viewport: Some(viewport),
+        })
+    }
+
+    /// Return the aggregate damage across every output plane.
+    #[must_use]
+    pub const fn all(self) -> CrossPlaneDamage {
+        self.all
+    }
+
+    /// Return the aggregate damage across every output plane.
+    #[must_use]
+    pub const fn damage(self) -> CrossPlaneDamage {
+        self.all()
+    }
+
+    /// Return native cell/text damage.
+    #[must_use]
+    pub const fn cell(self) -> CrossPlaneDamage {
+        self.cell
+    }
+
+    /// Return raster content damage.
+    #[must_use]
+    pub const fn raster(self) -> CrossPlaneDamage {
+        self.raster
+    }
+
+    /// Return effect-outset damage.
+    #[must_use]
+    pub const fn effect_outset(self) -> CrossPlaneDamage {
+        self.effect_outset
+    }
+
+    /// Return effect-outset damage using the shorter effect spelling.
+    #[must_use]
+    pub const fn effect(self) -> CrossPlaneDamage {
+        self.effect_outset()
+    }
+
+    /// Return placement damage.
+    #[must_use]
+    pub const fn placement(self) -> CrossPlaneDamage {
+        self.placement
+    }
+
+    /// Return cleanup damage for stale old pixels.
+    #[must_use]
+    pub const fn cleanup(self) -> CrossPlaneDamage {
+        self.cleanup
+    }
+
+    /// Return a category by its stable kind.
+    #[must_use]
+    pub const fn category(self, kind: CrossPlaneDamageKind) -> CrossPlaneDamage {
+        match kind {
+            CrossPlaneDamageKind::Cell => self.cell,
+            CrossPlaneDamageKind::Raster => self.raster,
+            CrossPlaneDamageKind::EffectOutset => self.effect_outset,
+            CrossPlaneDamageKind::Placement => self.placement,
+            CrossPlaneDamageKind::Cleanup => self.cleanup,
+        }
+    }
+
+    /// Return bounded aggregate repaint regions in deterministic order.
+    #[must_use]
+    pub fn regions(&self) -> &[PaintRect] {
+        self.all.regions()
+    }
+
+    /// Return bounded aggregate regions as terminal-neutral values.
+    pub fn wire_regions(&self) -> impl Iterator<Item = ClipRect> + '_ {
+        self.all.wire_regions()
+    }
+
+    /// Return whether this plan requests an explicit viewport invalidation.
+    #[must_use]
+    pub const fn is_full_viewport(self) -> bool {
+        self.explicit_viewport.is_some()
+    }
+
+    /// Return the explicitly invalidated viewport, if any.
+    #[must_use]
+    pub const fn viewport(self) -> Option<PaintRect> {
+        self.explicit_viewport
+    }
+
+    /// Return whether any output plane changed.
+    #[must_use]
+    pub const fn is_noop(self) -> bool {
+        self.all.is_noop()
+    }
+
+    /// Return whether no repaint or cleanup region is required.
+    #[must_use]
+    pub const fn is_empty(self) -> bool {
+        self.all.is_empty()
+    }
+
+    /// Return whether an immutable resource identity or generation changed.
+    #[must_use]
+    pub const fn resources_changed(self) -> bool {
+        self.resources_changed
+    }
+
+    /// Return whether the change can reuse the immutable raster resource.
+    #[must_use]
+    pub const fn immutable_bitmap_unchanged(self) -> bool {
+        !self.resources_changed
+    }
+
+    /// Return whether raster resource contents must be regenerated.
+    #[must_use]
+    pub const fn bitmap_dirty(self) -> bool {
+        self.resources_changed || !self.raster.is_noop()
+    }
+}
+
+impl Default for CrossPlaneDamagePlan {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+/// Bounded planner for old/new `PaintIR` snapshots.
+///
+/// The planner compares canonical preorder nodes, preserving immutable
+/// resources when only placement geometry moved. No full-viewport fallback is
+/// inferred; use [`CrossPlaneDamagePlan::full_viewport`] for an explicit
+/// invalidation rule.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CrossPlaneDamagePlanner {
+    viewport: Option<PaintRect>,
+    explicit_viewport: bool,
+}
+
+impl CrossPlaneDamagePlanner {
+    /// Construct a planner without an implicit viewport invalidation.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { viewport: None, explicit_viewport: false }
+    }
+
+    /// Bind the planner to a viewport for explicit invalidation.
+    ///
+    /// The viewport is metadata until [`Self::invalidate_viewport`] is used;
+    /// ordinary scene changes remain localized.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `viewport` is empty or outside the paint domain.
+    pub fn with_viewport(mut self, viewport: PaintRect) -> Result<Self, CrossPlaneClipError> {
+        validate_damage_rect(viewport)?;
+        self.viewport = Some(viewport);
+        Ok(self)
+    }
+
+    /// Request a full viewport result on the next [`Self::plan`] call.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no valid viewport was supplied.
+    pub fn invalidate_viewport(mut self) -> Result<Self, CrossPlaneClipError> {
+        if self.viewport.is_none() {
+            return Err(CrossPlaneClipError::invalid(
+                "cross-plane full invalidation requires a viewport",
+            ));
+        }
+        self.explicit_viewport = true;
+        Ok(self)
+    }
+
+    /// Compute bounded damage from old and new paint snapshots.
+    ///
+    /// `None` represents a missing scene and therefore clears the old scene
+    /// without forcing a viewport repaint.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either snapshot violates its paint invariants or
+    /// an effect/outset union cannot be represented safely.
+    pub fn plan(
+        self,
+        previous: Option<&PaintIR>,
+        current: Option<&PaintIR>,
+    ) -> Result<CrossPlaneDamagePlan, CrossPlaneClipError> {
+        if self.explicit_viewport {
+            return CrossPlaneDamagePlan::full_viewport(self.viewport.ok_or_else(|| {
+                CrossPlaneClipError::invalid("cross-plane full invalidation requires a viewport")
+            })?);
+        }
+        let previous = collect_damage_nodes(previous)?;
+        let current = collect_damage_nodes(current)?;
+        let resources_changed = resource_set(&previous) != resource_set(&current);
+        let mut accumulators = DamageAccumulators::default();
+
+        let mut old_index = 0;
+        let mut new_index = 0;
+        while old_index < previous.len() || new_index < current.len() {
+            let old = previous.get(old_index);
+            let new = current.get(new_index);
+            match (old, new) {
+                (Some(old), Some(new)) if old.source_order == new.source_order => {
+                    compare_damage_nodes(old, new, &mut accumulators);
+                    old_index = old_index.saturating_add(1);
+                    new_index = new_index.saturating_add(1);
+                }
+                (Some(old), Some(new)) => {
+                    if old.source_order < new.source_order {
+                        add_removed_damage(old, &mut accumulators);
+                        old_index = old_index.saturating_add(1);
+                    } else {
+                        add_added_damage(new, &mut accumulators);
+                        new_index = new_index.saturating_add(1);
+                    }
+                }
+                (Some(old), None) => {
+                    add_removed_damage(old, &mut accumulators);
+                    old_index = old_index.saturating_add(1);
+                }
+                (None, Some(new)) => {
+                    add_added_damage(new, &mut accumulators);
+                    new_index = new_index.saturating_add(1);
+                }
+                (None, None) => break,
+            }
+        }
+
+        accumulators.finish(resources_changed)
+    }
+
+    /// Compute damage using the default localized policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either snapshot is malformed or geometry
+    /// arithmetic overflows.
+    pub fn between(
+        previous: Option<&PaintIR>,
+        current: Option<&PaintIR>,
+    ) -> Result<CrossPlaneDamagePlan, CrossPlaneClipError> {
+        Self::new().plan(previous, current)
+    }
+}
+
+/// Compute localized cross-plane damage between old and new `PaintIR`.
+///
+/// # Errors
+///
+/// Returns an error when either snapshot is malformed or damage arithmetic
+/// overflows.
+pub fn plan_cross_plane_damage(
+    previous: Option<&PaintIR>,
+    current: Option<&PaintIR>,
+) -> Result<CrossPlaneDamagePlan, CrossPlaneClipError> {
+    CrossPlaneDamagePlanner::between(previous, current)
+}
+
+#[derive(Clone, Copy)]
+struct DamageNode<'a> {
+    source_order: usize,
+    node: &'a PaintNode,
+    bounds: Option<PaintRect>,
+    effect_bounds: Option<PaintRect>,
+    resource: Option<crate::PaintResourceRef>,
+    cell: bool,
+    raster: bool,
+    effect: bool,
+}
+
+#[derive(Default)]
+struct DamageAccumulators {
+    all: DamageAccumulator,
+    cell: DamageAccumulator,
+    raster: DamageAccumulator,
+    effect_outset: DamageAccumulator,
+    placement: DamageAccumulator,
+    cleanup: DamageAccumulator,
+}
+
+impl DamageAccumulators {
+    fn finish(self, resources_changed: bool) -> Result<CrossPlaneDamagePlan, CrossPlaneClipError> {
+        let all = self.all.finish()?;
+        Ok(CrossPlaneDamagePlan {
+            all,
+            cell: self.cell.finish()?,
+            raster: self.raster.finish()?,
+            effect_outset: self.effect_outset.finish()?,
+            placement: self.placement.finish()?,
+            cleanup: self.cleanup.finish()?,
+            resources_changed,
+            explicit_viewport: None,
+        })
+    }
+
+    fn pair(
+        &mut self,
+        previous: Option<PaintRect>,
+        current: Option<PaintRect>,
+        kind: CrossPlaneDamageKind,
+    ) {
+        self.all.pair(previous, current);
+        match kind {
+            CrossPlaneDamageKind::Cell => self.cell.pair(previous, current),
+            CrossPlaneDamageKind::Raster => self.raster.pair(previous, current),
+            CrossPlaneDamageKind::EffectOutset => self.effect_outset.pair(previous, current),
+            CrossPlaneDamageKind::Placement => self.placement.pair(previous, current),
+            CrossPlaneDamageKind::Cleanup => self.cleanup.pair(previous, current),
+        }
+    }
+}
+
+#[derive(Default)]
+struct DamageAccumulator {
+    previous: Vec<PaintRect>,
+    current: Vec<PaintRect>,
+    changed: bool,
+}
+
+impl DamageAccumulator {
+    fn pair(&mut self, previous: Option<PaintRect>, current: Option<PaintRect>) {
+        if previous.is_none() && current.is_none() {
+            return;
+        }
+        self.changed = true;
+        if let Some(previous) = previous {
+            self.previous.push(previous);
+        }
+        if let Some(current) = current {
+            self.current.push(current);
+        }
+    }
+
+    fn finish(self) -> Result<CrossPlaneDamage, CrossPlaneClipError> {
+        let previous = union_damage_rects(&self.previous)?;
+        let current = union_damage_rects(&self.current)?;
+        let bounds = damage_from_visible(previous, current)?
+            .or_else(|| if self.changed { previous.or(current) } else { None });
+        Ok(CrossPlaneDamage::new_with_changed(previous, current, bounds, self.changed))
+    }
+}
+
+fn collect_damage_nodes(
+    paint: Option<&PaintIR>,
+) -> Result<Vec<DamageNode<'_>>, CrossPlaneClipError> {
+    let Some(paint) = paint else { return Ok(Vec::new()) };
+    paint.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
+    let mut nodes = Vec::new();
+    for event in paint.events() {
+        let PaintTraversalEvent::Enter { node, source_order, .. } = event else { continue };
+        let bounds = non_empty_damage_rect(node.bounds())?;
+        let effect_bounds = node
+            .effective_bounds()
+            .map_err(|error| CrossPlaneClipError::from_paint(&error))?
+            .map(non_empty_damage_rect)
+            .transpose()?
+            .flatten();
+        let output = effect_bounds;
+        nodes.push(DamageNode {
+            source_order,
+            node,
+            bounds,
+            effect_bounds: output,
+            resource: node_resource(node),
+            cell: node_has_cell_output(node) && output.is_some(),
+            raster: node_has_raster_output(node) && output.is_some(),
+            effect: node_has_damage_effect(node),
+        });
+    }
+    if nodes.len() > MAX_CROSS_PLANE_DAMAGE_NODES {
+        return Err(CrossPlaneClipError::new(
+            CrossPlaneClipErrorKind::LimitExceeded,
+            format!("cross-plane damage node count exceeds maximum {MAX_CROSS_PLANE_DAMAGE_NODES}"),
+        ));
+    }
+    Ok(nodes)
+}
+
+fn compare_damage_nodes(
+    previous: &DamageNode<'_>,
+    current: &DamageNode<'_>,
+    accumulators: &mut DamageAccumulators,
+) {
+    if previous.node == current.node {
+        return;
+    }
+
+    let geometry_changed =
+        previous.bounds != current.bounds || previous.effect_bounds != current.effect_bounds;
+    let effect_changed = visual_effect_changed(previous.node, current.node);
+    if same_visual_appearance(previous.node, current.node) {
+        if !geometry_changed && !effect_changed {
+            // A metadata difference that does not affect geometry is still a
+            // paint change and is handled conservatively below.
+            return;
+        }
+        if previous.cell || current.cell {
+            accumulators.pair(previous.bounds, current.bounds, CrossPlaneDamageKind::Cell);
+        }
+        if previous.effect || current.effect || effect_changed {
+            accumulators.pair(
+                previous.effect_bounds,
+                current.effect_bounds,
+                CrossPlaneDamageKind::EffectOutset,
+            );
+        }
+        if geometry_changed || effect_changed {
+            accumulators.pair(
+                previous.effect_bounds,
+                current.effect_bounds,
+                CrossPlaneDamageKind::Placement,
+            );
+            if previous.effect_bounds.is_some() {
+                accumulators.pair(previous.effect_bounds, None, CrossPlaneDamageKind::Cleanup);
+            }
+        }
+        return;
+    }
+
+    if previous.cell || current.cell {
+        accumulators.pair(previous.bounds, current.bounds, CrossPlaneDamageKind::Cell);
+    }
+    if previous.raster || current.raster {
+        accumulators.pair(
+            previous.effect_bounds,
+            current.effect_bounds,
+            CrossPlaneDamageKind::Raster,
+        );
+    }
+    if previous.effect || current.effect || geometry_changed {
+        accumulators.pair(
+            previous.effect_bounds,
+            current.effect_bounds,
+            CrossPlaneDamageKind::EffectOutset,
+        );
+    }
+    if geometry_changed
+        || previous.resource != current.resource
+        || previous.raster
+        || current.raster
+    {
+        accumulators.pair(
+            previous.effect_bounds,
+            current.effect_bounds,
+            CrossPlaneDamageKind::Placement,
+        );
+    }
+    if previous.effect_bounds.is_some() {
+        accumulators.pair(previous.effect_bounds, None, CrossPlaneDamageKind::Cleanup);
+    }
+}
+
+fn add_removed_damage(node: &DamageNode<'_>, accumulators: &mut DamageAccumulators) {
+    if node.cell {
+        accumulators.pair(node.bounds, None, CrossPlaneDamageKind::Cell);
+    }
+    if node.raster {
+        accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::Raster);
+    }
+    if node.effect {
+        accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::EffectOutset);
+    }
+    accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::Placement);
+    accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::Cleanup);
+}
+
+fn add_added_damage(node: &DamageNode<'_>, accumulators: &mut DamageAccumulators) {
+    if node.cell {
+        accumulators.pair(None, node.bounds, CrossPlaneDamageKind::Cell);
+    }
+    if node.raster {
+        accumulators.pair(None, node.effect_bounds, CrossPlaneDamageKind::Raster);
+    }
+    if node.effect {
+        accumulators.pair(None, node.effect_bounds, CrossPlaneDamageKind::EffectOutset);
+    }
+    accumulators.pair(None, node.effect_bounds, CrossPlaneDamageKind::Placement);
+}
+
+fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) -> bool {
+    match (previous, current) {
+        (PaintNode::NativeTextAnchor(previous), PaintNode::NativeTextAnchor(current)) => {
+            previous.resource == current.resource
+                && previous.baseline == current.baseline
+                && previous.policy == current.policy
+                && previous.source == current.source
+                && previous.promotion == current.promotion
+                && previous.stacking == current.stacking
+        }
+        (PaintNode::CellSurface(previous), PaintNode::CellSurface(current)) => {
+            previous.resource == current.resource && previous.stacking == current.stacking
+        }
+        (PaintNode::Rect(previous), PaintNode::Rect(current)) => {
+            previous.fill == current.fill && previous.stacking == current.stacking
+        }
+        (PaintNode::RoundedRect(previous), PaintNode::RoundedRect(current)) => {
+            previous.radius == current.radius
+                && previous.fill == current.fill
+                && previous.stacking == current.stacking
+        }
+        (PaintNode::Gradient(previous), PaintNode::Gradient(current)) => {
+            relative_point(previous.bounds, previous.start)
+                == relative_point(current.bounds, current.start)
+                && relative_point(previous.bounds, previous.end)
+                    == relative_point(current.bounds, current.end)
+                && previous.stops == current.stops
+                && previous.stacking == current.stacking
+        }
+        (PaintNode::Shadow(previous), PaintNode::Shadow(current)) => {
+            previous.offset == current.offset
+                && previous.blur_radius == current.blur_radius
+                && previous.spread == current.spread
+                && previous.color == current.color
+                && previous.stacking == current.stacking
+        }
+        (PaintNode::Image(previous), PaintNode::Image(current)) => {
+            previous.resource == current.resource
+                && previous.opacity == current.opacity
+                && previous.stacking == current.stacking
+        }
+        (PaintNode::Clip(previous), PaintNode::Clip(current)) => {
+            previous.stacking == current.stacking
+                && same_visual_children(&previous.children, &current.children)
+        }
+        (PaintNode::ClipChain(previous), PaintNode::ClipChain(current)) => {
+            previous.stacking == current.stacking
+                && same_visual_children(&previous.children, &current.children)
+        }
+        (PaintNode::Transform(previous), PaintNode::Transform(current)) => {
+            same_transform_shape(previous.transform, current.transform)
+                && previous.stacking == current.stacking
+                && same_visual_children(&previous.children, &current.children)
+        }
+        (PaintNode::OpacityGroup(previous), PaintNode::OpacityGroup(current)) => {
+            previous.opacity == current.opacity
+                && previous.stacking == current.stacking
+                && same_visual_children(&previous.children, &current.children)
+        }
+        _ => false,
+    }
+}
+
+fn same_visual_children(previous: &[PaintNode], current: &[PaintNode]) -> bool {
+    previous.len() == current.len()
+        && previous
+            .iter()
+            .zip(current)
+            .all(|(previous, current)| same_visual_appearance(previous, current))
+}
+
+fn visual_effect_changed(previous: &PaintNode, current: &PaintNode) -> bool {
+    match (previous, current) {
+        (PaintNode::Clip(previous), PaintNode::Clip(current)) => previous.rect != current.rect,
+        (PaintNode::ClipChain(previous), PaintNode::ClipChain(current)) => {
+            previous.chain != current.chain
+        }
+        (PaintNode::Transform(previous), PaintNode::Transform(current)) => {
+            previous.transform != current.transform
+        }
+        (PaintNode::Image(previous), PaintNode::Image(current)) => {
+            previous.source != current.source
+        }
+        _ => false,
+    }
+}
+
+fn same_transform_shape(previous: PaintTransform, current: PaintTransform) -> bool {
+    previous.m11 == current.m11
+        && previous.m12 == current.m12
+        && previous.m21 == current.m21
+        && previous.m22 == current.m22
+}
+
+fn relative_point(bounds: PaintRect, point: PaintPoint) -> (i64, i64) {
+    (i64::from(point.x) - i64::from(bounds.x), i64::from(point.y) - i64::from(bounds.y))
+}
+
+fn node_resource(node: &PaintNode) -> Option<crate::PaintResourceRef> {
+    match node {
+        PaintNode::NativeTextAnchor(node) => Some(node.resource),
+        PaintNode::CellSurface(node) => Some(node.resource),
+        PaintNode::Image(node) => Some(node.resource),
+        PaintNode::Rect(_)
+        | PaintNode::RoundedRect(_)
+        | PaintNode::Gradient(_)
+        | PaintNode::Shadow(_) => None,
+        PaintNode::Clip(node) => node.children.iter().find_map(node_resource),
+        PaintNode::ClipChain(node) => node.children.iter().find_map(node_resource),
+        PaintNode::Transform(node) => node.children.iter().find_map(node_resource),
+        PaintNode::OpacityGroup(node) => node.children.iter().find_map(node_resource),
+    }
+}
+
+fn node_has_cell_output(node: &PaintNode) -> bool {
+    match node {
+        PaintNode::NativeTextAnchor(node) => !node.is_promoted(),
+        PaintNode::CellSurface(_) => true,
+        PaintNode::Clip(node) => node.children.iter().any(node_has_cell_output),
+        PaintNode::ClipChain(node) => node.children.iter().any(node_has_cell_output),
+        PaintNode::Transform(node) => node.children.iter().any(node_has_cell_output),
+        PaintNode::OpacityGroup(node) => node.children.iter().any(node_has_cell_output),
+        PaintNode::Rect(_)
+        | PaintNode::RoundedRect(_)
+        | PaintNode::Gradient(_)
+        | PaintNode::Shadow(_)
+        | PaintNode::Image(_) => false,
+    }
+}
+
+fn node_has_raster_output(node: &PaintNode) -> bool {
+    match node {
+        PaintNode::NativeTextAnchor(node) => node.is_promoted(),
+        PaintNode::CellSurface(_) => false,
+        PaintNode::Rect(_)
+        | PaintNode::RoundedRect(_)
+        | PaintNode::Gradient(_)
+        | PaintNode::Shadow(_)
+        | PaintNode::Image(_) => true,
+        PaintNode::Clip(node) => node.children.iter().any(node_has_raster_output),
+        PaintNode::ClipChain(node) => node.children.iter().any(node_has_raster_output),
+        PaintNode::Transform(node) => node.children.iter().any(node_has_raster_output),
+        PaintNode::OpacityGroup(node) => node.children.iter().any(node_has_raster_output),
+    }
+}
+
+fn node_has_damage_effect(node: &PaintNode) -> bool {
+    match node {
+        PaintNode::Clip(_)
+        | PaintNode::ClipChain(_)
+        | PaintNode::Shadow(_)
+        | PaintNode::RoundedRect(_) => true,
+        PaintNode::Transform(node) => {
+            node.transform != PaintTransform::identity()
+                || node.children.iter().any(node_has_damage_effect)
+        }
+        PaintNode::OpacityGroup(node) => {
+            node.opacity != u8::MAX || node.children.iter().any(node_has_damage_effect)
+        }
+        PaintNode::NativeTextAnchor(_)
+        | PaintNode::CellSurface(_)
+        | PaintNode::Rect(_)
+        | PaintNode::Gradient(_)
+        | PaintNode::Image(_) => false,
+    }
+}
+
+fn resource_set(nodes: &[DamageNode<'_>]) -> std::collections::BTreeSet<crate::PaintResourceRef> {
+    let mut resources = std::collections::BTreeSet::new();
+    for node in nodes {
+        collect_resources(node.node, &mut resources);
+    }
+    resources
+}
+
+fn collect_resources(
+    node: &PaintNode,
+    resources: &mut std::collections::BTreeSet<crate::PaintResourceRef>,
+) {
+    if let Some(resource) = node_resource(node) {
+        resources.insert(resource);
+    }
+    match node {
+        PaintNode::Clip(node) => {
+            for child in &node.children {
+                collect_resources(child, resources);
+            }
+        }
+        PaintNode::ClipChain(node) => {
+            for child in &node.children {
+                collect_resources(child, resources);
+            }
+        }
+        PaintNode::Transform(node) => {
+            for child in &node.children {
+                collect_resources(child, resources);
+            }
+        }
+        PaintNode::OpacityGroup(node) => {
+            for child in &node.children {
+                collect_resources(child, resources);
+            }
+        }
+        PaintNode::NativeTextAnchor(_)
+        | PaintNode::CellSurface(_)
+        | PaintNode::Rect(_)
+        | PaintNode::RoundedRect(_)
+        | PaintNode::Gradient(_)
+        | PaintNode::Shadow(_)
+        | PaintNode::Image(_) => {}
+    }
+}
+
+fn non_empty_damage_rect(rect: PaintRect) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    if rect.width == 0 || rect.height == 0 {
+        return Ok(None);
+    }
+    rect.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
+    Ok(Some(rect))
+}
+
+fn validate_damage_rect(rect: PaintRect) -> Result<(), CrossPlaneClipError> {
+    non_empty_damage_rect(rect)?.ok_or_else(|| {
+        CrossPlaneClipError::geometry("cross-plane damage rectangle must be non-empty")
+    })?;
+    Ok(())
+}
+
+fn union_damage_rects(rects: &[PaintRect]) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    let mut output = None;
+    for rect in rects.iter().copied() {
+        validate_damage_rect(rect)?;
+        output = Some(match output {
+            Some(current) => union_paint(current, rect)?,
+            None => rect,
+        });
+    }
+    Ok(output)
 }
 
 /// Resolve one `PaintIR` chain and source bounds.
@@ -2703,8 +3514,9 @@ pub type ResolvedCrossPlaneClip = CrossPlaneClipResult;
 mod tests {
     use super::*;
     use crate::{
-        CellRole, LayoutScroll, LayoutSize, PaintClip, PaintClipChain, PaintClipShape,
-        PaintTransform, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, default_unicode_profile,
+        CellRole, LayoutScroll, LayoutSize, PaintClip, PaintClipChain, PaintClipShape, PaintColor,
+        PaintNode, PaintResourceRef, PaintTransform, TextRun, TextRunBuffer, TextStyle,
+        UnicodeProfile, default_unicode_profile,
     };
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
@@ -3007,6 +3819,182 @@ mod tests {
         assert_eq!(damage.region_count(), 2);
         assert_eq!(damage.regions(), &[rect(0, 0, 1, 1), rect(100, 100, 1, 1)]);
         assert_eq!(damage.bounds(), Some(rect(0, 0, 101, 101)));
+    }
+
+    #[test]
+    fn damage_planner_keeps_unchanged_paint_empty() {
+        let paint =
+            PaintIR::from_nodes(vec![PaintNode::rect(rect(1, 2, 3, 4), PaintColor::rgb(1, 2, 3))])
+                .expect("paint");
+        let damage = plan_cross_plane_damage(Some(&paint), Some(&paint)).expect("damage");
+
+        assert!(damage.is_noop());
+        assert!(damage.regions().is_empty());
+        assert!(!damage.resources_changed());
+        assert!(damage.immutable_bitmap_unchanged());
+    }
+
+    #[test]
+    fn damage_planner_treats_a_pure_move_as_placement_damage() {
+        let previous = PaintIR::from_nodes(vec![PaintNode::image(
+            PaintResourceRef::image(7, 1).expect("image resource"),
+            rect(1, 2, 3, 4),
+        )])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![PaintNode::image(
+            PaintResourceRef::image(7, 1).expect("image resource"),
+            rect(8, 5, 3, 4),
+        )])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(!damage.is_noop());
+        assert!(damage.raster().is_noop());
+        assert!(!damage.placement().is_noop());
+        assert!(damage.immutable_bitmap_unchanged());
+        assert!(!damage.bitmap_dirty());
+        assert_eq!(damage.regions(), &[rect(1, 2, 3, 4), rect(8, 5, 3, 4)]);
+    }
+
+    #[test]
+    fn damage_planner_includes_shadow_outset_and_old_cleanup() {
+        let previous = PaintIR::from_nodes(vec![PaintNode::shadow(
+            rect(4, 4, 2, 2),
+            PaintPoint::new(1, -1),
+            2,
+            1,
+            PaintColor::rgba(0, 0, 0, 180),
+        )])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![PaintNode::shadow(
+            rect(4, 4, 2, 2),
+            PaintPoint::new(2, -1),
+            2,
+            1,
+            PaintColor::rgba(0, 0, 0, 180),
+        )])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert_eq!(damage.effect_outset().previous(), Some(rect(2, 0, 8, 8)));
+        assert_eq!(damage.effect_outset().current(), Some(rect(3, 0, 8, 8)));
+        assert_eq!(damage.cleanup().previous(), Some(rect(2, 0, 8, 8)));
+        assert!(damage.bitmap_dirty());
+    }
+
+    #[test]
+    fn damage_planner_covers_clip_changes_and_removals() {
+        let resource = PaintResourceRef::image(8, 1).expect("image resource");
+        let previous_clip =
+            PaintClipChain::from_clip(PaintClip::rect(rect(0, 0, 6, 6))).expect("previous clip");
+        let current_clip =
+            PaintClipChain::from_clip(PaintClip::rect(rect(2, 2, 3, 3))).expect("current clip");
+        let previous = PaintIR::from_nodes(vec![PaintNode::clip_chain(
+            previous_clip,
+            vec![PaintNode::image(resource, rect(0, 0, 6, 6))],
+        )])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![PaintNode::clip_chain(
+            current_clip,
+            vec![PaintNode::image(resource, rect(0, 0, 6, 6))],
+        )])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(!damage.effect_outset().is_noop());
+        assert!(damage.cleanup().clears_stale_pixels());
+
+        let removed = plan_cross_plane_damage(Some(&current), None).expect("removal damage");
+        assert!(removed.cleanup().clears_stale_pixels());
+        assert_eq!(removed.cleanup().previous(), Some(rect(0, 0, 6, 6)));
+    }
+
+    #[test]
+    fn damage_planner_detects_clip_shape_changes_with_unchanged_outer_bounds() {
+        let resource = PaintResourceRef::image(9, 1).expect("image resource");
+        let first = PaintClipChain::from_clip(PaintClip::rounded_rect(rect(0, 0, 6, 6), 1))
+            .expect("first clip");
+        let second = PaintClipChain::from_clip(PaintClip::rounded_rect(rect(0, 0, 6, 6), 2))
+            .expect("second clip");
+        let previous = PaintIR::from_nodes(vec![PaintNode::clip_chain(
+            first,
+            vec![PaintNode::image(resource, rect(0, 0, 6, 6))],
+        )])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![PaintNode::clip_chain(
+            second,
+            vec![PaintNode::image(resource, rect(0, 0, 6, 6))],
+        )])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(!damage.effect_outset().is_noop());
+        assert!(damage.effect_outset().clears_stale_pixels());
+        assert!(damage.raster().is_noop());
+        assert!(damage.immutable_bitmap_unchanged());
+    }
+
+    #[test]
+    fn damage_planner_reuses_raster_output_for_transform_translation() {
+        let resource = PaintResourceRef::image(10, 1).expect("image resource");
+        let previous = PaintIR::from_nodes(vec![PaintNode::transform(
+            rect(0, 0, 4, 4),
+            PaintTransform::translation(1, 1),
+            vec![PaintNode::image(resource, rect(0, 0, 4, 4))],
+        )])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![PaintNode::transform(
+            rect(4, 3, 4, 4),
+            PaintTransform::translation(1, 1),
+            vec![PaintNode::image(resource, rect(4, 3, 4, 4))],
+        )])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(damage.raster().is_noop());
+        assert!(!damage.placement().is_noop());
+        assert!(!damage.effect_outset().is_noop());
+    }
+
+    #[test]
+    fn damage_planner_treats_image_crop_changes_as_placement_updates() {
+        let resource = PaintResourceRef::image(11, 1).expect("image resource");
+        let previous = PaintIR::from_nodes(vec![PaintNode::Image(
+            crate::Image::new(resource, rect(0, 0, 4, 4)).with_source(rect(0, 0, 2, 2)),
+        )])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![PaintNode::Image(
+            crate::Image::new(resource, rect(0, 0, 4, 4)).with_source(rect(2, 2, 2, 2)),
+        )])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(damage.raster().is_noop());
+        assert!(!damage.placement().is_noop());
+        assert!(damage.immutable_bitmap_unchanged());
+    }
+
+    #[test]
+    fn damage_planner_only_uses_full_viewport_when_explicit() {
+        let viewport = rect(0, 0, 12, 8);
+        let paint =
+            PaintIR::from_nodes(vec![PaintNode::rect(rect(2, 2, 1, 1), PaintColor::rgb(1, 2, 3))])
+                .expect("paint");
+        let localized =
+            CrossPlaneDamagePlanner::new().plan(None, Some(&paint)).expect("localized damage");
+        assert_eq!(localized.all().bounds(), Some(rect(2, 2, 1, 1)));
+        assert!(!localized.is_full_viewport());
+
+        let full = CrossPlaneDamagePlanner::new()
+            .with_viewport(viewport)
+            .expect("viewport")
+            .invalidate_viewport()
+            .expect("explicit invalidation")
+            .plan(None, Some(&paint))
+            .expect("full damage");
+        assert!(full.is_full_viewport());
+        assert_eq!(full.regions(), &[viewport]);
+        assert_eq!(full.all().bounds(), Some(viewport));
     }
 
     #[test]

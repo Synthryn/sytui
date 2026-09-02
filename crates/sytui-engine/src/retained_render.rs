@@ -184,8 +184,29 @@ pub(crate) fn derive_graphics_plan_with_budget(
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
     }
 
-    let damage = damage_regions(previous, &plan);
+    let scene_damage = crate::plan_cross_plane_damage(
+        previous.and_then(GraphicsFramePlan::paint),
+        plan.paint(),
+    )
+    .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    let mut damage = damage_regions(previous, &plan);
+    let viewport = paint_rect(geometry.device_bounds());
+    let placement_bounds = placement_damage_bounds(previous, &plan);
+    for category in [
+        scene_damage.raster(),
+        scene_damage.effect_outset(),
+        scene_damage.placement(),
+        scene_damage.cleanup(),
+    ] {
+        damage.extend(category.regions().iter().filter_map(|region| {
+            intersect_rect(*region, viewport).and_then(|region| {
+                placement_bounds.and_then(|bounds| intersect_rect(region, bounds))
+            })
+        }));
+    }
+    let damage = coalesce_damage(damage);
     plan.set_damage(damage).map_err(FramePipelineError::Graphics)?;
+    plan = plan.with_damage_plan(scene_damage);
     plan.validate().map_err(FramePipelineError::Graphics)?;
     Ok(plan)
 }
@@ -1204,6 +1225,25 @@ fn damage_regions(
         }
     }
     coalesce_damage(damage)
+}
+
+fn placement_damage_bounds(
+    previous: Option<&GraphicsFramePlan>,
+    current: &GraphicsFramePlan,
+) -> Option<PaintRect> {
+    let mut bounds = None;
+    for placement in previous
+        .into_iter()
+        .flat_map(GraphicsFramePlan::placements)
+        .chain(current.placements().iter())
+    {
+        let Some(visible) = placement.visible_destination() else { continue };
+        bounds = Some(match bounds {
+            Some(bounds) => union_damage(bounds, visible),
+            None => visible,
+        });
+    }
+    bounds
 }
 
 fn push_damage(damage: &mut Vec<PaintRect>, rect: PaintRect) {
