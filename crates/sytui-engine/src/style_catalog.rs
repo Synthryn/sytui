@@ -23,14 +23,14 @@ pub use crate::style_registry::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 3);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 4);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "2623c2fb86b376e93591bc01c3f5b74f085fcf5cf7dc342caf1106ec525c6f12";
+    "0f41885a276ab9d8c0b18a72f8438398360075f832bfb5d1ff597d333b343bb1";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -3625,6 +3625,26 @@ impl CatalogBuilder {
     }
 }
 
+const STYLE_IR_LOWERED_PROPERTIES: &[&str] = &[
+    "direction",
+    "width",
+    "height",
+    "gap",
+    "padding",
+    "overflow",
+    "color",
+    "background-color",
+    "border-color",
+    "border-width",
+    "border-radius",
+    "opacity",
+    "z-index",
+];
+
+pub(crate) fn style_ir_lowers_property(name: &str) -> bool {
+    STYLE_IR_LOWERED_PROPERTIES.contains(&name)
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "One catalog row carries its complete typed contract."
@@ -3862,7 +3882,7 @@ fn paint_degradation_for(
     fallback: StyleFallbackCategory,
     capability: StyleCapabilityRequirement,
 ) -> StylePaintDegradation {
-    if matches!(support, StyleSupport::Unsupported(_)) {
+    if matches!(support, StyleSupport::Unsupported(_)) || !style_ir_lowers_property(name) {
         return StylePaintDegradation::new(
             StylePaintRichOutcome::Unsupported,
             StylePaintCellOutcome::Unsupported,
@@ -5658,13 +5678,17 @@ mod tests {
             assert!(ids.insert(entry.id(), entry.name()).is_none(), "duplicate {}", entry.id());
             let coverage = entry.paint_degradation();
             assert!(!coverage.reason_code().is_empty(), "missing reason code for {}", entry.name());
-            assert_eq!(
-                coverage.capability(),
-                entry.capability(),
-                "capability drift for {}",
-                entry.name()
-            );
-            if entry.is_unsupported() {
+            if entry.is_supported() && style_ir_lowers_property(entry.name()) {
+                assert_eq!(
+                    coverage.capability(),
+                    entry.capability(),
+                    "capability drift for {}",
+                    entry.name()
+                );
+            } else {
+                assert_eq!(coverage.capability(), StyleCapabilityRequirement::None);
+            }
+            if entry.is_unsupported() || !style_ir_lowers_property(entry.name()) {
                 assert_eq!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
                 assert_eq!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
             } else {
@@ -5697,6 +5721,73 @@ mod tests {
             assert_eq!(entry.rich_outcome(), StylePaintRichOutcome::Unsupported, "{name}");
             assert_eq!(entry.cell_outcome(), StylePaintCellOutcome::Unsupported, "{name}");
             assert_eq!(entry.degradation_code(), code, "{name}");
+        }
+    }
+
+    #[test]
+    fn non_default_catalog_values_have_an_observable_lowering_or_reject() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        let default_style = crate::style_ir::StyleIR::default();
+        for entry in catalog.entries() {
+            let value = non_default_value(entry);
+            let layer = if entry.is_context_only() {
+                crate::StyleCascadeLayer::State
+            } else {
+                crate::StyleCascadeLayer::Inline
+            };
+            let input =
+                crate::StyleCascadeInput::from_declarations([crate::StyleCascadeDeclaration::new(
+                    layer,
+                    entry.id(),
+                    value,
+                )])
+                .expect("declaration input");
+            let cascade = crate::StyleCascade::new(&catalog).resolve(&input);
+            if !entry.is_supported() {
+                assert!(cascade.is_err(), "{} must reject in cascade", entry.name());
+                continue;
+            }
+            let cascade = cascade.expect("accepted declaration");
+            let style = crate::style_ir::StyleIR::try_from_cascade(&catalog, &cascade);
+            if style_ir_lowers_property(entry.name()) {
+                let style = style.expect("implemented StyleIR lowering");
+                assert_ne!(
+                    style.canonical_bytes(),
+                    default_style.canonical_bytes(),
+                    "{} must affect StyleIR",
+                    entry.name()
+                );
+                crate::cell_lowering::lower_style(&style).expect("cell lowering");
+            } else {
+                assert!(style.is_err(), "{} must reject without a StyleIR lowering", entry.name());
+            }
+        }
+    }
+
+    fn non_default_value(entry: &StyleCatalogEntry) -> StyleValue {
+        match entry.initial_value() {
+            StyleValue::Boolean(value) => StyleValue::Boolean(!value),
+            StyleValue::Integer(_) if entry.name() == "tab-size" => StyleValue::Integer(4),
+            StyleValue::Integer(_) => StyleValue::Integer(1),
+            StyleValue::FixedPoint { scale, .. } => {
+                StyleValue::fixed_point(if *scale == 3 { 500 } else { 200 }, *scale)
+            }
+            StyleValue::Fraction { .. } => StyleValue::fraction(2, 1),
+            StyleValue::Length(_) => StyleValue::Length(LayoutLength::Fixed(1)),
+            StyleValue::Color(_) | StyleValue::SemanticColor(_) => {
+                StyleValue::Color(PaintColor::rgb(1, 2, 3))
+            }
+            StyleValue::Text(_) if entry.name().starts_with("grid-") => StyleValue::text("1c"),
+            StyleValue::Text(_) => StyleValue::text("changed"),
+            StyleValue::Bytes(_) => StyleValue::bytes([1]),
+            StyleValue::Enum(value) => entry
+                .value_type()
+                .enum_values()
+                .and_then(|values| values.iter().find(|candidate| *candidate != value))
+                .map_or_else(
+                    || StyleValue::enum_member(value.clone()),
+                    |value| StyleValue::enum_member(value.clone()),
+                ),
         }
     }
 
@@ -5883,7 +5974,7 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.3");
+        assert_eq!(manifest_string(root, "revision"), "0.4");
         assert_eq!(manifest_string(root, "registryRevision"), "0.3");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -6101,7 +6192,7 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.3");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.4");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.3");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));
