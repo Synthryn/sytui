@@ -1,0 +1,51 @@
+{
+  "schema": "sytui.tmux-kitty-passthrough.v1",
+  "capture": {
+    "source": "physical",
+    "terminal": "kitty",
+    "terminal_version": "0.48.1",
+    "multiplexer": "tmux",
+    "multiplexer_version": "3.7c",
+    "platform": "macos-arm64",
+    "pty": "posix",
+    "session": "sytui88",
+    "generation": 7,
+    "viewport": {
+      "columns": 80,
+      "rows": 24
+    }
+  },
+  "upstream": {
+    "reference": "tmux#5445",
+    "state": "open-not-release-evidence"
+  },
+  "configurations": [
+    {
+      "name": "default",
+      "allow_passthrough": "off",
+      "config_lines": [
+        "set -g status off",
+        "set -g history-limit 20"
+      ],
+      "trace": "tmux-3.7c-kitty-macos-arm64-default.hex",
+      "trace_bytes": 1123,
+      "trace_digest": "d06ec932fe68022f6f4dda8007ec7170c6787d71abb603ad3ae804435792696c",
+      "graphics": "suppressed",
+      "public_tier": "cell"
+    },
+    {
+      "name": "allow-passthrough",
+      "allow_passthrough": "on",
+      "config_lines": [
+        "set -g status off",
+        "set -g history-limit 20",
+        "set -g allow-passthrough on"
+      ],
+      "trace": "tmux-3.7c-kitty-macos-arm64-allow.hex",
+      "trace_bytes": 1237,
+      "trace_digest": "7bfcf0d63df9d143bcbeab2c42c4dd8e19910ea649f52a043d3db520a4c92dee",
+      "graphics": "experimental-forwarding",
+      "public_tier": "cell"
+    }
+  ]
+}
