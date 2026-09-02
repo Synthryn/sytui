@@ -5,7 +5,14 @@
 //! source is retained so every parsed component can report an exact UTF-8
 //! byte span and a stable token can be interned once before frame work begins.
 
-use std::{collections::HashMap, fmt, sync::Arc};
+use std::{
+    collections::HashMap,
+    fmt,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 /// Maximum number of utility tokens in one class list.
 pub const MAX_CLASS_NAME_TOKENS: usize = 256;
@@ -24,6 +31,12 @@ pub const MAX_UTILITY_INTERNED_LISTS: usize = 1_024;
 /// grammar.  An unescaped `!` is therefore rejected instead of acquiring a
 /// second, frontend-specific precedence rule.
 pub const IMPORTANT_MARKERS_ACCEPTED: bool = false;
+
+static NEXT_INTERNER_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_interner_id() -> u64 {
+    NEXT_INTERNER_ID.fetch_add(1, Ordering::Relaxed)
+}
 
 /// A half-open UTF-8 byte range into the original class-list source.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -835,13 +848,21 @@ fn unescape(value: &str) -> String {
 }
 
 /// A stable handle returned by [`StyleUtilityInterner::intern`].
+///
+/// The owner and generation fields make a handle meaningful only for the
+/// interner instance and generation that issued it.  This prevents a stale
+/// numeric index from resolving after `clear` or in another interner.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct UtilityInternId(u32);
+pub struct UtilityInternId {
+    owner: u64,
+    generation: u32,
+    index: u32,
+}
 
 impl UtilityInternId {
     /// Return the stable insertion index.
     pub const fn get(self) -> u32 {
-        self.0
+        self.index
     }
 }
 
@@ -875,12 +896,38 @@ impl InternedUtilityList {
 }
 
 /// Bounded cache of parsed utility lists.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct StyleUtilityInterner {
     by_source: HashMap<String, UtilityInternId>,
     values: Vec<Arc<ParsedUtilityList>>,
     parse_count: usize,
     max_entries: usize,
+    owner: u64,
+    generation: u32,
+}
+
+impl Clone for StyleUtilityInterner {
+    fn clone(&self) -> Self {
+        let owner = next_interner_id();
+        let by_source = self
+            .by_source
+            .iter()
+            .map(|(source, id)| {
+                (
+                    source.clone(),
+                    UtilityInternId { owner, generation: self.generation, index: id.index },
+                )
+            })
+            .collect();
+        Self {
+            by_source,
+            values: self.values.clone(),
+            parse_count: self.parse_count,
+            max_entries: self.max_entries,
+            owner,
+            generation: self.generation,
+        }
+    }
 }
 
 impl Default for StyleUtilityInterner {
@@ -902,6 +949,8 @@ impl StyleUtilityInterner {
             values: Vec::new(),
             parse_count: 0,
             max_entries: max_entries.clamp(1, MAX_UTILITY_INTERNED_LISTS),
+            owner: next_interner_id(),
+            generation: 0,
         }
     }
 
@@ -919,8 +968,10 @@ impl StyleUtilityInterner {
             ));
         }
         if let Some(id) = self.by_source.get(source).copied() {
-            if let Some(parsed) = self.values.get(id.0 as usize) {
-                return Ok(InternedUtilityList { id, parsed: Arc::clone(parsed) });
+            if id.owner == self.owner && id.generation == self.generation {
+                if let Some(parsed) = self.values.get(id.index as usize) {
+                    return Ok(InternedUtilityList { id, parsed: Arc::clone(parsed) });
+                }
             }
         }
         if self.values.len() >= self.max_entries {
@@ -936,7 +987,7 @@ impl StyleUtilityInterner {
                 ByteSpan::from_ordered(0, source.len().min(MAX_CLASS_NAME_LENGTH)),
             )
         })?;
-        let id = UtilityInternId(index);
+        let id = UtilityInternId { owner: self.owner, generation: self.generation, index };
         self.by_source.insert(source.to_owned(), id);
         self.values.push(Arc::clone(&parsed));
         self.parse_count += 1;
@@ -946,13 +997,19 @@ impl StyleUtilityInterner {
     /// Return an interned entry by source without parsing or inserting it.
     pub fn get_by_source(&self, source: &str) -> Option<InternedUtilityList> {
         let id = self.by_source.get(source).copied()?;
-        let parsed = self.values.get(id.0 as usize)?;
+        if id.owner != self.owner || id.generation != self.generation {
+            return None;
+        }
+        let parsed = self.values.get(id.index as usize)?;
         Some(InternedUtilityList { id, parsed: Arc::clone(parsed) })
     }
 
     /// Return an interned entry by stable handle.
     pub fn get(&self, id: UtilityInternId) -> Option<&ParsedUtilityList> {
-        self.values.get(id.0 as usize).map(Arc::as_ref)
+        if id.owner != self.owner || id.generation != self.generation {
+            return None;
+        }
+        self.values.get(id.index as usize).map(Arc::as_ref)
     }
 
     /// Return the number of interned lists.
@@ -975,6 +1032,12 @@ impl StyleUtilityInterner {
         self.by_source.clear();
         self.values.clear();
         self.parse_count = 0;
+        if self.generation == u32::MAX {
+            self.owner = next_interner_id();
+            self.generation = 0;
+        } else {
+            self.generation += 1;
+        }
     }
 }
 
