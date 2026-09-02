@@ -8,6 +8,7 @@
 
 use std::{collections::BTreeMap, fmt, num::NonZeroU64, slice::Iter};
 
+use crate::custom_paint::{CustomPaintError, CustomPaintErrorKind, CustomPaintNode};
 use crate::layout::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES};
 
 /// Maximum nodes in one list, including nested children.
@@ -2452,6 +2453,8 @@ pub type Opacity = OpacityGroup;
 /// Kinds of nodes admitted by `PaintList`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum PaintNodeKind {
+    /// A registered extension-owned typed paint node.
+    Custom,
     /// A native text resource anchor.
     NativeTextAnchor,
     /// A native cell surface resource.
@@ -2479,6 +2482,8 @@ pub enum PaintNodeKind {
 /// One renderer-neutral paint operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PaintNode {
+    /// Paint one registered extension-owned typed node.
+    Custom(CustomPaintNode),
     /// Position a native text resource.
     NativeTextAnchor(NativeTextAnchor),
     /// Paint a native cell surface resource.
@@ -2504,6 +2509,18 @@ pub enum PaintNode {
 }
 
 impl PaintNode {
+    /// Construct a registered custom paint node.
+    #[must_use]
+    pub const fn custom(node: CustomPaintNode) -> Self {
+        Self::Custom(node)
+    }
+
+    /// Alias for [`Self::custom`].
+    #[must_use]
+    pub const fn custom_paint(node: CustomPaintNode) -> Self {
+        Self::Custom(node)
+    }
+
     /// Construct a native text anchor node.
     #[must_use]
     pub const fn native_text_anchor(resource: PaintResourceRef, bounds: PaintRect) -> Self {
@@ -2662,6 +2679,7 @@ impl PaintNode {
     #[must_use]
     pub fn with_stacking(self, stacking: StackingMetadata) -> Self {
         match self {
+            Self::Custom(node) => Self::Custom(node.with_stacking(stacking)),
             Self::NativeTextAnchor(mut node) => {
                 node.stacking = stacking;
                 Self::NativeTextAnchor(node)
@@ -2713,6 +2731,7 @@ impl PaintNode {
     #[must_use]
     pub const fn kind(&self) -> PaintNodeKind {
         match self {
+            Self::Custom(_) => PaintNodeKind::Custom,
             Self::NativeTextAnchor(_) => PaintNodeKind::NativeTextAnchor,
             Self::CellSurface(_) => PaintNodeKind::CellSurface,
             Self::Rect(_) => PaintNodeKind::Rect,
@@ -2731,6 +2750,7 @@ impl PaintNode {
     #[must_use]
     pub const fn bounds(&self) -> PaintRect {
         match self {
+            Self::Custom(node) => node.bounds(),
             Self::NativeTextAnchor(node) => node.bounds,
             Self::CellSurface(node) => node.bounds,
             Self::Rect(node) => node.bounds,
@@ -2779,6 +2799,7 @@ impl PaintNode {
     #[must_use]
     pub const fn stacking(&self) -> StackingMetadata {
         match self {
+            Self::Custom(node) => node.stacking(),
             Self::NativeTextAnchor(node) => node.stacking,
             Self::CellSurface(node) => node.stacking,
             Self::Rect(node) => node.stacking,
@@ -2845,6 +2866,15 @@ impl PaintNode {
     /// Returns an error when this node, geometry, or descendants are invalid.
     pub fn validate(&self) -> Result<(), PaintError> {
         self.effective_bounds().map(|_| ())
+    }
+
+    /// Return the registered custom payload when this is a custom node.
+    #[must_use]
+    pub const fn custom_paint_node(&self) -> Option<&CustomPaintNode> {
+        match self {
+            Self::Custom(node) => Some(node),
+            _ => None,
+        }
     }
 }
 
@@ -4050,6 +4080,7 @@ fn flatten_context<'a>(
 
 fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor<'_>> {
     match node {
+        PaintNode::Custom(_) => None,
         PaintNode::Clip(clip) => Some(PaintContextDescriptor {
             kind: PaintStackingContextKind::Clip,
             opacity: u8::MAX,
@@ -4092,7 +4123,8 @@ fn context_descriptor(node: &PaintNode) -> Option<PaintContextDescriptor<'_>> {
 const fn is_paintable(node: &PaintNode) -> bool {
     matches!(
         node,
-        PaintNode::NativeTextAnchor(_)
+        PaintNode::Custom(_)
+            | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
             | PaintNode::Rect(_)
             | PaintNode::RoundedRect(_)
@@ -4100,6 +4132,24 @@ const fn is_paintable(node: &PaintNode) -> bool {
             | PaintNode::Shadow(_)
             | PaintNode::Image(_)
     )
+}
+
+fn custom_paint_error(error: &CustomPaintError) -> PaintError {
+    let kind = match error.kind() {
+        CustomPaintErrorKind::InvalidBounds | CustomPaintErrorKind::InvalidClip => {
+            PaintErrorKind::InvalidGeometry
+        }
+        CustomPaintErrorKind::LimitExceeded => PaintErrorKind::LimitExceeded,
+        CustomPaintErrorKind::InvalidIdentity
+        | CustomPaintErrorKind::IncompatibleRevision
+        | CustomPaintErrorKind::DuplicateRegistration
+        | CustomPaintErrorKind::UnknownRegistration
+        | CustomPaintErrorKind::InvalidPayload
+        | CustomPaintErrorKind::InvalidDamage
+        | CustomPaintErrorKind::InvalidSemantics
+        | CustomPaintErrorKind::MissingFallback => PaintErrorKind::InvalidInput,
+    };
+    PaintError::new(kind, error.message())
 }
 
 fn validate_resource(
@@ -4304,6 +4354,15 @@ fn admit_node(
     }
     let dimension = limits.max_dimension;
     match node {
+        PaintNode::Custom(value) => {
+            value.validate().map_err(|error| custom_paint_error(&error))?;
+            validate_rect(value.bounds(), dimension, "custom paint bounds")?;
+            if let Some(clip) = value.clip() {
+                validate_rect(clip, dimension, "custom paint clip")?;
+            }
+            validate_rect(value.damage(), dimension, "custom paint damage")?;
+            Ok(value.visible_bounds())
+        }
         PaintNode::NativeTextAnchor(value) => {
             admit_resource(value.resource, PaintResourceKind::NativeText, resources)?;
             validate_rect(value.bounds, dimension, "native text bounds")?;

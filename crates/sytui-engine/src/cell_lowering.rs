@@ -8,6 +8,7 @@
 
 use std::{collections::BTreeMap, fmt};
 
+use crate::custom_paint::CustomPaintCellFallback;
 use crate::style_ir::{CellFallback, CellOpacityFallback, StyleError, StyleErrorKind, StyleIR};
 use crate::{
     CellSurface, CompositeClip, NativeTextPolicy, NativeTextSource, PaintColor, PaintError,
@@ -111,6 +112,8 @@ fn paint_order_error(error: &PaintOrderError) -> CellLoweringError {
 /// Stable reason for omitting a node from cell output.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum CellOmissionReason {
+    /// No portable cell fallback was declared for a custom node.
+    CustomPaint,
     /// Image pixels have no native cell representation.
     Image,
     /// A shadow with blur or spread cannot be represented as a hard cell edge.
@@ -129,6 +132,7 @@ impl CellOmissionReason {
     /// Return the stable inspector code for this reason.
     pub(crate) const fn code(self) -> &'static str {
         match self {
+            Self::CustomPaint => "custom_paint",
             Self::Image => "image",
             Self::BlurredShadow => "blurred_shadow",
             Self::Transform => "transform",
@@ -190,6 +194,8 @@ pub(crate) enum CellLoweredOperation {
     GradientSolid { color: PaintColor, opacity: CellOpacityFallback },
     /// Zero-blur, zero-spread hard-shadow approximation.
     HardShadow { offset: PaintPoint, color: PaintColor, opacity: CellOpacityFallback },
+    /// A typed extension-provided portable cell fallback.
+    CustomFallback { fallback: CustomPaintCellFallback },
     /// Rectangular clip, or conservative outer bound of a rounded clip.
     Clip { rounded: bool },
     /// A context that does not change the cell interpretation.
@@ -428,7 +434,12 @@ pub(crate) fn lower(
         }
         let source_order = event.source_order();
         let node = event.node();
-        let context = analysis.context_for(source_order)?;
+        let mut context = analysis.context_for(source_order)?;
+        if let PaintNode::Custom(custom) = node {
+            if let Some(clip) = custom.clip() {
+                context.add_clip(clip, false)?;
+            }
+        }
         let entry = analysis.entry_for(source_order);
         let (visibility, mask) = resolve_visibility(node.bounds(), &context)?;
         let operation = if protected_graphics.get(source_order).copied().unwrap_or(false) {
@@ -491,6 +502,25 @@ fn lower_node(
     style_text_policy: Option<NativeTextPolicy>,
 ) -> Result<CellLoweredOperation, CellLoweringError> {
     match node {
+        PaintNode::Custom(custom) => {
+            if context.empty_clip {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
+            }
+            if context.transformed {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
+            }
+            if context.opacity != u8::MAX {
+                return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Opacity });
+            }
+            match custom.fallback() {
+                Some(crate::CustomPaintFallback::Cell(fallback)) => {
+                    Ok(CellLoweredOperation::CustomFallback { fallback: fallback.clone() })
+                }
+                Some(crate::CustomPaintFallback::Unsupported { .. }) | None => {
+                    Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::CustomPaint })
+                }
+            }
+        }
         PaintNode::NativeTextAnchor(anchor) => {
             if context.clip_transform == ClipTransformState::Unsupported {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
@@ -936,6 +966,15 @@ fn world_footprint(node: &PaintNode, context: WorldFootprintContext) -> Footprin
     let Some(bounds) = transform_rect_bounds(bounds, transform) else {
         return Footprint::Empty;
     };
+    let local_clip = match node {
+        PaintNode::Custom(custom) => {
+            custom.clip().and_then(|clip| transform_rect_bounds(clip, transform))
+        }
+        _ => None,
+    };
+    let Some(bounds) = intersect_optional(Some(bounds), local_clip) else {
+        return Footprint::Empty;
+    };
     let Some(bounds) = intersect_optional(Some(bounds), context.clip) else {
         return Footprint::Empty;
     };
@@ -948,6 +987,9 @@ fn world_footprint(node: &PaintNode, context: WorldFootprintContext) -> Footprin
 
 fn local_footprint(node: &PaintNode) -> Option<(PaintRect, bool)> {
     match node {
+        PaintNode::Custom(custom) => {
+            Some((custom.bounds(), custom.fallback().is_none_or(|fallback| !fallback.is_cell())))
+        }
         PaintNode::NativeTextAnchor(anchor) => Some((anchor.bounds, false)),
         PaintNode::CellSurface(surface) => Some((surface.bounds, false)),
         PaintNode::Rect(rect) => (rect.fill.alpha != 0).then_some((rect.bounds, false)),
@@ -1014,6 +1056,7 @@ fn child_footprint_context(
             WorldFootprintContext { empty: true, ..context }
         }
         PaintNode::OpacityGroup(_)
+        | PaintNode::Custom(_)
         | PaintNode::NativeTextAnchor(_)
         | PaintNode::CellSurface(_)
         | PaintNode::Rect(_)
@@ -1167,7 +1210,8 @@ pub(crate) const fn axis_aligned(transform: PaintTransform) -> bool {
 const fn is_paintable_node(node: &PaintNode) -> bool {
     matches!(
         node,
-        PaintNode::NativeTextAnchor(_)
+        PaintNode::Custom(_)
+            | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
             | PaintNode::Rect(_)
             | PaintNode::RoundedRect(_)

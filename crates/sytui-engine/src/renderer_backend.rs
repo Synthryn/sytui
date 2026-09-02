@@ -11,6 +11,7 @@ use crate::cell_lowering::{
     CellLoweredNode, CellLoweredOperation, CellLoweringError, CellLoweringErrorKind,
     CellOmissionReason,
 };
+use crate::custom_paint::CustomPaintCellFallback;
 use crate::style_ir::CellOpacityFallback;
 use crate::{
     CompositeClip, GraphicsBudget, GraphicsBudgetError, GraphicsFramePlacement, GraphicsFramePlan,
@@ -384,6 +385,9 @@ impl RendererFallbackReason {
 /// Explicit reasons why one paint node has no selected-backend artifact.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum RendererUnsupportedReason {
+    /// A custom node has no portable cell representation and its optional
+    /// capability is not available to this engine plan.
+    CustomPaint,
     /// The node's image cannot be represented by cells alone.
     Image,
     /// A blurred or spread shadow cannot be represented by cells exactly.
@@ -405,6 +409,7 @@ impl RendererUnsupportedReason {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::CustomPaint => "custom_paint",
             Self::Image => "image",
             Self::BlurredShadow => "blurred_shadow",
             Self::Transform => "transform",
@@ -419,6 +424,8 @@ impl RendererUnsupportedReason {
 /// Cell fallback classification retained in an inspectable cell artifact.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum CellFallbackReason {
+    /// A custom node has no portable cell representation.
+    CustomPaint,
     /// Image data has no native cell representation.
     Image,
     /// A blurred or spread shadow is omitted.
@@ -438,6 +445,7 @@ impl CellFallbackReason {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
+            Self::CustomPaint => "custom_paint",
             Self::Image => "image",
             Self::BlurredShadow => "blurred_shadow",
             Self::Transform => "transform",
@@ -470,6 +478,8 @@ pub enum CellOperation {
     GradientSolid { color: PaintColor, alpha: CellAlpha },
     /// Hard-shadow cell approximation.
     HardShadow { offset: PaintPoint, color: PaintColor, alpha: CellAlpha },
+    /// Typed custom paint cell fallback.
+    CustomFallback { fallback: CustomPaintCellFallback },
     /// Rectangular or rounded structural clip.
     Clip { rounded: bool },
     /// Structural node with no additional cell operation.
@@ -1594,6 +1604,7 @@ pub fn plan_renderer_backend(
                 | CellOperation::Solid { .. }
                 | CellOperation::GradientSolid { .. }
                 | CellOperation::HardShadow { .. }
+                | CellOperation::CustomFallback { .. }
                 | CellOperation::Clip { .. }
                 | CellOperation::Structural => RendererNodeOutcome::Cell,
             },
@@ -1609,6 +1620,7 @@ pub fn plan_renderer_backend(
             CellOperation::Solid { .. }
             | CellOperation::GradientSolid { .. }
             | CellOperation::HardShadow { .. }
+            | CellOperation::CustomFallback { .. }
             | CellOperation::Clip { .. }
             | CellOperation::Structural
             | CellOperation::Omitted { .. } => None,
@@ -1781,6 +1793,9 @@ fn cell_node_artifact(node: &CellLoweredNode) -> CellNodeArtifact {
             color: *color,
             alpha: cell_alpha(*opacity),
         },
+        CellLoweredOperation::CustomFallback { fallback } => {
+            CellOperation::CustomFallback { fallback: fallback.clone() }
+        }
         CellLoweredOperation::Clip { rounded } => CellOperation::Clip { rounded: *rounded },
         CellLoweredOperation::Structural => CellOperation::Structural,
         CellLoweredOperation::Omitted { reason } => {
@@ -1946,6 +1961,7 @@ fn map_cell_error(error: &CellLoweringError) -> RendererBackendError {
 
 fn paint_node_kind_code(kind: PaintNodeKind) -> &'static str {
     match kind {
+        PaintNodeKind::Custom => "custom",
         PaintNodeKind::NativeTextAnchor => "native_text",
         PaintNodeKind::CellSurface => "cell_surface",
         PaintNodeKind::Rect => "rect",
@@ -1969,6 +1985,7 @@ fn cell_alpha(opacity: CellOpacityFallback) -> CellAlpha {
 
 fn cell_fallback_reason(reason: CellOmissionReason) -> CellFallbackReason {
     match reason {
+        CellOmissionReason::CustomPaint => CellFallbackReason::CustomPaint,
         CellOmissionReason::Image => CellFallbackReason::Image,
         CellOmissionReason::BlurredShadow => CellFallbackReason::BlurredShadow,
         CellOmissionReason::Transform => CellFallbackReason::Transform,
@@ -1980,6 +1997,7 @@ fn cell_fallback_reason(reason: CellOmissionReason) -> CellFallbackReason {
 
 fn unsupported_reason(reason: CellFallbackReason) -> RendererUnsupportedReason {
     match reason {
+        CellFallbackReason::CustomPaint => RendererUnsupportedReason::CustomPaint,
         CellFallbackReason::Image => RendererUnsupportedReason::Image,
         CellFallbackReason::BlurredShadow => RendererUnsupportedReason::BlurredShadow,
         CellFallbackReason::Transform => RendererUnsupportedReason::Transform,

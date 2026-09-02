@@ -437,7 +437,8 @@ fn context_has_raster_output(context: &RasterPromotionContext, order: &PaintOrde
                     | PaintNode::Clip(_)
                     | PaintNode::ClipChain(_)
                     | PaintNode::Transform(_)
-                    | PaintNode::OpacityGroup(_) => false,
+                    | PaintNode::OpacityGroup(_)
+                    | PaintNode::Custom(_) => false,
                 }
         })
     })
@@ -959,7 +960,8 @@ fn raster_promotion_context(
                     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
                 })?;
             }
-            PaintNode::NativeTextAnchor(_)
+            PaintNode::Custom(_)
+            | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
             | PaintNode::Image(_)
             | PaintNode::Clip(_)

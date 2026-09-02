@@ -2332,6 +2332,7 @@ struct DamageNode<'a> {
     node: &'a PaintNode,
     bounds: Option<PaintRect>,
     effect_bounds: Option<PaintRect>,
+    damage_bounds: Option<PaintRect>,
     resource: Option<crate::PaintResourceRef>,
     cell: bool,
     raster: bool,
@@ -2425,12 +2426,20 @@ fn collect_damage_nodes(
             .map(non_empty_damage_rect)
             .transpose()?
             .flatten();
+        let damage_bounds = match node {
+            PaintNode::Custom(custom) if effect_bounds.is_some() => {
+                non_empty_damage_rect(custom.damage())?
+            }
+            PaintNode::Custom(_) => None,
+            _ => effect_bounds,
+        };
         let output = effect_bounds;
         nodes.push(DamageNode {
             source_order,
             node,
             bounds,
             effect_bounds: output,
+            damage_bounds,
             resource: node_resource(node),
             cell: node_has_cell_output(node) && output.is_some(),
             raster: node_has_raster_output(node) && output.is_some(),
@@ -2446,6 +2455,20 @@ fn collect_damage_nodes(
     Ok(nodes)
 }
 
+fn cell_damage_bounds(node: &DamageNode<'_>) -> Option<PaintRect> {
+    match node.node {
+        PaintNode::Custom(_) => node.damage_bounds,
+        _ => node.bounds,
+    }
+}
+
+fn visual_damage_bounds(node: &DamageNode<'_>) -> Option<PaintRect> {
+    match node.node {
+        PaintNode::Custom(_) => node.damage_bounds,
+        _ => node.effect_bounds,
+    }
+}
+
 fn compare_damage_nodes(
     previous: &DamageNode<'_>,
     current: &DamageNode<'_>,
@@ -2458,8 +2481,9 @@ fn compare_damage_nodes(
         return;
     }
 
-    let geometry_changed =
-        previous.bounds != current.bounds || previous.effect_bounds != current.effect_bounds;
+    let geometry_changed = previous.bounds != current.bounds
+        || previous.effect_bounds != current.effect_bounds
+        || previous.damage_bounds != current.damage_bounds;
     let effect_changed = visual_effect_changed(previous.node, current.node);
     let placement_changed = previous.source_order != current.source_order
         || previous.node.stacking() != current.node.stacking();
@@ -2470,42 +2494,54 @@ fn compare_damage_nodes(
             return;
         }
         if previous.cell || current.cell {
-            accumulators.pair(previous.bounds, current.bounds, CrossPlaneDamageKind::Cell);
+            accumulators.pair(
+                cell_damage_bounds(previous),
+                cell_damage_bounds(current),
+                CrossPlaneDamageKind::Cell,
+            );
         }
         if previous.effect || current.effect || effect_changed {
             accumulators.pair(
-                previous.effect_bounds,
-                current.effect_bounds,
+                visual_damage_bounds(previous),
+                visual_damage_bounds(current),
                 CrossPlaneDamageKind::EffectOutset,
             );
         }
         if geometry_changed || effect_changed || placement_changed {
             accumulators.pair(
-                previous.effect_bounds,
-                current.effect_bounds,
+                visual_damage_bounds(previous),
+                visual_damage_bounds(current),
                 CrossPlaneDamageKind::Placement,
             );
-            if previous.effect_bounds.is_some() {
-                accumulators.pair(previous.effect_bounds, None, CrossPlaneDamageKind::Cleanup);
+            if visual_damage_bounds(previous).is_some() {
+                accumulators.pair(
+                    visual_damage_bounds(previous),
+                    None,
+                    CrossPlaneDamageKind::Cleanup,
+                );
             }
         }
         return;
     }
 
     if previous.cell || current.cell {
-        accumulators.pair(previous.bounds, current.bounds, CrossPlaneDamageKind::Cell);
+        accumulators.pair(
+            cell_damage_bounds(previous),
+            cell_damage_bounds(current),
+            CrossPlaneDamageKind::Cell,
+        );
     }
     if previous.raster || current.raster {
         accumulators.pair(
-            previous.effect_bounds,
-            current.effect_bounds,
+            visual_damage_bounds(previous),
+            visual_damage_bounds(current),
             CrossPlaneDamageKind::Raster,
         );
     }
     if previous.effect || current.effect || geometry_changed {
         accumulators.pair(
-            previous.effect_bounds,
-            current.effect_bounds,
+            visual_damage_bounds(previous),
+            visual_damage_bounds(current),
             CrossPlaneDamageKind::EffectOutset,
         );
     }
@@ -2515,45 +2551,46 @@ fn compare_damage_nodes(
         || current.raster
     {
         accumulators.pair(
-            previous.effect_bounds,
-            current.effect_bounds,
+            visual_damage_bounds(previous),
+            visual_damage_bounds(current),
             CrossPlaneDamageKind::Placement,
         );
     }
-    if previous.effect_bounds.is_some() {
-        accumulators.pair(previous.effect_bounds, None, CrossPlaneDamageKind::Cleanup);
+    if visual_damage_bounds(previous).is_some() {
+        accumulators.pair(visual_damage_bounds(previous), None, CrossPlaneDamageKind::Cleanup);
     }
 }
 
 fn add_removed_damage(node: &DamageNode<'_>, accumulators: &mut DamageAccumulators) {
     if node.cell {
-        accumulators.pair(node.bounds, None, CrossPlaneDamageKind::Cell);
+        accumulators.pair(cell_damage_bounds(node), None, CrossPlaneDamageKind::Cell);
     }
     if node.raster {
-        accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::Raster);
+        accumulators.pair(visual_damage_bounds(node), None, CrossPlaneDamageKind::Raster);
     }
     if node.effect {
-        accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::EffectOutset);
+        accumulators.pair(visual_damage_bounds(node), None, CrossPlaneDamageKind::EffectOutset);
     }
-    accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::Placement);
-    accumulators.pair(node.effect_bounds, None, CrossPlaneDamageKind::Cleanup);
+    accumulators.pair(visual_damage_bounds(node), None, CrossPlaneDamageKind::Placement);
+    accumulators.pair(visual_damage_bounds(node), None, CrossPlaneDamageKind::Cleanup);
 }
 
 fn add_added_damage(node: &DamageNode<'_>, accumulators: &mut DamageAccumulators) {
     if node.cell {
-        accumulators.pair(None, node.bounds, CrossPlaneDamageKind::Cell);
+        accumulators.pair(None, cell_damage_bounds(node), CrossPlaneDamageKind::Cell);
     }
     if node.raster {
-        accumulators.pair(None, node.effect_bounds, CrossPlaneDamageKind::Raster);
+        accumulators.pair(None, visual_damage_bounds(node), CrossPlaneDamageKind::Raster);
     }
     if node.effect {
-        accumulators.pair(None, node.effect_bounds, CrossPlaneDamageKind::EffectOutset);
+        accumulators.pair(None, visual_damage_bounds(node), CrossPlaneDamageKind::EffectOutset);
     }
-    accumulators.pair(None, node.effect_bounds, CrossPlaneDamageKind::Placement);
+    accumulators.pair(None, visual_damage_bounds(node), CrossPlaneDamageKind::Placement);
 }
 
 fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) -> bool {
     match (previous, current) {
+        (PaintNode::Custom(previous), PaintNode::Custom(current)) => previous == current,
         (PaintNode::NativeTextAnchor(previous), PaintNode::NativeTextAnchor(current)) => {
             previous.resource == current.resource
                 && previous.baseline == current.baseline
@@ -2619,6 +2656,9 @@ fn same_reorder_identity(previous: &PaintNode, current: &PaintNode) -> bool {
 
 fn visual_effect_changed(previous: &PaintNode, current: &PaintNode) -> bool {
     match (previous, current) {
+        (PaintNode::Custom(previous), PaintNode::Custom(current)) => {
+            previous.clip() != current.clip() || previous.damage() != current.damage()
+        }
         (PaintNode::Clip(previous), PaintNode::Clip(current)) => previous.rect != current.rect,
         (PaintNode::ClipChain(previous), PaintNode::ClipChain(current)) => {
             previous.chain != current.chain
@@ -2652,7 +2692,8 @@ fn node_resource(node: &PaintNode) -> Option<crate::PaintResourceRef> {
         PaintNode::Rect(_)
         | PaintNode::RoundedRect(_)
         | PaintNode::Gradient(_)
-        | PaintNode::Shadow(_) => None,
+        | PaintNode::Shadow(_)
+        | PaintNode::Custom(_) => None,
         PaintNode::Clip(node) => node.children.iter().find_map(node_resource),
         PaintNode::ClipChain(node) => node.children.iter().find_map(node_resource),
         PaintNode::Transform(node) => node.children.iter().find_map(node_resource),
@@ -2662,6 +2703,7 @@ fn node_resource(node: &PaintNode) -> Option<crate::PaintResourceRef> {
 
 fn node_has_cell_output(node: &PaintNode) -> bool {
     match node {
+        PaintNode::Custom(node) => node.fallback().is_some_and(crate::CustomPaintFallback::is_cell),
         PaintNode::NativeTextAnchor(node) => !node.is_promoted(),
         PaintNode::CellSurface(_) => true,
         PaintNode::Clip(node) => node.children.iter().any(node_has_cell_output),
@@ -2678,6 +2720,7 @@ fn node_has_cell_output(node: &PaintNode) -> bool {
 
 fn node_has_raster_output(node: &PaintNode) -> bool {
     match node {
+        PaintNode::Custom(node) => node.fallback().is_some_and(|fallback| !fallback.is_cell()),
         PaintNode::NativeTextAnchor(node) => node.is_promoted(),
         PaintNode::CellSurface(_) => false,
         PaintNode::Rect(_)
@@ -2697,7 +2740,8 @@ fn node_has_damage_effect(node: &PaintNode) -> bool {
         PaintNode::Clip(_)
         | PaintNode::ClipChain(_)
         | PaintNode::Shadow(_)
-        | PaintNode::RoundedRect(_) => true,
+        | PaintNode::RoundedRect(_)
+        | PaintNode::Custom(_) => true,
         PaintNode::Transform(node) => {
             node.transform != PaintTransform::identity()
                 || node.children.iter().any(node_has_damage_effect)
@@ -2759,7 +2803,8 @@ fn collect_raster_resources(
         | PaintNode::Rect(_)
         | PaintNode::RoundedRect(_)
         | PaintNode::Gradient(_)
-        | PaintNode::Shadow(_) => {}
+        | PaintNode::Shadow(_)
+        | PaintNode::Custom(_) => {}
     }
 }
 
