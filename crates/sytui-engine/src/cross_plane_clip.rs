@@ -2265,38 +2265,34 @@ impl CrossPlaneDamagePlanner {
         }
         let previous = collect_damage_nodes(previous)?;
         let current = collect_damage_nodes(current)?;
-        let resources_changed = resource_set(&previous) != resource_set(&current);
+        let resources_changed = raster_resource_set(&previous) != raster_resource_set(&current);
         let mut accumulators = DamageAccumulators::default();
 
-        let mut old_index = 0;
-        let mut new_index = 0;
-        while old_index < previous.len() || new_index < current.len() {
-            let old = previous.get(old_index);
-            let new = current.get(new_index);
-            match (old, new) {
-                (Some(old), Some(new)) if old.source_order == new.source_order => {
-                    compare_damage_nodes(old, new, &mut accumulators);
-                    old_index = old_index.saturating_add(1);
-                    new_index = new_index.saturating_add(1);
-                }
-                (Some(old), Some(new)) => {
-                    if old.source_order < new.source_order {
-                        add_removed_damage(old, &mut accumulators);
-                        old_index = old_index.saturating_add(1);
-                    } else {
-                        add_added_damage(new, &mut accumulators);
-                        new_index = new_index.saturating_add(1);
-                    }
-                }
-                (Some(old), None) => {
-                    add_removed_damage(old, &mut accumulators);
-                    old_index = old_index.saturating_add(1);
-                }
-                (None, Some(new)) => {
-                    add_added_damage(new, &mut accumulators);
-                    new_index = new_index.saturating_add(1);
-                }
-                (None, None) => break,
+        // Source order is a traversal detail, not resource identity. Match
+        // unchanged visual nodes before falling back to traversal order so
+        // sibling reordering changes placement damage without regenerating
+        // bitmaps.
+        let mut matched_new = vec![false; current.len()];
+        for old in &previous {
+            let direct = current
+                .iter()
+                .enumerate()
+                .find(|(index, new)| !matched_new[*index] && new.source_order == old.source_order);
+            let direct_visual =
+                direct.filter(|(_, new)| same_visual_appearance(old.node, new.node));
+            let visual = current.iter().enumerate().find(|(index, new)| {
+                !matched_new[*index] && same_reorder_identity(old.node, new.node)
+            });
+            let Some((index, new)) = direct_visual.or(visual).or(direct) else {
+                add_removed_damage(old, &mut accumulators);
+                continue;
+            };
+            matched_new[index] = true;
+            compare_damage_nodes(old, new, &mut accumulators);
+        }
+        for (index, new) in current.iter().enumerate() {
+            if !matched_new[index] {
+                add_added_damage(new, &mut accumulators);
             }
         }
 
@@ -2455,15 +2451,20 @@ fn compare_damage_nodes(
     current: &DamageNode<'_>,
     accumulators: &mut DamageAccumulators,
 ) {
-    if previous.node == current.node {
+    if previous.node == current.node
+        && previous.source_order == current.source_order
+        && previous.node.stacking() == current.node.stacking()
+    {
         return;
     }
 
     let geometry_changed =
         previous.bounds != current.bounds || previous.effect_bounds != current.effect_bounds;
     let effect_changed = visual_effect_changed(previous.node, current.node);
+    let placement_changed = previous.source_order != current.source_order
+        || previous.node.stacking() != current.node.stacking();
     if same_visual_appearance(previous.node, current.node) {
-        if !geometry_changed && !effect_changed {
+        if !geometry_changed && !effect_changed && !placement_changed {
             // A metadata difference that does not affect geometry is still a
             // paint change and is handled conservatively below.
             return;
@@ -2478,7 +2479,7 @@ fn compare_damage_nodes(
                 CrossPlaneDamageKind::EffectOutset,
             );
         }
-        if geometry_changed || effect_changed {
+        if geometry_changed || effect_changed || placement_changed {
             accumulators.pair(
                 previous.effect_bounds,
                 current.effect_bounds,
@@ -2559,18 +2560,13 @@ fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) -> bool {
                 && previous.policy == current.policy
                 && previous.source == current.source
                 && previous.promotion == current.promotion
-                && previous.stacking == current.stacking
         }
         (PaintNode::CellSurface(previous), PaintNode::CellSurface(current)) => {
-            previous.resource == current.resource && previous.stacking == current.stacking
+            previous.resource == current.resource
         }
-        (PaintNode::Rect(previous), PaintNode::Rect(current)) => {
-            previous.fill == current.fill && previous.stacking == current.stacking
-        }
+        (PaintNode::Rect(previous), PaintNode::Rect(current)) => previous.fill == current.fill,
         (PaintNode::RoundedRect(previous), PaintNode::RoundedRect(current)) => {
-            previous.radius == current.radius
-                && previous.fill == current.fill
-                && previous.stacking == current.stacking
+            previous.radius == current.radius && previous.fill == current.fill
         }
         (PaintNode::Gradient(previous), PaintNode::Gradient(current)) => {
             relative_point(previous.bounds, previous.start)
@@ -2578,36 +2574,28 @@ fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) -> bool {
                 && relative_point(previous.bounds, previous.end)
                     == relative_point(current.bounds, current.end)
                 && previous.stops == current.stops
-                && previous.stacking == current.stacking
         }
         (PaintNode::Shadow(previous), PaintNode::Shadow(current)) => {
             previous.offset == current.offset
                 && previous.blur_radius == current.blur_radius
                 && previous.spread == current.spread
                 && previous.color == current.color
-                && previous.stacking == current.stacking
         }
         (PaintNode::Image(previous), PaintNode::Image(current)) => {
-            previous.resource == current.resource
-                && previous.opacity == current.opacity
-                && previous.stacking == current.stacking
+            previous.resource == current.resource && previous.opacity == current.opacity
         }
         (PaintNode::Clip(previous), PaintNode::Clip(current)) => {
-            previous.stacking == current.stacking
-                && same_visual_children(&previous.children, &current.children)
+            same_visual_children(&previous.children, &current.children)
         }
         (PaintNode::ClipChain(previous), PaintNode::ClipChain(current)) => {
-            previous.stacking == current.stacking
-                && same_visual_children(&previous.children, &current.children)
+            same_visual_children(&previous.children, &current.children)
         }
         (PaintNode::Transform(previous), PaintNode::Transform(current)) => {
             same_transform_shape(previous.transform, current.transform)
-                && previous.stacking == current.stacking
                 && same_visual_children(&previous.children, &current.children)
         }
         (PaintNode::OpacityGroup(previous), PaintNode::OpacityGroup(current)) => {
             previous.opacity == current.opacity
-                && previous.stacking == current.stacking
                 && same_visual_children(&previous.children, &current.children)
         }
         _ => false,
@@ -2620,6 +2608,13 @@ fn same_visual_children(previous: &[PaintNode], current: &[PaintNode]) -> bool {
             .iter()
             .zip(current)
             .all(|(previous, current)| same_visual_appearance(previous, current))
+}
+
+fn same_reorder_identity(previous: &PaintNode, current: &PaintNode) -> bool {
+    same_visual_appearance(previous, current)
+        && node_resource(previous)
+            .zip(node_resource(current))
+            .is_some_and(|(left, right)| left == right)
 }
 
 fn visual_effect_changed(previous: &PaintNode, current: &PaintNode) -> bool {
@@ -2718,40 +2713,45 @@ fn node_has_damage_effect(node: &PaintNode) -> bool {
     }
 }
 
-fn resource_set(nodes: &[DamageNode<'_>]) -> std::collections::BTreeSet<crate::PaintResourceRef> {
+fn raster_resource_set(
+    nodes: &[DamageNode<'_>],
+) -> std::collections::BTreeSet<crate::PaintResourceRef> {
     let mut resources = std::collections::BTreeSet::new();
     for node in nodes {
-        collect_resources(node.node, &mut resources);
+        collect_raster_resources(node.node, &mut resources);
     }
     resources
 }
 
-fn collect_resources(
+fn collect_raster_resources(
     node: &PaintNode,
     resources: &mut std::collections::BTreeSet<crate::PaintResourceRef>,
 ) {
-    if let Some(resource) = node_resource(node) {
-        resources.insert(resource);
-    }
     match node {
+        PaintNode::NativeTextAnchor(node) if node.is_promoted() => {
+            resources.insert(node.resource);
+        }
+        PaintNode::Image(node) => {
+            resources.insert(node.resource);
+        }
         PaintNode::Clip(node) => {
             for child in &node.children {
-                collect_resources(child, resources);
+                collect_raster_resources(child, resources);
             }
         }
         PaintNode::ClipChain(node) => {
             for child in &node.children {
-                collect_resources(child, resources);
+                collect_raster_resources(child, resources);
             }
         }
         PaintNode::Transform(node) => {
             for child in &node.children {
-                collect_resources(child, resources);
+                collect_raster_resources(child, resources);
             }
         }
         PaintNode::OpacityGroup(node) => {
             for child in &node.children {
-                collect_resources(child, resources);
+                collect_raster_resources(child, resources);
             }
         }
         PaintNode::NativeTextAnchor(_)
@@ -2759,8 +2759,7 @@ fn collect_resources(
         | PaintNode::Rect(_)
         | PaintNode::RoundedRect(_)
         | PaintNode::Gradient(_)
-        | PaintNode::Shadow(_)
-        | PaintNode::Image(_) => {}
+        | PaintNode::Shadow(_) => {}
     }
 }
 
@@ -3515,8 +3514,8 @@ mod tests {
     use super::*;
     use crate::{
         CellRole, LayoutScroll, LayoutSize, PaintClip, PaintClipChain, PaintClipShape, PaintColor,
-        PaintNode, PaintResourceRef, PaintTransform, TextRun, TextRunBuffer, TextStyle,
-        UnicodeProfile, default_unicode_profile,
+        PaintNode, PaintResourceRef, PaintTransform, StackingMetadata, TextRun, TextRunBuffer,
+        TextStyle, UnicodeProfile, default_unicode_profile,
     };
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
@@ -3854,6 +3853,72 @@ mod tests {
         assert!(damage.immutable_bitmap_unchanged());
         assert!(!damage.bitmap_dirty());
         assert_eq!(damage.regions(), &[rect(1, 2, 3, 4), rect(8, 5, 3, 4)]);
+    }
+
+    #[test]
+    fn damage_planner_does_not_mark_native_resources_as_bitmap_changes() {
+        let native_previous = PaintResourceRef::native_text(12, 1).expect("native resource");
+        let native_current = PaintResourceRef::native_text(12, 2).expect("native resource");
+        let cell_previous = PaintResourceRef::cell_surface(13, 1).expect("cell resource");
+        let cell_current = PaintResourceRef::cell_surface(13, 2).expect("cell resource");
+        let previous = PaintIR::from_nodes(vec![
+            PaintNode::native_text_anchor(native_previous, rect(0, 0, 3, 1)),
+            PaintNode::cell_surface(cell_previous, rect(0, 1, 3, 1)),
+        ])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![
+            PaintNode::native_text_anchor(native_current, rect(0, 0, 3, 1)),
+            PaintNode::cell_surface(cell_current, rect(0, 1, 3, 1)),
+        ])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(!damage.cell().is_noop());
+        assert!(damage.raster().is_noop());
+        assert!(!damage.resources_changed());
+        assert!(!damage.bitmap_dirty());
+    }
+
+    #[test]
+    fn damage_planner_keeps_stacking_only_changes_on_the_placement_plane() {
+        let resource = PaintResourceRef::image(14, 1).expect("image resource");
+        let previous = PaintIR::from_nodes(vec![
+            PaintNode::image(resource, rect(2, 2, 4, 4))
+                .with_stacking(StackingMetadata::new(1, 2, false)),
+        ])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![
+            PaintNode::image(resource, rect(2, 2, 4, 4))
+                .with_stacking(StackingMetadata::new(3, 7, false)),
+        ])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(damage.raster().is_noop());
+        assert!(!damage.placement().is_noop());
+        assert!(damage.immutable_bitmap_unchanged());
+        assert!(!damage.bitmap_dirty());
+    }
+
+    #[test]
+    fn damage_planner_does_not_regenerate_bitmaps_when_source_order_reorders() {
+        let resource = PaintResourceRef::image(15, 1).expect("image resource");
+        let previous = PaintIR::from_nodes(vec![
+            PaintNode::Image(crate::Image::new(resource, rect(0, 0, 2, 2)).with_opacity(u8::MAX)),
+            PaintNode::Image(crate::Image::new(resource, rect(4, 0, 2, 2)).with_opacity(128)),
+        ])
+        .expect("previous paint");
+        let current = PaintIR::from_nodes(vec![
+            PaintNode::Image(crate::Image::new(resource, rect(4, 0, 2, 2)).with_opacity(128)),
+            PaintNode::Image(crate::Image::new(resource, rect(0, 0, 2, 2)).with_opacity(u8::MAX)),
+        ])
+        .expect("current paint");
+        let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
+
+        assert!(damage.raster().is_noop());
+        assert!(!damage.placement().is_noop());
+        assert!(damage.immutable_bitmap_unchanged());
+        assert!(!damage.bitmap_dirty());
     }
 
     #[test]
