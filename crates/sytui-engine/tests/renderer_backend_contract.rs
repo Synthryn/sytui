@@ -1,15 +1,23 @@
 use std::error::Error;
 
 use sytui_engine::{
-    GraphicsBudget, GraphicsBudgetLimit, GraphicsFramePlan, RendererBackendError,
-    RendererBackendKind, RendererByteEncoder, RendererCapabilities, RendererCapabilityEvidence,
-    RendererEncodedFrame, RendererEncodingError, RendererEncodingErrorKind, RendererInput,
-    plan_renderer_backend,
+    GraphicsBudget, GraphicsBudgetLimit, GraphicsFramePlan, GraphicsFramePlanError,
+    RendererBackendError, RendererBackendKind, RendererByteEncoder, RendererCapabilities,
+    RendererCapabilityEvidence, RendererEncodedFrame, RendererEncodingError,
+    RendererEncodingErrorKind, RendererInput, plan_renderer_backend,
 };
 
 struct ExternalEncoder;
 
 impl RendererByteEncoder for ExternalEncoder {
+    fn conservative_encoded_size(
+        &self,
+        plan: &sytui_engine::RendererBackendPlan,
+    ) -> Result<usize, RendererEncodingError> {
+        plan.conservative_encoded_size()
+            .map_err(|error| RendererEncodingError::invalid_plan(error.to_string()))
+    }
+
     fn encode(
         &self,
         plan: &sytui_engine::RendererBackendPlan,
@@ -54,6 +62,13 @@ fn public_encoder_factories_cover_each_error_class() -> Result<(), Box<dyn Error
     let budget = RendererEncodingError::budget(budget_error);
     assert_eq!(budget.kind(), RendererEncodingErrorKind::BudgetExceeded);
     assert_eq!(budget.budget_limit(), Some(GraphicsBudgetLimit::EncodedBytes));
+    assert_eq!(budget.budget_error(), Some(budget_error));
+
+    let frame_error = GraphicsFramePlanError::from(budget_error);
+    let backend_error = RendererBackendError::from(frame_error.clone());
+    assert_eq!(backend_error.budget_error(), Some(budget_error));
+    let encoding_error = RendererEncodingError::from(frame_error);
+    assert_eq!(encoding_error.budget_error(), Some(budget_error));
 
     let mismatch = RendererEncodingError::output_mismatch(
         RendererBackendKind::KittyGraphics,
