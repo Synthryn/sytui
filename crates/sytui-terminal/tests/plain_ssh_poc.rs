@@ -410,7 +410,7 @@ fn prepare_remote_frame(
         {
             let (candidate, envelope) = bridge.prepare_cleanup_for_generation(
                 cell_bytes,
-                profile.function_bytes,
+                profile.decorative_bytes,
                 generation,
             )?;
             Ok((candidate, envelope, true))
@@ -686,7 +686,7 @@ fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<()
         &generation,
     )?;
     assert!(upload_fallback);
-    assert!(suppressed.len() <= profile.function_bytes);
+    assert!(suppressed.len() <= profile.decorative_bytes);
     assert!(!suppressed.as_bytes().windows(4).any(|window| window == b"t=d,"));
     assert!(suppressed.as_bytes().windows(4).any(|window| window == b"a=d,"));
     assert!(suppressed.as_bytes().ends_with(b"decorative-upload\n"));
