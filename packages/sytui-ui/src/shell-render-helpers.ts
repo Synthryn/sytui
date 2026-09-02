@@ -65,7 +65,13 @@ export function withModalBackdrop(
   layer: string,
 ): UIChild | undefined {
   if (layer !== "modal" || hasModalBackdrop(children)) return children;
-  const backdrop = NativeView({ stacking: "backdrop" });
+  const backdrop = NativeView({
+    stacking: "backdrop",
+    style: {
+      layout: { width: drawerCells(0), height: drawerCells(0), overflow: "clip" },
+      interaction: { disabled: false, focusable: false, pointerEvents: "none" },
+    },
+  });
   return children === undefined ? backdrop : [children, backdrop];
 }
 
