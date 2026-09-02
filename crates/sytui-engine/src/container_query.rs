@@ -501,11 +501,7 @@ impl ContainerQueryDependencies {
         self.entries
             .iter()
             .filter(|entry| {
-                changed.iter().any(|identity| {
-                    identity.node_id == entry.container.node_id
-                        && (identity.generation == entry.container.generation
-                            || identity.generation != 0)
-                })
+                changed.iter().any(|identity| identity.node_id == entry.container.node_id)
             })
             .map(|entry| entry.query_id)
             .collect()
@@ -610,6 +606,12 @@ impl ContainerQueryEvaluation {
         }
         for (identity, size) in &self.measurements {
             if previous.measurements.get(identity) != Some(size) {
+                queries.extend(self.dependencies.affected_queries(&[*identity]));
+                queries.extend(previous.dependencies.affected_queries(&[*identity]));
+            }
+        }
+        for identity in previous.measurements.keys() {
+            if !self.measurements.contains_key(identity) {
                 queries.extend(self.dependencies.affected_queries(&[*identity]));
                 queries.extend(previous.dependencies.affected_queries(&[*identity]));
             }
@@ -741,9 +743,16 @@ impl ContainerQueryResult {
 #[derive(Clone, Debug)]
 struct StableRecord {
     generation: u64,
+    initial: LayoutIdentity,
     containers: Vec<ContainerQueryContainer>,
     queries: Vec<ContainerQuery>,
     result: ContainerQueryResult,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct LayoutIdentity {
+    viewport: crate::LayoutViewport,
+    placements: Vec<LayoutPlacement>,
 }
 
 /// Bounded container-query evaluator and fixed-point runtime.
@@ -822,6 +831,13 @@ impl ContainerQueryRuntime {
         let mut measurements = BTreeMap::new();
         for container in containers {
             let measurement = container.measure(layout)?;
+            if measurement.inner_size.width > MAX_LAYOUT_DIMENSION
+                || measurement.inner_size.height > MAX_LAYOUT_DIMENSION
+            {
+                return Err(ContainerQueryError::limit(
+                    "query container inner dimensions exceed the layout bound",
+                ));
+            }
             if measured.insert(measurement.identity, measurement.clone()).is_some() {
                 return Err(ContainerQueryError::invalid(format!(
                     "query container {} is duplicated",
@@ -851,6 +867,11 @@ impl ContainerQueryRuntime {
                     query.consumer.node_id
                 ))
             })?;
+            if consumer.is_overlay {
+                return Err(ContainerQueryError::invalid(
+                    "overlays cannot consume container queries",
+                ));
+            }
             if consumer.generation != query.consumer.generation {
                 return Err(ContainerQueryError::stale(format!(
                     "query consumer {} has generation {}, expected {}",
@@ -858,8 +879,24 @@ impl ContainerQueryRuntime {
                 )));
             }
             let ancestors = ancestors_of(consumer, &placements)?;
-            let target = resolve_target(&query.target, &ancestors, &measured);
-            let Some(target) = target else {
+            let resolution = resolve_target(&query.target, &ancestors, &measured);
+            for ancestor in &resolution.inspected {
+                dependencies.insert(ContainerQueryDependency {
+                    query_id: query.id,
+                    consumer: query.consumer,
+                    container: *ancestor,
+                    kind: ContainerQueryDependencyKind::Nesting,
+                });
+                if matches!(query.target, ContainerQueryTarget::Named(_)) {
+                    dependencies.insert(ContainerQueryDependency {
+                        query_id: query.id,
+                        consumer: query.consumer,
+                        container: *ancestor,
+                        kind: ContainerQueryDependencyKind::Name,
+                    });
+                }
+            }
+            let Some(target) = resolution.selected else {
                 unresolved_queries.insert(query.id);
                 continue;
             };
@@ -875,20 +912,6 @@ impl ContainerQueryRuntime {
                 container: target,
                 kind: ContainerQueryDependencyKind::Generation,
             });
-            dependencies.insert(ContainerQueryDependency {
-                query_id: query.id,
-                consumer: query.consumer,
-                container: target,
-                kind: ContainerQueryDependencyKind::Nesting,
-            });
-            if matches!(query.target, ContainerQueryTarget::Named(_)) {
-                dependencies.insert(ContainerQueryDependency {
-                    query_id: query.id,
-                    consumer: query.consumer,
-                    container: target,
-                    kind: ContainerQueryDependencyKind::Name,
-                });
-            }
             let size = measured.get(&target).map(|measurement| measurement.inner_size).ok_or_else(
                 || ContainerQueryError::missing("resolved query container measurement is missing"),
             )?;
@@ -928,14 +951,20 @@ impl ContainerQueryRuntime {
         F: FnMut(&ContainerQueryEvaluation) -> Result<LayoutResult, ContainerQueryError>,
     {
         self.limits.validate()?;
+        let initial_identity = layout_identity(&initial)?;
+        let initial_evaluation = self.evaluate(&initial, containers, queries, generation)?;
         let request_containers = containers.to_vec();
         let request_queries = queries.to_vec();
         if queries.is_empty() {
-            let evaluation = self.evaluate(&initial, containers, queries, generation)?;
-            let result =
-                ContainerQueryResult { layout: initial, evaluation, passes: 1, diagnostic: None };
+            let result = ContainerQueryResult {
+                layout: initial,
+                evaluation: initial_evaluation,
+                passes: 1,
+                diagnostic: None,
+            };
             self.stable = Some(StableRecord {
                 generation,
+                initial: initial_identity,
                 containers: request_containers,
                 queries: request_queries,
                 result: result.clone(),
@@ -944,10 +973,11 @@ impl ContainerQueryRuntime {
         }
         let initial_layout = initial.clone();
         let mut current = initial;
+        let mut current_evaluation = initial_evaluation.clone();
         let mut seen = BTreeMap::<ContainerQueryState, usize>::new();
         let mut pass = 0_usize;
         loop {
-            let evaluation = self.evaluate(&current, containers, queries, generation)?;
+            let evaluation = current_evaluation;
             let state = evaluation.state();
             if let Some(first_pass) = seen.insert(state, pass) {
                 if first_pass.saturating_add(1) == pass {
@@ -959,6 +989,7 @@ impl ContainerQueryRuntime {
                     };
                     self.stable = Some(StableRecord {
                         generation,
+                        initial: initial_identity,
                         containers: request_containers,
                         queries: request_queries,
                         result: result.clone(),
@@ -972,7 +1003,8 @@ impl ContainerQueryRuntime {
                 };
                 return Ok(self.fallback(
                     initial_layout,
-                    evaluation,
+                    initial_evaluation,
+                    &initial_identity,
                     generation,
                     containers,
                     queries,
@@ -987,7 +1019,8 @@ impl ContainerQueryRuntime {
                 };
                 return Ok(self.fallback(
                     initial_layout,
-                    evaluation,
+                    initial_evaluation,
+                    &initial_identity,
                     generation,
                     containers,
                     queries,
@@ -996,6 +1029,7 @@ impl ContainerQueryRuntime {
                 ));
             }
             current = recompute(&evaluation)?;
+            current_evaluation = self.evaluate(&current, containers, queries, generation)?;
             pass = pass.saturating_add(1);
         }
     }
@@ -1007,7 +1041,8 @@ impl ContainerQueryRuntime {
     fn fallback(
         &self,
         initial: LayoutResult,
-        current: ContainerQueryEvaluation,
+        initial_evaluation: ContainerQueryEvaluation,
+        initial_identity: &LayoutIdentity,
         generation: u64,
         containers: &[ContainerQueryContainer],
         queries: &[ContainerQuery],
@@ -1016,6 +1051,7 @@ impl ContainerQueryRuntime {
     ) -> ContainerQueryResult {
         if let Some(stable) = &self.stable {
             if stable.generation == generation
+                && stable.initial == *initial_identity
                 && stable.containers == containers
                 && stable.queries == queries
             {
@@ -1027,7 +1063,7 @@ impl ContainerQueryRuntime {
                 };
             }
         }
-        let mut evaluation = current;
+        let mut evaluation = initial_evaluation;
         evaluation.active_predicates.clear();
         ContainerQueryResult { layout: initial, evaluation, passes, diagnostic: Some(diagnostic) }
     }
@@ -1044,9 +1080,126 @@ pub type ContainerQueryResolver = ContainerQueryRuntime;
 /// Compatibility spelling for a measured query container.
 pub type QueryContainerMeasurement = ContainerQueryMeasurement;
 
+fn layout_identity(layout: &LayoutResult) -> Result<LayoutIdentity, ContainerQueryError> {
+    validate_layout(layout)?;
+    Ok(LayoutIdentity { viewport: layout.viewport, placements: layout.placements.clone() })
+}
+
+fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
+    if layout.viewport.columns > MAX_LAYOUT_DIMENSION || layout.viewport.rows > MAX_LAYOUT_DIMENSION
+    {
+        return Err(ContainerQueryError::limit(
+            "solved layout viewport exceeds the maximum layout dimension",
+        ));
+    }
+    let maximum = MAX_CONTAINER_QUERY_CONTAINERS.saturating_add(MAX_CONTAINER_QUERY_CONTAINERS);
+    if layout.placements.len() > maximum {
+        return Err(ContainerQueryError::limit(format!(
+            "solved layout placement count {} exceeds maximum {maximum}",
+            layout.placements.len()
+        )));
+    }
+    let mut ids = BTreeSet::new();
+    let mut retained = BTreeMap::new();
+    let mut overlay_started = false;
+    for (source_order, placement) in layout.placements.iter().enumerate() {
+        if placement.id == 0 || placement.generation == 0 {
+            return Err(ContainerQueryError::invalid(
+                "solved layout IDs and generations must be non-zero",
+            ));
+        }
+        if !ids.insert(placement.id) {
+            return Err(ContainerQueryError::invalid(format!(
+                "solved layout placement ID {} is duplicated",
+                placement.id
+            )));
+        }
+        if placement.source_order != source_order {
+            return Err(ContainerQueryError::invalid(
+                "solved layout source order must match placement order",
+            ));
+        }
+        validate_rect(placement.rect, "solved layout rectangle")?;
+        validate_rect(placement.content_rect, "solved layout content rectangle")?;
+        if let Some(clipped) = placement.clipped_rect {
+            validate_rect(clipped, "solved layout clipped rectangle")?;
+        }
+        if placement.scroll_extent.width > MAX_LAYOUT_DIMENSION
+            || placement.scroll_extent.height > MAX_LAYOUT_DIMENSION
+            || placement.scroll_offset.columns > placement.scroll_extent.width
+            || placement.scroll_offset.rows > placement.scroll_extent.height
+        {
+            return Err(ContainerQueryError::limit(
+                "solved layout scroll dimensions exceed the query bound",
+            ));
+        }
+        if placement.visible
+            != placement.clipped_rect.is_some_and(|rect| rect.width > 0 && rect.height > 0)
+        {
+            return Err(ContainerQueryError::invalid(
+                "solved layout visibility disagrees with its clipped rectangle",
+            ));
+        }
+        if placement.is_overlay {
+            overlay_started = true;
+            if placement.owner_id.is_none() || placement.content_rect != placement.rect {
+                return Err(ContainerQueryError::invalid(
+                    "overlay placement must have an owner and its content rectangle",
+                ));
+            }
+            let owner_id = placement.owner_id.unwrap_or_default();
+            if !retained.contains_key(&owner_id) {
+                return Err(ContainerQueryError::invalid(format!(
+                    "overlay owner {owner_id} is absent from retained placements"
+                )));
+            }
+        } else {
+            if overlay_started {
+                return Err(ContainerQueryError::invalid(
+                    "retained placements must precede overlay placements",
+                ));
+            }
+            if source_order == 0 {
+                if placement.owner_id.is_some() {
+                    return Err(ContainerQueryError::invalid(
+                        "the first retained placement must be the root",
+                    ));
+                }
+            } else {
+                let Some(owner_id) = placement.owner_id else {
+                    return Err(ContainerQueryError::invalid(
+                        "non-root retained placements require an owner",
+                    ));
+                };
+                if !retained.contains_key(&owner_id) {
+                    return Err(ContainerQueryError::invalid(format!(
+                        "retained owner {owner_id} is absent or appears after its child"
+                    )));
+                }
+            }
+            retained.insert(placement.id, source_order);
+        }
+    }
+    Ok(())
+}
+
+fn validate_rect(rect: crate::LayoutRect, label: &str) -> Result<(), ContainerQueryError> {
+    if rect.width > MAX_LAYOUT_DIMENSION || rect.height > MAX_LAYOUT_DIMENSION {
+        return Err(ContainerQueryError::limit(format!(
+            "{label} dimensions exceed maximum {MAX_LAYOUT_DIMENSION}"
+        )));
+    }
+    let max = u64::from(MAX_LAYOUT_DIMENSION);
+    if i64::from(rect.x).unsigned_abs() > max || i64::from(rect.y).unsigned_abs() > max {
+        return Err(ContainerQueryError::limit(format!("{label} origin exceeds layout bounds")));
+    }
+    Ok(())
+}
+
 fn placements_by_id(
     layout: &LayoutResult,
 ) -> Result<BTreeMap<u64, &LayoutPlacement>, ContainerQueryError> {
+    validate_layout(layout)?;
     let mut placements = BTreeMap::new();
     for placement in &layout.placements {
         if placements.insert(placement.id, placement).is_some() {
@@ -1084,26 +1237,47 @@ fn ancestors_of<'a>(
     Ok(ancestors)
 }
 
+struct TargetResolution {
+    selected: Option<ContainerIdentity>,
+    inspected: Vec<ContainerIdentity>,
+}
+
 fn resolve_target(
     target: &ContainerQueryTarget,
     ancestors: &[ContainerIdentity],
     containers: &BTreeMap<ContainerIdentity, ContainerQueryMeasurement>,
-) -> Option<ContainerIdentity> {
+) -> TargetResolution {
+    let mut inspected = Vec::new();
     match target {
         ContainerQueryTarget::Nearest => {
-            ancestors.iter().find(|identity| containers.contains_key(identity)).copied()
+            for identity in ancestors {
+                inspected.push(*identity);
+                if containers.contains_key(identity) {
+                    return TargetResolution { selected: Some(*identity), inspected };
+                }
+            }
         }
-        ContainerQueryTarget::Identity(identity) => ancestors
-            .iter()
-            .find(|candidate| *candidate == identity && containers.contains_key(candidate))
-            .copied(),
-        ContainerQueryTarget::Named(name) => ancestors.iter().find_map(|identity| {
-            containers
-                .get(identity)
-                .filter(|container| container.name.as_deref() == Some(name.as_str()))
-                .map(|_| *identity)
-        }),
+        ContainerQueryTarget::Identity(identity) => {
+            for candidate in ancestors {
+                inspected.push(*candidate);
+                if candidate == identity && containers.contains_key(candidate) {
+                    return TargetResolution { selected: Some(*candidate), inspected };
+                }
+            }
+        }
+        ContainerQueryTarget::Named(name) => {
+            for identity in ancestors {
+                inspected.push(*identity);
+                if containers
+                    .get(identity)
+                    .is_some_and(|container| container.name.as_deref() == Some(name.as_str()))
+                {
+                    return TargetResolution { selected: Some(*identity), inspected };
+                }
+            }
+        }
     }
+    TargetResolution { selected: None, inspected }
 }
 
 fn validate_name(name: Option<&str>, label: &str) -> Result<(), ContainerQueryError> {
@@ -1390,5 +1564,118 @@ mod tests {
             .expect("pass cap should return fallback");
         assert!(matches!(result.diagnostic, Some(ContainerQueryDiagnostic::PassLimit { .. })));
         assert_eq!(result.passes, 2);
+    }
+
+    #[test]
+    fn changed_initial_layout_cannot_reuse_same_generation_stable_fallback() {
+        let (child, query) = child_query(4, 1);
+        let initial = layout(row_root(8, 1, child), 8, 1);
+        let mut runtime = ContainerQueryRuntime::new();
+        let stable_layout = initial.clone();
+        runtime
+            .stabilize(
+                initial,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                std::slice::from_ref(&query),
+                1,
+                |_| Ok::<_, ContainerQueryError>(stable_layout.clone()),
+            )
+            .expect("initial query should stabilize");
+
+        let (resized_child, resized_query) = child_query(4, 1);
+        let resized = layout(row_root(5, 1, resized_child), 5, 1);
+        let mut flip = false;
+        let result = runtime
+            .stabilize(
+                resized,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[resized_query],
+                1,
+                |_evaluation| {
+                    flip = !flip;
+                    let width = if flip { 3 } else { 5 };
+                    Ok(layout(row_root(width, 1, LayoutNode::new(2)), width, 1))
+                },
+            )
+            .expect("resize oscillation should fall back");
+        assert!(result.used_fallback());
+        assert_eq!(result.layout.placements[0].rect.width, 5);
+        assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 5);
+        assert!(result.evaluation.active_queries().is_empty());
+    }
+
+    #[test]
+    fn unresolved_named_search_indexes_path_and_later_container_is_invalidation() {
+        let mut leaf = LayoutNode::new(3);
+        leaf.width = LayoutLength::fixed(1);
+        let mut inner = row_root(5, 1, leaf);
+        inner.id = 2;
+        let root = row_root(10, 1, inner);
+        let solved = layout(root, 10, 1);
+        let query = ContainerQuery::new(
+            11,
+            ContainerIdentity::new(3, 1),
+            ContainerQueryTarget::named("shell"),
+            vec![ContainerQueryPredicate::min_width(5)],
+        );
+        let runtime = ContainerQueryRuntime::new();
+        let unresolved = runtime
+            .evaluate(&solved, &[], std::slice::from_ref(&query), 1)
+            .expect("unresolved named query should fail closed");
+        assert!(unresolved.unresolved_queries.contains(&11));
+        assert!(unresolved.dependencies.iter().any(|edge| edge.container.node_id == 1));
+        assert!(unresolved.dependencies.iter().any(|edge| edge.container.node_id == 2));
+
+        let mut capped = ContainerQueryRuntime::with_limits(
+            ContainerQueryLimits::new(4, 4, 4, 1).expect("one-pass limit"),
+        )
+        .expect("runtime limits");
+        let fallback = capped
+            .stabilize(solved.clone(), &[], std::slice::from_ref(&query), 1, |_| {
+                Err(ContainerQueryError::invalid("callback must not run at the cap"))
+            })
+            .expect("one-pass unresolved query should fail closed");
+        assert!(fallback.used_fallback());
+        assert!(fallback.evaluation.unresolved_queries.contains(&11));
+        assert_eq!(fallback.evaluation.measurements, unresolved.measurements);
+        assert_eq!(fallback.evaluation.dependencies, unresolved.dependencies);
+        assert!(fallback.evaluation.active_queries().is_empty());
+
+        let resolved = runtime
+            .evaluate(
+                &solved,
+                &[ContainerQueryContainer::named(ContainerIdentity::new(1, 1), "shell")],
+                std::slice::from_ref(&query),
+                1,
+            )
+            .expect("named query should resolve after container introduction");
+        assert!(resolved.is_active(11));
+        assert!(
+            resolved.invalidated_consumers(&unresolved).contains(&ContainerIdentity::new(3, 1))
+        );
+
+        let nearer = runtime
+            .evaluate(
+                &solved,
+                &[
+                    ContainerQueryContainer::named(ContainerIdentity::new(1, 1), "shell"),
+                    ContainerQueryContainer::named(ContainerIdentity::new(2, 1), "shell"),
+                ],
+                std::slice::from_ref(&query),
+                1,
+            )
+            .expect("nearer named container should resolve");
+        assert!(nearer.dependencies.iter().any(|edge| edge.container.node_id == 2));
+        assert!(nearer.invalidated_consumers(&resolved).contains(&ContainerIdentity::new(3, 1)));
+    }
+
+    #[test]
+    fn malformed_public_layout_is_rejected_before_query_maps() {
+        let mut malformed = layout(LayoutNode::new(1), 4, 1);
+        malformed.placements[0].generation = 0;
+        let error = ContainerQueryRuntime::new()
+            .evaluate(&malformed, &[], &[], 1)
+            .expect_err("zero placement generation must be rejected");
+        assert_eq!(error.kind(), ContainerQueryErrorKind::InvalidInput);
     }
 }
