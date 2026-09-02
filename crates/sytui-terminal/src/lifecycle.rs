@@ -1,5 +1,6 @@
 use core::fmt;
 use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, OutputState, PendingControl, RESET_STYLE, SHOW_CURSOR,
@@ -60,13 +61,25 @@ pub struct WritePolicy {
     pub maximum_bytes: usize,
     /// Maximum underlying IO write calls before yielding to the caller.
     pub maximum_writes: usize,
+    /// Milliseconds during which `WouldBlock` writes may be retried.
+    ///
+    /// Zero preserves one underlying IO call per write attempt.
+    pub retry_deadline_ms: u64,
 }
 
 impl WritePolicy {
     /// Construct a bounded write policy.
     #[must_use]
     pub const fn new(maximum_bytes: usize, maximum_writes: usize) -> Self {
-        Self { maximum_bytes, maximum_writes }
+        Self { maximum_bytes, maximum_writes, retry_deadline_ms: 0 }
+    }
+
+    /// Retry `WouldBlock` writes until this bounded deadline, while retaining
+    /// the existing write-call and cancellation limits.
+    #[must_use]
+    pub const fn with_retry_deadline_ms(mut self, retry_deadline_ms: u64) -> Self {
+        self.retry_deadline_ms = retry_deadline_ms;
+        self
     }
 }
 
@@ -77,6 +90,24 @@ pub struct WriteReceipt {
     pub bytes: usize,
     /// Number of underlying write calls.
     pub writes: usize,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A bounded physical-write retry needs a monotonic deadline outside the IO adapter lock."
+)]
+fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
+    (retry_deadline_ms > 0)
+        .then(|| Instant::now().checked_add(Duration::from_millis(retry_deadline_ms)))
+        .flatten()
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A bounded physical-write retry compares its deadline outside the IO adapter lock."
+)]
+fn retry_window_open(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|deadline| Instant::now() < deadline)
 }
 
 /// Modes that a session still owns and must restore.
@@ -986,6 +1017,7 @@ where
         }
         let mut offset = 0;
         let mut writes = 0;
+        let retry_deadline = retry_deadline(policy.retry_deadline_ms);
         while offset < bytes.len() {
             if cancelled() {
                 self.abort_interrupted_output(offset > 0);
@@ -1005,12 +1037,30 @@ where
                     self.abort_interrupted_output(true);
                     return Err(SessionError::Io(TerminalIoError::Failed));
                 }
+                Err(TerminalIoError::WouldBlock) => {
+                    if cancelled() {
+                        self.abort_interrupted_output(offset > 0);
+                        return Err(SessionError::WriteCancelled);
+                    }
+                    if writes < policy.maximum_writes && retry_window_open(retry_deadline) {
+                        continue;
+                    }
+                    self.abort_interrupted_output(offset > 0);
+                    return Err(SessionError::Io(TerminalIoError::WouldBlock));
+                }
                 Err(error) => {
                     self.abort_interrupted_output(offset > 0);
                     return Err(SessionError::Io(error));
                 }
             };
             if written == 0 {
+                if cancelled() {
+                    self.abort_interrupted_output(offset > 0);
+                    return Err(SessionError::WriteCancelled);
+                }
+                if writes < policy.maximum_writes && retry_window_open(retry_deadline) {
+                    continue;
+                }
                 self.abort_interrupted_output(offset > 0);
                 return Err(SessionError::Io(TerminalIoError::WouldBlock));
             }

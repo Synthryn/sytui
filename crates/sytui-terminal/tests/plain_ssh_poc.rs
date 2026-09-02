@@ -8,18 +8,20 @@ use rustix::termios::{Winsize, tcsetwinsize};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CompositionCapabilities, GeometryConfidence, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyTransferFrame, KittyTransferPayload, PlatformError, ProbeGeneration, TerminalCapabilities,
-    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferCapabilities, TransferLimits, TransferMedia,
-    TransferRoute, TransferRouteEvidence,
+    CompositionCapabilities, GeometryConfidence, InputEvent, InputParser, KittyFrameBridge,
+    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
+    KittyGraphicsCapabilities, KittyGraphicsProbe, KittyTransferFrame, KittyTransferPayload,
+    PlatformError, ProbeGeneration, TerminalCapabilities, TerminalIo, TerminalIoError,
+    TerminalPlatform, TerminalSession, TerminalSize, TerminalTextGeometryCapabilities,
+    TransferCapabilities, TransferLimits, TransferMedia, TransferRoute, TransferRouteEvidence,
+    WritePolicy,
 };
 #[cfg(unix)]
-use sytui_terminal::{PhysicalTerminal, PhysicalTerminalIo};
+use sytui_terminal::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
 
 const SESSION_GENERATION: u64 = 7;
 const ROUTE_GENERATION: &str = "ssh";
+const KITTY_VERSION: &str = "0.48.1";
 const CELL_WIDTH: u32 = 8;
 const CELL_HEIGHT: u32 = 16;
 const COLUMNS: u16 = 10;
@@ -252,6 +254,16 @@ fn scene_plan(geometry: KittyFrameGeometry, offset: i32) -> KittyFramePlan {
     }
 }
 
+fn single_chunked_scene_plan(geometry: KittyFrameGeometry, offset: i32) -> KittyFramePlan {
+    let mut plan = scene_plan(geometry, offset);
+    plan.resources.truncate(1);
+    plan.placements.truncate(1);
+    plan.resources[0].width = 16;
+    plan.resources[0].height = 49;
+    plan.resources[0].rgba = vec![127; 16 * 49 * 4];
+    plan
+}
+
 fn write_envelope<IO: TerminalIo, PLATFORM: TerminalPlatform>(
     session: &mut TerminalSession<IO, PLATFORM>,
     envelope: &sytui_terminal::KittyFrameEnvelope,
@@ -275,6 +287,145 @@ fn resize_pty(size: TerminalSize) -> Result<(), Box<dyn Error>> {
         Winsize { ws_row: size.rows, ws_col: size.columns, ws_xpixel: 0, ws_ypixel: 0 },
     )?;
     Ok(())
+}
+
+#[cfg(unix)]
+struct PtyResizeGuard {
+    original: TerminalSize,
+    active: bool,
+}
+
+#[cfg(unix)]
+impl PtyResizeGuard {
+    fn new(original: TerminalSize, resized: TerminalSize) -> Result<Self, Box<dyn Error>> {
+        resize_pty(resized)?;
+        Ok(Self { original, active: true })
+    }
+
+    fn restore(&mut self) -> Result<(), Box<dyn Error>> {
+        if self.active {
+            resize_pty(self.original)?;
+            self.active = false;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+impl Drop for PtyResizeGuard {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = resize_pty(self.original);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn physical_write(
+    session: &mut TerminalSession<PhysicalRecordingIo, PhysicalTerminalPlatform>,
+    envelope: &sytui_terminal::KittyFrameEnvelope,
+) -> Result<(), Box<dyn Error>> {
+    let policy =
+        WritePolicy::new(envelope.len(), envelope.len().max(1)).with_retry_deadline_ms(250);
+    envelope
+        .write_to_with_policy(session, None, policy)
+        .map(|_| ())
+        .map_err(|error| std::io::Error::other(format!("physical frame write: {error}")).into())
+}
+
+#[cfg(unix)]
+fn physical_kitty_probe(
+    session: &mut TerminalSession<PhysicalRecordingIo, PhysicalTerminalPlatform>,
+    generation: &ProbeGeneration,
+) -> Result<KittyGraphicsCapabilities, Box<dyn Error>> {
+    let route = TransferRouteEvidence::new(TransferRoute::Ssh, evidence(generation.session(), 1));
+    let mut probe = KittyGraphicsProbe::new(route);
+    let request = probe.start(generation.clone())?;
+    let start = stage(
+        "Kitty probe start",
+        session.start_async_probe(request.spec, &request.query, generation.session()),
+    )?;
+    let bound = probe.bind(start)?;
+    stage("Kitty probe write", session.write_probe_query(bound.token, &request.query))?;
+
+    let mut parser = InputParser::new();
+    for _ in 0..generation.session() {
+        let _ = parser.begin_route(generation.route(), 0);
+    }
+    if parser.session_generation() != generation.session()
+        || parser.route_generation() != generation.route()
+    {
+        return Err(std::io::Error::other("Kitty probe parser generation mismatch").into());
+    }
+    let command = format!("Gi={}", bound.id.get());
+    let mut bytes = [0; 512];
+    let mut records = Vec::new();
+    for _ in 0..1_000_000 {
+        match session.read(&mut bytes) {
+            Ok(count) => {
+                let feed = parser.feed_with_generation(
+                    &bytes[..count],
+                    generation.session(),
+                    generation.session(),
+                    generation.route(),
+                );
+                let has_reply = feed.events.iter().any(|record| {
+                    matches!(
+                        &record.event,
+                        InputEvent::Reply { kind: sytui_terminal::InputReplyKind::Apc, command: received, .. }
+                            if received == &command
+                    )
+                });
+                records.extend(feed.events);
+                if has_reply {
+                    break;
+                }
+            }
+            Err(sytui_terminal::SessionError::Io(TerminalIoError::WouldBlock)) => {
+                std::thread::yield_now();
+            }
+            Err(error) => {
+                return Err(std::io::Error::other(format!("Kitty probe read: {error}")).into());
+            }
+        }
+    }
+    if !records.iter().any(|record| {
+        matches!(
+            &record.event,
+            InputEvent::Reply { kind: sytui_terminal::InputReplyKind::Apc, command: received, .. }
+                if received == &command
+        )
+    }) {
+        return Err(std::io::Error::other("Kitty probe reply was not received").into());
+    }
+    if records.iter().any(|record| {
+        record.session_generation != generation.session()
+            || record.route_generation != generation.route()
+    }) {
+        return Err(std::io::Error::other("Kitty probe reply generation is stale").into());
+    }
+    let events =
+        stage("Kitty probe poll", session.poll_async_probes(records, generation.session()))?;
+    probe.apply_events(events);
+    if !probe.status().is_supported() {
+        return Err(std::io::Error::other("Kitty probe did not confirm support").into());
+    }
+    let capabilities = probe
+        .status()
+        .capabilities()
+        .cloned()
+        .ok_or_else(|| std::io::Error::other("Kitty probe capabilities are unavailable"))?;
+    if &capabilities.generation != generation || !capabilities.supports_direct_transfer() {
+        return Err(std::io::Error::other("Kitty probe capability generation is stale").into());
+    }
+    if capabilities.transfer.route != TransferRoute::Ssh
+        || capabilities.transfer.supports(TransferMedia::File)
+        || capabilities.transfer.supports(TransferMedia::TemporaryFile)
+        || capabilities.transfer.supports(TransferMedia::SharedMemory)
+    {
+        return Err(std::io::Error::other("Kitty probe enabled a local-only transfer").into());
+    }
+    Ok(capabilities)
 }
 
 #[test]
@@ -455,20 +606,68 @@ fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
     Ok(())
 }
 
+fn decode_hex(value: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+    if value.len() % 2 != 0 {
+        return Err(std::io::Error::other("hex fixture has odd length").into());
+    }
+    let mut bytes = Vec::with_capacity(value.len() / 2);
+    for pair in value.as_bytes().chunks_exact(2) {
+        let text = std::str::from_utf8(pair)?;
+        bytes.push(u8::from_str_radix(text, 16)?);
+    }
+    Ok(bytes)
+}
+
+fn count_bytes(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack.windows(needle.len()).filter(|window| *window == needle).count()
+}
+
+fn ordered_markers(bytes: &[u8], markers: &[&[u8]]) -> bool {
+    let mut offset = 0;
+    for marker in markers {
+        let Some(relative) =
+            bytes[offset..].windows(marker.len()).position(|window| window == *marker)
+        else {
+            return false;
+        };
+        offset = offset.saturating_add(relative).saturating_add(marker.len());
+    }
+    true
+}
+
 #[test]
 fn plain_ssh_physical_evidence_fixture_is_sanitized_and_exactly_framed() {
     let metadata = include_str!("fixtures/plain_ssh_physical.json");
     let stream = include_str!("fixtures/plain_ssh_physical_stream.hex").trim();
     assert!(metadata.contains("\"route\": \"ssh\""));
+    assert!(metadata.contains("\"route_generation\": \"ssh\""));
     assert!(metadata.contains("\"terminal\": \"kitty\""));
-    assert!(metadata.contains("\"native_output_bytes\": 17313"));
+    assert!(metadata.contains("\"terminal_version\": \"0.48.1\""));
+    assert!(metadata.contains("\"session_generations\": [1, 2]"));
+    assert!(metadata.contains("\"native_output_bytes\": 17501"));
     assert!(!metadata.contains("/tmp"));
     assert!(!metadata.contains("user_key"));
     assert!(!metadata.contains("GH_") && !metadata.contains("TOKEN"));
-    assert_eq!(stream.len(), 34_626);
-    assert!(stream.as_bytes().chunks_exact(2).all(|pair| pair.iter().all(u8::is_ascii_hexdigit)));
-    assert!(stream.contains("1b5f4761"));
-    assert!(stream.contains("743d64"));
+    let decoded = decode_hex(stream).expect("physical stream hex");
+    assert_eq!(decoded.len(), 17_501);
+    assert_eq!(count_bytes(&decoded, b"t=d,"), 6);
+    assert_eq!(count_bytes(&decoded, b"m=1;"), 4);
+    assert_eq!(count_bytes(&decoded, b"a=d"), 9);
+    assert!(ordered_markers(
+        &decoded,
+        &[
+            b"physical-ssh\n",
+            b"resized-ssh\n",
+            b"probe-fallback\n",
+            b"after-probe-reupload\n",
+            b"bandwidth-fallback\n",
+            b"after-bandwidth-reupload\n",
+        ],
+    ));
+    assert!(!decoded.windows(4).any(|window| window == b"t=f,"));
+    assert!(!decoded.windows(4).any(|window| window == b"t=t,"));
+    assert!(!decoded.windows(4).any(|window| window == b"t=s,"));
+    assert!(!decoded.windows(4).any(|window| window == b"/tmp"));
 }
 
 #[cfg(unix)]
@@ -524,6 +723,9 @@ fn hex(bytes: &[u8]) -> String {
 )]
 fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     let physical = stage("physical open", PhysicalTerminal::open())?;
+    if !physical.observation().is_interactive() {
+        return Err(std::io::Error::other("physical SSH PTY is not interactive").into());
+    }
     let size = physical.observation().size;
     let output = Arc::new(Mutex::new(Vec::new()));
     let (io, platform) = physical.split();
@@ -532,21 +734,18 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
         TerminalSession::open(PhysicalRecordingIo::new(io, Arc::clone(&output)), platform),
     )?;
     let generation = stage("physical generation", ProbeGeneration::new(1, ROUTE_GENERATION))?;
-    stage("physical reconnect", session.reconnect_probes(generation, 0))?;
+    stage("physical reconnect", session.reconnect_probes(generation.clone(), 0))?;
+    let graphics = physical_kitty_probe(&mut session, &generation)?;
 
     let (text, frame_geometry) = geometry(1, size.columns, size.rows);
-    let graphics = ssh_graphics_capabilities(1)?;
-    let mut initial = scene_plan(frame_geometry.clone(), 0);
-    initial.resources[1].width = 32;
-    initial.resources[1].height = 32;
-    initial.resources[1].rgba = vec![127; 32 * 32 * 4];
+    let initial = single_chunked_scene_plan(frame_geometry.clone(), 0);
     let mut bridge = KittyFrameBridge::new();
     let (candidate, initial_frame) =
         bridge.prepare(b"physical-ssh\n", &initial, Some(&text), Some(&graphics))?;
     assert!(initial_frame.has_graphics());
-    stage("physical initial write", initial_frame.write_to(&mut session, None))?;
+    physical_write(&mut session, &initial_frame)?;
     bridge = candidate;
-    assert_eq!(bridge.residency_count(), 2);
+    assert_eq!(bridge.residency_count(), 1);
     assert!(initial_frame.as_bytes().windows(4).any(|window| window == b"m=1;"));
     assert!(!initial_frame.as_bytes().windows(4).any(|window| window == b"t=f,"));
     assert!(!initial_frame.as_bytes().windows(4).any(|window| window == b"t=t,"));
@@ -557,23 +756,23 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     assert!(idle.is_empty());
     bridge = reused;
 
-    let mut moved = scene_plan(frame_geometry, 8);
-    moved.resources[1] = initial.resources[1].clone();
+    let moved = single_chunked_scene_plan(frame_geometry, 8);
     let (moved_bridge, movement) = bridge.prepare(b"", &moved, Some(&text), Some(&graphics))?;
     assert!(!movement.as_bytes().windows(4).any(|window| window == b"a=t,"));
-    stage("physical movement write", movement.write_to(&mut session, None))?;
+    physical_write(&mut session, &movement)?;
     bridge = moved_bridge;
 
     let requested_resize = TerminalSize::new(size.columns.saturating_add(5), size.rows);
-    resize_pty(requested_resize)?;
+    let mut resize_guard = PtyResizeGuard::new(size, requested_resize)?;
     let resized = stage("physical resize", session.resize())?;
     let resized_session_generation = session.probe_generation().session();
     assert_eq!(resized, requested_resize);
+    assert_eq!(resized_session_generation, 2);
     let (resized_text, resized_geometry) =
         geometry_for(resized_session_generation, 2, resized.columns, resized.rows);
-    let resized_graphics = ssh_graphics_capabilities(resized_session_generation)?;
-    let mut resized_plan = scene_plan(resized_geometry, 0);
-    resized_plan.resources[1] = initial.resources[1].clone();
+    let resized_generation = ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?;
+    let resized_graphics = physical_kitty_probe(&mut session, &resized_generation)?;
+    let resized_plan = single_chunked_scene_plan(resized_geometry, 0);
     let (resized_bridge, resized_frame) = bridge.prepare(
         b"resized-ssh\n",
         &resized_plan,
@@ -581,8 +780,9 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
         Some(&resized_graphics),
     )?;
     assert!(resized_frame.as_bytes().windows(4).any(|window| window == b"a=t,"));
-    stage("physical resized write", resized_frame.write_to(&mut session, None))?;
+    physical_write(&mut session, &resized_frame)?;
     bridge = resized_bridge;
+    assert_eq!(bridge.residency_count(), 1);
 
     let disabled = KittyGraphicsCapabilities::disabled(
         ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
@@ -596,6 +796,27 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     assert_eq!(probe_fallback.as_bytes(), b"probe-fallback\n");
     assert!(!probe_fallback.has_graphics());
 
+    let (clean, cleanup) = bridge.prepare_cleanup_for_generation(
+        b"probe-fallback\n",
+        usize::MAX,
+        &ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
+    )?;
+    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(cleanup.as_bytes().ends_with(b"probe-fallback\n"));
+    physical_write(&mut session, &cleanup)?;
+    bridge = clean;
+    assert_eq!(bridge.residency_count(), 0);
+    assert_eq!(bridge.placement_count(), 0);
+
+    let (after_probe, after_probe_frame) = bridge.prepare(
+        b"after-probe-reupload\n",
+        &resized_plan,
+        Some(&resized_text),
+        Some(&resized_graphics),
+    )?;
+    physical_write(&mut session, &after_probe_frame)?;
+    bridge = after_probe;
+
     let budget_error = bridge
         .prepare_with_budget(
             b"bandwidth-fallback\n",
@@ -606,37 +827,35 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
         )
         .expect_err("physical bandwidth bound must select cell fallback");
     assert_eq!(budget_error.kind(), sytui_terminal::KittyFramePlanErrorKind::LimitExceeded);
-
-    let (clean, cleanup) = bridge.prepare_cleanup_for_generation(
-        b"cell-fallback\n",
+    let (clean_after_bandwidth, bandwidth_cleanup) = bridge.prepare_cleanup_for_generation(
+        b"bandwidth-fallback\n",
         usize::MAX,
         &ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
     )?;
-    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
-    assert!(cleanup.as_bytes().ends_with(b"cell-fallback\n"));
-    stage("physical cleanup write", cleanup.write_to(&mut session, None))?;
-    bridge = clean;
+    assert!(bandwidth_cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(bandwidth_cleanup.as_bytes().ends_with(b"bandwidth-fallback\n"));
+    physical_write(&mut session, &bandwidth_cleanup)?;
+    bridge = clean_after_bandwidth;
     assert_eq!(bridge.residency_count(), 0);
-    assert_eq!(bridge.placement_count(), 0);
 
-    let (restored, restored_frame) = bridge.prepare(
-        b"restored-ssh\n",
+    let (after_bandwidth, after_bandwidth_frame) = bridge.prepare(
+        b"after-bandwidth-reupload\n",
         &resized_plan,
         Some(&resized_text),
         Some(&resized_graphics),
     )?;
-    stage("physical restored write", restored_frame.write_to(&mut session, None))?;
-    bridge = restored;
+    physical_write(&mut session, &after_bandwidth_frame)?;
+    bridge = after_bandwidth;
     let (clean, teardown) = bridge.prepare_cleanup_for_generation(
         b"",
         usize::MAX,
         &ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
     )?;
     assert!(teardown.as_bytes().windows(4).any(|window| window == b"a=d,"));
-    stage("physical teardown write", teardown.write_to(&mut session, None))?;
+    physical_write(&mut session, &teardown)?;
     bridge = clean;
     assert_eq!(bridge.residency_count(), 0);
-    resize_pty(size)?;
+    resize_guard.restore()?;
     stage("physical session close", session.close())?;
 
     let output = output.lock().map_or_else(|_| Vec::new(), |output| output.clone());
@@ -644,14 +863,30 @@ fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     assert!(!output.windows(4).any(|window| window == b"t=t,"));
     assert!(!output.windows(4).any(|window| window == b"t=s,"));
     assert!(!output.windows(4).any(|window| window == b"/tmp"));
+    assert!(ordered_markers(
+        &output,
+        &[
+            b"physical-ssh\n",
+            b"resized-ssh\n",
+            b"probe-fallback\n",
+            b"after-probe-reupload\n",
+            b"bandwidth-fallback\n",
+            b"after-bandwidth-reupload\n",
+        ],
+    ));
     println!(
-        "SYTUI53_PHYSICAL route=ssh size={}x{} resized={}x{} resize_generation={} bytes={} in_band=true no_local_media=true probe_fallback=true bandwidth_fallback=true teardown=true stream_hex={}",
+        "SYTUI53_PHYSICAL route={} terminal=kitty terminal_version={} session_generations=1,2 size={}x{} resized={}x{} resize_generation={} bytes={} direct_frames={} chunked_frames={} cleanup_commands={} probe_reply=OK in_band=true no_local_media=true probe_fallback=true bandwidth_fallback=true teardown=true stream_hex={}",
+        ROUTE_GENERATION,
+        KITTY_VERSION,
         size.columns,
         size.rows,
         resized.columns,
         resized.rows,
         resized_session_generation,
         output.len(),
+        count_bytes(&output, b"t=d,"),
+        count_bytes(&output, b"m=1;"),
+        count_bytes(&output, b"a=d"),
         hex(&output),
     );
     Ok(())

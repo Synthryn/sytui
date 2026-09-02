@@ -384,7 +384,7 @@ mod tests {
         CapabilityEvidence, Key, LifecycleState, OpenError, PlatformError, ProbeMode, ProbeRequest,
         RestoreOutcome, SessionError, TerminalCapabilities, TerminalCapabilityProbe,
         TerminalColorDepth, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
-        WritePolicy,
+        WritePolicy, WriteReceipt,
     };
 
     #[derive(Debug)]
@@ -762,6 +762,51 @@ mod tests {
             .write_frame_with_policy(b"abcdef", WritePolicy::new(6, 2))
             .expect_err("write budget");
         assert!(matches!(error, SessionError::WriteLimitExceeded { bytes: 4, writes: 2 }));
+    }
+
+    #[test]
+    fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(0));
+        io.queue_write_result(Ok(6));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+
+        let one_attempt = session
+            .write_frame_with_policy(b"abcdef", WritePolicy::new(6, 4))
+            .expect_err("default policy does not retry WouldBlock");
+        assert_eq!(one_attempt, SessionError::Io(TerminalIoError::WouldBlock));
+        assert_eq!(session.io().write_calls(), 1);
+        session.close().expect("close after one failed attempt");
+
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(0));
+        io.queue_write_result(Ok(6));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        let policy = WritePolicy::new(6, 4).with_retry_deadline_ms(50);
+        let receipt = session
+            .write_frame_with_policy(b"abcdef", policy)
+            .expect("deadline policy retries the transient WouldBlock");
+        assert_eq!(receipt, WriteReceipt { bytes: 6, writes: 2 });
+        assert_eq!(session.io().write_calls(), 2);
+        session.close().expect("close after retry");
+
+        let mut io = FakeTerminalIo::default();
+        io.queue_write_result(Ok(0));
+        io.queue_write_result(Ok(6));
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        let mut checks = 0;
+        let error = session
+            .write_frame_with_policy_cancellable(b"abcdef", policy, || {
+                checks += 1;
+                checks > 1
+            })
+            .expect_err("cancellation stops a retry before another IO call");
+        assert_eq!(error, SessionError::WriteCancelled);
+        assert_eq!(session.io().write_calls(), 1);
+        session.close().expect("close after cancellation");
     }
 
     #[test]

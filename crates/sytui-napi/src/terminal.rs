@@ -30,6 +30,8 @@ pub(super) const DEFAULT_COLUMNS: u16 = 80;
 pub(super) const DEFAULT_ROWS: u16 = 24;
 /// Maximum bytes retained by a headless native output boundary by default.
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
+/// Bounded retry window for nonblocking physical PTY output.
+const PHYSICAL_WRITE_RETRY_DEADLINE_MS: u64 = 250;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NativeTerminalMode {
@@ -1313,6 +1315,11 @@ impl NativeTerminal {
         }
 
         let policy = WritePolicy::new(maximum_bytes, maximum_writes);
+        let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
+            policy.with_retry_deadline_ms(PHYSICAL_WRITE_RETRY_DEADLINE_MS)
+        } else {
+            policy
+        };
         let result: Result<WriteReceipt, SessionError> = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => envelope
                 .write_to_with_policy_cancellable(session, capability, policy, || {
