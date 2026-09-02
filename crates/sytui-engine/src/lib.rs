@@ -251,10 +251,10 @@ pub use style_theme::{
     MAX_STYLE_THEME_VALUE_BYTES, STYLE_THEME_DEFAULT_NAMESPACE, StyleComputedStyle,
     StyleDeclarations, StyleDependencySet, StyleResolver, StyleTheme, StyleThemeChange,
     StyleThemeDiagnostic, StyleThemeDiagnosticCode, StyleThemeError, StyleThemeErrorKind,
-    StyleThemeResolver, StyleToken, StyleTokenNamespace, StyleTokenReference, StyleTokenValue,
-    StyleValueOrigin, StyleValueProvenance, StyleValueResolution, StyleValueSource, StyleVariable,
-    StyleVariableReference, ThemeToken, ThemeTokenReference, ThemeTokenValue, resolve_style,
-    resolve_style_token,
+    StyleThemeIdentity, StyleThemeResolver, StyleToken, StyleTokenNamespace, StyleTokenReference,
+    StyleTokenValue, StyleValueOrigin, StyleValueProvenance, StyleValueResolution,
+    StyleValueSource, StyleVariable, StyleVariableReference, ThemeToken, ThemeTokenReference,
+    ThemeTokenValue, resolve_style, resolve_style_token,
 };
 pub use style_units::{
     MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
