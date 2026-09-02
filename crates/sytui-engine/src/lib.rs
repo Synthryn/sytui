@@ -53,13 +53,15 @@ pub use cross_plane_clip::{
     resolve_clip_chain_with_mask, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
 };
 pub use custom_paint::{
-    CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID, CustomPaintCapability,
-    CustomPaintCellFallback, CustomPaintError, CustomPaintErrorKind, CustomPaintFallback,
-    CustomPaintGeometry, CustomPaintId, CustomPaintNode, CustomPaintPathCommand,
-    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry,
-    CustomPaintSemanticRole, CustomPaintSemantics, MAX_CUSTOM_PAINT_ID_BYTES,
-    MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_REGISTRATIONS,
-    MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
+    CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID, CustomPaintAuthority,
+    CustomPaintCapability, CustomPaintCellFallback, CustomPaintError, CustomPaintErrorKind,
+    CustomPaintFallback, CustomPaintGeometry, CustomPaintId, CustomPaintNode,
+    CustomPaintPathCommand, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
+    CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, CustomPaintUsage,
+    MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES, MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES,
+    MAX_CUSTOM_PAINT_LIST_TEXT_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_REGISTRATIONS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
 };
 pub use custom_surface::{
     CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,

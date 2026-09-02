@@ -4,7 +4,12 @@
 //! supplies typed payload data and a safe cell fallback (or an explicit
 //! capability requirement); it does not supply terminal bytes or callbacks.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::BTreeMap,
+    fmt,
+    num::NonZeroU64,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use sytui_protocol::Revision;
 
@@ -24,6 +29,18 @@ pub const MAX_CUSTOM_PAINT_TEXT_BYTES: usize = 4_096;
 pub const MAX_CUSTOM_PAINT_PATH_COMMANDS: usize = 4_096;
 /// Maximum aggregate semantic metadata bytes.
 pub const MAX_CUSTOM_PAINT_SEMANTIC_BYTES: usize = 16_384;
+/// Maximum aggregate custom payload bytes retained by one `PaintIR` list.
+pub const MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES: usize = 8 * 1_048_576;
+/// Maximum aggregate path commands retained by one `PaintIR` list.
+pub const MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS: usize = 65_536;
+/// Maximum aggregate custom text bytes retained by one `PaintIR` list.
+pub const MAX_CUSTOM_PAINT_LIST_TEXT_BYTES: usize = 1_048_576;
+/// Maximum aggregate custom semantic bytes retained by one `PaintIR` list.
+pub const MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES: usize = 1_048_576;
+
+static NEXT_REGISTRY_OWNER: AtomicU64 = AtomicU64::new(1);
+const CUSTOM_PAINT_SOLID_PAYLOAD_BYTES: usize = 4;
+const CUSTOM_PAINT_PATH_COMMAND_BYTES: usize = 33;
 
 /// Classification for custom paint admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,6 +51,8 @@ pub enum CustomPaintErrorKind {
     IncompatibleRevision,
     /// The registry already owns the identity.
     DuplicateRegistration,
+    /// A paint list received the same identity with a conflicting schema.
+    ConflictingRegistration,
     /// The node was not created by a registry containing its registration.
     UnknownRegistration,
     /// The typed payload does not match its declared schema.
@@ -50,6 +69,8 @@ pub enum CustomPaintErrorKind {
     MissingFallback,
     /// A collection exceeds a hard admission bound.
     LimitExceeded,
+    /// Checked aggregate usage arithmetic overflowed.
+    ArithmeticOverflow,
 }
 
 /// Error returned when a custom paint declaration cannot be admitted.
@@ -88,6 +109,14 @@ impl CustomPaintError {
         Self::new(CustomPaintErrorKind::LimitExceeded, message)
     }
 
+    fn overflow(message: impl Into<String>) -> Self {
+        Self::new(CustomPaintErrorKind::ArithmeticOverflow, message)
+    }
+
+    pub(crate) fn conflicting_registration(message: impl Into<String>) -> Self {
+        Self::new(CustomPaintErrorKind::ConflictingRegistration, message)
+    }
+
     /// Return the stable failure classification.
     #[must_use]
     pub const fn kind(&self) -> CustomPaintErrorKind {
@@ -108,6 +137,116 @@ impl fmt::Display for CustomPaintError {
 }
 
 impl std::error::Error for CustomPaintError {}
+
+/// Opaque authority minted by one host-owned custom paint registry.
+///
+/// The owner and generation are intentionally private.  A caller can retain
+/// or compare an authority, but cannot manufacture one that `PaintIR` will
+/// accept.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub struct CustomPaintAuthority {
+    owner: NonZeroU64,
+    generation: NonZeroU64,
+}
+
+impl CustomPaintAuthority {
+    fn issue(generation: NonZeroU64) -> Self {
+        let owner = loop {
+            let value = NEXT_REGISTRY_OWNER.fetch_add(1, Ordering::Relaxed);
+            if let Some(owner) = NonZeroU64::new(value) {
+                break owner;
+            }
+        };
+        Self { owner, generation }
+    }
+
+    const fn is_valid(self) -> bool {
+        self.owner.get() != 0 && self.generation.get() != 0
+    }
+}
+
+impl fmt::Debug for CustomPaintAuthority {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("CustomPaintAuthority")
+    }
+}
+
+/// Aggregate custom payload usage retained by one paint list.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CustomPaintUsage {
+    payload_bytes: usize,
+    path_commands: usize,
+    text_bytes: usize,
+    semantic_bytes: usize,
+}
+
+impl CustomPaintUsage {
+    /// Return aggregate encoded payload bytes.
+    #[must_use]
+    pub const fn payload_bytes(self) -> usize {
+        self.payload_bytes
+    }
+
+    /// Return aggregate path command count.
+    #[must_use]
+    pub const fn path_commands(self) -> usize {
+        self.path_commands
+    }
+
+    /// Return aggregate custom text bytes.
+    #[must_use]
+    pub const fn text_bytes(self) -> usize {
+        self.text_bytes
+    }
+
+    /// Return aggregate semantic metadata bytes.
+    #[must_use]
+    pub const fn semantic_bytes(self) -> usize {
+        self.semantic_bytes
+    }
+
+    fn add(self, other: Self) -> Result<Self, CustomPaintError> {
+        let usage = Self {
+            payload_bytes: self.payload_bytes.checked_add(other.payload_bytes).ok_or_else(
+                || CustomPaintError::overflow("custom paint payload byte count overflowed"),
+            )?,
+            path_commands: self.path_commands.checked_add(other.path_commands).ok_or_else(
+                || CustomPaintError::overflow("custom paint path command count overflowed"),
+            )?,
+            text_bytes: self.text_bytes.checked_add(other.text_bytes).ok_or_else(|| {
+                CustomPaintError::overflow("custom paint text byte count overflowed")
+            })?,
+            semantic_bytes: self.semantic_bytes.checked_add(other.semantic_bytes).ok_or_else(
+                || CustomPaintError::overflow("custom paint semantic byte count overflowed"),
+            )?,
+        };
+        if usage.payload_bytes > MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES {
+            return Err(CustomPaintError::limit(format!(
+                "custom paint payload bytes exceed maximum {MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES}"
+            )));
+        }
+        if usage.path_commands > MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS {
+            return Err(CustomPaintError::limit(format!(
+                "custom paint path commands exceed maximum {MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS}"
+            )));
+        }
+        if usage.text_bytes > MAX_CUSTOM_PAINT_LIST_TEXT_BYTES {
+            return Err(CustomPaintError::limit(format!(
+                "custom paint text bytes exceed maximum {MAX_CUSTOM_PAINT_LIST_TEXT_BYTES}"
+            )));
+        }
+        if usage.semantic_bytes > MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES {
+            return Err(CustomPaintError::limit(format!(
+                "custom paint semantic bytes exceed maximum {MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES}"
+            )));
+        }
+        Ok(usage)
+    }
+
+    pub(crate) fn add_node(self, node: &CustomPaintNode) -> Result<Self, CustomPaintError> {
+        self.add(node.usage()?)
+    }
+}
 
 /// Stable extension-owned identity.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -358,6 +497,36 @@ impl CustomPaintPayload {
             }
         }
     }
+
+    fn usage(&self) -> Result<CustomPaintUsage, CustomPaintError> {
+        match self {
+            Self::Solid { .. } => Ok(CustomPaintUsage {
+                payload_bytes: CUSTOM_PAINT_SOLID_PAYLOAD_BYTES,
+                ..CustomPaintUsage::default()
+            }),
+            Self::Text { text } => Ok(CustomPaintUsage {
+                payload_bytes: text.len().checked_add(1).ok_or_else(|| {
+                    CustomPaintError::overflow("custom paint payload byte count overflowed")
+                })?,
+                text_bytes: text.len(),
+                ..CustomPaintUsage::default()
+            }),
+            Self::Path { commands, .. } => {
+                let payload_bytes = commands
+                    .len()
+                    .checked_mul(CUSTOM_PAINT_PATH_COMMAND_BYTES)
+                    .and_then(|bytes| bytes.checked_add(CUSTOM_PAINT_SOLID_PAYLOAD_BYTES))
+                    .ok_or_else(|| {
+                        CustomPaintError::overflow("custom paint payload byte count overflowed")
+                    })?;
+                Ok(CustomPaintUsage {
+                    payload_bytes,
+                    path_commands: commands.len(),
+                    ..CustomPaintUsage::default()
+                })
+            }
+        }
+    }
 }
 
 /// Portable cell fallback for one custom paint node.
@@ -405,6 +574,13 @@ impl CustomPaintCellFallback {
             Self::Text { text, .. } => {
                 validate_payload_text(text, "custom paint cell fallback text")
             }
+        }
+    }
+
+    fn text_bytes(&self) -> usize {
+        match self {
+            Self::Solid { .. } => 0,
+            Self::Text { text, .. } => text.len(),
         }
     }
 }
@@ -457,6 +633,13 @@ impl CustomPaintFallback {
         match self {
             Self::Cell(value) => value.validate(),
             Self::Unsupported { .. } => Ok(()),
+        }
+    }
+
+    fn text_bytes(&self) -> usize {
+        match self {
+            Self::Cell(value) => value.text_bytes(),
+            Self::Unsupported { .. } => 0,
         }
     }
 }
@@ -602,7 +785,7 @@ impl CustomPaintSemantics {
             .checked_add(self.value.as_ref().map_or(0, String::len))
             .and_then(|bytes| bytes.checked_add(self.description.as_ref().map_or(0, String::len)))
             .ok_or_else(|| {
-                CustomPaintError::limit("custom paint semantic byte count overflowed")
+                CustomPaintError::overflow("custom paint semantic byte count overflowed")
             })?;
         if bytes > MAX_CUSTOM_PAINT_SEMANTIC_BYTES {
             return Err(CustomPaintError::limit(format!(
@@ -610,6 +793,17 @@ impl CustomPaintSemantics {
             )));
         }
         Ok(())
+    }
+
+    fn metadata_bytes(&self) -> Result<usize, CustomPaintError> {
+        self.validate()?;
+        self.label
+            .len()
+            .checked_add(self.value.as_ref().map_or(0, String::len))
+            .and_then(|bytes| bytes.checked_add(self.description.as_ref().map_or(0, String::len)))
+            .ok_or_else(|| {
+                CustomPaintError::overflow("custom paint semantic byte count overflowed")
+            })
     }
 }
 
@@ -781,7 +975,7 @@ pub struct CustomPaintNode {
     geometry: CustomPaintGeometry,
     semantics: CustomPaintSemantics,
     stacking: StackingMetadata,
-    registered: bool,
+    authority: Option<CustomPaintAuthority>,
 }
 
 impl CustomPaintNode {
@@ -801,7 +995,7 @@ impl CustomPaintNode {
         geometry: CustomPaintGeometry,
         semantics: CustomPaintSemantics,
     ) -> Result<Self, CustomPaintError> {
-        Self::build(registration, payload, geometry, semantics, false)
+        Self::build(registration, payload, geometry, semantics, None)
     }
 
     fn build(
@@ -809,7 +1003,7 @@ impl CustomPaintNode {
         payload: CustomPaintPayload,
         geometry: CustomPaintGeometry,
         semantics: CustomPaintSemantics,
-        registered: bool,
+        authority: Option<CustomPaintAuthority>,
     ) -> Result<Self, CustomPaintError> {
         geometry.validate()?;
         semantics.validate()?;
@@ -820,7 +1014,7 @@ impl CustomPaintNode {
             geometry,
             semantics,
             stacking: StackingMetadata::default(),
-            registered,
+            authority,
         })
     }
 
@@ -918,10 +1112,37 @@ impl CustomPaintNode {
         self.stacking
     }
 
+    /// Return the opaque registry authority, if this node was registry-issued.
+    #[must_use]
+    pub const fn authority(&self) -> Option<CustomPaintAuthority> {
+        self.authority
+    }
+
     /// Return whether this node was created by a matching registry.
     #[must_use]
     pub const fn is_registered(&self) -> bool {
-        self.registered
+        match self.authority {
+            Some(authority) => authority.is_valid(),
+            None => false,
+        }
+    }
+
+    /// Return checked aggregate usage for this node's payload and metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when usage arithmetic overflows or the node's semantic
+    /// metadata is malformed.
+    pub fn usage(&self) -> Result<CustomPaintUsage, CustomPaintError> {
+        let mut usage = self.payload.usage()?;
+        usage.text_bytes = usage
+            .text_bytes
+            .checked_add(
+                self.registration.fallback.as_ref().map_or(0, CustomPaintFallback::text_bytes),
+            )
+            .ok_or_else(|| CustomPaintError::overflow("custom paint text byte count overflowed"))?;
+        usage.semantic_bytes = self.semantics.metadata_bytes()?;
+        Ok(usage)
     }
 
     /// Validate registration, payload, geometry, and semantic metadata.
@@ -931,10 +1152,16 @@ impl CustomPaintNode {
     /// Returns an error when the node is not registry-admitted or any of its
     /// version, payload, geometry, fallback, or semantic invariants fail.
     pub fn validate(&self) -> Result<(), CustomPaintError> {
-        if !self.registered {
+        let Some(authority) = self.authority else {
             return Err(CustomPaintError::new(
                 CustomPaintErrorKind::UnknownRegistration,
                 format!("custom paint registration {} is not admitted by a registry", self.id()),
+            ));
+        };
+        if !authority.is_valid() {
+            return Err(CustomPaintError::new(
+                CustomPaintErrorKind::UnknownRegistration,
+                "custom paint registry authority is invalid",
             ));
         }
         self.registration.validate()?;
@@ -945,16 +1172,20 @@ impl CustomPaintNode {
 }
 
 /// Bounded registry of extension-owned custom `PaintIR` registrations.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CustomPaintRegistry {
     registrations: BTreeMap<CustomPaintId, CustomPaintRegistration>,
+    authority: CustomPaintAuthority,
 }
 
 impl CustomPaintRegistry {
     /// Construct an empty registry.
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            registrations: BTreeMap::new(),
+            authority: CustomPaintAuthority::issue(NonZeroU64::MIN),
+        }
     }
 
     /// Register one versioned typed payload schema.
@@ -1045,7 +1276,13 @@ impl CustomPaintRegistry {
                 ),
             ));
         }
-        CustomPaintNode::build(registration.clone(), payload, geometry, semantics, true)
+        CustomPaintNode::build(
+            registration.clone(),
+            payload,
+            geometry,
+            semantics,
+            Some(self.authority),
+        )
     }
 
     /// Instantiate one node using separate bounds, clip, and damage values.
@@ -1075,6 +1312,12 @@ impl CustomPaintRegistry {
             CustomPaintGeometry::new(bounds, clip, damage),
             semantics,
         )
+    }
+}
+
+impl Default for CustomPaintRegistry {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -1184,6 +1427,30 @@ mod tests {
             ],
             fill: PaintColor::rgb(1, 2, 3),
         }
+    }
+
+    #[test]
+    fn aggregate_usage_overflow_is_rejected_without_wraparound() {
+        let mut registry = CustomPaintRegistry::new();
+        registry
+            .register(registration(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+                PaintColor::rgb(1, 2, 3),
+            ))))
+            .expect("registration");
+        let node = registry
+            .instantiate(
+                "charts.sparkline",
+                CURRENT_CUSTOM_PAINT_REVISION,
+                payload(),
+                geometry(),
+                semantics(),
+            )
+            .expect("node");
+        let usage = CustomPaintUsage { payload_bytes: usize::MAX, ..CustomPaintUsage::default() };
+        assert_eq!(
+            usage.add_node(&node).expect_err("aggregate overflow").kind(),
+            CustomPaintErrorKind::ArithmeticOverflow
+        );
     }
 
     #[test]

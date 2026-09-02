@@ -2339,6 +2339,20 @@ struct DamageNode<'a> {
     effect: bool,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct CustomDamageContext {
+    transform: PaintTransform,
+    clip: Option<PaintRect>,
+    empty: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct CustomDamageSnapshot {
+    bounds: Option<PaintRect>,
+    effect_bounds: Option<PaintRect>,
+    damage_bounds: Option<PaintRect>,
+}
+
 #[derive(Default)]
 struct DamageAccumulators {
     all: DamageAccumulator,
@@ -2416,23 +2430,23 @@ fn collect_damage_nodes(
 ) -> Result<Vec<DamageNode<'_>>, CrossPlaneClipError> {
     let Some(paint) = paint else { return Ok(Vec::new()) };
     paint.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
+    let custom_damage = collect_custom_damage(paint)?;
     let mut nodes = Vec::new();
     for event in paint.events() {
         let PaintTraversalEvent::Enter { node, source_order, .. } = event else { continue };
-        let bounds = non_empty_damage_rect(node.bounds())?;
-        let effect_bounds = node
-            .effective_bounds()
-            .map_err(|error| CrossPlaneClipError::from_paint(&error))?
-            .map(non_empty_damage_rect)
-            .transpose()?
-            .flatten();
-        let damage_bounds = match node {
-            PaintNode::Custom(custom) if effect_bounds.is_some() => {
-                non_empty_damage_rect(custom.damage())?
-            }
-            PaintNode::Custom(_) => None,
-            _ => effect_bounds,
-        };
+        let (bounds, effect_bounds, damage_bounds) =
+            if let Some(snapshot) = custom_damage.get(source_order).copied().flatten() {
+                (snapshot.bounds, snapshot.effect_bounds, snapshot.damage_bounds)
+            } else {
+                let bounds = non_empty_damage_rect(node.bounds())?;
+                let effect_bounds = node
+                    .effective_bounds()
+                    .map_err(|error| CrossPlaneClipError::from_paint(&error))?
+                    .map(non_empty_damage_rect)
+                    .transpose()?
+                    .flatten();
+                (bounds, effect_bounds, effect_bounds)
+            };
         let output = effect_bounds;
         nodes.push(DamageNode {
             source_order,
@@ -2453,6 +2467,181 @@ fn collect_damage_nodes(
         ));
     }
     Ok(nodes)
+}
+
+fn collect_custom_damage(
+    paint: &PaintIR,
+) -> Result<Vec<Option<CustomDamageSnapshot>>, CrossPlaneClipError> {
+    let mut snapshots = vec![None; paint.node_count()];
+    let mut source_order = 0_usize;
+    let context =
+        CustomDamageContext { transform: PaintTransform::identity(), ..Default::default() };
+    for node in paint.nodes() {
+        collect_custom_damage_node(node, context, &mut source_order, &mut snapshots)?;
+    }
+    if source_order != paint.node_count() {
+        return Err(CrossPlaneClipError::invalid(
+            "custom paint damage traversal did not cover every admitted node",
+        ));
+    }
+    Ok(snapshots)
+}
+
+fn collect_custom_damage_node(
+    node: &PaintNode,
+    context: CustomDamageContext,
+    source_order: &mut usize,
+    snapshots: &mut [Option<CustomDamageSnapshot>],
+) -> Result<(), CrossPlaneClipError> {
+    let current = *source_order;
+    *source_order = source_order.checked_add(1).ok_or_else(|| {
+        CrossPlaneClipError::overflow("custom paint damage source order overflowed")
+    })?;
+    if current >= snapshots.len() {
+        return Err(CrossPlaneClipError::invalid(
+            "custom paint damage source order exceeds admitted node count",
+        ));
+    }
+    if let PaintNode::Custom(custom) = node {
+        let bounds = custom_damage_rect(custom.bounds(), context)?;
+        let effect_bounds = custom
+            .visible_bounds()
+            .map(|visible| custom_damage_rect(visible, context))
+            .transpose()?
+            .flatten();
+        let damage_bounds = if effect_bounds.is_some() {
+            custom_damage_rect(custom.damage(), context)?
+        } else {
+            None
+        };
+        snapshots[current] = Some(CustomDamageSnapshot { bounds, effect_bounds, damage_bounds });
+    }
+    let child_context = custom_damage_child_context(node, context)?;
+    for child in node.children() {
+        collect_custom_damage_node(child, child_context, source_order, snapshots)?;
+    }
+    Ok(())
+}
+
+fn custom_damage_rect(
+    rect: PaintRect,
+    context: CustomDamageContext,
+) -> Result<Option<PaintRect>, CrossPlaneClipError> {
+    if context.empty {
+        return Ok(None);
+    }
+    let transformed = transform_paint_rect(rect, context.transform)?;
+    let Some(transformed) = transformed else { return Ok(None) };
+    match context.clip {
+        Some(clip) => intersect_paint(transformed, Some(clip)),
+        None => Ok(Some(transformed)),
+    }
+}
+
+fn custom_damage_child_context(
+    node: &PaintNode,
+    context: CustomDamageContext,
+) -> Result<CustomDamageContext, CrossPlaneClipError> {
+    let mut child = context;
+    match node {
+        PaintNode::Clip(clip) => {
+            child = child.with_clip(clip.rect)?;
+        }
+        PaintNode::ClipChain(clip) => {
+            if clip.chain.is_effectively_empty() {
+                child.empty = true;
+            } else if let Some(bounds) = clip.chain.effective_bounds() {
+                child = child.with_clip(bounds)?;
+            }
+        }
+        PaintNode::Transform(transform) => {
+            child.transform = compose_damage_transforms(context.transform, transform.transform)?;
+        }
+        PaintNode::Custom(_)
+        | PaintNode::OpacityGroup(_)
+        | PaintNode::NativeTextAnchor(_)
+        | PaintNode::CellSurface(_)
+        | PaintNode::Rect(_)
+        | PaintNode::RoundedRect(_)
+        | PaintNode::Gradient(_)
+        | PaintNode::Shadow(_)
+        | PaintNode::Image(_) => {}
+    }
+    Ok(child)
+}
+
+impl CustomDamageContext {
+    fn with_clip(mut self, clip: PaintRect) -> Result<Self, CrossPlaneClipError> {
+        let clip = transform_paint_rect(clip, self.transform)?;
+        self.clip = match clip {
+            Some(clip) => match self.clip {
+                Some(previous) => intersect_paint(previous, Some(clip))?,
+                None => Some(clip),
+            },
+            None => None,
+        };
+        if self.clip.is_none() {
+            self.empty = true;
+        }
+        Ok(self)
+    }
+}
+
+fn compose_damage_transforms(
+    parent: PaintTransform,
+    child: PaintTransform,
+) -> Result<PaintTransform, CrossPlaneClipError> {
+    let multiply = |left: i32, right: i32| {
+        i64::from(left).checked_mul(i64::from(right)).ok_or_else(|| {
+            CrossPlaneClipError::overflow("custom paint transform multiplication overflowed")
+        })
+    };
+    let add = |values: [Result<i64, CrossPlaneClipError>; 3]| {
+        values.into_iter().try_fold(0_i64, |sum, value| {
+            sum.checked_add(value?).ok_or_else(|| {
+                CrossPlaneClipError::overflow("custom paint transform addition overflowed")
+            })
+        })
+    };
+    let result = PaintTransform::new(
+        i32::try_from(add([
+            multiply(parent.m11, child.m11),
+            multiply(parent.m21, child.m12),
+            Ok(0),
+        ])?)
+        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m11 overflowed"))?,
+        i32::try_from(add([
+            multiply(parent.m12, child.m11),
+            multiply(parent.m22, child.m12),
+            Ok(0),
+        ])?)
+        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m12 overflowed"))?,
+        i32::try_from(add([
+            multiply(parent.m11, child.m21),
+            multiply(parent.m21, child.m22),
+            Ok(0),
+        ])?)
+        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m21 overflowed"))?,
+        i32::try_from(add([
+            multiply(parent.m12, child.m21),
+            multiply(parent.m22, child.m22),
+            Ok(0),
+        ])?)
+        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m22 overflowed"))?,
+        i32::try_from(add([
+            multiply(parent.m11, child.tx),
+            multiply(parent.m21, child.ty),
+            Ok(i64::from(parent.tx)),
+        ])?)
+        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform tx overflowed"))?,
+        i32::try_from(add([
+            multiply(parent.m12, child.tx),
+            multiply(parent.m22, child.ty),
+            Ok(i64::from(parent.ty)),
+        ])?)
+        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform ty overflowed"))?,
+    );
+    Ok(result)
 }
 
 fn cell_damage_bounds(node: &DamageNode<'_>) -> Option<PaintRect> {
@@ -3558,9 +3747,12 @@ pub type ResolvedCrossPlaneClip = CrossPlaneClipResult;
 mod tests {
     use super::*;
     use crate::{
-        CellRole, LayoutScroll, LayoutSize, PaintClip, PaintClipChain, PaintClipShape, PaintColor,
-        PaintNode, PaintResourceRef, PaintTransform, StackingMetadata, TextRun, TextRunBuffer,
-        TextStyle, UnicodeProfile, default_unicode_profile,
+        CURRENT_CUSTOM_PAINT_REVISION, CellRole, CustomPaintCellFallback, CustomPaintFallback,
+        CustomPaintGeometry, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
+        CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, LayoutScroll,
+        LayoutSize, PaintClip, PaintClipChain, PaintClipShape, PaintColor, PaintNode,
+        PaintResourceRef, PaintTransform, StackingMetadata, TextRun, TextRunBuffer, TextStyle,
+        UnicodeProfile, default_unicode_profile,
     };
 
     fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
@@ -3588,6 +3780,51 @@ mod tests {
         assert_eq!(result.resource_bounds(), Some(expected));
         assert_eq!(result.cell_bounds(), Some(LayoutRect { x: 2, y: 1, width: 6, height: 5 }));
         assert_eq!(result.hit_bounds(), Some(InteractionRect::new(2, 1, 6, 5)));
+    }
+
+    #[test]
+    fn custom_damage_is_transformed_and_clipped_in_world_coordinates() {
+        let mut registry = CustomPaintRegistry::new();
+        let registration = CustomPaintRegistration::new(
+            "damage",
+            CURRENT_CUSTOM_PAINT_REVISION,
+            CustomPaintPayloadKind::Solid,
+            CustomPaintFallback::cell(CustomPaintCellFallback::solid(PaintColor::rgb(1, 2, 3))),
+        )
+        .expect("registration");
+        registry.register(registration).expect("registration");
+        let custom = registry
+            .instantiate(
+                "damage",
+                CURRENT_CUSTOM_PAINT_REVISION,
+                CustomPaintPayload::Solid { color: PaintColor::rgb(1, 2, 3) },
+                CustomPaintGeometry::new(
+                    rect(0, 0, 4, 2),
+                    Some(rect(1, 0, 2, 2)),
+                    rect(0, 0, 8, 4),
+                ),
+                CustomPaintSemantics::with_role(CustomPaintSemanticRole::Graphic, "damage")
+                    .expect("semantics"),
+            )
+            .expect("custom node");
+        let paint = PaintIR::from_nodes(vec![PaintNode::clip(
+            rect(0, 0, 15, 10),
+            vec![PaintNode::transform(
+                rect(0, 0, 8, 4),
+                PaintTransform::new(2, 0, 0, 2, 4, 3),
+                vec![PaintNode::custom(custom)],
+            )],
+        )])
+        .expect("paint");
+        let snapshots = collect_custom_damage(&paint).expect("world damage");
+        assert_eq!(
+            snapshots[2],
+            Some(CustomDamageSnapshot {
+                bounds: Some(rect(4, 3, 8, 4)),
+                effect_bounds: Some(rect(6, 3, 4, 4)),
+                damage_bounds: Some(rect(4, 3, 11, 7)),
+            })
+        );
     }
 
     #[test]

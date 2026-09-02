@@ -8,7 +8,10 @@
 
 use std::{collections::BTreeMap, fmt, num::NonZeroU64, slice::Iter};
 
-use crate::custom_paint::{CustomPaintError, CustomPaintErrorKind, CustomPaintNode};
+use crate::custom_paint::{
+    CustomPaintAuthority, CustomPaintError, CustomPaintErrorKind, CustomPaintId, CustomPaintNode,
+    CustomPaintRegistration, CustomPaintUsage,
+};
 use crate::layout::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES};
 
 /// Maximum nodes in one list, including nested children.
@@ -2784,6 +2787,9 @@ impl PaintNode {
         let mut clip_count = 0;
         let mut resources = BTreeMap::new();
         let mut text_budget = PaintTextBudget::default();
+        let mut custom_usage = CustomPaintUsage::default();
+        let mut custom_registrations = BTreeMap::new();
+        let mut custom_authorities = BTreeMap::new();
         admit_node(
             self,
             &limits,
@@ -2792,6 +2798,9 @@ impl PaintNode {
             &mut clip_count,
             &mut resources,
             &mut text_budget,
+            &mut custom_usage,
+            &mut custom_registrations,
+            &mut custom_authorities,
         )
     }
 
@@ -2888,6 +2897,9 @@ pub struct PaintList {
     resources: BTreeMap<ResourceIdentity, NonZeroU64>,
     text_bytes: usize,
     text_ranges: usize,
+    custom_usage: CustomPaintUsage,
+    custom_registrations: BTreeMap<CustomPaintId, CustomPaintRegistration>,
+    custom_authorities: BTreeMap<CustomPaintId, CustomPaintAuthority>,
     effective_bounds: Option<PaintRect>,
 }
 
@@ -2908,6 +2920,9 @@ impl PaintList {
             resources: BTreeMap::new(),
             text_bytes: 0,
             text_ranges: 0,
+            custom_usage: CustomPaintUsage::default(),
+            custom_registrations: BTreeMap::new(),
+            custom_authorities: BTreeMap::new(),
             effective_bounds: None,
         }
     }
@@ -2927,6 +2942,9 @@ impl PaintList {
             resources: BTreeMap::new(),
             text_bytes: 0,
             text_ranges: 0,
+            custom_usage: CustomPaintUsage::default(),
+            custom_registrations: BTreeMap::new(),
+            custom_authorities: BTreeMap::new(),
             effective_bounds: None,
         })
     }
@@ -3136,6 +3154,9 @@ impl PaintList {
         let mut clip_count = self.clip_count;
         let mut resources = BTreeMap::new();
         let mut text_budget = PaintTextBudget { bytes: self.text_bytes, ranges: self.text_ranges };
+        let mut custom_usage = self.custom_usage;
+        let mut custom_registrations = self.custom_registrations.clone();
+        let mut custom_authorities = self.custom_authorities.clone();
         let output = admit_node(
             &node,
             &self.limits,
@@ -3144,6 +3165,9 @@ impl PaintList {
             &mut clip_count,
             &mut resources,
             &mut text_budget,
+            &mut custom_usage,
+            &mut custom_registrations,
+            &mut custom_authorities,
         )?;
         for (identity, generation) in &resources {
             if let Some(active) = self.resources.get(identity) {
@@ -3161,6 +3185,9 @@ impl PaintList {
         self.effective_bounds = effective_bounds;
         self.text_bytes = text_budget.bytes;
         self.text_ranges = text_budget.ranges;
+        self.custom_usage = custom_usage;
+        self.custom_registrations = custom_registrations;
+        self.custom_authorities = custom_authorities;
         self.resources.extend(resources);
         Ok(index)
     }
@@ -3213,6 +3240,36 @@ impl PaintList {
         self.text_ranges
     }
 
+    /// Return aggregate custom payload/path/text/semantic usage.
+    #[must_use]
+    pub const fn custom_usage(&self) -> CustomPaintUsage {
+        self.custom_usage
+    }
+
+    /// Return aggregate custom payload bytes.
+    #[must_use]
+    pub const fn custom_payload_bytes(&self) -> usize {
+        self.custom_usage.payload_bytes()
+    }
+
+    /// Return aggregate custom path command count.
+    #[must_use]
+    pub const fn custom_path_commands(&self) -> usize {
+        self.custom_usage.path_commands()
+    }
+
+    /// Return aggregate custom text bytes.
+    #[must_use]
+    pub const fn custom_text_bytes(&self) -> usize {
+        self.custom_usage.text_bytes()
+    }
+
+    /// Return aggregate custom semantic metadata bytes.
+    #[must_use]
+    pub const fn custom_semantic_bytes(&self) -> usize {
+        self.custom_usage.semantic_bytes()
+    }
+
     /// Validate every node and list budget without mutation.
     ///
     /// # Errors
@@ -3224,6 +3281,9 @@ impl PaintList {
         let mut clip_count = 0;
         let mut resources = BTreeMap::new();
         let mut text_budget = PaintTextBudget::default();
+        let mut custom_usage = CustomPaintUsage::default();
+        let mut custom_registrations = BTreeMap::new();
+        let mut custom_authorities = BTreeMap::new();
         let mut effective_bounds = None;
         for node in &self.nodes {
             let output = admit_node(
@@ -3234,6 +3294,9 @@ impl PaintList {
                 &mut clip_count,
                 &mut resources,
                 &mut text_budget,
+                &mut custom_usage,
+                &mut custom_registrations,
+                &mut custom_authorities,
             )?;
             effective_bounds =
                 union_bounds(effective_bounds, output, self.limits.max_dimension, "paint list")?;
@@ -3243,6 +3306,9 @@ impl PaintList {
             || resources != self.resources
             || text_budget.bytes != self.text_bytes
             || text_budget.ranges != self.text_ranges
+            || custom_usage != self.custom_usage
+            || custom_registrations != self.custom_registrations
+            || custom_authorities != self.custom_authorities
             || effective_bounds != self.effective_bounds
         {
             return Err(PaintError::invalid("paint list admission metadata is inconsistent"));
@@ -4140,9 +4206,11 @@ fn custom_paint_error(error: &CustomPaintError) -> PaintError {
             PaintErrorKind::InvalidGeometry
         }
         CustomPaintErrorKind::LimitExceeded => PaintErrorKind::LimitExceeded,
+        CustomPaintErrorKind::ArithmeticOverflow => PaintErrorKind::ArithmeticOverflow,
         CustomPaintErrorKind::InvalidIdentity
         | CustomPaintErrorKind::IncompatibleRevision
         | CustomPaintErrorKind::DuplicateRegistration
+        | CustomPaintErrorKind::ConflictingRegistration
         | CustomPaintErrorKind::UnknownRegistration
         | CustomPaintErrorKind::InvalidPayload
         | CustomPaintErrorKind::InvalidDamage
@@ -4328,6 +4396,10 @@ fn validate_native_text_source(source: &NativeTextSource) -> Result<(), PaintErr
     clippy::too_many_lines,
     reason = "one depth-first traversal keeps validation, counts, resources, and bounds atomic"
 )]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one depth-first traversal keeps all admission counters and registries atomic"
+)]
 fn admit_node(
     node: &PaintNode,
     limits: &PaintLimits,
@@ -4336,6 +4408,9 @@ fn admit_node(
     clip_count: &mut usize,
     resources: &mut BTreeMap<ResourceIdentity, NonZeroU64>,
     text_budget: &mut PaintTextBudget,
+    custom_usage: &mut CustomPaintUsage,
+    custom_registrations: &mut BTreeMap<CustomPaintId, CustomPaintRegistration>,
+    custom_authorities: &mut BTreeMap<CustomPaintId, CustomPaintAuthority>,
 ) -> Result<Option<PaintRect>, PaintError> {
     if depth > limits.max_depth {
         return Err(PaintError::limit(format!(
@@ -4361,6 +4436,24 @@ fn admit_node(
                 validate_rect(clip, dimension, "custom paint clip")?;
             }
             validate_rect(value.damage(), dimension, "custom paint damage")?;
+            let usage = custom_usage.add_node(value).map_err(|error| custom_paint_error(&error))?;
+            if let Some(previous) = custom_registrations.get(value.id()) {
+                if previous != value.registration() {
+                    return Err(custom_paint_error(&CustomPaintError::conflicting_registration(
+                        format!(
+                            "custom paint identity {} has conflicting registration schemas",
+                            value.id()
+                        ),
+                    )));
+                }
+            } else {
+                custom_registrations.insert(value.id().clone(), value.registration().clone());
+                let Some(authority) = value.authority() else {
+                    return Err(PaintError::invalid("custom paint registry authority is missing"));
+                };
+                custom_authorities.insert(value.id().clone(), authority);
+            }
+            *custom_usage = usage;
             Ok(value.visible_bounds())
         }
         PaintNode::NativeTextAnchor(value) => {
@@ -4468,6 +4561,9 @@ fn admit_node(
                     clip_count,
                     resources,
                     text_budget,
+                    custom_usage,
+                    custom_registrations,
+                    custom_authorities,
                 )?;
                 output = union_bounds(output, child_output, dimension, "clip output")?;
             }
@@ -4494,6 +4590,9 @@ fn admit_node(
                     clip_count,
                     resources,
                     text_budget,
+                    custom_usage,
+                    custom_registrations,
+                    custom_authorities,
                 )?;
                 output = union_bounds(output, child_output, dimension, "clip chain output")?;
             }
@@ -4516,6 +4615,9 @@ fn admit_node(
                     clip_count,
                     resources,
                     text_budget,
+                    custom_usage,
+                    custom_registrations,
+                    custom_authorities,
                 )?;
                 output = union_bounds(output, child_output, dimension, "transform input")?;
             }
@@ -4537,6 +4639,9 @@ fn admit_node(
                     clip_count,
                     resources,
                     text_budget,
+                    custom_usage,
+                    custom_registrations,
+                    custom_authorities,
                 )?;
                 output = union_bounds(output, child_output, dimension, "opacity group output")?;
             }
