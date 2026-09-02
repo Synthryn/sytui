@@ -39,6 +39,9 @@ describe("TS mutation to native layout compatibility", () => {
             padding: 1,
             gap: 1,
             overflow: "clip",
+            overflowX: "clip",
+            overflowY: "clip",
+            scrollbarWidth: 0,
           },
         },
         children: [
@@ -91,6 +94,21 @@ describe("TS mutation to native layout compatibility", () => {
             kind: "set-style",
             name: "overflow",
             value: { kind: "text", value: "clip" },
+          }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "overflowX",
+            value: { kind: "text", value: "clip" },
+          }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "overflowY",
+            value: { kind: "text", value: "clip" },
+          }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "scrollbarWidth",
+            value: { kind: "integer", value: 0n },
           }),
         ]),
       );

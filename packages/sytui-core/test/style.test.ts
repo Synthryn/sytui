@@ -83,6 +83,29 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(utilityCompilation.style).toEqual(typedCompilation.style);
   });
 
+  it("retains hidden overflow and explicit visible axis overrides", () => {
+    const result = requireCompilation(
+      compileStyle({
+        utilities: "overflow-hidden",
+        style: {
+          layout: {
+            overflow: "scroll",
+            overflowX: "visible",
+            overflowY: "hidden",
+            scrollbarWidth: 1,
+          },
+        },
+      }),
+    );
+
+    expect(result.ir.layout).toMatchObject({
+      overflow: "scroll",
+      overflowX: "visible",
+      overflowY: "hidden",
+      scrollbarWidth: 1,
+    });
+  });
+
   it("accepts the Tailwind-compatible text colour alias", () => {
     const foreground = requireCompilation(compileStyle({ utilities: "text-text" }));
     const legacy = requireCompilation(compileStyle({ utilities: "fg-text" }));

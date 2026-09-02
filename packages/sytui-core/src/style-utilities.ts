@@ -1,4 +1,4 @@
-import { type LengthValue } from "@sytui/spec";
+import { type LengthValue, type OverflowValue } from "@sytui/spec";
 
 import type {
   AuthorStyle,
@@ -40,7 +40,10 @@ export interface MutableStyle {
     height: LengthValue;
     gap: number;
     padding: number;
-    overflow: "clip" | "scroll" | "visible";
+    overflow: OverflowValue;
+    overflowX: OverflowValue | undefined;
+    overflowY: OverflowValue | undefined;
+    scrollbarWidth: number;
     minWidth: number | null;
     minHeight: number | null;
   };
@@ -69,6 +72,9 @@ export function createMutableStyle(): MutableStyle {
       gap: 0,
       padding: 0,
       overflow: "visible",
+      overflowX: undefined,
+      overflowY: undefined,
+      scrollbarWidth: 0,
       minWidth: null,
       minHeight: null,
     },
@@ -103,7 +109,14 @@ export function applyAuthorStyle(
     if (layout.height !== undefined) target.layout.height = cloneLength(layout.height);
     if (layout.gap !== undefined) target.layout.gap = layout.gap;
     if (layout.padding !== undefined) target.layout.padding = layout.padding;
-    if (layout.overflow !== undefined) target.layout.overflow = layout.overflow;
+    if (layout.overflow !== undefined) {
+      target.layout.overflow = layout.overflow;
+      target.layout.overflowX = undefined;
+      target.layout.overflowY = undefined;
+    }
+    if (layout.overflowX !== undefined) target.layout.overflowX = layout.overflowX;
+    if (layout.overflowY !== undefined) target.layout.overflowY = layout.overflowY;
+    if (layout.scrollbarWidth !== undefined) target.layout.scrollbarWidth = layout.scrollbarWidth;
     if (layout.minWidth !== undefined) target.layout.minWidth = layout.minWidth;
     if (layout.minHeight !== undefined) target.layout.minHeight = layout.minHeight;
   }
@@ -115,7 +128,11 @@ export function applyAuthorStyle(
     if (paint.border !== undefined) target.paint.border = paint.border;
     if (paint.truncate !== undefined) {
       target.paint.truncate = paint.truncate;
-      if (paint.truncate) target.layout.overflow = "clip";
+      if (paint.truncate) {
+        target.layout.overflow = "clip";
+        target.layout.overflowX = undefined;
+        target.layout.overflowY = undefined;
+      }
     }
   }
   if (patch.interaction !== undefined) {
@@ -263,6 +280,8 @@ export function applyUtility(
   if (utility === "truncate") {
     target.paint.truncate = true;
     target.layout.overflow = "clip";
+    target.layout.overflowX = undefined;
+    target.layout.overflowY = undefined;
     return;
   }
   if (utility === "disabled") {
@@ -322,8 +341,13 @@ function validateUtility(utility: string, theme: ResolvedTheme): void {
   }
   const overflow = utilityValue(utility, "overflow");
   if (overflow !== undefined) {
-    if (overflow !== "clip" && overflow !== "scroll" && overflow !== "visible") {
-      invalid("clip, scroll, or visible overflow", overflow);
+    if (
+      overflow !== "clip" &&
+      overflow !== "hidden" &&
+      overflow !== "scroll" &&
+      overflow !== "visible"
+    ) {
+      invalid("clip, hidden, scroll, or visible overflow", overflow);
     }
     return;
   }
@@ -435,10 +459,17 @@ function applyLayoutUtility(target: MutableStyle, utility: string): boolean {
   }
   const overflow = utilityValue(utility, "overflow");
   if (overflow !== undefined) {
-    if (overflow !== "clip" && overflow !== "scroll" && overflow !== "visible") {
-      invalid("clip, scroll, or visible overflow", overflow);
+    if (
+      overflow !== "clip" &&
+      overflow !== "hidden" &&
+      overflow !== "scroll" &&
+      overflow !== "visible"
+    ) {
+      invalid("clip, hidden, scroll, or visible overflow", overflow);
     }
     target.layout.overflow = overflow;
+    target.layout.overflowX = undefined;
+    target.layout.overflowY = undefined;
     return true;
   }
   return false;
@@ -621,6 +652,9 @@ export function finalizeStyle(
     gap: mutable.layout.gap,
     padding: mutable.layout.padding,
     overflow: mutable.layout.overflow,
+    overflowX: mutable.layout.overflowX ?? mutable.layout.overflow,
+    overflowY: mutable.layout.overflowY ?? mutable.layout.overflow,
+    scrollbarWidth: mutable.layout.scrollbarWidth,
     minWidth: mutable.layout.minWidth,
     minHeight: mutable.layout.minHeight,
   });
@@ -646,6 +680,9 @@ export function finalizeStyle(
       gap: layout.gap,
       padding: layout.padding,
       overflow: layout.overflow,
+      overflowX: layout.overflowX,
+      overflowY: layout.overflowY,
+      scrollbarWidth: layout.scrollbarWidth,
     }),
     paint: Object.freeze({
       foreground,

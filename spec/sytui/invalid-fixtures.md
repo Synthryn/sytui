@@ -1,6 +1,6 @@
 # SyTUI malformed boundary fixtures
 
-Contract: `sytui.core:0.8`
+Contract: `sytui.core:0.9`
 
 These vectors are rejected before canonical hashing. Diagnostics contain only
 stable codes, bounded structural paths, and actionable remedies; fixture

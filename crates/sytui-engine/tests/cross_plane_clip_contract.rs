@@ -30,6 +30,7 @@ fn placement() -> LayoutPlacement {
         clipped_rect: Some(LayoutRect { x: 0, y: 0, width: 8, height: 4 }),
         scroll_extent: LayoutSize { width: 4, height: 2 },
         scroll_offset: LayoutScroll::default(),
+        scroll_axes: sytui_engine::LayoutScrollAxes::default(),
         visible: true,
         is_overlay: false,
         z_index: 0,

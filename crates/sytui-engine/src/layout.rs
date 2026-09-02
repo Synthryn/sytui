@@ -266,6 +266,15 @@ pub struct LayoutScroll {
     pub rows: u32,
 }
 
+/// Axes that accept a scroll offset in one solved placement.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct LayoutScrollAxes {
+    /// Whether horizontal scrolling is contained and actionable.
+    pub columns: bool,
+    /// Whether vertical scrolling is contained and actionable.
+    pub rows: bool,
+}
+
 /// A bounded layout viewport.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LayoutViewport {
@@ -348,12 +357,10 @@ pub struct LayoutNode {
     pub overlay: bool,
     /// Content overflow policy.
     pub overflow: LayoutOverflow,
-    /// Optional horizontal overflow policy. `Visible` keeps the shorthand
-    /// policy when both axis overrides are left at their default.
-    pub overflow_x: LayoutOverflow,
-    /// Optional vertical overflow policy. `Visible` keeps the shorthand
-    /// policy when both axis overrides are left at their default.
-    pub overflow_y: LayoutOverflow,
+    /// Explicit horizontal overflow policy, when a longhand was authored.
+    pub overflow_x: Option<LayoutOverflow>,
+    /// Explicit vertical overflow policy, when a longhand was authored.
+    pub overflow_y: Option<LayoutOverflow>,
     /// Cell width reserved for each scrollable axis' scrollbar gutter.
     ///
     /// The gutter is transposed: horizontal scrolling reserves rows while
@@ -404,8 +411,8 @@ impl LayoutNode {
             align_self: None,
             overlay: false,
             overflow: LayoutOverflow::default(),
-            overflow_x: LayoutOverflow::Visible,
-            overflow_y: LayoutOverflow::Visible,
+            overflow_x: None,
+            overflow_y: None,
             scrollbar_width: 0,
             scroll: LayoutScroll::default(),
             intrinsic: None,
@@ -503,6 +510,8 @@ pub struct LayoutPlacement {
     pub scroll_extent: LayoutSize,
     /// Effective integer scroll offset after clamping to the content extent.
     pub scroll_offset: LayoutScroll,
+    /// Axes whose scroll ranges are enabled by the solved overflow policy.
+    pub scroll_axes: LayoutScrollAxes,
     /// Whether the clipped rectangle contains at least one cell.
     pub visible: bool,
     /// Whether this placement came from the explicit overlay list.
@@ -563,6 +572,8 @@ impl LayoutResult {
             fingerprint_u64(&mut hash, u64::from(placement.scroll_extent.height));
             fingerprint_u64(&mut hash, u64::from(placement.scroll_offset.columns));
             fingerprint_u64(&mut hash, u64::from(placement.scroll_offset.rows));
+            fingerprint_bool(&mut hash, placement.scroll_axes.columns);
+            fingerprint_bool(&mut hash, placement.scroll_axes.rows);
             fingerprint_bool(&mut hash, placement.visible);
             fingerprint_bool(&mut hash, placement.is_overlay);
             fingerprint_i32(&mut hash, placement.z_index);
@@ -1005,8 +1016,8 @@ struct IntrinsicStyleKey {
     align_content: LayoutAlign,
     align_self: Option<LayoutAlign>,
     overflow: LayoutOverflow,
-    overflow_x: LayoutOverflow,
-    overflow_y: LayoutOverflow,
+    overflow_x: Option<LayoutOverflow>,
+    overflow_y: Option<LayoutOverflow>,
     scrollbar_width: u32,
     scroll: LayoutScroll,
     intrinsic: Option<LayoutSize>,
@@ -1996,8 +2007,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_layout_align(&mut hash, node.align_self);
         fingerprint_bool(&mut hash, node.overlay);
         fingerprint_layout_overflow(&mut hash, node.overflow);
-        fingerprint_layout_overflow(&mut hash, node.overflow_x);
-        fingerprint_layout_overflow(&mut hash, node.overflow_y);
+        fingerprint_option_layout_overflow(&mut hash, node.overflow_x);
+        fingerprint_option_layout_overflow(&mut hash, node.overflow_y);
         fingerprint_u64(&mut hash, u64::from(node.scrollbar_width));
         fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
         fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
@@ -2602,6 +2613,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             clipped_rect: geometry.clipped_rect,
             scroll_extent: LayoutSize::default(),
             scroll_offset: LayoutScroll::default(),
+            scroll_axes: scroll_axes(node),
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             z_index: 0,
@@ -2659,7 +2671,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         absolute_containing_block: NodeBox,
     ) -> Result<ScrollGeometry, LayoutError> {
         if node.children.is_empty() {
-            return ScrollGeometry::new(available_width, available_height, node.scroll);
+            return ScrollGeometry::new(
+                available_width,
+                available_height,
+                node.scroll,
+                scroll_axes(node),
+            );
         }
         let main_available = match node.direction {
             LayoutAxis::Row => available_width,
@@ -2735,7 +2752,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 plans.insert(child.id, child_box);
             }
         }
-        let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
+        let scroll_geometry =
+            bounds.geometry(node.scroll, available_width, available_height, scroll_axes(node))?;
         let child_containing_block = NodeBox {
             x: absolute_containing_block
                 .x
@@ -2922,7 +2940,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 plans.insert(child.id, child_box);
             }
         }
-        let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
+        let scroll_geometry =
+            bounds.geometry(node.scroll, available_width, available_height, scroll_axes(node))?;
         let child_containing_block = NodeBox {
             x: absolute_containing_block
                 .x
@@ -3316,6 +3335,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 clipped_rect,
                 scroll_extent: LayoutSize { width: rect.width, height: rect.height },
                 scroll_offset: LayoutScroll::default(),
+                scroll_axes: LayoutScrollAxes::default(),
                 visible: is_visible(clipped_rect),
                 is_overlay: true,
                 z_index: overlay.z_index,
@@ -3437,6 +3457,7 @@ impl ScrollBounds {
         requested: LayoutScroll,
         available_width: Rat,
         available_height: Rat,
+        axes: LayoutScrollAxes,
     ) -> Result<ScrollGeometry, LayoutError> {
         let min_x = quantize(self.min_x)?;
         let max_x = quantize(self.max_x)?;
@@ -3459,12 +3480,20 @@ impl ScrollBounds {
         Ok(ScrollGeometry {
             extent,
             offset: LayoutScroll {
-                columns: requested
-                    .columns
-                    .min(u32::try_from(max_columns).map_err(|_| LayoutError::overflow())?),
-                rows: requested
-                    .rows
-                    .min(u32::try_from(max_rows).map_err(|_| LayoutError::overflow())?),
+                columns: if axes.columns {
+                    requested
+                        .columns
+                        .min(u32::try_from(max_columns).map_err(|_| LayoutError::overflow())?)
+                } else {
+                    0
+                },
+                rows: if axes.rows {
+                    requested
+                        .rows
+                        .min(u32::try_from(max_rows).map_err(|_| LayoutError::overflow())?)
+                } else {
+                    0
+                },
             },
             leading_x: min_x,
             leading_y: min_y,
@@ -3477,11 +3506,13 @@ impl ScrollGeometry {
         available_width: Rat,
         available_height: Rat,
         requested: LayoutScroll,
+        axes: LayoutScrollAxes,
     ) -> Result<Self, LayoutError> {
         ScrollBounds::new(available_width, available_height).geometry(
             requested,
             available_width,
             available_height,
+            axes,
         )
     }
 }
@@ -3659,6 +3690,16 @@ fn fingerprint_layout_overflow(hash: &mut u64, overflow: LayoutOverflow) {
     );
 }
 
+fn fingerprint_option_layout_overflow(hash: &mut u64, overflow: Option<LayoutOverflow>) {
+    match overflow {
+        Some(value) => {
+            fingerprint_u64(hash, 1);
+            fingerprint_layout_overflow(hash, value);
+        }
+        None => fingerprint_u64(hash, 0),
+    }
+}
+
 fn fingerprint_layout_length(hash: &mut u64, length: LayoutLength) {
     match length {
         LayoutLength::Fixed(value) => {
@@ -3707,10 +3748,17 @@ fn node_is_wrapped(node: &LayoutNode) -> bool {
 }
 
 fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
-    if node.overflow_x == LayoutOverflow::Visible && node.overflow_y == LayoutOverflow::Visible {
-        (node.overflow, node.overflow)
-    } else {
-        (node.overflow_x, node.overflow_y)
+    (node.overflow_x.unwrap_or(node.overflow), node.overflow_y.unwrap_or(node.overflow))
+}
+
+fn scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
+    let (horizontal, vertical) = overflow_axes(node);
+    let legacy_clip = node.overflow == LayoutOverflow::Clip
+        && node.overflow_x.is_none()
+        && node.overflow_y.is_none();
+    LayoutScrollAxes {
+        columns: horizontal.contains() || (legacy_clip && horizontal == LayoutOverflow::Clip),
+        rows: vertical.contains() || (legacy_clip && vertical == LayoutOverflow::Clip),
     }
 }
 

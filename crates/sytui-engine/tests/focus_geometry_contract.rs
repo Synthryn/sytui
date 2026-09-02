@@ -1,7 +1,8 @@
 use sytui_engine::{
     FocusDirection, FocusGeometry, FocusGeometryErrorKind, FocusQuery, FocusScrollDelta,
     FocusTarget, LayoutAdapter, LayoutAxis, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow,
-    LayoutPlacement, LayoutRect, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
+    LayoutPlacement, LayoutRect, LayoutRequest, LayoutScroll, LayoutScrollAxes, LayoutSize,
+    LayoutViewport,
 };
 
 fn placement(
@@ -21,6 +22,7 @@ fn placement(
         clipped_rect: Some(LayoutRect { x, y, width, height }),
         scroll_extent: LayoutSize { width, height },
         scroll_offset: LayoutScroll::default(),
+        scroll_axes: LayoutScrollAxes { columns: true, rows: true },
         visible: true,
         is_overlay: false,
         z_index: 0,
@@ -112,6 +114,24 @@ fn scroll_into_view_reports_nearest_owner_first_and_clamps() {
     assert_eq!(adjustments[1].container_id, 10);
     assert_eq!(adjustments[1].delta, FocusScrollDelta { columns: 1, rows: 0 });
     assert_eq!(adjustments[1].requested_offset.columns, 1);
+}
+
+#[test]
+fn scroll_into_view_skips_non_containing_outer_axis() {
+    let mut outer = placement(10, 0, 0, 4, 3, None);
+    outer.scroll_extent = LayoutSize { width: 12, height: 3 };
+    outer.scroll_axes.columns = false;
+    let mut inner = placement(11, 0, 0, 4, 3, Some(10));
+    inner.scroll_extent = LayoutSize { width: 10, height: 3 };
+    let target = placement(12, 9, 0, 2, 2, Some(11));
+    let placements = vec![outer, inner, target];
+
+    let adjustments = FocusGeometry::scroll_into_view(&placements, 12)
+        .expect("non-containing outer axis should remain valid");
+
+    assert_eq!(adjustments.len(), 1);
+    assert_eq!(adjustments[0].container_id, 11);
+    assert_eq!(adjustments[0].requested_offset.columns, 6);
 }
 
 #[test]

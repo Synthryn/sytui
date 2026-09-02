@@ -64,8 +64,8 @@ export interface NativeBuildConfiguration {
   readonly crate: "sytui-napi";
   readonly packageName: "@sytui/host-node";
   readonly contractId: "sytui.native.slice";
-  readonly contractRevision: "0.1";
-  readonly specRevision: "0.8";
+  readonly contractRevision: "0.2";
+  readonly specRevision: "0.9";
   readonly napiVersion: 4;
 }
 
@@ -74,8 +74,8 @@ export const NATIVE_BUILD_CONFIGURATION = Object.freeze({
   crate: "sytui-napi",
   packageName: "@sytui/host-node",
   contractId: "sytui.native.slice",
-  contractRevision: "0.1",
-  specRevision: "0.8",
+  contractRevision: "0.2",
+  specRevision: "0.9",
   napiVersion: 4,
 } satisfies NativeBuildConfiguration);
 

@@ -42,6 +42,11 @@ export function isNativeDefaultStyle(name: string, value: SlicePropertyValue): b
       return value.kind === "text" && value.value === "column";
     case "overflow":
       return value.kind === "text" && value.value === "visible";
+    case "overflowX":
+    case "overflowY":
+      return value.kind === "text" && value.value === "visible";
+    case "scrollbarWidth":
+      return value.kind === "integer" && value.value === 0n;
     case "pointerEvents":
       return value.kind === "text" && value.value === "auto";
     case "glyphProfile":

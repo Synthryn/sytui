@@ -13,10 +13,10 @@ use crate::{LayoutLength, PaintColor};
 /// Magic bytes at the start of a canonical `StyleIR` registry payload.
 pub const STYLE_REGISTRY_MAGIC: [u8; 4] = *b"SYRG";
 /// Registry revision currently emitted by the engine.
-pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 2);
+pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 3);
 /// SHA-256 digest of the checked-in registry manifest's canonical contents.
 pub const STYLE_REGISTRY_MANIFEST_DIGEST: &str =
-    "3e77f1f4e18a498808f9f656c6f33dd6609c01671aa59b017891ae76cee9f0c8";
+    "1e2758bed7554f24926668055f5c03ff3188f81d4efae559fbad3cf379932197";
 /// Namespace reserved for core properties.
 pub const STYLE_CORE_NAMESPACE: &str = "sytui.core";
 
@@ -3278,7 +3278,7 @@ mod tests {
         );
         let root = object(&parsed, "StyleIR registry manifest");
         assert_eq!(string_field(root, "contractId"), "sytui.style-registry");
-        assert_eq!(string_field(root, "revision"), "0.2");
+        assert_eq!(string_field(root, "revision"), "0.3");
         assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
         assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
         assert_eq!(string_field(root, "manifestDigest"), STYLE_REGISTRY_MANIFEST_DIGEST);
@@ -3561,7 +3561,7 @@ mod tests {
         );
         let vector_object = object(vector, "StyleIR registry vector");
         assert_eq!(string_field(vector_object, "id"), "all-value-kinds");
-        assert_eq!(string_field(vector_object, "revision"), "0.2");
+        assert_eq!(string_field(vector_object, "revision"), "0.3");
         let binary_bytes = decode_hex(string_field(vector_object, "canonicalBytesHex"));
         let frontend_bytes = decode_hex(string_field(vector_object, "frontendMetadataUtf8Hex"));
         assert_eq!(hex(&binary_bytes), string_field(vector_object, "canonicalBytesHex"));

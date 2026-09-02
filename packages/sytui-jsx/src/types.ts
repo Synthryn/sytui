@@ -2,6 +2,7 @@ import type {
   ContractError,
   DeclaredStyle,
   LengthValue,
+  OverflowValue,
   SemanticRole,
   SemanticRoleSemantics,
 } from "@sytui/spec";
@@ -17,6 +18,8 @@ import type {
   StyleUtilityVariantPrefix,
   StyleTheme,
 } from "@sytui/core";
+
+type OptionalOverflow = OverflowValue | undefined;
 
 export type UIKey = string | number | bigint;
 
@@ -217,7 +220,10 @@ export interface UILayoutStyle {
   readonly height?: UILength;
   readonly gap?: number;
   readonly padding?: number;
-  readonly overflow?: "clip" | "scroll" | "visible";
+  readonly overflow?: OverflowValue;
+  readonly overflowX?: OverflowValue;
+  readonly overflowY?: OverflowValue;
+  readonly scrollbarWidth?: number;
   readonly minWidth?: number;
   readonly minHeight?: number;
 }
@@ -604,7 +610,10 @@ const LAYOUT_KEYS = [
   "minHeight",
   "minWidth",
   "overflow",
+  "overflowX",
+  "overflowY",
   "padding",
+  "scrollbarWidth",
   "width",
 ] as const;
 const PAINT_KEYS = ["background", "border", "emphasis", "foreground", "truncate"] as const;
@@ -685,9 +694,8 @@ function authorStylePatch(
   const paint = optionalRecord(source.paint, `${label} paint`);
   const interaction = optionalRecord(source.interaction, `${label} interaction`);
   const glyphProfile = optionalString(source.glyphProfile, `${label} glyph profile`);
-  if (glyphProfile !== undefined && glyphProfile !== "unicode" && glyphProfile !== "ascii") {
+  if (glyphProfile !== undefined && glyphProfile !== "unicode" && glyphProfile !== "ascii")
     throw styleValueError(`${label}.glyphProfile`, glyphProfile, "unicode or ascii");
-  }
   return {
     ...(layout === undefined ? {} : { layout: authorLayout(layout, label) }),
     ...(paint === undefined ? {} : { paint: authorPaint(paint, label) }),
@@ -702,18 +710,11 @@ function authorLayout(
 ): NonNullable<AuthorStyle["layout"]> {
   assertKeys(source, LAYOUT_KEYS, `${label} layout`);
   const direction = optionalString(source.direction, `${label} direction`);
-  if (direction !== undefined && direction !== "column" && direction !== "row") {
+  if (direction !== undefined && direction !== "column" && direction !== "row")
     throw styleValueError(`${label}.direction`, direction, "column or row");
-  }
-  const overflow = optionalString(source.overflow, `${label} overflow`);
-  if (
-    overflow !== undefined &&
-    overflow !== "clip" &&
-    overflow !== "scroll" &&
-    overflow !== "visible"
-  ) {
-    throw styleValueError(`${label}.overflow`, overflow, "clip, scroll, or visible");
-  }
+  const overflow = optionalOverflow(source.overflow, `${label}.overflow`);
+  const overflowX = optionalOverflow(source.overflowX, `${label}.overflowX`);
+  const overflowY = optionalOverflow(source.overflowY, `${label}.overflowY`);
   return {
     ...(direction === undefined ? {} : { direction }),
     ...(source.width === undefined ? {} : { width: authorLength(source.width, `${label} width`) }),
@@ -725,6 +726,11 @@ function authorLayout(
       ? {}
       : { padding: requiredNumber(source.padding, `${label} padding`) }),
     ...(overflow === undefined ? {} : { overflow }),
+    ...(overflowX === undefined ? {} : { overflowX }),
+    ...(overflowY === undefined ? {} : { overflowY }),
+    ...(source.scrollbarWidth === undefined
+      ? {}
+      : { scrollbarWidth: requiredNumber(source.scrollbarWidth, `${label} scrollbarWidth`) }),
     ...(source.minWidth === undefined
       ? {}
       : { minWidth: requiredNumber(source.minWidth, `${label} minWidth`) }),
@@ -732,6 +738,13 @@ function authorLayout(
       ? {}
       : { minHeight: requiredNumber(source.minHeight, `${label} minHeight`) }),
   };
+}
+
+function optionalOverflow(value: UIPropValue | undefined, label: string): OptionalOverflow {
+  const valueText = optionalString(value, label);
+  if (valueText !== undefined && !["clip", "hidden", "scroll", "visible"].includes(valueText))
+    throw styleValueError(label, valueText, "clip, hidden, scroll, or visible");
+  return valueText;
 }
 
 function authorPaint(
@@ -764,9 +777,8 @@ function authorInteraction(
 ): NonNullable<AuthorStyle["interaction"]> {
   assertKeys(source, INTERACTION_KEYS, `${label} interaction`);
   const pointerEvents = optionalString(source.pointerEvents, `${label} pointer events`);
-  if (pointerEvents !== undefined && pointerEvents !== "auto" && pointerEvents !== "none") {
+  if (pointerEvents !== undefined && pointerEvents !== "auto" && pointerEvents !== "none")
     throw styleValueError(`${label}.pointerEvents`, pointerEvents, "auto or none");
-  }
   return {
     ...(source.disabled === undefined
       ? {}

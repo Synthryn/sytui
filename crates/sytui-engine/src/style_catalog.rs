@@ -23,14 +23,14 @@ pub use crate::style_registry::{
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 2);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 3);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "beb6dcab4eeb43b685e5286a6e94457b5e22aa1e58d44d4bfd748709d0682f7e";
+    "02be8cb76423687af7cbb2e1f6525f7cd0a3414da2f3c16c2b0daa73b4f45cf4";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -5451,8 +5451,8 @@ mod tests {
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.2");
-        assert_eq!(manifest_string(root, "registryRevision"), "0.2");
+        assert_eq!(manifest_string(root, "revision"), "0.3");
+        assert_eq!(manifest_string(root, "registryRevision"), "0.3");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
             manifest_string(root, "digestScope"),
@@ -5669,8 +5669,8 @@ mod tests {
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.2");
-        assert_eq!(manifest_string(vector, "registryRevision"), "0.2");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.3");
+        assert_eq!(manifest_string(vector, "registryRevision"), "0.3");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));
         let frontend = decode_hex(manifest_string(vector, "frontendMetadataUtf8Hex"));

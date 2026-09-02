@@ -5,6 +5,7 @@ import {
   type InteractionStyle,
   type LayoutStyle,
   type LengthValue,
+  type OverflowValue,
   type PaintStyle,
 } from "@sytui/spec";
 
@@ -76,6 +77,7 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | `min-w-${number}`
   | `min-h-${number}`
   | "overflow-clip"
+  | "overflow-hidden"
   | "overflow-scroll"
   | "overflow-visible"
   | StyleAttribute
@@ -143,7 +145,10 @@ export interface StyleLayoutPatch {
   readonly height?: LengthValue;
   readonly gap?: number;
   readonly padding?: number;
-  readonly overflow?: "clip" | "scroll" | "visible";
+  readonly overflow?: OverflowValue;
+  readonly overflowX?: OverflowValue;
+  readonly overflowY?: OverflowValue;
+  readonly scrollbarWidth?: number;
   readonly minWidth?: number;
   readonly minHeight?: number;
 }
@@ -288,6 +293,9 @@ export function toDeclaredStyle(style: StyleIR): DeclaredStyle {
       gap: style.layout.gap,
       padding: style.layout.padding,
       overflow: style.layout.overflow,
+      overflowX: style.layout.overflowX,
+      overflowY: style.layout.overflowY,
+      scrollbarWidth: style.layout.scrollbarWidth,
     }),
     paint: Object.freeze({
       foreground: style.paint.foreground,

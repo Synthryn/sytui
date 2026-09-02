@@ -123,8 +123,8 @@ fn maps_axis_overflow_hidden_and_checked_scrollbar_width() {
         .layout_request(LayoutViewport { columns: 20, rows: 8 })
         .expect("axis overflow styles map");
     let mapped = &request.root.children[0];
-    assert_eq!(mapped.overflow_x, LayoutOverflow::Scroll);
-    assert_eq!(mapped.overflow_y, LayoutOverflow::Hidden);
+    assert_eq!(mapped.overflow_x, Some(LayoutOverflow::Scroll));
+    assert_eq!(mapped.overflow_y, Some(LayoutOverflow::Hidden));
     assert_eq!(mapped.scrollbar_width, 1);
 }
 

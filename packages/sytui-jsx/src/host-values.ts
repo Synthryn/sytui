@@ -28,7 +28,10 @@ const STYLE_LAYOUT_KEYS = new Set([
   "minHeight",
   "minWidth",
   "overflow",
+  "overflowX",
+  "overflowY",
   "padding",
+  "scrollbarWidth",
   "width",
 ]);
 const STYLE_PAINT_KEYS = new Set(["background", "border", "emphasis", "foreground", "truncate"]);
@@ -136,7 +139,7 @@ function appendLayoutStyle(
     if (length !== null) styles.set(name, length);
     return;
   }
-  if (name === "direction" || name === "overflow") {
+  if (name === "direction" || name === "overflow" || name === "overflowX" || name === "overflowY") {
     styles.set(name, textStyleValue(value, `style.layout.${name}`));
     return;
   }

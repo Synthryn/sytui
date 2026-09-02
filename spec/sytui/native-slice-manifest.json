@@ -1,8 +1,8 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.1",
+  "revision": "0.2",
   "hashAlgorithm": "sha256",
-  "specRevision": "0.8",
+  "specRevision": "0.9",
   "protocolRevision": {
     "major": 0,
     "minor": 1
@@ -54,6 +54,11 @@
       "hex": "5359544500000100010003010000000000000050001800"
     }
   ],
-  "fuzzSeeds": ["mutation-commit", "event-resize", "operation-sequence-0", "wake-close-0"],
-  "manifestDigest": "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7"
+  "fuzzSeeds": [
+    "mutation-commit",
+    "event-resize",
+    "operation-sequence-0",
+    "wake-close-0"
+  ],
+  "manifestDigest": "18ecdf9d116e47e03ae58dabbab3e29e894dfd17d960c0cabf1de1767382b579"
 }

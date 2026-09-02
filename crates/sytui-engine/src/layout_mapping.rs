@@ -42,6 +42,7 @@ const STYLE_MAX_WIDTH: &str = "maxWidth";
 const STYLE_OVERFLOW: &str = "overflow";
 const STYLE_OVERFLOW_X: &str = "overflow-x";
 const STYLE_OVERFLOW_Y: &str = "overflow-y";
+const STYLE_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
 const STYLE_PADDING: &str = "padding";
 const STYLE_WIDTH: &str = "width";
 const STYLE_MARGIN: &str = "margin";
@@ -320,6 +321,9 @@ impl LayoutMapper {
                 STYLE_OVERFLOW => overflow = Some(parse_overflow(value)?),
                 STYLE_OVERFLOW_X | "overflowX" => overflow_x = Some(parse_overflow(value)?),
                 STYLE_OVERFLOW_Y | "overflowY" => overflow_y = Some(parse_overflow(value)?),
+                STYLE_SCROLLBAR_WIDTH | "scrollbar-width" => {
+                    node.scrollbar_width = self.dimension(value, key)?;
+                }
                 STYLE_PADDING => node.padding = uniform_insets(self.dimension(value, key)?),
                 STYLE_WIDTH => {
                     node.width = self.length(value, key, parent_axis == LayoutAxis::Row)?;
@@ -386,8 +390,8 @@ impl LayoutMapper {
         if let Some(value) = overflow {
             node.overflow = value;
         }
-        node.overflow_x = overflow_x.unwrap_or(node.overflow);
-        node.overflow_y = overflow_y.unwrap_or(node.overflow);
+        node.overflow_x = overflow_x;
+        node.overflow_y = overflow_y;
         if block_display {
             node.direction = LayoutAxis::Column;
             node.reverse = false;
@@ -851,16 +855,16 @@ mod tests {
             .map_styles_for_parent(&styles, &mut node, LayoutAxis::Row)
             .expect("axis overflow styles map");
         assert_eq!(node.overflow, LayoutOverflow::Scroll);
-        assert_eq!(node.overflow_x, LayoutOverflow::Hidden);
-        assert_eq!(node.overflow_y, LayoutOverflow::Scroll);
+        assert_eq!(node.overflow_x, Some(LayoutOverflow::Hidden));
+        assert_eq!(node.overflow_y, None);
 
         let hidden = BTreeMap::from([(String::from(STYLE_OVERFLOW), text("hidden"))]);
         mapper()
             .map_styles_for_parent(&hidden, &mut node, LayoutAxis::Row)
             .expect("hidden overflow maps");
         assert_eq!(node.overflow, LayoutOverflow::Hidden);
-        assert_eq!(node.overflow_x, LayoutOverflow::Hidden);
-        assert_eq!(node.overflow_y, LayoutOverflow::Hidden);
+        assert_eq!(node.overflow_x, None);
+        assert_eq!(node.overflow_y, None);
     }
 
     #[test]

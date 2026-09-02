@@ -305,8 +305,8 @@ fn axis_overflow_clips_only_the_selected_axis() {
     child.height = LayoutLength::fixed(6);
 
     let mut root = root(vec![child], 4, 4);
-    root.overflow_x = LayoutOverflow::Clip;
-    root.overflow_y = LayoutOverflow::Visible;
+    root.overflow_x = Some(LayoutOverflow::Clip);
+    root.overflow_y = Some(LayoutOverflow::Visible);
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 6 }, root))
         .expect("axis overflow should solve");
@@ -315,6 +315,51 @@ fn axis_overflow_clips_only_the_selected_axis() {
         placement(&result, 2).clipped_rect,
         Some(LayoutRect { x: 0, y: 0, width: 4, height: 6 })
     );
+}
+
+#[test]
+fn explicit_axis_policy_contains_only_scrollable_ranges() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(8);
+    child.height = LayoutLength::fixed(6);
+
+    let mut root = root(vec![child], 4, 4);
+    root.overflow = LayoutOverflow::Scroll;
+    root.overflow_x = Some(LayoutOverflow::Visible);
+    root.overflow_y = Some(LayoutOverflow::Hidden);
+    root.scroll = LayoutScroll { columns: 99, rows: 99 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 4 }, root))
+        .expect("explicit axis containment should solve");
+
+    let root_placement = placement(&result, 1);
+    assert!(!root_placement.scroll_axes.columns);
+    assert!(root_placement.scroll_axes.rows);
+    assert_eq!(root_placement.scroll_offset, LayoutScroll { columns: 0, rows: 2 });
+    assert_eq!(placement(&result, 2).rect, LayoutRect { x: 0, y: -2, width: 8, height: 6 });
+    assert_eq!(
+        placement(&result, 2).clipped_rect,
+        Some(LayoutRect { x: 0, y: 0, width: 4, height: 4 })
+    );
+}
+
+#[test]
+fn explicit_clip_axis_does_not_reuse_legacy_scroll_compatibility() {
+    let mut child = LayoutNode::new(2);
+    child.width = LayoutLength::fixed(8);
+    child.height = LayoutLength::fixed(1);
+
+    let mut root = root(vec![child], 4, 1);
+    root.overflow = LayoutOverflow::Clip;
+    root.overflow_x = Some(LayoutOverflow::Clip);
+    root.scroll = LayoutScroll { columns: 99, rows: 0 };
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, root))
+        .expect("explicit clip axis should solve");
+
+    assert!(!placement(&result, 1).scroll_axes.columns);
+    assert_eq!(placement(&result, 1).scroll_offset.columns, 0);
+    assert_eq!(placement(&result, 2).rect.x, 0);
 }
 
 #[test]
