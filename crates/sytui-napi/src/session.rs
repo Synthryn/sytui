@@ -39,8 +39,8 @@ use sytui_terminal::{
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
 use crate::terminal::{
-    DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal, NativeTerminalMode,
-    NativeTerminalRestorationOwner,
+    CommittedFrameError, DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES, DEFAULT_ROWS, NativeTerminal,
+    NativeTerminalMode, NativeTerminalRestorationOwner,
 };
 
 use crate::{
@@ -1533,12 +1533,20 @@ fn write_commit_output(
     #[cfg(not(test))]
     let force_failure = false;
     let (write_result, expected_bytes) = if force_failure {
-        (Err(BindingError::invalid_state("native terminal output made partial progress")), None)
+        (
+            Err(CommittedFrameError::Output(BindingError::invalid_state(
+                "native terminal output made partial progress",
+            ))),
+            None,
+        )
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
         let envelope = KittyFrameEnvelope::new(frame.ansi().bytes().to_vec());
         let maximum_writes = envelope.len().max(1);
         (
-            runtime.terminal.write_frame_envelope(&envelope, None, maximum_writes, cancel),
+            runtime
+                .terminal
+                .write_frame_envelope(&envelope, None, maximum_writes, cancel)
+                .map_err(CommittedFrameError::Output),
             Some(envelope.len()),
         )
     } else {
@@ -1554,7 +1562,20 @@ fn write_commit_output(
     };
     let receipt = match write_result {
         Ok(receipt) => receipt,
-        Err(error) => {
+        Err(CommittedFrameError::Preparation(error)) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction: context.transaction,
+                    full_frame: context.full_frame,
+                },
+            );
+            return Err(());
+        }
+        Err(CommittedFrameError::Output(error)) => {
             let _ = runtime.terminal.take_output(usize::MAX);
             publish_output_failure(
                 state,
@@ -3879,7 +3900,7 @@ mod viewport_tests {
     use crate::terminal::NativeTerminalMode;
     use crate::{
         NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
-        NativeOutputProfile, NativeTerminalModes,
+        NativeOutputProfile, NativeTargetBinding, NativeTerminalModes,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -4144,6 +4165,46 @@ mod viewport_tests {
 
         assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
         assert_eq!(session.pending_events_handle().expect("pending event query"), 0);
+    }
+
+    #[test]
+    fn failed_frame_lowering_does_not_publish_engine_or_output_state() {
+        let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
+        let mut invalid = context(1);
+        invalid.target_bindings = Some(vec![NativeTargetBinding {
+            public_node: String::from("9001"),
+            native_node: String::from("999"),
+            generation: String::from("1"),
+        }]);
+        session
+            .commit_with_context_handle(&root_batch(1), invalid)
+            .expect("lowering failure is discovered during execution");
+        for _ in 0..100_000 {
+            if session.pending_ready_events_handle().expect("ready event query") > 0 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        let error = session
+            .drain_events_handle(1)
+            .expect_err("invalid target lowering must fail the frame");
+        assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+        assert!(!session.output_desynchronized_for_test());
+        assert_eq!(session.pending_output_handle().expect("output query"), 0);
+        assert!(!session.failed_commit_requires_recovery_handle().expect("failed recovery state"));
+        assert_eq!(
+            session.failed_commit_transaction_handle().expect("failed transaction witness"),
+            Some(String::from("1"))
+        );
+        assert!(session.last_applied_commit_handle().expect("applied query").is_none());
+        assert_eq!(session.last_frame_revision_handle().expect("revision query"), None);
+
+        session
+            .commit_with_context_handle(&styled_root_batch(2), context(2))
+            .expect("next frame can recover without a terminal repaint");
+        let events = drain_ready_events(&session, 1);
+        assert_eq!(events[0].transaction, "2");
+        assert!(!session.drain_output_handle(u32::MAX).expect("recovered output").is_empty());
     }
 
     #[test]
@@ -5077,6 +5138,9 @@ mod retained_hybrid_scene_tests {
             failed.output_recovery_transaction_handle().expect("recovery witness"),
             Some(String::from("1"))
         );
+        assert!(failed.last_applied_commit_handle().expect("failed applied witness").is_none());
+        assert!(failed.last_graphics_plan_for_test().expect("failed graphics witness").is_none());
+        assert_eq!(failed.last_frame_revision_handle().expect("failed frame revision"), None);
         assert!(failed.drain_output_handle(u32::MAX).is_err());
 
         failed
