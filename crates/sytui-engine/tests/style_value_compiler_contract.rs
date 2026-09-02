@@ -4,10 +4,10 @@
 )]
 
 use sytui_engine::{
-    CompiledStyleValue, LayoutLength, MAX_STYLE_VALUE_SLOTS, StyleLength, StyleTokenReference,
-    StyleValue, StyleValueCompileErrorKind, StyleValueCompiler, StyleValueSlotExpression,
-    canonical_style_catalog, compile_style_source, compile_style_utility, parse_utility_token,
-    tokenize_utility_list,
+    CompiledStyleValue, LayoutLength, MAX_STYLE_VALUE_SLOTS, STYLE_UTILITY_INVENTORY, StyleLength,
+    StyleTokenReference, StyleValue, StyleValueCompileErrorKind, StyleValueCompiler,
+    StyleValueSlotExpression, canonical_style_catalog, compile_style_source, compile_style_utility,
+    parse_utility_token, tokenize_utility_list,
 };
 
 fn catalog() -> &'static sytui_engine::StyleCatalog {
@@ -16,6 +16,17 @@ fn catalog() -> &'static sytui_engine::StyleCatalog {
 
 fn token(source: &str) -> sytui_engine::UtilityToken {
     parse_utility_token(source).expect("utility token")
+}
+
+fn inventory_sample(pattern: &str) -> String {
+    for (placeholder, value) in
+        [("<length>", "1"), ("<cells>", "1"), ("<percent>", "50"), ("<color>", "red")]
+    {
+        if pattern.contains(placeholder) {
+            return pattern.replace(placeholder, value);
+        }
+    }
+    pattern.to_owned()
 }
 
 #[test]
@@ -65,6 +76,20 @@ fn ambiguous_ring_namespace_uses_the_value_type() {
 }
 
 #[test]
+fn every_canonical_utility_contract_has_a_matching_compiler_property() {
+    for contract in STYLE_UTILITY_INVENTORY {
+        let source = inventory_sample(contract.utility());
+        let result = compile_style_utility(catalog(), &token(&source));
+        assert!(result.is_ok(), "{} rejected", contract.utility());
+        let declaration = result.expect("canonical utility");
+        let property = catalog()
+            .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, contract.property())
+            .expect("catalog property");
+        assert_eq!(declaration.property(), property.id(), "{}", contract.utility());
+    }
+}
+
+#[test]
 fn arbitrary_properties_are_checked_against_the_catalog() {
     let overflow = compile_style_utility(catalog(), &token("[overflow:hidden]")).expect("overflow");
     assert_eq!(overflow.value().static_value(), Some(&StyleValue::enum_member("hidden")));
@@ -98,6 +123,53 @@ fn variables_and_functions_allocate_typed_slots_without_string_reassembly() {
     assert_eq!(slot.index(), 0);
     assert_eq!(slot.expression().name(), "calc");
     assert_eq!(slot.expression().arguments(), &["100%-2c".to_owned()]);
+}
+
+#[test]
+fn variants_use_catalog_admission_for_data_viewport_and_rejected_conditions() {
+    let viewport = compile_style_utility(catalog(), &token("@compact:bg-red"))
+        .expect("named viewport condition");
+    assert_eq!(viewport.provenance().prefixes().len(), 1);
+
+    let data = compile_style_utility(catalog(), &token(r"data-\[state\=open\]:bg-red"))
+        .expect("data condition");
+    assert_eq!(data.provenance().prefixes().len(), 1);
+
+    for source in ["@container:bg-red", "@container-sm:bg-red", "group-hover:bg-red"] {
+        let error =
+            compile_style_utility(catalog(), &token(source)).expect_err("unsupported condition");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
+    }
+}
+
+#[test]
+fn custom_property_names_share_one_bounded_var_grammar() {
+    let direct = compile_style_utility(catalog(), &token("w-(--panel-width)"))
+        .expect("direct custom property");
+    assert_eq!(direct.value().slot().expect("slot").expression().name(), "--panel-width");
+
+    for source in ["w-(--)", "w-[var(--)]", "w-[var(foo)]", "w-[var(--bad:name)]"] {
+        let error = compile_style_utility(catalog(), &token(source)).expect_err("invalid variable");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariable, "{source}");
+    }
+
+    let theme = compile_style_utility(catalog(), &token("w-[theme(--)]"))
+        .expect("theme token keeps its general grammar");
+    assert_eq!(theme.value().slot().expect("slot").expression().name(), "--");
+}
+
+#[test]
+fn alpha_decimal_bounds_are_checked_before_channel_rounding() {
+    for source in ["bg-[rgba(1,2,3,-0.001)]", "bg-[rgba(1,2,3,1.001)]"] {
+        let error = compile_style_utility(catalog(), &token(source)).expect_err("alpha bounds");
+        assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidValue, "{source}");
+    }
+    let rounded =
+        compile_style_utility(catalog(), &token("bg-[rgba(1,2,3,0.001)]")).expect("in-range alpha");
+    assert_eq!(
+        rounded.value().static_value(),
+        Some(&StyleValue::Color(sytui_engine::PaintColor::rgba(1, 2, 3, 0)))
+    );
 }
 
 #[test]

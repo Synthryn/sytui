@@ -19,6 +19,8 @@ pub const MAX_STYLE_VALUE_SLOTS: usize = 64;
 pub const MAX_STYLE_VALUE_FUNCTION_ARGUMENTS: usize = 16;
 /// Maximum nested function depth accepted by the value parser.
 pub const MAX_STYLE_VALUE_FUNCTION_DEPTH: usize = 8;
+/// Maximum UTF-8 bytes in one custom-property name.
+pub const MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES: usize = 128;
 
 /// Stable classification for typed utility compilation failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -393,19 +395,6 @@ impl<'a> StyleValueCompiler<'a> {
         result
     }
 
-    /// Compile one already-tokenized utility token.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the token, variant, property, or value is outside
-    /// the canonical typed utility boundary.
-    pub fn compile(
-        &mut self,
-        token: &UtilityToken,
-    ) -> Result<CompiledStyleDeclaration, StyleValueCompileError> {
-        self.compile_token(token)
-    }
-
     /// Compile an already-tokenized utility list transactionally.
     ///
     /// # Errors
@@ -430,19 +419,6 @@ impl<'a> StyleValueCompiler<'a> {
         Ok(StyleValueCompilation { declarations, slots: self.slots[slot_start..].to_vec() })
     }
 
-    /// Compile an already-tokenized utility list.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when any token fails admission or the slot budget is
-    /// exceeded.
-    pub fn compile_tokens(
-        &mut self,
-        parsed: &ParsedUtilityList,
-    ) -> Result<StyleValueCompilation, StyleValueCompileError> {
-        self.compile_list(parsed)
-    }
-
     /// Tokenize and compile one source list transactionally.
     ///
     /// # Errors
@@ -463,7 +439,7 @@ impl<'a> StyleValueCompiler<'a> {
     ) -> Result<CompiledStyleDeclaration, StyleValueCompileError> {
         self.validate_variants(token)?;
         let body = token.unescaped_body();
-        let spec = utility_spec(&body).ok_or_else(|| {
+        let spec = utility_spec(self.catalog, &body).ok_or_else(|| {
             compile_error(
                 StyleValueCompileErrorKind::UnknownUtility,
                 token.body_span(),
@@ -516,24 +492,17 @@ impl<'a> StyleValueCompiler<'a> {
     fn validate_variants(&self, token: &UtilityToken) -> Result<(), StyleValueCompileError> {
         for prefix in token.prefixes() {
             let name = prefix.unescaped();
-            if name.starts_with('@') {
-                if name.len() <= 1 {
-                    return Err(compile_error(
-                        StyleValueCompileErrorKind::InvalidVariant,
-                        prefix.span(),
-                        None,
-                        &name,
-                        "named utility conditions require a non-empty name",
-                    ));
-                }
-                continue;
-            }
             let supported = self.catalog.variant_contracts().iter().any(|contract| {
                 contract.is_supported()
                     && (contract.prefix() == name
                         || variant_matches_pattern(contract.prefix(), &name))
             });
-            if !supported {
+            let unsupported_container = name.strip_prefix('@').is_some_and(|condition| {
+                condition == "container"
+                    || condition.starts_with("container-")
+                    || condition.starts_with("cq-")
+            });
+            if !supported || unsupported_container {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::InvalidVariant,
                     prefix.span(),
@@ -849,161 +818,68 @@ pub fn compile_style_source(
     StyleValueCompiler::new(catalog).compile_source(source)
 }
 
-/// Compile one token with a fresh slot table.
-///
-/// # Errors
-///
-/// Returns an error when the token, variant, property, or value is outside
-/// the canonical typed utility boundary.
-pub fn compile_utility_token(
-    catalog: &StyleCatalog,
-    token: &UtilityToken,
-) -> Result<CompiledStyleDeclaration, StyleValueCompileError> {
-    compile_style_utility(catalog, token)
-}
-
-/// Compile one tokenized list with a fresh slot table.
-///
-/// # Errors
-///
-/// Returns an error when any token fails admission or the slot budget is
-/// exceeded.
-pub fn compile_utility_list(
-    catalog: &StyleCatalog,
-    parsed: &ParsedUtilityList,
-) -> Result<StyleValueCompilation, StyleValueCompileError> {
-    compile_style_utilities(catalog, parsed)
-}
-
-/// Tokenize and compile one source list with a fresh slot table.
-///
-/// # Errors
-///
-/// Returns an error when tokenization or typed value admission fails.
-pub fn compile_utility_source(
-    catalog: &StyleCatalog,
-    source: &str,
-) -> Result<StyleValueCompilation, StyleValueCompileError> {
-    compile_style_source(catalog, source)
-}
-
-/// Tokenize and compile one source list with a fresh slot table.
-///
-/// # Errors
-///
-/// Returns an error when tokenization or typed value admission fails.
-pub fn compile_utility(
-    catalog: &StyleCatalog,
-    source: &str,
-) -> Result<StyleValueCompilation, StyleValueCompileError> {
-    compile_style_source(catalog, source)
-}
-
-/// Compile one token with a fresh slot table.
-///
-/// # Errors
-///
-/// Returns an error when the token, variant, property, or value is outside
-/// the canonical typed utility boundary.
-pub fn compile_style_value(
-    catalog: &StyleCatalog,
-    token: &UtilityToken,
-) -> Result<CompiledStyleDeclaration, StyleValueCompileError> {
-    compile_style_utility(catalog, token)
-}
-
-/// Compatibility spelling for one compiled declaration.
-pub type StyleUtilityCompilation = CompiledStyleDeclaration;
-/// Compatibility spelling for one compiled declaration.
-pub type StyleUtilityDeclaration = CompiledStyleDeclaration;
-/// Compatibility spelling for one compiled declaration.
-pub type StyleValueDeclaration = CompiledStyleDeclaration;
-/// Compatibility spelling for one compiled declaration.
-pub type StyleCompiledDeclaration = CompiledStyleDeclaration;
-/// Compatibility spelling for a compiled value.
-pub type StyleCompiledValue = CompiledStyleValue;
-/// Compatibility spelling for a compiled utility value.
-pub type StyleUtilityValue = CompiledStyleValue;
-/// Compatibility spelling for the compiler error.
-pub type StyleValueCompilerError = StyleValueCompileError;
-/// Compatibility spelling for an opaque dynamic slot identity.
-pub type StyleValueSlotReference = StyleValueSlotId;
-
 #[derive(Clone, Debug)]
 struct UtilitySpec {
     property: String,
     value: String,
 }
 
-fn utility_spec(body: &str) -> Option<UtilitySpec> {
-    let static_value = match body {
-        "row" => Some(("direction", "row")),
-        "col" => Some(("direction", "column")),
-        "grow" => Some(("flex-grow", "1")),
-        "overflow-clip" => Some(("overflow", "clip")),
-        "overflow-hidden" => Some(("overflow", "hidden")),
-        "overflow-scroll" => Some(("overflow", "scroll")),
-        "overflow-visible" => Some(("overflow", "visible")),
-        "justify-center" => Some(("justify-content", "center")),
-        "bold" => Some(("font-weight", "bold")),
-        "italic" => Some(("font-style", "italic")),
-        "underline" => Some(("text-decoration", "underline")),
-        "truncate" => Some(("text-overflow", "ellipsis")),
-        "selectable" => Some(("selectable", "true")),
-        "disabled" => Some(("disabled", "true")),
-        "focusable" => Some(("focusable", "true")),
-        "pointer-events-auto" => Some(("pointer-events", "auto")),
-        "pointer-events-none" => Some(("pointer-events", "none")),
-        _ => None,
-    };
-    if let Some((property, value)) = static_value {
-        return Some(UtilitySpec { property: property.to_owned(), value: value.to_owned() });
-    }
-
-    for (namespace, property) in [
-        ("min-w", "min-width"),
-        ("min-h", "min-height"),
-        ("gap", "gap"),
-        ("p", "padding"),
-        ("w", "width"),
-        ("h", "height"),
-        ("opacity", "opacity"),
-        ("rounded", "border-radius"),
-        ("fg", "color"),
-        ("text", "color"),
-        ("bg", "background-color"),
-        ("border", "border-color"),
-    ] {
-        let marker = format!("{namespace}-");
-        if let Some(value) = body.strip_prefix(&marker) {
-            let value = unwrap_arbitrary(value)?;
-            if value.is_empty() {
-                return None;
-            }
-            return Some(UtilitySpec { property: property.to_owned(), value });
-        }
-    }
-    if let Some(value) = body.strip_prefix("ring-") {
-        let value = unwrap_arbitrary(value)?;
-        if value.is_empty() {
-            return None;
-        }
-        let (hint, value_without_hint) = split_type_hint(&value);
-        let numeric = hint == Some("length") || looks_like_length(value_without_hint);
-        let color = hint == Some("color") || (!numeric && looks_like_color(value_without_hint));
-        if color == numeric {
-            return None;
-        }
-        return Some(UtilitySpec {
-            property: if color { "outline-color" } else { "outline-width" }.to_owned(),
-            value,
-        });
-    }
+fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
     if body.starts_with('[') && body.ends_with(']') {
         let pair = split_property_pair(&body[1..body.len() - 1])?;
         return Some(UtilitySpec { property: pair.0.to_owned(), value: pair.1.to_owned() });
     }
-    None
+    let mut candidates = Vec::new();
+    for contract in catalog.utility_contracts() {
+        if contract.utility() == body {
+            let value = contract
+                .values()
+                .first()
+                .copied()
+                // grow is the only closed utility whose value is implicit.
+                .or_else(|| (contract.property() == "flex-grow").then_some("1"))?;
+            let property = catalog
+                .property_for_utility(body)
+                .map_or_else(|| contract.property(), StyleCatalogEntry::name);
+            return Some(UtilitySpec { property: property.to_owned(), value: value.to_owned() });
+        }
+        let Some((kind, raw)) = utility_pattern_value(contract.utility(), body) else {
+            continue;
+        };
+        let value = unwrap_arbitrary(raw)?;
+        let (_, value_without_hint) = split_type_hint(&value);
+        if value.is_empty() || (kind == "color" && !looks_like_color(value_without_hint)) {
+            continue;
+        }
+        let property = catalog
+            .property_for_utility(body)
+            .map_or_else(|| contract.property(), StyleCatalogEntry::name);
+        candidates.push((kind, property, value));
+    }
+    if candidates.len() == 1 {
+        let (_, property, value) = candidates.pop()?;
+        return Some(UtilitySpec { property: property.to_owned(), value });
+    }
+    let value = candidates.first()?.2.clone();
+    let (hint, value_without_hint) = split_type_hint(&value);
+    let numeric = hint == Some("length") || looks_like_length(value_without_hint);
+    let color = hint == Some("color") || (!numeric && looks_like_color(value_without_hint));
+    if color == numeric {
+        return None;
+    }
+    let kind = if color { "color" } else { "cells" };
+    let (_, property, value) =
+        candidates.into_iter().find(|(candidate, _, _)| *candidate == kind)?;
+    Some(UtilitySpec { property: property.to_owned(), value })
+}
+
+fn utility_pattern_value<'a>(pattern: &'a str, body: &'a str) -> Option<(&'a str, &'a str)> {
+    let open = pattern.find('<')?;
+    let close = pattern[open..].find('>')? + open;
+    let prefix = &pattern[..open];
+    let suffix = &pattern[close + 1..];
+    let value = body.strip_prefix(prefix)?.strip_suffix(suffix)?;
+    (!value.is_empty()).then_some((&pattern[open + 1..close], value))
 }
 
 fn unwrap_arbitrary(value: &str) -> Option<String> {
@@ -1038,12 +914,43 @@ fn split_property_pair(value: &str) -> Option<(&str, &str)> {
 }
 
 fn variant_matches_pattern(pattern: &str, value: &str) -> bool {
-    let Some(open) = pattern.find('<') else { return false };
-    let Some(close_offset) = pattern[open..].find('>') else { return false };
-    let close = open + close_offset;
-    value.starts_with(&pattern[..open])
-        && value.ends_with(&pattern[close + 1..])
-        && value.len() > pattern.len() - (close - open + 1)
+    let mut pattern_cursor = 0;
+    let mut value_cursor = 0;
+    while pattern_cursor < pattern.len() {
+        let Some(relative_open) = pattern[pattern_cursor..].find('<') else {
+            return value[value_cursor..] == pattern[pattern_cursor..];
+        };
+        let open = pattern_cursor + relative_open;
+        let literal = &pattern[pattern_cursor..open];
+        if !value[value_cursor..].starts_with(literal) {
+            return false;
+        }
+        value_cursor += literal.len();
+        let Some(relative_close) = pattern[open..].find('>') else {
+            return false;
+        };
+        let close = open + relative_close;
+        let Some(relative_next_open) = pattern[close + 1..].find('<') else {
+            let suffix = &pattern[close + 1..];
+            let remaining = &value[value_cursor..];
+            if !remaining.ends_with(suffix) {
+                return false;
+            }
+            let captured = &remaining[..remaining.len() - suffix.len()];
+            return !captured.is_empty();
+        };
+        let next_open = close + 1 + relative_next_open;
+        let next_literal = &pattern[close + 1..next_open];
+        let Some(next_literal_start) = value[value_cursor..].find(next_literal) else {
+            return false;
+        };
+        if next_literal_start == 0 {
+            return false;
+        }
+        value_cursor += next_literal_start + next_literal.len();
+        pattern_cursor = next_open;
+    }
+    value_cursor == value.len()
 }
 
 fn split_type_hint(value: &str) -> (Option<&str>, &str) {
@@ -1093,29 +1000,34 @@ fn dynamic_expression(
     schema: &StyleValueType,
 ) -> Result<StyleValueSlotExpression, (StyleValueCompileErrorKind, String)> {
     if value.starts_with("--") {
-        return StyleTokenReference::named(value.to_owned())
+        return custom_property_reference(value)
             .map(StyleValueSlotExpression::Variable)
-            .map_err(|error| (StyleValueCompileErrorKind::InvalidVariable, error.to_string()));
+            .map_err(|error| (StyleValueCompileErrorKind::InvalidVariable, error));
     }
-    let Some((name, arguments)) = function_parts(value) else {
+    let Some((function, arguments)) = function_parts(value) else {
         return Err((
             StyleValueCompileErrorKind::InvalidValue,
             "dynamic value must be a variable or supported function".to_owned(),
         ));
     };
-    if matches!(name, "var" | "theme") {
-        if arguments.len() != 1 || (name == "var" && !arguments[0].trim().starts_with("--")) {
+    if matches!(function, "var" | "theme") {
+        if arguments.len() != 1 || (function == "var" && !arguments[0].trim().starts_with("--")) {
             return Err((
                 StyleValueCompileErrorKind::InvalidVariable,
                 "var() and theme() require one token name".to_owned(),
             ));
         }
-        let name = arguments[0].trim();
-        let reference = StyleTokenReference::named(name.to_owned())
-            .map_err(|error| (StyleValueCompileErrorKind::InvalidVariable, error.to_string()))?;
+        let token_name = arguments[0].trim();
+        let reference = if function == "var" {
+            custom_property_reference(token_name)
+        } else {
+            StyleTokenReference::named(token_name.to_owned()).map_err(|error| error.to_string())
+        };
+        let reference =
+            reference.map_err(|error| (StyleValueCompileErrorKind::InvalidVariable, error))?;
         return Ok(StyleValueSlotExpression::Variable(reference));
     }
-    if !matches!(name, "calc" | "min" | "max" | "clamp")
+    if !matches!(function, "calc" | "min" | "max" | "clamp")
         || !matches!(
             schema,
             StyleValueType::Length { .. }
@@ -1126,10 +1038,25 @@ fn dynamic_expression(
     {
         return Err((
             StyleValueCompileErrorKind::UnsupportedFunction,
-            format!("function {name} is not admitted by the property schema"),
+            format!("function {function} is not admitted by the property schema"),
         ));
     }
-    Ok(StyleValueSlotExpression::Function { name: name.to_owned(), arguments })
+    Ok(StyleValueSlotExpression::Function { name: function.to_owned(), arguments })
+}
+
+fn custom_property_reference(value: &str) -> Result<StyleTokenReference, String> {
+    if !value.starts_with("--")
+        || value.len() <= 2
+        || value.len() > MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES
+        || !value[2..]
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'/'))
+    {
+        return Err(format!(
+            "custom property name must be a bounded --identifier of at most {MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES} bytes"
+        ));
+    }
+    StyleTokenReference::named(value.to_owned()).map_err(|error| error.to_string())
 }
 
 fn function_parts(value: &str) -> Option<(&str, Vec<String>)> {
@@ -1556,6 +1483,9 @@ fn parse_alpha(value: &str) -> Result<u8, String> {
     if value.contains('.') {
         let scaled = parse_scaled(value, 3)
             .map_err(|_| "alpha decimal must be between 0 and 1".to_owned())?;
+        if !(0..=1_000).contains(&scaled) {
+            return Err("alpha decimal must be between 0 and 1".to_owned());
+        }
         return u8::try_from(
             scaled
                 .checked_mul(255)
