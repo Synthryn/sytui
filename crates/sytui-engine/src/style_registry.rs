@@ -16,7 +16,7 @@ pub const STYLE_REGISTRY_MAGIC: [u8; 4] = *b"SYRG";
 pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 1);
 /// SHA-256 digest of the checked-in registry manifest's canonical contents.
 pub const STYLE_REGISTRY_MANIFEST_DIGEST: &str =
-    "7a58026d1a3632e0a6d37824943e8294b93ea5d26926f456e130f7abb2c273f9";
+    "f27cf5c6043a92a6f6ae0bb912a814535d9e82efd5e8e54917ddfa2c870b930f";
 /// Namespace reserved for core properties.
 pub const STYLE_CORE_NAMESPACE: &str = "sytui.core";
 
@@ -1137,7 +1137,7 @@ impl StyleRegistry {
         output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
         output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
         output.push_str("export interface StylePropertyMetadata { readonly id: number; readonly namespace: string; readonly name: string; readonly valueType: StyleValueType; readonly initialValue: StyleInitialValue; readonly inheritance: \"inherited\" | \"not-inherited\"; readonly fallback: \"composited-media\" | \"media\" | \"enhanced-cell\" | \"cell\" | \"unsupported\" }\n");
-        output.push_str("export const STYLE_PROPERTIES: readonly StylePropertyMetadata[] = [\n");
+        output.push_str("export const STYLE_PROPERTIES = [\n");
         for entry in &self.entries {
             let _ = writeln!(
                 output,
@@ -1152,6 +1152,16 @@ impl StyleRegistry {
             );
         }
         output.push_str("] as const;\n");
+        output.push_str("export type StylePropertyId = typeof STYLE_PROPERTIES[number][\"id\"];\n");
+        output.push_str(
+            "export type StylePropertyName = typeof STYLE_PROPERTIES[number][\"name\"];\n",
+        );
+        output.push_str(
+            "export type StylePropertyValueKind = typeof STYLE_PROPERTIES[number][\"valueType\"][\"kind\"];\n",
+        );
+        output.push_str(
+            "export type StylePropertyFallback = typeof STYLE_PROPERTIES[number][\"fallback\"];\n",
+        );
         if output.len() > MAX_STYLE_FRONTEND_METADATA_BYTES {
             return Err(limit_error("generated style metadata exceeds its byte budget"));
         }

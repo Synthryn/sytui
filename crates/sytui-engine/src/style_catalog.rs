@@ -25,7 +25,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "0fcd6b5f9013f84ef19faa0f4c8d3fd0d96c918d0947a579b550068f2771107b";
+    "8fd25d73e4eb0f4c5a6e32f307d84c8b644e2deb494316cec5a739530aa145b3";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -250,6 +250,478 @@ impl StyleUtilityContract {
     }
 }
 
+/// One runtime variant prefix and its dependency contract.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StyleVariantContract {
+    prefix: &'static str,
+    property: &'static str,
+    dependency: StyleCatalogDependency,
+    required_capability: StyleCapabilityRequirement,
+    unknown_policy: StyleContextUnknownPolicy,
+    generation: StyleContextGeneration,
+    supported: bool,
+    support_reason: Option<&'static str>,
+    dependencies: &'static [&'static str],
+}
+
+impl StyleVariantContract {
+    /// Return the complete variant prefix or bounded dynamic pattern.
+    pub const fn prefix(self) -> &'static str {
+        self.prefix
+    }
+
+    /// Return the context property consulted by this variant.
+    pub const fn property(self) -> &'static str {
+        self.property
+    }
+
+    /// Return the runtime dependency consulted by this variant.
+    pub const fn dependency(self) -> StyleCatalogDependency {
+        self.dependency
+    }
+
+    /// Return the capability predicate required by this variant.
+    pub const fn required_capability(self) -> StyleCapabilityRequirement {
+        self.required_capability
+    }
+
+    /// Return whether this variant requires an exact render-tier match rather
+    /// than a stronger tier that also satisfies the predicate.
+    pub const fn requires_exact_tier(self) -> bool {
+        matches!(self.required_capability, StyleCapabilityRequirement::InteractiveGraphics)
+    }
+
+    /// Return the fail-closed behavior when context evidence is unknown.
+    pub const fn unknown_policy(self) -> StyleContextUnknownPolicy {
+        self.unknown_policy
+    }
+
+    /// Return the generation that invalidates this variant.
+    pub const fn generation(self) -> StyleContextGeneration {
+        self.generation
+    }
+
+    /// Return whether the variant is currently representable.
+    pub const fn is_supported(self) -> bool {
+        self.supported
+    }
+
+    /// Return an explicit unsupported reason, when applicable.
+    pub const fn support_reason(self) -> Option<&'static str> {
+        self.support_reason
+    }
+
+    /// Return dependency labels used by the invalidation index.
+    pub const fn dependencies(self) -> &'static [&'static str] {
+        self.dependencies
+    }
+}
+
+const STATE_DEPENDENCIES: &[&str] = &["state"];
+const VIEWPORT_DEPENDENCIES: &[&str] = &["viewport"];
+const CAPABILITY_DEPENDENCIES: &[&str] = &["capability", "generation"];
+const ROUTE_DEPENDENCIES: &[&str] = &["route", "session-generation"];
+const MOTION_DEPENDENCIES: &[&str] = &["reduced-motion", "generation"];
+const GROUP_DEPENDENCIES: &[&str] = &["state", "ancestor-relationship"];
+const PEER_DEPENDENCIES: &[&str] = &["state", "sibling-relationship"];
+const CONTAINER_DEPENDENCIES: &[&str] = &["container", "layout-generation"];
+const KEYFRAME_DEPENDENCIES: &[&str] = &["animation", "clock-generation"];
+
+/// Runtime variant prefixes are kept separate from authorable utilities.
+pub const STYLE_VARIANT_INVENTORY: &[StyleVariantContract] = &[
+    StyleVariantContract {
+        prefix: "hover",
+        property: "hover",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::Mouse,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "focus",
+        property: "focus",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "focus-visible",
+        property: "focus-visible",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "focus-within",
+        property: "focus-within",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "active",
+        property: "active",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "selected",
+        property: "selected",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "checked",
+        property: "checked",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "expanded",
+        property: "expanded",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "disabled",
+        property: "disabled",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "data-[<key>=<value>]",
+        property: "data-state",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: true,
+        support_reason: None,
+        dependencies: STATE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "@<viewport-condition>",
+        property: "viewport-width",
+        dependency: StyleCatalogDependency::Viewport,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Viewport,
+        supported: true,
+        support_reason: None,
+        dependencies: VIEWPORT_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "cell",
+        property: "render-tier",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "media",
+        property: "render-tier",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::Media,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "gfx",
+        property: "render-tier",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::Media,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "composited-media",
+        property: "render-tier",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::CompositedMedia,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "interactive-graphics",
+        property: "render-tier",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::InteractiveGraphics,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "mono",
+        property: "color-depth",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "ansi16",
+        property: "color-depth",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "ansi256",
+        property: "color-depth",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "truecolor",
+        property: "color-depth",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::TrueColor,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "mouse",
+        property: "mouse",
+        dependency: StyleCatalogDependency::Capability,
+        required_capability: StyleCapabilityRequirement::Mouse,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: CAPABILITY_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "local",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "remote",
+        property: "remote",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "ssh",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "tmux",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "zellij",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "mosh",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "conpty",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "nested",
+        property: "route",
+        dependency: StyleCatalogDependency::Route,
+        required_capability: StyleCapabilityRequirement::RemoteSession,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::RouteSession,
+        supported: true,
+        support_reason: None,
+        dependencies: ROUTE_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "motion-safe",
+        property: "reduced-motion",
+        dependency: StyleCatalogDependency::ReducedMotion,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: MOTION_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "motion-reduce",
+        property: "reduced-motion",
+        dependency: StyleCatalogDependency::ReducedMotion,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: true,
+        support_reason: None,
+        dependencies: MOTION_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "group-<state>",
+        property: "",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: false,
+        support_reason: Some(
+            "group relationship invalidation is deferred until the bounded relationship index exists",
+        ),
+        dependencies: GROUP_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "peer-<state>",
+        property: "",
+        dependency: StyleCatalogDependency::State,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Frame,
+        supported: false,
+        support_reason: Some(
+            "peer relationship invalidation is deferred until the bounded relationship index exists",
+        ),
+        dependencies: PEER_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "@<container-condition>",
+        property: "",
+        dependency: StyleCatalogDependency::Container,
+        required_capability: StyleCapabilityRequirement::None,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::Container,
+        supported: false,
+        support_reason: Some(
+            "container-query stabilization is deferred until measured container dependencies exist",
+        ),
+        dependencies: CONTAINER_DEPENDENCIES,
+    },
+    StyleVariantContract {
+        prefix: "keyframes",
+        property: "",
+        dependency: StyleCatalogDependency::ReducedMotion,
+        required_capability: StyleCapabilityRequirement::InteractiveGraphics,
+        unknown_policy: StyleContextUnknownPolicy::Inactive,
+        generation: StyleContextGeneration::CapabilityProfile,
+        supported: false,
+        support_reason: Some("keyframe playback is deferred until a typed runtime timeline exists"),
+        dependencies: KEYFRAME_DEPENDENCIES,
+    },
+];
+
 /// Exact accepted `StyleIR` utility inventory.
 pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "row", property: "direction", values: &["row"] },
@@ -287,17 +759,14 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "bg-<color>", property: "background-color", values: &[] },
     StyleUtilityContract { utility: "border-<color>", property: "border-color", values: &[] },
     StyleUtilityContract { utility: "opacity-<percent>", property: "opacity", values: &[] },
-    StyleUtilityContract { utility: "rounded-<length>", property: "border-radius", values: &[] },
+    StyleUtilityContract { utility: "rounded-<cells>", property: "border-radius", values: &[] },
     StyleUtilityContract {
         utility: "gradient-<value>",
         property: "background-gradient",
         values: &[],
     },
-    StyleUtilityContract { utility: "shadow-<value>", property: "box-shadow", values: &[] },
-    StyleUtilityContract { utility: "transform-<value>", property: "transform", values: &[] },
-    StyleUtilityContract { utility: "ring-<length>", property: "outline-width", values: &[] },
+    StyleUtilityContract { utility: "ring-<cells>", property: "outline-width", values: &[] },
     StyleUtilityContract { utility: "ring-<color>", property: "outline-color", values: &[] },
-    StyleUtilityContract { utility: "disabled", property: "disabled", values: &["true"] },
     StyleUtilityContract { utility: "focusable", property: "focusable", values: &["true"] },
     StyleUtilityContract {
         utility: "pointer-events-auto",
@@ -308,109 +777,6 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
         utility: "pointer-events-none",
         property: "pointer-events",
         values: &["none"],
-    },
-    StyleUtilityContract { utility: "hover", property: "hover", values: &["true"] },
-    StyleUtilityContract { utility: "focus", property: "focus", values: &["true"] },
-    StyleUtilityContract { utility: "focus-visible", property: "focus-visible", values: &["true"] },
-    StyleUtilityContract { utility: "focus-within", property: "focus-within", values: &["true"] },
-    StyleUtilityContract { utility: "active", property: "active", values: &["true"] },
-    StyleUtilityContract { utility: "selected", property: "selected", values: &["true"] },
-    StyleUtilityContract { utility: "checked", property: "checked", values: &["true"] },
-    StyleUtilityContract { utility: "expanded", property: "expanded", values: &["true"] },
-    StyleUtilityContract { utility: "data-<key>", property: "data-state", values: &[] },
-    StyleUtilityContract { utility: "@<condition>", property: "viewport-width", values: &[] },
-    StyleUtilityContract { utility: "cell", property: "render-tier", values: &["cell"] },
-    StyleUtilityContract {
-        utility: "enhanced-cell",
-        property: "render-tier",
-        values: &["enhanced-cell"],
-    },
-    StyleUtilityContract { utility: "media", property: "render-tier", values: &["media"] },
-    StyleUtilityContract {
-        utility: "composited-media",
-        property: "render-tier",
-        values: &["composited-media"],
-    },
-    StyleUtilityContract {
-        utility: "interactive-graphics",
-        property: "render-tier",
-        values: &["interactive-graphics"],
-    },
-    StyleUtilityContract { utility: "mono", property: "color-depth", values: &["monochrome"] },
-    StyleUtilityContract { utility: "ansi16", property: "color-depth", values: &["ansi16"] },
-    StyleUtilityContract { utility: "ansi256", property: "color-depth", values: &["ansi256"] },
-    StyleUtilityContract { utility: "truecolor", property: "color-depth", values: &["truecolor"] },
-    StyleUtilityContract { utility: "mouse", property: "mouse", values: &["true"] },
-    StyleUtilityContract { utility: "gfx", property: "graphics", values: &["true"] },
-    StyleUtilityContract {
-        utility: "pixel-geometry",
-        property: "pixel-geometry",
-        values: &["true"],
-    },
-    StyleUtilityContract {
-        utility: "sync-output",
-        property: "synchronized-output",
-        values: &["true"],
-    },
-    StyleUtilityContract { utility: "local", property: "route", values: &["local"] },
-    StyleUtilityContract { utility: "ssh", property: "route", values: &["ssh"] },
-    StyleUtilityContract { utility: "tmux", property: "route", values: &["tmux"] },
-    StyleUtilityContract { utility: "zellij", property: "route", values: &["zellij"] },
-    StyleUtilityContract { utility: "mosh", property: "route", values: &["mosh"] },
-    StyleUtilityContract { utility: "conpty", property: "route", values: &["conpty"] },
-    StyleUtilityContract { utility: "nested", property: "route", values: &["nested"] },
-    StyleUtilityContract { utility: "remote", property: "remote", values: &["true"] },
-    StyleUtilityContract {
-        utility: "bandwidth-constrained",
-        property: "bandwidth",
-        values: &["constrained"],
-    },
-    StyleUtilityContract {
-        utility: "transition",
-        property: "transition-property",
-        values: &["all"],
-    },
-    StyleUtilityContract {
-        utility: "transition-<property>",
-        property: "transition-property",
-        values: &[],
-    },
-    StyleUtilityContract {
-        utility: "duration-<milliseconds>",
-        property: "transition-duration",
-        values: &[],
-    },
-    StyleUtilityContract {
-        utility: "delay-<milliseconds>",
-        property: "transition-delay",
-        values: &[],
-    },
-    StyleUtilityContract {
-        utility: "ease-linear",
-        property: "transition-timing-function",
-        values: &["linear"],
-    },
-    StyleUtilityContract {
-        utility: "ease-in",
-        property: "transition-timing-function",
-        values: &["ease-in"],
-    },
-    StyleUtilityContract {
-        utility: "ease-out",
-        property: "transition-timing-function",
-        values: &["ease-out"],
-    },
-    StyleUtilityContract {
-        utility: "ease-in-out",
-        property: "transition-timing-function",
-        values: &["ease-in-out"],
-    },
-    StyleUtilityContract { utility: "animate-<name>", property: "animation-name", values: &[] },
-    StyleUtilityContract { utility: "motion-safe", property: "reduced-motion", values: &["false"] },
-    StyleUtilityContract {
-        utility: "motion-reduce",
-        property: "reduced-motion",
-        values: &["true"],
     },
 ];
 
@@ -472,6 +838,156 @@ impl StylePropertyFamily {
     }
 }
 
+/// Whether a catalog value may be authored by a frontend or is supplied by
+/// the Rust-owned runtime context.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleCatalogAccess {
+    /// A frontend may set this property through the typed style boundary.
+    #[default]
+    Authorable,
+    /// The property is a read-only runtime predicate or observation.
+    ContextOnly,
+}
+
+impl StyleCatalogAccess {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Authorable => "authorable",
+            Self::ContextOnly => "context-only",
+        }
+    }
+}
+
+/// Runtime dependency consulted by a context-only style predicate.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleCatalogDependency {
+    /// No external runtime context is consulted.
+    #[default]
+    None,
+    /// Local focus, hover, active, or data state.
+    State,
+    /// Measured terminal viewport dimensions.
+    Viewport,
+    /// Measured named or nearest container dimensions.
+    Container,
+    /// Feature-level terminal capability evidence.
+    Capability,
+    /// Route and intermediary-stack evidence.
+    Route,
+    /// User motion preference evidence.
+    ReducedMotion,
+}
+
+impl StyleCatalogDependency {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::State => "state",
+            Self::Viewport => "viewport",
+            Self::Container => "container",
+            Self::Capability => "capability",
+            Self::Route => "route",
+            Self::ReducedMotion => "reduced-motion",
+        }
+    }
+}
+
+/// Fail-closed behavior when a runtime predicate has no trustworthy value.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleContextUnknownPolicy {
+    /// The predicate is inactive until current evidence is available.
+    #[default]
+    Inactive,
+    /// No runtime predicate applies to an authorable property.
+    NotApplicable,
+}
+
+impl StyleContextUnknownPolicy {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Inactive => "inactive",
+            Self::NotApplicable => "not-applicable",
+        }
+    }
+}
+
+/// Generation scope that invalidates a runtime predicate.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleContextGeneration {
+    /// The value is independent of runtime context.
+    #[default]
+    Static,
+    /// The value belongs to the committed interaction frame.
+    Frame,
+    /// The value belongs to the current viewport measurement.
+    Viewport,
+    /// The value belongs to the current container measurement.
+    Container,
+    /// The value belongs to the negotiated capability profile.
+    CapabilityProfile,
+    /// The value belongs to the current route/session generation.
+    RouteSession,
+}
+
+impl StyleContextGeneration {
+    /// Return the stable manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Static => "static",
+            Self::Frame => "frame",
+            Self::Viewport => "viewport",
+            Self::Container => "container",
+            Self::CapabilityProfile => "capability-profile",
+            Self::RouteSession => "route-session",
+        }
+    }
+}
+
+/// Semantic terminal color default used when a concrete RGBA value would lose
+/// the terminal's configured default or a theme token.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleColor {
+    /// Use the terminal's current default foreground/background color.
+    TerminalDefault,
+    /// Resolve a named theme token through the Rust style resolver.
+    Token(&'static str),
+}
+
+impl Default for StyleColor {
+    fn default() -> Self {
+        Self::TerminalDefault
+    }
+}
+
+impl StyleColor {
+    /// Return the stable manifest spelling.
+    pub fn as_str(self) -> String {
+        match self {
+            Self::TerminalDefault => String::from("terminal-default"),
+            Self::Token(token) => format!("token:{token}"),
+        }
+    }
+
+    /// Return the complete semantic color reference.
+    pub fn manifest_value(self) -> String {
+        self.as_str()
+    }
+
+    /// Return the referenced token, when this is a token color.
+    pub const fn token(self) -> Option<&'static str> {
+        match self {
+            Self::TerminalDefault => None,
+            Self::Token(token) => Some(token),
+        }
+    }
+}
+
+/// Compatibility spelling for semantic color metadata.
+pub type StyleSemanticColor = StyleColor;
+
 /// Work invalidated when a property changes.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleInvalidation {
@@ -491,6 +1007,8 @@ pub enum StyleInvalidation {
     TextPaint,
     /// Accessibility and pointer geometry both depend on the value.
     SemanticsHitTest,
+    /// Paint, accessibility, and pointer geometry all depend on the value.
+    PaintSemanticsHitTest,
     /// Layout, text, and paint all depend on the value.
     LayoutTextPaint,
 }
@@ -514,6 +1032,9 @@ impl StyleInvalidation {
                 DirtyFlags::TEXT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST)
             }
             Self::SemanticsHitTest => DirtyFlags::SEMANTICS.union(DirtyFlags::HIT_TEST),
+            Self::PaintSemanticsHitTest => {
+                DirtyFlags::PAINT.union(DirtyFlags::SEMANTICS).union(DirtyFlags::HIT_TEST)
+            }
         }
     }
 
@@ -528,6 +1049,7 @@ impl StyleInvalidation {
             Self::LayoutPaint => "layout-paint",
             Self::TextPaint => "text-paint",
             Self::SemanticsHitTest => "semantics-hit-test",
+            Self::PaintSemanticsHitTest => "paint-semantics-hit-test",
             Self::LayoutTextPaint => "layout-text-paint",
         }
     }
@@ -691,6 +1213,11 @@ pub struct StyleCatalogEntry {
     value_policy: StyleCatalogValuePolicy,
     capability: StyleCapabilityRequirement,
     degradation_reason: String,
+    access: StyleCatalogAccess,
+    dependency: StyleCatalogDependency,
+    unknown_policy: StyleContextUnknownPolicy,
+    generation: StyleContextGeneration,
+    semantic_color: Option<StyleColor>,
 }
 
 impl StyleCatalogEntry {
@@ -702,12 +1229,25 @@ impl StyleCatalogEntry {
         support: StyleSupport,
     ) -> Self {
         let value_policy = value_policy_for(metadata.name());
-        let capability = capability_for(metadata.name());
+        let capability = if matches!(&support, StyleSupport::Unsupported(_)) {
+            StyleCapabilityRequirement::None
+        } else {
+            capability_for(metadata.name())
+        };
         let degradation_reason = match &support {
             StyleSupport::Accepted => degradation_reason_for(metadata.name(), metadata.fallback()),
             StyleSupport::Unsupported(reason) => reason.as_str(),
         }
         .to_owned();
+        let access = access_for(metadata.name());
+        let dependency = dependency_for(metadata.name());
+        let unknown_policy = if access == StyleCatalogAccess::ContextOnly {
+            StyleContextUnknownPolicy::Inactive
+        } else {
+            StyleContextUnknownPolicy::NotApplicable
+        };
+        let generation = generation_for(dependency);
+        let semantic_color = semantic_color_for(metadata.name());
         Self {
             metadata,
             family,
@@ -716,6 +1256,11 @@ impl StyleCatalogEntry {
             value_policy,
             capability,
             degradation_reason,
+            access,
+            dependency,
+            unknown_policy,
+            generation,
+            semantic_color,
         }
     }
 
@@ -783,6 +1328,51 @@ impl StyleCatalogEntry {
     /// Explicitly named alias for manifest and compiler consumers.
     pub const fn capability_requirement(&self) -> StyleCapabilityRequirement {
         self.capability()
+    }
+
+    /// Return whether this property can be set by a frontend.
+    pub const fn access(&self) -> StyleCatalogAccess {
+        self.access
+    }
+
+    /// Return whether this property is an authorable style setter.
+    pub const fn is_authorable(&self) -> bool {
+        matches!(self.access, StyleCatalogAccess::Authorable)
+    }
+
+    /// Compatibility spelling for setter-facing consumers.
+    pub const fn is_settable(&self) -> bool {
+        self.is_authorable()
+    }
+
+    /// Return whether this property is supplied by the runtime context.
+    pub const fn is_context_only(&self) -> bool {
+        matches!(self.access, StyleCatalogAccess::ContextOnly)
+    }
+
+    /// Return the runtime dependency consulted by this property or predicate.
+    pub const fn dependency(&self) -> StyleCatalogDependency {
+        self.dependency
+    }
+
+    /// Return the fail-closed policy for unknown runtime evidence.
+    pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
+        self.unknown_policy
+    }
+
+    /// Return the generation scope that invalidates runtime evidence.
+    pub const fn generation(&self) -> StyleContextGeneration {
+        self.generation
+    }
+
+    /// Return semantic terminal-default/token metadata for a color property.
+    pub const fn semantic_color(&self) -> Option<StyleColor> {
+        self.semantic_color
+    }
+
+    /// Alias for [`Self::semantic_color`] used by default-resolution callers.
+    pub const fn semantic_default(&self) -> Option<StyleColor> {
+        self.semantic_color()
     }
 
     /// Return the deterministic explanation for the lower-tier degradation.
@@ -916,6 +1506,24 @@ impl StyleCatalogEntry {
             StyleCatalogValuePolicy::AnimationName => validate_animation_name(value),
         }
     }
+
+    /// Validate a value submitted through a frontend setter.
+    ///
+    /// Runtime context predicates are intentionally read-only and cannot be
+    /// authored even when their stored observation has a matching schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this entry is unsupported, context-only, or the
+    /// value does not satisfy its typed schema.
+    pub fn validate_authorable_value(&self, value: &StyleValue) -> Result<(), StyleRegistryError> {
+        if !self.is_authorable() || !self.is_supported() {
+            return Err(StyleRegistryError::new_for_catalog(
+                "unsupported or context-only style property cannot be set by a frontend",
+            ));
+        }
+        self.validate_value(value)
+    }
 }
 
 /// Canonical collection of `StyleIR` properties.
@@ -966,6 +1574,7 @@ impl StyleCatalog {
         }
         for entry in &entries {
             validate_catalog_support(entry)?;
+            validate_catalog_context(entry)?;
             entry.validate_value(entry.initial_value())?;
         }
         let registry = StyleRegistry::new(
@@ -984,7 +1593,9 @@ impl StyleCatalog {
                 "catalog metadata does not match its canonical registry",
             ));
         }
-        Ok(Self { revision, registry_revision, registry, entries })
+        let catalog = Self { revision, registry_revision, registry, entries };
+        validate_variant_inventory(&catalog)?;
+        Ok(catalog)
     }
 
     /// Return the catalog revision.
@@ -1048,6 +1659,16 @@ impl StyleCatalog {
         self.family(family)
     }
 
+    /// Return only supported properties that may be set by a frontend.
+    pub fn authorable_properties(&self) -> impl Iterator<Item = &StyleCatalogEntry> {
+        self.entries.iter().filter(|entry| entry.is_supported() && entry.is_authorable())
+    }
+
+    /// Return read-only runtime context properties.
+    pub fn context_properties(&self) -> impl Iterator<Item = &StyleCatalogEntry> {
+        self.entries.iter().filter(|entry| entry.is_context_only())
+    }
+
     /// Return the exact accepted utility inventory for this catalog revision.
     pub fn utility_contracts(&self) -> &'static [StyleUtilityContract] {
         STYLE_UTILITY_INVENTORY
@@ -1059,6 +1680,12 @@ impl StyleCatalog {
             contract.utility == utility || utility_matches_pattern(contract.utility, utility)
         })?;
         self.get_by_name(STYLE_CORE_NAMESPACE, contract.property)
+            .filter(|entry| entry.is_supported() && entry.is_authorable())
+    }
+
+    /// Return the exact variant-prefix inventory and dependency contracts.
+    pub fn variant_contracts(&self) -> &'static [StyleVariantContract] {
+        STYLE_VARIANT_INVENTORY
     }
 
     /// Return explicitly unsupported entries.
@@ -1081,6 +1708,7 @@ impl StyleCatalog {
         }
         for entry in &self.entries {
             validate_catalog_support(entry)?;
+            validate_catalog_context(entry)?;
             entry.validate_value(entry.initial_value())?;
         }
         if self.entries.len() != self.registry.entries().len()
@@ -1094,6 +1722,7 @@ impl StyleCatalog {
                 "catalog metadata does not match its canonical registry",
             ));
         }
+        validate_variant_inventory(self)?;
         Ok(())
     }
 
@@ -1112,6 +1741,10 @@ impl StyleCatalog {
     ///
     /// Returns an error when registry validation or the generated metadata
     /// budget fails.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The generated declaration keeps every closed metadata field in one deterministic block."
+    )]
     pub fn frontend_metadata(&self) -> Result<String, StyleRegistryError> {
         self.validate()?;
         let mut output = self.registry.frontend_metadata()?;
@@ -1125,20 +1758,30 @@ impl StyleCatalog {
             "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"
         );
         output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\" | \"paint\" | \"interaction\" | \"responsive\" | \"capability\" | \"route\" | \"motion\";\n");
-        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"layout-text-paint\";\n");
+        output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"paint-semantics-hit-test\" | \"layout-text-paint\";\n");
         output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
         output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\" | \"gradient\" | \"shadow\" | \"transform\" | \"transition-property\" | \"animation-name\";\n");
         output.push_str("export type StyleCatalogCapability = \"none\" | \"truecolor\" | \"mouse\" | \"pixel-geometry\" | \"synchronized-output\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"remote-session\";\n");
         output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
-        output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
-        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string } & StyleCatalogSupport;\n");
-        output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly property: string; readonly values: readonly string[] }\n");
+        output.push_str("export type StyleCatalogAccess = \"authorable\" | \"context-only\";\n");
+        output.push_str("export type StyleCatalogDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
         output.push_str(
-            "export const STYLE_CATALOG_PROPERTIES: readonly StyleCatalogPropertyMetadata[] = [\n",
+            "export type StyleCatalogUnknownPolicy = \"inactive\" | \"not-applicable\";\n",
         );
+        output.push_str("export type StyleCatalogGeneration = \"static\" | \"frame\" | \"viewport\" | \"container\" | \"capability-profile\" | \"route-session\";\n");
+        output.push_str(
+            "export type StyleCatalogSemanticColor = \"terminal-default\" | `token:${string}`;\n",
+        );
+        output.push_str("export type StyleCatalogSupport = { readonly support: \"accepted\"; readonly unsupportedReason?: never } | { readonly support: \"unsupported\"; readonly unsupportedReason: string };\n");
+        output.push_str("export type StyleCatalogPropertyMetadata = { readonly id: number; readonly name: string; readonly family: StyleCatalogFamily; readonly invalidation: StyleCatalogInvalidation; readonly invalidationFlags: readonly StyleCatalogInvalidationFlag[]; readonly valuePolicy: StyleCatalogValuePolicy; readonly capability: StyleCatalogCapability; readonly degradation: StyleCatalogDegradation; readonly degradationReason: string; readonly access: StyleCatalogAccess; readonly dependency: StyleCatalogDependency; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly semanticColor?: StyleCatalogSemanticColor } & StyleCatalogSupport;\n");
+        output.push_str("export interface StyleUtilityContract { readonly utility: string; readonly property: string; readonly values: readonly string[] }\n");
+        output.push_str("export interface StyleVariantContract { readonly prefix: string; readonly property: string; readonly dependency: StyleCatalogDependency; readonly requiredCapability: StyleCatalogCapability; readonly exactTier: boolean; readonly unknownPolicy: StyleCatalogUnknownPolicy; readonly generation: StyleCatalogGeneration; readonly supported: boolean; readonly supportReason?: string; readonly dependencies: readonly string[] }\n");
+        output.push_str("export const STYLE_CATALOG_PROPERTIES = [\n");
         for entry in &self.entries {
             output.push_str("  { id: ");
             output.push_str(&entry.id().get().to_string());
+            output.push_str(", name: ");
+            output.push_str(&json_string(entry.name()));
             output.push_str(", family: \"");
             output.push_str(entry.family().as_str());
             output.push_str("\", invalidation: \"");
@@ -1161,7 +1804,19 @@ impl StyleCatalog {
             });
             output.push_str("\", degradationReason: ");
             output.push_str(&json_string(entry.degradation_reason()));
-            output.push_str(", support: \"");
+            output.push_str(", access: \"");
+            output.push_str(entry.access().as_str());
+            output.push_str("\", dependency: \"");
+            output.push_str(entry.dependency().as_str());
+            output.push_str("\", unknownPolicy: \"");
+            output.push_str(entry.unknown_policy().as_str());
+            output.push_str("\", generation: \"");
+            output.push_str(entry.generation().as_str());
+            if let Some(color) = entry.semantic_color() {
+                output.push_str("\", semanticColor: \"");
+                output.push_str(&color.manifest_value());
+            }
+            output.push_str("\", support: \"");
             output.push_str(entry.support().as_str());
             if let Some(reason) = entry.unsupported_reason() {
                 output.push_str("\", unsupportedReason: ");
@@ -1172,9 +1827,9 @@ impl StyleCatalog {
             output.push_str(" },\n");
         }
         output.push_str("] as const;\n");
-        output.push_str(
-            "export const STYLE_UTILITY_INVENTORY: readonly StyleUtilityContract[] = [\n",
-        );
+        output.push_str("export type StyleCatalogPropertyId = typeof STYLE_CATALOG_PROPERTIES[number][\"id\"];\n");
+        output.push_str("export type StyleCatalogPropertyName = typeof STYLE_CATALOG_PROPERTIES[number][\"name\"];\n");
+        output.push_str("export const STYLE_UTILITY_INVENTORY = [\n");
         for contract in STYLE_UTILITY_INVENTORY {
             output.push_str("  { utility: ");
             output.push_str(&json_string(contract.utility()));
@@ -1192,6 +1847,44 @@ impl StyleCatalog {
             output.push_str("] },\n");
         }
         output.push_str("] as const;\n");
+        output.push_str("export type StyleCatalogUtilityName = typeof STYLE_UTILITY_INVENTORY[number][\"utility\"];\n");
+        output.push_str("export type StyleCatalogUtilityProperty = typeof STYLE_UTILITY_INVENTORY[number][\"property\"];\n");
+        output.push_str("export type StyleCatalogUtilityValue = typeof STYLE_UTILITY_INVENTORY[number][\"values\"][number];\n");
+        output.push_str("export const STYLE_VARIANT_INVENTORY = [\n");
+        for variant in STYLE_VARIANT_INVENTORY {
+            output.push_str("  { prefix: ");
+            output.push_str(&json_string(variant.prefix()));
+            output.push_str(", property: ");
+            output.push_str(&json_string(variant.property()));
+            output.push_str(", dependency: \"");
+            output.push_str(variant.dependency().as_str());
+            output.push_str("\", requiredCapability: \"");
+            output.push_str(variant.required_capability().as_str());
+            output.push_str("\", exactTier: ");
+            output.push_str(if variant.requires_exact_tier() { "true" } else { "false" });
+            output.push_str(", unknownPolicy: \"");
+            output.push_str(variant.unknown_policy().as_str());
+            output.push_str("\", generation: \"");
+            output.push_str(variant.generation().as_str());
+            output.push_str("\", supported: ");
+            output.push_str(if variant.is_supported() { "true" } else { "false" });
+            if let Some(reason) = variant.support_reason() {
+                output.push_str(", supportReason: ");
+                output.push_str(&json_string(reason));
+            }
+            output.push_str(", dependencies: [");
+            output.push_str(
+                &variant
+                    .dependencies()
+                    .iter()
+                    .map(|value| json_string(value))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+            output.push_str("] },\n");
+        }
+        output.push_str("] as const;\n");
+        output.push_str("export type StyleVariantPrefix = typeof STYLE_VARIANT_INVENTORY[number][\"prefix\"];\n");
         if output.len() > MAX_STYLE_FRONTEND_METADATA_BYTES {
             return Err(StyleRegistryError::new_for_catalog(
                 "generated style catalog metadata exceeds its byte budget",
@@ -1427,7 +2120,7 @@ impl StyleCatalog {
             &mut builder,
             "z-index",
             StylePropertyFamily::Flow,
-            StyleInvalidation::Paint,
+            StyleInvalidation::LayoutPaint,
             -i64::from(crate::style_ir::MAX_STYLE_Z_INDEX),
             i64::from(crate::style_ir::MAX_STYLE_Z_INDEX),
             StyleValue::Integer(0),
@@ -2091,7 +2784,7 @@ impl StyleCatalog {
             "color",
             StylePropertyFamily::Paint,
             StyleInvalidation::Paint,
-            PaintColor::rgba(255, 255, 255, 255),
+            PaintColor::default(),
             StyleInheritance::Inherited,
             StyleFallbackCategory::Cell,
         );
@@ -2126,25 +2819,19 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::EnhancedCell,
         );
-        push_text(
+        unsupported_text(
             &mut builder,
             "box-shadow",
             StylePropertyFamily::Paint,
-            StyleInvalidation::Paint,
-            1_024,
             "none",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::EnhancedCell,
+            "shadow values require a typed StyleIR shadow parser not present in the current runtime",
         );
-        push_text(
+        unsupported_text(
             &mut builder,
             "transform",
             StylePropertyFamily::Paint,
-            StyleInvalidation::LayoutPaint,
-            256,
             "none",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "transform values are PaintIR-only until a typed StyleIR transform field exists",
         );
 
         // Interaction state is data, not a backend selector.  State changes
@@ -2153,7 +2840,7 @@ impl StyleCatalog {
             &mut builder,
             "disabled",
             StylePropertyFamily::Interaction,
-            StyleInvalidation::SemanticsHitTest,
+            StyleInvalidation::PaintSemanticsHitTest,
             false,
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
@@ -2369,130 +3056,94 @@ impl StyleCatalog {
 
         // Motion contracts are bounded declarations.  S09 owns interpolation
         // and clock policy; this catalog only admits their typed inputs.
-        push_text(
+        unsupported_text(
             &mut builder,
             "transition-property",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
-            256,
             "none",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "transition declarations require a typed runtime timeline not present in the current StyleIR",
         );
-        push_integer(
+        unsupported_integer(
             &mut builder,
             "transition-duration",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             0,
-            60_000,
-            StyleValue::Integer(0),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "transition declarations require a typed runtime timeline not present in the current StyleIR",
         );
-        push_integer(
+        unsupported_integer(
             &mut builder,
             "transition-delay",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
-            -60_000,
-            60_000,
-            StyleValue::Integer(0),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            0,
+            "transition declarations require a typed runtime timeline not present in the current StyleIR",
         );
-        push_enum(
+        unsupported_enum(
             &mut builder,
             "transition-timing-function",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"],
             "ease",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "transition declarations require a typed runtime timeline not present in the current StyleIR",
         );
-        push_text(
+        unsupported_text(
             &mut builder,
             "animation-name",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
-            128,
             "none",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_integer(
+        unsupported_integer(
             &mut builder,
             "animation-duration",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             0,
-            60_000,
-            StyleValue::Integer(0),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_integer(
+        unsupported_integer(
             &mut builder,
             "animation-delay",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
-            -60_000,
-            60_000,
-            StyleValue::Integer(0),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            0,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_enum(
+        unsupported_enum(
             &mut builder,
             "animation-timing-function",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             &["ease", "ease-in", "ease-in-out", "ease-out", "linear", "step-end", "step-start"],
             "ease",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_integer(
+        unsupported_integer(
             &mut builder,
             "animation-iteration-count",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             1,
-            64,
-            StyleValue::Integer(1),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_enum(
+        unsupported_enum(
             &mut builder,
             "animation-direction",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             &["alternate", "alternate-reverse", "normal", "reverse"],
             "normal",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_enum(
+        unsupported_enum(
             &mut builder,
             "animation-fill-mode",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             &["backwards", "both", "forwards", "none"],
             "none",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
-        push_enum(
+        unsupported_enum(
             &mut builder,
             "animation-play-state",
             StylePropertyFamily::Motion,
-            StyleInvalidation::Paint,
             &["paused", "running"],
             "running",
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
+            "keyframe playback requires a typed runtime timeline not present in the current StyleIR",
         );
         push_bool(
             &mut builder,
@@ -2597,6 +3248,55 @@ fn validate_catalog_support(entry: &StyleCatalogEntry) -> Result<(), StyleRegist
         }
         _ => Ok(()),
     }
+}
+
+fn validate_catalog_context(entry: &StyleCatalogEntry) -> Result<(), StyleRegistryError> {
+    match entry.access() {
+        StyleCatalogAccess::Authorable
+            if entry.dependency() != StyleCatalogDependency::None
+                || entry.unknown_policy() != StyleContextUnknownPolicy::NotApplicable =>
+        {
+            Err(StyleRegistryError::new_for_catalog(
+                "authorable catalog entry cannot depend on runtime context",
+            ))
+        }
+        StyleCatalogAccess::ContextOnly
+            if entry.dependency() == StyleCatalogDependency::None
+                || entry.unknown_policy() != StyleContextUnknownPolicy::Inactive =>
+        {
+            Err(StyleRegistryError::new_for_catalog(
+                "context-only catalog entry must preserve dependency and unknown policy",
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn validate_variant_inventory(catalog: &StyleCatalog) -> Result<(), StyleRegistryError> {
+    for variant in STYLE_VARIANT_INVENTORY {
+        if variant.is_supported() {
+            let Some(entry) = catalog.get_by_name(STYLE_CORE_NAMESPACE, variant.property()) else {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "supported style variant must name a catalog property",
+                ));
+            };
+            if !entry.is_context_only() {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "supported style variant must target a context-only property",
+                ));
+            }
+            if variant.support_reason().is_some() {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "supported style variant cannot carry an unsupported reason",
+                ));
+            }
+        } else if variant.property() != "" || variant.support_reason().is_none_or(str::is_empty) {
+            return Err(StyleRegistryError::new_for_catalog(
+                "unsupported style variant must carry only an explicit reason",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn validate_id_name_lock(entries: &[StyleCatalogEntry]) -> Result<(), StyleRegistryError> {
@@ -2754,23 +3454,127 @@ fn utility_matches_pattern(pattern: &str, utility: &str) -> bool {
     };
     let prefix = &pattern[..open];
     let suffix = &pattern[close + 1..];
-    utility.starts_with(prefix)
-        && utility.ends_with(suffix)
-        && utility.len() > prefix.len() + suffix.len()
+    let Some(value) = utility.strip_prefix(prefix).and_then(|value| value.strip_suffix(suffix))
+    else {
+        return false;
+    };
+    if value.is_empty() {
+        return false;
+    }
+    match &pattern[open + 1..close] {
+        "length" | "cells" | "milliseconds" | "percent" => {
+            value.bytes().all(|byte| byte.is_ascii_digit())
+        }
+        "color" => !value.bytes().all(|byte| byte.is_ascii_digit()),
+        "name" | "key" | "condition" | "property" | "value" => {
+            value.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_[]()=#.%,".contains(&byte))
+        }
+        _ => false,
+    }
+}
+
+fn access_for(name: &str) -> StyleCatalogAccess {
+    if matches!(
+        name,
+        "hover"
+            | "disabled"
+            | "focus"
+            | "focus-visible"
+            | "focus-within"
+            | "active"
+            | "selected"
+            | "checked"
+            | "expanded"
+            | "data-state"
+            | "viewport-width"
+            | "viewport-height"
+            | "viewport-min-width"
+            | "viewport-max-width"
+            | "viewport-min-height"
+            | "viewport-max-height"
+            | "container-width"
+            | "container-height"
+            | "container-min-width"
+            | "container-max-width"
+            | "container-min-height"
+            | "container-max-height"
+            | "color-depth"
+            | "mouse"
+            | "graphics"
+            | "pixel-geometry"
+            | "synchronized-output"
+            | "render-tier"
+            | "route"
+            | "remote"
+            | "multiplexer"
+            | "bandwidth"
+            | "passthrough"
+            | "reduced-motion"
+    ) {
+        StyleCatalogAccess::ContextOnly
+    } else {
+        StyleCatalogAccess::Authorable
+    }
+}
+
+fn dependency_for(name: &str) -> StyleCatalogDependency {
+    match name {
+        "hover" | "focus" | "focus-visible" | "focus-within" | "active" | "selected"
+        | "checked" | "expanded" | "disabled" | "data-state" => StyleCatalogDependency::State,
+        "viewport-width"
+        | "viewport-height"
+        | "viewport-min-width"
+        | "viewport-max-width"
+        | "viewport-min-height"
+        | "viewport-max-height" => StyleCatalogDependency::Viewport,
+        "container-width"
+        | "container-height"
+        | "container-min-width"
+        | "container-max-width"
+        | "container-min-height"
+        | "container-max-height" => StyleCatalogDependency::Container,
+        "color-depth"
+        | "mouse"
+        | "graphics"
+        | "pixel-geometry"
+        | "synchronized-output"
+        | "render-tier" => StyleCatalogDependency::Capability,
+        "route" | "remote" | "multiplexer" | "bandwidth" | "passthrough" => {
+            StyleCatalogDependency::Route
+        }
+        "reduced-motion" => StyleCatalogDependency::ReducedMotion,
+        _ => StyleCatalogDependency::None,
+    }
+}
+
+fn generation_for(dependency: StyleCatalogDependency) -> StyleContextGeneration {
+    match dependency {
+        StyleCatalogDependency::None => StyleContextGeneration::Static,
+        StyleCatalogDependency::State => StyleContextGeneration::Frame,
+        StyleCatalogDependency::Viewport => StyleContextGeneration::Viewport,
+        StyleCatalogDependency::Container => StyleContextGeneration::Container,
+        StyleCatalogDependency::Capability | StyleCatalogDependency::ReducedMotion => {
+            StyleContextGeneration::CapabilityProfile
+        }
+        StyleCatalogDependency::Route => StyleContextGeneration::RouteSession,
+    }
+}
+
+fn semantic_color_for(name: &str) -> Option<StyleColor> {
+    match name {
+        "color" => Some(StyleColor::TerminalDefault),
+        "background-color" => Some(StyleColor::Token("canvas")),
+        _ => None,
+    }
 }
 
 fn capability_for(name: &str) -> StyleCapabilityRequirement {
     match name {
-        "background-gradient" | "graphics" | "render-tier" => StyleCapabilityRequirement::Media,
-        "box-shadow" | "opacity" | "transform" => StyleCapabilityRequirement::CompositedMedia,
+        "background-gradient" => StyleCapabilityRequirement::Media,
+        "opacity" => StyleCapabilityRequirement::CompositedMedia,
         "color" | "background-color" | "border-color" | "outline-color" | "caret-color"
         | "cursor-color" => StyleCapabilityRequirement::TrueColor,
-        "mouse" | "hover" => StyleCapabilityRequirement::Mouse,
-        "pixel-geometry" => StyleCapabilityRequirement::PixelGeometry,
-        "synchronized-output" => StyleCapabilityRequirement::SynchronizedOutput,
-        "route" | "remote" | "multiplexer" | "bandwidth" | "passthrough" => {
-            StyleCapabilityRequirement::RemoteSession
-        }
+        "hover" => StyleCapabilityRequirement::Mouse,
         _ => StyleCapabilityRequirement::None,
     }
 }
@@ -2825,7 +3629,7 @@ fn validate_paint_text(value: &StyleValue, property: &str) -> Result<(), StyleRe
         )));
     }
     let allowed_prefixes: &[&str] = match property {
-        "gradient" => &["linear-gradient(", "radial-gradient(", "var("],
+        "gradient" => &["linear-gradient(", "var("],
         "shadow" => &["shadow(", "var("],
         "transform" => &["translate(", "translate-x(", "translate-y(", "scale(", "rotate(", "var("],
         _ => &[],
@@ -3972,6 +4776,47 @@ mod tests {
             "degradationReason".to_owned(),
             manifest_string_value(entry.degradation_reason()),
         );
+        fields.insert("access".to_owned(), manifest_string_value(entry.access().as_str()));
+        fields.insert("dependency".to_owned(), manifest_string_value(entry.dependency().as_str()));
+        fields.insert(
+            "unknownPolicy".to_owned(),
+            manifest_string_value(entry.unknown_policy().as_str()),
+        );
+        fields.insert("generation".to_owned(), manifest_string_value(entry.generation().as_str()));
+        if let Some(color) = entry.semantic_color() {
+            fields
+                .insert("semanticColor".to_owned(), manifest_string_value(color.manifest_value()));
+        }
+        JsonValue::Object(fields)
+    }
+
+    fn variant_json(variant: StyleVariantContract) -> JsonValue {
+        let mut fields = BTreeMap::new();
+        fields.insert("prefix".to_owned(), manifest_string_value(variant.prefix()));
+        fields.insert("property".to_owned(), manifest_string_value(variant.property()));
+        fields
+            .insert("dependency".to_owned(), manifest_string_value(variant.dependency().as_str()));
+        fields.insert(
+            "requiredCapability".to_owned(),
+            manifest_string_value(variant.required_capability().as_str()),
+        );
+        fields.insert("exactTier".to_owned(), JsonValue::Bool(variant.requires_exact_tier()));
+        fields.insert(
+            "unknownPolicy".to_owned(),
+            manifest_string_value(variant.unknown_policy().as_str()),
+        );
+        fields
+            .insert("generation".to_owned(), manifest_string_value(variant.generation().as_str()));
+        fields.insert("supported".to_owned(), JsonValue::Bool(variant.is_supported()));
+        if let Some(reason) = variant.support_reason() {
+            fields.insert("supportReason".to_owned(), manifest_string_value(reason));
+        }
+        fields.insert(
+            "dependencies".to_owned(),
+            manifest_array(
+                variant.dependencies().iter().map(|value| manifest_string_value(*value)),
+            ),
+        );
         JsonValue::Object(fields)
     }
 
@@ -4226,6 +5071,18 @@ mod tests {
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "cursor-shape").expect("cursor-shape");
         assert_eq!(cursor.fallback(), StyleFallbackCategory::Cell);
         assert_eq!(cursor.invalidation(), StyleInvalidation::Paint);
+
+        let color = catalog.get_by_name(STYLE_CORE_NAMESPACE, "color").expect("color");
+        assert_eq!(color.initial_value(), &StyleValue::Color(PaintColor::default()));
+        assert_eq!(color.semantic_color(), Some(StyleColor::TerminalDefault));
+        assert_eq!(color.inheritance(), StyleInheritance::Inherited);
+        let background = catalog
+            .get_by_name(STYLE_CORE_NAMESPACE, "background-color")
+            .expect("background color");
+        assert_eq!(background.semantic_color(), Some(StyleColor::Token("canvas")));
+
+        let z_index = catalog.get_by_name(STYLE_CORE_NAMESPACE, "z-index").expect("z-index");
+        assert!(z_index.dirty_flags().contains(DirtyFlags::HIT_TEST));
     }
 
     #[test]
@@ -4272,11 +5129,15 @@ mod tests {
             let entry = catalog
                 .get_by_name(STYLE_CORE_NAMESPACE, contract.property())
                 .expect("utility property");
-            assert!(entry.is_supported());
+            assert!(entry.is_supported() && entry.is_authorable());
         }
         assert_eq!(catalog.property_for_utility("row").expect("row").name(), "direction");
         assert_eq!(catalog.property_for_utility("gap-3").expect("gap").name(), "gap");
         assert!(catalog.property_for_utility("gap-").is_none());
+        assert!(catalog.property_for_utility("hover").is_none());
+        assert!(catalog.property_for_utility("@md").is_none());
+        assert!(catalog.property_for_utility("ring-3").is_some());
+        assert!(catalog.property_for_utility("ring-red").is_some());
         let justify =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "justify-content").expect("justify-content");
         assert_eq!(
@@ -4310,6 +5171,11 @@ mod tests {
         let viewport =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "viewport-width").expect("viewport");
         assert_eq!(viewport.family(), StylePropertyFamily::Responsive);
+        assert!(viewport.is_context_only());
+        assert_eq!(viewport.dependency(), StyleCatalogDependency::Viewport);
+        assert_eq!(viewport.unknown_policy(), StyleContextUnknownPolicy::Inactive);
+        assert_eq!(viewport.generation(), StyleContextGeneration::Viewport);
+        assert!(viewport.validate_authorable_value(&StyleValue::Integer(80)).is_err());
         assert_eq!(viewport.initial_value(), &StyleValue::Integer(0));
         assert!(viewport.validate_value(&StyleValue::Integer(80)).is_ok());
         assert!(viewport.validate_value(&StyleValue::Integer(-1)).is_err());
@@ -4325,12 +5191,28 @@ mod tests {
         let motion = catalog
             .get_by_name(STYLE_CORE_NAMESPACE, "transition-property")
             .expect("transition property");
-        assert!(motion.validate_value(&StyleValue::text("color, opacity")).is_ok());
-        assert!(motion.validate_value(&StyleValue::text("box-shadow")).is_err());
+        assert!(motion.is_unsupported());
+        assert!(motion.support_reason().is_some());
         let animation =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "animation-name").expect("animation name");
-        assert!(animation.validate_value(&StyleValue::text("pulse_border")).is_ok());
-        assert!(animation.validate_value(&StyleValue::text("pulse name")).is_err());
+        assert!(animation.is_unsupported());
+        assert!(animation.support_reason().is_some());
+        let interactive = catalog
+            .variant_contracts()
+            .iter()
+            .find(|variant| variant.prefix() == "interactive-graphics")
+            .expect("interactive graphics variant");
+        assert!(interactive.is_supported());
+        assert!(interactive.requires_exact_tier());
+        for prefix in ["group-<state>", "peer-<state>", "@<container-condition>", "keyframes"] {
+            let variant = catalog
+                .variant_contracts()
+                .iter()
+                .find(|variant| variant.prefix() == prefix)
+                .expect("unsupported variant contract");
+            assert!(!variant.is_supported());
+            assert!(variant.support_reason().is_some());
+        }
     }
 
     #[test]
@@ -4339,6 +5221,7 @@ mod tests {
         let gradient =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
         assert!(gradient.validate_value(&StyleValue::text("linear-gradient(red, blue)")).is_ok());
+        assert!(gradient.validate_value(&StyleValue::text("radial-gradient(red, blue)")).is_err());
         assert!(gradient.validate_value(&StyleValue::text("\\e[31mred")).is_err());
         assert!(gradient.validate_value(&StyleValue::text("url(image.png)")).is_err());
 
@@ -4348,8 +5231,41 @@ mod tests {
         assert!(opacity.validate_value(&StyleValue::fixed_point(1_001, 3)).is_err());
 
         let transform = catalog.get_by_name(STYLE_CORE_NAMESPACE, "transform").expect("transform");
-        assert!(transform.validate_value(&StyleValue::text("translate-x(3c)")).is_ok());
+        assert!(transform.is_unsupported());
+        assert!(transform.support_reason().is_some());
         assert!(transform.validate_value(&StyleValue::text("\\e[2J")).is_err());
+        let shadow = catalog.get_by_name(STYLE_CORE_NAMESPACE, "box-shadow").expect("shadow");
+        assert!(shadow.is_unsupported());
+        assert!(shadow.support_reason().is_some());
+    }
+
+    #[test]
+    fn context_predicates_preserve_unknown_policy_and_generation_without_setters() {
+        let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
+        for name in [
+            "disabled",
+            "hover",
+            "viewport-width",
+            "container-width",
+            "color-depth",
+            "route",
+            "reduced-motion",
+        ] {
+            let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
+            assert!(entry.is_context_only(), "{name}");
+            assert_eq!(entry.unknown_policy(), StyleContextUnknownPolicy::Inactive, "{name}");
+            assert_ne!(entry.dependency(), StyleCatalogDependency::None, "{name}");
+            assert_ne!(entry.generation(), StyleContextGeneration::Static, "{name}");
+            assert!(entry.validate_authorable_value(entry.initial_value()).is_err(), "{name}");
+        }
+        for name in ["width", "color", "container-type", "outline-width"] {
+            let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
+            assert!(entry.is_authorable(), "{name}");
+            assert_eq!(entry.unknown_policy(), StyleContextUnknownPolicy::NotApplicable, "{name}");
+            assert_eq!(entry.dependency(), StyleCatalogDependency::None, "{name}");
+            assert_eq!(entry.generation(), StyleContextGeneration::Static, "{name}");
+            assert!(entry.validate_authorable_value(entry.initial_value()).is_ok(), "{name}");
+        }
     }
 
     #[test]
@@ -4416,6 +5332,14 @@ mod tests {
         assert!(metadata.contains("StyleCatalogInvalidation = \"none\""));
         assert!(metadata.contains("StyleCatalogCapability = \"none\""));
         assert!(metadata.contains("StyleCatalogDegradation = \"cell\""));
+        assert!(metadata.contains("StyleCatalogAccess = \"authorable\""));
+        assert!(metadata.contains("StyleCatalogDependency = \"none\""));
+        assert!(metadata.contains("StyleCatalogUnknownPolicy = \"inactive\""));
+        assert!(metadata.contains("StyleCatalogGeneration = \"static\""));
+        assert!(metadata.contains("STYLE_VARIANT_INVENTORY"));
+        assert!(metadata.contains("StyleCatalogPropertyId"));
+        assert!(metadata.contains("StyleCatalogPropertyName"));
+        assert!(metadata.contains("StyleCatalogUtilityValue"));
         assert!(metadata.contains("unsupportedReason: string"));
         assert!(metadata.contains("degradationReason: string"));
 
@@ -4435,12 +5359,17 @@ mod tests {
                 "invalidationClasses",
                 "capabilityRequirements",
                 "degradationCategories",
+                "accessModes",
+                "dependencies",
+                "unknownPolicies",
+                "generationScopes",
                 "unsupportedPolicy",
                 "idNameLock",
                 "utilityInventory",
                 "acceptedPropertyInventory",
                 "entries",
                 "entryCount",
+                "variantInventory",
                 "vectors",
                 "manifestDigest",
             ],
@@ -4494,6 +5423,7 @@ mod tests {
                 "layout-paint",
                 "text-paint",
                 "semantics-hit-test",
+                "paint-semantics-hit-test",
                 "layout-text-paint",
             ]
         );
@@ -4520,6 +5450,22 @@ mod tests {
                 "degradation categories"
             ),
             vec!["cell", "enhanced-cell", "media", "composited-media", "unsupported"]
+        );
+        assert_eq!(
+            manifest_string_array(manifest_field(root, "accessModes"), "access modes"),
+            vec!["authorable", "context-only"]
+        );
+        assert_eq!(
+            manifest_string_array(manifest_field(root, "dependencies"), "dependencies"),
+            vec!["none", "state", "viewport", "container", "capability", "route", "reduced-motion"]
+        );
+        assert_eq!(
+            manifest_string_array(manifest_field(root, "unknownPolicies"), "unknown policies"),
+            vec!["inactive", "not-applicable"]
+        );
+        assert_eq!(
+            manifest_string_array(manifest_field(root, "generationScopes"), "generation scopes"),
+            vec!["static", "frame", "viewport", "container", "capability-profile", "route-session"]
         );
         assert_eq!(
             manifest_number(manifest_field(root, "entryCount").as_u64()),
@@ -4549,6 +5495,8 @@ mod tests {
                             StyleFallbackCategory::Unsupported => "unsupported",
                         }),
                     ),
+                    ("access", manifest_string_value(entry.access().as_str())),
+                    ("dependency", manifest_string_value(entry.dependency().as_str())),
                 ])
             })
             .collect::<Vec<_>>();
@@ -4613,6 +5561,19 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(utilities, expected_utilities, "manifest utility inventory differs");
+
+        let variants = manifest_field(root, "variantInventory").as_array();
+        let expected_variants =
+            STYLE_VARIANT_INVENTORY.iter().copied().map(variant_json).collect::<Vec<_>>();
+        for (index, (actual, expected)) in variants.iter().zip(expected_variants.iter()).enumerate()
+        {
+            assert_eq!(actual, expected, "manifest variant inventory row {index} differs");
+        }
+        assert_eq!(
+            variants.len(),
+            expected_variants.len(),
+            "manifest variant inventory count differs"
+        );
 
         let vector = manifest_field(root, "vectors").as_array();
         assert_eq!(vector.len(), 1);
