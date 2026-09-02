@@ -36,6 +36,7 @@ mod screen;
 mod style_catalog;
 mod style_ir;
 mod style_registry;
+mod style_units;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -234,6 +235,12 @@ pub use style_registry::{
     StyleExtensionRange, StyleFallbackCategory, StyleInheritance, StylePropertyId, StyleRegistry,
     StyleRegistryEntry, StyleRegistryError, StyleRegistryErrorKind, StyleValue, StyleValueKind,
     StyleValueType,
+};
+pub use style_units::{
+    MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
+    MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, StyleAxis, StyleLength, StyleLengthValue,
+    StyleResolutionContext, StyleResolutionTarget, StyleSnap, StyleUnit, StyleUnitAxis,
+    StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
