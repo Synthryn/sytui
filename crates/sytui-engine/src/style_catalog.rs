@@ -30,7 +30,7 @@ pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "4adc09b820cf8f7df42f3b5f089da650f1c57ea465ceb909bf0d8d4944938668";
+    "7f9f745ffc41c60861fecd56102954a1a05844096c109701ddd30e05feffd7bb";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[
@@ -1109,6 +1109,8 @@ pub enum StyleCatalogValuePolicy {
     Registry,
     /// Spacing lengths may be fixed cells or percentages, but not auto/flex.
     FixedPercentLength,
+    /// Positioning lengths may be fixed cells, percentages, or auto values.
+    PositionLength,
     /// Border/offset lengths are fixed cell values only.
     FixedLength,
     /// Text is parsed as a bounded grid track list.
@@ -1133,6 +1135,7 @@ impl StyleCatalogValuePolicy {
         match self {
             Self::Registry => "registry",
             Self::FixedPercentLength => "fixed-percent-length",
+            Self::PositionLength => "position-length",
             Self::FixedLength => "fixed-length",
             Self::GridTrackList => "grid-track-list",
             Self::PositiveFraction => "positive-fraction",
@@ -1418,6 +1421,17 @@ impl StyleCatalogEntry {
                 )),
                 _ => Err(StyleRegistryError::new_for_catalog(
                     "style spacing or offset requires a length value",
+                )),
+            },
+            StyleCatalogValuePolicy::PositionLength => match value {
+                StyleValue::Length(
+                    LayoutLength::Fixed(_) | LayoutLength::Percent(_) | LayoutLength::Auto,
+                ) => Ok(()),
+                StyleValue::Length(_) => Err(StyleRegistryError::new_for_catalog(
+                    "style positioning requires fixed, percent, or auto length",
+                )),
+                _ => Err(StyleRegistryError::new_for_catalog(
+                    "style positioning requires a length value",
                 )),
             },
             StyleCatalogValuePolicy::FixedLength => match value {
@@ -1706,7 +1720,7 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogFamily = \"sizing\" | \"flow\" | \"grid\" | \"spacing\" | \"overflow\" | \"typography\" | \"terminal-cell\" | \"border\" | \"cursor\" | \"paint\" | \"interaction\" | \"responsive\" | \"capability\" | \"route\" | \"motion\";\n");
         output.push_str("export type StyleCatalogInvalidation = \"none\" | \"layout\" | \"text\" | \"paint\" | \"layout-text\" | \"layout-paint\" | \"text-paint\" | \"semantics-hit-test\" | \"paint-semantics-hit-test\" | \"layout-text-paint\" | \"layout-text-paint-semantics-hit-test\";\n");
         output.push_str("export type StyleCatalogInvalidationFlag = \"structural\" | \"layout\" | \"text\" | \"paint\" | \"semantics\" | \"hit-test\";\n");
-        output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\" | \"gradient\" | \"shadow\" | \"transform\" | \"transition-property\" | \"animation-name\";\n");
+        output.push_str("export type StyleCatalogValuePolicy = \"registry\" | \"fixed-percent-length\" | \"position-length\" | \"fixed-length\" | \"grid-track-list\" | \"positive-fraction\" | \"gradient\" | \"shadow\" | \"transform\" | \"transition-property\" | \"animation-name\";\n");
         output.push_str("export type StyleCatalogCapability = \"none\" | \"truecolor\" | \"mouse\" | \"pixel-geometry\" | \"synchronized-output\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"remote-session\";\n");
         output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogAccess = \"authorable\" | \"context-only\";\n");
@@ -2162,7 +2176,7 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        push_length(
+        push_position_length(
             &mut builder,
             "inset",
             StylePropertyFamily::Flow,
@@ -2171,7 +2185,7 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        push_length(
+        push_position_length(
             &mut builder,
             "inset-inline",
             StylePropertyFamily::Flow,
@@ -2180,7 +2194,7 @@ impl StyleCatalog {
             StyleInheritance::NotInherited,
             StyleFallbackCategory::Cell,
         );
-        push_length(
+        push_position_length(
             &mut builder,
             "inset-block",
             StylePropertyFamily::Flow,
@@ -2190,7 +2204,7 @@ impl StyleCatalog {
             StyleFallbackCategory::Cell,
         );
         for name in ["top", "right", "bottom", "left"] {
-            push_length(
+            push_position_length(
                 &mut builder,
                 name,
                 StylePropertyFamily::Flow,
@@ -3380,6 +3394,12 @@ fn value_policy_for(name: &str) -> StyleCatalogValuePolicy {
     ) {
         return StyleCatalogValuePolicy::FixedPercentLength;
     }
+    if matches!(
+        name,
+        "inset" | "inset-inline" | "inset-block" | "top" | "right" | "bottom" | "left"
+    ) {
+        return StyleCatalogValuePolicy::PositionLength;
+    }
     if name == "background-gradient" {
         return StyleCatalogValuePolicy::Gradient;
     }
@@ -4000,6 +4020,28 @@ fn push_length(
         family,
         invalidation,
         StyleValueType::length(),
+        initial,
+        inheritance,
+        fallback,
+        StyleSupport::Accepted,
+    );
+}
+
+fn push_position_length(
+    builder: &mut CatalogBuilder,
+    name: &str,
+    family: StylePropertyFamily,
+    invalidation: StyleInvalidation,
+    initial: StyleValue,
+    inheritance: StyleInheritance,
+    fallback: StyleFallbackCategory,
+) {
+    push_entry(
+        builder,
+        name,
+        family,
+        invalidation,
+        StyleValueType::position_length(),
         initial,
         inheritance,
         fallback,
@@ -5072,6 +5114,8 @@ mod tests {
             assert_eq!(entry.invalidation(), StyleInvalidation::Layout, "{name}");
         }
         let inset = catalog.get_by_name(STYLE_CORE_NAMESPACE, "inset").expect("inset");
+        assert_eq!(inset.value_policy(), StyleCatalogValuePolicy::PositionLength);
+        assert!(matches!(inset.value_type(), StyleValueType::Length { max_flex_weight: 0, .. }));
         assert!(inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Auto)).is_ok());
         assert!(
             inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Fixed(2))).is_ok()
@@ -5080,6 +5124,14 @@ mod tests {
             inset
                 .validate_authorable_value(&StyleValue::Length(LayoutLength::Percent(2_500)))
                 .is_ok()
+        );
+        assert!(
+            inset
+                .validate_authorable_value(&StyleValue::Length(LayoutLength::Flex {
+                    grow: 1,
+                    shrink: 1
+                }))
+                .is_err()
         );
     }
 

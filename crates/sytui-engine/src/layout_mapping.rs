@@ -249,25 +249,28 @@ impl LayoutMapper {
         parent_axis: LayoutAxis,
     ) -> Result<(), LayoutMappingError> {
         let mut block_display = false;
+        let mut inset = None;
+        let mut inset_inline = None;
+        let mut inset_block = None;
+        let mut top = None;
+        let mut right = None;
+        let mut bottom = None;
+        let mut left = None;
         for (key, value) in styles {
             match key.as_str() {
                 STYLE_DISPLAY => block_display = parse_display(value)?,
                 STYLE_POSITION => node.position = parse_position(value)?,
-                STYLE_INSET => node.inset = self.inset_all(value, key)?,
-                STYLE_INSET_INLINE => {
-                    let inset = self.inset(value, key)?;
-                    node.inset.left = inset;
-                    node.inset.right = inset;
+                STYLE_INSET => inset = Some(self.inset(value, key)?),
+                STYLE_INSET_INLINE | "insetInline" => {
+                    inset_inline = Some(self.inset(value, key)?);
                 }
-                STYLE_INSET_BLOCK => {
-                    let inset = self.inset(value, key)?;
-                    node.inset.top = inset;
-                    node.inset.bottom = inset;
+                STYLE_INSET_BLOCK | "insetBlock" => {
+                    inset_block = Some(self.inset(value, key)?);
                 }
-                STYLE_TOP => node.inset.top = self.inset(value, key)?,
-                STYLE_RIGHT => node.inset.right = self.inset(value, key)?,
-                STYLE_BOTTOM => node.inset.bottom = self.inset(value, key)?,
-                STYLE_LEFT => node.inset.left = self.inset(value, key)?,
+                STYLE_TOP => top = Some(self.inset(value, key)?),
+                STYLE_RIGHT => right = Some(self.inset(value, key)?),
+                STYLE_BOTTOM => bottom = Some(self.inset(value, key)?),
+                STYLE_LEFT => left = Some(self.inset(value, key)?),
                 STYLE_DIRECTION => node.direction = parse_direction(value)?,
                 STYLE_FLEX_DIRECTION | "flexDirection" => {
                     let (direction, reverse) = parse_flex_direction(value)?;
@@ -342,6 +345,30 @@ impl LayoutMapper {
                     )));
                 }
             }
+        }
+        if let Some(value) = inset {
+            node.inset =
+                LayoutPositionInsets { top: value, right: value, bottom: value, left: value };
+        }
+        if let Some(value) = inset_inline {
+            node.inset.left = value;
+            node.inset.right = value;
+        }
+        if let Some(value) = inset_block {
+            node.inset.top = value;
+            node.inset.bottom = value;
+        }
+        if let Some(value) = top {
+            node.inset.top = value;
+        }
+        if let Some(value) = right {
+            node.inset.right = value;
+        }
+        if let Some(value) = bottom {
+            node.inset.bottom = value;
+        }
+        if let Some(value) = left {
+            node.inset.left = value;
         }
         if block_display {
             node.direction = LayoutAxis::Column;
@@ -453,15 +480,6 @@ impl LayoutMapper {
                 "style {key:?} expects a non-negative integer or text inset"
             ))),
         }
-    }
-
-    fn inset_all(
-        &self,
-        value: &PropertyValue,
-        key: &str,
-    ) -> Result<LayoutPositionInsets, LayoutMappingError> {
-        let inset = self.inset(value, key)?;
-        Ok(LayoutPositionInsets { top: inset, right: inset, bottom: inset, left: inset })
     }
 
     fn flex_weight(value: &PropertyValue, key: &str) -> Result<u32, LayoutMappingError> {
@@ -808,8 +826,10 @@ mod tests {
             (String::from(STYLE_DIRECTION), text("row")),
             (String::from(STYLE_POSITION), text("absolute")),
             (String::from(STYLE_INSET), text("percent:2500")),
-            (String::from(STYLE_TOP), text("auto")),
-            (String::from(STYLE_RIGHT), text("unset")),
+            (String::from(STYLE_INSET_INLINE), text("percent:3000")),
+            (String::from(STYLE_INSET_BLOCK), text("percent:4000")),
+            (String::from(STYLE_LEFT), text("cells:1")),
+            (String::from(STYLE_BOTTOM), text("cells:2")),
         ]);
         let mut node = LayoutNode::new(2);
         mapper()
@@ -817,10 +837,10 @@ mod tests {
             .expect("positioning styles map");
         assert_eq!(node.position, LayoutPosition::Absolute);
         assert_eq!(node.direction, LayoutAxis::Column);
-        assert_eq!(node.inset.left, LayoutInset::Percent(2_500));
-        assert_eq!(node.inset.right, LayoutInset::Unset);
-        assert_eq!(node.inset.top, LayoutInset::Auto);
-        assert_eq!(node.inset.bottom, LayoutInset::Percent(2_500));
+        assert_eq!(node.inset.left, LayoutInset::Fixed(1));
+        assert_eq!(node.inset.right, LayoutInset::Percent(3_000));
+        assert_eq!(node.inset.top, LayoutInset::Percent(4_000));
+        assert_eq!(node.inset.bottom, LayoutInset::Fixed(2));
     }
 
     #[test]

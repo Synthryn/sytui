@@ -2677,7 +2677,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         }
         for child in &node.children {
             if child.position == LayoutPosition::Absolute {
-                plans.insert(child.id, self.absolute_node_box(child, absolute_containing_block)?);
+                let child_box = self.absolute_node_box(child, absolute_containing_block)?;
+                bounds.include_absolute(&child_box, origin_x, origin_y)?;
+                plans.insert(child.id, child_box);
             }
         }
         let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
@@ -2862,7 +2864,9 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
 
         for child in &node.children {
             if child.position == LayoutPosition::Absolute {
-                plans.insert(child.id, self.absolute_node_box(child, absolute_containing_block)?);
+                let child_box = self.absolute_node_box(child, absolute_containing_block)?;
+                bounds.include_absolute(&child_box, origin_x, origin_y)?;
+                plans.insert(child.id, child_box);
             }
         }
         let scroll_geometry = bounds.geometry(node.scroll, available_width, available_height)?;
@@ -3355,6 +3359,23 @@ impl ScrollBounds {
         self.max_x = self.max_x.maximum(end_x);
         self.min_y = self.min_y.minimum(start_y);
         self.max_y = self.max_y.maximum(end_y);
+        Ok(())
+    }
+
+    fn include_absolute(
+        &mut self,
+        child_box: &NodeBox,
+        origin_x: Rat,
+        origin_y: Rat,
+    ) -> Result<(), LayoutError> {
+        let left = child_box.x.subtract(origin_x)?;
+        let top = child_box.y.subtract(origin_y)?;
+        let right = left.add(child_box.width)?;
+        let bottom = top.add(child_box.height)?;
+        self.min_x = self.min_x.minimum(left);
+        self.max_x = self.max_x.maximum(right);
+        self.min_y = self.min_y.minimum(top);
+        self.max_y = self.max_y.maximum(bottom);
         Ok(())
     }
 
