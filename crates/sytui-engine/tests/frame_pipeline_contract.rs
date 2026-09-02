@@ -5,9 +5,11 @@
 
 use sytui_engine::{
     AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind, FramePipelineError,
-    FramePipelineOptions, LayoutErrorKind, LayoutOverlay, LayoutRect, LayoutViewport,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness,
+    FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutErrorKind, LayoutOverlay,
+    LayoutRect, LayoutViewport, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS,
+    MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PixelDimensions,
+    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    RasterPromotionProfile,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -962,4 +964,75 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), updated_geometry)
         .expect("updated graphics frame");
     assert!(!updated.graphics().damage().is_empty());
+}
+
+#[test]
+fn graphics_budget_rejection_publishes_cells_with_a_diagnostic_fallback() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("paint") },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "background", PropertyValue::Text(text("blue"))),
+            style(root, "opacity", PropertyValue::Integer(128)),
+            Mutation::Append { parent: root, child: text_node },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
+    let cell = PixelDimensions::try_new(8, 16).expect("cell");
+    let window = PixelDimensions::try_new(32, 16).expect("window");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(cell, generation.clone()),
+        PixelGeometryEvidence::observed(window, generation.clone()),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("observed geometry");
+    let budget = GraphicsBudget::with_bounds(
+        4,
+        8,
+        MAX_GRAPHICS_WIDTH,
+        MAX_GRAPHICS_HEIGHT,
+        MAX_GRAPHICS_PIXELS,
+        MAX_GRAPHICS_RESOURCES,
+        MAX_GRAPHICS_PLACEMENTS,
+        MAX_GRAPHICS_SURFACES,
+        1,
+    )
+    .expect("budget");
+
+    let frame = engine
+        .commit_frame_with_pixel_geometry_profile_and_budget(
+            FramePipelineOptions::new(4),
+            geometry,
+            RasterPromotionProfile::conservative(),
+            budget,
+        )
+        .expect("cell-safe graphics fallback");
+    assert_eq!(frame.screen().text_at(0, 0), Some("p"));
+    assert!(frame.graphics().is_cell_only_fallback());
+    assert!(frame.graphics().resources().is_empty());
+    let error = frame.graphics().fallback_error().expect("fallback diagnostic");
+    assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::DecodedBytes));
+    assert!(matches!(
+        error.budget_error(),
+        Some(sytui_engine::GraphicsBudgetError::DecodedBytesLimitExceeded {
+            actual: _,
+            maximum: 4
+        })
+    ));
+    assert!(error.message().contains("decoded bytes"));
+    assert_eq!(engine.revision(), frame.revision());
 }

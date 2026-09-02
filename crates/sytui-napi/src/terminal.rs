@@ -16,11 +16,11 @@ use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     GeometryProbe, GeometryProbeKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry,
     KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyGraphicsProbe, PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, ProbeEventSink,
-    ProbeGeneration, ProbeStart, ProbeSubmission, SessionError, TerminalCapabilities,
-    TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession,
-    TerminalSize, TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence,
-    WritePolicy, WriteReceipt,
+    KittyGraphicsProbe, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform,
+    PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
+    TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
+    TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferRoute,
+    TransferRouteEvidence, WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -765,6 +765,7 @@ pub(super) struct NativeTerminal {
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
+    graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
     kitty_probe: Option<KittyGraphicsProbe>,
     resize_generation: u64,
@@ -845,6 +846,7 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
+            graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
             resize_generation: 0,
@@ -871,6 +873,7 @@ impl NativeTerminal {
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
             graphics_cleanup: None,
+            graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
             resize_generation: 0,
@@ -1282,6 +1285,23 @@ impl NativeTerminal {
         self.graphics.has_state() || self.graphics_cleanup.is_some()
     }
 
+    fn reserve_graphics_upload(&mut self) -> BindingResult<()> {
+        let next = self.graphics_uploads_in_flight.checked_add(1).ok_or_else(|| {
+            BindingError::invalid_state("native graphics upload count overflowed")
+        })?;
+        if next > MAX_KITTY_IN_FLIGHT_UPLOADS {
+            return Err(BindingError::invalid_state(
+                "native graphics in-flight upload budget exceeded",
+            ));
+        }
+        self.graphics_uploads_in_flight = next;
+        Ok(())
+    }
+
+    fn release_graphics_upload(&mut self) {
+        self.graphics_uploads_in_flight = self.graphics_uploads_in_flight.saturating_sub(1);
+    }
+
     pub(super) fn commit_cell_bytes(&mut self, cell_bytes: &[u8]) {
         self.graphics.commit_cell_bytes(cell_bytes);
     }
@@ -1334,7 +1354,7 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.output_is_fenced(),
             NativeTerminalBackend::Injected { session, .. } => session.output_is_fenced(),
         };
-        result.map_err(|error| match error {
+        let receipt = result.map_err(|error| match error {
             SessionError::OutputFenced => BindingError::output_fenced(
                 "native terminal output is fenced; recovery is required",
             ),
@@ -1351,7 +1371,13 @@ impl NativeTerminal {
                 BindingError::invalid_state("native terminal output made no progress")
             }
             error => BindingError::invalid_state(format!("native terminal output failed: {error}")),
-        })
+        })?;
+        if receipt.bytes != envelope.len() {
+            return Err(BindingError::invalid_state(
+                "native terminal output byte count did not match the prepared frame",
+            ));
+        }
+        Ok(receipt)
     }
 
     fn clear_output_fence_after_cleanup(&mut self) -> BindingResult<()> {
@@ -1536,7 +1562,14 @@ impl NativeTerminal {
     ) -> BindingResult<WriteReceipt> {
         self.recover_graphics_cleanup(maximum_writes, cancel)?;
         let maximum_output = self.maximum_output()?;
+        let maximum_encoded_bytes = graphics
+            .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
+                graphics.budget().max_encoded_bytes
+            });
         let plan = graphics.and_then(|graphics| {
+            if graphics.is_cell_only_fallback() {
+                return None;
+            }
             // A plan with only near-visible resources has no immediate
             // placement output but still needs the bridge to warm its
             // bounded image residency for the next virtualized scroll.
@@ -1576,33 +1609,39 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
-        let (candidate, envelope) = self
-            .graphics
-            .prepare_with_budget(
-                cell_bytes,
-                &plan,
-                Some(&trusted_geometry),
-                Some(&trusted_graphics),
-                maximum_output,
-            )
-            .map_err(|error| {
-                BindingError::invalid_input(format!(
-                    "native graphics frame assembly failed: {error}"
-                ))
-            })?;
-        let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
-            Ok(receipt) => receipt,
-            Err(error) => {
-                // A one-chunk transfer can fail without setting the session
-                // fence even though the terminal may retain its image id.
-                // Retain a bounded delete candidate for every failed frame;
-                // the next write clears it only after cleanup succeeds.
-                self.remember_graphics_failure(&candidate, maximum_output)?;
-                return Err(error);
-            }
-        };
-        self.graphics = candidate;
-        Ok(receipt)
+        self.reserve_graphics_upload()?;
+        let result = (|| -> BindingResult<WriteReceipt> {
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_with_graphics_budget(
+                    cell_bytes,
+                    &plan,
+                    Some(&trusted_geometry),
+                    Some(&trusted_graphics),
+                    maximum_output,
+                    maximum_encoded_bytes,
+                )
+                .map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "native graphics frame assembly failed: {error}"
+                    ))
+                })?;
+            let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
+                Ok(receipt) => receipt,
+                Err(error) => {
+                    // A one-chunk transfer can fail without setting the session
+                    // fence even though the terminal may retain its image id.
+                    // Retain a bounded delete candidate for every failed frame;
+                    // the next write clears it only after cleanup succeeds.
+                    self.remember_graphics_failure(&candidate, maximum_output)?;
+                    return Err(error);
+                }
+            };
+            self.graphics = candidate;
+            Ok(receipt)
+        })();
+        self.release_graphics_upload();
+        result
     }
 
     pub(super) fn resize(&mut self, columns: u16, rows: u16) -> BindingResult<TerminalSize> {
@@ -1860,6 +1899,7 @@ mod tests {
                 &AtomicBool::new(false),
             )
             .expect("graphics output");
+        assert_eq!(terminal.graphics_uploads_in_flight, 0);
         let output = terminal.take_output(usize::MAX).expect("output");
         assert!(output.windows(4).any(|window| window == b"a=t,"));
     }
@@ -1877,6 +1917,26 @@ mod tests {
 
         assert_eq!(output, b"cells");
         assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
+    }
+
+    #[test]
+    fn failed_graphics_output_releases_the_upload_slot() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let plan = committed_graphics_fixture(0);
+        queue_write_results(&terminal, [Err(TerminalIoError::Failed)]);
+
+        let result = terminal.write_committed_graphics_frame(
+            b"cells",
+            Some(&plan),
+            8,
+            &AtomicBool::new(false),
+        );
+        assert!(result.is_err());
+        assert_eq!(terminal.graphics_uploads_in_flight, 0);
     }
 
     fn committed_graphics_fixture(source_order: usize) -> sytui_engine::GraphicsFramePlan {
