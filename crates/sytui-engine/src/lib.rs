@@ -39,7 +39,9 @@ mod rgba_surface;
 mod screen;
 mod style_cascade;
 mod style_catalog;
+mod style_class_cascade;
 mod style_ir;
+mod style_program;
 mod style_registry;
 mod style_theme;
 mod style_units;
@@ -272,6 +274,15 @@ pub use style_catalog::{
     StylePaintDegradation, StylePaintReasonCode, StylePaintRichOutcome, StylePropertyFamily,
     StyleRichOutcome, StyleSemanticColor, StyleSupport, StyleUtilityContract, StyleVariantContract,
     canonical_style_catalog, canonical_style_registry,
+};
+pub use style_class_cascade::{
+    StyleClassCascadeCompiler, StyleClassCascadeError, StyleClassCascadeErrorKind,
+    StyleClassCascadeResult, StyleClassCascadeValue, compile_style_class_cascade,
+    compile_style_class_source,
+};
+pub use style_program::{
+    MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, compile_style_program,
+    compile_style_program_source,
 };
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,
