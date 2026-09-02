@@ -1,0 +1,539 @@
+{
+  "cleanup": {
+    "post_state": {
+      "marker": "RIO-CLEANUP-COMPLETE",
+      "placeholder_emitted": true,
+      "stale_graphics": false
+    },
+    "requests": [
+      {
+        "control": "ESC[2J ESC[H",
+        "response": "none"
+      }
+    ],
+    "trace_sha256": "cc4bb4018e467a47e8bb494732136a37ccb194043c76490906fbb4c913d83988"
+  },
+  "features": [
+    {
+      "name": "direct-transfer",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=q,i=31,f=24,s=1,v=1,t=d",
+          "payload_bytes": 3,
+          "payload_sha256": "905afd0be287d0c30a6040e4ce30219c4c432a457bdeb4cb9162067108bb8064",
+          "response": "\\x1b_Gi=31;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=q,i=32,f=32,s=1,v=1,t=d",
+          "payload_bytes": 4,
+          "payload_sha256": "49e8f61f3f26bb7f9ca6a82b4563ed1825d337109de9fdb7f3b5767acdd6f738",
+          "response": "\\x1b_Gi=32;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=t,i=101,f=24,s=1,v=1,t=d",
+          "payload_bytes": 3,
+          "payload_sha256": "905afd0be287d0c30a6040e4ce30219c4c432a457bdeb4cb9162067108bb8064",
+          "response": "\\x1b_Gi=101;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "The RGB and RGBA query replies and direct RGB transfer reply are OK; the visual capture shows the resulting image surface."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "resource-identity",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=201,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=201;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "A Rio window contains gradient image placements and text markers in the same session."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "placement-identity",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=202,x=1,y=1,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=202;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "A Rio window contains gradient image placements and text markers in the same session."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "placement-update",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=201,x=2,y=1,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=201;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "A Rio window contains gradient image placements and text markers in the same session."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "source-crop",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=201,x=0,y=0,w=1,h=1,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=201;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "726cf9e01cd9ddacbcde56cb1b72af52b755e84bbbb58fc5772d079261b90c82",
+        "conclusive": true,
+        "observation": "The labeled 4x4 source crop is visible at the requested placement."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-crop-83821"
+    },
+    {
+      "name": "pixel-offset",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=201,X=1,Y=1,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=201;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "fa5449d1ce87399252e4211e9764b5d0c087d30e7ea3b8eeee1346f9552cf27a",
+        "conclusive": true,
+        "observation": "The labeled image is visible with the requested pixel offset."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-offset-85261"
+    },
+    {
+      "name": "signed-z-order",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=201,z=-1,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=201;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=p,i=101,p=201,z=1,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=201;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "unknown",
+      "visual": {
+        "capture_sha256": "b96e3250d7c8232c1c37269d75ffaa4248cb9fcb318445e40914ce0fd7d92929",
+        "conclusive": false,
+        "observation": "Both colored surfaces and Z-TEXT are visible, but the capture does not prove overlap order."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-z-85453"
+    },
+    {
+      "name": "text-coexistence",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "text: RIO-TEXT-ABOVE + U+10EEEE + 32 scroll lines",
+          "response": "emitted",
+          "state": "unknown"
+        }
+      ],
+      "state": "unknown",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "Text markers and image placements share the Rio window, but no overlap/alignment witness was conclusive."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "unicode-placeholder",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=203,U=1,u=1109742,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=203;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "unknown",
+      "visual": {
+        "capture_sha256": "79e9f5ddcb75f925b6eaed85e9e70b4baffa46486534c434f295f20d48ae5496",
+        "conclusive": false,
+        "observation": "The placeholder request and label are visible; the placeholder image result is inconclusive."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-placeholder-86153"
+    },
+    {
+      "name": "relative-placement",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=204,P=101,Q=201,H=1,V=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=204;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "source": {
+        "commit": "932c1a7d9e07b4db5924f7a0dd689e823c3a1442",
+        "observation": "PlacementRequest omits parent and relative fields, so parsed values are not retained in placement state.",
+        "path": "rio-vt/src/ansi/graphics.rs"
+      },
+      "state": "unsupported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "Rio acknowledges the request, but the v0.5.27 parser values are not retained in placement state; parent/relative semantics are unsupported."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "resize",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=205,x=0,y=0,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=205;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "unknown",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "The PTY ioctl changed 99x26 to 72x18; this is not a GUI resize witness."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "scroll",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=p,i=101,p=205,x=0,y=0,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=205;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "unknown",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "Scroll text was emitted, but no visual scroll semantics were conclusive."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "replacement",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=t,i=102,f=24,s=1,v=1,t=d",
+          "payload_bytes": 3,
+          "payload_sha256": "7c38e0233cec8ed73384465ccf4bc4bbd14eb5aa60e0e05bd9481750a2896aa8",
+          "response": "\\x1b_Gi=102;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=p,i=102,p=208,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=102,p=208;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=d,i=102,p=208,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=102,d=I",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=t,i=102,f=24,s=1,v=1,t=d",
+          "payload_bytes": 3,
+          "payload_sha256": "9db1d883d3676c7b262d5f5d9ce868631e10b068d2461451463e57278ebc99f6",
+          "response": "\\x1b_Gi=102;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=p,i=102,p=208,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=102,p=208;OK\\x1b\\",
+          "state": "supported"
+        }
+      ],
+      "state": "unknown",
+      "visual": {
+        "capture_sha256": "4a77fc8dcb25f2b3bab76ae9fa43758a886240711aea663719ec21cfa1e65843",
+        "conclusive": false,
+        "observation": "The capture does not show the post-retransmit replacement result conclusively."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-replacement-2258"
+    },
+    {
+      "name": "deletion",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=d,i=101,p=201,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=101,p=202,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=101,p=203,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=101,p=204,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=101,p=205,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=101,p=206,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=p,i=101,p=206,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=206;OK\\x1b\\",
+          "state": "supported"
+        },
+        {
+          "control": "a=d,i=101,p=206,d=p",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=d,i=101,d=I",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "",
+          "state": "not-applicable"
+        },
+        {
+          "control": "a=p,i=101,p=207,c=1,r=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101,p=207;ENOENT: image not found\\x1b\\",
+          "state": "unsupported"
+        }
+      ],
+      "state": "supported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "Placement deletion retained the image for a subsequent placement; uppercase image deletion made the final placement return ENOENT."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    },
+    {
+      "name": "animation",
+      "protocol_session_id": "rio-0.5.27-macos-arm64-pty-7",
+      "requests": [
+        {
+          "control": "a=f,i=101,f=24,s=1,v=1,z=50",
+          "payload_bytes": 3,
+          "payload_sha256": "905afd0be287d0c30a6040e4ce30219c4c432a457bdeb4cb9162067108bb8064",
+          "response": "\\x1b_Gi=101;EINVAL:unsupported action\\x1b\\",
+          "state": "unsupported"
+        },
+        {
+          "control": "a=a,i=101,s=3",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101;EINVAL:unsupported action\\x1b\\",
+          "state": "unsupported"
+        },
+        {
+          "control": "a=c,i=101,r=1,c=2,w=1,h=1",
+          "payload_bytes": 0,
+          "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "response": "\\x1b_Gi=101;EINVAL:unsupported action\\x1b\\",
+          "state": "unsupported"
+        }
+      ],
+      "state": "unsupported",
+      "visual": {
+        "capture_sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3",
+        "conclusive": false,
+        "observation": "A Rio window contains gradient image placements and text markers in the same session."
+      },
+      "visual_session_id": "rio-0.5.27-macos-arm64-visual-general-66057"
+    }
+  ],
+  "schema": "sytui.rio.pty-evidence.v1",
+  "session": {
+    "generation": 7,
+    "geometry": {
+      "columns": 99,
+      "pixel_height": 888,
+      "pixel_width": 1584,
+      "rows": 26
+    },
+    "geometry_after_resize": {
+      "columns": 72,
+      "pixel_height": 0,
+      "pixel_width": 0,
+      "rows": 18
+    },
+    "geometry_before_resize": {
+      "columns": 99,
+      "pixel_height": 888,
+      "pixel_width": 1584,
+      "rows": 26
+    },
+    "id": "rio-0.5.27-macos-arm64-pty-7",
+    "term": "xterm-rio",
+    "term_program": "rio",
+    "term_program_version": "0.5.27",
+    "trace_sha256": "cc4bb4018e467a47e8bb494732136a37ccb194043c76490906fbb4c913d83988"
+  },
+  "terminal": {
+    "bundle_build": "0.5.27.20260830191917",
+    "darwin_release": "25.2.0",
+    "executable": {
+      "cli_path": "/opt/homebrew/bin/rio",
+      "path": "/Applications/rio.app/Contents/MacOS/rio",
+      "sha256": "951c9b510141b3ce33bcedb55de27bde4317c84df429a10d72a9c66811bfa6f2"
+    },
+    "platform": "macos-arm64",
+    "route": "rio-v0.5.27-macos-arm64",
+    "source_commit": "932c1a7d9e07b4db5924f7a0dd689e823c3a1442",
+    "source_tag": "v0.5.27",
+    "version": "0.5.27"
+  },
+  "visual_witnesses": {
+    "crop": {
+      "conclusive": true,
+      "file": "rio-feature-crop.png",
+      "observation": "The labeled 4x4 source crop is visible at the requested placement.",
+      "session_id": "rio-0.5.27-macos-arm64-visual-crop-83821",
+      "sha256": "726cf9e01cd9ddacbcde56cb1b72af52b755e84bbbb58fc5772d079261b90c82"
+    },
+    "general": {
+      "conclusive": false,
+      "file": "rio-visual-capture9-window.png",
+      "observation": "A Rio window contains gradient image placements and text markers in the same session.",
+      "session_id": "rio-0.5.27-macos-arm64-visual-general-66057",
+      "sha256": "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3"
+    },
+    "offset": {
+      "conclusive": true,
+      "file": "rio-feature-offset.png",
+      "observation": "The labeled image is visible with the requested pixel offset.",
+      "session_id": "rio-0.5.27-macos-arm64-visual-offset-85261",
+      "sha256": "fa5449d1ce87399252e4211e9764b5d0c087d30e7ea3b8eeee1346f9552cf27a"
+    },
+    "placeholder": {
+      "conclusive": false,
+      "file": "rio-feature-placeholder.png",
+      "observation": "The placeholder request and label are visible; the placeholder image result is inconclusive.",
+      "session_id": "rio-0.5.27-macos-arm64-visual-placeholder-86153",
+      "sha256": "79e9f5ddcb75f925b6eaed85e9e70b4baffa46486534c434f295f20d48ae5496"
+    },
+    "replacement": {
+      "conclusive": false,
+      "file": "rio-feature-replacement3b.png",
+      "observation": "The capture does not show the post-retransmit replacement result conclusively.",
+      "session_id": "rio-0.5.27-macos-arm64-visual-replacement-2258",
+      "sha256": "4a77fc8dcb25f2b3bab76ae9fa43758a886240711aea663719ec21cfa1e65843"
+    },
+    "z": {
+      "conclusive": false,
+      "file": "rio-feature-z.png",
+      "observation": "Both colored surfaces and Z-TEXT are visible, but the capture does not prove overlap order.",
+      "session_id": "rio-0.5.27-macos-arm64-visual-z-85453",
+      "sha256": "b96e3250d7c8232c1c37269d75ffaa4248cb9fcb318445e40914ce0fd7d92929"
+    }
+  }
+}

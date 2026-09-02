@@ -1,3 +1,4 @@
+use serde_json::{Map, Value};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -17,6 +18,19 @@ const RIO_PLATFORM: &str = "macos-arm64";
 const RIO_ROUTE: &str = "rio-v0.5.27-macos-arm64";
 const RIO_TAG_COMMIT: &str = "932c1a7d9e07b4db5924f7a0dd689e823c3a1442";
 const RIO_FEATURE_COUNT: usize = 15;
+const RIO_PHYSICAL_FIXTURE: &str = include_str!("fixtures/rio_v0_5_27_macos_arm64.json");
+const RIO_GENERAL_CAPTURE_SHA256: &str =
+    "9f70f375bdd22dc65691a3e502279a845251738fec7e757ef556341213eb40c3";
+const RIO_CROP_CAPTURE_SHA256: &str =
+    "726cf9e01cd9ddacbcde56cb1b72af52b755e84bbbb58fc5772d079261b90c82";
+const RIO_OFFSET_CAPTURE_SHA256: &str =
+    "fa5449d1ce87399252e4211e9764b5d0c087d30e7ea3b8eeee1346f9552cf27a";
+const RIO_Z_CAPTURE_SHA256: &str =
+    "b96e3250d7c8232c1c37269d75ffaa4248cb9fcb318445e40914ce0fd7d92929";
+const RIO_PLACEHOLDER_CAPTURE_SHA256: &str =
+    "79e9f5ddcb75f925b6eaed85e9e70b4baffa46486534c434f295f20d48ae5496";
+const RIO_REPLACEMENT_CAPTURE_SHA256: &str =
+    "4a77fc8dcb25f2b3bab76ae9fa43758a886240711aea663719ec21cfa1e65843";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum RioCertification {
@@ -98,6 +112,26 @@ impl RioFeature {
             Self::Animation => 14,
         }
     }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::DirectTransfer => "direct-transfer",
+            Self::ResourceIdentity => "resource-identity",
+            Self::PlacementIdentity => "placement-identity",
+            Self::PlacementUpdate => "placement-update",
+            Self::SourceCrop => "source-crop",
+            Self::PixelOffset => "pixel-offset",
+            Self::SignedZOrder => "signed-z-order",
+            Self::TextCoexistence => "text-coexistence",
+            Self::UnicodePlaceholder => "unicode-placeholder",
+            Self::RelativePlacement => "relative-placement",
+            Self::Resize => "resize",
+            Self::Scroll => "scroll",
+            Self::Replacement => "replacement",
+            Self::Deletion => "deletion",
+            Self::Animation => "animation",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -132,23 +166,7 @@ impl RioProfileFixture {
             tag_commit: RIO_TAG_COMMIT,
             certification: RioCertification::PhysicalPtyObserved,
             generation,
-            features: [
-                FixtureState::Supported,   // direct transfer (RGB and RGBA)
-                FixtureState::Supported,   // resource identity
-                FixtureState::Supported,   // placement identity
-                FixtureState::Supported,   // placement update
-                FixtureState::Supported,   // source crop
-                FixtureState::Supported,   // pixel offset
-                FixtureState::Supported,   // signed z-order
-                FixtureState::Unknown,     // text coexistence was not visually proven
-                FixtureState::Supported,   // Unicode placeholder acknowledgement
-                FixtureState::Unsupported, // relative fields are parsed but not retained
-                FixtureState::Unknown,     // PTY resize is not a GUI resize witness
-                FixtureState::Unknown,     // text scroll was emitted without a visual witness
-                FixtureState::Supported,   // replacement
-                FixtureState::Supported,   // placement and resource deletion
-                FixtureState::Unsupported, // animation actions returned EINVAL
-            ],
+            features: rio_physical_fixture_states(),
         }
     }
 
@@ -246,6 +264,80 @@ impl RioProfileFixture {
         );
         composition
     }
+}
+
+fn rio_physical_fixture() -> Option<Value> {
+    serde_json::from_str(RIO_PHYSICAL_FIXTURE).ok()
+}
+
+fn rio_fixture_feature(fixture: &Value, feature: RioFeature) -> Option<&Map<String, Value>> {
+    fixture.get("features").and_then(Value::as_array).and_then(|features| {
+        features.iter().find_map(|entry| {
+            (entry.get("name").and_then(Value::as_str) == Some(feature.name()))
+                .then(|| entry.as_object())
+                .flatten()
+        })
+    })
+}
+
+fn fixture_state(value: &Value, feature: RioFeature) -> Option<FixtureState> {
+    match rio_fixture_feature(value, feature)?.get("state").and_then(Value::as_str) {
+        Some("supported") => Some(FixtureState::Supported),
+        Some("unsupported") => Some(FixtureState::Unsupported),
+        Some("unknown") => Some(FixtureState::Unknown),
+        Some(_) | None => None,
+    }
+}
+
+fn rio_physical_fixture_states() -> [FixtureState; RIO_FEATURE_COUNT] {
+    let Some(fixture) = rio_physical_fixture() else {
+        return [FixtureState::Unknown; RIO_FEATURE_COUNT];
+    };
+    RioFeature::ALL.map(|feature| fixture_state(&fixture, feature).unwrap_or(FixtureState::Unknown))
+}
+
+const fn rio_visual_capture_hash(feature: RioFeature) -> &'static str {
+    match feature {
+        RioFeature::SourceCrop => RIO_CROP_CAPTURE_SHA256,
+        RioFeature::PixelOffset => RIO_OFFSET_CAPTURE_SHA256,
+        RioFeature::SignedZOrder => RIO_Z_CAPTURE_SHA256,
+        RioFeature::UnicodePlaceholder => RIO_PLACEHOLDER_CAPTURE_SHA256,
+        RioFeature::Replacement => RIO_REPLACEMENT_CAPTURE_SHA256,
+        RioFeature::DirectTransfer
+        | RioFeature::ResourceIdentity
+        | RioFeature::PlacementIdentity
+        | RioFeature::PlacementUpdate
+        | RioFeature::TextCoexistence
+        | RioFeature::RelativePlacement
+        | RioFeature::Resize
+        | RioFeature::Scroll
+        | RioFeature::Deletion
+        | RioFeature::Animation => RIO_GENERAL_CAPTURE_SHA256,
+    }
+}
+
+const fn rio_visual_session_id(feature: RioFeature) -> &'static str {
+    match feature {
+        RioFeature::SourceCrop => "rio-0.5.27-macos-arm64-visual-crop-83821",
+        RioFeature::PixelOffset => "rio-0.5.27-macos-arm64-visual-offset-85261",
+        RioFeature::SignedZOrder => "rio-0.5.27-macos-arm64-visual-z-85453",
+        RioFeature::UnicodePlaceholder => "rio-0.5.27-macos-arm64-visual-placeholder-86153",
+        RioFeature::Replacement => "rio-0.5.27-macos-arm64-visual-replacement-2258",
+        RioFeature::DirectTransfer
+        | RioFeature::ResourceIdentity
+        | RioFeature::PlacementIdentity
+        | RioFeature::PlacementUpdate
+        | RioFeature::TextCoexistence
+        | RioFeature::RelativePlacement
+        | RioFeature::Resize
+        | RioFeature::Scroll
+        | RioFeature::Deletion
+        | RioFeature::Animation => "rio-0.5.27-macos-arm64-visual-general-66057",
+    }
+}
+
+const fn rio_visual_capture_is_conclusive(feature: RioFeature) -> bool {
+    matches!(feature, RioFeature::SourceCrop | RioFeature::PixelOffset)
 }
 
 fn all(states: &[FixtureState]) -> FixtureState {
@@ -421,6 +513,206 @@ fn rio_fixture_pins_build_platform_and_keeps_each_feature_uncertified() {
     }
 }
 
+fn assert_rio_terminal_fixture(fixture: &Value) {
+    let Some(terminal) = fixture.get("terminal").and_then(Value::as_object) else {
+        assert!(fixture.get("terminal").is_some(), "Rio fixture terminal identity is missing");
+        return;
+    };
+    let Some(executable) = terminal.get("executable").and_then(Value::as_object) else {
+        assert!(terminal.get("executable").is_some(), "Rio fixture executable identity is missing");
+        return;
+    };
+    assert_eq!(fixture.get("schema").and_then(Value::as_str), Some("sytui.rio.pty-evidence.v1"));
+    assert_eq!(terminal.get("version").and_then(Value::as_str), Some(RIO_VERSION));
+    assert_eq!(terminal.get("bundle_build").and_then(Value::as_str), Some(RIO_BUILD));
+    assert_eq!(terminal.get("platform").and_then(Value::as_str), Some(RIO_PLATFORM));
+    assert_eq!(terminal.get("route").and_then(Value::as_str), Some(RIO_ROUTE));
+    assert_eq!(terminal.get("darwin_release").and_then(Value::as_str), Some("25.2.0"));
+    assert_eq!(terminal.get("source_tag").and_then(Value::as_str), Some("v0.5.27"));
+    assert_eq!(terminal.get("source_commit").and_then(Value::as_str), Some(RIO_TAG_COMMIT));
+    assert_eq!(
+        executable.get("path").and_then(Value::as_str),
+        Some("/Applications/rio.app/Contents/MacOS/rio")
+    );
+    assert_eq!(executable.get("cli_path").and_then(Value::as_str), Some("/opt/homebrew/bin/rio"));
+    assert_eq!(
+        executable.get("sha256").and_then(Value::as_str),
+        Some("951c9b510141b3ce33bcedb55de27bde4317c84df429a10d72a9c66811bfa6f2")
+    );
+}
+
+fn assert_rio_session_fixture(fixture: &Value) {
+    let Some(session) = fixture.get("session").and_then(Value::as_object) else {
+        assert!(fixture.get("session").is_some(), "Rio fixture session identity is missing");
+        return;
+    };
+    assert_eq!(session.get("id").and_then(Value::as_str), Some("rio-0.5.27-macos-arm64-pty-7"));
+    assert_eq!(session.get("generation").and_then(Value::as_u64), Some(7));
+    assert_eq!(session.get("term").and_then(Value::as_str), Some("xterm-rio"));
+    assert_eq!(session.get("term_program").and_then(Value::as_str), Some("rio"));
+    assert_eq!(session.get("term_program_version").and_then(Value::as_str), Some(RIO_VERSION));
+    assert_eq!(
+        session.get("trace_sha256").and_then(Value::as_str),
+        Some("cc4bb4018e467a47e8bb494732136a37ccb194043c76490906fbb4c913d83988")
+    );
+    assert_eq!(session["geometry"]["columns"].as_u64(), Some(99));
+    assert_eq!(session["geometry"]["rows"].as_u64(), Some(26));
+    assert_eq!(session["geometry_after_resize"]["columns"].as_u64(), Some(72));
+    assert_eq!(session["geometry_after_resize"]["rows"].as_u64(), Some(18));
+}
+
+fn assert_rio_visual_witnesses(fixture: &Value) {
+    let Some(witnesses) = fixture.get("visual_witnesses").and_then(Value::as_object) else {
+        assert!(fixture.get("visual_witnesses").is_some(), "Rio visual witnesses are missing");
+        return;
+    };
+    for (name, file, hash, session_id, conclusive) in [
+        (
+            "general",
+            "rio-visual-capture9-window.png",
+            RIO_GENERAL_CAPTURE_SHA256,
+            "rio-0.5.27-macos-arm64-visual-general-66057",
+            false,
+        ),
+        (
+            "crop",
+            "rio-feature-crop.png",
+            RIO_CROP_CAPTURE_SHA256,
+            "rio-0.5.27-macos-arm64-visual-crop-83821",
+            true,
+        ),
+        (
+            "offset",
+            "rio-feature-offset.png",
+            RIO_OFFSET_CAPTURE_SHA256,
+            "rio-0.5.27-macos-arm64-visual-offset-85261",
+            true,
+        ),
+        (
+            "z",
+            "rio-feature-z.png",
+            RIO_Z_CAPTURE_SHA256,
+            "rio-0.5.27-macos-arm64-visual-z-85453",
+            false,
+        ),
+        (
+            "placeholder",
+            "rio-feature-placeholder.png",
+            RIO_PLACEHOLDER_CAPTURE_SHA256,
+            "rio-0.5.27-macos-arm64-visual-placeholder-86153",
+            false,
+        ),
+        (
+            "replacement",
+            "rio-feature-replacement3b.png",
+            RIO_REPLACEMENT_CAPTURE_SHA256,
+            "rio-0.5.27-macos-arm64-visual-replacement-2258",
+            false,
+        ),
+    ] {
+        let witness = witnesses.get(name).and_then(Value::as_object);
+        assert!(witness.is_some(), "missing Rio visual witness {name}");
+        if let Some(witness) = witness {
+            assert_eq!(witness.get("file").and_then(Value::as_str), Some(file));
+            assert_eq!(witness.get("sha256").and_then(Value::as_str), Some(hash));
+            assert_eq!(witness.get("session_id").and_then(Value::as_str), Some(session_id));
+            assert_eq!(witness.get("conclusive").and_then(Value::as_bool), Some(conclusive));
+            assert!(witness.get("observation").and_then(Value::as_str).is_some());
+        }
+    }
+}
+
+fn assert_rio_feature_fixture(fixture: &Value) {
+    let Some(features) = fixture.get("features").and_then(Value::as_array) else {
+        assert!(fixture.get("features").is_some(), "Rio feature vector is missing");
+        return;
+    };
+    assert_eq!(features.len(), RIO_FEATURE_COUNT);
+    let observed = RioProfileFixture::observed(7);
+    for (index, feature) in RioFeature::ALL.into_iter().enumerate() {
+        assert_eq!(features[index].get("name").and_then(Value::as_str), Some(feature.name()));
+        let entry = rio_fixture_feature(fixture, feature);
+        assert!(entry.is_some(), "missing Rio feature {}", feature.name());
+        let Some(entry) = entry else { continue };
+        assert_eq!(entry.get("name").and_then(Value::as_str), Some(feature.name()));
+        assert_eq!(
+            entry.get("protocol_session_id").and_then(Value::as_str),
+            Some("rio-0.5.27-macos-arm64-pty-7")
+        );
+        assert_eq!(
+            entry.get("visual_session_id").and_then(Value::as_str),
+            Some(rio_visual_session_id(feature))
+        );
+        assert_eq!(entry.get("session_id").and_then(Value::as_str), None);
+        assert_eq!(fixture_state(fixture, feature), Some(observed.state(feature)));
+        let requests = entry.get("requests").and_then(Value::as_array);
+        assert!(requests.is_some(), "{} has no request vector", feature.name());
+        if let Some(requests) = requests {
+            assert!(!requests.is_empty(), "{} has no protocol witness", feature.name());
+            for request in requests {
+                assert!(request.get("control").and_then(Value::as_str).is_some());
+                assert!(request.get("response").and_then(Value::as_str).is_some());
+                assert!(request.get("state").and_then(Value::as_str).is_some());
+                assert!(request.get("payload").is_none(), "raw payload leaked into fixture");
+            }
+        }
+        let visual = entry.get("visual").and_then(Value::as_object);
+        assert!(visual.is_some(), "{} has no visual witness", feature.name());
+        if let Some(visual) = visual {
+            let hash = visual.get("capture_sha256").and_then(Value::as_str);
+            assert_eq!(hash, Some(rio_visual_capture_hash(feature)));
+            if let Some(hash) = hash {
+                assert_eq!(hash.len(), 64);
+                assert!(hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+            }
+            assert!(visual.get("observation").and_then(Value::as_str).is_some());
+            assert_eq!(
+                visual.get("conclusive").and_then(Value::as_bool),
+                Some(rio_visual_capture_is_conclusive(feature))
+            );
+        }
+        if feature == RioFeature::RelativePlacement {
+            let source = entry.get("source").and_then(Value::as_object);
+            assert!(source.is_some(), "relative placement source witness is missing");
+            if let Some(source) = source {
+                assert_eq!(source.get("commit").and_then(Value::as_str), Some(RIO_TAG_COMMIT));
+                assert_eq!(
+                    source.get("path").and_then(Value::as_str),
+                    Some("rio-vt/src/ansi/graphics.rs")
+                );
+                assert!(source.get("observation").and_then(Value::as_str).is_some());
+            }
+        }
+    }
+}
+
+fn assert_rio_cleanup_fixture(fixture: &Value) {
+    let Some(cleanup) = fixture.get("cleanup").and_then(Value::as_object) else {
+        assert!(fixture.get("cleanup").is_some(), "Rio cleanup witness is missing");
+        return;
+    };
+    assert_eq!(
+        cleanup.get("trace_sha256").and_then(Value::as_str),
+        Some("cc4bb4018e467a47e8bb494732136a37ccb194043c76490906fbb4c913d83988")
+    );
+    assert_eq!(cleanup["post_state"]["marker"].as_str(), Some("RIO-CLEANUP-COMPLETE"));
+    assert_eq!(cleanup["post_state"]["stale_graphics"].as_bool(), Some(false));
+    assert_eq!(cleanup["requests"][0]["control"].as_str(), Some("ESC[2J ESC[H"));
+}
+
+#[test]
+fn rio_physical_fixture_is_bound_to_exact_runtime_and_witnesses() {
+    let fixture = rio_physical_fixture();
+    assert!(fixture.is_some(), "the checked-in Rio physical evidence fixture is invalid JSON");
+    if let Some(fixture) = fixture {
+        assert_rio_terminal_fixture(&fixture);
+        assert_rio_session_fixture(&fixture);
+        assert_rio_visual_witnesses(&fixture);
+        assert_rio_feature_fixture(&fixture);
+        assert_rio_cleanup_fixture(&fixture);
+    }
+}
+
 #[test]
 fn rio_physical_pty_probe_classifies_each_pinned_subfeature() {
     let fixture = RioProfileFixture::observed(7);
@@ -436,13 +728,13 @@ fn rio_physical_pty_probe_classifies_each_pinned_subfeature() {
     assert_eq!(fixture.state(RioFeature::PlacementUpdate), FixtureState::Supported);
     assert_eq!(fixture.state(RioFeature::SourceCrop), FixtureState::Supported);
     assert_eq!(fixture.state(RioFeature::PixelOffset), FixtureState::Supported);
-    assert_eq!(fixture.state(RioFeature::SignedZOrder), FixtureState::Supported);
+    assert_eq!(fixture.state(RioFeature::SignedZOrder), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::TextCoexistence), FixtureState::Unknown);
-    assert_eq!(fixture.state(RioFeature::UnicodePlaceholder), FixtureState::Supported);
+    assert_eq!(fixture.state(RioFeature::UnicodePlaceholder), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::RelativePlacement), FixtureState::Unsupported);
     assert_eq!(fixture.state(RioFeature::Resize), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::Scroll), FixtureState::Unknown);
-    assert_eq!(fixture.state(RioFeature::Replacement), FixtureState::Supported);
+    assert_eq!(fixture.state(RioFeature::Replacement), FixtureState::Unknown);
     assert_eq!(fixture.state(RioFeature::Deletion), FixtureState::Supported);
     assert_eq!(fixture.state(RioFeature::Animation), FixtureState::Unsupported);
 }
@@ -462,7 +754,7 @@ fn rio_physical_profile_selects_media_until_capture_correlates_text_alignment() 
     assert!(evidence.encoding.supports_encoding(GraphicsEncoding::RawRgba));
     assert!(evidence.transfer.supports(TransferMedia::Direct));
     assert!(evidence.composition.supports(CompositionFeature::StaticMedia));
-    assert!(evidence.composition.supports(CompositionFeature::InteractivePlacement));
+    assert!(!evidence.composition.supports(CompositionFeature::InteractivePlacement));
     assert!(!evidence.composition.supports(CompositionFeature::StaticComposition));
 }
 
