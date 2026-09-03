@@ -22,7 +22,7 @@ export const MAX_EVENT_BYTES = 262_144;
 export const MAX_EVENT_RECORDS = 4_096;
 export const MAX_EVENT_TEXT_BYTES = 65_536;
 export const MAX_EVENT_DIAGNOSTIC_BYTES = 16_384;
-export const CURRENT_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
+export const CURRENT_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 4 });
 
 export interface SemanticEventDecoderLimits {
   readonly maxEventBytes?: number;
