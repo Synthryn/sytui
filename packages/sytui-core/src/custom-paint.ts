@@ -184,7 +184,9 @@ export function createCustomPaintRegistry(
       nodeOperation(adapter.instantiate, request, registrations.get(request.id)),
     node: (request: CustomPaintNodeInput): ContractResult<CustomPaintNode> =>
       nodeOperation(adapter.node, request, registrations.get(request.id)),
-    register: (registration: CustomPaintRegistrationInput): ContractResult<CustomPaintRegistration> => {
+    register: (
+      registration: CustomPaintRegistrationInput,
+    ): ContractResult<CustomPaintRegistration> => {
       const result = operation(
         () => {
           const input = nativeRegistrationInput(registration);
@@ -364,7 +366,11 @@ function preflightSemantics(semantics: CustomPaintSemantics): void {
     if (value !== undefined) {
       bytes += preflightText(value, MAX_CUSTOM_PAINT_TEXT_BYTES, label);
       if (bytes > MAX_CUSTOM_PAINT_SEMANTIC_BYTES) {
-        throw resourceLimit("custom paint semantic metadata", bytes, MAX_CUSTOM_PAINT_SEMANTIC_BYTES);
+        throw resourceLimit(
+          "custom paint semantic metadata",
+          bytes,
+          MAX_CUSTOM_PAINT_SEMANTIC_BYTES,
+        );
       }
     }
   }
@@ -467,7 +473,10 @@ function nativeRegistration(
     (id !== expected.id ||
       revision !== expected.revision ||
       payload !== expected.payload ||
-      !sameValue(fallback, expected.fallback === undefined ? null : nativeFallback(expected.fallback)))
+      !sameValue(
+        fallback,
+        expected.fallback === undefined ? null : nativeFallback(expected.fallback),
+      ))
   ) {
     throw new TypeError("native custom paint registration disagreed with its request");
   }
