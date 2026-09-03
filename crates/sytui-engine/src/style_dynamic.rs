@@ -1,0 +1,270 @@
+//! Bounded runtime compilation for complete dynamic utility class strings.
+//!
+//! Dynamic input is intentionally kept at the same source boundary as build
+//! extracted classes.  The runtime only canonicalizes class-list whitespace;
+//! tokenization, typed value admission, theme resolution, and reuse remain
+//! owned by the existing style pipeline.
+
+use crate::{
+    StyleCache, StyleCacheContext, StyleCacheError, StyleCacheStats, StyleCatalog, StyleProgram,
+    StyleTheme,
+};
+
+/// Runtime façade for complete dynamic utility class strings.
+pub struct StyleDynamicClassCompiler<'catalog> {
+    cache: StyleCache<'catalog>,
+    /// Avoid repeating the lexical normalization pass for the common case of
+    /// the same dynamic prop being compiled across adjacent frames.
+    last_normalized: Option<(String, String)>,
+}
+
+impl<'catalog> StyleDynamicClassCompiler<'catalog> {
+    /// Construct a runtime compiler with the canonical style-cache bounds.
+    #[must_use]
+    pub fn new(catalog: &'catalog StyleCatalog) -> Self {
+        Self { cache: StyleCache::new(catalog), last_normalized: None }
+    }
+
+    /// Construct a runtime compiler with explicit style-cache bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either cache budget is zero.
+    pub fn with_limits(
+        catalog: &'catalog StyleCatalog,
+        max_entries: usize,
+        max_weight: usize,
+    ) -> Result<Self, StyleCacheError> {
+        Ok(Self {
+            cache: StyleCache::with_limits(catalog, max_entries, max_weight)?,
+            last_normalized: None,
+        })
+    }
+
+    /// Return the canonical catalog used by this compiler.
+    pub const fn catalog(&self) -> &'catalog StyleCatalog {
+        self.cache.catalog()
+    }
+
+    /// Return the style cache used for normalized runtime programs.
+    pub const fn cache(&self) -> &StyleCache<'catalog> {
+        &self.cache
+    }
+
+    /// Return mutable access to the style cache for targeted invalidation.
+    pub const fn cache_mut(&mut self) -> &mut StyleCache<'catalog> {
+        &mut self.cache
+    }
+
+    /// Return cache counters and current bounded residency.
+    pub fn stats(&self) -> StyleCacheStats {
+        self.cache.stats()
+    }
+
+    /// Compile one complete dynamic class string through the canonical parser,
+    /// typed compiler, theme resolver, and style-program cache.
+    ///
+    /// Whitespace between tokens is canonicalized to one ASCII space.  Token
+    /// text, including whitespace inside balanced arbitrary values, remains in
+    /// source order.  Fragment construction is not represented by this API;
+    /// callers must provide one complete class-list string.
+    ///
+    /// # Errors
+    ///
+    /// Returns the existing tokenizer or typed compiler diagnostics when the
+    /// source is malformed, outside a bound, or unsupported.
+    pub fn compile(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        if let Some((previous, normalized)) = self.last_normalized.as_ref() {
+            if previous == source {
+                return self.cache.program(normalized, theme, context);
+            }
+        }
+
+        let normalized = normalize_source(source)?;
+        self.last_normalized = Some((source.to_owned(), normalized.clone()));
+        self.cache.program(&normalized, theme, context)
+    }
+
+    /// Alias for [`Self::compile`] using the source-oriented compiler naming
+    /// used by the other style boundaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns the existing tokenizer or typed compiler diagnostics when the
+    /// source is malformed, outside a bound, or unsupported.
+    pub fn compile_source(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        self.compile(source, theme, context)
+    }
+
+    /// Remove retained programs and parser residency.
+    pub fn clear(&mut self) {
+        self.cache.clear();
+        self.last_normalized = None;
+    }
+}
+
+fn normalize_source(source: &str) -> Result<String, StyleCacheError> {
+    let parsed =
+        crate::StyleUtilityParser::new().tokenize(source).map_err(StyleCacheError::Tokenizer)?;
+    let mut normalized = String::with_capacity(source.len());
+    for token in parsed.iter() {
+        if !normalized.is_empty() {
+            normalized.push(' ');
+        }
+        normalized.push_str(token.as_str());
+    }
+    Ok(normalized)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        LayoutLength, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, PaintColor,
+        StyleCacheErrorKind, StyleThemeDiagnosticCode, StyleToken, StyleValue,
+        UtilityParseErrorKind,
+    };
+
+    fn catalog() -> &'static StyleCatalog {
+        crate::canonical_style_catalog().expect("canonical catalog")
+    }
+
+    fn theme() -> StyleTheme {
+        StyleTheme::from_tokens([
+            StyleToken::named("panel", StyleValue::Length(LayoutLength::Fixed(4)))
+                .expect("panel token"),
+            StyleToken::named("accent", StyleValue::Color(PaintColor::rgb(1, 2, 3)))
+                .expect("accent token"),
+        ])
+        .expect("theme")
+    }
+
+    #[test]
+    fn runtime_matches_build_program_after_whitespace_normalization() {
+        let theme = theme();
+        let expected = crate::compile_style_program_source(
+            catalog(),
+            &theme,
+            "w-[theme(panel)] bg-[accent] p-2",
+        )
+        .expect("build program");
+        let actual = StyleDynamicClassCompiler::new(catalog())
+            .compile("  w-[theme(panel)]\tbg-[accent]\n p-2  ", &theme, StyleCacheContext::new())
+            .expect("runtime program");
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn repeated_source_reuses_normalized_program_and_parse() {
+        let theme = theme();
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        compiler
+            .compile("  p-1   bg-[accent] ", &theme, StyleCacheContext::new())
+            .expect("first program");
+        let first = compiler.stats();
+        compiler
+            .compile("  p-1   bg-[accent] ", &theme, StyleCacheContext::new())
+            .expect("second program");
+        let second = compiler.stats();
+        assert_eq!(second.parses, first.parses);
+        assert_eq!(second.hits, first.hits + 1);
+    }
+
+    #[test]
+    fn equivalent_spacing_reuses_the_same_normalized_program() {
+        let theme = theme();
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        compiler
+            .compile("p-1\tbg-[accent]", &theme, StyleCacheContext::new())
+            .expect("first program");
+        let first = compiler.stats();
+        compiler
+            .compile(" p-1  bg-[accent] ", &theme, StyleCacheContext::new())
+            .expect("equivalent program");
+        let second = compiler.stats();
+        assert_eq!(second.parses, first.parses);
+        assert_eq!(second.hits, first.hits + 1);
+    }
+
+    #[test]
+    fn theme_generation_recomputes_dependent_program() {
+        let mut theme = theme();
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        let first = compiler
+            .compile("bg-[accent]", &theme, StyleCacheContext::new())
+            .expect("first program");
+        theme
+            .set_named_token("accent", StyleValue::Color(PaintColor::rgb(7, 8, 9)))
+            .expect("accent update");
+        let second = compiler
+            .compile("bg-[accent]", &theme, StyleCacheContext::new())
+            .expect("updated program");
+        assert_ne!(first.theme_generation(), second.theme_generation());
+        assert_eq!(second.theme_generation(), theme.generation());
+        assert_eq!(compiler.stats().misses, 2);
+    }
+
+    #[test]
+    fn malformed_oversized_and_unsupported_sources_keep_stable_errors() {
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        let theme = theme();
+        let malformed = compiler
+            .compile("bg-[x", &theme, StyleCacheContext::new())
+            .expect_err("malformed source");
+        assert_eq!(malformed.kind(), StyleCacheErrorKind::Tokenizer);
+        assert_eq!(
+            malformed,
+            StyleCacheError::Tokenizer(
+                crate::StyleUtilityParser::new().tokenize("bg-[x").expect_err("tokenizer")
+            )
+        );
+
+        let too_long = "p-1".repeat(MAX_CLASS_NAME_LENGTH);
+        let oversized = compiler
+            .compile(&too_long, &theme, StyleCacheContext::new())
+            .expect_err("oversized source");
+        assert_eq!(oversized.kind(), StyleCacheErrorKind::Tokenizer);
+        assert!(matches!(
+            oversized,
+            StyleCacheError::Tokenizer(error)
+                if error.kind() == UtilityParseErrorKind::SourceTooLong
+        ));
+
+        let too_many = (0..=MAX_CLASS_NAME_TOKENS).map(|_| "p-1").collect::<Vec<_>>().join(" ");
+        let limited =
+            compiler.compile(&too_many, &theme, StyleCacheContext::new()).expect_err("token limit");
+        assert!(matches!(
+            limited,
+            StyleCacheError::Tokenizer(error)
+                if error.kind() == UtilityParseErrorKind::TooManyTokens
+        ));
+
+        let unsupported = compiler
+            .compile("not-a-utility", &theme, StyleCacheContext::new())
+            .expect_err("unsupported source");
+        assert!(matches!(
+            unsupported,
+            StyleCacheError::Compiler(error)
+                if error.kind() == crate::StyleValueCompileErrorKind::UnknownUtility
+        ));
+    }
+
+    #[test]
+    fn theme_diagnostics_are_retained_by_runtime_program() {
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        let program = compiler
+            .compile("bg-(--missing)", &StyleTheme::new(), StyleCacheContext::new())
+            .expect("fallback program");
+        assert_eq!(program.diagnostics()[0].code(), StyleThemeDiagnosticCode::Unresolved);
+    }
+}
