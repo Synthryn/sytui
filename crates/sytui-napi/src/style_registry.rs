@@ -243,6 +243,12 @@ impl NativeStyleRegistry {
     /// A successful call replaces no existing declarations; the input is
     /// appended to this handle's immutable native snapshot. Failed calls leave
     /// the previous snapshot untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the declaration is malformed, exceeds a
+    /// bound, conflicts with existing metadata, or is rejected by the Rust
+    /// style registry.
     #[napi]
     pub fn register(&self, registration: Object<'_>) -> napi::Result<NativeStyleRegistrySnapshot> {
         let parsed = parse_registration(&registration)?;
@@ -342,8 +348,8 @@ fn build_snapshot(state: &RegistryState) -> napi::Result<NativeStyleRegistrySnap
         state.properties.iter().map(|property| property.metadata.clone()),
         state.ranges.iter().cloned(),
     )
-    .map_err(registry_error)?;
-    let canonical = canonical_catalog().map_err(registry_error)?;
+    .map_err(|error| registry_error(&error))?;
+    let canonical = canonical_catalog().map_err(|error| registry_error(&error))?;
     let custom_entries = state.properties.iter().map(|property| {
         StyleCatalogEntry::new(
             property.metadata.clone(),
@@ -354,18 +360,18 @@ fn build_snapshot(state: &RegistryState) -> napi::Result<NativeStyleRegistrySnap
     });
     let catalog = canonical
         .with_extensions(custom_entries, state.ranges.iter().cloned())
-        .map_err(registry_error)?;
+        .map_err(|error| registry_error(&error))?;
     let mut extensions = StyleExtensionRegistry::new(&state.namespace, state.extension_revision)
-        .map_err(extension_error)?;
+        .map_err(|error| extension_error(&error))?;
     for utility in state.utilities.iter().cloned() {
-        extensions.register_utility(utility).map_err(extension_error)?;
+        extensions.register_utility(utility).map_err(|error| extension_error(&error))?;
     }
     for variant in state.variants.iter().cloned() {
-        extensions.register_variant(variant).map_err(extension_error)?;
+        extensions.register_variant(variant).map_err(|error| extension_error(&error))?;
     }
-    extensions.validate_against(&catalog).map_err(extension_error)?;
-    let registry_bytes = registry.canonical_bytes().map_err(registry_error)?;
-    let extension_bytes = extensions.canonical_bytes().map_err(extension_error)?;
+    extensions.validate_against(&catalog).map_err(|error| extension_error(&error))?;
+    let registry_bytes = registry.canonical_bytes().map_err(|error| registry_error(&error))?;
+    let extension_bytes = extensions.canonical_bytes().map_err(|error| extension_error(&error))?;
     if registry_bytes.len() > MAX_STYLE_REGISTRY_INPUT_BYTES
         || extension_bytes.len() > MAX_STYLE_REGISTRY_INPUT_BYTES
     {
@@ -427,13 +433,13 @@ fn canonical_catalog() -> Result<StyleCatalog, sytui_engine::StyleRegistryError>
     StyleCatalog::canonical().cloned()
 }
 
-fn registry_error(error: sytui_engine::StyleRegistryError) -> napi::Error {
+fn registry_error(error: &sytui_engine::StyleRegistryError) -> napi::Error {
     napi::Error::from(BindingError::invalid_input(format!(
         "style registry admission failed: {error}"
     )))
 }
 
-fn extension_error(error: StyleExtensionError) -> napi::Error {
+fn extension_error(error: &StyleExtensionError) -> napi::Error {
     napi::Error::from(BindingError::invalid_input(format!(
         "style extension admission failed: {}",
         error.message()
@@ -492,8 +498,10 @@ fn parse_ranges(object: &Object<'_>) -> BindingResult<Vec<StyleExtensionRange>> 
         )?;
         let start = number_value(&value, &["start"], "style extension range start")?;
         let end = number_value(&value, &["end"], "style extension range end")?;
-        ranges
-            .push(StyleExtensionRange::new(namespace, start, end).map_err(registry_binding_error)?);
+        ranges.push(
+            StyleExtensionRange::new(namespace, start, end)
+                .map_err(|error| registry_binding_error(&error))?,
+        );
     }
     Ok(ranges)
 }
@@ -579,7 +587,7 @@ fn parse_property(object: &Object<'_>) -> BindingResult<PropertyRecord> {
             .unwrap_or("paint"),
     )?;
     let support = parse_support(object)?;
-    let id = StylePropertyId::new(id).map_err(registry_binding_error)?;
+    let id = StylePropertyId::new(id).map_err(|error| registry_binding_error(&error))?;
     let metadata = StyleRegistryEntry::new(
         id,
         namespace,
@@ -589,9 +597,9 @@ fn parse_property(object: &Object<'_>) -> BindingResult<PropertyRecord> {
         inheritance,
         fallback,
     )
-    .map_err(registry_binding_error)?
+    .map_err(|error| registry_binding_error(&error))?
     .with_context(access, dependency, unknown_policy, generation)
-    .map_err(registry_binding_error)?;
+    .map_err(|error| registry_binding_error(&error))?;
     Ok(PropertyRecord { metadata, family, invalidation, support })
 }
 
@@ -674,7 +682,7 @@ fn parse_variant(object: &Object<'_>) -> BindingResult<StyleVariantDefinition> {
                 &["property", "id"],
                 "style extension variant context property",
             )?)
-            .map_err(registry_binding_error)?,
+            .map_err(|error| registry_binding_error(&error))?,
             value: parse_style_value(&required_object(
                 &source,
                 &["value"],
@@ -713,7 +721,7 @@ fn optional_property(object: &Object<'_>) -> BindingResult<Option<StyleExtension
         ))),
         ValueType::Number => Ok(Some(StyleExtensionProperty::Id(
             StylePropertyId::new(number_value(object, &["property"], "style utility property")?)
-                .map_err(registry_binding_error)?,
+                .map_err(|error| registry_binding_error(&error))?,
         ))),
         ValueType::Object => {
             let reference = object
@@ -722,7 +730,7 @@ fn optional_property(object: &Object<'_>) -> BindingResult<Option<StyleExtension
                 .ok_or_else(|| raw_error("style utility property"))?;
             if let Some(id) = optional_number(&reference, &["id"])? {
                 return Ok(Some(StyleExtensionProperty::Id(
-                    StylePropertyId::new(id).map_err(registry_binding_error)?,
+                    StylePropertyId::new(id).map_err(|error| registry_binding_error(&error))?,
                 )));
             }
             if let Some(name) =
@@ -752,9 +760,10 @@ fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
                 "style integer maximum",
             )?,
         )
-        .map_err(registry_binding_error),
+        .map_err(|error| registry_binding_error(&error)),
         "fixed-point" => StyleValueType::fixed_point(
-            number_value(object, &["scale"], "style fixed-point scale")? as u8,
+            u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
+                .map_err(|_| raw_error("style fixed-point scale"))?,
             signed_decimal(
                 &string_value(object, &["minRaw", "min_raw"], 64, "style fixed-point minimum")?,
                 "style fixed-point minimum",
@@ -764,7 +773,7 @@ fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
                 "style fixed-point maximum",
             )?,
         )
-        .map_err(registry_binding_error),
+        .map_err(|error| registry_binding_error(&error)),
         "fraction" => StyleValueType::fraction(
             unsigned_decimal(
                 &string_value(
@@ -794,7 +803,7 @@ fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
                 "style fraction maximum",
             )?,
         )
-        .map_err(registry_binding_error),
+        .map_err(|error| registry_binding_error(&error)),
         "length" => Ok(StyleValueType::Length {
             max_fixed: number_value(object, &["maxFixed", "max_fixed"], "style length maxFixed")?,
             max_percent: number_value(
@@ -815,20 +824,20 @@ fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
             &["maxBytes", "max_bytes"],
             "style text maxBytes",
         )? as usize)
-        .map_err(registry_binding_error),
+        .map_err(|error| registry_binding_error(&error)),
         "bytes" => StyleValueType::bytes(number_value(
             object,
             &["maxBytes", "max_bytes"],
             "style bytes maxBytes",
         )? as usize)
-        .map_err(registry_binding_error),
+        .map_err(|error| registry_binding_error(&error)),
         "enum" => StyleValueType::enumeration(required_strings(
             object,
             &["values"],
             MAX_STYLE_ENUM_VALUES,
             MAX_STYLE_INITIAL_VALUE_BYTES,
         )?)
-        .map_err(registry_binding_error),
+        .map_err(|error| registry_binding_error(&error)),
         _ => Err(BindingError::invalid_input(format!("style value type {kind} is unsupported"))),
     }
 }
@@ -848,7 +857,8 @@ fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue> {
                 &string_value(object, &["raw"], 64, "style fixed-point raw value")?,
                 "style fixed-point raw value",
             )?,
-            number_value(object, &["scale"], "style fixed-point scale")? as u8,
+            u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
+                .map_err(|_| raw_error("style fixed-point scale"))?,
         )),
         "fraction" => Ok(StyleValue::fraction(
             signed_decimal(
@@ -949,7 +959,7 @@ fn parse_semantic_color(object: &Object<'_>, keys: &[&str]) -> BindingResult<Sty
                         MAX_STYLE_PROPERTY_NAME_BYTES,
                         "style semantic color token",
                     )?)
-                    .map_err(registry_binding_error)?,
+                    .map_err(|error| registry_binding_error(&error))?,
                 )),
                 "rgba" => Ok(StyleValue::Color(parse_color(&value_object)?)),
                 _ => Err(BindingError::invalid_input(format!(
@@ -999,7 +1009,8 @@ fn parse_bytes(object: &Object<'_>, keys: &[&str]) -> BindingResult<Vec<u8>> {
         if !value.is_finite() || value.fract() != 0.0 || !(0.0..=255.0).contains(&value) {
             return Err(raw_error("style byte value"));
         }
-        bytes.push(value as u8);
+        let byte = value.to_string().parse::<u8>().map_err(|_| raw_error("style byte value"))?;
+        bytes.push(byte);
     }
     Ok(bytes)
 }
@@ -1125,7 +1136,7 @@ fn native_value_type(value_type: &StyleValueType) -> NativeStyleValueType {
             output.max_flex_weight = Some(*max_flex_weight);
         }
         StyleValueType::Text { max_bytes } | StyleValueType::Bytes { max_bytes } => {
-            output.max_bytes = Some(*max_bytes)
+            output.max_bytes = Some(*max_bytes);
         }
         StyleValueType::Enum { values } => output.values = Some(values.clone()),
         StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {}
@@ -1277,11 +1288,11 @@ fn native_variant(
 ) -> BindingResult<NativeStyleVariant> {
     let contract = extensions
         .variant_contract(catalog, value.name())
-        .map_err(extension_binding_error)?
+        .map_err(|error| extension_binding_error(&error))?
         .ok_or_else(|| BindingError::internal("style variant contract disappeared"))?;
     Ok(NativeStyleVariant {
         name: value.name().to_owned(),
-        source: native_variant_source(value.source(), catalog)?,
+        source: native_variant_source(value.source()),
         property: contract.property().map(str::to_owned),
         dependency: contract.dependency().as_str().to_owned(),
         required_capability: contract.required_capability().as_str().to_owned(),
@@ -1291,10 +1302,7 @@ fn native_variant(
     })
 }
 
-fn native_variant_source(
-    source: &StyleVariantSource,
-    _catalog: &StyleCatalog,
-) -> BindingResult<NativeStyleVariantSource> {
+fn native_variant_source(source: &StyleVariantSource) -> NativeStyleVariantSource {
     let empty = NativeStyleVariantSource {
         kind: String::new(),
         catalog: None,
@@ -1303,7 +1311,7 @@ fn native_variant_source(
         capability: None,
         selector: None,
     };
-    Ok(match source {
+    match source {
         StyleVariantSource::Catalog(prefix) => NativeStyleVariantSource {
             kind: String::from("catalog"),
             catalog: Some(prefix.clone()),
@@ -1325,7 +1333,7 @@ fn native_variant_source(
             selector: Some(selector.clone()),
             ..empty
         },
-    })
+    }
 }
 
 fn value_type_for_value(value: &StyleValue) -> StyleValueType {
@@ -1343,10 +1351,8 @@ fn value_type_for_value(value: &StyleValue) -> StyleValueType {
         StyleValue::Length(_) => StyleValueType::length(),
         StyleValue::Color(_) => StyleValueType::Color,
         StyleValue::SemanticColor(_) => StyleValueType::SemanticColor,
-        StyleValue::Text(_) => {
-            StyleValueType::Text { max_bytes: MAX_STYLE_INITIAL_VALUE_BYTES as u32 }
-        }
-        StyleValue::Bytes(_) => StyleValueType::Bytes { max_bytes: MAX_STYLE_INITIAL_BYTES as u32 },
+        StyleValue::Text(_) => StyleValueType::Text { max_bytes: 4_096 },
+        StyleValue::Bytes(_) => StyleValueType::Bytes { max_bytes: 4_096 },
         StyleValue::Enum(_) => StyleValueType::Enum { values: vec![String::new()] },
     }
 }
@@ -1481,7 +1487,7 @@ fn number_value(object: &Object<'_>, keys: &[&str], label: &str) -> BindingResul
     if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > f64::from(u32::MAX) {
         return Err(raw_error(label));
     }
-    Ok(value as u32)
+    value.to_string().parse::<u32>().map_err(|_| raw_error(label))
 }
 fn optional_number(object: &Object<'_>, keys: &[&str]) -> BindingResult<Option<u32>> {
     let Some(value) = optional_raw(object, keys)? else { return Ok(None) };
@@ -1496,7 +1502,7 @@ fn optional_number(object: &Object<'_>, keys: &[&str]) -> BindingResult<Option<u
     if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > f64::from(u32::MAX) {
         return Err(raw_error("style number"));
     }
-    Ok(Some(value as u32))
+    value.to_string().parse::<u32>().map(Some).map_err(|_| raw_error("style number"))
 }
 fn required_bool(object: &Object<'_>, keys: &[&str]) -> BindingResult<bool> {
     let value = required_raw_property(object, keys, "style boolean value")?;
@@ -1690,7 +1696,7 @@ fn optional_strings(
                 .map_err(|_| raw_error(key))?
                 .ok_or_else(|| raw_error(key))?;
             if text.len() > text_maximum {
-                return Err(BindingError::invalid_input(format!("{} exceeds its byte limit", key)));
+                return Err(BindingError::invalid_input(format!("{key} exceeds its byte limit")));
             }
             Ok(text)
         })
@@ -1719,10 +1725,10 @@ fn bounded_count(value: u32, maximum: usize, label: &str) -> BindingResult<()> {
 fn raw_error(label: &str) -> BindingError {
     BindingError::invalid_input(format!("{label} is malformed"))
 }
-fn registry_binding_error(error: sytui_engine::StyleRegistryError) -> BindingError {
+fn registry_binding_error(error: &sytui_engine::StyleRegistryError) -> BindingError {
     BindingError::invalid_input(format!("style registry admission failed: {error}"))
 }
-fn extension_binding_error(error: StyleExtensionError) -> BindingError {
+fn extension_binding_error(error: &StyleExtensionError) -> BindingError {
     BindingError::invalid_input(format!("style extension admission failed: {}", error.message()))
 }
 
