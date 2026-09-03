@@ -798,6 +798,7 @@ fn bound_hit_regions(
                 modal_scope: placement
                     .modal_scope
                     .as_ref()
+                    .or_else(|| target_placement.modal_scope.as_ref())
                     .map(|scope| bound_geometry_target(scope, by_native)),
             })
         })
@@ -887,19 +888,14 @@ fn derive_modal_scopes(
     }
     let mut derived = modal_roots.iter().map(|root| (*root, *root)).collect::<BTreeMap<_, _>>();
     for placement in placements.iter().filter(|placement| {
-        placement.is_overlay && placement.z_index >= 2 && placement.owner_id.is_some()
+        placement.is_overlay && placement.z_index == 2 && placement.owner_id.is_some()
     }) {
         let Some(owner) = placement.owner_id else {
             continue;
         };
-        let Some(root) = nearest_modal_root(owner, &by_id, &modal_roots) else {
-            if placement.z_index == 2 {
-                return Err(BindingError::invalid_input(
-                    "native modal overlay has no explicit backdrop owner",
-                ));
-            }
-            continue;
-        };
+        let root = nearest_modal_root(owner, &by_id, &modal_roots).ok_or_else(|| {
+            BindingError::invalid_input("native modal overlay has no explicit backdrop owner")
+        })?;
         derived.insert(placement.id, root);
     }
     Ok(derived)
