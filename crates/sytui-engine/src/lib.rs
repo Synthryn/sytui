@@ -48,6 +48,7 @@ mod style_catalog;
 mod style_class_cascade;
 mod style_dynamic;
 mod style_environment;
+mod style_extensions;
 mod style_ir;
 mod style_local_variants;
 mod style_parameters;
@@ -360,6 +361,19 @@ pub use style_environment::{
     StyleMotionReasonCode, StyleRouteEvidence, StyleRouteKind, StyleRouteReasonCode,
     StyleVariantDecision, StyleVariantReasonCode,
 };
+pub use style_extensions::{
+    CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_EXTENSIONS_REVISION, MAX_STYLE_EXTENSION_BYTES,
+    MAX_STYLE_EXTENSION_EXPANSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
+    MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,
+    MAX_STYLE_EXTENSION_SELECTOR_DEPTH, MAX_STYLE_EXTENSION_UTILITIES,
+    MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
+    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, STYLE_EXTENSIONS_CONTRACT_ID,
+    StyleExtensionDefinition, StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity,
+    StyleExtensionProperty, StyleExtensionRegistry, StyleExtensionUtility,
+    StyleExtensionUtilityContract, StyleExtensionVariant, StyleExtensionVariantContract,
+    StyleUtilityDefinition, StyleUtilityExtension, StyleVariantDefinition, StyleVariantExtension,
+    StyleVariantSource,
+};
 pub use style_local_variants::{
     MAX_STYLE_DATA_STATE_ENTRIES, MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES,
     StyleLocalStateKey, StyleLocalVariantCompiler, StyleLocalVariantContext,
@@ -374,7 +388,8 @@ pub use style_parameters::{
 };
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, StyleProgramError, compile_style_program,
-    compile_style_program_source,
+    compile_style_program_source, compile_style_program_source_with_extensions,
+    compile_style_program_with_extensions,
 };
 pub use style_provenance::{
     MAX_STYLE_PROVENANCE_ENTRIES, MAX_STYLE_PROVENANCE_ID_BYTES, MAX_STYLE_PROVENANCE_SITES,
@@ -444,7 +459,9 @@ pub use style_value_compiler::{
     MAX_STYLE_VALUE_FUNCTION_ARGUMENTS, MAX_STYLE_VALUE_FUNCTION_DEPTH, MAX_STYLE_VALUE_SLOTS,
     StyleCatalogIdentity, StyleValueCompilation, StyleValueCompileError,
     StyleValueCompileErrorKind, StyleValueCompiler, StyleValueSlot, StyleValueSlotExpression,
-    StyleValueSlotId, compile_style_source, compile_style_utilities, compile_style_utility,
+    StyleValueSlotId, compile_style_source, compile_style_source_with_extensions,
+    compile_style_utilities, compile_style_utilities_with_extensions, compile_style_utility,
+    compile_style_utility_with_extensions,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{

@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 use crate::style_parameters::StyleParameterStore;
 use crate::{
     CompiledStyleValue, StyleCatalog, StyleCatalogIdentity, StyleComputedStyle, StyleDeclarations,
-    StyleDependencySet, StyleParameterBatch, StyleParameterError, StyleParameterId,
-    StyleParameterInvalidation, StyleProgramId, StylePropertyId, StyleTheme, StyleThemeIdentity,
-    StyleValue, StyleValueCompilation, StyleValueSlot, StyleValueSource,
+    StyleDependencySet, StyleExtensionError, StyleExtensionIdentity, StyleExtensionRegistry,
+    StyleParameterBatch, StyleParameterError, StyleParameterId, StyleParameterInvalidation,
+    StyleProgramId, StylePropertyId, StyleTheme, StyleThemeIdentity, StyleValue,
+    StyleValueCompilation, StyleValueSlot, StyleValueSource,
 };
 
 /// Maximum declarations retained by one style program.
@@ -27,6 +28,10 @@ pub enum StyleProgramError {
     Compiler(crate::StyleValueCompileError),
     /// The compilation was admitted by a different catalog revision.
     CatalogMismatch { expected: StyleCatalogIdentity, actual: StyleCatalogIdentity },
+    /// The compilation was admitted by a different declarative extension set.
+    ExtensionMismatch { expected: StyleExtensionIdentity, actual: StyleExtensionIdentity },
+    /// The supplied declarative extension registry is not valid for the catalog.
+    Extensions(StyleExtensionError),
     /// A compiled slot could not become a typed parameter declaration.
     Parameters(StyleParameterError),
 }
@@ -39,6 +44,11 @@ impl std::fmt::Display for StyleProgramError {
                 formatter,
                 "style program catalog identity mismatch (expected {expected:?}, got {actual:?})"
             ),
+            Self::ExtensionMismatch { expected, actual } => write!(
+                formatter,
+                "style program extension identity mismatch (expected {expected:?}, got {actual:?})"
+            ),
+            Self::Extensions(error) => error.fmt(formatter),
             Self::Parameters(error) => error.fmt(formatter),
         }
     }
@@ -55,6 +65,12 @@ impl From<StyleParameterError> for StyleProgramError {
 impl From<crate::StyleValueCompileError> for StyleProgramError {
     fn from(error: crate::StyleValueCompileError) -> Self {
         Self::Compiler(error)
+    }
+}
+
+impl From<StyleExtensionError> for StyleProgramError {
+    fn from(error: StyleExtensionError) -> Self {
+        Self::Extensions(error)
     }
 }
 
@@ -87,6 +103,16 @@ impl StyleProgram {
         compile_style_program(catalog, theme, compilation)
     }
 
+    /// Compile one typed utility list against a declarative extension set.
+    pub fn compile_with_extensions(
+        catalog: &StyleCatalog,
+        extensions: &StyleExtensionRegistry,
+        theme: &StyleTheme,
+        compilation: &StyleValueCompilation,
+    ) -> Result<Self, StyleProgramError> {
+        compile_style_program_with_extensions(catalog, extensions, theme, compilation)
+    }
+
     /// Return the original typed utility compilation.
     pub const fn compilation(&self) -> &StyleValueCompilation {
         &self.compilation
@@ -95,6 +121,16 @@ impl StyleProgram {
     /// Return the catalog/registry identity that admitted this program.
     pub const fn catalog_identity(&self) -> StyleCatalogIdentity {
         self.compilation.catalog_identity()
+    }
+
+    /// Return the declarative extension identity that admitted this program.
+    pub const fn extension_identity(&self) -> StyleExtensionIdentity {
+        self.compilation.extension_identity()
+    }
+
+    /// Alias for [`Self::extension_identity`].
+    pub const fn extensions(&self) -> StyleExtensionIdentity {
+        self.extension_identity()
     }
 
     /// Return the stable identity of this compiled program owner.
@@ -280,6 +316,7 @@ impl Eq for StyleProgram {}
 
 fn equivalent_compilations(left: &StyleValueCompilation, right: &StyleValueCompilation) -> bool {
     left.catalog_identity() == right.catalog_identity()
+        && left.extension_identity() == right.extension_identity()
         && left.declarations().len() == right.declarations().len()
         && left.slots().len() == right.slots().len()
         && left.declarations().iter().zip(right.declarations()).all(|(left, right)| {
@@ -325,12 +362,40 @@ pub fn compile_style_program(
     theme: &StyleTheme,
     compilation: &StyleValueCompilation,
 ) -> Result<StyleProgram, StyleProgramError> {
+    compile_style_program_inner(catalog, None, theme, compilation)
+}
+
+/// Compile one typed utility list against a declarative extension set.
+pub fn compile_style_program_with_extensions(
+    catalog: &StyleCatalog,
+    extensions: &StyleExtensionRegistry,
+    theme: &StyleTheme,
+    compilation: &StyleValueCompilation,
+) -> Result<StyleProgram, StyleProgramError> {
+    extensions.validate_against(catalog)?;
+    compile_style_program_inner(catalog, Some(extensions), theme, compilation)
+}
+
+fn compile_style_program_inner(
+    catalog: &StyleCatalog,
+    extensions: Option<&StyleExtensionRegistry>,
+    theme: &StyleTheme,
+    compilation: &StyleValueCompilation,
+) -> Result<StyleProgram, StyleProgramError> {
     debug_assert!(compilation.len() <= MAX_STYLE_PROGRAM_DECLARATIONS);
     let expected_catalog = StyleCatalogIdentity::from_catalog(catalog);
     if compilation.catalog_identity() != expected_catalog {
         return Err(StyleProgramError::CatalogMismatch {
             expected: expected_catalog,
             actual: compilation.catalog_identity(),
+        });
+    }
+    let expected_extensions =
+        extensions.map_or_else(StyleExtensionIdentity::empty, StyleExtensionRegistry::identity);
+    if compilation.extension_identity() != expected_extensions {
+        return Err(StyleProgramError::ExtensionMismatch {
+            expected: expected_extensions,
+            actual: compilation.extension_identity(),
         });
     }
     let mut local = StyleDeclarations::new();
@@ -378,6 +443,18 @@ pub fn compile_style_program_source(
 ) -> Result<StyleProgram, StyleProgramError> {
     let compilation = crate::compile_style_source(catalog, source)?;
     compile_style_program(catalog, theme, &compilation)
+}
+
+/// Tokenize, type-check, and compile one source list with declarative
+/// extensions against a theme.
+pub fn compile_style_program_source_with_extensions(
+    catalog: &StyleCatalog,
+    extensions: &StyleExtensionRegistry,
+    theme: &StyleTheme,
+    source: &str,
+) -> Result<StyleProgram, StyleProgramError> {
+    let compilation = crate::compile_style_source_with_extensions(catalog, extensions, source)?;
+    compile_style_program_with_extensions(catalog, extensions, theme, &compilation)
 }
 
 fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {

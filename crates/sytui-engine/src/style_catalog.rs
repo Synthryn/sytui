@@ -1443,16 +1443,23 @@ impl StyleCatalogEntry {
         .to_owned();
         let paint_degradation =
             paint_degradation_for(metadata.name(), &support, metadata.fallback(), capability);
-        let access = access_for(metadata.name());
-        let dependency = dependency_for(metadata.name());
-        let unknown_policy = if access == StyleCatalogAccess::ContextOnly {
+        let external = metadata.namespace() != STYLE_CORE_NAMESPACE;
+        let access = if external { metadata.access() } else { access_for(metadata.name()) };
+        let dependency =
+            if external { metadata.dependency() } else { dependency_for(metadata.name()) };
+        let unknown_policy = if external {
+            metadata.unknown_policy()
+        } else if access == StyleCatalogAccess::ContextOnly {
             StyleContextUnknownPolicy::Inactive
         } else {
             StyleContextUnknownPolicy::NotApplicable
         };
-        let generation = generation_for(dependency);
-        let metadata =
-            metadata.with_context_unchecked(access, dependency, unknown_policy, generation);
+        let generation = if external { metadata.generation() } else { generation_for(dependency) };
+        let metadata = if external {
+            metadata
+        } else {
+            metadata.with_context_unchecked(access, dependency, unknown_policy, generation)
+        };
         let invalidation = if access == StyleCatalogAccess::ContextOnly {
             StyleInvalidation::AllContext
         } else {
@@ -1818,6 +1825,28 @@ impl StyleCatalog {
     where
         I: IntoIterator<Item = StyleCatalogEntry>,
     {
+        Self::new_with_registry_revision_and_ranges(
+            revision,
+            registry_revision,
+            entries,
+            std::iter::empty(),
+        )
+    }
+
+    /// Construct a catalog with explicit extension-property ranges.
+    ///
+    /// Extension entries remain subject to the same typed schemas, access
+    /// modes, and registry ownership checks as core entries.
+    pub fn new_with_registry_revision_and_ranges<I, R>(
+        revision: Revision,
+        registry_revision: Revision,
+        entries: I,
+        extension_ranges: R,
+    ) -> Result<Self, StyleRegistryError>
+    where
+        I: IntoIterator<Item = StyleCatalogEntry>,
+        R: IntoIterator<Item = crate::StyleExtensionRange>,
+    {
         let mut iterator = entries.into_iter();
         let mut entries = Vec::new();
         for _ in 0..MAX_STYLE_REGISTRY_ENTRIES {
@@ -1836,7 +1865,7 @@ impl StyleCatalog {
         let registry = StyleRegistry::new(
             registry_revision,
             entries.iter().map(|entry| entry.metadata.clone()),
-            std::iter::empty(),
+            extension_ranges,
         )?;
         entries.sort_unstable_by_key(StyleCatalogEntry::id);
         if entries.len() != registry.entries().len()
@@ -1852,6 +1881,28 @@ impl StyleCatalog {
         let catalog = Self { revision, registry_revision, registry, entries };
         validate_variant_inventory(&catalog)?;
         Ok(catalog)
+    }
+
+    /// Add extension-owned catalog entries while retaining this catalog's
+    /// revisions and canonical core metadata.
+    pub fn with_extensions<I, R>(
+        &self,
+        entries: I,
+        extension_ranges: R,
+    ) -> Result<Self, StyleRegistryError>
+    where
+        I: IntoIterator<Item = StyleCatalogEntry>,
+        R: IntoIterator<Item = crate::StyleExtensionRange>,
+    {
+        let mut combined = self.entries.clone();
+        combined.extend(entries);
+        let ranges = self.registry.extension_ranges().iter().cloned().chain(extension_ranges);
+        Self::new_with_registry_revision_and_ranges(
+            self.revision,
+            self.registry_revision,
+            combined,
+            ranges,
+        )
     }
 
     /// Return the catalog revision.

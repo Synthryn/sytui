@@ -17,19 +17,21 @@ use crate::{
     MAX_STYLE_THEME_BYTES_VALUE, MAX_STYLE_THEME_NAMESPACE_BYTES, MAX_STYLE_THEME_TOKEN_NAME_BYTES,
     MAX_STYLE_THEME_TOKENS, MAX_STYLE_THEME_VALUE_BYTES, MAX_STYLE_VALUE_FUNCTION_ARGUMENTS,
     MAX_STYLE_VALUE_SLOTS, PaintColor, SourceCandidate, SourceDiagnostic, SourceDiagnosticKind,
-    StyleCatalog, StyleCatalogIdentity, StyleLength, StyleProgram, StylePropertyId, StyleRegistry,
-    StyleRegistryError, StyleRegistryErrorKind, StyleSemanticColor, StyleSourceContribution,
-    StyleSourceProvenance, StyleSourceProvenanceMap, StyleSourceSite, StyleTheme,
-    StyleThemeIdentity, StyleToken, StyleTokenReference, StyleTokenValue, StyleValue,
-    StyleValueKind, StyleValueSlotExpression, StyleValueType, UtilityTokenProvenance,
+    StyleCatalog, StyleCatalogIdentity, StyleExtensionIdentity, StyleExtensionRegistry,
+    StyleLength, StyleProgram, StylePropertyId, StyleRegistry, StyleRegistryError,
+    StyleRegistryErrorKind, StyleSemanticColor, StyleSourceContribution, StyleSourceProvenance,
+    StyleSourceProvenanceMap, StyleSourceSite, StyleTheme, StyleThemeIdentity, StyleToken,
+    StyleTokenReference, StyleTokenValue, StyleValue, StyleValueKind, StyleValueSlotExpression,
+    StyleValueType, UtilityTokenProvenance,
 };
 
 /// Magic bytes at the beginning of a canonical style bundle.
 pub const STYLE_BUNDLE_MAGIC: [u8; 4] = *b"SYTB";
 /// Bundle revision currently emitted and consumed by the engine.
 ///
-/// Revision `0.2` adds the canonical source provenance map to the payload;
-/// the decoder intentionally does not consume the incompatible `0.1` layout.
+/// Revision `0.2` adds the canonical source provenance map and declarative
+/// extension identity to the payload; the decoder intentionally does not
+/// consume the incompatible `0.1` layout.
 pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 2);
 /// Maximum deduplicated programs retained by one bundle.
 pub const MAX_STYLE_BUNDLE_PROGRAMS: usize = 256;
@@ -639,6 +641,7 @@ impl StyleBundleProgram {
 pub struct StyleBundle {
     revision: Revision,
     catalog: StyleCatalogIdentity,
+    extensions: StyleExtensionIdentity,
     registry: Vec<u8>,
     theme: StyleBundleTheme,
     programs: Vec<StyleBundleProgram>,
@@ -663,6 +666,23 @@ impl StyleBundle {
         I: IntoIterator<Item = StyleProgram>,
     {
         let mut builder = StyleBundleBuilder::new(catalog, theme);
+        for program in programs {
+            builder.add_program(program)?;
+        }
+        builder.finish()
+    }
+
+    /// Build a bundle from programs admitted by a declarative extension set.
+    pub fn from_programs_with_extensions<I>(
+        catalog: &StyleCatalog,
+        extensions: &StyleExtensionRegistry,
+        theme: &StyleTheme,
+        programs: I,
+    ) -> Result<Self, StyleBundleError>
+    where
+        I: IntoIterator<Item = StyleProgram>,
+    {
+        let mut builder = StyleBundleBuilder::new_with_extensions(catalog, extensions, theme)?;
         for program in programs {
             builder.add_program(program)?;
         }
@@ -704,6 +724,18 @@ impl StyleBundle {
         builder.finish()
     }
 
+    /// Build a bundle from a source scan using declarative extensions.
+    pub fn from_source_scan_with_extensions(
+        catalog: &StyleCatalog,
+        extensions: &StyleExtensionRegistry,
+        theme: &StyleTheme,
+        scan: &crate::SourceScanResult,
+    ) -> Result<Self, StyleBundleError> {
+        let mut builder = StyleBundleBuilder::new_with_extensions(catalog, extensions, theme)?;
+        builder.add_source_scan(scan)?;
+        builder.finish()
+    }
+
     /// Return the bundle format revision.
     pub const fn revision(&self) -> Revision {
         self.revision
@@ -712,6 +744,16 @@ impl StyleBundle {
     /// Return the catalog/registry revisions that admitted this bundle.
     pub const fn catalog_identity(&self) -> StyleCatalogIdentity {
         self.catalog
+    }
+
+    /// Return the declarative extension identity that admitted this bundle.
+    pub const fn extension_identity(&self) -> StyleExtensionIdentity {
+        self.extensions
+    }
+
+    /// Alias for [`Self::extension_identity`].
+    pub const fn extensions(&self) -> StyleExtensionIdentity {
+        self.extension_identity()
     }
 
     /// Return the canonical embedded registry bytes.
@@ -783,6 +825,24 @@ impl StyleBundle {
         Ok(())
     }
 
+    /// Verify this bundle against both its catalog and extension registry.
+    pub fn validate_against_extensions(
+        &self,
+        catalog: &StyleCatalog,
+        extensions: &StyleExtensionRegistry,
+    ) -> Result<(), StyleBundleError> {
+        extensions.validate_against(catalog).map_err(|error| {
+            StyleBundleError::new(StyleBundleErrorKind::CatalogMismatch, error.to_string())
+        })?;
+        if self.extensions != extensions.identity() {
+            return Err(StyleBundleError::new(
+                StyleBundleErrorKind::CatalogMismatch,
+                "style bundle extension identity does not match the runtime extension registry",
+            ));
+        }
+        self.validate_against(catalog)
+    }
+
     /// Encode the bundle using its canonical binary format.
     ///
     /// # Errors
@@ -842,6 +902,29 @@ impl StyleBundle {
             Revision::new(reader.u16()?, reader.u16()?),
             Revision::new(reader.u16()?, reader.u16()?),
         );
+        let extension_revision = Revision::new(reader.u16()?, reader.u16()?);
+        let extension_digest = reader.u64()?;
+        let extensions = if extension_digest == 0 {
+            if extension_revision != Revision::new(0, 0) {
+                return Err(StyleBundleError::new(
+                    StyleBundleErrorKind::InvalidEncoding,
+                    "empty style extension identity has a non-empty revision",
+                ));
+            }
+            StyleExtensionIdentity::empty()
+        } else {
+            crate::CURRENT_STYLE_EXTENSION_REVISION
+                .require_compatible(extension_revision)
+                .map_err(|error| {
+                    StyleBundleError::new(
+                        StyleBundleErrorKind::IncompatibleRevision,
+                        format!("style extension revision is incompatible: {error}"),
+                    )
+                })?;
+            StyleExtensionIdentity::new(extension_revision, extension_digest).ok_or_else(|| {
+                StyleBundleError::invalid_encoding("style extension identity is invalid")
+            })?
+        };
         let registry_len = usize::try_from(reader.u32()?).map_err(|_| {
             StyleBundleError::invalid_encoding("registry length is unrepresentable")
         })?;
@@ -880,6 +963,7 @@ impl StyleBundle {
         let bundle = Self {
             revision,
             catalog,
+            extensions,
             registry,
             theme,
             programs,
@@ -910,6 +994,8 @@ impl StyleBundle {
 /// Builder for one deterministic bundle.
 pub struct StyleBundleBuilder<'catalog> {
     catalog: &'catalog StyleCatalog,
+    extensions_input: Option<StyleExtensionRegistry>,
+    extensions: Option<StyleExtensionIdentity>,
     theme_input: StyleTheme,
     theme: StyleBundleTheme,
     programs: Vec<ProgramInput>,
@@ -921,11 +1007,55 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
     pub fn new(catalog: &'catalog StyleCatalog, theme: &StyleTheme) -> Self {
         Self {
             catalog,
+            extensions_input: None,
+            extensions: None,
             theme_input: theme.clone(),
             theme: StyleBundleTheme::from_theme(theme),
             programs: Vec::new(),
             diagnostics: Vec::new(),
         }
+    }
+
+    /// Construct a bundle builder with an explicit declarative extension set.
+    pub fn new_with_extensions(
+        catalog: &'catalog StyleCatalog,
+        extensions: &StyleExtensionRegistry,
+        theme: &StyleTheme,
+    ) -> Result<Self, StyleBundleError> {
+        extensions.validate_against(catalog).map_err(|error| {
+            StyleBundleError::new(StyleBundleErrorKind::CatalogMismatch, error.to_string())
+        })?;
+        Ok(Self {
+            catalog,
+            extensions_input: Some(extensions.clone()),
+            extensions: Some(extensions.identity()),
+            theme_input: theme.clone(),
+            theme: StyleBundleTheme::from_theme(theme),
+            programs: Vec::new(),
+            diagnostics: Vec::new(),
+        })
+    }
+
+    /// Compatibility alias for [`Self::new_with_extensions`].
+    pub fn new_with_extension_registry(
+        catalog: &'catalog StyleCatalog,
+        extensions: &StyleExtensionRegistry,
+        theme: &StyleTheme,
+    ) -> Result<Self, StyleBundleError> {
+        Self::new_with_extensions(catalog, extensions, theme)
+    }
+
+    /// Attach a declarative extension registry to an existing builder.
+    pub fn with_extensions(
+        mut self,
+        extensions: &StyleExtensionRegistry,
+    ) -> Result<Self, StyleBundleError> {
+        extensions.validate_against(self.catalog).map_err(|error| {
+            StyleBundleError::new(StyleBundleErrorKind::CatalogMismatch, error.to_string())
+        })?;
+        self.extensions_input = Some(extensions.clone());
+        self.extensions = Some(extensions.identity());
+        Ok(self)
     }
 
     /// Add one compiled program without source witnesses.
@@ -959,6 +1089,16 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
                 "style program catalog identity does not match the bundle catalog",
             ));
         }
+        let actual_extensions = program.extension_identity();
+        let assign_extensions = self.extensions.is_none();
+        if let Some(expected_extensions) = self.extensions {
+            if expected_extensions != actual_extensions {
+                return Err(StyleBundleError::new(
+                    StyleBundleErrorKind::CatalogMismatch,
+                    "style program extension identity does not match the bundle extension set",
+                ));
+            }
+        }
         if program.theme_identity() != self.theme.identity
             || program.theme_generation() != self.theme.generation
         {
@@ -972,6 +1112,9 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE,
             "style bundle program provenance limit exceeded",
         )?;
+        if assign_extensions {
+            self.extensions = Some(actual_extensions);
+        }
         self.programs.push(ProgramInput { program, provenance, source_map: Vec::new() });
         Ok(())
     }
@@ -990,16 +1133,29 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         let compilation = candidate
             .tokenize()
             .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
-        let compilation =
-            crate::compile_style_utilities(self.catalog, &compilation).map_err(|error| {
-                if error.kind() == crate::StyleValueCompileErrorKind::LimitExceeded {
-                    StyleBundleError::limit(error.to_string())
-                } else {
-                    StyleBundleError::invalid_provenance(error.to_string())
-                }
-            })?;
-        let program = crate::compile_style_program(self.catalog, &self.theme_input, &compilation)
-            .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
+        let compilation = if let Some(extensions) = self.extensions_input.as_ref() {
+            crate::compile_style_utilities_with_extensions(self.catalog, extensions, &compilation)
+        } else {
+            crate::compile_style_utilities(self.catalog, &compilation)
+        }
+        .map_err(|error| {
+            if error.kind() == crate::StyleValueCompileErrorKind::LimitExceeded {
+                StyleBundleError::limit(error.to_string())
+            } else {
+                StyleBundleError::invalid_provenance(error.to_string())
+            }
+        })?;
+        let program = if let Some(extensions) = self.extensions_input.as_ref() {
+            crate::compile_style_program_with_extensions(
+                self.catalog,
+                extensions,
+                &self.theme_input,
+                &compilation,
+            )
+        } else {
+            crate::compile_style_program(self.catalog, &self.theme_input, &compilation)
+        }
+        .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
         let temporary_id = StyleBundleProgramId::new(1)
             .ok_or_else(|| StyleBundleError::overflow("temporary provenance ID is invalid"))?;
         let source_map = crate::map_candidate(temporary_id, &program, candidate)
@@ -1102,6 +1258,16 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
                 "style program catalog identity does not match the bundle catalog",
             ));
         }
+        let actual_extensions = program.extension_identity();
+        let assign_extensions = self.extensions.is_none();
+        if let Some(expected_extensions) = self.extensions {
+            if expected_extensions != actual_extensions {
+                return Err(StyleBundleError::new(
+                    StyleBundleErrorKind::CatalogMismatch,
+                    "style program extension identity does not match the bundle extension set",
+                ));
+            }
+        }
         if program.theme_identity() != self.theme.identity
             || program.theme_generation() != self.theme.generation
         {
@@ -1120,6 +1286,9 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE.saturating_mul(MAX_STYLE_PROGRAM_DECLARATIONS),
             "style bundle program source-map limit exceeded",
         )?;
+        if assign_extensions {
+            self.extensions = Some(actual_extensions);
+        }
         self.programs.push(ProgramInput { program, provenance, source_map });
         Ok(())
     }
@@ -1242,6 +1411,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         let mut bundle = StyleBundle {
             revision: CURRENT_STYLE_BUNDLE_REVISION,
             catalog,
+            extensions: self.extensions.unwrap_or_else(StyleExtensionIdentity::empty),
             registry,
             theme: self.theme,
             programs,
@@ -2116,6 +2286,9 @@ fn encode_payload(bundle: &StyleBundle, input_digest: u64) -> Result<Vec<u8>, St
     writer.u16(bundle.catalog.catalog_revision().minor());
     writer.u16(bundle.catalog.registry_revision().major());
     writer.u16(bundle.catalog.registry_revision().minor());
+    writer.u16(bundle.extensions.revision().major());
+    writer.u16(bundle.extensions.revision().minor());
+    writer.u64(bundle.extensions.digest());
     writer.u32(
         u32::try_from(bundle.registry.len())
             .map_err(|_| StyleBundleError::overflow("registry length overflowed"))?,
