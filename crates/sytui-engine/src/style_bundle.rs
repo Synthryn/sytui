@@ -18,15 +18,19 @@ use crate::{
     MAX_STYLE_THEME_TOKENS, MAX_STYLE_THEME_VALUE_BYTES, MAX_STYLE_VALUE_FUNCTION_ARGUMENTS,
     MAX_STYLE_VALUE_SLOTS, PaintColor, SourceCandidate, SourceDiagnostic, SourceDiagnosticKind,
     StyleCatalog, StyleCatalogIdentity, StyleLength, StyleProgram, StylePropertyId, StyleRegistry,
-    StyleRegistryError, StyleRegistryErrorKind, StyleSemanticColor, StyleTheme, StyleThemeIdentity,
-    StyleToken, StyleTokenReference, StyleTokenValue, StyleValue, StyleValueKind,
-    StyleValueSlotExpression, StyleValueType, UtilityTokenProvenance,
+    StyleRegistryError, StyleRegistryErrorKind, StyleSemanticColor, StyleSourceContribution,
+    StyleSourceProvenance, StyleSourceProvenanceMap, StyleSourceSite, StyleTheme,
+    StyleThemeIdentity, StyleToken, StyleTokenReference, StyleTokenValue, StyleValue,
+    StyleValueKind, StyleValueSlotExpression, StyleValueType, UtilityTokenProvenance,
 };
 
 /// Magic bytes at the beginning of a canonical style bundle.
 pub const STYLE_BUNDLE_MAGIC: [u8; 4] = *b"SYTB";
 /// Bundle revision currently emitted and consumed by the engine.
-pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 1);
+///
+/// Revision `0.2` adds the canonical source provenance map to the payload;
+/// the decoder intentionally does not consume the incompatible `0.1` layout.
+pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 2);
 /// Maximum deduplicated programs retained by one bundle.
 pub const MAX_STYLE_BUNDLE_PROGRAMS: usize = 256;
 /// Maximum source witnesses retained by one program.
@@ -41,6 +45,8 @@ pub const MAX_STYLE_BUNDLE_THEME_TOKENS: usize = MAX_STYLE_THEME_TOKENS;
 pub const MAX_STYLE_BUNDLE_BYTES: usize = 8 * 1_024 * 1_024;
 /// Maximum source-file byte span retained in one provenance record.
 pub const MAX_STYLE_BUNDLE_SOURCE_BYTES: usize = DEFAULT_MAX_FILE_BYTES;
+/// Maximum source-site records retained by one bundle provenance map.
+pub const MAX_STYLE_BUNDLE_SOURCE_SITES: usize = crate::MAX_STYLE_PROVENANCE_SITES;
 /// Maximum bytes in one encoded bundle string.
 pub const MAX_STYLE_BUNDLE_STRING_BYTES: usize = MAX_CLASS_NAME_LENGTH;
 
@@ -636,6 +642,7 @@ pub struct StyleBundle {
     registry: Vec<u8>,
     theme: StyleBundleTheme,
     programs: Vec<StyleBundleProgram>,
+    provenance: StyleSourceProvenanceMap,
     diagnostics: Vec<StyleBundleDiagnostic>,
     input_identity: StyleBundleInputIdentity,
     checksum: u64,
@@ -678,6 +685,25 @@ impl StyleBundle {
         Self::from_programs(catalog, theme, programs)
     }
 
+    /// Build a bundle from the valid style candidates in one scanner result.
+    ///
+    /// Non-style literals are ignored; scanner diagnostics are retained. The
+    /// scanner remains lexical and the canonical utility compiler remains the
+    /// only source of property/value admission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a bounded bundle collection or source map is full.
+    pub fn from_source_scan(
+        catalog: &StyleCatalog,
+        theme: &StyleTheme,
+        scan: &crate::SourceScanResult,
+    ) -> Result<Self, StyleBundleError> {
+        let mut builder = StyleBundleBuilder::new(catalog, theme);
+        builder.add_source_scan(scan)?;
+        builder.finish()
+    }
+
     /// Return the bundle format revision.
     pub const fn revision(&self) -> Revision {
         self.revision
@@ -701,6 +727,16 @@ impl StyleBundle {
     /// Return deduplicated programs in deterministic identity order.
     pub fn programs(&self) -> &[StyleBundleProgram] {
         &self.programs
+    }
+
+    /// Return source-to-declaration provenance in deterministic order.
+    pub fn provenance(&self) -> &StyleSourceProvenanceMap {
+        &self.provenance
+    }
+
+    /// Alias emphasizing the source-oriented nature of the map.
+    pub fn source_provenance(&self) -> &StyleSourceProvenanceMap {
+        self.provenance()
     }
 
     /// Look up one bundle-local program.
@@ -796,7 +832,12 @@ impl StyleBundle {
         let mut reader = Reader::new(&bytes[..payload_len]);
         let _ = reader.take(STYLE_BUNDLE_MAGIC.len())?;
         let revision = Revision::new(reader.u16()?, reader.u16()?);
-        CURRENT_STYLE_BUNDLE_REVISION.require_compatible(revision).map_err(revision_error)?;
+        if revision != CURRENT_STYLE_BUNDLE_REVISION {
+            return Err(revision_error(RevisionError::Incompatible {
+                supported: CURRENT_STYLE_BUNDLE_REVISION,
+                requested: revision,
+            }));
+        }
         let catalog = StyleCatalogIdentity::from_parts(
             Revision::new(reader.u16()?, reader.u16()?),
             Revision::new(reader.u16()?, reader.u16()?),
@@ -812,6 +853,7 @@ impl StyleBundle {
         let theme_count = bounded_count(reader.u32()?, MAX_STYLE_BUNDLE_THEME_TOKENS)?;
         let program_count = bounded_count(reader.u32()?, MAX_STYLE_BUNDLE_PROGRAMS)?;
         let diagnostic_count = bounded_count(reader.u32()?, MAX_STYLE_BUNDLE_DIAGNOSTICS)?;
+        let provenance_count = bounded_count(reader.u32()?, crate::MAX_STYLE_PROVENANCE_ENTRIES)?;
         let input_digest = reader.u64()?;
         let registry = reader.take(registry_len)?.to_vec();
         let decoded_registry =
@@ -826,6 +868,7 @@ impl StyleBundle {
         let programs = read_programs(&mut reader, catalog, program_count)?;
         validate_programs_against_registry(&decoded_registry, &programs)?;
         let diagnostics = read_diagnostics(&mut reader, diagnostic_count)?;
+        let provenance = read_provenance(&mut reader, provenance_count)?;
         if !reader.is_empty() {
             return Err(StyleBundleError::invalid_encoding(
                 "style bundle payload has trailing bytes",
@@ -840,12 +883,14 @@ impl StyleBundle {
             registry,
             theme,
             programs,
+            provenance,
             diagnostics,
             input_identity,
             checksum: supplied,
         };
         validate_theme_metadata(&bundle.theme)?;
         validate_program_records(&bundle.programs)?;
+        validate_provenance_map(&bundle.programs, &bundle.provenance)?;
         let expected_input = compute_input_identity(&bundle)?;
         if expected_input != bundle.input_identity {
             return Err(StyleBundleError::invalid_encoding(
@@ -865,6 +910,7 @@ impl StyleBundle {
 /// Builder for one deterministic bundle.
 pub struct StyleBundleBuilder<'catalog> {
     catalog: &'catalog StyleCatalog,
+    theme_input: StyleTheme,
     theme: StyleBundleTheme,
     programs: Vec<ProgramInput>,
     diagnostics: Vec<StyleBundleDiagnostic>,
@@ -875,6 +921,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
     pub fn new(catalog: &'catalog StyleCatalog, theme: &StyleTheme) -> Self {
         Self {
             catalog,
+            theme_input: theme.clone(),
             theme: StyleBundleTheme::from_theme(theme),
             programs: Vec::new(),
             diagnostics: Vec::new(),
@@ -925,7 +972,155 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE,
             "style bundle program provenance limit exceeded",
         )?;
-        self.programs.push(ProgramInput { program, provenance });
+        self.programs.push(ProgramInput { program, provenance, source_map: Vec::new() });
+        Ok(())
+    }
+
+    /// Add one scanner candidate after compiling it through the canonical
+    /// utility and style-program boundaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the candidate is valid source but cannot be
+    /// represented by the bounded bundle.
+    pub fn add_source_candidate(
+        &mut self,
+        candidate: &SourceCandidate,
+    ) -> Result<(), StyleBundleError> {
+        let compilation = candidate
+            .tokenize()
+            .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
+        let compilation =
+            crate::compile_style_utilities(self.catalog, &compilation).map_err(|error| {
+                if error.kind() == crate::StyleValueCompileErrorKind::LimitExceeded {
+                    StyleBundleError::limit(error.to_string())
+                } else {
+                    StyleBundleError::invalid_provenance(error.to_string())
+                }
+            })?;
+        let program = crate::compile_style_program(self.catalog, &self.theme_input, &compilation)
+            .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
+        let temporary_id = StyleBundleProgramId::new(1)
+            .ok_or_else(|| StyleBundleError::overflow("temporary provenance ID is invalid"))?;
+        let source_map = crate::map_candidate(temporary_id, &program, candidate)
+            .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+        self.add_program_with_mapped_source(
+            program,
+            [StyleBundleSourceProvenance::from_candidate(candidate)?],
+            source_map.entries().iter().cloned(),
+        )
+    }
+
+    /// Add a precompiled program and its already translated source map.
+    ///
+    /// The map's program IDs are rebound to the bundle-local ID during
+    /// canonicalization. File-backed sites are also retained in the legacy
+    /// program-level provenance list.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when program identity or bounded provenance admission
+    /// fails.
+    pub fn add_program_with_provenance_map(
+        &mut self,
+        program: StyleProgram,
+        map: &StyleSourceProvenanceMap,
+    ) -> Result<(), StyleBundleError> {
+        let mut source_sites = Vec::new();
+        for entry in map.entries() {
+            let StyleSourceSite::File { file, span } = entry.site() else { continue };
+            source_sites.push(StyleBundleSourceProvenance::new(file, *span)?);
+        }
+        source_sites.sort_unstable();
+        source_sites.dedup();
+        let temporary_id = StyleBundleProgramId::new(1)
+            .ok_or_else(|| StyleBundleError::overflow("temporary provenance ID is invalid"))?;
+        self.add_program_with_mapped_source(
+            program,
+            source_sites,
+            map.entries().iter().cloned().map(|entry| entry.rebind_program(temporary_id)),
+        )
+    }
+
+    /// Compatibility alias for [`Self::add_program_with_provenance_map`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when program identity or bounded provenance admission
+    /// fails.
+    pub fn add_program_with_source_map(
+        &mut self,
+        program: StyleProgram,
+        map: &StyleSourceProvenanceMap,
+    ) -> Result<(), StyleBundleError> {
+        self.add_program_with_provenance_map(program, map)
+    }
+
+    /// Add all valid style candidates from one scanner result.
+    ///
+    /// Scanner diagnostics are copied into the bundle. Candidates which are
+    /// ordinary non-style or malformed literals are ignored; scanner
+    /// diagnostics remain available in the resulting bundle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when scanner diagnostics or a bundle collection exceeds
+    /// its bound.
+    pub fn add_source_scan(
+        &mut self,
+        scan: &crate::SourceScanResult,
+    ) -> Result<(), StyleBundleError> {
+        for diagnostic in scan.diagnostics() {
+            self.add_source_diagnostic(diagnostic)?;
+        }
+        for candidate in scan.candidates() {
+            match self.add_source_candidate(candidate) {
+                Ok(()) => {}
+                Err(error) if error.kind() == StyleBundleErrorKind::InvalidProvenance => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    fn add_program_with_mapped_source<I, J>(
+        &mut self,
+        program: StyleProgram,
+        provenance: I,
+        source_map: J,
+    ) -> Result<(), StyleBundleError>
+    where
+        I: IntoIterator<Item = StyleBundleSourceProvenance>,
+        J: IntoIterator<Item = StyleSourceProvenance>,
+    {
+        if self.programs.len() >= MAX_STYLE_BUNDLE_PROGRAMS {
+            return Err(StyleBundleError::limit("style bundle program limit exceeded"));
+        }
+        if program.catalog_identity() != StyleCatalogIdentity::from_catalog(self.catalog) {
+            return Err(StyleBundleError::new(
+                StyleBundleErrorKind::CatalogMismatch,
+                "style program catalog identity does not match the bundle catalog",
+            ));
+        }
+        if program.theme_identity() != self.theme.identity
+            || program.theme_generation() != self.theme.generation
+        {
+            return Err(StyleBundleError::new(
+                StyleBundleErrorKind::ThemeMismatch,
+                "style program theme identity or generation does not match the bundle theme",
+            ));
+        }
+        let provenance = collect_bounded(
+            provenance,
+            MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE,
+            "style bundle program provenance limit exceeded",
+        )?;
+        let source_map = collect_bounded(
+            source_map,
+            MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE.saturating_mul(MAX_STYLE_PROGRAM_DECLARATIONS),
+            "style bundle program source-map limit exceeded",
+        )?;
+        self.programs.push(ProgramInput { program, provenance, source_map });
         Ok(())
     }
 
@@ -989,6 +1184,9 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
                     previous.provenance.extend(candidate.provenance);
                     previous.provenance.sort_unstable();
                     previous.provenance.dedup();
+                    previous.source_map.extend(candidate.source_map);
+                    previous.source_map.sort_unstable();
+                    previous.source_map.dedup();
                     continue;
                 }
             }
@@ -1008,6 +1206,35 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         let mut diagnostics = self.diagnostics;
         diagnostics.sort_unstable();
         diagnostics.dedup();
+        let mut provenance = StyleSourceProvenanceMap::new();
+        for candidate in &mut deduplicated {
+            let id = candidate.id.ok_or_else(|| {
+                StyleBundleError::invalid_program("bundle program ID was not assigned")
+            })?;
+            if candidate.source_map.is_empty() {
+                for declaration in &candidate.declarations {
+                    provenance
+                        .push(
+                            StyleSourceProvenance::synthetic(
+                                id,
+                                "runtime",
+                                declaration.property,
+                                declaration.contribution,
+                            )
+                            .map_err(|error| {
+                                map_provenance_error(error.kind(), error.to_string())
+                            })?,
+                        )
+                        .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+                }
+            } else {
+                for entry in candidate.source_map.drain(..) {
+                    provenance
+                        .push(entry.rebind_program(id))
+                        .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+                }
+            }
+        }
         let programs = deduplicated
             .into_iter()
             .map(CandidateProgram::into_public)
@@ -1018,6 +1245,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             registry,
             theme: self.theme,
             programs,
+            provenance,
             diagnostics,
             input_identity: StyleBundleInputIdentity::new(1)
                 .ok_or_else(|| StyleBundleError::overflow("bundle input identity is invalid"))?,
@@ -1033,6 +1261,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
 struct ProgramInput {
     program: StyleProgram,
     provenance: Vec<StyleBundleSourceProvenance>,
+    source_map: Vec<StyleSourceProvenance>,
 }
 
 #[derive(Clone)]
@@ -1041,6 +1270,7 @@ struct CandidateProgram {
     declarations: Vec<CandidateDeclaration>,
     parameters: Vec<CandidateParameter>,
     provenance: Vec<StyleBundleSourceProvenance>,
+    source_map: Vec<StyleSourceProvenance>,
     id: Option<StyleBundleProgramId>,
 }
 
@@ -1049,6 +1279,7 @@ struct CandidateDeclaration {
     property: StylePropertyId,
     value: CandidateValue,
     provenance: StyleBundleTokenProvenance,
+    contribution: StyleSourceContribution,
 }
 
 #[derive(Clone)]
@@ -1169,11 +1400,31 @@ fn candidate_from_program(
     }
     provenance.sort_unstable();
     provenance.dedup();
+    let mut source_map = input.source_map;
+    source_map.sort_unstable();
+    source_map.dedup();
+    if source_map.is_empty() && !provenance.is_empty() {
+        for source in &provenance {
+            let site = StyleSourceSite::file(source.file(), source.span())
+                .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+            for declaration in &declarations {
+                source_map.push(StyleSourceProvenance::from_site(
+                    StyleBundleProgramId::new(1).ok_or_else(|| {
+                        StyleBundleError::overflow("temporary provenance ID is invalid")
+                    })?,
+                    site.clone(),
+                    declaration.property,
+                    declaration.contribution,
+                ));
+            }
+        }
+    }
     let mut candidate = CandidateProgram {
         semantic_key: Vec::new(),
         declarations,
         parameters,
         provenance,
+        source_map,
         id: None,
     };
     candidate.semantic_key = encode_candidate_semantic(&candidate)?;
@@ -1228,7 +1479,7 @@ fn candidate_declarations(
     slots: &[crate::StyleValueSlot],
 ) -> Result<Vec<CandidateDeclaration>, StyleBundleError> {
     let mut declarations = Vec::with_capacity(program.len());
-    for declaration in program.declarations() {
+    for (index, declaration) in program.declarations().iter().enumerate() {
         let property = declaration.property();
         let entry = catalog.get(property).ok_or_else(|| {
             StyleBundleError::invalid_program(format!(
@@ -1270,7 +1521,17 @@ fn candidate_declarations(
             }
         };
         let provenance = StyleBundleTokenProvenance::from_utility(declaration.provenance())?;
-        declarations.push(CandidateDeclaration { property, value, provenance });
+        let contribution = if program
+            .declarations()
+            .iter()
+            .rposition(|candidate| candidate.property() == property)
+            == Some(index)
+        {
+            StyleSourceContribution::Winner
+        } else {
+            StyleSourceContribution::Overridden
+        };
+        declarations.push(CandidateDeclaration { property, value, provenance, contribution });
     }
     Ok(declarations)
 }
@@ -1565,6 +1826,51 @@ fn validate_program_records(programs: &[StyleBundleProgram]) -> Result<(), Style
     Ok(())
 }
 
+fn validate_provenance_map(
+    programs: &[StyleBundleProgram],
+    provenance: &StyleSourceProvenanceMap,
+) -> Result<(), StyleBundleError> {
+    provenance.validate().map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+    for entry in provenance.entries() {
+        let Some(program) = programs.get(
+            usize::try_from(entry.program_id().get())
+                .ok()
+                .and_then(|value| value.checked_sub(1))
+                .unwrap_or(usize::MAX),
+        ) else {
+            return Err(StyleBundleError::invalid_provenance(
+                "style provenance references an unknown bundle program",
+            ));
+        };
+        if !program.declarations.iter().any(|declaration| declaration.property == entry.property())
+        {
+            return Err(StyleBundleError::invalid_provenance(
+                "style provenance property or contribution is not in its program",
+            ));
+        }
+        if let Some(token) = entry.token_span() {
+            let winner = provenance
+                .entries()
+                .iter()
+                .filter(|candidate| {
+                    candidate.program_id() == entry.program_id()
+                        && candidate.site() == entry.site()
+                        && candidate.property() == entry.property()
+                        && candidate.token_span().is_some()
+                })
+                .filter_map(|candidate| candidate.token_span().map(|span| (span, candidate)))
+                .max_by_key(|(span, _)| *span)
+                .is_some_and(|(span, candidate)| span == token && candidate.is_winner());
+            if entry.is_winner() != winner {
+                return Err(StyleBundleError::invalid_provenance(
+                    "style provenance winner status is not canonical",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_theme_metadata(theme: &StyleBundleTheme) -> Result<(), StyleBundleError> {
     if theme.tokens.len() > MAX_STYLE_BUNDLE_THEME_TOKENS {
         return Err(StyleBundleError::limit("style bundle theme token limit exceeded"));
@@ -1619,6 +1925,20 @@ fn validate_source_file(file: &str) -> Result<(), StyleBundleError> {
         ));
     }
     Ok(())
+}
+
+fn map_provenance_error(
+    kind: crate::StyleProvenanceErrorKind,
+    message: String,
+) -> StyleBundleError {
+    let kind = match kind {
+        crate::StyleProvenanceErrorKind::LimitExceeded => StyleBundleErrorKind::LimitExceeded,
+        crate::StyleProvenanceErrorKind::ArithmeticOverflow => {
+            StyleBundleErrorKind::ArithmeticOverflow
+        }
+        crate::StyleProvenanceErrorKind::InvalidSource => StyleBundleErrorKind::InvalidProvenance,
+    };
+    StyleBundleError::new(kind, message)
 }
 
 fn validate_span(span: ByteSpan, maximum: usize) -> Result<(), String> {
@@ -1787,6 +2107,7 @@ fn write_semantic_bundle_value(
 fn encode_payload(bundle: &StyleBundle, input_digest: u64) -> Result<Vec<u8>, StyleBundleError> {
     validate_theme_metadata(&bundle.theme)?;
     validate_program_records(&bundle.programs)?;
+    validate_provenance_map(&bundle.programs, &bundle.provenance)?;
     let mut writer = Writer::new();
     writer.bytes(&STYLE_BUNDLE_MAGIC);
     writer.u16(bundle.revision.major());
@@ -1813,6 +2134,10 @@ fn encode_payload(bundle: &StyleBundle, input_digest: u64) -> Result<Vec<u8>, St
     writer.u32(
         u32::try_from(bundle.diagnostics.len())
             .map_err(|_| StyleBundleError::overflow("diagnostic count overflowed"))?,
+    );
+    writer.u32(
+        u32::try_from(bundle.provenance.len())
+            .map_err(|_| StyleBundleError::overflow("provenance count overflowed"))?,
     );
     writer.u64(input_digest);
     writer.bytes(&bundle.registry);
@@ -1859,6 +2184,9 @@ fn encode_payload(bundle: &StyleBundle, input_digest: u64) -> Result<Vec<u8>, St
         writer.u8(diagnostic_kind_tag(diagnostic.kind));
         write_optional_string(&mut writer, diagnostic.file.as_deref())?;
         write_optional_span(&mut writer, diagnostic.span)?;
+    }
+    for entry in bundle.provenance.entries() {
+        write_provenance(&mut writer, entry)?;
     }
     let bytes = writer.finish();
     if bytes.len() > MAX_STYLE_BUNDLE_BYTES.saturating_sub(STYLE_BUNDLE_CHECKSUM_BYTES) {
@@ -2006,6 +2334,74 @@ fn read_diagnostics(
         ));
     }
     Ok(diagnostics)
+}
+
+fn write_provenance(
+    writer: &mut Writer,
+    entry: &StyleSourceProvenance,
+) -> Result<(), StyleBundleError> {
+    writer.u32(entry.program_id().get());
+    match entry.site() {
+        StyleSourceSite::File { file, span } => {
+            writer.u8(0);
+            writer.string(file)?;
+            write_span(writer, *span)?;
+        }
+        StyleSourceSite::Synthetic { identity } => {
+            writer.u8(1);
+            writer.string(identity)?;
+        }
+    }
+    write_optional_span(writer, entry.token_span())?;
+    write_optional_span(writer, entry.body_span())?;
+    write_optional_string(writer, entry.token_text())?;
+    writer.u32(entry.property().get());
+    writer.u8(u8::from(!entry.is_winner()));
+    Ok(())
+}
+
+fn read_provenance(
+    reader: &mut Reader<'_>,
+    count: usize,
+) -> Result<StyleSourceProvenanceMap, StyleBundleError> {
+    let mut map = StyleSourceProvenanceMap::new();
+    for _ in 0..count {
+        let program = StyleBundleProgramId::new(reader.u32()?).ok_or_else(|| {
+            StyleBundleError::invalid_encoding("provenance program ID is invalid")
+        })?;
+        let site = match reader.u8()? {
+            0 => StyleSourceSite::file(
+                reader.string(crate::DEFAULT_MAX_PATH_BYTES)?,
+                read_span(reader, MAX_STYLE_BUNDLE_SOURCE_BYTES)?,
+            )
+            .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?,
+            1 => StyleSourceSite::synthetic(reader.string(crate::MAX_STYLE_PROVENANCE_ID_BYTES)?)
+                .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?,
+            _ => return Err(StyleBundleError::invalid_encoding("unknown provenance site tag")),
+        };
+        let token = read_optional_span(reader, MAX_STYLE_BUNDLE_SOURCE_BYTES)?;
+        let body = read_optional_span(reader, MAX_STYLE_BUNDLE_SOURCE_BYTES)?;
+        let token_text = read_optional_string(reader, crate::MAX_STYLE_BUNDLE_STRING_BYTES)?;
+        let property =
+            StylePropertyId::new(reader.u32()?).map_err(|error| registry_error(&error))?;
+        let contribution = match reader.u8()? {
+            0 => StyleSourceContribution::Winner,
+            1 => StyleSourceContribution::Overridden,
+            _ => return Err(StyleBundleError::invalid_encoding("unknown provenance contribution")),
+        };
+        let entry = StyleSourceProvenance::from_encoded(
+            program,
+            site,
+            token,
+            body,
+            token_text,
+            property,
+            contribution,
+        )
+        .map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+        map.push(entry).map_err(|error| map_provenance_error(error.kind(), error.to_string()))?;
+    }
+    Ok(map)
 }
 
 fn write_token_provenance(

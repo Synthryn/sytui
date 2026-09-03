@@ -51,6 +51,7 @@ mod style_ir;
 mod style_local_variants;
 mod style_parameters;
 mod style_program;
+mod style_provenance;
 mod style_registry;
 mod style_relationship_variants;
 mod style_source_scanner;
@@ -297,11 +298,11 @@ pub use screen::{
 pub use style_bundle::{
     CURRENT_STYLE_BUNDLE_REVISION, MAX_STYLE_BUNDLE_BYTES, MAX_STYLE_BUNDLE_DIAGNOSTICS,
     MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE, MAX_STYLE_BUNDLE_PROGRAMS, MAX_STYLE_BUNDLE_PROVENANCE,
-    MAX_STYLE_BUNDLE_SOURCE_BYTES, MAX_STYLE_BUNDLE_STRING_BYTES, MAX_STYLE_BUNDLE_THEME_TOKENS,
-    STYLE_BUNDLE_MAGIC, StyleBundle, StyleBundleBuilder, StyleBundleDeclaration,
-    StyleBundleDiagnostic, StyleBundleError, StyleBundleErrorKind, StyleBundleInputIdentity,
-    StyleBundleParameter, StyleBundleParameterId, StyleBundleProgram, StyleBundleProgramId,
-    StyleBundleSourceProvenance, StyleBundleTheme, StyleBundleThemeToken,
+    MAX_STYLE_BUNDLE_SOURCE_BYTES, MAX_STYLE_BUNDLE_SOURCE_SITES, MAX_STYLE_BUNDLE_STRING_BYTES,
+    MAX_STYLE_BUNDLE_THEME_TOKENS, STYLE_BUNDLE_MAGIC, StyleBundle, StyleBundleBuilder,
+    StyleBundleDeclaration, StyleBundleDiagnostic, StyleBundleError, StyleBundleErrorKind,
+    StyleBundleInputIdentity, StyleBundleParameter, StyleBundleParameterId, StyleBundleProgram,
+    StyleBundleProgramId, StyleBundleSourceProvenance, StyleBundleTheme, StyleBundleThemeToken,
     StyleBundleTokenProvenance, StyleBundleValue,
 };
 pub use style_cache::{
@@ -355,6 +356,12 @@ pub use style_parameters::{
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, StyleProgramError, compile_style_program,
     compile_style_program_source,
+};
+pub use style_provenance::{
+    MAX_STYLE_PROVENANCE_ENTRIES, MAX_STYLE_PROVENANCE_ID_BYTES, MAX_STYLE_PROVENANCE_SITES,
+    StyleProvenanceError, StyleProvenanceErrorKind, StyleProvenanceMap, StyleProvenanceSite,
+    StyleSourceContribution, StyleSourceProvenance, StyleSourceProvenanceMap, StyleSourceSite,
+    map_candidate,
 };
 pub use style_registry::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,

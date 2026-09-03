@@ -86,6 +86,8 @@ const ABSOLUTE_MAX_DIRECTORY_ENTRIES: usize = 1_048_576;
 const ABSOLUTE_MAX_GLOBS: usize = 4_096;
 const ABSOLUTE_MAX_GLOB_BYTES: usize = 16 * 1024;
 const ABSOLUTE_MAX_DIAGNOSTICS: usize = 1_048_576;
+const SOURCE_SCAN_HASH_OFFSET: u64 = 14_695_981_039_346_656_037;
+const SOURCE_SCAN_HASH_PRIME: u64 = 1_099_511_628_211;
 
 /// Scanner configuration.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -350,11 +352,12 @@ impl SourceCandidate {
 pub struct SourceFile {
     identity: String,
     bytes: usize,
+    digest: u64,
 }
 
 impl SourceFile {
-    fn new(identity: String, bytes: usize) -> Self {
-        Self { identity, bytes }
+    fn new(identity: String, bytes: usize, digest: u64) -> Self {
+        Self { identity, bytes, digest }
     }
 
     /// Return the normalized relative source identity.
@@ -370,6 +373,11 @@ impl SourceFile {
     /// Return the source file byte length.
     pub const fn bytes(&self) -> usize {
         self.bytes
+    }
+
+    /// Return the stable digest of the admitted source bytes.
+    pub const fn digest(&self) -> u64 {
+        self.digest
     }
 }
 
@@ -408,6 +416,19 @@ impl SourceScanResult {
     /// Return whether no candidate or diagnostic was produced.
     pub fn is_empty(&self) -> bool {
         self.candidates.is_empty() && self.diagnostics.is_empty()
+    }
+
+    /// Return the stable identity of the bounded scanner result.
+    pub fn input_identity(&self) -> u64 {
+        let mut digest = SOURCE_SCAN_HASH_OFFSET;
+        for file in &self.files {
+            digest = update_scan_digest(digest, file.identity.as_bytes());
+            digest = update_scan_digest(digest, &[0]);
+            digest = update_scan_digest(digest, &file.bytes.to_le_bytes());
+            digest = update_scan_digest(digest, &file.digest.to_le_bytes());
+            digest = update_scan_digest(digest, &[0xff]);
+        }
+        if digest == 0 { 1 } else { digest }
     }
 }
 
@@ -728,7 +749,7 @@ fn scan_file_path(
             return Ok(());
         }
     };
-    state.files.push(SourceFile::new(identity.to_owned(), bytes.len()));
+    state.files.push(SourceFile::new(identity.to_owned(), bytes.len(), source_digest(&bytes)));
     scan_file_source(identity, source, options, state);
     Ok(())
 }
@@ -2016,6 +2037,18 @@ fn expand_braces_bounded(pattern: &str, depth: usize) -> Option<Vec<String>> {
     if expanded.is_empty() { Some(vec![pattern.to_owned()]) } else { Some(expanded) }
 }
 
+fn source_digest(bytes: &[u8]) -> u64 {
+    let digest = update_scan_digest(SOURCE_SCAN_HASH_OFFSET, bytes);
+    if digest == 0 { 1 } else { digest }
+}
+
+fn update_scan_digest(mut digest: u64, bytes: &[u8]) -> u64 {
+    for byte in bytes {
+        digest = (digest ^ u64::from(*byte)).wrapping_mul(SOURCE_SCAN_HASH_PRIME);
+    }
+    digest
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, path::PathBuf};
@@ -2390,6 +2423,22 @@ fixed = "p-python"
             .find(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::InvalidUtf8);
         assert!(diagnostic.is_some());
         assert_eq!(diagnostic.and_then(super::SourceDiagnostic::span), super::ByteSpan::new(2, 3));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn input_identity_tracks_same_size_source_changes() {
+        let root = fixture_root("input-identity");
+        write(&root, "src/classes.ts", br#"const classes = "p-1";"#);
+        let first = SourceScanner::default().scan(&root);
+        assert!(first.is_ok());
+        let first = first.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        write(&root, "src/classes.ts", br#"const classes = "p-2";"#);
+        let second = SourceScanner::default().scan(&root);
+        assert!(second.is_ok());
+        let second = second.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_ne!(first.input_identity(), second.input_identity());
+        assert_ne!(first.files()[0].digest(), second.files()[0].digest());
         cleanup(&root);
     }
 
