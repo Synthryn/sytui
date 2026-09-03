@@ -17,6 +17,7 @@ import provenanceSchema from "../../sytui-host-node/native-provenance-schema.jso
 import {
   assertCargoConfigurationIsHermetic,
   assertHermeticBuildEnvironment,
+  deterministicLinkerFlags,
   assertAggregateInputFileSet,
   copyAggregateArtifact,
   cleanSingleCellNativeOutputs,
@@ -323,6 +324,12 @@ test("native provenance strips mixed-case Git variables before trusted execution
 });
 
 test("native builds reject artifact-affecting environment overrides", () => {
+  assert.equal(deterministicLinkerFlags({ os: "win32" }), "-C link-arg=/Brepro");
+  assert.equal(
+    deterministicLinkerFlags({ os: "darwin" }),
+    "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib",
+  );
+  assert.equal(deterministicLinkerFlags({ os: "linux" }), "");
   const hermeticHome = mkdtempSync(join(tmpdir(), "sytui-provenance-hermetic-home-"));
   const cargoHome = join(hermeticHome, ".cargo");
   mkdirSync(cargoHome, { recursive: true });
