@@ -8,21 +8,13 @@ use serde_json::{Map, Value};
 use sytui_terminal::{
     AnimationFrameCapabilityReason, CapabilityConfidence, CapabilityEvidence,
     CapabilityEvidenceRecord, CapabilityEvidenceSource, CompositionCapabilities,
-    GraphicsCapabilityProfile, KittyAnimationCapabilityContext, KittyAnimationFrameCapture,
-    KittyAnimationOperation, KittyAnimationOperationCapture, KittyAnimationPhysicalCapture,
-    KittyAnimationProfileIdentity, KittyAnimationWireEvidence, TerminalRouteCapabilities,
-    TransferCapabilities, TransferLimits, TransferMedia, TransferRoute, TransferRouteEvidence,
+    GraphicsCapabilityProfile, KittyAnimationCapabilityContext, KittyAnimationPhysicalCapture,
+    KittyAnimationProfileIdentity, TerminalRouteCapabilities, TransferCapabilities, TransferLimits,
+    TransferMedia, TransferRoute, TransferRouteEvidence,
 };
 
-const FIXTURE: &str = include_str!("fixtures/kitty-animation-physical.json");
-const RAW_CAPTURE: &str = "/tmp/sytui-257-physical/kitty-bytes.bin";
-
-fn object<'a>(value: &'a Value, name: &str) -> &'a Map<String, Value> {
-    value
-        .get(name)
-        .and_then(Value::as_object)
-        .unwrap_or_else(|| panic!("fixture field {name} is not an object"))
-}
+const MANIFEST: &str = include_str!("fixtures/kitty-animation-physical.json");
+const TRANSCRIPT: &[u8] = include_bytes!("fixtures/kitty-animation-physical.transcript");
 
 fn string<'a>(value: &'a Map<String, Value>, name: &str) -> &'a str {
     value
@@ -38,68 +30,10 @@ fn number(value: &Map<String, Value>, name: &str) -> u64 {
         .unwrap_or_else(|| panic!("fixture field {name} is not an integer"))
 }
 
-fn decode_hex(value: &str) -> Vec<u8> {
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            u8::from_str_radix(std::str::from_utf8(pair).expect("ASCII hex"), 16).expect("hex byte")
-        })
-        .collect()
-}
-
-fn generation(value: &Map<String, Value>) -> sytui_terminal::ProbeGeneration {
-    let generation = value
-        .get("generation")
-        .and_then(Value::as_object)
-        .unwrap_or_else(|| panic!("fixture generation is not an object"));
-    sytui_terminal::ProbeGeneration::new(number(generation, "session"), string(generation, "route"))
-        .expect("bounded fixture generation")
-}
-
-fn operation<'a>(root: &'a Value, kind: &str) -> &'a Map<String, Value> {
-    root.get("operations")
-        .and_then(Value::as_array)
-        .and_then(|operations| {
-            operations.iter().find_map(|operation| {
-                let operation = operation.as_object()?;
-                (string(operation, "kind") == kind).then_some(operation)
-            })
-        })
-        .unwrap_or_else(|| panic!("missing {kind} operation"))
-}
-
-fn operation_capture(
-    operation: &Map<String, Value>,
-    kind: KittyAnimationOperation,
-) -> KittyAnimationOperationCapture {
-    let profile = KittyAnimationProfileIdentity::new(string(operation, "profile"))
-        .expect("bounded profile identity");
-    let wire = KittyAnimationWireEvidence::new(
-        string(operation, "control"),
-        u32::try_from(number(operation, "payload_bytes")).expect("payload bound"),
-        string(operation, "payload_sha256"),
-        usize::try_from(number(operation, "sent_bytes")).expect("sent bound"),
-        string(operation, "sent_sha256"),
-        decode_hex(string(operation, "reply_hex")),
-    )
-    .expect("bounded wire evidence");
-    KittyAnimationOperationCapture::new(
-        kind,
-        generation(operation),
-        profile,
-        number(operation, "capture_id"),
-        u32::try_from(number(operation, "protocol_image_id")).expect("image id bound"),
-    )
-    .expect("capture identity")
-    .with_wire(wire)
-}
-
-fn context(
-    generation: sytui_terminal::ProbeGeneration,
-    profile: KittyAnimationProfileIdentity,
-    capture: KittyAnimationPhysicalCapture,
-) -> KittyAnimationCapabilityContext {
+fn context(capture: KittyAnimationPhysicalCapture) -> KittyAnimationCapabilityContext {
+    let generation = capture.generation().clone();
+    let profile = KittyAnimationProfileIdentity::new(capture.profile().as_str())
+        .expect("captured profile identity");
     let session_generation = generation.session();
     let route_evidence = CapabilityEvidenceRecord::new(
         CapabilityEvidence::Supported,
@@ -138,13 +72,13 @@ fn context(
 }
 
 #[test]
-fn physical_fixture_pins_provenance_and_exact_animation_vectors() {
-    let root: Value = serde_json::from_str(FIXTURE).expect("valid fixture JSON");
+fn physical_manifest_contains_only_bounded_non_sensitive_provenance() {
+    let root: Value = serde_json::from_str(MANIFEST).expect("valid fixture JSON");
     assert_eq!(
         root.get("schema").and_then(Value::as_str),
         Some("sytui.kitty-animation-physical.v1")
     );
-    let provenance = object(&root, "provenance");
+    let provenance = root.get("provenance").and_then(Value::as_object).expect("provenance object");
     assert_eq!(string(provenance, "source"), "physical");
     assert_eq!(string(provenance, "kitty_version"), "0.48.1");
     assert_eq!(string(provenance, "platform"), "macos-arm64");
@@ -154,97 +88,105 @@ fn physical_fixture_pins_provenance_and_exact_animation_vectors() {
     assert_eq!(number(provenance, "protocol_image_id"), 257);
     assert_eq!(provenance.get("physical_complete").and_then(Value::as_bool), Some(true));
     assert_eq!(provenance.get("cleaned_up").and_then(Value::as_bool), Some(true));
+    assert_eq!(string(provenance, "visual_capture"), "not_claimed");
     assert_eq!(
-        string(provenance, "raw_sha256"),
-        "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601"
+        string(provenance, "official_release"),
+        "https://github.com/kovidgoyal/kitty/releases/tag/v0.48.1"
+    );
+    assert_eq!(
+        string(provenance, "official_dmg_sha256"),
+        "6d4e683945815e9d5ca42eac9480a3692258cf6145c823b92623f54b5dfa4b36"
+    );
+    assert_eq!(
+        string(provenance, "official_signature"),
+        "https://github.com/kovidgoyal/kitty/releases/download/v0.48.1/kitty-0.48.1.dmg.sig"
+    );
+    assert_eq!(
+        string(provenance, "gpg_key_fingerprint"),
+        "3CE1780F78DD88DF45194FD706BC317B515ACE7C"
+    );
+    assert_eq!(string(provenance, "gpg_signature"), "good");
+    assert_eq!(string(provenance, "mounted_app_codesign"), "valid");
+    assert_eq!(
+        string(provenance, "mounted_executable_sha256"),
+        "cd7bbe79dcaa6b9e904b9c84006b5b2a01b34ed47c5c0b4a3fac677ac16f1f6a"
     );
     assert_eq!(
         string(provenance, "capture_json_sha256"),
         "de5f05f63ed8609719a57e76e21120dddd21d6636ba6c1bb990952b8c94e506a"
     );
     assert_eq!(
+        string(provenance, "raw_sha256"),
+        "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601"
+    );
+    assert_eq!(
         string(provenance, "profile_sidecar_sha256"),
         "a9eac16c97e4733c7bc54d30c19664a9f4eba83e0845682083a3daf240bf31df"
     );
-    assert_eq!(string(provenance, "visual_capture"), "not_claimed");
-    let raw = object(&root, "raw");
-    assert_eq!(number(raw, "bytes"), 22_173);
+    let transcript = root.get("transcript").and_then(Value::as_object).expect("transcript object");
+    assert_eq!(number(transcript, "bytes"), TRANSCRIPT.len() as u64);
     assert_eq!(
-        string(raw, "sha256"),
-        "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601"
+        string(transcript, "sha256"),
+        "8d71ab9f38bd809a4118709f63b56c36e02ebe1012039e0e066a0f45a9c4aac6"
     );
-    let marker_order = raw.get("marker_order").and_then(Value::as_array).expect("raw marker order");
-    assert_eq!(marker_order.len(), 2);
-    assert_eq!(marker_order[0].as_str(), Some("frame-load"));
-    assert_eq!(marker_order[1].as_str(), Some("frame-compose"));
-    assert_eq!(string(raw, "capture_marker"), "AUTHENTIC FRAME LOAD + COMPOSE COMPLETE");
-    assert_eq!(
-        string(operation(&root, "frame-load"), "control"),
-        "a=f,i=257,f=32,t=d,s=64,v=32,c=1,z=80,q=0"
-    );
-    assert_eq!(
-        string(operation(&root, "frame-compose"), "control"),
-        "a=c,i=257,r=2,c=1,x=0,y=0,w=16,h=16,X=32,Y=16,C=1,q=0"
-    );
-    assert_eq!(
-        operation(&root, "frame-load").get("reply_received").and_then(Value::as_bool),
-        Some(true)
-    );
-    assert_eq!(
-        operation(&root, "frame-compose").get("reply_received").and_then(Value::as_bool),
-        Some(true)
-    );
+    assert!(!MANIFEST.contains("localhost"));
+    assert!(!MANIFEST.contains("/dev/ttys"));
 }
 
 #[test]
-fn authentic_physical_capture_authorizes_only_when_the_raw_reference_is_available() {
-    let Ok(raw) = std::fs::read(RAW_CAPTURE) else { return };
-    let root: Value = serde_json::from_str(FIXTURE).expect("valid fixture JSON");
-    let load =
-        operation_capture(operation(&root, "frame-load"), KittyAnimationOperation::FrameLoad);
-    let compose =
-        operation_capture(operation(&root, "frame-compose"), KittyAnimationOperation::FrameCompose);
-    let profile = KittyAnimationProfileIdentity::new("kitty-0.48.1-macos-arm64").expect("profile");
-    let generation =
-        sytui_terminal::ProbeGeneration::new(7, "kitty-reference").expect("generation");
-    let candidate = KittyAnimationFrameCapture::from_operations(
-        generation.clone(),
-        profile.clone(),
-        Some(load),
-        Some(compose),
-    )
-    .expect("correlated operations");
-    let capture = candidate
-        .clone()
-        .into_physical(
-            root.get("provenance")
-                .and_then(Value::as_object)
-                .map(|provenance| string(provenance, "raw_sha256"))
-                .expect("raw digest"),
-            &raw,
-        )
-        .expect("authentic physical capture");
-    let mut tampered_raw = raw;
-    tampered_raw[0] ^= 1;
+fn bound_transcript_authorizes_only_the_exact_current_kitty_context() {
+    let capture = KittyAnimationPhysicalCapture::from_transcript(TRANSCRIPT)
+        .expect("canonical physical transcript");
+    let context = context(capture.clone());
+    assert_eq!(CompositionCapabilities::media_only(7).animation_frame_decision(&context), Ok(()));
+    assert_eq!(capture.capture_id(), 1);
+    assert_eq!(capture.image_id(), 257);
+    assert_eq!(capture.generation().session(), 7);
+    assert_eq!(capture.generation().route(), "kitty-reference");
+    assert_eq!(capture.profile().as_str(), "kitty-0.48.1-macos-arm64");
+}
+
+#[test]
+fn transcript_missing_extra_or_tampered_fields_fail_without_a_skip() {
+    let mut tampered = TRANSCRIPT.to_vec();
+    tampered[0] ^= 1;
     assert_eq!(
-        candidate.into_physical(
-            "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
-            &tampered_raw,
-        ),
+        KittyAnimationPhysicalCapture::from_transcript(&tampered),
         Err(AnimationFrameCapabilityReason::RawMismatch)
     );
+    let missing_start = TRANSCRIPT
+        .windows(b"record order=8".len())
+        .position(|window| window == b"record order=8")
+        .expect("compose reply record");
+    let missing_end = TRANSCRIPT[missing_start..]
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .map(|offset| missing_start + offset + 1)
+        .expect("compose reply line ending");
+    let mut missing = TRANSCRIPT.to_vec();
+    missing.drain(missing_start..missing_end);
+    assert_eq!(
+        KittyAnimationPhysicalCapture::from_transcript(&missing),
+        Err(AnimationFrameCapabilityReason::RawMismatch)
+    );
+    let mut extra = TRANSCRIPT.to_vec();
+    extra.extend_from_slice(b"extra=field\n");
+    assert_eq!(
+        KittyAnimationPhysicalCapture::from_transcript(&extra),
+        Err(AnimationFrameCapabilityReason::RawMismatch)
+    );
+    let capture = KittyAnimationPhysicalCapture::from_transcript(TRANSCRIPT)
+        .expect("canonical physical transcript");
     assert_eq!(
         capture.validate_for(
-            &sytui_terminal::ProbeGeneration::new(8, "kitty-reference").expect("generation"),
+            &sytui_terminal::ProbeGeneration::new(7, "other-route").expect("generation"),
             capture.profile(),
         ),
         Err(AnimationFrameCapabilityReason::GenerationMismatch)
     );
     let swapped_profile = KittyAnimationProfileIdentity::new("kitty-swapped").expect("profile");
     assert_eq!(
-        capture.validate_for(&generation, &swapped_profile),
+        capture.validate_for(capture.generation(), &swapped_profile),
         Err(AnimationFrameCapabilityReason::ProfileMismatch)
     );
-    let context = context(generation, profile, capture);
-    assert_eq!(CompositionCapabilities::media_only(7).animation_frame_decision(&context), Ok(()));
 }

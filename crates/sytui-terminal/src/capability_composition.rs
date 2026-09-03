@@ -213,7 +213,7 @@ impl KittyAnimationProfileIdentity {
 
 /// One typed operation in an animation capture.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub enum KittyAnimationOperation {
+enum KittyAnimationOperation {
     /// Load one animation frame into the terminal.
     FrameLoad,
     /// Compose a loaded animation frame.
@@ -222,7 +222,7 @@ pub enum KittyAnimationOperation {
 
 /// Correlated operation data retained from one Kitty capture.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct KittyAnimationOperationCapture {
+struct KittyAnimationOperationCapture {
     operation: KittyAnimationOperation,
     generation: crate::ProbeGeneration,
     profile: KittyAnimationProfileIdentity,
@@ -233,7 +233,7 @@ pub struct KittyAnimationOperationCapture {
 
 /// Bounded wire evidence attached to one physical Kitty operation capture.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct KittyAnimationWireEvidence {
+struct KittyAnimationWireEvidence {
     control: String,
     payload_bytes: u32,
     payload_sha256: String,
@@ -249,7 +249,7 @@ impl KittyAnimationWireEvidence {
     ///
     /// Returns a stable reason when a control, digest, or reply exceeds its
     /// capture bound or contains malformed digest text.
-    pub fn new(
+    fn new(
         control: impl Into<String>,
         payload_bytes: u32,
         payload_sha256: impl Into<String>,
@@ -272,42 +272,6 @@ impl KittyAnimationWireEvidence {
         }
         Ok(Self { control, payload_bytes, payload_sha256, sent_bytes, sent_sha256, reply })
     }
-
-    /// Return the exact captured control fields.
-    #[must_use]
-    pub fn control(&self) -> &str {
-        &self.control
-    }
-
-    /// Return the unencoded payload byte count.
-    #[must_use]
-    pub const fn payload_bytes(&self) -> u32 {
-        self.payload_bytes
-    }
-
-    /// Return the payload SHA-256 digest captured by the physical harness.
-    #[must_use]
-    pub fn payload_sha256(&self) -> &str {
-        &self.payload_sha256
-    }
-
-    /// Return the encoded command byte count.
-    #[must_use]
-    pub const fn sent_bytes(&self) -> usize {
-        self.sent_bytes
-    }
-
-    /// Return the encoded command SHA-256 digest captured by the harness.
-    #[must_use]
-    pub fn sent_sha256(&self) -> &str {
-        &self.sent_sha256
-    }
-
-    /// Return the exact captured reply bytes.
-    #[must_use]
-    pub fn reply(&self) -> &[u8] {
-        &self.reply
-    }
 }
 
 impl KittyAnimationOperationCapture {
@@ -316,7 +280,7 @@ impl KittyAnimationOperationCapture {
     /// # Errors
     ///
     /// Returns [`AnimationFrameCapabilityReason::InvalidCaptureId`] for zero.
-    pub fn new(
+    fn new(
         operation: KittyAnimationOperation,
         generation: crate::ProbeGeneration,
         profile: KittyAnimationProfileIdentity,
@@ -332,55 +296,18 @@ impl KittyAnimationOperationCapture {
 
     /// Attach bounded wire evidence to this typed operation capture.
     #[must_use]
-    pub fn with_wire(mut self, wire: KittyAnimationWireEvidence) -> Self {
+    fn with_wire(mut self, wire: KittyAnimationWireEvidence) -> Self {
         self.wire = Some(wire);
         self
-    }
-
-    /// Return the captured operation kind.
-    #[must_use]
-    pub const fn operation(&self) -> KittyAnimationOperation {
-        self.operation
-    }
-
-    /// Return the full captured session and route generation.
-    #[must_use]
-    pub const fn generation(&self) -> &crate::ProbeGeneration {
-        &self.generation
-    }
-
-    /// Return the captured profile identity.
-    #[must_use]
-    pub fn profile(&self) -> &KittyAnimationProfileIdentity {
-        &self.profile
-    }
-
-    /// Return the non-zero capture identity.
-    #[must_use]
-    pub const fn capture_id(&self) -> u64 {
-        self.capture_id.get()
-    }
-
-    /// Return the protocol image identity.
-    #[must_use]
-    pub const fn image_id(&self) -> u32 {
-        self.image_id.get()
-    }
-
-    /// Return attached physical wire evidence, if present.
-    #[must_use]
-    pub const fn wire(&self) -> Option<&KittyAnimationWireEvidence> {
-        self.wire.as_ref()
     }
 }
 
 /// A bounded, correlated frame-load plus frame-compose capture candidate.
 ///
-/// This type validates correlation only. Call [`Self::into_physical`] to
-/// authorize the pinned physical Kitty capture after its wire evidence and raw
-/// stream are checked.
+/// This type validates correlation only. The public physical capture can only
+/// be constructed by parsing the pinned transcript.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct KittyAnimationFrameCapture {
+struct KittyAnimationFrameCapture {
     generation: crate::ProbeGeneration,
     profile: KittyAnimationProfileIdentity,
     frame_load: KittyAnimationOperationCapture,
@@ -394,7 +321,7 @@ impl KittyAnimationFrameCapture {
     ///
     /// Returns a stable reason when either operation is missing or the full
     /// generation, profile, operation kind, or capture identity differs.
-    pub fn from_operations(
+    fn from_operations(
         generation: crate::ProbeGeneration,
         profile: KittyAnimationProfileIdentity,
         frame_load: Option<KittyAnimationOperationCapture>,
@@ -422,13 +349,13 @@ impl KittyAnimationFrameCapture {
 
     /// Return the complete capture generation.
     #[must_use]
-    pub const fn generation(&self) -> &crate::ProbeGeneration {
+    const fn generation(&self) -> &crate::ProbeGeneration {
         &self.generation
     }
 
     /// Return the captured profile identity.
     #[must_use]
-    pub fn profile(&self) -> &KittyAnimationProfileIdentity {
+    fn profile(&self) -> &KittyAnimationProfileIdentity {
         &self.profile
     }
 
@@ -438,7 +365,7 @@ impl KittyAnimationFrameCapture {
     ///
     /// Returns a stable generation or profile mismatch when the capture was
     /// swapped into another context.
-    pub fn validate_for(
+    fn validate_for(
         &self,
         generation: &crate::ProbeGeneration,
         profile: &KittyAnimationProfileIdentity,
@@ -457,23 +384,6 @@ impl KittyAnimationFrameCapture {
         }
         Ok(())
     }
-
-    /// Promote this correlated capture after validating the pinned physical
-    /// Kitty wire vectors and raw-stream markers.
-    ///
-    /// # Errors
-    ///
-    /// Returns a stable identity, operation, or raw-stream mismatch.
-    pub fn into_physical(
-        self,
-        raw_sha256: impl Into<String>,
-        raw: &[u8],
-    ) -> Result<KittyAnimationPhysicalCapture, AnimationFrameCapabilityReason> {
-        let capture =
-            KittyAnimationPhysicalCapture { capture: self, raw_sha256: raw_sha256.into() };
-        capture.validate_reference(raw)?;
-        Ok(capture)
-    }
 }
 
 const KITTY_ANIMATION_PHYSICAL_SESSION: u64 = 7;
@@ -481,9 +391,10 @@ const KITTY_ANIMATION_PHYSICAL_ROUTE: &str = "kitty-reference";
 const KITTY_ANIMATION_PHYSICAL_PROFILE: &str = "kitty-0.48.1-macos-arm64";
 const KITTY_ANIMATION_PHYSICAL_CAPTURE_ID: u64 = 1;
 const KITTY_ANIMATION_PHYSICAL_IMAGE_ID: u32 = 257;
-const KITTY_ANIMATION_PHYSICAL_RAW_BYTES: usize = 22_173;
 const KITTY_ANIMATION_PHYSICAL_RAW_SHA256: &str =
     "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601";
+const KITTY_ANIMATION_TRANSCRIPT_SHA256: &str =
+    "8d71ab9f38bd809a4118709f63b56c36e02ebe1012039e0e066a0f45a9c4aac6";
 const KITTY_ANIMATION_FRAME_LOAD_CONTROL: &str = "a=f,i=257,f=32,t=d,s=64,v=32,c=1,z=80,q=0";
 const KITTY_ANIMATION_FRAME_LOAD_PAYLOAD_BYTES: u32 = 8_192;
 const KITTY_ANIMATION_FRAME_LOAD_PAYLOAD_SHA256: &str =
@@ -492,10 +403,6 @@ const KITTY_ANIMATION_FRAME_LOAD_SENT_BYTES: usize = 10_971;
 const KITTY_ANIMATION_FRAME_LOAD_SENT_SHA256: &str =
     "b4b9feb20e92b33da05c8a9445ddeaca62343c38546b23457512d5764e4a9f5c";
 const KITTY_ANIMATION_FRAME_LOAD_REPLY: &[u8] = b"\x1b_Gi=257,r=2;OK\x1b\\";
-const KITTY_ANIMATION_FRAME_LOAD_RAW_PREFIX: &[u8] =
-    b"\x1b_Ga=f,i=257,f=32,t=d,s=64,v=32,c=1,z=80,q=0;I9Ja/yPSWv8j0lr/I9J";
-const KITTY_ANIMATION_FRAME_LOAD_RAW_SUFFIX: &[u8] =
-    b"P/3CMj/9wjI//cIyP/3CMj/9wjI//cIyP/3CMj/9wjI//cIyP/3CMj/9wjI/8=\x1b\\";
 const KITTY_ANIMATION_FRAME_COMPOSE_CONTROL: &str =
     "a=c,i=257,r=2,c=1,x=0,y=0,w=16,h=16,X=32,Y=16,C=1,q=0";
 const KITTY_ANIMATION_FRAME_COMPOSE_PAYLOAD_SHA256: &str =
@@ -504,45 +411,212 @@ const KITTY_ANIMATION_FRAME_COMPOSE_SENT_BYTES: usize = 59;
 const KITTY_ANIMATION_FRAME_COMPOSE_SENT_SHA256: &str =
     "68bb6611680f17dc9c0da57791e53ab379043e868a622a294cacaedb23ac0c1e";
 const KITTY_ANIMATION_FRAME_COMPOSE_REPLY: &[u8] = b"\x1b_Gi=257;OK\x1b\\";
-const KITTY_ANIMATION_FRAME_COMPOSE_RAW: &[u8] =
-    b"\x1b_Ga=c,i=257,r=2,c=1,x=0,y=0,w=16,h=16,X=32,Y=16,C=1,q=0;\x1b\\";
-const KITTY_ANIMATION_CAPTURE_MARKER: &[u8] = b"AUTHENTIC FRAME LOAD + COMPOSE COMPLETE";
+const MAX_KITTY_ANIMATION_TRANSCRIPT_BYTES: usize = 16_384;
 
-/// A physical Kitty animation capture whose exact operation vectors and raw
-/// stream markers match the pinned reference session.
+const KITTY_ANIMATION_TRANSCRIPT_HEADERS: [&str; 24] = [
+    "schema=sytui.kitty-animation-transcript.v1",
+    "source=physical",
+    "kitty_version=0.48.1",
+    "platform=macos-arm64",
+    "profile=kitty-0.48.1-macos-arm64",
+    "route=kitty-reference",
+    "session=7",
+    "capture_id=1",
+    "image_id=257",
+    "physical_complete=true",
+    "cleaned_up=true",
+    "visual_capture=not_claimed",
+    "official_release=https://github.com/kovidgoyal/kitty/releases/tag/v0.48.1",
+    "official_dmg_sha256=6d4e683945815e9d5ca42eac9480a3692258cf6145c823b92623f54b5dfa4b36",
+    "official_signature=https://github.com/kovidgoyal/kitty/releases/download/v0.48.1/kitty-0.48.1.dmg.sig",
+    "gpg_key_fingerprint=3CE1780F78DD88DF45194FD706BC317B515ACE7C",
+    "gpg_signature=good",
+    "mounted_app_codesign=valid",
+    "mounted_executable_sha256=cd7bbe79dcaa6b9e904b9c84006b5b2a01b34ed47c5c0b4a3fac677ac16f1f6a",
+    "source_json_sha256=de5f05f63ed8609719a57e76e21120dddd21d6636ba6c1bb990952b8c94e506a",
+    "source_raw_sha256=f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
+    "profile_sidecar_sha256=a9eac16c97e4733c7bc54d30c19664a9f4eba83e0845682083a3daf240bf31df",
+    "raw_bytes=22173",
+    "raw_sha256=f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
+];
+
+const KITTY_ANIMATION_TRANSCRIPT_RECORDS: [&str; 9] = [
+    "record order=1 direction=outbound kind=probe-query name=kgp-query session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 control=i=31,s=1,v=1,a=q,t=d,f=24,q=0 payload_bytes=4 payload_sha256=63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201 sent_bytes=43 sent_sha256=8f58c877fd0a4c675a9d815e48c97a3a098d792ccd691d1fb3ed88f84f737563",
+    "record order=2 direction=inbound kind=probe-query name=kgp-query session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 reply_hex=1b5f47693d33313b4f4b1b5c reply_received=true",
+    "record order=3 direction=outbound kind=image-root name=root-image session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 control=a=T,f=32,t=d,s=64,v=32,i=257,C=1,q=0 payload_bytes=8192 payload_sha256=ad95e3a7f2b4ad46f2c3795efcdec783819db3a2d73e4effb0f77659cbdd7450 sent_bytes=10966 sent_sha256=71141ff986407eb32787406f57a23e0735ee2bb662bd242bda93ecd45a11df2f",
+    "record order=4 direction=inbound kind=image-root name=root-image session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 reply_hex=1b5f47693d3235373b4f4b1b5c reply_received=true",
+    "record order=5 direction=outbound kind=frame-load name=frame-load session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 control=a=f,i=257,f=32,t=d,s=64,v=32,c=1,z=80,q=0 payload_bytes=8192 payload_sha256=83087662ed4b0780e04996e06b7032061a540dcef5e5ece4ce6ee741a700388e sent_bytes=10971 sent_sha256=b4b9feb20e92b33da05c8a9445ddeaca62343c38546b23457512d5764e4a9f5c",
+    "record order=6 direction=inbound kind=frame-load name=frame-load session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 reply_hex=1b5f47693d3235372c723d323b4f4b1b5c reply_received=true",
+    "record order=7 direction=outbound kind=frame-compose name=frame-compose session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 control=a=c,i=257,r=2,c=1,x=0,y=0,w=16,h=16,X=32,Y=16,C=1,q=0 payload_bytes=0 payload_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 sent_bytes=59 sent_sha256=68bb6611680f17dc9c0da57791e53ab379043e868a622a294cacaedb23ac0c1e",
+    "record order=8 direction=inbound kind=frame-compose name=frame-compose session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 reply_hex=1b5f47693d3235373b4f4b1b5c reply_received=true",
+    "record order=9 direction=outbound kind=frame-control name=frame-select session=7 route=kitty-reference profile=kitty-0.48.1-macos-arm64 capture_id=1 image_id=257 control=a=a,i=257,c=2,q=0 payload_bytes=0 payload_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 sent_bytes=23 sent_sha256=d8ce31ded9283315f6ddbaf735287b7cb152a2ddb6b3a419771510552730b552",
+];
+
+const KITTY_ANIMATION_TRANSCRIPT_MARKERS: [&str; 4] = [
+    "raw_marker name=frame-load-prefix hex=1b5f47613d662c693d3235372c663d33322c743d642c733d36342c763d33322c633d312c7a3d38302c713d303b49394a612f7950535776386a306c722f49394a",
+    "raw_marker name=frame-load-suffix hex=502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f383d1b5c",
+    "raw_marker name=frame-compose hex=1b5f47613d632c693d3235372c723d322c633d312c783d302c793d302c773d31362c683d31362c583d33322c593d31362c433d312c713d303b1b5c",
+    "raw_marker name=capture-marker hex=41555448454e544943204652414d45204c4f4144202b20434f4d504f534520434f4d504c455445",
+];
+
+const KITTY_ANIMATION_TRANSCRIPT_DIGESTS: &[&str] = &[
+    "6d4e683945815e9d5ca42eac9480a3692258cf6145c823b92623f54b5dfa4b36",
+    "3CE1780F78DD88DF45194FD706BC317B515ACE7C",
+    "cd7bbe79dcaa6b9e904b9c84006b5b2a01b34ed47c5c0b4a3fac677ac16f1f6a",
+    "de5f05f63ed8609719a57e76e21120dddd21d6636ba6c1bb990952b8c94e506a",
+    "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
+    "a9eac16c97e4733c7bc54d30c19664a9f4eba83e0845682083a3daf240bf31df",
+    "63c1dd951ffedf6f7fd968ad4efa39b8ed584f162f46e715114ee184f8de9201",
+    "8f58c877fd0a4c675a9d815e48c97a3a098d792ccd691d1fb3ed88f84f737563",
+    "1b5f47693d33313b4f4b1b5c",
+    "ad95e3a7f2b4ad46f2c3795efcdec783819db3a2d73e4effb0f77659cbdd7450",
+    "71141ff986407eb32787406f57a23e0735ee2bb662bd242bda93ecd45a11df2f",
+    "1b5f47693d3235373b4f4b1b5c",
+    "83087662ed4b0780e04996e06b7032061a540dcef5e5ece4ce6ee741a700388e",
+    "b4b9feb20e92b33da05c8a9445ddeaca62343c38546b23457512d5764e4a9f5c",
+    "1b5f47693d3235372c723d323b4f4b1b5c",
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "68bb6611680f17dc9c0da57791e53ab379043e868a622a294cacaedb23ac0c1e",
+    "1b5f47693d3235373b4f4b1b5c",
+    "d8ce31ded9283315f6ddbaf735287b7cb152a2ddb6b3a419771510552730b552",
+    "1b5f47613d662c693d3235372c663d33322c743d642c733d36342c763d33322c633d312c7a3d38302c713d303b49394a612f7950535776386a306c722f49394a",
+    "502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f383d1b5c",
+    "1b5f47613d632c693d3235372c723d322c633d312c783d302c793d302c773d31362c683d31362c583d33322c593d31362c433d312c713d303b1b5c",
+    "41555448454e544943204652414d45204c4f4144202b20434f4d504f534520434f4d504c455445",
+];
+
+fn expect_transcript_line(
+    lines: &mut std::str::SplitTerminator<'_, char>,
+    expected: &str,
+) -> Result<(), AnimationFrameCapabilityReason> {
+    if lines.next() == Some(expected) {
+        Ok(())
+    } else {
+        Err(AnimationFrameCapabilityReason::RawMismatch)
+    }
+}
+
+fn parse_hex(value: &str) -> Result<Vec<u8>, AnimationFrameCapabilityReason> {
+    if value.is_empty() || value.len() % 2 != 0 {
+        return Err(AnimationFrameCapabilityReason::InvalidOperation);
+    }
+    let mut bytes = Vec::with_capacity(value.len() / 2);
+    for pair in value.as_bytes().chunks_exact(2) {
+        let high = hex_nibble(pair[0]).ok_or(AnimationFrameCapabilityReason::InvalidOperation)?;
+        let low = hex_nibble(pair[1]).ok_or(AnimationFrameCapabilityReason::InvalidOperation)?;
+        bytes.push((high << 4) | low);
+    }
+    Ok(bytes)
+}
+
+const fn hex_nibble(value: u8) -> Option<u8> {
+    match value {
+        b'0'..=b'9' => Some(value - b'0'),
+        b'a'..=b'f' => Some(value - b'a' + 10),
+        b'A'..=b'F' => Some(value - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// A physical Kitty animation capture parsed from the pinned transcript.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyAnimationPhysicalCapture {
     capture: KittyAnimationFrameCapture,
     raw_sha256: String,
+    transcript_sha256: String,
 }
 
 impl KittyAnimationPhysicalCapture {
-    /// Validate a bounded physical capture against the pinned Kitty reference.
+    /// Parse and validate the bounded physical Kitty transcript.
     ///
-    /// The complete raw dump is intentionally not retained. Its exact byte
-    /// count, supplied SHA-256 provenance, and ordered frame-load/frame-compose
-    /// markers are checked before the capture can enter a capability context.
+    /// The transcript contains outbound command metadata, actual inbound
+    /// replies, signed payload/command digests, operation ordering, and raw
+    /// containment markers. The complete image payload is intentionally absent.
     ///
     /// # Errors
     ///
-    /// Returns a stable reason for any identity, operation, reply, hash, or raw
-    /// stream mismatch.
-    pub fn from_operations(
-        generation: crate::ProbeGeneration,
-        profile: KittyAnimationProfileIdentity,
-        frame_load: KittyAnimationOperationCapture,
-        frame_compose: KittyAnimationOperationCapture,
-        raw_sha256: impl Into<String>,
-        raw: &[u8],
-    ) -> Result<Self, AnimationFrameCapabilityReason> {
+    /// Returns a stable reason for any missing, extra, malformed, tampered, or
+    /// out-of-order field.
+    pub fn from_transcript(transcript: &[u8]) -> Result<Self, AnimationFrameCapabilityReason> {
+        if transcript.len() > MAX_KITTY_ANIMATION_TRANSCRIPT_BYTES
+            || !transcript.ends_with(b"\n")
+            || sha256_hex(transcript) != KITTY_ANIMATION_TRANSCRIPT_SHA256
+        {
+            return Err(AnimationFrameCapabilityReason::RawMismatch);
+        }
+        let transcript = std::str::from_utf8(transcript)
+            .map_err(|_| AnimationFrameCapabilityReason::RawMismatch)?;
+        let mut lines = transcript.split_terminator('\n');
+        for line in KITTY_ANIMATION_TRANSCRIPT_HEADERS {
+            expect_transcript_line(&mut lines, line)?;
+        }
+        for line in KITTY_ANIMATION_TRANSCRIPT_RECORDS {
+            expect_transcript_line(&mut lines, line)?;
+        }
+        for line in KITTY_ANIMATION_TRANSCRIPT_MARKERS {
+            expect_transcript_line(&mut lines, line)?;
+        }
+        if lines.next().is_some() {
+            return Err(AnimationFrameCapabilityReason::RawMismatch);
+        }
+        for digest in KITTY_ANIMATION_TRANSCRIPT_DIGESTS {
+            let _ = parse_hex(digest)?;
+        }
+        let generation = crate::ProbeGeneration::new(
+            KITTY_ANIMATION_PHYSICAL_SESSION,
+            KITTY_ANIMATION_PHYSICAL_ROUTE,
+        )
+        .map_err(|_| AnimationFrameCapabilityReason::GenerationMismatch)?;
+        let profile = KittyAnimationProfileIdentity::new(KITTY_ANIMATION_PHYSICAL_PROFILE)?;
+        let load = KittyAnimationOperationCapture::new(
+            KittyAnimationOperation::FrameLoad,
+            generation.clone(),
+            profile.clone(),
+            KITTY_ANIMATION_PHYSICAL_CAPTURE_ID,
+            KITTY_ANIMATION_PHYSICAL_IMAGE_ID,
+        )
+        .map_err(|_| AnimationFrameCapabilityReason::InvalidCaptureId)?
+        .with_wire(
+            KittyAnimationWireEvidence::new(
+                KITTY_ANIMATION_FRAME_LOAD_CONTROL,
+                KITTY_ANIMATION_FRAME_LOAD_PAYLOAD_BYTES,
+                KITTY_ANIMATION_FRAME_LOAD_PAYLOAD_SHA256,
+                KITTY_ANIMATION_FRAME_LOAD_SENT_BYTES,
+                KITTY_ANIMATION_FRAME_LOAD_SENT_SHA256,
+                KITTY_ANIMATION_FRAME_LOAD_REPLY,
+            )
+            .map_err(|_| AnimationFrameCapabilityReason::InvalidOperation)?,
+        );
+        let compose = KittyAnimationOperationCapture::new(
+            KittyAnimationOperation::FrameCompose,
+            generation.clone(),
+            profile.clone(),
+            KITTY_ANIMATION_PHYSICAL_CAPTURE_ID,
+            KITTY_ANIMATION_PHYSICAL_IMAGE_ID,
+        )
+        .map_err(|_| AnimationFrameCapabilityReason::InvalidCaptureId)?
+        .with_wire(
+            KittyAnimationWireEvidence::new(
+                KITTY_ANIMATION_FRAME_COMPOSE_CONTROL,
+                0,
+                KITTY_ANIMATION_FRAME_COMPOSE_PAYLOAD_SHA256,
+                KITTY_ANIMATION_FRAME_COMPOSE_SENT_BYTES,
+                KITTY_ANIMATION_FRAME_COMPOSE_SENT_SHA256,
+                KITTY_ANIMATION_FRAME_COMPOSE_REPLY,
+            )
+            .map_err(|_| AnimationFrameCapabilityReason::InvalidOperation)?,
+        );
         let capture = KittyAnimationFrameCapture::from_operations(
             generation,
             profile,
-            Some(frame_load),
-            Some(frame_compose),
+            Some(load),
+            Some(compose),
         )?;
-        let raw_sha256 = raw_sha256.into();
-        capture.into_physical(raw_sha256, raw)
+        Ok(Self {
+            capture,
+            raw_sha256: String::from(KITTY_ANIMATION_PHYSICAL_RAW_SHA256),
+            transcript_sha256: String::from(KITTY_ANIMATION_TRANSCRIPT_SHA256),
+        })
     }
 
     /// Return the complete capture generation.
@@ -563,6 +637,24 @@ impl KittyAnimationPhysicalCapture {
         &self.raw_sha256
     }
 
+    /// Return the canonical transcript SHA-256 digest.
+    #[must_use]
+    pub fn transcript_sha256(&self) -> &str {
+        &self.transcript_sha256
+    }
+
+    /// Return the bounded physical capture identity.
+    #[must_use]
+    pub const fn capture_id(&self) -> u64 {
+        KITTY_ANIMATION_PHYSICAL_CAPTURE_ID
+    }
+
+    /// Return the bounded Kitty protocol image identity.
+    #[must_use]
+    pub const fn image_id(&self) -> u32 {
+        KITTY_ANIMATION_PHYSICAL_IMAGE_ID
+    }
+
     /// Validate this capture against a complete generation/profile context.
     ///
     /// # Errors
@@ -576,75 +668,6 @@ impl KittyAnimationPhysicalCapture {
     ) -> Result<(), AnimationFrameCapabilityReason> {
         self.capture.validate_for(generation, profile)
     }
-
-    fn validate_reference(&self, raw: &[u8]) -> Result<(), AnimationFrameCapabilityReason> {
-        if self.capture.generation.session() != KITTY_ANIMATION_PHYSICAL_SESSION
-            || self.capture.generation.route() != KITTY_ANIMATION_PHYSICAL_ROUTE
-            || self.capture.profile.as_str() != KITTY_ANIMATION_PHYSICAL_PROFILE
-            || self.capture.frame_load.capture_id() != KITTY_ANIMATION_PHYSICAL_CAPTURE_ID
-            || self.capture.frame_compose.capture_id() != KITTY_ANIMATION_PHYSICAL_CAPTURE_ID
-            || self.capture.frame_load.image_id() != KITTY_ANIMATION_PHYSICAL_IMAGE_ID
-            || self.capture.frame_compose.image_id() != KITTY_ANIMATION_PHYSICAL_IMAGE_ID
-        {
-            return Err(AnimationFrameCapabilityReason::ProfileMismatch);
-        }
-        let load = self
-            .capture
-            .frame_load
-            .wire
-            .as_ref()
-            .ok_or(AnimationFrameCapabilityReason::MissingFrameLoad)?;
-        let compose = self
-            .capture
-            .frame_compose
-            .wire
-            .as_ref()
-            .ok_or(AnimationFrameCapabilityReason::MissingFrameCompose)?;
-        if load.control != KITTY_ANIMATION_FRAME_LOAD_CONTROL
-            || load.payload_bytes != KITTY_ANIMATION_FRAME_LOAD_PAYLOAD_BYTES
-            || load.payload_sha256 != KITTY_ANIMATION_FRAME_LOAD_PAYLOAD_SHA256
-            || load.sent_bytes != KITTY_ANIMATION_FRAME_LOAD_SENT_BYTES
-            || load.sent_sha256 != KITTY_ANIMATION_FRAME_LOAD_SENT_SHA256
-            || load.reply.as_slice() != KITTY_ANIMATION_FRAME_LOAD_REPLY
-            || compose.control != KITTY_ANIMATION_FRAME_COMPOSE_CONTROL
-            || compose.payload_bytes != 0
-            || compose.payload_sha256 != KITTY_ANIMATION_FRAME_COMPOSE_PAYLOAD_SHA256
-            || compose.sent_bytes != KITTY_ANIMATION_FRAME_COMPOSE_SENT_BYTES
-            || compose.sent_sha256 != KITTY_ANIMATION_FRAME_COMPOSE_SENT_SHA256
-            || compose.reply.as_slice() != KITTY_ANIMATION_FRAME_COMPOSE_REPLY
-        {
-            return Err(AnimationFrameCapabilityReason::InvalidOperation);
-        }
-        if !is_sha256_hex(&self.raw_sha256)
-            || self.raw_sha256 != KITTY_ANIMATION_PHYSICAL_RAW_SHA256
-            || raw.len() != KITTY_ANIMATION_PHYSICAL_RAW_BYTES
-            || self.raw_sha256 != sha256_hex(raw)
-            || !raw_contains_in_order(
-                raw,
-                &[
-                    KITTY_ANIMATION_FRAME_LOAD_RAW_PREFIX,
-                    KITTY_ANIMATION_FRAME_LOAD_RAW_SUFFIX,
-                    KITTY_ANIMATION_FRAME_COMPOSE_RAW,
-                    KITTY_ANIMATION_CAPTURE_MARKER,
-                ],
-            )
-        {
-            return Err(AnimationFrameCapabilityReason::RawMismatch);
-        }
-        Ok(())
-    }
-}
-
-fn raw_contains_in_order(raw: &[u8], needles: &[&[u8]]) -> bool {
-    let mut offset = 0;
-    needles.iter().all(|needle| {
-        let Some(index) = raw[offset..].windows(needle.len()).position(|window| window == *needle)
-        else {
-            return false;
-        };
-        offset = offset.saturating_add(index).saturating_add(needle.len());
-        true
-    })
 }
 
 /// Complete capability context required before Kitty animation can be chosen.

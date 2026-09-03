@@ -2,75 +2,32 @@
   "schema": "sytui.kitty-animation-physical.v1",
   "provenance": {
     "source": "physical",
-    "host": "localhost",
-    "pty": "/dev/ttys000",
-    "pty_isatty": true,
     "kitty_version": "0.48.1",
     "platform": "macos-arm64",
     "profile": "kitty-0.48.1-macos-arm64",
     "route": "kitty-reference",
-    "generation": {
-      "route": "kitty-reference",
-      "session": 7
-    },
+    "session": 7,
     "capture_id": 1,
     "protocol_image_id": 257,
     "physical_complete": true,
     "cleaned_up": true,
+    "visual_capture": "not_claimed",
+    "official_release": "https://github.com/kovidgoyal/kitty/releases/tag/v0.48.1",
+    "official_dmg_sha256": "6d4e683945815e9d5ca42eac9480a3692258cf6145c823b92623f54b5dfa4b36",
+    "official_signature": "https://github.com/kovidgoyal/kitty/releases/download/v0.48.1/kitty-0.48.1.dmg.sig",
+    "gpg_key_fingerprint": "3CE1780F78DD88DF45194FD706BC317B515ACE7C",
+    "gpg_signature": "good",
+    "mounted_app_codesign": "valid",
+    "mounted_executable_sha256": "cd7bbe79dcaa6b9e904b9c84006b5b2a01b34ed47c5c0b4a3fac677ac16f1f6a",
     "capture_json_sha256": "de5f05f63ed8609719a57e76e21120dddd21d6636ba6c1bb990952b8c94e506a",
     "raw_sha256": "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
-    "profile_sidecar_sha256": "a9eac16c97e4733c7bc54d30c19664a9f4eba83e0845682083a3daf240bf31df",
-    "official_release": "https://github.com/kovidgoyal/kitty/releases/tag/v0.48.1",
-    "visual_capture": "not_claimed"
+    "profile_sidecar_sha256": "a9eac16c97e4733c7bc54d30c19664a9f4eba83e0845682083a3daf240bf31df"
   },
-  "raw": {
-    "bytes": 22173,
-    "sha256": "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
-    "marker_order": [
-      "frame-load",
-      "frame-compose"
-    ],
-    "capture_marker": "AUTHENTIC FRAME LOAD + COMPOSE COMPLETE",
-    "frame_load_prefix_hex": "1b5f47613d662c693d3235372c663d33322c743d642c733d36342c763d33322c633d312c7a3d38302c713d303b49394a612f7950535776386a306c722f49394a",
-    "frame_load_suffix_hex": "502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f2f634979502f33434d6a2f39776a492f383d1b5c",
-    "frame_compose_hex": "1b5f47613d632c693d3235372c723d322c633d312c783d302c793d302c773d31362c683d31362c583d33322c593d31362c433d312c713d303b1b5c"
-  },
-  "operations": [
-    {
-      "kind": "frame-load",
-      "name": "frame-load",
-      "capture_id": 1,
-      "protocol_image_id": 257,
-      "profile": "kitty-0.48.1-macos-arm64",
-      "generation": {
-        "route": "kitty-reference",
-        "session": 7
-      },
-      "control": "a=f,i=257,f=32,t=d,s=64,v=32,c=1,z=80,q=0",
-      "payload_bytes": 8192,
-      "payload_sha256": "83087662ed4b0780e04996e06b7032061a540dcef5e5ece4ce6ee741a700388e",
-      "sent_sha256": "b4b9feb20e92b33da05c8a9445ddeaca62343c38546b23457512d5764e4a9f5c",
-      "reply_hex": "1b5f47693d3235372c723d323b4f4b1b5c",
-      "reply_received": true,
-      "sent_bytes": 10971
-    },
-    {
-      "kind": "frame-compose",
-      "name": "frame-compose",
-      "capture_id": 1,
-      "protocol_image_id": 257,
-      "profile": "kitty-0.48.1-macos-arm64",
-      "generation": {
-        "route": "kitty-reference",
-        "session": 7
-      },
-      "control": "a=c,i=257,r=2,c=1,x=0,y=0,w=16,h=16,X=32,Y=16,C=1,q=0",
-      "payload_bytes": 0,
-      "payload_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "sent_sha256": "68bb6611680f17dc9c0da57791e53ab379043e868a622a294cacaedb23ac0c1e",
-      "reply_hex": "1b5f47693d3235373b4f4b1b5c",
-      "reply_received": true,
-      "sent_bytes": 59
-    }
-  ]
+  "transcript": {
+    "file": "kitty-animation-physical.transcript",
+    "bytes": 4493,
+    "sha256": "8d71ab9f38bd809a4118709f63b56c36e02ebe1012039e0e066a0f45a9c4aac6",
+    "duplex": true,
+    "payloads_embedded": false
+  }
 }
