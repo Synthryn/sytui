@@ -557,3 +557,79 @@ fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{STYLE_CORE_NAMESPACE, StyleCatalogEntry, StyleRegistryEntry, StyleValueType};
+
+    fn catalog() -> &'static StyleCatalog {
+        crate::canonical_style_catalog().expect("canonical catalog")
+    }
+
+    #[test]
+    fn current_catalog_program_revalidates_static_lengths_and_slots() {
+        let catalog = catalog();
+        let program =
+            compile_style_program_source(catalog, &StyleTheme::new(), "w-[12vw] h-(--height) p-2")
+                .expect("current catalog program");
+
+        let width = catalog.get_by_name(STYLE_CORE_NAMESPACE, "width").expect("width").id();
+        let height = catalog.get_by_name(STYLE_CORE_NAMESPACE, "height").expect("height").id();
+        let padding = catalog.get_by_name(STYLE_CORE_NAMESPACE, "padding").expect("padding").id();
+        assert_eq!(program.catalog_identity(), StyleCatalogIdentity::from_catalog(catalog));
+        assert_eq!(program.declarations().len(), 3);
+        assert_eq!(program.slots().len(), 1);
+        assert_eq!(program.declarations()[0].property(), width);
+        assert_eq!(program.declarations()[1].property(), height);
+        assert_eq!(program.declarations()[2].property(), padding);
+        assert_eq!(program.slots()[0].property(), height);
+        assert_eq!(
+            program.declarations()[0].value().style_length(),
+            Some(&crate::StyleLength::viewport_width(1_200))
+        );
+    }
+
+    #[test]
+    fn catalog_content_mismatch_is_rejected_before_theme_substitution() {
+        let canonical = catalog();
+        let direction =
+            canonical.get_by_name(STYLE_CORE_NAMESPACE, "direction").expect("direction");
+        let metadata = StyleRegistryEntry::new(
+            direction.id(),
+            direction.namespace(),
+            direction.name(),
+            StyleValueType::enumeration(["column", "row", "diagonal"]).expect("schema"),
+            direction.initial_value().clone(),
+            direction.inheritance(),
+            direction.fallback(),
+        )
+        .expect("metadata");
+        let replacement = StyleCatalogEntry::new(
+            metadata,
+            direction.family(),
+            direction.invalidation(),
+            direction.support().clone(),
+        );
+        let changed = StyleCatalog::new_with_registry_revision(
+            canonical.revision(),
+            canonical.registry_revision(),
+            canonical.entries().iter().map(|entry| {
+                if entry.id() == direction.id() { replacement.clone() } else { entry.clone() }
+            }),
+        )
+        .expect("changed catalog");
+        let compilation = crate::compile_style_source(canonical, "row").expect("compilation");
+
+        let error = compile_style_program(&changed, &StyleTheme::new(), &compilation)
+            .expect_err("stale catalog must be rejected");
+        match error {
+            StyleProgramError::CatalogMismatch { expected, actual } => {
+                assert_eq!(expected, StyleCatalogIdentity::from_catalog(&changed));
+                assert_eq!(actual, StyleCatalogIdentity::from_catalog(canonical));
+                assert_ne!(expected, actual);
+            }
+            other => panic!("expected catalog mismatch, got {other:?}"),
+        }
+    }
+}
