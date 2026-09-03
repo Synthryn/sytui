@@ -41,6 +41,8 @@ pub enum DeadlineError {
     QueueFull,
     /// The requested delay overflowed the monotonic tick domain.
     Overflow,
+    /// A reschedule token is no longer resident.
+    UnknownToken,
 }
 
 impl fmt::Display for DeadlineError {
@@ -48,6 +50,7 @@ impl fmt::Display for DeadlineError {
         formatter.write_str(match self {
             Self::QueueFull => "deadline queue is full",
             Self::Overflow => "deadline tick overflowed",
+            Self::UnknownToken => "deadline token is not resident",
         })
     }
 }
@@ -113,6 +116,37 @@ impl<C: MonotonicClock> DeadlineScheduler<C> {
         self.entries.keys().next().copied()
     }
 
+    /// Return whether one cancellation token is resident.
+    #[must_use]
+    pub fn contains_token(&self, token: u64) -> bool {
+        self.entries.values().any(|entries| entries.iter().any(|entry| entry.token == token))
+    }
+
+    /// Validate delay arithmetic and token allocation without changing state.
+    ///
+    /// This is useful when a caller must preflight a batch before polling or
+    /// replacing several deadlines transactionally.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DeadlineError::Overflow`] when the tick or next token cannot
+    /// be represented.
+    pub fn validate_delay(&self, delay_micros: u64) -> Result<(), DeadlineError> {
+        self.clock.now_micros().checked_add(delay_micros).ok_or(DeadlineError::Overflow)?;
+        self.next_token.checked_add(1).ok_or(DeadlineError::Overflow)?;
+        Ok(())
+    }
+
+    /// Validate only the next monotonic tick without allocating a token.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DeadlineError::Overflow`] when the tick is not representable.
+    pub fn validate_due(&self, delay_micros: u64) -> Result<(), DeadlineError> {
+        self.clock.now_micros().checked_add(delay_micros).ok_or(DeadlineError::Overflow)?;
+        Ok(())
+    }
+
     /// Schedule work after a relative delay.
     ///
     /// # Errors
@@ -133,6 +167,72 @@ impl<C: MonotonicClock> DeadlineScheduler<C> {
         self.entries.entry(due_micros).or_default().push(Entry { kind, token });
         self.length += 1;
         Ok(token)
+    }
+
+    /// Replace one resident deadline without allocating a new cancellation token.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DeadlineError::UnknownToken`] when `token` is not resident, or
+    /// [`DeadlineError::Overflow`] when the replacement tick is not representable.
+    pub fn reschedule(
+        &mut self,
+        token: u64,
+        delay_micros: u64,
+        kind: DeadlineKind,
+    ) -> Result<(), DeadlineError> {
+        let Some(previous_due) = self.entries.iter().find_map(|(due, entries)| {
+            entries.iter().any(|entry| entry.token == token).then_some(*due)
+        }) else {
+            return Err(DeadlineError::UnknownToken);
+        };
+        let due_micros =
+            self.clock.now_micros().checked_add(delay_micros).ok_or(DeadlineError::Overflow)?;
+        if previous_due == due_micros {
+            if let Some(entries) = self.entries.get_mut(&previous_due) {
+                if let Some(entry) = entries.iter_mut().find(|entry| entry.token == token) {
+                    entry.kind = kind;
+                }
+            }
+            return Ok(());
+        }
+        let Some(entries) = self.entries.get_mut(&previous_due) else {
+            return Err(DeadlineError::UnknownToken);
+        };
+        entries.retain(|entry| entry.token != token);
+        if entries.is_empty() {
+            self.entries.remove(&previous_due);
+        }
+        self.entries.entry(due_micros).or_default().push(Entry { kind, token });
+        Ok(())
+    }
+
+    /// Re-arm a token removed by [`Self::poll`] without allocating a new token.
+    ///
+    /// Returns `Ok(false)` when the token is already resident. Queue capacity
+    /// and tick overflow remain explicit errors.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DeadlineError::QueueFull`] when the resident bound is full, or
+    /// [`DeadlineError::Overflow`] when the replacement tick is not representable.
+    pub fn rearm(
+        &mut self,
+        token: u64,
+        delay_micros: u64,
+        kind: DeadlineKind,
+    ) -> Result<bool, DeadlineError> {
+        if self.contains_token(token) {
+            return Ok(false);
+        }
+        if self.length >= self.maximum_entries {
+            return Err(DeadlineError::QueueFull);
+        }
+        let due_micros =
+            self.clock.now_micros().checked_add(delay_micros).ok_or(DeadlineError::Overflow)?;
+        self.entries.entry(due_micros).or_default().push(Entry { kind, token });
+        self.length += 1;
+        Ok(true)
     }
 
     /// Cancel one token before it becomes due.

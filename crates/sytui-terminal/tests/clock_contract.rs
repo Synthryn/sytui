@@ -46,3 +46,21 @@ fn deadline_overflow_is_rejected_without_residency() {
     assert_eq!(scheduler.schedule(1, DeadlineKind::Animation), Err(DeadlineError::Overflow));
     assert!(scheduler.is_empty());
 }
+
+#[test]
+fn deadline_rearm_and_reschedule_preserve_tokens_transactionally() {
+    let clock = FakeClock::new(100);
+    let mut scheduler = DeadlineScheduler::new(clock, 1).expect("scheduler");
+    let token = scheduler.schedule(10, DeadlineKind::Animation).expect("deadline");
+    assert!(scheduler.contains_token(token));
+    scheduler.reschedule(token, 20, DeadlineKind::Animation).expect("reschedule");
+    assert_eq!(scheduler.next_due_micros(), Some(120));
+    assert_eq!(scheduler.validate_due(u64::MAX), Err(DeadlineError::Overflow));
+    scheduler.clock().advance(20);
+    let due = scheduler.poll();
+    assert_eq!(due[0].token, token);
+    assert!(!scheduler.contains_token(token));
+    assert_eq!(scheduler.rearm(token, 10, DeadlineKind::Animation), Ok(true));
+    assert_eq!(scheduler.rearm(token, 10, DeadlineKind::Animation), Ok(false));
+    assert_eq!(scheduler.len(), 1);
+}
