@@ -196,7 +196,7 @@ describe("active theme paint resolution", () => {
         id: "hex-color-test-theme",
         tokens: { ...DEFAULT_THEME.tokens, invalid: "truecolor:12345" },
       }),
-    ).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" } });
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_INVALID_VALUE" } });
   });
 
   it("keeps large custom ANSI256 lowering within the cache budget", () => {

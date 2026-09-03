@@ -16,6 +16,7 @@ export {
   contractErrorContext,
   contractFailure,
   contractSuccess,
+  isContractErrorCode,
   redactedCauseMetadata,
   type ContractError,
   type ContractCauseMetadata,

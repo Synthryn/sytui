@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  diagnoseStyleFailure,
+  diagnoseStyleBundle,
+  MAX_STYLE_DIAGNOSTIC_ELEMENT_BYTES,
   MAX_STYLE_DIAGNOSTIC_PROVENANCE,
   MAX_STYLE_DIAGNOSTIC_SUGGESTIONS,
   MAX_STYLE_DIAGNOSTICS,
@@ -8,6 +11,12 @@ import {
   normalizeStyleDiagnostics,
   styleDiagnosticFailure,
 } from "../src/style-diagnostics.ts";
+import { compileStyle } from "../src/style.ts";
+
+function requireStyleError(result: ReturnType<typeof compileStyle>) {
+  if (result.ok) throw new Error("expected style compilation to fail");
+  return result.error;
+}
 
 describe("style compile diagnostics", () => {
   it("retains Rust compiler fields and source provenance in one model", () => {
@@ -49,7 +58,7 @@ describe("style compile diagnostics", () => {
       },
       suggestions: ["bg-surface", "bg-accent"],
       error: {
-        code: "SYTUI_SCHEMA_VALIDATION_FAILED",
+        code: "SYTUI_STYLE_UNKNOWN_UTILITY",
         contractId: "sytui.core",
         contractRevision: "0.10",
       },
@@ -63,6 +72,7 @@ describe("style compile diagnostics", () => {
       property: 9,
       contribution: "winner",
     });
+    expect(diagnostic.code).toBe(diagnostic.error.code);
   });
 
   it("accepts flat Rust scanner and compiler records", () => {
@@ -95,6 +105,41 @@ describe("style compile diagnostics", () => {
     });
   });
 
+  it("adapts the StyleBundle diagnostic and provenance collections", () => {
+    const snapshot = diagnoseStyleBundle({
+      diagnostics: [
+        {
+          kind: "TokenTooLong",
+          message: "source candidate exceeds its byte limit",
+          file: "src/panel.tsx",
+          span: { start: 4, end: 132 },
+        },
+      ],
+      provenance: [
+        {
+          site: { file: "src/panel.tsx", span: { start: 4, end: 132 } },
+          tokenText: "p-1",
+          body: { start: 4, end: 7 },
+          property: 1,
+          contribution: "winner",
+        },
+      ],
+    });
+
+    expect(snapshot).toMatchObject({
+      truncated: false,
+      diagnostics: [
+        {
+          phase: "build",
+          code: "SYTUI_STYLE_SOURCE_TOKEN_TOO_LONG",
+          kind: "limit",
+          source: { file: "src/panel.tsx", span: { start: 4, end: 132 } },
+        },
+      ],
+    });
+    expect(snapshot.diagnostics[0]?.source.provenance).toHaveLength(1);
+  });
+
   it("keeps build and runtime error fields equivalent for one compiler failure", () => {
     const input = {
       code: "SYTUI_STYLE_INVALID_VARIANT",
@@ -113,6 +158,27 @@ describe("style compile diagnostics", () => {
     expect(runtime.received).toEqual(build.received);
   });
 
+  it("routes compileStyle failures through the canonical diagnostic adapter", () => {
+    const error = requireStyleError(compileStyle({ utilities: "not-a-utility" }));
+    const runtime = diagnoseStyleFailure(error, "runtime", {
+      file: "src/panel.tsx",
+      token: "not-a-utility",
+    });
+    const build = normalizeStyleDiagnostic({
+      phase: "build",
+      code: "SYTUI_STYLE_UNKNOWN_UTILITY",
+      expected: error.expected,
+      received: error.received,
+      remedy: error.remedy,
+      source: { file: "src/panel.tsx", token: "not-a-utility" },
+    });
+
+    expect(error.code).toBe("SYTUI_STYLE_UNKNOWN_UTILITY");
+    expect(runtime.code).toBe(build.code);
+    expect(runtime.error).toEqual(build.error);
+    expect(runtime.source).toEqual(build.source);
+  });
+
   it("classifies limits and unsupported semantics through ContractResult", () => {
     const limited = normalizeStyleDiagnostic({
       phase: "runtime",
@@ -122,19 +188,19 @@ describe("style compile diagnostics", () => {
     });
     const unsupported = styleDiagnosticFailure({
       phase: "runtime",
-      code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY",
       kind: "unsupported",
       received: ["truecolor"],
     });
 
     expect(limited.error).toMatchObject({
-      code: "SYTUI_SCHEMA_VALIDATION_FAILED",
+      code: "SYTUI_STYLE_LIMIT_EXCEEDED",
       class: "resource-limit",
       received: ["257"],
     });
     expect(unsupported).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE", class: "unavailable-capability" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY", class: "unavailable-capability" },
     });
     expect(Object.isFrozen(unsupported)).toBe(true);
   });
@@ -170,5 +236,20 @@ describe("style compile diagnostics", () => {
     expect(JSON.stringify(diagnostic)).not.toContain("secret-value");
     expect(snapshot.diagnostics).toHaveLength(MAX_STYLE_DIAGNOSTICS);
     expect(snapshot.truncated).toBe(true);
+  });
+
+  it("stops before normalizing oversized diagnostic elements and aggregates", () => {
+    const diagnostic = normalizeStyleDiagnostic({
+      phase: "runtime",
+      code: "SYTUI_STYLE_INVALID_VALUE",
+      expected: ["é".repeat(MAX_STYLE_DIAGNOSTIC_ELEMENT_BYTES)],
+      received: Array.from({ length: MAX_STYLE_DIAGNOSTICS }, (_, index) => `received-${index}`),
+      suggestions: ["first", "second", "third", "fourth"],
+    });
+
+    expect(diagnostic.expected).toEqual([`<text:length=${MAX_STYLE_DIAGNOSTIC_ELEMENT_BYTES}>`]);
+    expect(diagnostic.received.length).toBeLessThan(MAX_STYLE_DIAGNOSTICS);
+    expect(diagnostic.suggestions).toEqual(["first", "second", "third"]);
+    expect(diagnostic.truncated).toBe(true);
   });
 });

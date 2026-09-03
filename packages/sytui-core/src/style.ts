@@ -10,11 +10,11 @@ import {
 } from "@sytui/spec";
 
 import { DEFAULT_THEME, lowerTerminalColor, resolveTheme } from "./style-theme.ts";
+import { styleDiagnosticFailureFromError } from "./style-diagnostics.ts";
 import {
   cloneLength,
   invalid,
   isSupportedTerminalColor,
-  styleFailure,
   validateBound,
   validateCompileInput,
   validateCapabilities,
@@ -380,7 +380,7 @@ export class StyleCompiler {
       this.#cache.set(key, result.value);
       return result;
     } catch (cause: unknown) {
-      return styleFailure(cause);
+      return styleDiagnosticFailureFromError(cause);
     }
   }
 
@@ -396,7 +396,7 @@ export class StyleCompiler {
 function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilation> {
   const environment = input.environment ?? {};
   const resolvedThemeResult = resolveTheme(input.theme ?? DEFAULT_THEME, environment);
-  if (!resolvedThemeResult.ok) return resolvedThemeResult;
+  if (!resolvedThemeResult.ok) return styleDiagnosticFailureFromError(resolvedThemeResult.error);
   const theme = resolvedThemeResult.value;
   const state = createStyleState(input.state);
   const capabilities: StyleCapabilities = {

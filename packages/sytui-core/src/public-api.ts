@@ -235,9 +235,14 @@ export type {
 } from "./render-state.ts";
 export {
   diagnoseStyleFailure,
+  diagnoseStyleBundle,
+  styleDiagnosticFailureFromError,
   MAX_STYLE_DIAGNOSTIC_PROVENANCE,
   MAX_STYLE_DIAGNOSTIC_SPAN,
   MAX_STYLE_DIAGNOSTIC_SUGGESTIONS,
+  MAX_STYLE_DIAGNOSTIC_ELEMENTS,
+  MAX_STYLE_DIAGNOSTIC_ELEMENT_BYTES,
+  MAX_STYLE_DIAGNOSTIC_LIST_BYTES,
   MAX_STYLE_DIAGNOSTICS,
   normalizeStyleDiagnostic,
   normalizeStyleDiagnostics,
