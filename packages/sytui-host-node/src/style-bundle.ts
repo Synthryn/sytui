@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { loadNativeBinding } from "./native.ts";
 
 const MAX_STYLE_BUNDLE_BYTES = 8 * 1024 * 1024;
+const MAX_STYLE_BUNDLE_METADATA_BYTES = 64 * 1024;
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
 const BUNDLE_IDENTITY_PATTERN = /^[a-f0-9]{16}$/u;
 
@@ -57,8 +58,10 @@ export function loadEmbeddedStyleBundle(): Uint8Array {
 function readBundleBytes(path: URL): Uint8Array {
   let size: number;
   try {
-    const metadata = statSync(path);
-    if (!metadata.isFile()) throw new Error("bundle is not a regular file");
+    const metadata = lstatSync(path);
+    if (!metadata.isFile() || metadata.isSymbolicLink()) {
+      throw new Error("bundle is not a regular file");
+    }
     size = metadata.size;
   } catch (cause: unknown) {
     throw new EmbeddedStyleBundleError(
@@ -92,6 +95,14 @@ function readBundleBytes(path: URL): Uint8Array {
 
 function readBundleMetadata(path: URL): Readonly<Record<string, unknown>> {
   try {
+    const metadata = lstatSync(path);
+    if (
+      !metadata.isFile() ||
+      metadata.isSymbolicLink() ||
+      metadata.size > MAX_STYLE_BUNDLE_METADATA_BYTES
+    ) {
+      throw new Error("bundle metadata exceeds its byte limit");
+    }
     const value: unknown = JSON.parse(readFileSync(path, "utf8"));
     if (isRecord(value)) return value;
   } catch {

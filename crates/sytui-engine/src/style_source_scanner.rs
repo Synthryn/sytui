@@ -2426,6 +2426,22 @@ fixed = "p-python"
         cleanup(&root);
     }
 
+    #[test]
+    fn input_identity_tracks_same_size_source_changes() {
+        let root = fixture_root("input-identity");
+        write(&root, "src/classes.ts", br#"const classes = "p-1";"#);
+        let first = SourceScanner::default().scan(&root);
+        assert!(first.is_ok());
+        let first = first.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        write(&root, "src/classes.ts", br#"const classes = "p-2";"#);
+        let second = SourceScanner::default().scan(&root);
+        assert!(second.is_ok());
+        let second = second.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_ne!(first.input_identity(), second.input_identity());
+        assert_ne!(first.files()[0].digest(), second.files()[0].digest());
+        cleanup(&root);
+    }
+
     #[cfg(unix)]
     #[test]
     fn symlinked_files_are_not_scanned() {

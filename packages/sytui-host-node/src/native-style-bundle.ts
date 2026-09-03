@@ -27,6 +27,9 @@ export function styleBundleValidator(
         throw invalidArtifact("style bundle validation requires a byte array", artifactPath);
       }
       const metadata = value.call(candidate, bytes);
+      const inputIdentity = isRecord(metadata)
+        ? (metadata.input_identity ?? metadata.inputIdentity)
+        : undefined;
       if (
         !isRecord(metadata) ||
         typeof metadata.revision !== "string" ||
@@ -34,15 +37,15 @@ export function styleBundleValidator(
         typeof metadata.bytes !== "number" ||
         !Number.isSafeInteger(metadata.bytes) ||
         metadata.bytes < 0 ||
-        typeof metadata.input_identity !== "string" ||
-        !/^[a-f0-9]{16}$/u.test(metadata.input_identity)
+        typeof inputIdentity !== "string" ||
+        !/^[a-f0-9]{16}$/u.test(inputIdentity)
       ) {
         throw invalidArtifact("style bundle validator returned malformed metadata", artifactPath);
       }
       return {
         revision: metadata.revision,
         bytes: metadata.bytes,
-        inputIdentity: metadata.input_identity,
+        inputIdentity,
       };
     },
   };
