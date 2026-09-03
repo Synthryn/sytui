@@ -70,3 +70,59 @@ export function isNativeDefaultStyle(name: string, value: SlicePropertyValue): b
       return false;
   }
 }
+
+export function appendStyleClassMutation(
+  operations: SliceMutation[],
+  runtime: "rust" | "typescript",
+  className: string | null,
+  previousClassName: string | null | undefined,
+  handle: SliceHandle,
+): void {
+  if (runtime !== "rust" || className === previousClassName) return;
+  if (className === null && (previousClassName === null || previousClassName === undefined)) return;
+  operations.push({ kind: "set-style-classes", handle, source: className ?? "" });
+}
+
+export function emitPropertyMap(
+  handle: SliceHandle,
+  next: ReadonlyMap<string, SlicePropertyValue>,
+  previous: ReadonlyMap<string, SlicePropertyValue>,
+  kind: "property" | "style",
+  operations: SliceMutation[],
+): void {
+  for (const name of [...previous.keys()].toSorted()) {
+    if (next.has(name)) continue;
+    operations.push(
+      kind === "property"
+        ? { kind: "remove-property", handle, name }
+        : { kind: "remove-style", handle, name },
+    );
+  }
+  for (const name of [...next.keys()].toSorted()) {
+    const value = next.get(name);
+    if (value === undefined) continue;
+    const oldValue = previous.get(name);
+    if (oldValue !== undefined && samePropertyValue(oldValue, value)) continue;
+    operations.push(
+      kind === "property"
+        ? { kind: "set-property", handle, name, value }
+        : { kind: "set-style", handle, name, value },
+    );
+  }
+}
+
+function samePropertyValue(first: SlicePropertyValue, second: SlicePropertyValue): boolean {
+  if (first.kind !== second.kind) return false;
+  switch (first.kind) {
+    case "bool":
+      return first.value === second.value;
+    case "integer":
+      return first.value === second.value;
+    case "text":
+      return first.value === second.value;
+    case "bytes":
+      if (second.kind !== "bytes" || first.value.byteLength !== second.value.byteLength)
+        return false;
+      return first.value.every((byte, index) => byte === second.value[index]);
+  }
+}

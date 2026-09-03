@@ -1251,7 +1251,7 @@ mod tests {
         .encode()
         .expect("encode");
 
-        assert_eq!(&encoded[4..10], &[0, 0, 2, 0, 1, 0]);
+        assert_eq!(&encoded[4..10], &[0, 0, 3, 0, 1, 0]);
         assert_eq!(encoded[10], EVENT_TAG_RESIZE);
         assert_eq!(&encoded[11..19], &0x0102_u64.to_le_bytes());
         assert_eq!(&encoded[19..21], &0x0304_u16.to_le_bytes());
@@ -1299,7 +1299,7 @@ mod tests {
     #[test]
     fn future_revision_and_unknown_event_tag_fail_closed() {
         assert!(matches!(
-            EventBatch::new(Revision::new(0, 3), Vec::new()),
+            EventBatch::new(Revision::new(0, 4), Vec::new()),
             Err(ProtocolError::Revision(_))
         ));
         assert!(matches!(

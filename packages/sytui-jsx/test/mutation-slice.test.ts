@@ -56,7 +56,7 @@ describe("minimal mutation protocol", () => {
     ).toThrow(/commit-invalid/u);
     expect(() =>
       encodeSliceMutationBatch({
-        revision: { major: 0, minor: 3 },
+        revision: { major: 0, minor: 4 },
         operations: [{ kind: "commit", transaction: 1n }],
       }),
     ).toThrow(/invalid-revision/u);
@@ -131,6 +131,7 @@ describe("minimal mutation protocol", () => {
       { kind: "remove-style", handle: view, name: "color" },
       { kind: "insert-text", handle: textNode, offset: 2, text: "x" },
       { kind: "delete-text", handle: textNode, offset: 2, length: 1 },
+      { kind: "set-style-classes", handle: view, source: "row gap-2" },
       { kind: "commit", transaction: 3n },
     ];
     const batch: SliceMutationBatch = { revision: SLICE_PROTOCOL_REVISION, operations };
@@ -155,9 +156,30 @@ describe("minimal mutation protocol", () => {
     };
     const encoded = encodeSliceMutationBatch(batch);
     expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d0000020002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+      "5359544d0000030002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
     );
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+  });
+
+  it("rejects class operations in older protocol headers", () => {
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: { major: 0, minor: 2 },
+        operations: [
+          { kind: "set-style-classes", handle: root, source: "row" },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/invalid-revision/u);
+    const encoded = encodeSliceMutationBatch({
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        { kind: "set-style-classes", handle: root, source: "row" },
+        { kind: "commit", transaction: 1n },
+      ],
+    });
+    encoded[6] = 2;
+    expect(() => decodeSliceMutationBatch(encoded)).toThrow(/invalid-revision/u);
   });
 
   it("round-trips every typed style parameter value kind", () => {

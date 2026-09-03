@@ -7,9 +7,14 @@ import {
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
+import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
-import { boundedMutationOperations } from "./mutation-batching.ts";
+import {
+  appendStyleClassMutation,
+  boundedMutationOperations,
+  emitPropertyMap,
+} from "./mutation-batching.ts";
 import { StyleRetention, type StyleRetentionOptions } from "./style-retention.ts";
 import type { UIElement, UIElementKind } from "./types.ts";
 interface HostRecord {
@@ -24,6 +29,7 @@ interface HostRecord {
   readonly callbackToken: bigint | null;
   readonly properties: ReadonlyMap<string, SlicePropertyValue>;
   readonly styles: ReadonlyMap<string, SlicePropertyValue>;
+  readonly className: string | null;
   readonly styleKey: string;
 }
 
@@ -39,6 +45,8 @@ export interface HostIdentityResult {
 }
 
 export interface HostIdentityOptions extends StyleRetentionOptions {
+  /** Use Rust's complete class-list runtime instead of the compatibility resolver. */
+  readonly styleRuntime?: "rust" | "typescript";
   readonly session?: bigint;
   /** Maximum number of fresh element drafts inspected by one reconciliation. */
   readonly maxDraftLookups?: number;
@@ -116,6 +124,7 @@ export class HostIdentityReconciler {
   #nextTransaction = 1n;
   #records = new Map<string, HostRecord>();
   readonly #styleRetention: StyleRetention;
+  readonly #styleRuntime: "rust" | "typescript";
   #disposed = false;
   #disposalResult: HostIdentityResult | null = null;
   #lifecyclePublishing = false;
@@ -124,6 +133,12 @@ export class HostIdentityReconciler {
   constructor(options: HostIdentityOptions = {}) {
     this.#session = options.session ?? 1n;
     this.#lifecycle = options.lifecycle;
+    this.#styleRuntime =
+      options.styleRuntime === "rust" &&
+      options.theme === undefined &&
+      options.styleEnvironment === undefined
+        ? "rust"
+        : "typescript";
     this.#maxDraftLookups = options.maxDraftLookups ?? MAX_DRAFT_LOOKUPS;
     if (
       !Number.isSafeInteger(this.#maxDraftLookups) ||
@@ -258,6 +273,9 @@ export class HostIdentityReconciler {
     const previous = this.#records.get(identity);
     const component = componentIdentityFor(element);
     const styleKey = this.#styleRetention.resolutionKey(element);
+    const className = classNameSource(element.props.className);
+    const nativeClassName = submittedClassName(this.#styleRuntime, className, element.props.style);
+    const includeClassNameInRetention = this.#styleRuntime !== "rust" || nativeClassName === null;
     stats.draftLookups += 1;
     if (stats.draftLookups > this.#maxDraftLookups) {
       throw new HostIdentityError(
@@ -272,7 +290,7 @@ export class HostIdentityReconciler {
       previous.element === element &&
       sameHostKind(previous, element.kind, component) &&
       previous.styleKey === styleKey &&
-      this.#styleRetention.hasCachedResolution(element)
+      this.#styleRetention.hasCachedResolution(element, includeClassNameInRetention)
     ) {
       stats.reusedElements += 1;
       stats.reusedSubtrees += 1;
@@ -283,7 +301,7 @@ export class HostIdentityReconciler {
     const properties = hostPropertiesFor(element);
     let styles: ReadonlyMap<string, SlicePropertyValue>;
     try {
-      styles = this.#styleRetention.resolveForHost(element);
+      styles = this.#styleRetention.resolveForHost(element, undefined, includeClassNameInRetention);
     } catch (cause: unknown) {
       throw new HostIdentityError(
         "host-identity-invalid",
@@ -303,6 +321,7 @@ export class HostIdentityReconciler {
           callbackToken: callbackTokens.get(identity) ?? null,
           properties,
           styles,
+          className: nativeClassName,
           styleKey,
         }
       : this.#newRecord(
@@ -316,11 +335,11 @@ export class HostIdentityReconciler {
           textValue(element),
           properties,
           styles,
+          nativeClassName,
           styleKey,
           allocation,
         );
     nextRecords.set(identity, record);
-
     const keys = new Set<string>();
     const childIdentities: string[] = [];
     for (const [index, child] of element.children.entries()) {
@@ -372,6 +391,7 @@ export class HostIdentityReconciler {
     text: string | null,
     properties: ReadonlyMap<string, SlicePropertyValue>,
     styles: ReadonlyMap<string, SlicePropertyValue>,
+    className: string | null,
     styleKey: string,
     allocation: AllocationState,
   ): HostRecord {
@@ -403,6 +423,7 @@ export class HostIdentityReconciler {
       callbackToken,
       properties,
       styles,
+      className,
       styleKey,
     };
   }
@@ -611,6 +632,13 @@ export class HostIdentityReconciler {
             parent: this.#parentHandle(next, nextRecords),
           });
         }
+        appendStyleClassMutation(
+          operations,
+          this.#styleRuntime,
+          next.className,
+          undefined,
+          next.handle,
+        );
         if (next.callbackToken !== null) {
           operations.push({
             kind: "callback-token",
@@ -629,6 +657,13 @@ export class HostIdentityReconciler {
       if (next.callbackToken !== null && next.callbackToken !== previous.callbackToken) {
         operations.push({ kind: "callback-token", handle: next.handle, token: next.callbackToken });
       }
+      appendStyleClassMutation(
+        operations,
+        this.#styleRuntime,
+        next.className,
+        previous.className,
+        next.handle,
+      );
       emitPropertyMap(next.handle, next.properties, previous.properties, "property", operations);
       emitPropertyMap(next.handle, next.styles, previous.styles, "style", operations);
     }
@@ -744,50 +779,6 @@ function sameHostKind(
   component: UIComponentIdentity | null,
 ): boolean {
   return previous.kind === kind && previous.component === component;
-}
-
-function emitPropertyMap(
-  handle: SliceHandle,
-  next: ReadonlyMap<string, SlicePropertyValue>,
-  previous: ReadonlyMap<string, SlicePropertyValue>,
-  kind: "property" | "style",
-  operations: SliceMutation[],
-): void {
-  for (const name of [...previous.keys()].toSorted()) {
-    if (next.has(name)) continue;
-    operations.push(
-      kind === "property"
-        ? { kind: "remove-property", handle, name }
-        : { kind: "remove-style", handle, name },
-    );
-  }
-  for (const name of [...next.keys()].toSorted()) {
-    const value = next.get(name);
-    if (value === undefined) continue;
-    const oldValue = previous.get(name);
-    if (oldValue !== undefined && samePropertyValue(oldValue, value)) continue;
-    operations.push(
-      kind === "property"
-        ? { kind: "set-property", handle, name, value }
-        : { kind: "set-style", handle, name, value },
-    );
-  }
-}
-
-function samePropertyValue(first: SlicePropertyValue, second: SlicePropertyValue): boolean {
-  if (first.kind !== second.kind) return false;
-  switch (first.kind) {
-    case "bool":
-      return first.value === second.value;
-    case "integer":
-      return first.value === second.value;
-    case "text":
-      return first.value === second.value;
-    case "bytes":
-      if (second.kind !== "bytes" || first.value.byteLength !== second.value.byteLength)
-        return false;
-      return first.value.every((byte, index) => byte === second.value[index]);
-  }
 }
 
 function childIdentityFor(parentIdentity: string, child: UIElement, index: number): string {

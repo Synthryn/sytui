@@ -91,6 +91,8 @@ pub(crate) struct RetainedNode {
     pub(crate) callback: Option<CallbackToken>,
     pub(crate) properties: BTreeMap<String, PropertyValue>,
     pub(crate) styles: BTreeMap<String, PropertyValue>,
+    pub(crate) class_styles: BTreeMap<String, PropertyValue>,
+    pub(crate) inline_styles: BTreeMap<String, PropertyValue>,
     pub(crate) dirty: DirtyState,
 }
 
@@ -105,6 +107,8 @@ impl RetainedNode {
             callback: None,
             properties: BTreeMap::new(),
             styles: BTreeMap::new(),
+            class_styles: BTreeMap::new(),
+            inline_styles: BTreeMap::new(),
             dirty: DirtyState::default(),
         }
     }

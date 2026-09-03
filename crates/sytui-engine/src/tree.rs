@@ -8,6 +8,7 @@ use sytui_protocol::{
 use crate::layout_mapping::{LayoutMapper, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::node::RetainedNode;
 use crate::render;
+use crate::style_ir::StyleIR;
 use crate::{
     AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
     FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
@@ -16,7 +17,8 @@ use crate::{
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
     NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey,
-    RenderCacheStats, ScreenBuffer, StyleCatalog, StyleProgram, StyleProgramId,
+    RenderCacheStats, ScreenBuffer, StyleCacheContext, StyleCatalog, StyleDynamicClassCompiler,
+    StyleProgram, StyleProgramId, StyleTheme,
 };
 
 /// Opaque retained engine state.
@@ -721,6 +723,8 @@ pub(crate) struct EngineState {
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
+    style_compiler: Option<StyleDynamicClassCompiler<'static>>,
+    style_theme: StyleTheme,
 }
 
 impl Default for EngineState {
@@ -750,6 +754,10 @@ impl EngineState {
             last_transaction: None,
             revision: 0,
             style_programs: BTreeMap::new(),
+            style_compiler: crate::canonical_style_catalog()
+                .ok()
+                .map(StyleDynamicClassCompiler::new),
+            style_theme: StyleTheme::new(),
         }
     }
 
@@ -943,6 +951,7 @@ impl EngineState {
             | Mutation::SetStyle { .. }
             | Mutation::RemoveStyle { .. }
             | Mutation::SetStyleParameter { .. }
+            | Mutation::SetStyleClasses { .. }
             | Mutation::CallbackToken { .. }
             | Mutation::Commit { .. } => {}
         }
@@ -1022,6 +1031,9 @@ impl EngineState {
                 self.set_style(*handle, name.as_str(), value)
             }
             Mutation::RemoveStyle { handle, name } => self.remove_style(*handle, name.as_str()),
+            Mutation::SetStyleClasses { handle, source } => {
+                self.set_style_classes(*handle, source.as_str())
+            }
             Mutation::InsertText { handle, offset, text } => {
                 self.insert_text(*handle, *offset, text.as_str())
             }
@@ -1088,6 +1100,7 @@ impl EngineState {
                 }
             }
             Mutation::SetStyleParameter { .. } | Mutation::Commit { .. } => {}
+            Mutation::SetStyleClasses { handle, .. } => push_target(&mut targets, *handle),
         }
         targets
     }
@@ -1444,10 +1457,11 @@ impl EngineState {
             .nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
-        if node.styles.get(name) == Some(value) {
+        if node.inline_styles.get(name) == Some(value) {
             return Ok(false);
         }
-        node.styles.insert(name.to_owned(), value.clone());
+        node.inline_styles.insert(name.to_owned(), value.clone());
+        rebuild_styles(node);
         Ok(true)
     }
 
@@ -1458,7 +1472,39 @@ impl EngineState {
             .nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
-        Ok(node.styles.remove(name).is_some())
+        let removed = node.inline_styles.remove(name).is_some();
+        if removed {
+            rebuild_styles(node);
+        }
+        Ok(removed)
+    }
+
+    fn set_style_classes(&mut self, handle: HostHandle, source: &str) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(source)?;
+        let styles = if source.is_empty() {
+            BTreeMap::new()
+        } else {
+            let compiler = self.style_compiler.as_mut().ok_or_else(|| {
+                EngineError::invalid_state("canonical style catalog is unavailable")
+            })?;
+            let program = compiler
+                .compile(source, &self.style_theme, StyleCacheContext::new())
+                .map_err(|error| {
+                    EngineError::invalid_input(format!("style class compilation failed: {error}"))
+                })?;
+            style_program_values(compiler.catalog(), &program)?
+        };
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.class_styles == styles {
+            return Ok(false);
+        }
+        node.class_styles = styles;
+        rebuild_styles(node);
+        Ok(true)
     }
 
     fn set_style_parameter(
@@ -1833,7 +1879,7 @@ fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
             property_dirty_flags(name.as_str(), STYLE_IMPACT)
         }
-        Mutation::SetStyleParameter { .. } => STYLE_IMPACT,
+        Mutation::SetStyleParameter { .. } | Mutation::SetStyleClasses { .. } => STYLE_IMPACT,
         Mutation::Commit { .. } => DirtyFlags::NONE,
     }
 }
@@ -1846,4 +1892,36 @@ fn property_dirty_flags(name: &str, default: DirtyFlags) -> DirtyFlags {
         return DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST;
     }
     default
+}
+
+fn rebuild_styles(node: &mut RetainedNode) {
+    node.styles.clear();
+    node.styles.extend(node.class_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+    node.styles
+        .extend(node.inline_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+}
+
+fn style_program_values(
+    catalog: &StyleCatalog,
+    program: &StyleProgram,
+) -> EngineResult<BTreeMap<String, PropertyValue>> {
+    let mut properties = BTreeSet::new();
+    for declaration in program.declarations() {
+        let entry = catalog.get(declaration.property()).ok_or_else(|| {
+            EngineError::internal("style program property is absent from its catalog")
+        })?;
+        if !entry.is_supported() || !crate::style_ir::is_retained_property(entry.name()) {
+            return Err(EngineError::invalid_input(format!(
+                "style property {} cannot be represented by the retained renderer",
+                entry.name()
+            )));
+        }
+        properties.insert(declaration.property());
+    }
+    let style = StyleIR::try_from_theme(catalog, program.computed()).map_err(|error| {
+        EngineError::invalid_input(format!("style class lowering failed: {error}"))
+    })?;
+    style.retained_styles(catalog, program.computed(), &properties).map_err(|error| {
+        EngineError::invalid_input(format!("style class lowering failed: {error}"))
+    })
 }

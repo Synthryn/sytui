@@ -52,6 +52,7 @@ mod style_parameters;
 mod style_program;
 mod style_registry;
 mod style_relationship_variants;
+mod style_source_scanner;
 mod style_theme;
 mod style_units;
 mod style_utility;
@@ -365,6 +366,14 @@ pub use style_relationship_variants::{
     StyleRelationshipProgram, StyleRelationshipUpdateInvalidation, StyleRelationshipVariant,
     StyleRelationshipVariantCompiler, StyleRelationshipVariantInvalidation,
     compile_style_relationship_variant_source, compile_style_relationship_variants,
+};
+pub use style_source_scanner::{
+    DEFAULT_IGNORE_GLOBS, DEFAULT_MAX_CANDIDATES, DEFAULT_MAX_DIAGNOSTICS,
+    DEFAULT_MAX_DIRECTORY_DEPTH, DEFAULT_MAX_DIRECTORY_ENTRIES, DEFAULT_MAX_FILE_BYTES,
+    DEFAULT_MAX_FILES, DEFAULT_MAX_GLOB_BYTES, DEFAULT_MAX_GLOBS, DEFAULT_MAX_PATH_BYTES,
+    DEFAULT_MAX_TOKEN_BYTES, DEFAULT_SOURCE_GLOBS, SourceCandidate, SourceCandidateKind,
+    SourceDiagnostic, SourceDiagnosticKind, SourceFile, SourceScan, SourceScanResult,
+    SourceScanner, SourceScannerConfig, SourceScannerError, SourceScannerOptions,
 };
 pub use style_theme::{
     ComputedStyle as ThemeComputedStyle, MAX_STYLE_THEME_BYTES_VALUE,

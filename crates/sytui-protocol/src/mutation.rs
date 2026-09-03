@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use crate::{
     BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, HostHandle,
     Limits, MAX_RECORDS, NodeGeneration, NodeId, ProtocolError, ProtocolRevision, Revision,
-    SessionId, StyleParameterId, StyleParameterLength, StyleParameterSemanticColor,
+    RevisionError, SessionId, StyleParameterId, StyleParameterLength, StyleParameterSemanticColor,
     StyleParameterValue, TransactionId,
 };
 
@@ -38,6 +38,8 @@ pub const MUTATION_TAG_INSERT_TEXT: u8 = 15;
 pub const MUTATION_TAG_DELETE_TEXT: u8 = 16;
 /// Update one program-owned typed style parameter.
 pub const MUTATION_TAG_SET_STYLE_PARAMETER: u8 = 17;
+/// Replace one node's complete utility class-list source.
+pub const MUTATION_TAG_SET_STYLE_CLASSES: u8 = 18;
 
 const U64_BYTES: usize = 8;
 
@@ -69,6 +71,7 @@ pub enum Mutation {
     InsertText { handle: HostHandle, offset: u32, text: BoundedText },
     DeleteText { handle: HostHandle, offset: u32, length: u32 },
     SetStyleParameter { parameter: StyleParameterId, value: StyleParameterValue },
+    SetStyleClasses { handle: HostHandle, source: BoundedText },
     Commit { transaction: TransactionId },
 }
 
@@ -90,7 +93,7 @@ impl MutationBatch {
         operations: Vec<Mutation>,
     ) -> Result<Self, ProtocolError> {
         CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
-        validate_operations(&operations)?;
+        validate_operations(revision, &operations)?;
         Ok(Self { revision, operations })
     }
 
@@ -118,6 +121,7 @@ impl MutationBatch {
     /// Returns an error when the batch exceeds `limits` or cannot be encoded.
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
+        validate_operations(self.revision, &self.operations)?;
         let text_bytes = text_bytes(&self.operations)?;
         let encoded_size = encoded_size(&self.operations)?;
         limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes)?;
@@ -200,7 +204,7 @@ impl MutationBatch {
         let mut text_bytes = 0_usize;
         let mut commit_index = None;
         for index in 0..count {
-            let tag = scan_operation(bytes, &mut scan_cursor, limits.max_text_bytes())?;
+            let tag = scan_operation(bytes, &mut scan_cursor, limits.max_text_bytes(), revision)?;
             text_bytes = text_bytes.checked_add(tag.1).ok_or(CodecError::LengthOverflow)?;
             if tag.0 == MUTATION_TAG_COMMIT {
                 if commit_index.is_some() {
@@ -235,12 +239,15 @@ impl MutationBatch {
         for _ in 0..count {
             operations.push(decode_operation(bytes, &mut cursor, limits.max_text_bytes())?);
         }
-        validate_operations(&operations)?;
+        validate_operations(revision, &operations)?;
         Ok(Self { revision, operations })
     }
 }
 
-fn validate_operations(operations: &[Mutation]) -> Result<(), ProtocolError> {
+fn validate_operations(
+    revision: ProtocolRevision,
+    operations: &[Mutation],
+) -> Result<(), ProtocolError> {
     if operations.is_empty() {
         return Err(CodecError::EmptyBatch.into());
     }
@@ -254,6 +261,9 @@ fn validate_operations(operations: &[Mutation]) -> Result<(), ProtocolError> {
     }
     let mut commit_index = None;
     for (index, operation) in operations.iter().enumerate() {
+        if matches!(operation, Mutation::SetStyleClasses { .. }) {
+            require_style_classes_revision(revision)?;
+        }
         validate_operation(operation)?;
         if matches!(operation, Mutation::Commit { .. }) {
             if commit_index.is_some() {
@@ -313,6 +323,7 @@ fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
                 name.len()
             }
             Mutation::SetStyleParameter { value, .. } => value.encoded_bytes(),
+            Mutation::SetStyleClasses { source, .. } => source.len(),
             _ => 0,
         };
         total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
@@ -348,6 +359,7 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             Mutation::SetStyleParameter { value, .. } => {
                 1 + style_parameter_id_size() + style_parameter_value_size(value)?
             }
+            Mutation::SetStyleClasses { source, .. } => 1 + handle_size() + text_size(source),
             Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
             Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
             Mutation::Commit { .. } => 1 + U64_BYTES,
@@ -488,6 +500,11 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_style_parameter_id(bytes, *parameter);
             put_style_parameter_value(bytes, value)?;
         }
+        Mutation::SetStyleClasses { handle, source } => {
+            bytes.push(MUTATION_TAG_SET_STYLE_CLASSES);
+            put_handle(bytes, *handle);
+            put_text(bytes, source)?;
+        }
         Mutation::Commit { transaction } => {
             bytes.push(MUTATION_TAG_COMMIT);
             put_u64(bytes, transaction.get());
@@ -569,6 +586,10 @@ fn decode_operation(
             parameter: read_style_parameter_id(bytes, cursor)?,
             value: read_style_parameter_value(bytes, cursor, maximum_text_bytes)?,
         }),
+        MUTATION_TAG_SET_STYLE_CLASSES => Ok(Mutation::SetStyleClasses {
+            handle: read_handle(bytes, cursor)?,
+            source: read_text(bytes, cursor, maximum_text_bytes)?,
+        }),
         MUTATION_TAG_COMMIT => {
             Ok(Mutation::Commit { transaction: TransactionId::new(read_u64(bytes, cursor)?)? })
         }
@@ -585,8 +606,12 @@ fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
+    revision: ProtocolRevision,
 ) -> Result<(u8, usize), ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
+    if tag == MUTATION_TAG_SET_STYLE_CLASSES {
+        require_style_classes_revision(revision)?;
+    }
     let text_bytes = match tag {
         MUTATION_TAG_CREATE_ROOT => {
             scan_handle(bytes, cursor)?;
@@ -671,6 +696,10 @@ fn scan_operation(
             parameter.validate()?;
             scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?
         }
+        MUTATION_TAG_SET_STYLE_CLASSES => {
+            scan_handle(bytes, cursor)?;
+            scan_text(bytes, cursor, maximum_text_bytes)?
+        }
         MUTATION_TAG_COMMIT => {
             TransactionId::new(read_u64(bytes, cursor)?)?;
             0
@@ -678,6 +707,17 @@ fn scan_operation(
         _ => return Err(CodecError::UnknownOperation { tag }.into()),
     };
     Ok((tag, text_bytes))
+}
+
+fn require_style_classes_revision(revision: ProtocolRevision) -> Result<(), ProtocolError> {
+    if revision.minor() < 3 {
+        return Err(RevisionError::Incompatible {
+            supported: revision,
+            requested: Revision::new(0, 3),
+        }
+        .into());
+    }
+    Ok(())
 }
 
 fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
@@ -1364,7 +1404,7 @@ mod tests {
         let mut bytes = vec![0; MUTATION_HEADER_BYTES];
         bytes[..4].copy_from_slice(&MUTATION_MAGIC);
         bytes[4..6].copy_from_slice(&0_u16.to_le_bytes());
-        bytes[6..8].copy_from_slice(&3_u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&4_u16.to_le_bytes());
         assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
         bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
         bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());

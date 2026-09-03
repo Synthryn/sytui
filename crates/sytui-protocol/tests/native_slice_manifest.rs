@@ -14,9 +14,9 @@ use sytui_protocol::{
     MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
     MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
     MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY,
-    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation,
-    MutationBatch, ProtocolError, SemanticEvent, StyleParameterId, StyleParameterValue,
-    TransactionId, ValueError, ValueKind,
+    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER,
+    MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, ProtocolError, SemanticEvent, StyleParameterId,
+    StyleParameterValue, TransactionId, ValueError, ValueKind,
 };
 
 const MANIFEST: &str = include_str!("../../../spec/sytui/native-slice-manifest.json");
@@ -86,6 +86,30 @@ fn style_parameter_vector() -> Vec<u8> {
     .expect("style parameter bytes")
 }
 
+fn style_classes_vector() -> Vec<u8> {
+    MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetStyleClasses {
+                handle: sytui_protocol::HostHandle::new(
+                    sytui_protocol::SessionId::new(1).expect("session"),
+                    sytui_protocol::NodeId::new(2).expect("node"),
+                    sytui_protocol::NodeGeneration::new(1).expect("generation"),
+                ),
+                source: sytui_protocol::BoundedText::try_from_str(
+                    "row gap-2",
+                    sytui_protocol::MAX_TEXT_BYTES,
+                )
+                .expect("source"),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("style classes mutation")
+    .encode()
+    .expect("style classes bytes")
+}
+
 fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
     bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
@@ -94,7 +118,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.3");
+    assert_eq!(manifest["revision"], "0.4");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -126,6 +150,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "insertText": MUTATION_TAG_INSERT_TEXT,
             "deleteText": MUTATION_TAG_DELETE_TEXT,
             "setStyleParameter": MUTATION_TAG_SET_STYLE_PARAMETER,
+            "setStyleClasses": MUTATION_TAG_SET_STYLE_CLASSES,
         })
     );
     assert_eq!(
@@ -155,11 +180,13 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let mutation = mutation_vector();
     let event = event_vector();
     let style_parameter = style_parameter_vector();
+    let style_classes = style_classes_vector();
     assert_eq!(mutation.len(), MUTATION_HEADER_BYTES + 1 + core::mem::size_of::<u64>());
     assert_eq!(event.len(), EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>() + 2 * 2);
     assert_eq!(vector_hex(&manifest, "mutation-commit"), hex(&mutation));
     assert_eq!(vector_hex(&manifest, "event-resize"), hex(&event));
     assert_eq!(vector_hex(&manifest, "mutation-style-parameter"), hex(&style_parameter));
+    assert_eq!(vector_hex(&manifest, "mutation-style-classes"), hex(&style_classes));
 
     let seeds = manifest["fuzzSeeds"].as_array().expect("manifest fuzz seeds are an array");
     assert_eq!(
@@ -177,7 +204,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 #[test]
 fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     let mut mutation = mutation_vector();
-    set_u16(&mut mutation, 6, 3);
+    set_u16(&mut mutation, 6, 4);
     assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
 
     let mut mutation = mutation_vector();
@@ -199,7 +226,7 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     ));
 
     let mut event = event_vector();
-    set_u16(&mut event, 6, 3);
+    set_u16(&mut event, 6, 4);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
     let mut event = event_vector();
@@ -226,4 +253,39 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
         EventBatch::decode(&trailing),
         Err(ProtocolError::Codec(CodecError::TrailingBytes { .. }))
     ));
+}
+
+#[test]
+fn style_class_operations_require_protocol_revision_three() {
+    let operation = Mutation::SetStyleClasses {
+        handle: sytui_protocol::HostHandle::new(
+            sytui_protocol::SessionId::new(1).expect("session"),
+            sytui_protocol::NodeId::new(2).expect("node"),
+            sytui_protocol::NodeGeneration::new(1).expect("generation"),
+        ),
+        source: sytui_protocol::BoundedText::try_from_str("row", sytui_protocol::MAX_TEXT_BYTES)
+            .expect("source"),
+    };
+    assert!(matches!(
+        MutationBatch::new(
+            sytui_protocol::Revision::new(0, 2),
+            vec![
+                operation.clone(),
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]
+        ),
+        Err(ProtocolError::Revision(_))
+    ));
+    let mut encoded = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            operation,
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("current batch")
+    .encode()
+    .expect("current bytes");
+    set_u16(&mut encoded, 6, 2);
+    assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
 }

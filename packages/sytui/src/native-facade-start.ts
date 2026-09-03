@@ -122,6 +122,7 @@ export async function startNativeFacade<State>(
     const componentReconciler = createComponentReconciler({
       theme: context.theme,
       styleEnvironment: context.styleEnvironment,
+      styleRuntime: "rust",
     });
     context.setReconciler(componentReconciler);
     const routeBridge = createNativeFacadeRouteBridge(

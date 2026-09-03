@@ -81,6 +81,39 @@ export function cx(...values: readonly ClassNameValue[]): unknown {
   return result;
 }
 
+export function classNameSource(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") {
+    throw new UIStyleInputError({
+      code: "style-invalid-value",
+      path: "className",
+      expected: "a complete utility class-list string",
+      received: typeof value,
+      remedy: "pass one complete utility class-list string and retry",
+    });
+  }
+  return value.length === 0 ? null : value;
+}
+
+export function rustClassNameSource(value: string | null, style?: unknown): string | null {
+  if (value === null || value.split(/\s+/u).some((token) => token.includes(":"))) return null;
+  if (style !== null && typeof style === "object" && !Array.isArray(style)) {
+    const keys = Object.keys(style);
+    if (keys.some((key) => ["conditions", "recipe", "utilities", "variant"].includes(key))) {
+      return null;
+    }
+  }
+  return value;
+}
+
+export function submittedClassName(
+  runtime: "rust" | "typescript",
+  value: string | null,
+  style?: unknown,
+): string | null {
+  return runtime === "rust" ? rustClassNameSource(value, style) : null;
+}
+
 function appendClassNameValue(value: unknown, tokens: string[], depth: number): void {
   if (value === undefined || value === null || value === false) return;
   if (depth > MAX_CLASS_NAME_DEPTH) {

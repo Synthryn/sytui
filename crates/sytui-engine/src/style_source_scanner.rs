@@ -1,0 +1,2414 @@
+//! Bounded, language-agnostic discovery of complete style source strings.
+//!
+//! The scanner intentionally does not parse a host language or compile a
+//! utility.  It finds complete quoted values (and plain-text tokens in text
+//! files), retains their UTF-8 byte spans, and leaves utility admission to the
+//! existing [`crate::style_utility`] tokenizer.
+
+use std::{
+    collections::BTreeSet,
+    fmt, fs,
+    io::{self, Read},
+    path::{Path, PathBuf},
+};
+
+use crate::style_utility::{ByteSpan, ParsedUtilityList, UtilityParseError, tokenize_utility_list};
+
+/// Source globs used when no explicit set is supplied.
+pub const DEFAULT_SOURCE_GLOBS: &[&str] = &[
+    "**/*.ts",
+    "**/*.tsx",
+    "**/*.js",
+    "**/*.jsx",
+    "**/*.mjs",
+    "**/*.cjs",
+    "**/*.py",
+    "**/*.go",
+    "**/*.rs",
+    "**/*.html",
+    "**/*.md",
+    "**/*.text",
+    "**/*.txt",
+];
+
+/// Default ignored paths.  Explicit ignore globs are applied in addition to
+/// these rules and always win over a source glob.
+pub const DEFAULT_IGNORE_GLOBS: &[&str] = &[
+    "**/.git/**",
+    "**/.cache/**",
+    "**/.venv/**",
+    "**/__pycache__/**",
+    "**/build/**",
+    "**/coverage/**",
+    "**/dist/**",
+    "**/generated/**",
+    "**/node_modules/**",
+    "**/out/**",
+    "**/target/**",
+    "**/vendor/**",
+    "**/venv/**",
+];
+
+/// Maximum bytes read from one source file by the default scanner.
+pub const DEFAULT_MAX_FILE_BYTES: usize = 1_048_576;
+/// Maximum static candidates retained by one scan.
+pub const DEFAULT_MAX_CANDIDATES: usize = 16_384;
+/// Maximum bytes retained by one extracted candidate.
+pub const DEFAULT_MAX_TOKEN_BYTES: usize = 128;
+/// Maximum source files retained by one scan.
+pub const DEFAULT_MAX_FILES: usize = 16_384;
+/// Maximum UTF-8 bytes retained in one normalized source path.
+pub const DEFAULT_MAX_PATH_BYTES: usize = 4_096;
+/// Maximum directory nesting visited by one scan.
+pub const DEFAULT_MAX_DIRECTORY_DEPTH: usize = 64;
+/// Maximum directory entries buffered while preserving deterministic order.
+pub const DEFAULT_MAX_DIRECTORY_ENTRIES: usize = 4_096;
+/// Maximum configured source and ignore globs accepted by one scan.
+pub const DEFAULT_MAX_GLOBS: usize = 256;
+/// Maximum UTF-8 bytes in one configured source or ignore glob.
+pub const DEFAULT_MAX_GLOB_BYTES: usize = 512;
+/// Maximum diagnostics retained by one scan.
+pub const DEFAULT_MAX_DIAGNOSTICS: usize = 1_024;
+/// Maximum brace expansions attempted for one glob.
+const MAX_GLOB_EXPANSIONS: usize = 256;
+const MAX_GLOB_MATCH_STATES: usize = 65_536;
+/// Maximum nesting handled by interpolation and nested comments.
+const MAX_LEXICAL_NESTING: usize = 64;
+/// Maximum raw-string hash markers inspected before treating the opener as malformed.
+const MAX_RAW_STRING_HASHES: usize = 256;
+const ABSOLUTE_MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
+const ABSOLUTE_MAX_CANDIDATES: usize = 1_048_576;
+const ABSOLUTE_MAX_TOKEN_BYTES: usize = 1 << 20;
+const ABSOLUTE_MAX_FILES: usize = 1_048_576;
+const ABSOLUTE_MAX_PATH_BYTES: usize = 1 << 20;
+const ABSOLUTE_MAX_DIRECTORY_DEPTH: usize = 256;
+const ABSOLUTE_MAX_DIRECTORY_ENTRIES: usize = 1_048_576;
+const ABSOLUTE_MAX_GLOBS: usize = 4_096;
+const ABSOLUTE_MAX_GLOB_BYTES: usize = 16 * 1024;
+const ABSOLUTE_MAX_DIAGNOSTICS: usize = 1_048_576;
+
+/// Scanner configuration.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceScannerOptions {
+    /// Relative source globs.  An empty list uses [`DEFAULT_SOURCE_GLOBS`].
+    pub source_globs: Vec<String>,
+    /// Additional relative ignore globs.  Ignore rules always win.
+    pub ignore_globs: Vec<String>,
+    /// Maximum bytes accepted for one file.
+    pub max_file_bytes: usize,
+    /// Maximum candidates retained over the complete scan.
+    pub max_candidates: usize,
+    /// Maximum bytes accepted for one candidate token.
+    pub max_token_bytes: usize,
+    /// Maximum source files retained over the complete scan.
+    pub max_files: usize,
+    /// Maximum UTF-8 bytes retained in one normalized source path.
+    pub max_path_bytes: usize,
+    /// Maximum directory nesting visited by one scan.
+    pub max_directory_depth: usize,
+    /// Maximum entries buffered from one directory.
+    pub max_directory_entries: usize,
+    /// Maximum configured source and ignore globs accepted by one scan.
+    pub max_globs: usize,
+    /// Maximum UTF-8 bytes in one configured source or ignore glob.
+    pub max_glob_bytes: usize,
+    /// Maximum diagnostics retained over the complete scan.
+    pub max_diagnostics: usize,
+}
+
+impl Default for SourceScannerOptions {
+    fn default() -> Self {
+        Self {
+            source_globs: DEFAULT_SOURCE_GLOBS.iter().map(|glob| (*glob).to_owned()).collect(),
+            ignore_globs: Vec::new(),
+            max_file_bytes: DEFAULT_MAX_FILE_BYTES,
+            max_candidates: DEFAULT_MAX_CANDIDATES,
+            max_token_bytes: DEFAULT_MAX_TOKEN_BYTES,
+            max_files: DEFAULT_MAX_FILES,
+            max_path_bytes: DEFAULT_MAX_PATH_BYTES,
+            max_directory_depth: DEFAULT_MAX_DIRECTORY_DEPTH,
+            max_directory_entries: DEFAULT_MAX_DIRECTORY_ENTRIES,
+            max_globs: DEFAULT_MAX_GLOBS,
+            max_glob_bytes: DEFAULT_MAX_GLOB_BYTES,
+            max_diagnostics: DEFAULT_MAX_DIAGNOSTICS,
+        }
+    }
+}
+
+impl SourceScannerOptions {
+    /// Construct the default bounded options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Replace source globs using a builder-style call.
+    #[must_use]
+    pub fn with_source_globs<I, S>(mut self, globs: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.source_globs = globs.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Replace additional ignore globs using a builder-style call.
+    #[must_use]
+    pub fn with_ignore_globs<I, S>(mut self, globs: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.ignore_globs = globs.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Set the file, candidate, and token limits.
+    #[must_use]
+    pub fn with_limits(
+        mut self,
+        max_file_bytes: usize,
+        max_candidates: usize,
+        max_token_bytes: usize,
+    ) -> Self {
+        self.max_file_bytes = max_file_bytes;
+        self.max_candidates = max_candidates;
+        self.max_token_bytes = max_token_bytes;
+        self
+    }
+}
+
+/// Compatibility spelling for callers that use a configuration name.
+pub type SourceScannerConfig = SourceScannerOptions;
+
+/// Stable diagnostic category emitted while scanning source.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SourceDiagnosticKind {
+    /// The source file exceeded the configured byte bound.
+    FileTooLarge,
+    /// The file could not be decoded as UTF-8.
+    InvalidUtf8,
+    /// The configured candidate bound was reached.
+    TooManyCandidates,
+    /// One complete candidate exceeded the configured token bound.
+    TokenTooLong,
+    /// A quote or raw string delimiter was not closed.
+    IncompleteString,
+    /// A candidate uses interpolation or concatenation and is not static.
+    ConstructedFragment,
+    /// A configured source or ignore glob is empty.
+    EmptyGlob,
+    /// The requested scan root is not a directory or file.
+    InvalidRoot,
+    /// A configured or traversal resource bound stopped the scan.
+    ScanLimitExceeded,
+}
+
+impl SourceDiagnosticKind {
+    /// Return the stable human-readable diagnostic text.
+    pub const fn message(self) -> &'static str {
+        match self {
+            Self::FileTooLarge => "source file exceeds its byte limit",
+            Self::InvalidUtf8 => "source file is not valid UTF-8",
+            Self::TooManyCandidates => "source candidate count exceeds its limit",
+            Self::TokenTooLong => "source candidate exceeds its byte limit",
+            Self::IncompleteString => "source string is incomplete",
+            Self::ConstructedFragment => {
+                "constructed style fragment is not statically discoverable"
+            }
+            Self::EmptyGlob => "source glob must not be empty",
+            Self::InvalidRoot => "source scan root must be an existing file or directory",
+            Self::ScanLimitExceeded => "source scan exceeds its resource limit",
+        }
+    }
+}
+
+/// A bounded source diagnostic with an optional file and UTF-8 byte span.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceDiagnostic {
+    file: Option<String>,
+    span: Option<ByteSpan>,
+    kind: SourceDiagnosticKind,
+}
+
+impl SourceDiagnostic {
+    fn new(file: Option<String>, span: Option<ByteSpan>, kind: SourceDiagnosticKind) -> Self {
+        Self { file, span, kind }
+    }
+
+    /// Return the normalized source identity when the diagnostic is file-local.
+    pub fn file(&self) -> Option<&str> {
+        self.file.as_deref()
+    }
+
+    /// Return the offending UTF-8 byte span when one exists.
+    pub const fn span(&self) -> Option<ByteSpan> {
+        self.span
+    }
+
+    /// Return the stable diagnostic category.
+    pub const fn kind(&self) -> SourceDiagnosticKind {
+        self.kind
+    }
+
+    /// Return the stable human-readable diagnostic text.
+    pub const fn message(&self) -> &'static str {
+        self.kind.message()
+    }
+}
+
+impl fmt::Display for SourceDiagnostic {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.file(), self.span) {
+            (Some(file), Some(span)) => {
+                write!(
+                    formatter,
+                    "{} at {file} bytes {}..{}",
+                    self.message(),
+                    span.start(),
+                    span.end()
+                )
+            }
+            (Some(file), None) => write!(formatter, "{} at {file}", self.message()),
+            (None, Some(span)) => {
+                write!(formatter, "{} at bytes {}..{}", self.message(), span.start(), span.end())
+            }
+            (None, None) => formatter.write_str(self.message()),
+        }
+    }
+}
+
+impl std::error::Error for SourceDiagnostic {}
+
+/// Whether a candidate came from a quoted source value or a text file token.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SourceCandidateKind {
+    /// A complete quoted string or raw string literal.
+    String,
+    /// A token discovered in a plain-text source file.
+    Text,
+}
+
+/// One complete source candidate with file identity and a UTF-8 byte span.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceCandidate {
+    file: String,
+    span: ByteSpan,
+    source: String,
+    kind: SourceCandidateKind,
+}
+
+impl SourceCandidate {
+    fn new(file: &str, span: ByteSpan, source: &str, kind: SourceCandidateKind) -> Self {
+        Self { file: file.to_owned(), span, source: source.to_owned(), kind }
+    }
+
+    /// Return the normalized source file identity.
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    /// Alias for [`Self::file`] used by provenance consumers.
+    pub fn path(&self) -> &str {
+        self.file()
+    }
+
+    /// Return the original UTF-8 byte span in the source file.
+    pub const fn span(&self) -> ByteSpan {
+        self.span
+    }
+
+    /// Return the exact source spelling without quote delimiters.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Alias for [`Self::source`] used by token-oriented consumers.
+    pub fn raw(&self) -> &str {
+        self.source()
+    }
+
+    /// Return whether this candidate came from a quoted literal or text.
+    pub const fn kind(&self) -> SourceCandidateKind {
+        self.kind
+    }
+
+    /// Tokenize this complete candidate with the existing bounded utility
+    /// tokenizer.  The scanner itself never compiles a style.
+    ///
+    /// # Errors
+    ///
+    /// Returns the tokenizer's bounded lexical error when the extracted
+    /// candidate is not a valid utility list.
+    pub fn tokenize(&self) -> Result<ParsedUtilityList, UtilityParseError> {
+        tokenize_utility_list(self.source())
+    }
+}
+
+/// A source file admitted by the configured globs.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceFile {
+    identity: String,
+    bytes: usize,
+}
+
+impl SourceFile {
+    fn new(identity: String, bytes: usize) -> Self {
+        Self { identity, bytes }
+    }
+
+    /// Return the normalized relative source identity.
+    pub fn identity(&self) -> &str {
+        &self.identity
+    }
+
+    /// Alias for [`Self::identity`].
+    pub fn path(&self) -> &str {
+        self.identity()
+    }
+
+    /// Return the source file byte length.
+    pub const fn bytes(&self) -> usize {
+        self.bytes
+    }
+}
+
+/// Deterministic scanner output.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceScanResult {
+    files: Vec<SourceFile>,
+    candidates: Vec<SourceCandidate>,
+    diagnostics: Vec<SourceDiagnostic>,
+}
+
+impl SourceScanResult {
+    fn new(
+        files: Vec<SourceFile>,
+        candidates: Vec<SourceCandidate>,
+        diagnostics: Vec<SourceDiagnostic>,
+    ) -> Self {
+        Self { files, candidates, diagnostics }
+    }
+
+    /// Return admitted files in normalized path order.
+    pub fn files(&self) -> &[SourceFile] {
+        &self.files
+    }
+
+    /// Return static candidates in file and byte order.
+    pub fn candidates(&self) -> &[SourceCandidate] {
+        &self.candidates
+    }
+
+    /// Return bounded discovery diagnostics in deterministic order.
+    pub fn diagnostics(&self) -> &[SourceDiagnostic] {
+        &self.diagnostics
+    }
+
+    /// Return whether no candidate or diagnostic was produced.
+    pub fn is_empty(&self) -> bool {
+        self.candidates.is_empty() && self.diagnostics.is_empty()
+    }
+}
+
+/// Compatibility spelling for scanner results.
+pub type SourceScan = SourceScanResult;
+
+/// Fatal scan setup or filesystem failure.
+#[derive(Debug)]
+pub enum SourceScannerError {
+    /// The requested root is not an existing regular file or directory.
+    InvalidRoot(PathBuf),
+    /// A filesystem operation failed before a file could be scanned.
+    Io { path: PathBuf, source: io::Error },
+}
+
+impl fmt::Display for SourceScannerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidRoot(path) => write!(
+                formatter,
+                "{}: {}",
+                SourceDiagnosticKind::InvalidRoot.message(),
+                path.display()
+            ),
+            Self::Io { path, source } => {
+                write!(formatter, "could not scan {}: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl std::error::Error for SourceScannerError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::InvalidRoot(_) => None,
+            Self::Io { source, .. } => Some(source),
+        }
+    }
+}
+
+/// Bounded source scanner.  Construct one per scan configuration and reuse it
+/// for deterministic scans of different roots.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceScanner {
+    options: SourceScannerOptions,
+}
+
+impl Default for SourceScanner {
+    fn default() -> Self {
+        Self::new(SourceScannerOptions::default())
+    }
+}
+
+impl SourceScanner {
+    /// Construct a scanner from bounded options.
+    pub fn new(options: SourceScannerOptions) -> Self {
+        Self { options }
+    }
+
+    /// Return the scanner options.
+    pub const fn options(&self) -> &SourceScannerOptions {
+        &self.options
+    }
+
+    /// Scan one directory or regular file.
+    ///
+    /// Files are selected by source globs, default generated/vendor rules,
+    /// and explicit ignore globs.  Ignore rules always win.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the root is missing or a required filesystem
+    /// operation fails.
+    pub fn scan(&self, root: impl AsRef<Path>) -> Result<SourceScanResult, SourceScannerError> {
+        let root = root.as_ref();
+        let metadata = fs::symlink_metadata(root)
+            .map_err(|source| SourceScannerError::Io { path: root.to_owned(), source })?;
+        if !metadata.is_file() && !metadata.is_dir() {
+            return Err(SourceScannerError::InvalidRoot(root.to_owned()));
+        }
+
+        let root_canonical = fs::canonicalize(root)
+            .map_err(|source| SourceScannerError::Io { path: root.to_owned(), source })?;
+        let mut state = ScanState::new(self.options.max_diagnostics);
+        if validate_scan_limits(&self.options) || validate_glob_limits(&self.options) {
+            state.scan_limit();
+            return Ok(state.finish());
+        }
+        for glob in self.options.source_globs.iter().chain(self.options.ignore_globs.iter()) {
+            if !glob.trim().is_empty() {
+                continue;
+            }
+            state.diagnostic(SourceDiagnostic::new(None, None, SourceDiagnosticKind::EmptyGlob));
+            if state.stopped() {
+                return Ok(state.finish());
+            }
+        }
+
+        if metadata.is_file() {
+            let Some(identity) = root.file_name().and_then(|name| name.to_str()) else {
+                return Ok(state.finish());
+            };
+            if identity.len() > self.options.max_path_bytes {
+                state.scan_limit();
+            } else if self.admits_path(identity) {
+                scan_file_path(root, &root_canonical, true, identity, &self.options, &mut state)?;
+            }
+        } else {
+            collect_files(root, &root_canonical, root, &self.options, &mut state, 0)?;
+        }
+
+        Ok(state.finish())
+    }
+
+    /// Alias for [`Self::scan`] emphasizing directory-oriented callers.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same filesystem errors as [`Self::scan`].
+    pub fn scan_root(
+        &self,
+        root: impl AsRef<Path>,
+    ) -> Result<SourceScanResult, SourceScannerError> {
+        self.scan(root)
+    }
+
+    fn admits_path(&self, identity: &str) -> bool {
+        if is_default_ignored(identity) || matches_any(self.options.ignore_globs.iter(), identity) {
+            return false;
+        }
+        if self.options.source_globs.is_empty() {
+            matches_any(DEFAULT_SOURCE_GLOBS.iter().copied(), identity)
+        } else {
+            matches_any(self.options.source_globs.iter(), identity)
+        }
+    }
+}
+
+struct ScanState {
+    files: Vec<SourceFile>,
+    candidates: Vec<SourceCandidate>,
+    diagnostics: DiagnosticSink,
+    scanned_files: usize,
+    stopped: bool,
+}
+
+impl ScanState {
+    fn new(max_diagnostics: usize) -> Self {
+        Self {
+            files: Vec::new(),
+            candidates: Vec::new(),
+            diagnostics: DiagnosticSink::new(max_diagnostics),
+            scanned_files: 0,
+            stopped: false,
+        }
+    }
+
+    fn diagnostic(&mut self, diagnostic: SourceDiagnostic) {
+        if self.stopped {
+            return;
+        }
+        if !self.diagnostics.push(diagnostic) {
+            self.stopped = true;
+        }
+    }
+
+    fn scan_limit(&mut self) {
+        if self.stopped {
+            return;
+        }
+        self.diagnostics.push_limit();
+        self.stopped = true;
+    }
+
+    fn stop_with(&mut self, diagnostic: SourceDiagnostic) {
+        if self.stopped {
+            return;
+        }
+        self.diagnostics.push_limit_or(diagnostic);
+        self.stopped = true;
+    }
+
+    const fn stopped(&self) -> bool {
+        self.stopped
+    }
+
+    fn finish(mut self) -> SourceScanResult {
+        self.files.sort_by(|left, right| left.identity.cmp(&right.identity));
+        self.candidates.sort_by(|left, right| {
+            left.file.cmp(&right.file).then_with(|| left.span.cmp(&right.span))
+        });
+        let mut diagnostics = self.diagnostics.into_inner();
+        diagnostics.sort_by(|left, right| {
+            left.file
+                .cmp(&right.file)
+                .then_with(|| left.span.cmp(&right.span))
+                .then_with(|| left.kind.cmp(&right.kind))
+        });
+        SourceScanResult::new(self.files, self.candidates, diagnostics)
+    }
+}
+
+struct DiagnosticSink {
+    values: Vec<SourceDiagnostic>,
+    max: usize,
+    limit_emitted: bool,
+}
+
+impl DiagnosticSink {
+    fn new(max: usize) -> Self {
+        Self { values: Vec::new(), max, limit_emitted: false }
+    }
+
+    fn push(&mut self, diagnostic: SourceDiagnostic) -> bool {
+        if self.limit_emitted {
+            return false;
+        }
+        if self.values.len() < self.max {
+            self.values.push(diagnostic);
+            return true;
+        }
+        self.push_limit();
+        false
+    }
+
+    fn push_limit(&mut self) {
+        if self.limit_emitted || self.max == 0 {
+            return;
+        }
+        self.values.pop();
+        self.values.push(SourceDiagnostic::new(
+            None,
+            None,
+            SourceDiagnosticKind::ScanLimitExceeded,
+        ));
+        self.limit_emitted = true;
+    }
+
+    fn push_limit_or(&mut self, diagnostic: SourceDiagnostic) {
+        if self.limit_emitted || self.max == 0 {
+            return;
+        }
+        if self.values.len() >= self.max {
+            self.values.pop();
+        }
+        self.values.push(diagnostic);
+        self.limit_emitted = true;
+    }
+
+    fn into_inner(self) -> Vec<SourceDiagnostic> {
+        self.values
+    }
+}
+
+fn scan_file_path(
+    path: &Path,
+    root: &Path,
+    root_is_file: bool,
+    identity: &str,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+) -> Result<(), SourceScannerError> {
+    if state.stopped() {
+        return Ok(());
+    }
+    if state.scanned_files >= options.max_files {
+        state.scan_limit();
+        return Ok(());
+    }
+    let expected = fs::symlink_metadata(path)
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    if !expected.is_file() || expected.file_type().is_symlink() {
+        return Ok(());
+    }
+    state.scanned_files += 1;
+    let file = open_file_nofollow(path)
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    let opened = file
+        .metadata()
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    validate_opened_path(root, path, root_is_file, &expected, &opened)
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    let file_size = usize::try_from(opened.len()).unwrap_or(usize::MAX);
+    if file_size > options.max_file_bytes {
+        state.diagnostic(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            ByteSpan::new(0, file_size),
+            SourceDiagnosticKind::FileTooLarge,
+        ));
+        return Ok(());
+    }
+    let bytes = read_file_bounded(file, options.max_file_bytes)
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    let current = fs::symlink_metadata(path)
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    validate_opened_path(root, path, root_is_file, &current, &opened)
+        .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
+    if bytes.len() > options.max_file_bytes {
+        state.diagnostic(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            ByteSpan::new(0, bytes.len()),
+            SourceDiagnosticKind::FileTooLarge,
+        ));
+        return Ok(());
+    }
+    let source = match std::str::from_utf8(&bytes) {
+        Ok(source) => source,
+        Err(error) => {
+            let end = error
+                .error_len()
+                .and_then(|length| error.valid_up_to().checked_add(length))
+                .unwrap_or(bytes.len());
+            state.diagnostic(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(error.valid_up_to(), end),
+                SourceDiagnosticKind::InvalidUtf8,
+            ));
+            return Ok(());
+        }
+    };
+    state.files.push(SourceFile::new(identity.to_owned(), bytes.len()));
+    scan_file_source(identity, source, options, state);
+    Ok(())
+}
+
+fn read_file_bounded(file: fs::File, max_file_bytes: usize) -> io::Result<Vec<u8>> {
+    let read_limit = u64::try_from(max_file_bytes).unwrap_or(u64::MAX).saturating_add(1);
+    let mut bytes = Vec::with_capacity(max_file_bytes.min(64 * 1024));
+    file.take(read_limit).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn collect_files(
+    root: &Path,
+    root_canonical: &Path,
+    directory: &Path,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+    depth: usize,
+) -> Result<(), SourceScannerError> {
+    if state.stopped() {
+        return Ok(());
+    }
+    let expected = fs::symlink_metadata(directory)
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+    if expected.file_type().is_symlink() || !expected.is_dir() {
+        return Err(SourceScannerError::Io {
+            path: directory.to_owned(),
+            source: io::Error::other("source directory was replaced while scanning"),
+        });
+    }
+    let handle = open_directory_nofollow(directory)
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+    let opened = handle
+        .metadata()
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+    validate_opened_path(root_canonical, directory, false, &expected, &opened)
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+
+    let mut entries = Vec::new();
+    let iterator = read_directory(directory, &handle)
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+    for entry in iterator {
+        if entries.len() >= options.max_directory_entries {
+            state.scan_limit();
+            return Ok(());
+        }
+        entries.push(
+            entry
+                .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?,
+        );
+    }
+    let current = fs::symlink_metadata(directory)
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+    validate_opened_path(root_canonical, directory, false, &current, &opened)
+        .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        if state.stopped() {
+            return Ok(());
+        }
+        let file_type = entry.file_type().map_err(|source| SourceScannerError::Io {
+            path: directory.join(entry.file_name()),
+            source,
+        })?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = directory.join(entry.file_name());
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| SourceScannerError::InvalidRoot(root.to_owned()))?;
+        let identity = match normalize_relative_path(relative, options.max_path_bytes) {
+            Ok(Some(identity)) => identity,
+            Ok(None) => continue,
+            Err(()) => {
+                state.scan_limit();
+                return Ok(());
+            }
+        };
+        if file_type.is_dir() {
+            if is_default_ignored_directory(&identity)
+                || matches_any(options.ignore_globs.iter(), &identity)
+            {
+                continue;
+            }
+            if depth >= options.max_directory_depth {
+                state.scan_limit();
+                return Ok(());
+            }
+            collect_files(root, root_canonical, &path, options, state, depth + 1)?;
+        } else if file_type.is_file()
+            && !is_default_ignored(&identity)
+            && !matches_any(options.ignore_globs.iter(), &identity)
+            && matches_source_globs(options, &identity)
+        {
+            scan_file_path(&path, root_canonical, false, &identity, options, state)?;
+        }
+    }
+    Ok(())
+}
+
+fn matches_source_globs(options: &SourceScannerOptions, identity: &str) -> bool {
+    if options.source_globs.is_empty() {
+        matches_any(DEFAULT_SOURCE_GLOBS.iter().copied(), identity)
+    } else {
+        matches_any(options.source_globs.iter(), identity)
+    }
+}
+
+fn validate_glob_limits(options: &SourceScannerOptions) -> bool {
+    let mut count = 0_usize;
+    for glob in options.source_globs.iter().chain(options.ignore_globs.iter()) {
+        count = count.saturating_add(1);
+        if count > options.max_globs
+            || glob.len() > options.max_glob_bytes
+            || (glob.contains('{') && expand_braces_bounded(glob, 0).is_none())
+        {
+            return true;
+        }
+    }
+    if options.source_globs.is_empty() {
+        DEFAULT_SOURCE_GLOBS.iter().any(|glob| {
+            count = count.saturating_add(1);
+            count > options.max_globs
+                || glob.len() > options.max_glob_bytes
+                || (glob.contains('{') && expand_braces_bounded(glob, 0).is_none())
+        })
+    } else {
+        false
+    }
+}
+
+fn validate_scan_limits(options: &SourceScannerOptions) -> bool {
+    options.max_file_bytes > ABSOLUTE_MAX_FILE_BYTES
+        || options.max_candidates > ABSOLUTE_MAX_CANDIDATES
+        || options.max_token_bytes > ABSOLUTE_MAX_TOKEN_BYTES
+        || options.max_files > ABSOLUTE_MAX_FILES
+        || options.max_path_bytes > ABSOLUTE_MAX_PATH_BYTES
+        || options.max_directory_depth > ABSOLUTE_MAX_DIRECTORY_DEPTH
+        || options.max_directory_entries > ABSOLUTE_MAX_DIRECTORY_ENTRIES
+        || options.max_globs > ABSOLUTE_MAX_GLOBS
+        || options.max_glob_bytes > ABSOLUTE_MAX_GLOB_BYTES
+        || options.max_diagnostics > ABSOLUTE_MAX_DIAGNOSTICS
+}
+
+fn validate_opened_path(
+    root: &Path,
+    path: &Path,
+    root_is_file: bool,
+    expected: &fs::Metadata,
+    opened: &fs::Metadata,
+) -> io::Result<()> {
+    if !same_file_identity(expected, opened) {
+        return Err(io::Error::other("source path changed while scanning"));
+    }
+    let canonical = fs::canonicalize(path)?;
+    if (root_is_file && canonical != root) || (!root_is_file && !canonical.starts_with(root)) {
+        return Err(io::Error::other("source path escaped scan root"));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn open_file_nofollow(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    fs::OpenOptions::new().read(true).custom_flags(unix_no_follow_flag()).open(path)
+}
+
+#[cfg(windows)]
+fn open_file_nofollow(path: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(path)
+}
+
+#[cfg(all(not(unix), not(windows)))]
+fn open_file_nofollow(path: &Path) -> io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+#[cfg(unix)]
+fn open_directory_nofollow(path: &Path) -> io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    fs::OpenOptions::new().read(true).custom_flags(unix_no_follow_flag()).open(path)
+}
+
+#[cfg(windows)]
+fn open_directory_nofollow(path: &Path) -> io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(path)
+}
+
+#[cfg(all(not(unix), not(windows)))]
+fn open_directory_nofollow(path: &Path) -> io::Result<fs::File> {
+    fs::File::open(path)
+}
+
+fn read_directory(path: &Path, _handle: &fs::File) -> io::Result<fs::ReadDir> {
+    fs::read_dir(path)
+}
+
+#[cfg(unix)]
+const fn unix_no_follow_flag() -> i32 {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        0x20000
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x100
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+fn same_file_identity(left: &fs::Metadata, right: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    left.dev() == right.dev() && left.ino() == right.ino()
+}
+
+#[cfg(windows)]
+fn same_file_identity(left: &fs::Metadata, right: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+
+    left.volume_serial_number() == right.volume_serial_number()
+        && left.file_index() == right.file_index()
+}
+
+#[cfg(all(not(unix), not(windows)))]
+fn same_file_identity(left: &fs::Metadata, right: &fs::Metadata) -> bool {
+    left.file_type() == right.file_type() && left.len() == right.len()
+}
+
+fn scan_file_source(
+    identity: &str,
+    source: &str,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+) {
+    let mut literals = Vec::new();
+    if state.candidates.len() >= options.max_candidates {
+        state.stop_with(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            None,
+            SourceDiagnosticKind::TooManyCandidates,
+        ));
+        return;
+    }
+    let remaining = options.max_candidates.saturating_sub(state.candidates.len());
+    extract_literals(identity, source, remaining, &mut literals, state);
+    for candidate in &literals {
+        if state.candidates.len() >= options.max_candidates {
+            return;
+        }
+        if candidate.source().is_empty() {
+            continue;
+        }
+        if let Some(relative_span) = long_token_span(candidate.source(), options.max_token_bytes) {
+            let span = ByteSpan::new(
+                candidate.span().start().saturating_add(relative_span.0),
+                candidate.span().start().saturating_add(relative_span.1),
+            )
+            .or(Some(candidate.span()));
+            state.diagnostic(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                span,
+                SourceDiagnosticKind::TokenTooLong,
+            ));
+            continue;
+        }
+        state.candidates.push(candidate.clone());
+    }
+    if !state.stopped() && is_plain_text_path(identity) {
+        extract_text_tokens(identity, source, options, &literals, state);
+    }
+}
+
+fn long_token_span(source: &str, max_token_bytes: usize) -> Option<(usize, usize)> {
+    let bytes = source.as_bytes();
+    let mut start = 0;
+    let mut cursor = 0;
+    let mut depth = 0_u8;
+    while cursor < bytes.len() {
+        let Some(character) = source[cursor..].chars().next() else {
+            break;
+        };
+        if character == '\\' {
+            cursor += character.len_utf8();
+            if cursor < bytes.len() {
+                cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            }
+            continue;
+        }
+        if matches!(character, '[' | '(') {
+            depth = depth.saturating_add(1);
+        } else if matches!(character, ']' | ')') {
+            depth = depth.saturating_sub(1);
+        } else if character.is_whitespace() && depth == 0 {
+            if cursor.saturating_sub(start) > max_token_bytes {
+                return Some((start, cursor));
+            }
+            cursor += character.len_utf8();
+            start = cursor;
+            continue;
+        }
+        cursor += character.len_utf8();
+    }
+    (cursor.saturating_sub(start) > max_token_bytes).then_some((start, cursor))
+}
+
+fn is_plain_text_path(identity: &str) -> bool {
+    matches!(
+        identity.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()),
+        Some(extension) if matches!(extension.as_str(), "md" | "text" | "txt")
+    )
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SourceLanguage {
+    JavaScript,
+    Python,
+    Rust,
+    Go,
+    Other,
+}
+
+impl SourceLanguage {
+    const fn has_line_comments(self) -> bool {
+        matches!(self, Self::JavaScript | Self::Rust | Self::Go)
+    }
+
+    const fn has_block_comments(self) -> bool {
+        self.has_line_comments()
+    }
+
+    const fn has_regex_literals(self) -> bool {
+        matches!(self, Self::JavaScript)
+    }
+
+    const fn has_char_literals(self) -> bool {
+        matches!(self, Self::Rust | Self::Go)
+    }
+}
+
+fn source_language(identity: &str) -> SourceLanguage {
+    let Some(extension) = identity.rsplit_once('.').map(|(_, extension)| extension) else {
+        return SourceLanguage::Other;
+    };
+    if matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx"
+    ) {
+        SourceLanguage::JavaScript
+    } else if extension.eq_ignore_ascii_case("py") {
+        SourceLanguage::Python
+    } else if extension.eq_ignore_ascii_case("rs") {
+        SourceLanguage::Rust
+    } else if extension.eq_ignore_ascii_case("go") {
+        SourceLanguage::Go
+    } else {
+        SourceLanguage::Other
+    }
+}
+
+fn extract_literals(
+    identity: &str,
+    source: &str,
+    candidate_limit: usize,
+    literals: &mut Vec<SourceCandidate>,
+    state: &mut ScanState,
+) {
+    let language = source_language(identity);
+    let mut cursor = 0;
+    while cursor < source.len() {
+        if state.stopped() {
+            return;
+        }
+        if let Some(next) = skip_comment(source, cursor, language) {
+            cursor = next;
+            continue;
+        }
+        if language.has_regex_literals()
+            && source.as_bytes().get(cursor) == Some(&b'/')
+            && regex_can_start(source, cursor)
+        {
+            cursor = skip_regex_literal(source, cursor);
+            continue;
+        }
+        if language.has_char_literals() && source.as_bytes().get(cursor) == Some(&b'\'') {
+            cursor = skip_apostrophe(source, cursor, language);
+            continue;
+        }
+        let Some(opening) = string_opening(source, cursor, language) else {
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        };
+        let Some(ending) = scan_string(source, opening, language) else {
+            state.diagnostic(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(opening.start, source.len()),
+                SourceDiagnosticKind::IncompleteString,
+            ));
+            cursor = resync_after_incomplete(source, opening.start);
+            continue;
+        };
+        let full_span = ByteSpan::new(opening.start, ending.end);
+        let Some(content_span) = ByteSpan::new(opening.content_start, ending.content_end) else {
+            cursor = ending.end;
+            continue;
+        };
+        let content = &source[content_span.as_range()];
+        if ending.dynamic
+            || adjacent_plus(source, opening.start, ending.end)
+            || constructed_call(source, opening.start, ending.end)
+        {
+            state.diagnostic(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                full_span,
+                SourceDiagnosticKind::ConstructedFragment,
+            ));
+        } else {
+            if literals.len() >= candidate_limit {
+                state.stop_with(SourceDiagnostic::new(
+                    Some(identity.to_owned()),
+                    Some(content_span),
+                    SourceDiagnosticKind::TooManyCandidates,
+                ));
+                return;
+            }
+            literals.push(SourceCandidate::new(
+                identity,
+                content_span,
+                content,
+                SourceCandidateKind::String,
+            ));
+        }
+        cursor = ending.end;
+    }
+}
+
+#[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Independent delimiter flags keep the lexical state compact."
+)]
+struct StringOpening {
+    start: usize,
+    content_start: usize,
+    delimiter: u8,
+    triple: bool,
+    raw_hashes: usize,
+    raw: bool,
+    template: bool,
+    formatted: bool,
+}
+
+#[derive(Clone, Copy)]
+struct StringEnding {
+    end: usize,
+    content_end: usize,
+    dynamic: bool,
+}
+
+fn string_opening(source: &str, cursor: usize, language: SourceLanguage) -> Option<StringOpening> {
+    let bytes = source.as_bytes();
+    let byte = *bytes.get(cursor)?;
+    if matches!(byte, b'\'' | b'"' | b'`') {
+        if byte == b'\'' && language.has_char_literals() {
+            return None;
+        }
+        if byte == b'\''
+            && source[..cursor]
+                .chars()
+                .next_back()
+                .is_some_and(|character| character.is_alphanumeric() || character == '_')
+        {
+            return None;
+        }
+        let triple = bytes.get(cursor..cursor + 3) == Some([byte, byte, byte].as_slice());
+        return Some(StringOpening {
+            start: cursor,
+            content_start: cursor + if triple { 3 } else { 1 },
+            delimiter: byte,
+            triple,
+            raw_hashes: 0,
+            raw: false,
+            template: byte == b'`' && language == SourceLanguage::JavaScript,
+            formatted: false,
+        });
+    }
+
+    if language == SourceLanguage::Rust {
+        let mut prefix_start = cursor;
+        if byte == b'b' && bytes.get(cursor + 1) == Some(&b'r') {
+            prefix_start += 1;
+        }
+        if bytes.get(prefix_start) != Some(&b'r') {
+            return None;
+        }
+        let mut marker = prefix_start + 1;
+        let mut hashes = 0_usize;
+        while bytes.get(marker) == Some(&b'#') {
+            hashes = hashes.saturating_add(1);
+            marker += 1;
+        }
+        if bytes.get(marker) != Some(&b'"') {
+            return None;
+        }
+        return Some(StringOpening {
+            start: cursor,
+            content_start: marker + 1,
+            delimiter: b'"',
+            triple: false,
+            raw_hashes: hashes,
+            raw: true,
+            template: false,
+            formatted: false,
+        });
+    }
+    (language == SourceLanguage::Python).then(|| prefixed_string_opening(source, cursor))?
+}
+
+fn prefixed_string_opening(source: &str, cursor: usize) -> Option<StringOpening> {
+    let bytes = source.as_bytes();
+    let mut marker = cursor;
+    let mut formatted = false;
+    let mut count = 0;
+    while count < 3 {
+        let byte = *bytes.get(marker)?;
+        if !matches!(byte, b'b' | b'B' | b'f' | b'F' | b'r' | b'R' | b'u' | b'U') {
+            break;
+        }
+        formatted |= matches!(byte, b'f' | b'F');
+        marker += 1;
+        count += 1;
+    }
+    let delimiter = *bytes.get(marker)?;
+    if !matches!(delimiter, b'\'' | b'"') {
+        return None;
+    }
+    let triple =
+        bytes.get(marker..marker + 3) == Some([delimiter, delimiter, delimiter].as_slice());
+    Some(StringOpening {
+        start: cursor,
+        content_start: marker + if triple { 3 } else { 1 },
+        delimiter,
+        triple,
+        raw_hashes: 0,
+        raw: false,
+        template: false,
+        formatted,
+    })
+}
+
+fn scan_string(
+    source: &str,
+    opening: StringOpening,
+    language: SourceLanguage,
+) -> Option<StringEnding> {
+    if opening.raw {
+        return scan_raw_string(source, opening);
+    }
+    if opening.template {
+        return scan_template(source, opening, language);
+    }
+
+    let bytes = source.as_bytes();
+    let mut cursor = opening.content_start;
+    let mut dynamic = false;
+    while cursor < bytes.len() {
+        if opening.triple {
+            if bytes.get(cursor..cursor + 3)
+                == Some([opening.delimiter, opening.delimiter, opening.delimiter].as_slice())
+            {
+                return Some(StringEnding { end: cursor + 3, content_end: cursor, dynamic });
+            }
+        } else if bytes.get(cursor) == Some(&opening.delimiter) {
+            return Some(StringEnding { end: cursor + 1, content_end: cursor, dynamic });
+        }
+        if bytes.get(cursor) == Some(&b'\\') {
+            cursor += 1;
+            if cursor >= bytes.len() {
+                return None;
+            }
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        if opening.formatted && bytes.get(cursor) == Some(&b'{') {
+            if bytes.get(cursor + 1) == Some(&b'{') {
+                cursor += 2;
+                continue;
+            }
+            dynamic = true;
+            cursor = scan_braced_expression(source, cursor + 1, language, 1)?;
+            continue;
+        }
+        if !opening.triple && opening.delimiter != b'`' && bytes.get(cursor) == Some(&b'\n') {
+            return None;
+        }
+        cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+    }
+    None
+}
+
+fn scan_raw_string(source: &str, opening: StringOpening) -> Option<StringEnding> {
+    if opening.raw_hashes > MAX_RAW_STRING_HASHES {
+        return None;
+    }
+    let bytes = source.as_bytes();
+    let mut cursor = opening.content_start;
+    while cursor < bytes.len() {
+        if bytes[cursor] == b'"'
+            && bytes
+                .get(cursor + 1..cursor + 1 + opening.raw_hashes)
+                .is_some_and(|suffix| suffix.iter().all(|byte| *byte == b'#'))
+        {
+            let end = cursor + 1 + opening.raw_hashes;
+            return Some(StringEnding { end, content_end: cursor, dynamic: false });
+        }
+        cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+    }
+    None
+}
+
+fn scan_template(
+    source: &str,
+    opening: StringOpening,
+    language: SourceLanguage,
+) -> Option<StringEnding> {
+    let bytes = source.as_bytes();
+    let mut cursor = opening.content_start;
+    let mut dynamic = false;
+    while cursor < bytes.len() {
+        if bytes.get(cursor) == Some(&b'`') {
+            return Some(StringEnding { end: cursor + 1, content_end: cursor, dynamic });
+        }
+        if bytes.get(cursor) == Some(&b'\\') {
+            cursor += 1;
+            if cursor >= bytes.len() {
+                return None;
+            }
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        if bytes.get(cursor..cursor + 2) == Some(b"${") {
+            dynamic = true;
+            cursor = scan_braced_expression(source, cursor + 2, language, 1)?;
+            continue;
+        }
+        cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+    }
+    None
+}
+
+fn scan_braced_expression(
+    source: &str,
+    mut cursor: usize,
+    language: SourceLanguage,
+    mut depth: usize,
+) -> Option<usize> {
+    if depth > MAX_LEXICAL_NESTING {
+        return None;
+    }
+    let bytes = source.as_bytes();
+    while cursor < bytes.len() {
+        if let Some(next) = skip_comment(source, cursor, language) {
+            cursor = next;
+            continue;
+        }
+        if language.has_regex_literals()
+            && bytes.get(cursor) == Some(&b'/')
+            && regex_can_start(source, cursor)
+        {
+            cursor = skip_regex_literal(source, cursor);
+            continue;
+        }
+        if language.has_char_literals() && bytes.get(cursor) == Some(&b'\'') {
+            cursor = skip_apostrophe(source, cursor, language);
+            continue;
+        }
+        if let Some(opening) = string_opening(source, cursor, language) {
+            let ending = scan_string(source, opening, language)?;
+            cursor = ending.end;
+            continue;
+        }
+        match bytes[cursor] {
+            b'{' => {
+                depth = depth.checked_add(1)?;
+                if depth > MAX_LEXICAL_NESTING {
+                    return None;
+                }
+            }
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(cursor + 1);
+                }
+            }
+            _ => {}
+        }
+        cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+    }
+    None
+}
+
+fn skip_comment(source: &str, cursor: usize, language: SourceLanguage) -> Option<usize> {
+    let bytes = source.as_bytes();
+    if language.has_line_comments() && bytes.get(cursor..cursor + 2) == Some(b"//") {
+        return Some(
+            source[cursor + 2..].find('\n').map_or(source.len(), |offset| cursor + 2 + offset + 1),
+        );
+    }
+    if language.has_block_comments() && bytes.get(cursor..cursor + 2) == Some(b"/*") {
+        let mut depth = 1_usize;
+        let mut index = cursor + 2;
+        while index < bytes.len() {
+            if bytes.get(index..index + 2) == Some(b"/*") {
+                depth = depth.checked_add(1)?;
+                if depth > MAX_LEXICAL_NESTING {
+                    return Some(resync_after_incomplete(source, index));
+                }
+                index += 2;
+            } else if bytes.get(index..index + 2) == Some(b"*/") {
+                depth -= 1;
+                index += 2;
+                if depth == 0 {
+                    return Some(index);
+                }
+            } else {
+                index += source[index..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+        return Some(source.len());
+    }
+    if language == SourceLanguage::Python && bytes.get(cursor) == Some(&b'#') {
+        return Some(
+            source[cursor + 1..].find('\n').map_or(source.len(), |offset| cursor + 1 + offset + 1),
+        );
+    }
+    if language == SourceLanguage::Other && bytes.get(cursor..cursor + 4) == Some(b"<!--") {
+        return Some(
+            source[cursor + 4..].find("-->").map_or(source.len(), |offset| cursor + 4 + offset + 3),
+        );
+    }
+    None
+}
+
+fn regex_can_start(source: &str, cursor: usize) -> bool {
+    let before = source[..cursor].trim_end();
+    let Some(previous) = before.chars().next_back() else {
+        return true;
+    };
+    if matches!(previous, ')' | ']' | '}' | '_' | '$') || previous.is_ascii_alphanumeric() {
+        let word_start = before
+            .char_indices()
+            .rev()
+            .find(|(_, character)| !character.is_ascii_alphanumeric() && *character != '_')
+            .map_or(0, |(index, _)| index + 1);
+        return matches!(
+            &before[word_start..],
+            "return"
+                | "throw"
+                | "case"
+                | "delete"
+                | "void"
+                | "typeof"
+                | "instanceof"
+                | "in"
+                | "of"
+                | "yield"
+                | "await"
+                | "else"
+                | "do"
+        );
+    }
+    matches!(
+        previous,
+        '(' | '['
+            | '{'
+            | ','
+            | ';'
+            | ':'
+            | '='
+            | '!'
+            | '?'
+            | '&'
+            | '|'
+            | '+'
+            | '-'
+            | '*'
+            | '%'
+            | '^'
+            | '~'
+            | '<'
+            | '>'
+    )
+}
+
+fn skip_regex_literal(source: &str, cursor: usize) -> usize {
+    let bytes = source.as_bytes();
+    let mut index = cursor + 1;
+    let mut in_class = false;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => {
+                index += 1;
+                if index < bytes.len() {
+                    index += source[index..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+            b'[' => {
+                in_class = true;
+                index += 1;
+            }
+            b']' => {
+                in_class = false;
+                index += 1;
+            }
+            b'/' if !in_class => {
+                index += 1;
+                while bytes.get(index).is_some_and(u8::is_ascii_alphabetic) {
+                    index += 1;
+                }
+                return index;
+            }
+            b';' if !in_class && !regex_has_closing_delimiter(source, index + 1) => {
+                return index + 1;
+            }
+            b'\n' | b'\r' => return index,
+            _ => index += source[index..].chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    source.len()
+}
+
+fn regex_has_closing_delimiter(source: &str, mut index: usize) -> bool {
+    let bytes = source.as_bytes();
+    let mut in_class = false;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => {
+                index += 1;
+                if index < bytes.len() {
+                    index += source[index..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+            b'[' => {
+                in_class = true;
+                index += 1;
+            }
+            b']' => {
+                in_class = false;
+                index += 1;
+            }
+            b'/' if !in_class => return true,
+            b'\n' | b'\r' => return false,
+            _ => index += source[index..].chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    false
+}
+
+fn skip_char_literal(source: &str, cursor: usize) -> usize {
+    let bytes = source.as_bytes();
+    let mut index = cursor + 1;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => {
+                index += 1;
+                if index < bytes.len() {
+                    index += source[index..].chars().next().map_or(1, char::len_utf8);
+                }
+            }
+            b'\'' => return index + 1,
+            b'\n' | b'\r' | b';' => return index,
+            _ => index += source[index..].chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    source.len()
+}
+
+fn skip_apostrophe(source: &str, cursor: usize, language: SourceLanguage) -> usize {
+    if language != SourceLanguage::Rust {
+        return skip_char_literal(source, cursor);
+    }
+    let bytes = source.as_bytes();
+    let Some(first) = bytes.get(cursor + 1).copied() else {
+        return source.len();
+    };
+    if first.is_ascii_alphabetic() || first == b'_' {
+        let mut index = cursor + 2;
+        while bytes.get(index).is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_') {
+            index += 1;
+        }
+        if bytes.get(index) == Some(&b'\'') {
+            return index + 1;
+        }
+        return index + usize::from(bytes.get(index) == Some(&b':'));
+    }
+    skip_char_literal(source, cursor)
+}
+
+fn resync_after_incomplete(source: &str, start: usize) -> usize {
+    source[start.saturating_add(1)..]
+        .char_indices()
+        .find(|(_, character)| matches!(character, '\n' | ';'))
+        .map_or(source.len(), |(offset, character)| start + 1 + offset + character.len_utf8())
+}
+
+fn adjacent_plus(source: &str, start: usize, end: usize) -> bool {
+    let before = source[..start].chars().rev().find(|character| !character.is_whitespace());
+    let after = source[end..].chars().find(|character| !character.is_whitespace());
+    before == Some('+') || after == Some('+')
+}
+
+fn constructed_call(source: &str, start: usize, end: usize) -> bool {
+    let before = source[..start].trim_end();
+    let after = source[end..].trim_start();
+    ["format!(", "format_args!(", "concat!(", "sprintf(", "Sprintf(", "fmt.Sprintf("]
+        .iter()
+        .any(|prefix| before.ends_with(prefix))
+        || after.starts_with(".format(")
+}
+
+fn extract_text_tokens(
+    identity: &str,
+    source: &str,
+    options: &SourceScannerOptions,
+    literals: &[SourceCandidate],
+    state: &mut ScanState,
+) {
+    let mut cursor = 0;
+    let mut literal_index = 0;
+    while cursor < source.len() {
+        if state.stopped() {
+            return;
+        }
+        while literals.get(literal_index).is_some_and(|literal| literal.span().end() <= cursor) {
+            literal_index += 1;
+        }
+        if let Some(literal) = literals.get(literal_index) {
+            if literal.span().start() <= cursor && cursor < literal.span().end() {
+                cursor = literal.span().end();
+                continue;
+            }
+        }
+        let Some(character) = source[cursor..].chars().next() else {
+            break;
+        };
+        if character.is_whitespace() {
+            cursor += character.len_utf8();
+            continue;
+        }
+        let start = cursor;
+        let mut depth = 0_u8;
+        while cursor < source.len() {
+            if literals.get(literal_index).is_some_and(|literal| {
+                literal.span().start() <= cursor && cursor < literal.span().end()
+            }) {
+                break;
+            }
+            let Some(character) = source[cursor..].chars().next() else {
+                break;
+            };
+            if character == '\\' {
+                cursor += character.len_utf8();
+                if cursor < source.len() {
+                    cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+                }
+                continue;
+            }
+            if matches!(character, '[' | '(') {
+                depth = depth.saturating_add(1);
+            } else if matches!(character, ']' | ')') {
+                depth = depth.saturating_sub(1);
+            } else if depth == 0
+                && (character.is_whitespace() || !is_text_token_character(character))
+            {
+                break;
+            }
+            cursor += character.len_utf8();
+        }
+        if cursor == start {
+            cursor += character.len_utf8();
+            continue;
+        }
+        let Some(span) = ByteSpan::new(start, cursor) else {
+            break;
+        };
+        let token = &source[span.as_range()];
+        if token.is_empty() {
+            continue;
+        }
+        if token.len() > options.max_token_bytes {
+            state.diagnostic(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                Some(span),
+                SourceDiagnosticKind::TokenTooLong,
+            ));
+            continue;
+        }
+        if state.candidates.len() >= options.max_candidates {
+            state.stop_with(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                Some(span),
+                SourceDiagnosticKind::TooManyCandidates,
+            ));
+            return;
+        }
+        state.candidates.push(SourceCandidate::new(
+            identity,
+            span,
+            token,
+            SourceCandidateKind::Text,
+        ));
+    }
+}
+
+fn is_text_token_character(character: char) -> bool {
+    character.is_alphanumeric()
+        || matches!(
+            character,
+            '@' | '#'
+                | '['
+                | ']'
+                | '('
+                | ')'
+                | ':'
+                | '/'
+                | '%'
+                | '.'
+                | '_'
+                | '-'
+                | '!'
+                | '\\'
+                | '='
+                | '+'
+                | '*'
+                | '?'
+                | '~'
+        )
+}
+
+fn normalize_relative_path(path: &Path, max_path_bytes: usize) -> Result<Option<String>, ()> {
+    let mut identity = String::new();
+    for component in path.components() {
+        let Some(component) = component.as_os_str().to_str() else {
+            return Ok(None);
+        };
+        if component.is_empty() || component == "." {
+            continue;
+        }
+        if component == ".." {
+            return Ok(None);
+        }
+        let separator = usize::from(!identity.is_empty());
+        let Some(new_length) = identity
+            .len()
+            .checked_add(separator)
+            .and_then(|length| length.checked_add(component.len()))
+        else {
+            return Err(());
+        };
+        if new_length > max_path_bytes {
+            return Err(());
+        }
+        if separator != 0 {
+            identity.push('/');
+        }
+        identity.push_str(component);
+    }
+    Ok(Some(identity))
+}
+
+fn is_default_ignored_directory(identity: &str) -> bool {
+    let Some(last) = identity.rsplit('/').next() else {
+        return false;
+    };
+    matches!(
+        last.to_ascii_lowercase().as_str(),
+        ".cache"
+            | ".git"
+            | ".venv"
+            | "__pycache__"
+            | "build"
+            | "coverage"
+            | "dist"
+            | "generated"
+            | "node_modules"
+            | "out"
+            | "target"
+            | "vendor"
+            | "venv"
+    )
+}
+
+fn is_default_ignored(identity: &str) -> bool {
+    if DEFAULT_IGNORE_GLOBS.iter().any(|pattern| glob_matches(pattern, identity)) {
+        return true;
+    }
+    let mut components = identity.split('/');
+    if components.any(|component| {
+        matches!(
+            component.to_ascii_lowercase().as_str(),
+            ".cache"
+                | ".git"
+                | ".venv"
+                | "__pycache__"
+                | "build"
+                | "coverage"
+                | "dist"
+                | "generated"
+                | "node_modules"
+                | "out"
+                | "target"
+                | "vendor"
+                | "venv"
+        )
+    }) {
+        return true;
+    }
+    let Some(file) = identity.rsplit('/').next() else {
+        return false;
+    };
+    let lower = file.to_ascii_lowercase();
+    lower == "generated.rs"
+        || lower == "generated.py"
+        || lower == "generated.ts"
+        || lower == "generated.tsx"
+        || lower.starts_with("generated.")
+        || Path::new(file)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("map"))
+        || lower.ends_with(".min.js")
+        || lower.ends_with(".min.ts")
+        || lower.contains(".gen.")
+        || lower.contains(".generated.")
+        || lower.ends_with("-generated.rs")
+        || lower.ends_with("_generated.py")
+}
+
+fn matches_any<I, S>(patterns: I, path: &str) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    patterns.into_iter().any(|pattern| glob_matches(pattern.as_ref(), path))
+}
+
+fn glob_matches(pattern: &str, path: &str) -> bool {
+    if pattern.trim().is_empty() {
+        return false;
+    }
+    let normalized = pattern.replace('\\', "/");
+    let normalized = normalized.trim_start_matches("./").trim_start_matches('/');
+    for expanded in expand_braces(normalized) {
+        let pattern_segments = expanded.split('/').collect::<Vec<_>>();
+        let path_segments = path.split('/').collect::<Vec<_>>();
+        if (pattern_segments.len() == 1
+            && segment_matches(pattern_segments[0], path_segments.last().copied().unwrap_or("")))
+            || match_segments(&pattern_segments, &path_segments)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn match_segments(pattern: &[&str], path: &[&str]) -> bool {
+    let mut states = BTreeSet::from([(0_usize, 0_usize)]);
+    while let Some((pattern_index, path_index)) = states.pop_first() {
+        if pattern_index == pattern.len() && path_index == path.len() {
+            return true;
+        }
+        if pattern.get(pattern_index) == Some(&"**") {
+            if states.len() >= MAX_GLOB_MATCH_STATES {
+                return false;
+            }
+            states.insert((pattern_index + 1, path_index));
+            if path_index < path.len() {
+                if states.len() >= MAX_GLOB_MATCH_STATES {
+                    return false;
+                }
+                states.insert((pattern_index, path_index + 1));
+            }
+        } else if path_index < path.len()
+            && pattern
+                .get(pattern_index)
+                .is_some_and(|segment| segment_matches(segment, path[path_index]))
+        {
+            if states.len() >= MAX_GLOB_MATCH_STATES {
+                return false;
+            }
+            states.insert((pattern_index + 1, path_index + 1));
+        }
+    }
+    false
+}
+
+fn segment_matches(pattern: &str, value: &str) -> bool {
+    let pattern = pattern.as_bytes();
+    let value = value.as_bytes();
+    let mut states = BTreeSet::from([(0_usize, 0_usize)]);
+    while let Some((pattern_index, value_index)) = states.pop_first() {
+        if pattern_index == pattern.len() && value_index == value.len() {
+            return true;
+        }
+        if pattern.get(pattern_index) == Some(&b'*') {
+            if states.len() >= MAX_GLOB_MATCH_STATES {
+                return false;
+            }
+            states.insert((pattern_index + 1, value_index));
+            if value_index < value.len() {
+                if states.len() >= MAX_GLOB_MATCH_STATES {
+                    return false;
+                }
+                states.insert((pattern_index, value_index + 1));
+            }
+            continue;
+        }
+        if value_index >= value.len() {
+            continue;
+        }
+        if pattern.get(pattern_index) == Some(&b'?')
+            || pattern.get(pattern_index) == Some(&value[value_index])
+        {
+            states.insert((pattern_index + 1, value_index + 1));
+        }
+    }
+    false
+}
+
+fn expand_braces(pattern: &str) -> Vec<String> {
+    expand_braces_bounded(pattern, 0).unwrap_or_default()
+}
+
+fn expand_braces_bounded(pattern: &str, depth: usize) -> Option<Vec<String>> {
+    if depth >= MAX_GLOB_EXPANSIONS {
+        return None;
+    }
+    let Some(open) = pattern.find('{') else {
+        return Some(vec![pattern.to_owned()]);
+    };
+    let Some(close) = pattern[open + 1..].find('}') else {
+        return Some(vec![pattern.to_owned()]);
+    };
+    let close = open + 1 + close;
+    if !pattern[open + 1..close].contains(',') {
+        return Some(vec![pattern.to_owned()]);
+    }
+    let alternatives = pattern[open + 1..close].split(',');
+    let mut expanded = Vec::new();
+    for alternative in alternatives {
+        let replacement = format!("{}{}{}", &pattern[..open], alternative, &pattern[close + 1..]);
+        for value in expand_braces_bounded(&replacement, depth + 1)? {
+            if expanded.len() >= MAX_GLOB_EXPANSIONS {
+                return None;
+            }
+            expanded.push(value);
+        }
+    }
+    if expanded.is_empty() { Some(vec![pattern.to_owned()]) } else { Some(expanded) }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, path::PathBuf};
+
+    use super::{
+        DEFAULT_MAX_CANDIDATES, SourceCandidateKind, SourceDiagnosticKind, SourceScanner,
+        SourceScannerOptions,
+    };
+
+    fn fixture_root(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("sytui-source-scanner-{name}"));
+        let _ = fs::remove_dir_all(&root);
+        assert!(fs::create_dir_all(&root).is_ok());
+        root
+    }
+
+    fn write(root: &std::path::Path, path: &str, source: &[u8]) {
+        let path = root.join(path);
+        assert!(fs::create_dir_all(path.parent().unwrap_or(root)).is_ok());
+        assert!(fs::write(path, source).is_ok());
+    }
+
+    fn cleanup(root: &PathBuf) {
+        assert!(fs::remove_dir_all(root).is_ok());
+    }
+
+    #[test]
+    fn fixture_corpus_covers_supported_languages_and_excludes_generated_vendor() {
+        let root = fixture_root("corpus");
+        write(&root, "src/component.ts", br#"const classes = "p-1 text-sm";"#);
+        write(&root, "src/panel.tsx", br"export const panel = <Box className='bg-red p-2' />;");
+        write(&root, "src/widget.py", br#"classes = r"hover:bg-blue p-3""#);
+        write(&root, "src/main.go", b"const classes = `focus:bg-green p-4`\n");
+        write(&root, "src/lib.rs", br##"const CLASSES: &str = r#"md:bg-yellow p-5"#;"##);
+        write(&root, "src/classes.txt", b"don't use hover:bg-cyan p-6\n");
+        write(&root, "generated/output.ts", br#"const ignored = "p-7";"#);
+        write(&root, "vendor/library.ts", br#"const ignored = "p-8";"#);
+
+        let result = SourceScanner::default().scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        let files = result.files().iter().map(super::SourceFile::identity).collect::<Vec<_>>();
+        assert_eq!(
+            files,
+            [
+                "src/classes.txt",
+                "src/component.ts",
+                "src/lib.rs",
+                "src/main.go",
+                "src/panel.tsx",
+                "src/widget.py",
+            ]
+        );
+        let candidates = result
+            .candidates()
+            .iter()
+            .map(|candidate| (candidate.file(), candidate.source(), candidate.kind()))
+            .collect::<Vec<_>>();
+        assert!(candidates.contains(&(
+            "src/component.ts",
+            "p-1 text-sm",
+            SourceCandidateKind::String
+        )));
+        assert!(candidates.contains(&("src/panel.tsx", "bg-red p-2", SourceCandidateKind::String)));
+        assert!(candidates.contains(&(
+            "src/widget.py",
+            "hover:bg-blue p-3",
+            SourceCandidateKind::String
+        )));
+        assert!(candidates.contains(&(
+            "src/main.go",
+            "focus:bg-green p-4",
+            SourceCandidateKind::String
+        )));
+        assert!(candidates.contains(&(
+            "src/lib.rs",
+            "md:bg-yellow p-5",
+            SourceCandidateKind::String
+        )));
+        assert!(candidates.contains(&(
+            "src/classes.txt",
+            "hover:bg-cyan",
+            SourceCandidateKind::Text
+        )));
+        assert!(candidates.contains(&("src/classes.txt", "p-6", SourceCandidateKind::Text)));
+        assert!(result.diagnostics().is_empty());
+        cleanup(&root);
+    }
+
+    #[test]
+    fn explicit_globs_and_ignores_are_normalized_and_ignore_wins() {
+        let root = fixture_root("globs");
+        write(&root, "src/keep.ts", br#"const value = "p-1";"#);
+        write(&root, "src/drop.ts", br#"const value = "p-2";"#);
+        write(&root, "generated/auto.ts", br#"const value = "p-3";"#);
+        write(&root, "src/readme.txt", b"p-4\n");
+
+        let options = SourceScannerOptions::default()
+            .with_source_globs(["**/*.ts"])
+            .with_ignore_globs(["src\\drop.ts"]);
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(
+            result.files().iter().map(super::SourceFile::identity).collect::<Vec<_>>(),
+            ["src/keep.ts"]
+        );
+        assert_eq!(result.candidates().len(), 1);
+        assert_eq!(result.candidates()[0].file(), "src/keep.ts");
+        cleanup(&root);
+    }
+
+    #[test]
+    fn complete_strings_only_report_constructed_and_incomplete_fragments() {
+        let root = fixture_root("fragments");
+        write(
+            &root,
+            "src/fragments.ts",
+            br#"const fixed = "p-1";
+const joined = "p-" + size;
+const templated = `bg-${color}`;
+const formatted = format!("p-{}", size);
+const broken = "p-2;
+"#,
+        );
+
+        let result = SourceScanner::default().scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.candidates().len(), 1);
+        assert_eq!(result.candidates()[0].source(), "p-1");
+        let kinds =
+            result.diagnostics().iter().map(super::SourceDiagnostic::kind).collect::<Vec<_>>();
+        assert!(kinds.contains(&SourceDiagnosticKind::ConstructedFragment));
+        assert!(kinds.contains(&SourceDiagnosticKind::IncompleteString));
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .all(|diagnostic| diagnostic.file() == Some("src/fragments.ts"))
+        );
+        cleanup(&root);
+    }
+
+    #[test]
+    fn limits_and_invalid_utf8_are_reported_without_partial_candidates() {
+        let root = fixture_root("limits");
+        write(&root, "src/large.ts", b"const value = \"p-12345\";");
+        write(&root, "src/invalid.ts", &[b'"', b'p', b'-', 0xff, b'"']);
+        let options = SourceScannerOptions::default().with_limits(8, 1, 3);
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert!(result.candidates().is_empty());
+        let kinds =
+            result.diagnostics().iter().map(super::SourceDiagnostic::kind).collect::<Vec<_>>();
+        assert!(kinds.contains(&SourceDiagnosticKind::FileTooLarge));
+        assert!(kinds.contains(&SourceDiagnosticKind::InvalidUtf8));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn source_spans_are_utf8_byte_ranges_and_candidates_reuse_the_utility_tokenizer() {
+        let root = fixture_root("spans");
+        let source = "const marker = \"界\"; const classes = \"p-1 text-sm\";\n";
+        write(&root, "src/unicode.ts", source.as_bytes());
+        let result = SourceScanner::default().scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        let candidate =
+            result.candidates().iter().find(|candidate| candidate.source() == "p-1 text-sm");
+        assert!(candidate.is_some());
+        let candidate = candidate.unwrap_or_else(|| unreachable!("static string is present"));
+        assert_eq!(candidate.source(), "p-1 text-sm");
+        assert!(source.is_char_boundary(candidate.span().start()));
+        assert!(source.is_char_boundary(candidate.span().end()));
+        assert_eq!(candidate.source(), &source[candidate.span().as_range()]);
+        let parsed = candidate.tokenize();
+        assert!(parsed.is_ok());
+        assert_eq!(parsed.map(|list| list.len()), Ok(2));
+
+        let again = SourceScanner::default().scan(&root);
+        assert!(again.is_ok());
+        assert_eq!(result, again.unwrap_or_else(|_| unreachable!("fixture root is valid")));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn candidate_limit_is_bounded() {
+        let root = fixture_root("candidate-limit");
+        write(&root, "src/one.ts", br#"const one = "p-1"; const two = "p-2";"#);
+        let options = SourceScannerOptions::default().with_limits(
+            SourceScannerOptions::default().max_file_bytes,
+            DEFAULT_MAX_CANDIDATES.min(1),
+            SourceScannerOptions::default().max_token_bytes,
+        );
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.candidates().len(), 1);
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::TooManyCandidates)
+        );
+        cleanup(&root);
+    }
+
+    #[test]
+    fn host_lexemes_do_not_hide_later_static_literals() {
+        let root = fixture_root("lexemes");
+        write(
+            &root,
+            "src/lexical.ts",
+            br#"// "hidden in a comment
+const malformed = /unterminated "quote
+const fixed = "p-ts";
+const broken = "unterminated;
+const later = "p-ts-later";
+const template = `p-ts-template`;
+const escaped = `p-ts-escaped \${color}`;
+const dynamic = `bg-${color}`;
+const nested = `bg-${fn({value: "hidden"})}`;
+"#,
+        );
+        write(
+            &root,
+            "src/lifetimes.rs",
+            br####"fn render<'a>(value: &'a str) {
+    'outer: loop {
+        let rune = 'x';
+        let escaped = '\\n';
+        let classes = r###"p-rust-raw "###;
+        let fixed = "p-rust";
+        break 'outer;
+    }
+    let _ = value;
+}"####,
+        );
+        write(
+            &root,
+            "src/runes.go",
+            br#"package main
+func render() { var rune = 'x'; var classes = "p-go" }
+"#,
+        );
+        write(
+            &root,
+            "src/formatted.py",
+            br#"# "hidden in a comment"
+raw = r"p-python-raw"
+formatted = f"bg-{color}"
+fixed = "p-python"
+"#,
+        );
+
+        let result = SourceScanner::default().scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        let candidates = result
+            .candidates()
+            .iter()
+            .map(|candidate| (candidate.file(), candidate.source()))
+            .collect::<Vec<_>>();
+        assert!(candidates.contains(&("src/lexical.ts", "p-ts")));
+        assert!(candidates.contains(&("src/lexical.ts", "p-ts-later")));
+        assert!(candidates.contains(&("src/lexical.ts", "p-ts-template")));
+        assert!(candidates.contains(&("src/lexical.ts", "p-ts-escaped \\${color}")));
+        assert!(candidates.contains(&("src/lifetimes.rs", "p-rust-raw ")));
+        assert!(candidates.contains(&("src/lifetimes.rs", "p-rust")));
+        assert!(candidates.contains(&("src/runes.go", "p-go")));
+        assert!(candidates.contains(&("src/formatted.py", "p-python-raw")));
+        assert!(candidates.contains(&("src/formatted.py", "p-python")));
+        assert!(!candidates.iter().any(|(_, source)| source.contains("hidden")));
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::ConstructedFragment)
+        );
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::IncompleteString)
+        );
+        cleanup(&root);
+    }
+
+    #[test]
+    fn scan_limits_stop_streaming_traversal() {
+        let root = fixture_root("streaming-limits");
+        write(&root, "a.ts", br#"const classes = "p-a";"#);
+        write(&root, "b.ts", br#"const classes = "p-b";"#);
+        let options = SourceScannerOptions { max_files: 1, ..SourceScannerOptions::default() };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.files().len(), 1);
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+        cleanup(&root);
+    }
+
+    #[test]
+    fn traversal_depth_entries_paths_globs_and_diagnostics_are_bounded() {
+        let root = fixture_root("bounds");
+        write(&root, "nested/classes.ts", br#"const classes = "p-nested";"#);
+        write(&root, "root.ts", br#"const classes = "p-root";"#);
+
+        let options =
+            SourceScannerOptions { max_directory_depth: 0, ..SourceScannerOptions::default() };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+
+        let options =
+            SourceScannerOptions { max_directory_entries: 1, ..SourceScannerOptions::default() };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+
+        let options = SourceScannerOptions { max_path_bytes: 4, ..SourceScannerOptions::default() };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+
+        let options = SourceScannerOptions { max_globs: 1, ..SourceScannerOptions::default() };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+
+        let options = SourceScannerOptions { max_glob_bytes: 1, ..SourceScannerOptions::default() };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+
+        let options = SourceScannerOptions {
+            max_diagnostics: 1,
+            max_file_bytes: 1,
+            ..SourceScannerOptions::default()
+        };
+        let result = SourceScanner::new(options).scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert_eq!(result.diagnostics().len(), 1);
+        assert_eq!(result.diagnostics()[0].kind(), SourceDiagnosticKind::ScanLimitExceeded);
+        cleanup(&root);
+    }
+
+    #[test]
+    fn invalid_utf8_span_ends_at_the_invalid_sequence() {
+        let root = fixture_root("invalid-span");
+        write(&root, "invalid.ts", &[b'"', b'p', 0xff, b'\xe2', b'\x82', b'\xac', b'"']);
+        let result = SourceScanner::default().scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        let diagnostic = result
+            .diagnostics()
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::InvalidUtf8);
+        assert!(diagnostic.is_some());
+        assert_eq!(diagnostic.and_then(super::SourceDiagnostic::span), super::ByteSpan::new(2, 3));
+        cleanup(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_files_are_not_scanned() {
+        use std::os::unix::fs::symlink;
+
+        let root = fixture_root("symlink-root");
+        let outside = fixture_root("symlink-outside");
+        write(&outside, "outside.ts", br#"const classes = "p-outside";"#);
+        assert!(symlink(outside.join("outside.ts"), root.join("link.ts")).is_ok());
+
+        let result = SourceScanner::default().scan(&root);
+        assert!(result.is_ok());
+        let result = result.unwrap_or_else(|_| unreachable!("fixture root is valid"));
+        assert!(result.candidates().is_empty());
+        assert!(result.files().is_empty());
+        cleanup(&root);
+        cleanup(&outside);
+    }
+}
