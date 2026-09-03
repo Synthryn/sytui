@@ -14,8 +14,9 @@ use std::{
 use crate::style_ir::StyleIR;
 use crate::{
     InternedUtilityList, RelationshipNode, StyleCatalog, StyleCatalogDependency,
-    StyleEnvironmentGenerations, StyleProgram, StyleTheme, StyleUtilityInterner, StyleValue,
-    StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, UtilityInternId,
+    StyleEnvironmentGenerations, StyleParameterBatch, StyleParameterError,
+    StyleParameterInvalidation, StyleProgram, StyleProgramId, StyleTheme, StyleUtilityInterner,
+    StyleValue, StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, UtilityInternId,
     UtilityParseError,
 };
 
@@ -196,6 +197,8 @@ pub enum StyleCacheErrorKind {
     Compiler,
     /// The computed value could not be lowered to `StyleIR`.
     Style,
+    /// A program-owned runtime parameter update failed.
+    Parameter,
 }
 
 /// Error returned by bounded style-cache operations.
@@ -209,6 +212,8 @@ pub enum StyleCacheError {
     Compiler(StyleValueCompileError),
     /// Theme output could not be represented by `StyleIR`.
     Style(String),
+    /// A program-owned runtime parameter update failed.
+    Parameter(StyleParameterError),
 }
 
 impl StyleCacheError {
@@ -219,6 +224,7 @@ impl StyleCacheError {
             Self::Tokenizer(_) => StyleCacheErrorKind::Tokenizer,
             Self::Compiler(_) => StyleCacheErrorKind::Compiler,
             Self::Style(_) => StyleCacheErrorKind::Style,
+            Self::Parameter(_) => StyleCacheErrorKind::Parameter,
         }
     }
 }
@@ -235,6 +241,7 @@ impl fmt::Display for StyleCacheError {
             Self::Tokenizer(error) => error.fmt(formatter),
             Self::Compiler(error) => error.fmt(formatter),
             Self::Style(message) => formatter.write_str(message),
+            Self::Parameter(error) => error.fmt(formatter),
         }
     }
 }
@@ -250,6 +257,12 @@ impl From<UtilityParseError> for StyleCacheError {
 impl From<StyleValueCompileError> for StyleCacheError {
     fn from(error: StyleValueCompileError) -> Self {
         Self::Compiler(error)
+    }
+}
+
+impl From<StyleParameterError> for StyleCacheError {
+    fn from(error: StyleParameterError) -> Self {
+        Self::Parameter(error)
     }
 }
 
@@ -728,6 +741,70 @@ impl<'catalog> StyleCache<'catalog> {
             self.insert(key, program.clone(), None);
         }
         Ok(program)
+    }
+
+    /// Update a resident program's parameters without parsing or compiling
+    /// its owner again.
+    ///
+    /// The caller supplies the program identity returned by [`StyleProgram::id`].
+    /// This keeps a stale or unrelated slot handle from updating another
+    /// resident program.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the program is not resident or a batch violates
+    /// one of its parameter declarations.
+    pub fn update_program_parameters(
+        &mut self,
+        program: StyleProgramId,
+        batch: &StyleParameterBatch,
+    ) -> Result<StyleParameterInvalidation, StyleCacheError> {
+        let Some(key) = self
+            .entries
+            .iter()
+            .find(|(_, entry)| entry.program.id() == program)
+            .map(|(key, _)| *key)
+        else {
+            return Err(StyleParameterError::unknown_program(program).into());
+        };
+        let (invalidation, old_weight, new_weight) = {
+            let Some(entry) = self.entries.get_mut(&key) else {
+                return Err(StyleParameterError::unknown_program(program).into());
+            };
+            let mut candidate = entry.program.clone();
+            let invalidation = candidate.update_parameters(batch)?;
+            let new_weight = style_weight(&candidate, None);
+            if new_weight > self.max_weight {
+                return Err(StyleParameterError::limit(
+                    "updated style program exceeds its cache budget",
+                )
+                .into());
+            }
+            let old_weight = entry.weight;
+            entry.program = candidate;
+            if !invalidation.is_empty() {
+                entry.style_ir = None;
+            }
+            entry.weight = new_weight;
+            (invalidation, old_weight, new_weight)
+        };
+        self.resident_weight =
+            self.resident_weight.saturating_sub(old_weight).saturating_add(new_weight);
+        self.touch(key);
+        Ok(invalidation)
+    }
+
+    /// Alias for [`Self::update_program_parameters`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::update_program_parameters`].
+    pub fn update_parameters(
+        &mut self,
+        program: StyleProgramId,
+        batch: &StyleParameterBatch,
+    ) -> Result<StyleParameterInvalidation, StyleCacheError> {
+        self.update_program_parameters(program, batch)
     }
 
     /// Alias for [`Self::program`].
