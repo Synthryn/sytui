@@ -181,12 +181,23 @@ function cargoTargetRoot(temporaryRoot) {
     : resolve(REPOSITORY_ROOT, configured);
 }
 
+export function deterministicLinkerFlags(cell) {
+  if (cell.os === "darwin") return "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib";
+  if (
+    cell.os === "win32" &&
+    cell.platformAbi === "msvc" &&
+    typeof cell.target === "string" &&
+    cell.target.endsWith("-pc-windows-msvc")
+  ) {
+    return "-C link-arg=/Brepro";
+  }
+  return "";
+}
+
 function buildEnvironment(targetRoot, cell) {
   assertHermeticBuildEnvironment();
   const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
-  const deterministicLinkerFlags =
-    cell.os === "darwin" ? "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib" : "";
-  const flags = [remapFlag, deterministicLinkerFlags].filter((flag) => flag !== "").join(" ");
+  const flags = [remapFlag, deterministicLinkerFlags(cell)].filter((flag) => flag !== "").join(" ");
   const environment = {};
   for (const name of BUILD_ENVIRONMENT_ALLOWLIST) {
     const value = process.env[name];

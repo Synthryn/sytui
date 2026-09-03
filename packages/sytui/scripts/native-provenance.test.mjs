@@ -17,6 +17,7 @@ import provenanceSchema from "../../sytui-host-node/native-provenance-schema.jso
 import {
   assertCargoConfigurationIsHermetic,
   assertHermeticBuildEnvironment,
+  deterministicLinkerFlags,
   assertAggregateInputFileSet,
   copyAggregateArtifact,
   cleanSingleCellNativeOutputs,
@@ -320,6 +321,49 @@ test("native provenance strips mixed-case Git variables before trusted execution
   }
   assert.equal(call.options.env.GIT_CONFIG_GLOBAL, "NUL");
   assert.equal(call.options.env.GIT_CONFIG_NOSYSTEM, "1");
+});
+
+test("native builds select deterministic linker flags by target", () => {
+  assert.equal(
+    deterministicLinkerFlags({
+      os: "win32",
+      platformAbi: "msvc",
+      target: "x86_64-pc-windows-msvc",
+    }),
+    "-C link-arg=/Brepro",
+  );
+  assert.equal(
+    deterministicLinkerFlags({
+      os: "win32",
+      platformAbi: "gnu",
+      target: "x86_64-pc-windows-gnu",
+    }),
+    "",
+  );
+  assert.equal(
+    deterministicLinkerFlags({
+      os: "win32",
+      platformAbi: "msvc",
+      target: "x86_64-pc-windows-gnu",
+    }),
+    "",
+  );
+  assert.equal(
+    deterministicLinkerFlags({
+      os: "darwin",
+      platformAbi: "darwin",
+      target: "x86_64-apple-darwin",
+    }),
+    "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib",
+  );
+  assert.equal(
+    deterministicLinkerFlags({
+      os: "linux",
+      platformAbi: "gnu",
+      target: "x86_64-unknown-linux-gnu",
+    }),
+    "",
+  );
 });
 
 test("native builds reject artifact-affecting environment overrides", () => {
