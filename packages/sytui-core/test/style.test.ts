@@ -26,6 +26,11 @@ function requireTheme(result: ReturnType<typeof resolveTheme>) {
   return result.value;
 }
 
+function resultCode(result: ReturnType<typeof compileStyle>): string {
+  if (result.ok) return "ok";
+  return result.error.code;
+}
+
 describe("SyTUI StyleIR and utility compiler", () => {
   it("exposes a typed utility vocabulary while retaining bounded runtime checks", () => {
     const utilities: readonly StyleUtility<"accent" | "surface" | "brand", "card">[] = [
@@ -344,11 +349,11 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(empty).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
     });
     expect(oversized).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" },
+      error: { code: "SYTUI_STYLE_LIMIT_EXCEEDED" },
     });
   });
 
@@ -384,7 +389,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(compilation.ir.paint.border).toBe("border");
     expect(active).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
   });
 
@@ -402,7 +407,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(result).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
     });
   });
 
@@ -433,26 +438,27 @@ describe("SyTUI StyleIR and utility compiler", () => {
       utilities: "bg-surface",
     });
 
-    expect(unknown).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" } });
-    expect(cycle).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_CYCLE" } });
-    expect(tooLarge).toMatchObject({ ok: false, error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" } });
+    expect(unknown).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" } });
+    expect(cycle).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_CYCLE" } });
+    expect(tooLarge).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_LIMIT_EXCEEDED" } });
     expect(unavailable).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
     expect(malformedAlias).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
     });
-    for (const result of malformedNamedVariants) {
-      expect(result).toMatchObject({
-        ok: false,
-        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-      });
-    }
+    expect(malformedNamedVariants.map(resultCode)).toEqual([
+      "SYTUI_STYLE_INVALID_VARIANT",
+      "SYTUI_STYLE_INVALID_VARIANT",
+      "SYTUI_STYLE_UNKNOWN_UTILITY",
+      "SYTUI_THEME_UNRESOLVED",
+      "SYTUI_THEME_UNRESOLVED",
+    ]);
     expect(malformedCondition).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
     });
   });
 
@@ -472,11 +478,11 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(tokenName).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
     });
     expect(aliasName).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
     });
   });
 
@@ -497,15 +503,15 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(unknownLaterToken).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
     });
     expect(unknownThemeToken).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
     });
     expect(unknownAliasExpansion).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
     });
   });
 
@@ -559,13 +565,13 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(inactiveState).toMatchObject({ ok: true });
     expect(activeState).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
     expect(inactiveCondition).toMatchObject({ ok: true });
     expect(inactiveAlias).toMatchObject({ ok: true });
     expect(activeAlias).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
     const inactiveCustomCompilation = requireCompilation(inactiveCustomAlias);
     expect(inactiveCustomCompilation.ir.paint).toMatchObject({
@@ -621,7 +627,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
       });
       expect(active).toMatchObject({
         ok: false,
-        error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
       });
     }
   });
@@ -635,7 +641,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(result).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
   });
 
@@ -690,7 +696,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(inactive).toMatchObject({ ok: true });
     expect(active).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
   });
 
@@ -709,7 +715,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(inactive).toMatchObject({ ok: true });
     expect(active).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" },
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
     });
   });
 

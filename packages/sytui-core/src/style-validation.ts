@@ -3,6 +3,7 @@ import {
   contractErrorContext,
   contractFailure,
   type ContractResult,
+  type ContractErrorCode,
   type LengthValue,
   type OverflowValue,
 } from "@sytui/spec";
@@ -452,6 +453,22 @@ export class StyleInputError extends Error {
   }
 }
 
+/** Return the canonical ContractError code for one style boundary failure. */
+export function canonicalStyleFailureCode(error: StyleInputError): ContractErrorCode {
+  if (error.code === "SYTUI_BOUNDARY_CYCLE") return "SYTUI_STYLE_CYCLE";
+  if (error.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED") return "SYTUI_STYLE_LIMIT_EXCEEDED";
+  if (error.code === "SYTUI_REQUIRED_FEATURE_UNAVAILABLE") {
+    return "SYTUI_STYLE_UNSUPPORTED_CAPABILITY";
+  }
+  const expected = typeof error.expected === "string" ? error.expected.toLowerCase() : "";
+  if (expected.includes("recognized sytui utility")) return "SYTUI_STYLE_UNKNOWN_UTILITY";
+  if (expected.includes("theme") || expected.includes("token")) {
+    return "SYTUI_THEME_UNRESOLVED";
+  }
+  if (expected.includes("variant")) return "SYTUI_STYLE_INVALID_VARIANT";
+  return "SYTUI_STYLE_INVALID_VALUE";
+}
+
 export function invalid(expected: string, received: string): never {
   throw new StyleInputError(
     "SYTUI_BOUNDARY_MALFORMED_VALUE",
@@ -491,7 +508,7 @@ export function unavailable(feature: string): never {
 export function styleFailure(cause: unknown): ContractResult<never> {
   if (cause instanceof StyleInputError) {
     return contractFailure({
-      code: cause.code,
+      code: canonicalStyleFailureCode(cause),
       class:
         cause.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
           ? "resource-limit"
@@ -509,7 +526,7 @@ export function styleFailure(cause: unknown): ContractResult<never> {
     });
   }
   return contractFailure({
-    code: "SYTUI_SCHEMA_VALIDATION_FAILED",
+    code: "SYTUI_STYLE_INVALID_VALUE",
     class: "invalid-input",
     operation: "boundary.parse",
     expected: ["a valid immutable style compilation"],
