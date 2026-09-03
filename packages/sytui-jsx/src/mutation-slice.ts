@@ -217,7 +217,7 @@ export function decodeSliceMutationBatch(encoded: Uint8Array): SliceMutationBatc
   const operations: SliceMutation[] = [];
   let offset = SLICE_MUTATION_HEADER_BYTES;
   for (let index = 0; index < count; index += 1) {
-    const decoded = decodeOperation(view, offset);
+    const decoded = decodeOperation(view, offset, revision);
     operations.push(decoded.operation);
     offset = decoded.offset;
   }
@@ -517,6 +517,7 @@ function writeU64(bytes: Uint8Array, offset: number, value: bigint): void {
 function decodeOperation(
   view: DataView,
   offset: number,
+  revision: SliceRevision,
 ): { readonly operation: SliceMutation; readonly offset: number } {
   const tag = readU8(view, offset);
   const payloadOffset = offset + 1;
@@ -590,6 +591,12 @@ function decodeOperation(
       };
     }
     case 19: {
+      if (revision.minor < 4) {
+        throw new SliceMutationError(
+          "invalid-revision",
+          "set-custom-paint requires mutation protocol revision 0.4 or newer",
+        );
+      }
       const handle = readHandle(view, payloadOffset);
       const presentOffset = payloadOffset + HANDLE_BYTES;
       const present = readU8(view, presentOffset);

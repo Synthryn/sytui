@@ -1245,4 +1245,23 @@ mod tests {
         };
         assert!(outside.validate().is_err());
     }
+
+    #[test]
+    fn identity_controls_and_compatible_revisions_match_the_engine_contract() {
+        let mut older = value();
+        older.revision = Revision::new(0, 0);
+        assert!(older.validate().is_ok());
+
+        let mut future = value();
+        future.revision = Revision::new(0, 2);
+        assert!(future.validate().is_err());
+
+        let mut forbidden = value();
+        forbidden.id = text("charts+sparkline");
+        assert!(forbidden.validate().is_err());
+
+        let mut c1 = value();
+        c1.semantics.label = text("sparkline\u{0085}");
+        assert!(c1.validate().is_err());
+    }
 }

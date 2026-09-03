@@ -103,6 +103,12 @@ export function validateCustomPaintNode(value: SliceCustomPaintNodeValue): void 
     throw new SliceMutationError("invalid-operation", "custom paint value is malformed");
   }
   validateCustomText(value.id, SLICE_MAX_CUSTOM_PAINT_ID_BYTES, "custom paint identity", false);
+  if (!/^[A-Za-z0-9._:/-]+$/u.test(value.id)) {
+    throw new SliceMutationError(
+      "invalid-operation",
+      "custom paint identity contains a forbidden character",
+    );
+  }
   validateCustomRevision(value.revision);
   validateCustomPaintRect(value.bounds, "custom paint bounds");
   if (value.clip !== null) validateCustomPaintRect(value.clip, "custom paint clip");
@@ -127,8 +133,11 @@ function validateCustomRevision(revision: SliceRevision): void {
   if (
     revision === null ||
     typeof revision !== "object" ||
+    !Number.isInteger(revision.major) ||
+    !Number.isInteger(revision.minor) ||
     revision.major !== 0 ||
-    revision.minor !== 1
+    revision.minor < 0 ||
+    revision.minor > 1
   ) {
     throw new SliceMutationError("invalid-revision", "custom paint revision is unsupported");
   }
@@ -389,7 +398,7 @@ function validateCustomText(
   }
   for (const character of value) {
     const codePoint = character.codePointAt(0);
-    if (codePoint !== undefined && (codePoint < 0x20 || codePoint === 0x7f)) {
+    if (codePoint !== undefined && (codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f))) {
       throw new SliceMutationError("invalid-operation", `${label} contains a control character`);
     }
   }

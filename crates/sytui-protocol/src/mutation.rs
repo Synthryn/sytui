@@ -664,6 +664,9 @@ fn scan_operation(
     if tag == MUTATION_TAG_SET_STYLE_CLASSES {
         require_style_classes_revision(revision)?;
     }
+    if tag == MUTATION_TAG_SET_CUSTOM_PAINT {
+        require_custom_paint_revision(revision)?;
+    }
     let text_bytes = match tag {
         MUTATION_TAG_CREATE_ROOT => {
             scan_handle(bytes, cursor)?;
@@ -1422,6 +1425,18 @@ mod tests {
         .expect("current bytes");
         encoded[6..8].copy_from_slice(&3_u16.to_le_bytes());
         assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
+    }
+
+    #[test]
+    fn custom_paint_scanner_rejects_old_revision_before_payload_fields() {
+        let mut bytes = vec![MUTATION_TAG_SET_CUSTOM_PAINT];
+        bytes.extend_from_slice(&u64::MAX.to_le_bytes());
+        let mut cursor = 0;
+        assert!(matches!(
+            scan_operation(&bytes, &mut cursor, crate::MAX_TEXT_BYTES, Revision::new(0, 3)),
+            Err(ProtocolError::Revision(_))
+        ));
+        assert_eq!(cursor, 1);
     }
 
     #[test]

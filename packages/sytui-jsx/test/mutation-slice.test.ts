@@ -215,6 +215,15 @@ describe("minimal mutation protocol", () => {
       "5359544d0000040002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
     );
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+    const hostile = encoded.slice();
+    hostile[6] = 3;
+    hostile[7] = 0;
+    new DataView(hostile.buffer, hostile.byteOffset, hostile.byteLength).setUint32(
+      36,
+      0xffff_ffff,
+      true,
+    );
+    expect(() => decodeSliceMutationBatch(hostile)).toThrow(/invalid-revision/u);
     expect(
       decodeSliceMutationBatch(
         encodeSliceMutationBatch({
@@ -226,6 +235,64 @@ describe("minimal mutation protocol", () => {
         }),
       ).operations[0],
     ).toEqual({ kind: "set-custom-paint", handle: view, value: null });
+
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          {
+            kind: "set-custom-paint",
+            handle: view,
+            value: { ...customPaint, id: "charts+sparkline" },
+          },
+          { kind: "commit", transaction: 3n },
+        ],
+      }),
+    ).toThrow(/forbidden character/u);
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          {
+            kind: "set-custom-paint",
+            handle: view,
+            value: {
+              ...customPaint,
+              semantics: { ...customPaint.semantics, label: "sparkline\u0085" },
+            },
+          },
+          { kind: "commit", transaction: 4n },
+        ],
+      }),
+    ).toThrow(/control character/u);
+    const compatible = {
+      ...customPaint,
+      revision: { major: 0, minor: 0 },
+    };
+    expect(
+      decodeSliceMutationBatch(
+        encodeSliceMutationBatch({
+          revision: SLICE_PROTOCOL_REVISION,
+          operations: [
+            { kind: "set-custom-paint", handle: view, value: compatible },
+            { kind: "commit", transaction: 5n },
+          ],
+        }),
+      ).operations[0],
+    ).toEqual({ kind: "set-custom-paint", handle: view, value: compatible });
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: SLICE_PROTOCOL_REVISION,
+        operations: [
+          {
+            kind: "set-custom-paint",
+            handle: view,
+            value: { ...customPaint, revision: { major: 0, minor: 2 } },
+          },
+          { kind: "commit", transaction: 6n },
+        ],
+      }),
+    ).toThrow(/custom paint revision/u);
   });
 
   it("round-trips every typed style parameter value kind", () => {

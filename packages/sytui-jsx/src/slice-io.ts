@@ -9,9 +9,19 @@ export function readU8(view: DataView, offset: number): number {
   return view.getUint8(offset);
 }
 
+export function readU16(view: DataView, offset: number): number {
+  ensureAvailable(view, offset, 2);
+  return view.getUint16(offset, true);
+}
+
 export function readU32(view: DataView, offset: number): number {
   ensureAvailable(view, offset, 4);
   return view.getUint32(offset, true);
+}
+
+export function readI32(view: DataView, offset: number): number {
+  ensureAvailable(view, offset, 4);
+  return view.getInt32(offset, true);
 }
 
 export function readU64(view: DataView, offset: number): bigint {

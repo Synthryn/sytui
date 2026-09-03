@@ -14,9 +14,14 @@ import {
   type SliceCustomPaintSemanticRole,
   validateCustomPaintNode,
 } from "./custom-paint-slice.ts";
-
-const textEncoder = new TextEncoder();
-const SLICE_MAX_TEXT_BYTES = 65_536;
+import {
+  ensureAvailable,
+  readI32,
+  readText as readBoundedText,
+  readU8,
+  readU16,
+  readU32,
+} from "./slice-io.ts";
 
 export function readCustomPaintNode(
   view: DataView,
@@ -207,11 +212,7 @@ function readCustomText(
   offset: number,
   maximum: number,
 ): { readonly value: string; readonly offset: number } {
-  const text = readText(view, offset);
-  if (textEncoder.encode(text.value).byteLength > maximum) {
-    throw new SliceMutationError("batch-limit", "custom paint text exceeds its byte limit");
-  }
-  return text;
+  return readBoundedText(view, offset, maximum);
 }
 
 function readCustomColor(
@@ -250,52 +251,4 @@ function readCustomRect(
     },
     offset: offset + 16,
   };
-}
-
-const textDecoder = new TextDecoder("utf-8", { fatal: true });
-
-function ensureAvailable(view: DataView, offset: number, length: number): void {
-  if (offset < 0 || length < 0 || offset > view.byteLength - length) {
-    throw new SliceMutationError("truncated", "mutation operation is truncated");
-  }
-}
-
-function readU8(view: DataView, offset: number): number {
-  ensureAvailable(view, offset, 1);
-  return view.getUint8(offset);
-}
-
-function readU16(view: DataView, offset: number): number {
-  ensureAvailable(view, offset, 2);
-  return view.getUint16(offset, true);
-}
-
-function readI32(view: DataView, offset: number): number {
-  ensureAvailable(view, offset, 4);
-  return view.getInt32(offset, true);
-}
-
-function readU32(view: DataView, offset: number): number {
-  ensureAvailable(view, offset, 4);
-  return view.getUint32(offset, true);
-}
-
-function readText(
-  view: DataView,
-  offset: number,
-): { readonly value: string; readonly offset: number } {
-  const length = readU32(view, offset);
-  if (length > SLICE_MAX_TEXT_BYTES) {
-    throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
-  }
-  const textOffset = offset + 4;
-  ensureAvailable(view, textOffset, length);
-  try {
-    return {
-      value: textDecoder.decode(new Uint8Array(view.buffer, view.byteOffset + textOffset, length)),
-      offset: textOffset + length,
-    };
-  } catch {
-    throw new SliceMutationError("invalid-text", "text is not valid UTF-8");
-  }
 }
