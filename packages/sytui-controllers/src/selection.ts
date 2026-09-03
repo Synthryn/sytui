@@ -628,7 +628,9 @@ export class TabsController extends SelectionController {
   private navigate(
     navigation: TabNavigation,
   ): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
-    const enabled = enabledIndices(this.snapshot.items);
+    const enabled = this.snapshot.items.flatMap((item, index) =>
+      item.disabled === true ? [] : [index],
+    );
     if (enabled.length === 0) {
       return failure(invalidInput("selection.move", "empty", "a non-empty enabled item list"));
     }
