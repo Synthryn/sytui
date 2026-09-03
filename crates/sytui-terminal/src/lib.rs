@@ -67,12 +67,12 @@ pub use capability_composition::{
     CompositionTier, CropRect, GraphicsOffset, GraphicsPlacement, GraphicsResource,
     GraphicsResourceId, GraphicsResourceKind, GraphicsResourceState,
     KittyAnimationCapabilityContext, KittyAnimationFrameCapture, KittyAnimationOperation,
-    KittyAnimationOperationCapture, KittyAnimationProfileIdentity,
-    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_COMPOSITION_PLACEHOLDER_BYTES,
-    MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES, MAX_KITTY_ANIMATION_PROFILE_BYTES,
-    Offset, Placeholder, Placement, PlacementAnchor, PlacementCrop, PlacementId, PlacementOffset,
-    PlacementSize, PlacementTextLayer, PlacementUpdate, RelativePlacement, ResourceId, ScrollAxis,
-    ScrollBinding, TextLayer,
+    KittyAnimationOperationCapture, KittyAnimationPhysicalCapture, KittyAnimationProfileIdentity,
+    KittyAnimationWireEvidence, MAX_COMPOSITION_ANIMATION_FRAMES,
+    MAX_COMPOSITION_PLACEHOLDER_BYTES, MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES,
+    MAX_KITTY_ANIMATION_PROFILE_BYTES, Offset, Placeholder, Placement, PlacementAnchor,
+    PlacementCrop, PlacementId, PlacementOffset, PlacementSize, PlacementTextLayer,
+    PlacementUpdate, RelativePlacement, ResourceId, ScrollAxis, ScrollBinding, TextLayer,
 };
 pub use capability_encoding::{
     DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
