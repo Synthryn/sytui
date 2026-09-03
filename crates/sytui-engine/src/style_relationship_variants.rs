@@ -6,14 +6,17 @@
 //! reference that source; a tree update rewires only the moved subtree and
 //! affected sibling lists.
 
-use std::{collections::{BTreeMap, BTreeSet}, fmt, mem};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt, mem,
+};
 
 use sytui_protocol::{NodeGeneration, NodeId};
 
 use crate::{
-    ByteSpan, DirtyFlags, ParsedUtilityList, StyleCatalog, StyleCatalogDependency,
-    StyleCapabilityRequirement, StyleContextGeneration, StyleLocalStateKey,
-    StyleLocalVariantContext, StyleLocalVariantPredicate, UtilityParseError,
+    ByteSpan, DirtyFlags, ParsedUtilityList, StyleCapabilityRequirement, StyleCatalog,
+    StyleCatalogDependency, StyleContextGeneration, StyleLocalStateKey, StyleLocalVariantContext,
+    StyleLocalVariantPredicate, UtilityParseError,
 };
 
 /// Maximum nodes retained by one relationship index.
@@ -648,11 +651,7 @@ pub enum StyleRelationshipMutation {
     /// Append or reparent a node.
     Append { parent: RelationshipNode, child: RelationshipNode },
     /// Insert or reparent a node before an existing sibling.
-    InsertBefore {
-        parent: RelationshipNode,
-        child: RelationshipNode,
-        before: RelationshipNode,
-    },
+    InsertBefore { parent: RelationshipNode, child: RelationshipNode, before: RelationshipNode },
     /// Detach a child while retaining its subtree.
     Remove { parent: RelationshipNode, child: RelationshipNode },
     /// Delete a node and its descendants.
@@ -716,9 +715,7 @@ impl StyleRelationshipIndex {
     /// # Errors
     ///
     /// Returns an error when `limits` is outside the canonical ceilings.
-    pub fn with_limits(
-        limits: StyleRelationshipLimits,
-    ) -> Result<Self, StyleRelationshipError> {
+    pub fn with_limits(limits: StyleRelationshipLimits) -> Result<Self, StyleRelationshipError> {
         limits.validate()?;
         Ok(Self::with_limits_unchecked(limits))
     }
@@ -789,14 +786,20 @@ impl StyleRelationshipIndex {
     ) -> Result<StyleRelationshipUpdateInvalidation, StyleRelationshipError> {
         match mutation {
             StyleRelationshipMutation::CreateRoot { node } => self.create_root(node),
-            StyleRelationshipMutation::CreateChild { node, parent } => self.create_child(node, parent),
+            StyleRelationshipMutation::CreateChild { node, parent } => {
+                self.create_child(node, parent)
+            }
             StyleRelationshipMutation::CreateDetached { node } => self.create_detached(node),
             StyleRelationshipMutation::Append { parent, child } => self.append(parent, child),
-            StyleRelationshipMutation::InsertBefore { parent, child, before } => self.insert_before(parent, child, before),
+            StyleRelationshipMutation::InsertBefore { parent, child, before } => {
+                self.insert_before(parent, child, before)
+            }
             StyleRelationshipMutation::Remove { parent, child } => self.remove(parent, child),
             StyleRelationshipMutation::Delete { node } => self.delete(node),
             StyleRelationshipMutation::SetState { node, context } => self.set_state(node, context),
-            StyleRelationshipMutation::SetProgram { node, program } => self.set_program(node, program),
+            StyleRelationshipMutation::SetProgram { node, program } => {
+                self.set_program(node, program)
+            }
             StyleRelationshipMutation::RemoveProgram { node } => self.remove_program(node),
         }
     }
@@ -945,7 +948,8 @@ impl StyleRelationshipIndex {
         let parent = self.nodes.get(&node.id).and_then(|entry| entry.parent);
         let mut affected = BTreeSet::new();
         if let Some(parent) = parent {
-            affected.extend(self.children_ids(parent).into_iter().filter(|id| !removed.contains(id)));
+            affected
+                .extend(self.children_ids(parent).into_iter().filter(|id| !removed.contains(id)));
             self.nodes
                 .get_mut(&parent)
                 .ok_or_else(|| StyleRelationshipError::missing(parent))?
@@ -957,8 +961,12 @@ impl StyleRelationshipIndex {
             .into_iter()
             .filter(|target| !removed.contains(&target.id))
             .collect();
-        for id in &subtree { self.remove_target_edges(*id); }
-        for id in subtree.iter().rev() { self.nodes.remove(id); }
+        for id in &subtree {
+            self.remove_target_edges(*id);
+        }
+        for id in subtree.iter().rev() {
+            self.nodes.remove(id);
+        }
         self.refresh_targets(&affected, &mut invalidated);
         Ok(StyleRelationshipUpdateInvalidation::from_set(invalidated))
     }
@@ -978,17 +986,28 @@ impl StyleRelationshipIndex {
         context: StyleLocalVariantContext,
     ) -> Result<StyleRelationshipUpdateInvalidation, StyleRelationshipError> {
         let previous = self.require(node)?.state.clone();
-        if previous == context { return Ok(StyleRelationshipUpdateInvalidation::empty()); }
+        if previous == context {
+            return Ok(StyleRelationshipUpdateInvalidation::empty());
+        }
         self.nodes
             .get_mut(&node.id)
             .ok_or_else(|| StyleRelationshipError::missing(node.id))?
             .state = context.clone();
-        let keys: Vec<_> = self.reverse.keys().filter(|key| key.source == node.id).cloned().collect();
+        let keys: Vec<_> =
+            self.reverse.keys().filter(|key| key.source == node.id).cloned().collect();
         let mut invalidated = BTreeSet::new();
         for key in keys {
-            if predicate_matches(&key.predicate, &previous) == predicate_matches(&key.predicate, &context) { continue; }
+            if predicate_matches(&key.predicate, &previous)
+                == predicate_matches(&key.predicate, &context)
+            {
+                continue;
+            }
             if let Some(targets) = self.reverse.get(&key) {
-                invalidated.extend(targets.iter().filter_map(|target| self.nodes.get(target).map(|entry| entry.handle)));
+                invalidated.extend(
+                    targets
+                        .iter()
+                        .filter_map(|target| self.nodes.get(target).map(|entry| entry.handle)),
+                );
             }
         }
         Ok(StyleRelationshipUpdateInvalidation::from_set(invalidated))
@@ -1036,7 +1055,8 @@ impl StyleRelationshipIndex {
             ));
         }
         let old_program = self.nodes.get(&node.id).and_then(|entry| entry.program.clone());
-        let old_edges = self.nodes.get(&node.id).map_or_else(BTreeSet::new, |entry| entry.edges.clone());
+        let old_edges =
+            self.nodes.get(&node.id).map_or_else(BTreeSet::new, |entry| entry.edges.clone());
         self.remove_target_edges(node.id);
         self.nodes
             .get_mut(&node.id)
@@ -1048,7 +1068,9 @@ impl StyleRelationshipIndex {
             .edges
             .clone_from(&edges);
         self.add_target_edges(node.id, &edges);
-        if old_program == self.nodes.get(&node.id).and_then(|entry| entry.program.clone()) && old_edges == edges {
+        if old_program == self.nodes.get(&node.id).and_then(|entry| entry.program.clone())
+            && old_edges == edges
+        {
             return Ok(StyleRelationshipUpdateInvalidation::empty());
         }
         let mut invalidated = BTreeSet::new();
@@ -1106,7 +1128,11 @@ impl StyleRelationshipIndex {
         let mut targets = BTreeSet::new();
         for (key, values) in &self.reverse {
             if key.source == source.id && kind.is_none_or(|expected| expected == key.kind) {
-                targets.extend(values.iter().filter_map(|target| self.nodes.get(target).map(|entry| entry.handle)));
+                targets.extend(
+                    values
+                        .iter()
+                        .filter_map(|target| self.nodes.get(target).map(|entry| entry.handle)),
+                );
             }
         }
         Ok(targets.into_iter().collect())
@@ -1122,7 +1148,8 @@ impl StyleRelationshipIndex {
         &self,
         target: RelationshipNode,
     ) -> Result<StyleRelationshipEvaluation, StyleRelationshipError> {
-        let Some(program) = self.nodes.get(&target.id).and_then(|entry| entry.program.as_ref()) else {
+        let Some(program) = self.nodes.get(&target.id).and_then(|entry| entry.program.as_ref())
+        else {
             self.require(target)?;
             return Ok(StyleRelationshipEvaluation {
                 target,
@@ -1140,7 +1167,8 @@ impl StyleRelationshipIndex {
         program: &StyleRelationshipProgram,
     ) -> Result<StyleRelationshipEvaluation, StyleRelationshipError> {
         self.require(target)?;
-        let ancestors = self.ancestor_ids(self.nodes.get(&target.id).and_then(|entry| entry.parent));
+        let ancestors =
+            self.ancestor_ids(self.nodes.get(&target.id).and_then(|entry| entry.parent));
         let peers = self.preceding_siblings(target.id);
         let active_tokens = program
             .variants
@@ -1151,7 +1179,11 @@ impl StyleRelationshipIndex {
                         StyleRelationshipKind::Group => &ancestors,
                         StyleRelationshipKind::Peer => &peers,
                     };
-                    sources.iter().any(|source| self.nodes.get(source).is_some_and(|entry| predicate_matches(predicate.local(), &entry.state)))
+                    sources.iter().any(|source| {
+                        self.nodes
+                            .get(source)
+                            .is_some_and(|entry| predicate_matches(predicate.local(), &entry.state))
+                    })
                 })
             })
             .collect();
@@ -1177,20 +1209,37 @@ impl StyleRelationshipIndex {
                 "relationship roots cannot be appended as children",
             ));
         }
-        if old_parent == Some(parent.id) && before.is_none() && self.nodes.get(&parent.id).and_then(|entry| entry.children.last()) == Some(&child.id) {
+        if old_parent == Some(parent.id)
+            && before.is_none()
+            && self.nodes.get(&parent.id).and_then(|entry| entry.children.last()) == Some(&child.id)
+        {
             return Ok(StyleRelationshipUpdateInvalidation::empty());
         }
         self.ensure_attachable(parent.id, child.id, old_parent)?;
         let subtree = self.subtree_ids(child.id)?;
         let mut affected: BTreeSet<_> = subtree.into_iter().collect();
-        if let Some(old_parent) = old_parent { affected.extend(self.children_ids(old_parent)); }
+        if let Some(old_parent) = old_parent {
+            affected.extend(self.children_ids(old_parent));
+        }
         affected.extend(self.children_ids(parent.id));
         if let Some(old_parent) = old_parent {
-            self.nodes.get_mut(&old_parent).ok_or_else(|| StyleRelationshipError::missing(old_parent))?.children.retain(|id| *id != child.id);
+            self.nodes
+                .get_mut(&old_parent)
+                .ok_or_else(|| StyleRelationshipError::missing(old_parent))?
+                .children
+                .retain(|id| *id != child.id);
         }
-        self.nodes.get_mut(&child.id).ok_or_else(|| StyleRelationshipError::missing(child.id))?.parent = Some(parent.id);
-        let parent_entry = self.nodes.get_mut(&parent.id).ok_or_else(|| StyleRelationshipError::missing(parent.id))?;
-        let position = before.and_then(|before| parent_entry.children.iter().position(|id| *id == before)).unwrap_or(parent_entry.children.len());
+        self.nodes
+            .get_mut(&child.id)
+            .ok_or_else(|| StyleRelationshipError::missing(child.id))?
+            .parent = Some(parent.id);
+        let parent_entry = self
+            .nodes
+            .get_mut(&parent.id)
+            .ok_or_else(|| StyleRelationshipError::missing(parent.id))?;
+        let position = before
+            .and_then(|before| parent_entry.children.iter().position(|id| *id == before))
+            .unwrap_or(parent_entry.children.len());
         parent_entry.children.insert(position, child.id);
         let mut invalidated = BTreeSet::new();
         self.refresh_targets(&affected, &mut invalidated);
@@ -1199,10 +1248,16 @@ impl StyleRelationshipIndex {
 
     fn ensure_new(&self, node: RelationshipNode) -> Result<(), StyleRelationshipError> {
         if self.nodes.len() >= self.limits.max_nodes {
-            return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::NodeLimitExceeded, "relationship node limit exceeded"));
+            return Err(StyleRelationshipError::limit(
+                StyleRelationshipErrorKind::NodeLimitExceeded,
+                "relationship node limit exceeded",
+            ));
         }
         if self.nodes.contains_key(&node.id) {
-            return Err(StyleRelationshipError::invalid(StyleRelationshipErrorKind::DuplicateNode, "relationship node is already indexed"));
+            return Err(StyleRelationshipError::invalid(
+                StyleRelationshipErrorKind::DuplicateNode,
+                "relationship node is already indexed",
+            ));
         }
         Ok(())
     }
@@ -1213,24 +1268,44 @@ impl StyleRelationshipIndex {
         child: NodeId,
         old_parent: Option<NodeId>,
     ) -> Result<(), StyleRelationshipError> {
-        let Some(parent_entry) = self.nodes.get(&parent) else { return Err(StyleRelationshipError::missing(parent)) };
+        let Some(parent_entry) = self.nodes.get(&parent) else {
+            return Err(StyleRelationshipError::missing(parent));
+        };
         if old_parent != Some(parent) && parent_entry.children.len() >= self.limits.max_fanout {
-            return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::FanoutExceeded, "relationship parent fanout exceeded"));
+            return Err(StyleRelationshipError::limit(
+                StyleRelationshipErrorKind::FanoutExceeded,
+                "relationship parent fanout exceeded",
+            ));
         }
         if parent == child || self.is_descendant(parent, child)? {
-            return Err(StyleRelationshipError::invalid(StyleRelationshipErrorKind::CycleDetected, "relationship update would create a cycle"));
+            return Err(StyleRelationshipError::invalid(
+                StyleRelationshipErrorKind::CycleDetected,
+                "relationship update would create a cycle",
+            ));
         }
         let parent_depth = self.depth(parent)?;
-        let subtree_height = if self.nodes.contains_key(&child) { self.subtree_height(child)? } else { 1 };
-        if parent_depth.checked_add(1).and_then(|depth| depth.checked_add(subtree_height.saturating_sub(1))).is_none_or(|depth| depth > self.limits.max_depth) {
-            return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::DepthExceeded, "relationship tree depth exceeded"));
+        let subtree_height =
+            if self.nodes.contains_key(&child) { self.subtree_height(child)? } else { 1 };
+        if parent_depth
+            .checked_add(1)
+            .and_then(|depth| depth.checked_add(subtree_height.saturating_sub(1)))
+            .is_none_or(|depth| depth > self.limits.max_depth)
+        {
+            return Err(StyleRelationshipError::limit(
+                StyleRelationshipErrorKind::DepthExceeded,
+                "relationship tree depth exceeded",
+            ));
         }
         Ok(())
     }
 
     fn require(&self, node: RelationshipNode) -> Result<&IndexedNode, StyleRelationshipError> {
-        let Some(entry) = self.nodes.get(&node.id) else { return Err(StyleRelationshipError::missing(node.id)) };
-        if entry.handle.generation != node.generation { return Err(StyleRelationshipError::stale(node)); }
+        let Some(entry) = self.nodes.get(&node.id) else {
+            return Err(StyleRelationshipError::missing(node.id));
+        };
+        if entry.handle.generation != node.generation {
+            return Err(StyleRelationshipError::stale(node));
+        }
         Ok(entry)
     }
 
@@ -1239,21 +1314,47 @@ impl StyleRelationshipIndex {
         let mut seen = BTreeSet::new();
         let mut depth = 0usize;
         while let Some(id) = current {
-            if !seen.insert(id) { return Err(StyleRelationshipError::invalid(StyleRelationshipErrorKind::CycleDetected, "relationship tree contains a cycle")); }
-            if depth > self.limits.max_depth { return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::DepthExceeded, "relationship tree depth exceeded")); }
+            if !seen.insert(id) {
+                return Err(StyleRelationshipError::invalid(
+                    StyleRelationshipErrorKind::CycleDetected,
+                    "relationship tree contains a cycle",
+                ));
+            }
+            if depth > self.limits.max_depth {
+                return Err(StyleRelationshipError::limit(
+                    StyleRelationshipErrorKind::DepthExceeded,
+                    "relationship tree depth exceeded",
+                ));
+            }
             current = self.nodes.get(&id).and_then(|entry| entry.parent);
             depth = depth.saturating_add(1);
         }
         Ok(depth.saturating_sub(1))
     }
 
-    fn is_descendant(&self, node: NodeId, possible_ancestor: NodeId) -> Result<bool, StyleRelationshipError> {
+    fn is_descendant(
+        &self,
+        node: NodeId,
+        possible_ancestor: NodeId,
+    ) -> Result<bool, StyleRelationshipError> {
         let mut current = Some(node);
         let mut seen = BTreeSet::new();
         while let Some(id) = current {
-            if !seen.insert(id) { return Err(StyleRelationshipError::invalid(StyleRelationshipErrorKind::CycleDetected, "relationship tree contains a cycle")); }
-            if id == possible_ancestor { return Ok(true); }
-            if seen.len() > self.limits.max_depth.saturating_add(1) { return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::DepthExceeded, "relationship tree depth exceeded")); }
+            if !seen.insert(id) {
+                return Err(StyleRelationshipError::invalid(
+                    StyleRelationshipErrorKind::CycleDetected,
+                    "relationship tree contains a cycle",
+                ));
+            }
+            if id == possible_ancestor {
+                return Ok(true);
+            }
+            if seen.len() > self.limits.max_depth.saturating_add(1) {
+                return Err(StyleRelationshipError::limit(
+                    StyleRelationshipErrorKind::DepthExceeded,
+                    "relationship tree depth exceeded",
+                ));
+            }
             current = self.nodes.get(&id).and_then(|entry| entry.parent);
         }
         Ok(false)
@@ -1264,13 +1365,37 @@ impl StyleRelationshipIndex {
         let mut stack = vec![(root, 0usize)];
         let mut seen = BTreeSet::new();
         while let Some((id, depth)) = stack.pop() {
-            if !seen.insert(id) { return Err(StyleRelationshipError::invalid(StyleRelationshipErrorKind::CycleDetected, "relationship tree contains a cycle")); }
-            if output.len() >= self.limits.max_nodes { return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::NodeLimitExceeded, "relationship subtree exceeds the node bound")); }
-            if depth > self.limits.max_depth { return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::DepthExceeded, "relationship subtree depth exceeded")); }
+            if !seen.insert(id) {
+                return Err(StyleRelationshipError::invalid(
+                    StyleRelationshipErrorKind::CycleDetected,
+                    "relationship tree contains a cycle",
+                ));
+            }
+            if output.len() >= self.limits.max_nodes {
+                return Err(StyleRelationshipError::limit(
+                    StyleRelationshipErrorKind::NodeLimitExceeded,
+                    "relationship subtree exceeds the node bound",
+                ));
+            }
+            if depth > self.limits.max_depth {
+                return Err(StyleRelationshipError::limit(
+                    StyleRelationshipErrorKind::DepthExceeded,
+                    "relationship subtree depth exceeded",
+                ));
+            }
             output.push(id);
-            let Some(entry) = self.nodes.get(&id) else { return Err(StyleRelationshipError::missing(id)) };
-            if entry.children.len() > self.limits.max_fanout { return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::FanoutExceeded, "relationship subtree fanout exceeded")); }
-            for child in entry.children.iter().rev() { stack.push((*child, depth.saturating_add(1))); }
+            let Some(entry) = self.nodes.get(&id) else {
+                return Err(StyleRelationshipError::missing(id));
+            };
+            if entry.children.len() > self.limits.max_fanout {
+                return Err(StyleRelationshipError::limit(
+                    StyleRelationshipErrorKind::FanoutExceeded,
+                    "relationship subtree fanout exceeded",
+                ));
+            }
+            for child in entry.children.iter().rev() {
+                stack.push((*child, depth.saturating_add(1)));
+            }
         }
         Ok(output)
     }
@@ -1280,11 +1405,25 @@ impl StyleRelationshipIndex {
         let mut seen = BTreeSet::new();
         let mut height = 1usize;
         while let Some((id, depth)) = stack.pop() {
-            if !seen.insert(id) { return Err(StyleRelationshipError::invalid(StyleRelationshipErrorKind::CycleDetected, "relationship tree contains a cycle")); }
-            if depth > self.limits.max_depth.saturating_add(1) { return Err(StyleRelationshipError::limit(StyleRelationshipErrorKind::DepthExceeded, "relationship subtree depth exceeded")); }
+            if !seen.insert(id) {
+                return Err(StyleRelationshipError::invalid(
+                    StyleRelationshipErrorKind::CycleDetected,
+                    "relationship tree contains a cycle",
+                ));
+            }
+            if depth > self.limits.max_depth.saturating_add(1) {
+                return Err(StyleRelationshipError::limit(
+                    StyleRelationshipErrorKind::DepthExceeded,
+                    "relationship subtree depth exceeded",
+                ));
+            }
             height = height.max(depth);
-            let Some(entry) = self.nodes.get(&id) else { return Err(StyleRelationshipError::missing(id)) };
-            for child in &entry.children { stack.push((*child, depth.saturating_add(1))); }
+            let Some(entry) = self.nodes.get(&id) else {
+                return Err(StyleRelationshipError::missing(id));
+            };
+            for child in &entry.children {
+                stack.push((*child, depth.saturating_add(1)));
+            }
         }
         Ok(height)
     }
@@ -1297,7 +1436,9 @@ impl StyleRelationshipIndex {
         let mut ancestors = Vec::new();
         let mut seen = BTreeSet::new();
         while let Some(id) = current {
-            if !seen.insert(id) || ancestors.len() >= self.limits.max_depth { return Vec::new(); }
+            if !seen.insert(id) || ancestors.len() >= self.limits.max_depth {
+                return Vec::new();
+            }
             ancestors.push(id);
             current = self.nodes.get(&id).and_then(|entry| entry.parent);
         }
@@ -1305,13 +1446,21 @@ impl StyleRelationshipIndex {
     }
 
     fn preceding_siblings(&self, target: NodeId) -> Vec<NodeId> {
-        let Some(parent) = self.nodes.get(&target).and_then(|entry| entry.parent) else { return Vec::new() };
+        let Some(parent) = self.nodes.get(&target).and_then(|entry| entry.parent) else {
+            return Vec::new();
+        };
         let Some(parent) = self.nodes.get(&parent) else { return Vec::new() };
-        let Some(position) = parent.children.iter().position(|id| *id == target) else { return Vec::new() };
+        let Some(position) = parent.children.iter().position(|id| *id == target) else {
+            return Vec::new();
+        };
         parent.children[..position].to_vec()
     }
 
-    fn edges_for_program(&self, target: NodeId, program: &StyleRelationshipProgram) -> BTreeSet<RelationshipEdge> {
+    fn edges_for_program(
+        &self,
+        target: NodeId,
+        program: &StyleRelationshipProgram,
+    ) -> BTreeSet<RelationshipEdge> {
         let Some(entry) = self.nodes.get(&target) else { return BTreeSet::new() };
         let ancestors = self.ancestor_ids(entry.parent);
         let peers = self.preceding_siblings(target);
@@ -1323,26 +1472,45 @@ impl StyleRelationshipIndex {
                     StyleRelationshipKind::Peer => &peers,
                 };
                 for source in sources {
-                    edges.insert(RelationshipEdge { kind: predicate.kind(), source: *source, predicate: predicate.local().clone() });
+                    edges.insert(RelationshipEdge {
+                        kind: predicate.kind(),
+                        source: *source,
+                        predicate: predicate.local().clone(),
+                    });
                 }
             }
         }
         if edges.len() > self.limits.max_edges { BTreeSet::new() } else { edges }
     }
 
-    fn refresh_targets(&mut self, targets: &BTreeSet<NodeId>, invalidated: &mut BTreeSet<RelationshipNode>) {
-        for target in targets { self.refresh_target(*target, invalidated); }
+    fn refresh_targets(
+        &mut self,
+        targets: &BTreeSet<NodeId>,
+        invalidated: &mut BTreeSet<RelationshipNode>,
+    ) {
+        for target in targets {
+            self.refresh_target(*target, invalidated);
+        }
     }
 
     fn refresh_target(&mut self, target: NodeId, invalidated: &mut BTreeSet<RelationshipNode>) {
-        let Some(program) = self.nodes.get(&target).and_then(|entry| entry.program.clone()) else { return };
+        let Some(program) = self.nodes.get(&target).and_then(|entry| entry.program.clone()) else {
+            return;
+        };
         let new_edges = self.edges_for_program(target, &program);
-        let old_edges = self.nodes.get_mut(&target).map_or_else(BTreeSet::new, |entry| mem::take(&mut entry.edges));
+        let old_edges = self
+            .nodes
+            .get_mut(&target)
+            .map_or_else(BTreeSet::new, |entry| mem::take(&mut entry.edges));
         if old_edges == new_edges {
-            if let Some(entry) = self.nodes.get_mut(&target) { entry.edges = new_edges; }
+            if let Some(entry) = self.nodes.get_mut(&target) {
+                entry.edges = new_edges;
+            }
             return;
         }
-        for edge in &old_edges { self.remove_reverse_edge(target, edge); }
+        for edge in &old_edges {
+            self.remove_reverse_edge(target, edge);
+        }
         self.add_target_edges(target, &new_edges);
         if let Some(entry) = self.nodes.get_mut(&target) {
             entry.edges = new_edges;
@@ -1351,32 +1519,60 @@ impl StyleRelationshipIndex {
     }
 
     fn remove_target_edges(&mut self, target: NodeId) {
-        let old_edges = self.nodes.get_mut(&target).map_or_else(BTreeSet::new, |entry| mem::take(&mut entry.edges));
-        for edge in &old_edges { self.remove_reverse_edge(target, edge); }
+        let old_edges = self
+            .nodes
+            .get_mut(&target)
+            .map_or_else(BTreeSet::new, |entry| mem::take(&mut entry.edges));
+        for edge in &old_edges {
+            self.remove_reverse_edge(target, edge);
+        }
     }
 
     fn add_target_edges(&mut self, target: NodeId, edges: &BTreeSet<RelationshipEdge>) {
         for edge in edges {
-            self.reverse.entry(ReverseKey { kind: edge.kind, source: edge.source, predicate: edge.predicate.clone() }).or_default().insert(target);
+            self.reverse
+                .entry(ReverseKey {
+                    kind: edge.kind,
+                    source: edge.source,
+                    predicate: edge.predicate.clone(),
+                })
+                .or_default()
+                .insert(target);
         }
     }
 
     fn remove_reverse_edge(&mut self, target: NodeId, edge: &RelationshipEdge) {
-        let key = ReverseKey { kind: edge.kind, source: edge.source, predicate: edge.predicate.clone() };
+        let key =
+            ReverseKey { kind: edge.kind, source: edge.source, predicate: edge.predicate.clone() };
         if let Some(targets) = self.reverse.get_mut(&key) {
             targets.remove(&target);
-            if targets.is_empty() { self.reverse.remove(&key); }
+            if targets.is_empty() {
+                self.reverse.remove(&key);
+            }
         }
     }
 
     fn reverse_dependents(&self, sources: &BTreeSet<NodeId>) -> BTreeSet<RelationshipNode> {
-        self.reverse.iter().filter(|(key, _)| sources.contains(&key.source)).flat_map(|(_, targets)| targets.iter()).filter_map(|target| self.nodes.get(target).map(|entry| entry.handle)).collect()
+        self.reverse
+            .iter()
+            .filter(|(key, _)| sources.contains(&key.source))
+            .flat_map(|(_, targets)| targets.iter())
+            .filter_map(|target| self.nodes.get(target).map(|entry| entry.handle))
+            .collect()
     }
 }
 
 impl IndexedNode {
     fn new(handle: RelationshipNode, parent: Option<NodeId>, root: bool) -> Self {
-        Self { handle, parent, children: Vec::new(), state: StyleLocalVariantContext::new(), program: None, edges: BTreeSet::new(), root }
+        Self {
+            handle,
+            parent,
+            children: Vec::new(),
+            state: StyleLocalVariantContext::new(),
+            program: None,
+            edges: BTreeSet::new(),
+            root,
+        }
     }
 }
 
@@ -1489,13 +1685,22 @@ impl fmt::Display for StyleRelationshipError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Tokenizer(error) => error.fmt(formatter),
-            Self::UnsupportedVariant { prefix, .. } => write!(formatter, "relationship variant {prefix:?} is unsupported"),
+            Self::UnsupportedVariant { prefix, .. } => {
+                write!(formatter, "relationship variant {prefix:?} is unsupported")
+            }
             Self::InvalidInput(message)
             | Self::Invalid { message, .. }
             | Self::DuplicateVariant(message)
             | Self::Limit { message, .. } => formatter.write_str(message),
-            Self::MissingNode(node) => write!(formatter, "relationship node {} is missing", node.get()),
-            Self::StaleGeneration(node) => write!(formatter, "relationship node {} generation {} is stale", node.id.get(), node.generation.get()),
+            Self::MissingNode(node) => {
+                write!(formatter, "relationship node {} is missing", node.get())
+            }
+            Self::StaleGeneration(node) => write!(
+                formatter,
+                "relationship node {} generation {} is stale",
+                node.id.get(),
+                node.generation.get()
+            ),
         }
     }
 }
@@ -1598,7 +1803,10 @@ fn parse_relationship_prefix(
     } else if let Some(suffix) = name.strip_prefix("peer-") {
         (StyleRelationshipKind::Peer, suffix)
     } else if name == "group" || name == "peer" {
-        return Err(StyleRelationshipError::UnsupportedVariant { span: prefix.span(), prefix: name });
+        return Err(StyleRelationshipError::UnsupportedVariant {
+            span: prefix.span(),
+            prefix: name,
+        });
     } else {
         return Ok(None);
     };
@@ -1646,7 +1854,9 @@ fn predicate_matches(
             context.state(*key) == Some(true)
                 && (!matches!(key, StyleLocalStateKey::Hover) || context.mouse == Some(true))
         }
-        StyleLocalVariantPredicate::Data { key, value } => context.data_state(key) == Some(value.as_str()),
+        StyleLocalVariantPredicate::Data { key, value } => {
+            context.data_state(key) == Some(value.as_str())
+        }
     }
 }
 
@@ -1656,7 +1866,10 @@ mod tests {
     use crate::canonical_style_catalog;
 
     fn node(id: u64) -> RelationshipNode {
-        RelationshipNode::new(NodeId::new(id).expect("node"), NodeGeneration::new(1).expect("generation"))
+        RelationshipNode::new(
+            NodeId::new(id).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
     }
 
     fn program(source: &str) -> StyleRelationshipProgram {
@@ -1682,7 +1895,9 @@ mod tests {
         index.create_root(root).expect("root");
         index.create_child(peer, root).expect("peer");
         index.create_child(target, root).expect("target");
-        index.set_program(target, program("group-focus:bg-red peer-focus:bg-blue")).expect("program");
+        index
+            .set_program(target, program("group-focus:bg-red peer-focus:bg-blue"))
+            .expect("program");
         assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[false, false]);
         index.set_state(root, StyleLocalVariantContext::new().with_focus(true)).expect("group");
         index.set_state(peer, StyleLocalVariantContext::new().with_focus(true)).expect("peer");
@@ -1701,7 +1916,8 @@ mod tests {
         index.create_child(target, root).expect("target");
         index.create_child(unrelated, root).expect("unrelated");
         index.set_program(target, program("peer-focus:bg-red")).expect("program");
-        let changed = index.set_state(peer, StyleLocalVariantContext::new().with_focus(true)).expect("state");
+        let changed =
+            index.set_state(peer, StyleLocalVariantContext::new().with_focus(true)).expect("state");
         assert_eq!(changed.targets(), &[target]);
         assert!(!changed.contains(unrelated));
     }
@@ -1721,7 +1937,12 @@ mod tests {
         index.set_state(source, StyleLocalVariantContext::new().with_focus(true)).expect("state");
         assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[true]);
         index.append(second_root, target).expect("reparent");
-        assert!(index.dependents(source, Some(StyleRelationshipKind::Peer)).expect("dependents").is_empty());
+        assert!(
+            index
+                .dependents(source, Some(StyleRelationshipKind::Peer))
+                .expect("dependents")
+                .is_empty()
+        );
         assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[false]);
     }
 
@@ -1750,11 +1971,17 @@ mod tests {
         let relationship_program = relationship_compiler
             .compile_source(r"group-data-\[state\=open\]:bg-red")
             .expect("data predicate");
-        assert_eq!(relationship_program.variants()[0].predicates()[0].data(), Some(("state", "open")));
+        assert_eq!(
+            relationship_program.variants()[0].predicates()[0].data(),
+            Some(("state", "open"))
+        );
         let mut index = StyleRelationshipIndex::new();
         let root = node(1);
         index.create_root(root).expect("root");
         let stale = RelationshipNode::new(root.id(), NodeGeneration::new(2).expect("generation"));
-        assert_eq!(index.set_state(stale, StyleLocalVariantContext::new()).expect_err("stale").kind(), StyleRelationshipErrorKind::StaleGeneration);
+        assert_eq!(
+            index.set_state(stale, StyleLocalVariantContext::new()).expect_err("stale").kind(),
+            StyleRelationshipErrorKind::StaleGeneration
+        );
     }
 }
