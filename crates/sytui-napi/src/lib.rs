@@ -4,6 +4,7 @@
 //! engine and terminal state remain behind that handle; protocol bytes are not
 //! exposed here.
 
+mod custom_paint;
 mod custom_surface;
 mod error;
 mod session;
@@ -17,6 +18,13 @@ use sytui_engine::{
     LayoutResult, ScreenBuffer, ScreenCell,
 };
 
+pub use custom_paint::{
+    NativeCustomPaintCellFallback, NativeCustomPaintColor, NativeCustomPaintFallback,
+    NativeCustomPaintNode, NativeCustomPaintNodeRequest, NativeCustomPaintPathCommand,
+    NativeCustomPaintPayload, NativeCustomPaintPoint, NativeCustomPaintRect,
+    NativeCustomPaintRegistration, NativeCustomPaintRegistrationInput, NativeCustomPaintRegistry,
+    NativeCustomPaintSemantics, NativeCustomPaintUsage,
+};
 use custom_surface::native_custom_surface_output;
 pub use custom_surface::{
     NativeCustomSurfaceCell, NativeCustomSurfaceCellOutput, NativeCustomSurfaceLimits,

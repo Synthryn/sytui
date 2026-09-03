@@ -162,6 +162,32 @@ export {
   createCustomSurfaceExtension,
   CUSTOM_SURFACE_DEFAULT_LIMITS,
 } from "./custom-surface.ts";
+export {
+  createCustomPaintRegistry,
+  createCustomPaintRegistryExtension,
+  CURRENT_CUSTOM_PAINT_REVISION,
+  CUSTOM_PAINT_CONTRACT_ID,
+} from "./custom-paint.ts";
+export type {
+  CustomPaintCapability,
+  CustomPaintCellFallback,
+  CustomPaintColor,
+  CustomPaintFallback,
+  CustomPaintNativeRegistryAdapter,
+  CustomPaintNode,
+  CustomPaintNodeInput,
+  CustomPaintPathCommand,
+  CustomPaintPayload,
+  CustomPaintPayloadKind,
+  CustomPaintPoint,
+  CustomPaintRect,
+  CustomPaintRegistration,
+  CustomPaintRegistrationInput,
+  CustomPaintRegistry,
+  CustomPaintSemantics,
+  CustomPaintSemanticRole,
+  CustomPaintUsage,
+} from "./custom-paint.ts";
 export type {
   CustomSurface,
   CustomSurfaceCell,

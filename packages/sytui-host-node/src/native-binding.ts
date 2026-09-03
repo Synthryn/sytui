@@ -9,6 +9,7 @@ import {
 } from "./native-loaded-session.ts";
 import {
   nativeSessionHandle,
+  NativeLoaderError,
   registerLoadedNativeSession,
   type NativeCommitAcknowledgement,
   type NativeResizeAcknowledgement,
@@ -16,6 +17,11 @@ import {
   type NativeSessionDiagnostics,
   type NativeSessionHandle,
 } from "./native.ts";
+import type {
+  NativeCustomPaintNodeRequest,
+  NativeCustomPaintRegistrationInput,
+  NativeCustomPaintRegistryHandle,
+} from "./native-custom-paint-private.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -215,4 +221,72 @@ export function loadedNativeSession(
   freeze(LoadedNativeSession.prototype);
   freeze(LoadedNativeSession);
   return LoadedNativeSession;
+}
+
+/** Guard and isolate the mutable native custom PaintIR registry instance. */
+export function loadedNativeCustomPaintRegistry(
+  nativeRegistryConstructor: new () => unknown,
+  artifactPath: string,
+): new () => NativeCustomPaintRegistryHandle {
+  const LoadedNativeCustomPaintRegistry = class LoadedNativeCustomPaintRegistry implements NativeCustomPaintRegistryHandle {
+    readonly #handle: NativeCustomPaintRegistryHandle;
+
+    constructor() {
+      const value: unknown = new nativeRegistryConstructor();
+      if (!isNativeCustomPaintRegistry(value)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the native custom PaintIR registry has an invalid shape",
+          artifactPath,
+        );
+      }
+      const receiverGuard = (receiver: unknown): void => {
+        if (receiver !== this) {
+          throw new TypeError(
+            "native custom PaintIR registry method called with an invalid receiver",
+          );
+        }
+      };
+      this.#handle = freeze({
+        instantiate: (request: NativeCustomPaintNodeRequest): unknown => {
+          receiverGuard(this);
+          return Reflect.apply(value.instantiate, value, [request]);
+        },
+        node: (request: NativeCustomPaintNodeRequest): unknown => {
+          receiverGuard(this);
+          return Reflect.apply(value.node, value, [request]);
+        },
+        register: (registration: NativeCustomPaintRegistrationInput): unknown => {
+          receiverGuard(this);
+          return Reflect.apply(value.register, value, [registration]);
+        },
+      });
+      freeze(this);
+    }
+
+    register(registration: NativeCustomPaintRegistrationInput): unknown {
+      return this.#handle.register(registration);
+    }
+
+    instantiate(request: NativeCustomPaintNodeRequest): unknown {
+      return this.#handle.instantiate(request);
+    }
+
+    node(request: NativeCustomPaintNodeRequest): unknown {
+      return this.#handle.node(request);
+    }
+  };
+  freeze(LoadedNativeCustomPaintRegistry.prototype);
+  freeze(LoadedNativeCustomPaintRegistry);
+  return LoadedNativeCustomPaintRegistry;
+}
+
+function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as NativeCustomPaintRegistryHandle).register === "function" &&
+    typeof (value as NativeCustomPaintRegistryHandle).instantiate === "function" &&
+    typeof (value as NativeCustomPaintRegistryHandle).node === "function"
+  );
 }
