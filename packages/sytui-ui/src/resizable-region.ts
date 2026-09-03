@@ -36,7 +36,7 @@ export const DEFAULT_RESIZABLE_REGION_ROWS = 24;
 export const MAX_RESIZABLE_REGION_LABEL_LENGTH = 4_096;
 
 export type ResizableRegionOrientation = "horizontal" | "vertical";
-export type ResizableRegionAxis = ResizableRegionOrientation;
+export type ResizableRegionAxis = ResizableRegionOrientation | "both";
 export type ResizableRegionEdge = "left" | "right" | "top" | "bottom" | "start" | "end";
 export type ResizableRegionCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 export interface ResizableRegionProps extends UICommonProps {
@@ -58,8 +58,16 @@ export interface ResizableRegionProps extends UICommonProps {
   /** Explicit cell aliases for callers that prefer the unit in the name. */
   readonly sizeCells?: number;
   readonly initialSizeCells?: number;
+  readonly width?: number;
+  readonly height?: number;
+  readonly initialWidth?: number;
+  readonly initialHeight?: number;
   readonly minSize?: number;
   readonly maxSize?: number;
+  readonly minWidth?: number;
+  readonly maxWidth?: number;
+  readonly minHeight?: number;
+  readonly maxHeight?: number;
   readonly disabled?: boolean;
   readonly handleLabel?: string;
   readonly resizeStep?: number;
@@ -77,9 +85,15 @@ export interface ResizableRegionProps extends UICommonProps {
 }
 
 interface RegionGeometry {
-  readonly axis: ResizableRegionOrientation;
+  readonly axis: ResizableRegionAxis;
   readonly edge: ResizableRegionEdge;
   readonly corner: boolean;
+  readonly horizontalEdge: "left" | "right" | null;
+  readonly verticalEdge: "top" | "bottom" | null;
+  readonly contentWidth: number;
+  readonly contentHeight: number;
+  readonly totalWidth: number;
+  readonly totalHeight: number;
   readonly contentSize: number;
   readonly totalSize: number;
 }
@@ -89,15 +103,25 @@ interface NormalizedRegion {
   readonly className: UICommonProps["className"];
   readonly label: string;
   readonly handleLabel: string;
-  readonly axis: ResizableRegionOrientation;
+  readonly axis: ResizableRegionAxis;
   readonly edge: ResizableRegionEdge;
   readonly corner: boolean;
+  readonly horizontalEdge: "left" | "right" | null;
+  readonly verticalEdge: "top" | "bottom" | null;
   readonly columns: number | undefined;
   readonly rows: number | undefined;
   readonly size: number | undefined;
   readonly initialSize: number | undefined;
+  readonly width: number | undefined;
+  readonly height: number | undefined;
+  readonly initialWidth: number | undefined;
+  readonly initialHeight: number | undefined;
   readonly minSize: number;
   readonly maxSize: number | undefined;
+  readonly minWidth: number | undefined;
+  readonly maxWidth: number | undefined;
+  readonly minHeight: number | undefined;
+  readonly maxHeight: number | undefined;
   readonly disabled: boolean;
   readonly resizeStep: number;
   readonly resizeCommandId: string;
@@ -188,8 +212,16 @@ function normalizeRegion(props: ResizableRegionProps): NormalizedRegion {
     initialSize,
     sizeCells,
     initialSizeCells,
+    width,
+    height,
+    initialWidth,
+    initialHeight,
     minSize = 1,
     maxSize,
+    minWidth,
+    maxWidth,
+    minHeight,
+    maxHeight,
     disabled = false,
     handleLabel: sourceHandleLabel,
     resizeStep = 1,
@@ -211,8 +243,17 @@ function normalizeRegion(props: ResizableRegionProps): NormalizedRegion {
   } = props;
   const requestedEdge =
     sourceEdge ?? (typeof sourceCorner === "string" ? edgeForCorner(sourceCorner) : "right");
-  const resolvedAxis = orientation ?? axis ?? axisForEdge(requestedEdge);
+  const requestedCorner = cornerValue(sourceCorner) || axis === "both";
+  const resolvedAxis: ResizableRegionAxis = requestedCorner
+    ? "both"
+    : (orientation ?? axis ?? axisForEdge(requestedEdge));
   const edge = normalizeEdge(requestedEdge, resolvedAxis);
+  const horizontalEdge = requestedCorner
+    ? edgeForCornerSide(sourceCorner, requestedEdge)
+    : horizontalEdgeForEdge(edge);
+  const verticalEdge = requestedCorner
+    ? verticalEdgeForCorner(sourceCorner, requestedEdge)
+    : verticalEdgeForEdge(edge);
   const label = boundedLabel(sourceLabel, "resizable region");
   return {
     children: content ?? children,
@@ -222,12 +263,22 @@ function normalizeRegion(props: ResizableRegionProps): NormalizedRegion {
     axis: resolvedAxis,
     edge,
     corner: cornerValue(sourceCorner),
+    horizontalEdge,
+    verticalEdge,
     columns,
     rows,
     size: sizeCells ?? size,
     initialSize: initialSizeCells ?? initialSize,
+    width,
+    height,
+    initialWidth,
+    initialHeight,
     minSize,
     maxSize,
+    minWidth,
+    maxWidth,
+    minHeight,
+    maxHeight,
     disabled,
     resizeStep,
     resizeCommandId,
@@ -286,6 +337,8 @@ function regionChildren(options: {
     axis: geometry.axis,
     edge: geometry.edge,
     corner: geometry.corner,
+    horizontalEdge: geometry.horizontalEdge,
+    verticalEdge: geometry.verticalEdge,
     disabled: options.disabled,
     bindings: source.handleBindings,
     partStyles: source.partStyles?.handle,
@@ -310,9 +363,11 @@ function regionRoot(options: {
   readonly handle: UIElement;
 }): UIElement {
   const { options: source, geometry } = options;
-  const orderedChildren = leadingHandle(geometry.edge)
-    ? [options.handle, options.content]
-    : [options.content, options.handle];
+  const children = geometry.corner
+    ? cornerChildren(options)
+    : leadingHandle(geometry.edge)
+      ? [options.handle, options.content]
+      : [options.content, options.handle];
   return NativeView(
     cleanProps({
       ...source.rest,
@@ -325,14 +380,12 @@ function regionRoot(options: {
         source.partStyles?.root?.className,
       ),
       label: source.label,
-      children: orderedChildren,
+      children,
       style: mergeInteraction(
         mergeLayout(options.rootStyle, {
           direction: geometry.axis === "horizontal" ? "row" : "column",
           overflow: options.rootStyle?.layout?.overflow ?? "clip",
-          ...(geometry.axis === "horizontal"
-            ? { width: cells(geometry.totalSize), height: fraction(1) }
-            : { width: fraction(1), height: cells(geometry.totalSize) }),
+          ...rootDimensions(geometry),
         }),
         { disabled: options.unavailable, focusable: false },
       ),
@@ -340,6 +393,13 @@ function regionRoot(options: {
         withRelationships(
           {
             ...source.semantics,
+            value:
+              source.semantics?.value ??
+              `${geometry.axis} ${
+                geometry.corner
+                  ? `${geometry.verticalEdge ?? "bottom"}-${geometry.horizontalEdge ?? "right"}`
+                  : geometry.edge
+              }`,
             state: { ...source.semantics?.state, disabled: options.unavailable },
           },
           [options.contentId, options.handleId],
@@ -352,58 +412,139 @@ function regionRoot(options: {
   );
 }
 
-function regionGeometry(options: {
-  readonly axis: ResizableRegionOrientation;
-  readonly columns: number | undefined;
-  readonly rows: number | undefined;
-  readonly size: number | undefined;
-  readonly initialSize: number | undefined;
-  readonly minSize: number;
-  readonly maxSize: number | undefined;
-  readonly edge: ResizableRegionEdge;
-  readonly corner: boolean;
-}): RegionGeometry {
-  const viewport =
-    options.axis === "horizontal"
-      ? boundedColumns(options.columns ?? DEFAULT_RESIZABLE_REGION_COLUMNS)
-      : boundedRows(options.rows ?? DEFAULT_RESIZABLE_REGION_ROWS);
-  const handleSize = 1;
-  const available = Math.max(0, viewport - handleSize);
-  const requestedMinimum = boundedCell(options.minSize, 1);
-  const requestedMaximum =
-    options.maxSize === undefined ? available : boundedCell(options.maxSize, available);
-  const maximum = Math.min(available, requestedMaximum);
-  const minimum = Math.min(maximum, requestedMinimum);
-  const requested = options.size ?? options.initialSize ?? available;
-  const contentSize = clamp(boundedCell(requested, available), minimum, maximum);
+function cornerChildren(options: {
+  readonly options: NormalizedRegion;
+  readonly geometry: RegionGeometry;
+  readonly content: UIElement;
+  readonly handle: UIElement;
+}): readonly UIElement[] {
+  const { geometry } = options;
+  const spacer = NativeView(
+    cleanProps({
+      children: undefined,
+      style: {
+        layout: {
+          width: cells(Math.max(0, geometry.contentWidth)),
+          height: cells(1),
+        },
+      },
+    }),
+  );
+  const top = geometry.verticalEdge === "top";
+  const left = geometry.horizontalEdge === "left";
+  const handleRow = NativeView(
+    cleanProps({
+      children: left ? [options.handle, spacer] : [spacer, options.handle],
+      style: {
+        layout: {
+          direction: "row",
+          width: cells(geometry.totalWidth),
+          height: cells(1),
+          overflow: "clip",
+        },
+      },
+    }),
+  );
+  return top ? [handleRow, options.content] : [options.content, handleRow];
+}
+
+function rootDimensions(geometry: RegionGeometry): {
+  readonly width: ReturnType<typeof cells> | ReturnType<typeof fraction>;
+  readonly height: ReturnType<typeof cells> | ReturnType<typeof fraction>;
+} {
+  if (geometry.axis === "horizontal") {
+    return { width: cells(geometry.totalWidth), height: fraction(1) };
+  }
+  if (geometry.axis === "vertical") {
+    return { width: fraction(1), height: cells(geometry.totalHeight) };
+  }
+  return { width: cells(geometry.totalWidth), height: cells(geometry.totalHeight) };
+}
+
+function regionGeometry(options: NormalizedRegion): RegionGeometry {
+  const columns = boundedColumns(options.columns ?? DEFAULT_RESIZABLE_REGION_COLUMNS);
+  const rows = boundedRows(options.rows ?? DEFAULT_RESIZABLE_REGION_ROWS);
+  const horizontal = options.axis === "horizontal" || options.axis === "both";
+  const vertical = options.axis === "vertical" || options.axis === "both";
+  const contentWidth = horizontal
+    ? boundedRegionSize(
+        columns,
+        options.width ?? options.size,
+        options.initialWidth ?? options.initialSize,
+        options.minWidth ?? options.minSize,
+        options.maxWidth ?? options.maxSize,
+      )
+    : columns;
+  const contentHeight = vertical
+    ? boundedRegionSize(
+        rows,
+        options.height ?? options.size,
+        options.initialHeight ?? options.initialSize,
+        options.minHeight ?? options.minSize,
+        options.maxHeight ?? options.maxSize,
+      )
+    : rows;
+  const totalWidth = horizontal ? contentWidth + 1 : columns;
+  const totalHeight = vertical ? contentHeight + 1 : rows;
   return Object.freeze({
     axis: options.axis,
     edge: options.edge,
-    corner: options.corner,
-    contentSize,
-    totalSize: contentSize + handleSize,
+    corner: options.corner || options.axis === "both",
+    horizontalEdge: options.horizontalEdge,
+    verticalEdge: options.verticalEdge,
+    contentWidth,
+    contentHeight,
+    totalWidth,
+    totalHeight,
+    contentSize: horizontal ? contentWidth : contentHeight,
+    totalSize: horizontal ? totalWidth : totalHeight,
   });
+}
+
+function boundedRegionSize(
+  viewport: number,
+  requested: number | undefined,
+  initial: number | undefined,
+  minimum: number | undefined,
+  maximum: number | undefined,
+): number {
+  const available = Math.max(0, viewport - 1);
+  const requestedMinimum = boundedCell(minimum ?? 1, 1);
+  const requestedMaximum = maximum === undefined ? available : boundedCell(maximum, available);
+  const boundedMaximum = Math.min(available, requestedMaximum);
+  const boundedMinimum = Math.min(boundedMaximum, requestedMinimum);
+  return clamp(
+    boundedCell(requested ?? initial ?? available, available),
+    boundedMinimum,
+    boundedMaximum,
+  );
 }
 
 function contentPartStyle(
   geometry: RegionGeometry,
   override: UICommonProps["style"] | undefined,
 ): UICommonProps["style"] {
+  const dimensions =
+    geometry.axis === "horizontal"
+      ? { width: cells(geometry.contentWidth), height: fraction(1) }
+      : geometry.axis === "vertical"
+        ? { width: fraction(1), height: cells(geometry.contentHeight) }
+        : { width: cells(geometry.contentWidth), height: cells(geometry.contentHeight) };
   return mergeLayout(mergeUIStyle(undefined, override), {
     direction: "column",
     overflow: override?.layout?.overflow ?? "clip",
-    ...(geometry.axis === "horizontal"
-      ? { width: cells(geometry.contentSize), height: fraction(1) }
-      : { width: fraction(1), height: cells(geometry.contentSize) }),
+    ...dimensions,
   });
 }
 
 function handleSurface(options: {
   readonly id: string;
   readonly label: string;
-  readonly axis: ResizableRegionOrientation;
+  readonly axis: ResizableRegionAxis;
   readonly edge: ResizableRegionEdge;
   readonly corner: boolean;
+  readonly horizontalEdge: "left" | "right" | null;
+  readonly verticalEdge: "top" | "bottom" | null;
   readonly disabled: boolean;
   readonly bindings: UICommonProps["bindings"];
   readonly partStyles: ResizableRegionPartStyles["handle"];
@@ -431,7 +572,7 @@ function handleSurface(options: {
         ? { width: cells(1), height: fraction(1) }
         : { width: fraction(1), height: cells(1) }),
   });
-  const marker = TextMarker(options.corner ? "+" : options.axis === "horizontal" ? "│" : "─");
+  const marker = TextMarker(options.corner ? "+" : options.axis === "vertical" ? "─" : "│");
   return NativeView(
     cleanProps({
       id: options.id,
@@ -445,8 +586,8 @@ function handleSurface(options: {
       semantics: withRole(
         {
           name: options.label,
-          description: `use ${options.axis === "horizontal" ? "left and right" : "up and down"} arrows or drag to resize; Escape cancels`,
-          value: `${options.axis} ${options.edge}`,
+          description: `use ${axisDescription(options.axis)} arrows or drag to resize; Escape cancels`,
+          value: handleValue(options),
           state: { disabled: unavailable },
         },
         "separator",
@@ -463,7 +604,7 @@ function TextMarker(text: string): UIElement {
 
 function resizeBindings(options: {
   readonly label: string;
-  readonly axis: ResizableRegionOrientation;
+  readonly axis: ResizableRegionAxis;
   readonly resizeCommandId: string;
   readonly decreaseCommandId: string;
   readonly increaseCommandId: string;
@@ -472,22 +613,32 @@ function resizeBindings(options: {
   readonly resizeStep: number;
   readonly disabled: boolean;
 }): readonly UIActionBinding[] {
-  const decreaseKey = options.axis === "horizontal" ? "ArrowLeft" : "ArrowUp";
-  const increaseKey = options.axis === "horizontal" ? "ArrowRight" : "ArrowDown";
+  const decreaseKeys =
+    options.axis === "horizontal"
+      ? ["ArrowLeft"]
+      : options.axis === "vertical"
+        ? ["ArrowUp"]
+        : ["ArrowLeft", "ArrowUp"];
+  const increaseKeys =
+    options.axis === "horizontal"
+      ? ["ArrowRight"]
+      : options.axis === "vertical"
+        ? ["ArrowDown"]
+        : ["ArrowRight", "ArrowDown"];
   const step = String(boundedCell(options.resizeStep, 1));
   return Object.freeze([
     createActionBinding({
       commandId: options.decreaseCommandId,
       title: `decrease ${options.label} by ${step}`,
       disabled: options.disabled,
-      keyboardRoutes: [{ keys: [decreaseKey] }],
+      keyboardRoutes: decreaseKeys.map((key) => ({ keys: [key] })),
       pointerRoutes: [],
     }),
     createActionBinding({
       commandId: options.increaseCommandId,
       title: `increase ${options.label} by ${step}`,
       disabled: options.disabled,
-      keyboardRoutes: [{ keys: [increaseKey] }],
+      keyboardRoutes: increaseKeys.map((key) => ({ keys: [key] })),
       pointerRoutes: [],
     }),
     createActionBinding({
@@ -518,16 +669,40 @@ function axisForEdge(edge: ResizableRegionEdge): ResizableRegionOrientation {
   return edge === "top" || edge === "bottom" ? "vertical" : "horizontal";
 }
 
-function edgeForCorner(corner: ResizableRegionCorner): ResizableRegionEdge {
+function edgeForCorner(corner: ResizableRegionCorner): "left" | "right" {
   return corner.endsWith("left") ? "left" : "right";
 }
 
-function normalizeEdge(
-  edge: ResizableRegionEdge,
-  axis: ResizableRegionOrientation,
-): ResizableRegionEdge {
-  if (edge === "start") return axis === "horizontal" ? "left" : "top";
-  if (edge === "end") return axis === "horizontal" ? "right" : "bottom";
+function edgeForCornerSide(
+  corner: ResizableRegionCorner | boolean,
+  fallback: ResizableRegionEdge,
+): "left" | "right" {
+  return typeof corner === "string"
+    ? edgeForCorner(corner)
+    : (horizontalEdgeForEdge(fallback) ?? "right");
+}
+
+function verticalEdgeForCorner(
+  corner: ResizableRegionCorner | boolean,
+  fallback: ResizableRegionEdge,
+): "top" | "bottom" {
+  if (typeof corner === "string") return corner.startsWith("top") ? "top" : "bottom";
+  return verticalEdgeForEdge(fallback) ?? "bottom";
+}
+
+function horizontalEdgeForEdge(edge: ResizableRegionEdge): "left" | "right" | null {
+  if (edge === "left" || edge === "right") return edge;
+  return null;
+}
+
+function verticalEdgeForEdge(edge: ResizableRegionEdge): "top" | "bottom" | null {
+  if (edge === "top" || edge === "bottom") return edge;
+  return null;
+}
+
+function normalizeEdge(edge: ResizableRegionEdge, axis: ResizableRegionAxis): ResizableRegionEdge {
+  if (edge === "start") return axis === "vertical" ? "top" : "left";
+  if (edge === "end") return axis === "vertical" ? "bottom" : "right";
   if (axis === "horizontal" && (edge === "top" || edge === "bottom")) return "right";
   if (axis === "vertical" && (edge === "left" || edge === "right")) return "bottom";
   return edge;
@@ -539,6 +714,23 @@ function leadingHandle(edge: ResizableRegionEdge): boolean {
 
 function cornerValue(value: ResizableRegionCorner | boolean): boolean {
   return value !== false && value !== undefined;
+}
+
+function axisDescription(axis: ResizableRegionAxis): string {
+  if (axis === "horizontal") return "left and right";
+  if (axis === "vertical") return "up and down";
+  return "left, right, up, and down";
+}
+
+function handleValue(options: {
+  readonly axis: ResizableRegionAxis;
+  readonly edge: ResizableRegionEdge;
+  readonly corner: boolean;
+  readonly horizontalEdge: "left" | "right" | null;
+  readonly verticalEdge: "top" | "bottom" | null;
+}): string {
+  if (!options.corner) return `${options.axis} ${options.edge}`;
+  return `${options.axis} ${options.verticalEdge ?? "bottom"}-${options.horizontalEdge ?? "right"}`;
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
