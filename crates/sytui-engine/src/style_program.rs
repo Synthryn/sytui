@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 
 use crate::{
     CompiledStyleValue, StyleCatalog, StyleComputedStyle, StyleDeclarations, StyleDependencySet,
-    StylePropertyId, StyleTheme, StyleThemeIdentity, StyleValue, StyleValueCompilation,
-    StyleValueSlot, StyleValueSource,
+    StyleParameterBatch, StyleParameterError, StyleParameterId, StyleParameterInvalidation,
+    StyleParameterStore, StyleParameterValue, StyleProgramId, StylePropertyId, StyleTheme,
+    StyleThemeIdentity, StyleValue, StyleValueCompilation, StyleValueSlot, StyleValueSource,
 };
 
 /// Maximum declarations retained by one style program.
@@ -21,10 +22,13 @@ pub const MAX_STYLE_PROGRAM_DECLARATIONS: usize = crate::MAX_CLASS_NAME_TOKENS;
 /// Programs do not retain frontend strings or recreate dynamic values.  The
 /// original compilation keeps source provenance and local override slots;
 /// `computed` contains the canonical static values and resolver fallbacks.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct StyleProgram {
+    id: StyleProgramId,
     compilation: StyleValueCompilation,
     computed: StyleComputedStyle,
+    parameters: StyleParameterStore,
+    parameter_values: BTreeMap<StylePropertyId, StyleParameterValue>,
 }
 
 impl StyleProgram {
@@ -43,6 +47,21 @@ impl StyleProgram {
         &self.compilation
     }
 
+    /// Return the stable identity of this compiled program owner.
+    pub const fn id(&self) -> StyleProgramId {
+        self.id
+    }
+
+    /// Alias for [`Self::id`] used by owner-oriented callers.
+    pub const fn owner(&self) -> StyleProgramId {
+        self.id()
+    }
+
+    /// Alias for [`Self::id`] used by cache owners.
+    pub const fn program_id(&self) -> StyleProgramId {
+        self.id()
+    }
+
     /// Return declarations in source order.
     pub fn declarations(&self) -> &[crate::CompiledStyleDeclaration] {
         self.compilation.declarations()
@@ -51,6 +70,129 @@ impl StyleProgram {
     /// Return runtime slots in stable allocation order.
     pub fn slots(&self) -> &[StyleValueSlot] {
         self.compilation.slots()
+    }
+
+    /// Return the program-owned parameter declarations and values.
+    pub const fn parameters(&self) -> &StyleParameterStore {
+        &self.parameters
+    }
+
+    /// Alias for [`Self::parameters`].
+    pub const fn parameter_store(&self) -> &StyleParameterStore {
+        self.parameters()
+    }
+
+    /// Return the program-owned parameter declarations.
+    pub fn parameter_declarations(&self) -> &[crate::StyleParameterDeclaration] {
+        self.parameters.declarations()
+    }
+
+    /// Return the current parameter value for one program-owned identity.
+    pub fn parameter_value(&self, id: StyleParameterId) -> Option<&StyleParameterValue> {
+        self.parameters.value(id)
+    }
+
+    /// Return the current typed value for one computed property.
+    pub fn typed_value(&self, property: StylePropertyId) -> Option<CompiledStyleValue> {
+        self.parameter_values
+            .get(&property)
+            .map(StyleParameterValue::as_compiled_value)
+            .or_else(|| self.value(property).cloned().map(CompiledStyleValue::Static))
+    }
+
+    /// Look up the first parameter identity with a stable name.
+    pub fn parameter_id(&self, name: &str) -> Option<StyleParameterId> {
+        self.parameters.parameter_id(name)
+    }
+
+    /// Apply a transactional batch of runtime parameter values.
+    ///
+    /// The compiled source and slot table remain unchanged. Only computed
+    /// properties whose winning declaration uses a changed parameter are
+    /// returned as invalidated.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an update is unknown, belongs to another
+    /// program, or violates its declared schema.
+    pub fn update_parameters(
+        &mut self,
+        batch: &StyleParameterBatch,
+    ) -> Result<StyleParameterInvalidation, StyleParameterError> {
+        let invalidation = self.parameters.update_batch(batch)?;
+        for property in invalidation.properties() {
+            let Some(parameter) = self.parameters.parameter_for_property(*property) else {
+                continue;
+            };
+            let Some(value) = self.parameters.value(parameter).cloned() else {
+                continue;
+            };
+            self.parameter_values.insert(*property, value.clone());
+            self.computed.apply_parameter_value(*property, value.into_style_value());
+        }
+        Ok(invalidation)
+    }
+
+    /// Alias for [`Self::update_parameters`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::update_parameters`].
+    pub fn apply_parameters(
+        &mut self,
+        batch: &StyleParameterBatch,
+    ) -> Result<StyleParameterInvalidation, StyleParameterError> {
+        self.update_parameters(batch)
+    }
+
+    /// Apply one runtime parameter value transactionally.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::update_parameters`].
+    pub fn update_parameter<V>(
+        &mut self,
+        id: StyleParameterId,
+        value: V,
+    ) -> Result<StyleParameterInvalidation, StyleParameterError>
+    where
+        V: Into<StyleParameterValue>,
+    {
+        let batch = StyleParameterBatch::new([crate::StyleParameterUpdate::new(id, value)])?;
+        self.update_parameters(&batch)
+    }
+
+    /// Apply a named update to every slot sharing that name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the name is unknown or any matching slot rejects
+    /// the value.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "The owned value is cloned once for every slot sharing a parameter name."
+    )]
+    pub fn update_named_parameter<V>(
+        &mut self,
+        name: &str,
+        value: V,
+    ) -> Result<StyleParameterInvalidation, StyleParameterError>
+    where
+        V: Into<StyleParameterValue> + Clone,
+    {
+        let ids = self.parameters.parameter_ids(name).to_vec();
+        if ids.is_empty() {
+            return Err(StyleParameterError::unknown_name(name));
+        }
+        let batch = StyleParameterBatch::new(
+            ids.into_iter().map(|id| crate::StyleParameterUpdate::new(id, value.clone())),
+        )?;
+        self.update_parameters(&batch)
+    }
+
+    /// Return the current parameter generation.
+    pub const fn parameter_generation(&self) -> u64 {
+        self.parameters.generation()
     }
 
     /// Return the resolved canonical style view.
@@ -119,6 +261,46 @@ impl StyleProgram {
     }
 }
 
+impl PartialEq for StyleProgram {
+    fn eq(&self, other: &Self) -> bool {
+        equivalent_compilations(&self.compilation, &other.compilation)
+            && self.computed == other.computed
+            && self.parameter_values == other.parameter_values
+    }
+}
+
+impl Eq for StyleProgram {}
+
+fn equivalent_compilations(left: &StyleValueCompilation, right: &StyleValueCompilation) -> bool {
+    left.declarations().len() == right.declarations().len()
+        && left.slots().len() == right.slots().len()
+        && left.declarations().iter().zip(right.declarations()).all(|(left, right)| {
+            left.property() == right.property()
+                && left.provenance() == right.provenance()
+                && equivalent_values(left.value(), right.value())
+        })
+        && left.slots().iter().zip(right.slots()).all(|(left, right)| {
+            left.property() == right.property()
+                && left.value_type() == right.value_type()
+                && left.source() == right.source()
+                && left.expression() == right.expression()
+        })
+}
+
+fn equivalent_values(left: &CompiledStyleValue, right: &CompiledStyleValue) -> bool {
+    match (left, right) {
+        (CompiledStyleValue::Static(left), CompiledStyleValue::Static(right)) => left == right,
+        (CompiledStyleValue::Length(left), CompiledStyleValue::Length(right)) => left == right,
+        (CompiledStyleValue::Slot(left), CompiledStyleValue::Slot(right)) => {
+            left.property() == right.property()
+                && left.value_type() == right.value_type()
+                && left.source() == right.source()
+                && left.expression() == right.expression()
+        }
+        _ => false,
+    }
+}
+
 /// Compile one typed utility list against a theme.
 ///
 /// The utility compiler has already admitted the declarations and slots.  The
@@ -140,7 +322,21 @@ pub fn compile_style_program(
         }
     }
     let computed = resolver.resolve_style(&local, None);
-    StyleProgram { compilation: compilation.clone(), computed }
+    let id = crate::style_parameters::next_style_program_id();
+    let parameters = StyleParameterStore::from_compilation(id, catalog, compilation, &computed);
+    let parameter_values = compilation
+        .declarations()
+        .iter()
+        .filter_map(|declaration| {
+            let CompiledStyleValue::Slot(slot) = declaration.value() else { return None };
+            let parameter = StyleParameterId::new(id, slot.id());
+            if parameters.parameter_for_property(declaration.property()) != Some(parameter) {
+                return None;
+            }
+            parameters.value(parameter).cloned().map(|value| (declaration.property(), value))
+        })
+        .collect();
+    StyleProgram { id, compilation: compilation.clone(), computed, parameters, parameter_values }
 }
 
 /// Tokenize, type-check, and compile one source list into a style program.

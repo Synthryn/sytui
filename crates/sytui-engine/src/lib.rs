@@ -48,6 +48,7 @@ mod style_dynamic;
 mod style_environment;
 mod style_ir;
 mod style_local_variants;
+mod style_parameters;
 mod style_program;
 mod style_registry;
 mod style_relationship_variants;
@@ -333,6 +334,12 @@ pub use style_local_variants::{
     StyleLocalVariantDependencies, StyleLocalVariantDependency, StyleLocalVariantError,
     StyleLocalVariantErrorKind, StyleLocalVariantInvalidation, StyleLocalVariantPredicate,
     StyleLocalVariantResult, compile_style_local_variant_source, compile_style_local_variants,
+};
+pub use style_parameters::{
+    MAX_STYLE_PARAMETER_DECLARATIONS, MAX_STYLE_PARAMETER_NAME_BYTES, MAX_STYLE_PARAMETER_UPDATES,
+    StyleParameterBatch, StyleParameterDeclaration, StyleParameterError, StyleParameterErrorKind,
+    StyleParameterId, StyleParameterInvalidation, StyleParameterStore, StyleParameterUpdate,
+    StyleParameterValue, StyleProgramId,
 };
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, compile_style_program,
