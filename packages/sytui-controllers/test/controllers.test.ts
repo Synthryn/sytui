@@ -157,6 +157,81 @@ describe("SyTUI headless controllers", () => {
     expect(virtualization.snapshot.offset).toBe(90);
   });
 
+  it("keeps scroll navigation bounded and reports unconsumed edge deltas", () => {
+    const inner = new VirtualizationController({ itemCount: 12, viewportSize: 4 });
+    const outer = new VirtualizationController({ itemCount: 20, viewportSize: 4 });
+
+    expect(inner.dispatch({ kind: "keyboard", key: "ArrowUp" })).toMatchObject({
+      ok: true,
+      value: {
+        changed: false,
+        consumedDelta: 0,
+        remainingDelta: -1,
+        snapshot: { revision: 0n, offset: 0, canScrollUp: false },
+      },
+    });
+    expect(inner.dispatch({ kind: "keyboard", key: "PageDown" })).toMatchObject({
+      ok: true,
+      value: { changed: true, consumedDelta: 4, remainingDelta: 0, snapshot: { offset: 4 } },
+    });
+    expect(inner.dispatch({ kind: "keyboard", key: "End" })).toMatchObject({
+      ok: true,
+      value: { changed: true, snapshot: { offset: 8, maxOffset: 8 } },
+    });
+    expect(inner.dispatch({ kind: "keyboard", key: "ArrowDown" })).toMatchObject({
+      ok: true,
+      value: { changed: false, consumedDelta: 0, remainingDelta: 1 },
+    });
+
+    const edge = requireSuccess(inner.dispatch({ kind: "pointer", gesture: "scroll", delta: 3 }));
+    expect(edge).toMatchObject({ changed: false, consumedDelta: 0, remainingDelta: 3 });
+    expect(
+      inner.dispatch({
+        kind: "pointer",
+        gesture: "scroll",
+        deltaColumn: 1,
+        deltaRow: 1,
+      }),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      outer.dispatch({
+        kind: "command",
+        commandId: "virtualization.scroll",
+        amount: edge.remainingDelta,
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { changed: true, snapshot: { offset: 3 } },
+    });
+  });
+
+  it("reveals an item with the smallest bounded offset and makes resize idempotent", () => {
+    const controller = new VirtualizationController({
+      itemCount: 100,
+      viewportSize: 5,
+      offset: 10,
+    });
+    expect(controller.reveal(12)).toMatchObject({ ok: true, value: { offset: 10 } });
+    expect(controller.reveal(15)).toMatchObject({ ok: true, value: { offset: 11 } });
+    expect(controller.reveal(2)).toMatchObject({ ok: true, value: { offset: 2 } });
+
+    const revision = controller.snapshot.revision;
+    expect(controller.resize(5)).toMatchObject({ ok: true, value: { revision } });
+    expect(controller.reveal(100)).toMatchObject({
+      ok: false,
+      error: { code: "controller-invalid-input" },
+    });
+  });
+
+  it("rejects an invalid viewport without leaving a partial controller", () => {
+    expect(() => new VirtualizationController({ itemCount: 2, viewportSize: 0 })).toThrow(
+      "viewportSize must be a bounded positive integer",
+    );
+    expect(() => new VirtualizationController({ itemCount: 2, viewportSize: Number.NaN })).toThrow(
+      "viewportSize must be a bounded positive integer",
+    );
+  });
+
   it("keeps committed mutations successful when a subscriber throws", () => {
     const selection = new SelectionController({
       items: [

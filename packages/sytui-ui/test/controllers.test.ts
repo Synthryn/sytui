@@ -22,9 +22,13 @@ import {
   dispatchControllerAction,
   selectionIndexForAction,
 } from "../src/index.ts";
-import type { UIPointerActionMetadata, UIActionContext } from "@sytui/jsx";
+import type { UIPointerActionMetadata, UIActionContext, UIElement } from "@sytui/jsx";
 import { structuredToolPartActionId } from "@sytui/controllers";
 import { childAt, nodeForCommand, projectUi, scrollDelta } from "./helpers.ts";
+
+function tableRowAt(element: UIElement, index: number): UIElement {
+  return childAt(childAt(element, 1), index * 2 + 1);
+}
 
 function pointerContext(
   pointer: Partial<Pick<UIPointerActionMetadata, "axis" | "deltaColumn" | "deltaRow" | "dy">>,
@@ -332,7 +336,7 @@ describe("@sytui/ui headless controllers", () => {
     const list = List({ items: [], emptyLabel: "nothing here" });
     const table = Table({ columns: [], rows: [], emptyLabel: "no records" });
     expect(list.children[0]?.props).toMatchObject({ text: "nothing here" });
-    expect(table.children[1]?.props).toMatchObject({ text: "no records" });
+    expect(table.children[1]?.children[0]?.props).toMatchObject({ text: "no records" });
     expect(Dialog({ open: false, children: Text({ text: "hidden" }) })).toMatchObject({
       kind: "view",
       children: [],
@@ -474,7 +478,7 @@ describe("@sytui/ui headless controllers", () => {
       ],
     });
     expect(table.props).toMatchObject({ semantics: { role: "grid", value: "job-one" } });
-    expect(childAt(table, 1).props.bindings).toEqual(
+    expect(tableRowAt(table, 0).props.bindings).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ commandId: "selection.previous" }),
         expect.objectContaining({ commandId: "selection.next" }),

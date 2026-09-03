@@ -39,6 +39,7 @@ import { SecretInput } from "../secret-input.ts";
 import { SegmentedControl } from "../segmented-control.ts";
 import { Select } from "../select.ts";
 import { SplitPane } from "../split-pane.ts";
+import { ResizableRegion } from "../resizable-region.ts";
 import { Stack, Sidebar, Navbar, Panel, Focusable } from "../layout.ts";
 import { Box, Column, Overlay, Row } from "../layout-primitives.ts";
 import { StructuredToolParts } from "../structured-tool-parts.ts";
@@ -182,10 +183,40 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     layoutStates,
     { children: sampleText },
   ),
-  component(SplitPane, "SplitPane", "layout", ["panes", "orientation", "split"], layoutStates, {
-    columns: 80,
-    panes: [sampleText, sampleText],
-  }),
+  component(
+    SplitPane,
+    "SplitPane",
+    "layout",
+    ["panes", "orientation", "split", "splitCells", "initialSplitCells", "partStyles"],
+    layoutStates,
+    {
+      columns: 80,
+      panes: [sampleText, sampleText],
+    },
+  ),
+  component(
+    ResizableRegion,
+    "ResizableRegion",
+    "layout",
+    [
+      "children",
+      "axis",
+      "edge",
+      "size",
+      "sizeCells",
+      "width",
+      "height",
+      "minSize",
+      "maxSize",
+      "minWidth",
+      "maxWidth",
+      "minHeight",
+      "maxHeight",
+      "partStyles",
+    ],
+    layoutStates,
+    { columns: 80, children: sampleText },
+  ),
   component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
   component(RichText, "RichText", "content", ["runs", "label", "children"], contentStates, {
     runs: [{ text: "Example" }],
@@ -330,11 +361,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       items: [],
     },
   ),
-  component(Table, "Table", "navigation", ["columns", "rows", "selectedId"], collectionStates, {
-    columns: [],
-    rows: [],
-    viewportColumns: 80,
-  }),
+  component(
+    Table,
+    "Table",
+    "navigation",
+    ["columns", "rows", "selectedId", "loading", "loadingLabel", "partStyles"],
+    collectionStates,
+    {
+      columns: [],
+      rows: [],
+      viewportColumns: 80,
+    },
+  ),
   component(
     Tabs,
     "Tabs",
@@ -544,7 +582,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     virtualizedListImplementation,
     "VirtualizedList",
     "data",
-    ["source", "viewport", "renderItem"],
+    [
+      "source",
+      "viewport",
+      "renderItem",
+      "selection",
+      "selectionController",
+      "activeId",
+      "focusedId",
+      "selectedIds",
+      "selectionAnchorId",
+      "partStyles",
+    ],
     collectionStates,
     {
       source: virtualSource,

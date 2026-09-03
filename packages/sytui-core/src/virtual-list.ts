@@ -31,6 +31,8 @@ export interface VirtualListDataSource<Item> {
   readonly count: number;
   readonly getKey: (index: number) => string;
   readonly getItem: (index: number) => Item;
+  /** Optional source-owned identity lookup used to preserve scroll anchors. */
+  readonly findIndex?: (key: string) => number | undefined;
 }
 
 export interface VirtualListOptions<Item> {
@@ -107,6 +109,7 @@ export class VirtualList<Item> {
   #cache = new Map<number, VirtualListRow<Item>>();
   #seenKeys = new Set<string>();
   #window: VirtualListWindow<Item> | undefined;
+  #anchorKey: string | undefined;
 
   constructor(options: VirtualListOptions<Item>) {
     validateSource(options.source);
@@ -144,6 +147,11 @@ export class VirtualList<Item> {
     return this.#rowHeight;
   }
 
+  /** Stable identity currently held at the top of the visible window. */
+  get anchorKey(): string | undefined {
+    return this.#anchorKey;
+  }
+
   /** Materialize a cached window, visiting only visible plus overscan indices. */
   materialize(): VirtualListResult<VirtualListWindow<Item>> {
     if (this.#window !== undefined) return contractSuccess(this.#window);
@@ -178,7 +186,19 @@ export class VirtualList<Item> {
     if (!Number.isSafeInteger(target)) {
       return virtualListInputFailure("an item delta within the supported range", String(delta));
     }
-    return this.scrollTo(target);
+    return this.scrollTo(Math.max(0, target));
+  }
+
+  /** Reveal a source key when the source can resolve its index without a scan. */
+  scrollToKey(key: string): VirtualListResult<VirtualListWindow<Item>> {
+    try {
+      validateKey(key, 0);
+      const cached = [...this.#cache.values()].find((row) => row.key === key);
+      const index = cached?.index ?? sourceIndexForKey(this.#source, key);
+      return index === undefined ? this.materialize() : this.scrollTo(index);
+    } catch (cause: unknown) {
+      return virtualListFailure(cause, "a source key that can be resolved to an item index");
+    }
   }
 
   /** Resize the list viewport and invalidate width-dependent row projection. */
@@ -204,11 +224,46 @@ export class VirtualList<Item> {
     } catch (cause: unknown) {
       return virtualListFailure(cause, "a bounded keyed data source");
     }
+    const previous = {
+      source: this.#source,
+      count: this.#count,
+      offset: this.#offset,
+      revision: this.#revision,
+      invalidationEpoch: this.#invalidationEpoch,
+      invalidationReason: this.#invalidationReason,
+      cache: this.#cache,
+      window: this.#window,
+      anchorKey: this.#anchorKey,
+    };
+    let nextOffset = clampOffset(this.#offset, source.count, this.#visibleCount());
+    try {
+      if (this.#anchorKey !== undefined) {
+        const anchorIndex = sourceIndexForKey(source, this.#anchorKey);
+        if (anchorIndex !== undefined) {
+          nextOffset = clampOffset(anchorIndex, source.count, this.#visibleCount());
+        }
+      }
+    } catch (cause: unknown) {
+      return virtualListFailure(cause, "a bounded source identity lookup");
+    }
+
     this.#source = source;
     this.#count = source.count;
-    this.#offset = clampOffset(this.#offset, this.#count, this.#visibleCount());
+    this.#offset = nextOffset;
     this.#invalidate("data");
-    return this.materialize();
+    const updated = this.materialize();
+    if (updated.ok) return updated;
+
+    this.#source = previous.source;
+    this.#count = previous.count;
+    this.#offset = previous.offset;
+    this.#revision = previous.revision;
+    this.#invalidationEpoch = previous.invalidationEpoch;
+    this.#invalidationReason = previous.invalidationReason;
+    this.#cache = previous.cache;
+    this.#window = previous.window;
+    this.#anchorKey = previous.anchorKey;
+    return updated;
   }
 
   /** Invalidate source-dependent row data without replacing the source. */
@@ -269,6 +324,7 @@ export class VirtualList<Item> {
     }
     for (const row of rows) this.#cache.set(row.index, row);
     seenKeys.clear();
+    this.#anchorKey = rows.find((row) => row.index === visibleStart)?.key;
     return Object.freeze({
       totalCount: this.#count,
       totalRows,
@@ -294,9 +350,26 @@ function validateSource<Item>(source: VirtualListDataSource<Item>): void {
   ) {
     throw new VirtualListInputError(`source count must be between 0 and ${MAX_VIRTUAL_LIST_ITEMS}`);
   }
-  if (typeof source.getKey !== "function" || typeof source.getItem !== "function") {
+  if (
+    typeof source.getKey !== "function" ||
+    typeof source.getItem !== "function" ||
+    (source.findIndex !== undefined && typeof source.findIndex !== "function")
+  ) {
     throw new VirtualListInputError("source must provide getKey and getItem functions");
   }
+}
+
+function sourceIndexForKey<Item>(
+  source: VirtualListDataSource<Item>,
+  key: string,
+): number | undefined {
+  if (source.findIndex === undefined) return undefined;
+  const index = source.findIndex(key);
+  if (index === undefined || index === -1) return undefined;
+  if (!isSafeInteger(index) || index < 0 || index >= source.count) {
+    throw new VirtualListInputError("source identity lookup must return an existing item index");
+  }
+  return index;
 }
 
 function validateViewport(viewport: VirtualListViewport): void {

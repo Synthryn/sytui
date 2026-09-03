@@ -152,6 +152,7 @@ export {
 export {
   VirtualizationController,
   type VirtualizationControllerOptions,
+  type VirtualizationDispatch,
   type VirtualizationSnapshot,
 } from "./virtualization.ts";
 export {

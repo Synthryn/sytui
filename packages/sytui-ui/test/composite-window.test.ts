@@ -49,6 +49,29 @@ function requiredActiveNode(
   return active;
 }
 
+function requiredSemanticNode(
+  rendered: NativeRendered,
+  role: "grid" | "region" | "row" | "separator",
+  name: string,
+): NativeRendered["scene"]["nodes"][number] {
+  const node = rendered.scene.nodes.find(
+    (candidate) => candidate.semantics?.role === role && candidate.semantics.name === name,
+  );
+  if (node === undefined) throw new Error(`missing ${role} ${name}`);
+  return node;
+}
+
+function requiredTableHeader(rendered: NativeRendered, label: string) {
+  const header = rendered.scene.nodes.find(
+    (candidate) =>
+      candidate.semantics?.role === "row" &&
+      candidate.semantics.name !== undefined &&
+      candidate.semantics.name.startsWith(`${label} `),
+  );
+  if (header === undefined) throw new Error(`missing ${label} header`);
+  return header;
+}
+
 function assertActivePlacement(
   rendered: NativeRendered,
   role: "listitem" | "row" | "treeitem",
@@ -297,8 +320,16 @@ describe("@sytui/ui bounded composite windows", () => {
     expect(active.children).toHaveLength(5);
     assertActivePlacement(rendered, "row");
 
-    const grid = rendered.scene.nodes.find((node) => node.semantics?.role === "grid");
-    expect(grid?.semantics?.relationships).toHaveLength(WINDOW_SIZE + 1);
+    const grid = requiredSemanticNode(rendered, "grid", "releases");
+    const header = requiredTableHeader(rendered, "releases");
+    const body = requiredSemanticNode(rendered, "region", "releases body");
+    const rows = rendered.scene.nodes.filter(isTableRow);
+    const separators = rendered.scene.nodes.filter((node) => node.semantics?.role === "separator");
+    expect(grid.semantics?.relationships).toEqual([header.id, body.id]);
+    expect(body.children).toHaveLength(WINDOW_SIZE * 2);
+    expect(body.semantics?.relationships).toEqual(
+      expect.arrayContaining([...rows.map((row) => row.id), ...separators.map((row) => row.id)]),
+    );
   });
 
   it.each(VIEWPORTS)("keeps an active tree item materialized at %i columns", (columns) => {

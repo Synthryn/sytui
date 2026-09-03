@@ -1,4 +1,13 @@
 export { Stack, Sidebar, Navbar, Panel, Focusable } from "./layout.ts";
+export { ResizableRegion } from "./resizable-region.ts";
+export type {
+  ResizableRegionAxis,
+  ResizableRegionCorner,
+  ResizableRegionEdge,
+  ResizableRegionOrientation,
+  ResizableRegionPartStyles,
+  ResizableRegionProps,
+} from "./resizable-region.ts";
 export { Box, Column, Overlay, Row } from "./layout-primitives.ts";
 export type { BoxProps, ColumnProps, OverlayProps, RowProps } from "./layout-primitives.ts";
 export { Breadcrumb } from "./breadcrumb.ts";
@@ -110,6 +119,7 @@ export type {
   TabsPartStyles,
   TableCell,
   TableColumn,
+  TablePartStyles,
   TableProps,
   TableRow,
   TabsProps,

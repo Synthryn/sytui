@@ -77,6 +77,106 @@ describe("@sytui/ui split pane", () => {
     });
   });
 
+  it("applies typed part styles without changing geometry or interaction routes", () => {
+    const split = SplitPane({
+      id: "styled",
+      columns: 80,
+      splitRatio: 0.25,
+      panes: paneChildren(),
+      className: "root-source",
+      partStyles: {
+        root: { className: "root-part", style: { paint: { background: "surface" } } },
+        primary: { className: "primary-part", style: { paint: { foreground: "accent" } } },
+        divider: { className: "divider-part", style: { paint: { foreground: "warning" } } },
+        secondary: { className: "secondary-part", style: { paint: { background: "canvas" } } },
+      },
+    });
+    const primary = childAt(split, 0);
+    const divider = childAt(split, 1);
+    const secondary = childAt(split, 2);
+
+    expect(split.props.className).toContain("root-source root-part");
+    expect(split.props).toMatchObject({
+      style: { paint: { background: "surface" }, layout: { direction: "row" } },
+    });
+    expect(primary.props).toMatchObject({
+      className: "primary-part",
+      style: { paint: { foreground: "accent" }, layout: { width: { kind: "cells", value: 20 } } },
+    });
+    expect(divider.props).toMatchObject({
+      className: "divider-part",
+      style: { paint: { foreground: "warning" }, interaction: { focusable: true } },
+    });
+    expect(secondary.props).toMatchObject({
+      className: "secondary-part",
+      style: { paint: { background: "canvas" }, layout: { width: { kind: "cells", value: 59 } } },
+    });
+    expect(propArrayItem(divider, "bindings", 3)).toMatchObject({
+      commandId: "split-pane.resize",
+      pointerRoutes: [{ gesture: "drag", button: "primary" }],
+      keyboardRoutes: [{ keys: ["Enter"] }],
+    });
+  });
+
+  it("supports explicit cell sizes and gives controlled values precedence", () => {
+    const initialCells = SplitPane({
+      columns: 80,
+      panes: paneChildren(),
+      initialSplitCells: 12,
+    });
+    const controlledCells = SplitPane({
+      columns: 80,
+      panes: paneChildren(),
+      initialSplitCells: 12,
+      splitCells: 18,
+      splitRatio: 0.8,
+    });
+    const controlledRatio = SplitPane({
+      columns: 80,
+      panes: paneChildren(),
+      initialSplitCells: 12,
+      splitRatio: 0.8,
+    });
+
+    expect(childAt(initialCells, 0).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 12 } } },
+    });
+    expect(childAt(initialCells, 2).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 67 } } },
+    });
+    expect(childAt(controlledCells, 0).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 18 } } },
+    });
+    expect(childAt(controlledCells, 2).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 61 } } },
+    });
+    expect(childAt(controlledRatio, 0).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 63 } } },
+    });
+  });
+
+  it("keeps a forced one-cell divider usable in tiny non-compact layouts", () => {
+    const split = SplitPane({
+      columns: 1,
+      compact: false,
+      panes: paneChildren(),
+    });
+
+    expect(childAt(split, 0).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 0 } } },
+    });
+    expect(childAt(split, 1).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 1 } } },
+    });
+    expect(childAt(split, 2).props).toMatchObject({
+      style: { layout: { width: { kind: "cells", value: 0 } } },
+    });
+    expect(childAt(split, 1).props).toMatchObject({
+      style: { interaction: { focusable: true, disabled: false } },
+      semantics: { role: "separator" },
+    });
+  });
+
   it("accepts JSX children and stacks safely in compact mode", () => {
     const split = SplitPane({
       label: "details",

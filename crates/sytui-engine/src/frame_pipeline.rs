@@ -626,13 +626,20 @@ fn materialize_surface_for_node(
     let run = text_run_for_node(node, text)?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
-    let frame = if let Some((top_line, left_column)) = input_viewport(node)? {
+    let frame = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
         let height = usize::try_from(placement.content_rect.height).map_err(|_| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "input placement height cannot be represented by the frame pipeline",
             ))
         })?;
-        buffer.layout_with_input_viewport(width, height, top_line, left_column, layout_options)?
+        buffer.layout_with_input_viewport(
+            width,
+            height,
+            top_line,
+            left_column,
+            wrap,
+            layout_options,
+        )?
     } else {
         buffer.layout(width, layout_options)?
     };
@@ -756,12 +763,23 @@ fn input_layout_options(
 
 fn input_viewport(
     node: &crate::node::RetainedNode,
-) -> Result<Option<(usize, usize)>, FramePipelineError> {
+) -> Result<Option<(usize, usize, bool)>, FramePipelineError> {
     let top_line = input_offset(node, "inputViewportTopLine", usize::MAX)?;
     let left_column = input_offset(node, "inputViewportLeftColumn", usize::MAX)?;
     match (top_line, left_column) {
         (None, None) => Ok(None),
-        (Some(top_line), Some(left_column)) => Ok(Some((top_line, left_column))),
+        (Some(top_line), Some(left_column)) => {
+            let wrap = match node.properties.get("inputWrap") {
+                None => false,
+                Some(PropertyValue::Bool(value)) => *value,
+                Some(_) => {
+                    return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                        "inputWrap must be a boolean",
+                    )));
+                }
+            };
+            Ok(Some((top_line, left_column, wrap)))
+        }
         _ => Err(FramePipelineError::Engine(EngineError::invalid_input(
             "input viewport requires both top-line and left-column offsets",
         ))),

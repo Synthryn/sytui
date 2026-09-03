@@ -11,6 +11,7 @@ import {
   type TextInputNavigationCache,
   type TextLineRange,
   type TextInputWordPolicy,
+  visualClusterWidth,
   wordRangeAt,
 } from "./text-input-navigation.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
@@ -27,6 +28,8 @@ export interface TextInputPointerContext {
   readonly disabled: boolean;
   readonly navigation: TextInputNavigationCache;
   readonly metrics: TextInputMetricsCache;
+  /** Visual rows supplied by a wrapping textarea; logical rows otherwise. */
+  readonly lines?: readonly TextLineRange[];
   readonly wordPolicy: TextInputWordPolicy;
   readonly anchor: number;
   readonly pointerAnchor: number | undefined;
@@ -196,9 +199,11 @@ function pointerOffset(
   return textInputOffsetAt(
     { column, row },
     context.snapshot.viewport,
-    context.navigation.lines(value),
+    context.lines ?? context.navigation.lines(value),
     metrics.boundaries,
     metrics.widths,
+    value,
+    context.snapshot.viewport.width,
   );
 }
 
@@ -216,6 +221,8 @@ export function textInputOffsetAt(
   lines: readonly TextLineRange[],
   boundaries: readonly number[],
   widths: readonly number[],
+  value = "",
+  columns = Number.MAX_SAFE_INTEGER,
 ): number | undefined {
   if (
     !Number.isSafeInteger(position.column) ||
@@ -240,7 +247,7 @@ export function textInputOffsetAt(
 
   let cell = 0;
   for (let index = visibleStart; index < last; index += 1) {
-    const width = Math.max(1, widths[index] ?? 1);
+    const width = visualClusterWidth(value, boundaries, widths, index, cell, columns);
     const midpoint = cell + Math.max(1, Math.ceil(width / 2));
     if (position.column < midpoint) return boundaries[index];
     cell += width;

@@ -279,6 +279,7 @@ export const Editor: CatalogueComponent<EditorProps> = (props: EditorProps): UIE
       value: controllerValue ?? value,
       placeholder,
       multiline: true,
+      ...(controllerWrapEnabled(snapshot) ? { inputWrap: true } : {}),
       style: editorStyle(rest.style, editorWidth, editorHeight, feedback.unavailable),
       semantics: editorSemantics(
         rest.semantics,
@@ -304,6 +305,11 @@ export type { EditorProps, PopoverProps };
 type EditorViewport = NonNullable<EditorProps["controller"]>["snapshot"]["viewport"];
 type EditorSnapshot = NonNullable<EditorProps["controller"]>["snapshot"];
 type EditorStatus = NonNullable<EditorProps["status"]>;
+
+function controllerWrapEnabled(snapshot: EditorSnapshot | undefined): boolean {
+  if (snapshot === undefined || !("wrap" in snapshot)) return false;
+  return typeof snapshot.wrap === "boolean" && snapshot.wrap;
+}
 
 function selectionForEditorSnapshot(
   snapshot: EditorSnapshot | undefined,

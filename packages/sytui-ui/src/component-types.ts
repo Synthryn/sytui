@@ -250,6 +250,10 @@ export interface TableRow {
   readonly commandId?: string;
 }
 
+export type TablePartStyles = UIPartStyles<
+  "root" | "header" | "body" | "row" | "cell" | "separator" | "empty" | "loading"
+>;
+
 export interface TableProps extends UICommonProps {
   readonly label?: string;
   readonly columns: readonly TableColumn[];
@@ -261,6 +265,9 @@ export interface TableProps extends UICommonProps {
   readonly maxVisibleItems?: number;
   readonly rowCommandId?: string;
   readonly emptyLabel?: string;
+  readonly loading?: boolean;
+  readonly loadingLabel?: string;
+  readonly partStyles?: TablePartStyles;
   /** Adds arrow/Home/End routes to each enabled row. */
   readonly navigation?: boolean;
   /** Optional headless selection state used when row identity matches. */

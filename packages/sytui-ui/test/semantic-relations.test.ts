@@ -88,11 +88,13 @@ describe("@sytui/ui semantic relationship fixtures", () => {
     );
     const grid = semanticNode(scene, "grid", "jobs");
     const header = semanticNode(scene, "row", "jobs columns");
+    const body = semanticNode(scene, "region", "jobs body");
     const rows = [semanticNode(scene, "row", "row build"), semanticNode(scene, "row", "row test")];
     const cells = scene.nodes.filter((node) => node.semantics?.role === "cell");
 
-    expect(grid.semantics?.relationships).toEqual(
-      expect.arrayContaining([header.id, ...rows.map((row) => row.id)]),
+    expect(grid.semantics?.relationships).toEqual([header.id, body.id]);
+    expect(body.semantics?.relationships).toEqual(
+      expect.arrayContaining(rows.map((row) => row.id)),
     );
     expect(cells).toHaveLength(4);
     for (const row of rows) {

@@ -52,6 +52,7 @@ const SEMANTICS: Readonly<
   Drawer: ["menu", "region"],
   StatusBar: ["status", "button"],
   StatusState: ["status"],
+  ResizableRegion: ["region", "separator"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -59,11 +60,15 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   Input: ["root", "input"],
   Tabs: ["root", "tablist", "tab", "tabpanel"],
   List: ["root", "item"],
+  SplitPane: ["root", "primary", "divider", "secondary"],
+  Table: ["root", "header", "body", "row", "cell", "separator", "empty", "loading"],
+  VirtualizedList: ["root", "viewport", "item", "placeholder"],
   Dialog: ["root", "content", "backdrop"],
   Popover: ["root", "content", "backdrop"],
   Drawer: ["root", "content", "backdrop"],
   StatusBar: ["root", "item", "value"],
   StatusState: ["root", "message", "description"],
+  ResizableRegion: ["root", "content", "handle"],
 });
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
@@ -71,11 +76,13 @@ const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> =
   Input: ["focus", "blur", "input", "change"],
   Tabs: ["focus", "blur", "select", "change"],
   List: ["focus", "blur", "select", "scroll"],
+  SplitPane: ["focus", "blur", "change"],
   Dialog: ["open", "close", "focus"],
   Popover: ["open", "close", "focus"],
   Drawer: ["open", "close", "focus"],
   StatusBar: ["update", "activate"],
   StatusState: ["update"],
+  ResizableRegion: ["focus", "blur", "change"],
 });
 
 export function registerCatalogueComponents(components: Readonly<Record<string, unknown>>): void {

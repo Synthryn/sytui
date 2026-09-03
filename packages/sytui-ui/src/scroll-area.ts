@@ -214,7 +214,12 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
     ...rest
   } = props;
   const disabled = rest.style?.interaction?.disabled === true;
-  const row = controller?.snapshot.offset ?? scrollbar?.offset ?? offsetRow;
+  const row =
+    (controller !== undefined && !controllerDisposed(controller)
+      ? controller.snapshot.offset
+      : undefined) ??
+    scrollbar?.offset ??
+    offsetRow;
   const routedBindings =
     bindings ?? scrollBindings(scrollCommandId, label, scrollbar !== undefined);
   return NativeScrollArea(
@@ -228,7 +233,7 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
         mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
         {
           disabled,
-          focusable: !disabled,
+          focusable: rest.style?.interaction?.focusable ?? !disabled,
         },
       ),
       semantics: withRole(
@@ -278,6 +283,11 @@ function scrollBindings(
 function scrollValue(offset: number, scrollbar: ScrollBarModel | undefined): string {
   if (scrollbar === undefined) return `row ${String(offset)}`;
   return `row ${String(offset)} of ${String(scrollbar.contentSize)}`;
+}
+
+function controllerDisposed(controller: VirtualizationController): boolean {
+  const value: unknown = Reflect.get(controller, "disposed");
+  return value === true;
 }
 
 function boundedDimension(value: number): number {

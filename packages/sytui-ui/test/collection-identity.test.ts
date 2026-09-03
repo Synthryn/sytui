@@ -18,6 +18,16 @@ function childAt(element: UIElement, index: number): UIElement {
   return child;
 }
 
+function tableRowIds(element: UIElement): readonly string[] {
+  return childAt(element, 1)
+    .children.filter((_child, index) => index % 2 === 1)
+    .map((child) => {
+      const id = child.props.id;
+      if (typeof id !== "string") throw new Error("expected a stable table row id");
+      return id;
+    });
+}
+
 function render(element: UIElement): NativeRendered {
   const result = renderNative(element, {
     sessionGeneration: 1n,
@@ -168,21 +178,19 @@ describe("@sytui/ui collection identity", () => {
 
   it("keeps table descendants keyed when rows reorder", () => {
     expect(
-      childIds(
+      tableRowIds(
         table([
           { id: "beta", cells: ["b"] },
           { id: "alpha", cells: ["a"] },
         ]),
-        1,
       ),
     ).toEqual(["stable-table:table-row:key-beta", "stable-table:table-row:key-alpha"]);
     expect(
-      childIds(
+      tableRowIds(
         table([
           { id: "alpha", cells: ["a"] },
           { id: "beta", cells: ["b"] },
         ]),
-        1,
       ),
     ).toEqual(["stable-table:table-row:key-alpha", "stable-table:table-row:key-beta"]);
   });
