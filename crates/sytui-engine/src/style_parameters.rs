@@ -654,7 +654,7 @@ impl StyleParameterStore {
     }
 }
 
-fn validate_parameter_name(name: &str) -> Result<(), StyleParameterError> {
+pub(crate) fn validate_parameter_name(name: &str) -> Result<(), StyleParameterError> {
     if name.is_empty() || name.len() > MAX_STYLE_PARAMETER_NAME_BYTES {
         return Err(StyleParameterError::new(
             StyleParameterErrorKind::InvalidName,

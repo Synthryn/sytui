@@ -61,6 +61,8 @@ pub enum StyleBundleErrorKind {
     InvalidEncoding,
     /// The bundle catalog identity differs from the requested catalog.
     CatalogMismatch,
+    /// A program was compiled against a different theme generation/identity.
+    ThemeMismatch,
     /// The embedded registry identity differs from the catalog identity.
     RegistryMismatch,
     /// A program or typed value is not valid for the catalog.
@@ -910,6 +912,14 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
                 "style program catalog identity does not match the bundle catalog",
             ));
         }
+        if program.theme_identity() != self.theme.identity
+            || program.theme_generation() != self.theme.generation
+        {
+            return Err(StyleBundleError::new(
+                StyleBundleErrorKind::ThemeMismatch,
+                "style program theme identity or generation does not match the bundle theme",
+            ));
+        }
         let provenance = collect_bounded(
             provenance,
             MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE,
@@ -958,13 +968,24 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         validate_theme_metadata(&self.theme)?;
         let mut candidates = Vec::with_capacity(self.programs.len());
         for input in self.programs {
-            candidates.push(candidate_from_program(self.catalog, input)?);
+            candidates.push(candidate_from_program(
+                self.catalog,
+                self.theme.identity,
+                self.theme.generation,
+                input,
+            )?);
         }
         candidates.sort_by(|left, right| left.semantic_key.cmp(&right.semantic_key));
         let mut deduplicated: Vec<CandidateProgram> = Vec::with_capacity(candidates.len());
         for candidate in candidates {
             if let Some(previous) = deduplicated.last_mut() {
                 if previous.semantic_key == candidate.semantic_key {
+                    if encode_candidate_provenance(&candidate)?
+                        < encode_candidate_provenance(previous)?
+                    {
+                        previous.declarations.clone_from(&candidate.declarations);
+                        previous.parameters.clone_from(&candidate.parameters);
+                    }
                     previous.provenance.extend(candidate.provenance);
                     previous.provenance.sort_unstable();
                     previous.provenance.dedup();
@@ -1115,9 +1136,18 @@ impl CandidateProgram {
 
 fn candidate_from_program(
     catalog: &StyleCatalog,
+    theme_identity: StyleThemeIdentity,
+    theme_generation: u64,
     input: ProgramInput,
 ) -> Result<CandidateProgram, StyleBundleError> {
     let program = input.program;
+    if program.theme_identity() != theme_identity || program.theme_generation() != theme_generation
+    {
+        return Err(StyleBundleError::new(
+            StyleBundleErrorKind::ThemeMismatch,
+            "style program theme identity or generation does not match the bundle theme",
+        ));
+    }
     if program.len() > MAX_STYLE_PROGRAM_DECLARATIONS {
         return Err(StyleBundleError::limit("style program declaration limit exceeded"));
     }
@@ -1164,6 +1194,13 @@ fn candidate_parameters(
             slot.source(),
             slot.expression(),
         )?;
+        crate::style_parameters::validate_parameter_name(declaration.name())
+            .map_err(|error| StyleBundleError::invalid_program(error.to_string()))?;
+        if declaration.name() != slot.expression().name() {
+            return Err(StyleBundleError::invalid_program(
+                "style parameter name differs from its structured expression",
+            ));
+        }
         if declaration.value_type() != slot.value_type() {
             return Err(StyleBundleError::invalid_program(
                 "style program parameter schema differs from its slot schema",
@@ -1346,6 +1383,13 @@ fn validate_programs(
             ));
         }
         for parameter in &program.parameters {
+            crate::style_parameters::validate_parameter_name(&parameter.name)
+                .map_err(|error| StyleBundleError::invalid_program(error.to_string()))?;
+            if parameter.name != parameter.expression.name() {
+                return Err(StyleBundleError::invalid_program(
+                    "style bundle parameter name differs from its structured expression",
+                ));
+            }
             let Some(entry) = catalog.get(parameter.property) else {
                 return Err(StyleBundleError::invalid_program(
                     "style bundle parameter property is absent from the catalog",
@@ -1413,6 +1457,13 @@ fn validate_programs_against_registry(
 ) -> Result<(), StyleBundleError> {
     for program in programs {
         for parameter in &program.parameters {
+            crate::style_parameters::validate_parameter_name(&parameter.name)
+                .map_err(|error| StyleBundleError::invalid_program(error.to_string()))?;
+            if parameter.name != parameter.expression.name() {
+                return Err(StyleBundleError::invalid_program(
+                    "style bundle parameter name differs from its structured expression",
+                ));
+            }
             let Some(entry) = registry.get(parameter.property) else {
                 return Err(StyleBundleError::invalid_program(
                     "style bundle parameter property is absent from the registry",
@@ -1619,6 +1670,25 @@ fn bounded_count(value: u32, maximum: usize) -> Result<usize, StyleBundleError> 
 fn encode_candidate_semantic(candidate: &CandidateProgram) -> Result<Vec<u8>, StyleBundleError> {
     let mut writer = Writer::new();
     write_semantic_candidate(&mut writer, candidate)?;
+    Ok(writer.finish())
+}
+
+fn encode_candidate_provenance(candidate: &CandidateProgram) -> Result<Vec<u8>, StyleBundleError> {
+    let mut writer = Writer::new();
+    writer.u32(
+        u32::try_from(candidate.parameters.len())
+            .map_err(|_| StyleBundleError::overflow("parameter count overflowed"))?,
+    );
+    for parameter in &candidate.parameters {
+        write_span(&mut writer, parameter.source)?;
+    }
+    writer.u32(
+        u32::try_from(candidate.declarations.len())
+            .map_err(|_| StyleBundleError::overflow("declaration count overflowed"))?,
+    );
+    for declaration in &candidate.declarations {
+        write_token_provenance(&mut writer, &declaration.provenance)?;
+    }
     Ok(writer.finish())
 }
 
