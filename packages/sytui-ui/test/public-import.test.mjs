@@ -42,6 +42,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "RichText",
   "ResponsiveShell",
   "Row",
+  "ResizableRegion",
   "ScrollArea",
   "SegmentedControl",
   "Select",

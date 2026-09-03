@@ -52,6 +52,7 @@ const SEMANTICS: Readonly<
   Drawer: ["menu", "region"],
   StatusBar: ["status", "button"],
   StatusState: ["status"],
+  ResizableRegion: ["region", "separator"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -64,6 +65,7 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   Drawer: ["root", "content", "backdrop"],
   StatusBar: ["root", "item", "value"],
   StatusState: ["root", "message", "description"],
+  ResizableRegion: ["root", "content", "handle"],
 });
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
@@ -76,6 +78,7 @@ const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> =
   Drawer: ["open", "close", "focus"],
   StatusBar: ["update", "activate"],
   StatusState: ["update"],
+  ResizableRegion: ["focus", "blur", "change"],
 });
 
 export function registerCatalogueComponents(components: Readonly<Record<string, unknown>>): void {

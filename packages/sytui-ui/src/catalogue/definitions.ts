@@ -39,6 +39,7 @@ import { SecretInput } from "../secret-input.ts";
 import { SegmentedControl } from "../segmented-control.ts";
 import { Select } from "../select.ts";
 import { SplitPane } from "../split-pane.ts";
+import { ResizableRegion } from "../resizable-region.ts";
 import { Stack, Sidebar, Navbar, Panel, Focusable } from "../layout.ts";
 import { Box, Column, Overlay, Row } from "../layout-primitives.ts";
 import { StructuredToolParts } from "../structured-tool-parts.ts";
@@ -186,6 +187,14 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     columns: 80,
     panes: [sampleText, sampleText],
   }),
+  component(
+    ResizableRegion,
+    "ResizableRegion",
+    "layout",
+    ["children", "axis", "edge", "size", "sizeCells", "minSize", "maxSize", "partStyles"],
+    layoutStates,
+    { columns: 80, children: sampleText },
+  ),
   component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
   component(RichText, "RichText", "content", ["runs", "label", "children"], contentStates, {
     runs: [{ text: "Example" }],

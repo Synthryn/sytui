@@ -52,6 +52,7 @@ import { Combobox } from "./combobox.ts";
 import { ContextMenu } from "./context-menu.ts";
 import { Menu } from "./menu.ts";
 import { SplitPane } from "./split-pane.ts";
+import { ResizableRegion } from "./resizable-region.ts";
 import { DataGrid } from "./data-grid.ts";
 import { Dialog } from "./dialog.ts";
 import type { CatalogueComponent } from "./component-types.ts";
@@ -278,6 +279,7 @@ export {
   RadioGroup,
   RichText,
   Row,
+  ResizableRegion,
   Sidebar,
   ScrollArea,
   SegmentedControl,
@@ -487,6 +489,20 @@ export {
   MAX_SPLIT_PANE_DIMENSION,
 } from "./split-pane.ts";
 export type { SplitPaneOrientation, SplitPaneProps } from "./split-pane.ts";
+export {
+  DEFAULT_RESIZABLE_REGION_COLUMNS,
+  DEFAULT_RESIZABLE_REGION_ROWS,
+  MAX_RESIZABLE_REGION_DIMENSION,
+  MAX_RESIZABLE_REGION_LABEL_LENGTH,
+} from "./resizable-region.ts";
+export type {
+  ResizableRegionAxis,
+  ResizableRegionCorner,
+  ResizableRegionEdge,
+  ResizableRegionOrientation,
+  ResizableRegionPartStyles,
+  ResizableRegionProps,
+} from "./resizable-region.ts";
 export { EmptyState, FailureState, LoadingState, StatusState } from "./states.ts";
 export type {
   EmptyStateProps,
