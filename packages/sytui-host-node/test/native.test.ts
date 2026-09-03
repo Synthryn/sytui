@@ -151,7 +151,7 @@ function validAttestationFixture(): Record<string, unknown> {
     spec: {
       contractId: "sytui.native.slice",
       contractRevision: "0.2",
-      specRevision: "0.9",
+      specRevision: "0.10",
       nativeManifestDigest: "a".repeat(64),
       specManifestDigest: "a".repeat(64),
     },
@@ -331,7 +331,7 @@ describe("host native loader", () => {
       packageName: "@sytui/host-node",
       contractId: "sytui.native.slice",
       contractRevision: "0.2",
-      specRevision: "0.9",
+      specRevision: "0.10",
       napiVersion: 4,
     });
     expect(basename(resolveNativeArtifactPath())).toBe("sytui-napi.node");
