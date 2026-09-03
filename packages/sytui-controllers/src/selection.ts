@@ -19,7 +19,6 @@ import {
   dispatchResult,
   enabledIds,
   enabledIndex,
-  enabledIndices,
   initialActiveId,
   initialAnchorId,
   initialSelectedIds,
