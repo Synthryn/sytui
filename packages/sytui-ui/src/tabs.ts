@@ -5,8 +5,9 @@ import {
   fraction,
   mergeInteraction,
   mergeLayout,
-  withRole,
+  mergeUIStyle,
   withRelationships,
+  withRole,
   withTabState,
 } from "./component-helpers.ts";
 import {
@@ -20,6 +21,7 @@ import {
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import { selectionMarker } from "./selection.ts";
+import { mergeUIClassName } from "./theme.ts";
 import type { CatalogueComponent, TabItem, TabsProps } from "./component-types.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
 
@@ -36,29 +38,23 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
     label = "tabs",
     controller,
     bindings,
+    className: sourceClassName,
+    partStyles,
     ...rest
   } = props;
-  const selection =
-    controller === undefined
-      ? undefined
-      : matchingSelectionSnapshot(
-          controller.snapshot,
-          items.map((item) => item.id),
-        );
+  const selection = tabsSelection(controller, items);
   const activeIndex = activeTabIndex(items, activeId, selection?.activeIndex);
   const active = activeIndex < 0 ? undefined : items[activeIndex];
-  const enabledCount = items.reduce((count, item) => count + (item.disabled === true ? 0 : 1), 0);
-  const surfaceDisabled = enabledCount === 0 || rest.style?.interaction?.disabled === true;
+  const enabledCount = enabledTabCount(items);
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const surfaceDisabled = enabledCount === 0 || rootStyle?.interaction?.disabled === true;
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const itemKeys = collectionItemKeys(items.map((item) => item.id));
   const ownerId = tabsOwnerId(props);
   const tabListId = suffixedId(ownerId, "tablist");
   const panelId = suffixedId(ownerId, "panel");
-  const tabIds = items
-    .map((item, index) => scopedNodeId(ownerId, "tab", itemKeys[index], index))
-    .filter((id): id is NonNullable<typeof id> => id !== undefined);
-  const activeTabId =
-    activeIndex < 0 ? undefined : scopedNodeId(ownerId, "tab", itemKeys[activeIndex], activeIndex);
+  const tabIds = tabIdsFor(ownerId, itemKeys, items.length);
+  const activeTabId = activeTabIdFor(ownerId, itemKeys, activeIndex);
   const tabChildren = renderTabChildren({
     activeIndex,
     itemKeys,
@@ -67,60 +63,44 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
     panelId,
     routedBindings,
     surfaceDisabled,
+    partStyles,
   });
-  const tabList = NativeView(
-    cleanProps({
-      id: tabListId,
-      label: `${label} list`,
-      children: tabChildren,
-      style: mergeInteraction(
-        mergeLayout(undefined, { direction: "row", gap: 1, overflow: "scroll" }),
-        { disabled: surfaceDisabled, focusable: false },
-      ),
-      semantics: withRole(
-        withRelationships(
-          {
-            value: active?.label ?? emptyLabel,
-            ...(surfaceDisabled ? { state: { disabled: true } } : {}),
-          },
-          tabIds,
-        ),
-        "tablist",
-        `${label} list`,
-      ),
-    }),
-  );
-  const panel = NativeView(
-    cleanProps({
-      id: panelId,
-      label: active?.label ?? `${label} panel`,
-      children: active?.panel ?? children ?? Text({ text: emptyLabel, tone: "muted" }),
-      style: mergeInteraction(mergeLayout(undefined, { overflow: "clip" }), {
-        disabled: surfaceDisabled,
-        focusable: active !== undefined && !surfaceDisabled,
-      }),
-      semantics: withRole(
-        withRelationships(
-          {
-            value: active?.label ?? emptyLabel,
-            state: { disabled: surfaceDisabled },
-          },
-          activeTabId === undefined ? [] : [activeTabId],
-        ),
-        "tabpanel",
-        active?.label ?? `${label} panel`,
-      ),
-    }),
-  );
+  const tabList = renderTabList({
+    active,
+    emptyLabel,
+    id: tabListId,
+    label,
+    partStyle: partStyles?.tablist,
+    surfaceDisabled,
+    tabChildren,
+    tabIds,
+  });
+  const panel = renderTabPanel({
+    active,
+    activeTabId,
+    children,
+    emptyLabel,
+    id: panelId,
+    label,
+    partStyle: partStyles?.tabpanel,
+    surfaceDisabled,
+  });
   return NativeView(
     cleanProps({
       ...rest,
       children: [tabList, panel],
       label,
-      style: mergeInteraction(mergeLayout(rest.style, { direction: "column", overflow: "clip" }), {
-        disabled: surfaceDisabled,
-        focusable: false,
-      }),
+      className: mergeUIClassName(sourceClassName, partStyles?.root?.className),
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
+          partStyles?.root?.style,
+        ),
+        {
+          disabled: surfaceDisabled,
+          focusable: false,
+        },
+      ),
       semantics: withRole(
         withRelationships(
           {
@@ -137,6 +117,125 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
 };
 
 export type { TabItem, TabsProps };
+
+function tabsSelection(
+  controller: TabsProps["controller"],
+  items: readonly TabItem[],
+): ReturnType<typeof matchingSelectionSnapshot> {
+  return controller === undefined
+    ? undefined
+    : matchingSelectionSnapshot(
+        controller.snapshot,
+        items.map((item) => item.id),
+      );
+}
+
+function enabledTabCount(items: readonly TabItem[]): number {
+  return items.reduce((count, item) => count + (item.disabled === true ? 0 : 1), 0);
+}
+
+function tabIdsFor(
+  ownerId: UIKey,
+  itemKeys: readonly (UIKey | undefined)[],
+  itemCount: number,
+): readonly UIKey[] {
+  return Array.from({ length: itemCount }, (_, index) =>
+    scopedNodeId(ownerId, "tab", itemKeys[index], index),
+  ).filter((id): id is NonNullable<typeof id> => id !== undefined);
+}
+
+function activeTabIdFor(
+  ownerId: UIKey,
+  itemKeys: readonly (UIKey | undefined)[],
+  activeIndex: number,
+): UIKey | undefined {
+  return activeIndex < 0
+    ? undefined
+    : scopedNodeId(ownerId, "tab", itemKeys[activeIndex], activeIndex);
+}
+
+interface TabListRenderOptions {
+  readonly active: TabItem | undefined;
+  readonly emptyLabel: string;
+  readonly id: UIKey | undefined;
+  readonly label: string;
+  readonly partStyle: NonNullable<TabsProps["partStyles"]>["tablist"];
+  readonly surfaceDisabled: boolean;
+  readonly tabChildren: readonly UIElement[];
+  readonly tabIds: readonly UIKey[];
+}
+
+function renderTabList(options: TabListRenderOptions): UIElement {
+  return NativeView(
+    cleanProps({
+      id: options.id,
+      label: `${options.label} list`,
+      children: options.tabChildren,
+      className: options.partStyle?.className,
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(undefined, { direction: "row", gap: 1, overflow: "scroll" }),
+          options.partStyle?.style,
+        ),
+        { disabled: options.surfaceDisabled, focusable: false },
+      ),
+      semantics: withRole(
+        withRelationships(
+          {
+            value: options.active?.label ?? options.emptyLabel,
+            ...(options.surfaceDisabled ? { state: { disabled: true } } : {}),
+          },
+          options.tabIds,
+        ),
+        "tablist",
+        `${options.label} list`,
+      ),
+    }),
+  );
+}
+
+interface TabPanelRenderOptions {
+  readonly active: TabItem | undefined;
+  readonly activeTabId: UIKey | undefined;
+  readonly children: TabsProps["children"];
+  readonly emptyLabel: string;
+  readonly id: UIKey | undefined;
+  readonly label: string;
+  readonly partStyle: NonNullable<TabsProps["partStyles"]>["tabpanel"];
+  readonly surfaceDisabled: boolean;
+}
+
+function renderTabPanel(options: TabPanelRenderOptions): UIElement {
+  return NativeView(
+    cleanProps({
+      id: options.id,
+      label: options.active?.label ?? `${options.label} panel`,
+      children:
+        options.active?.panel ??
+        options.children ??
+        Text({ text: options.emptyLabel, tone: "muted" }),
+      className: options.partStyle?.className,
+      style: mergeInteraction(
+        mergeUIStyle(mergeLayout(undefined, { overflow: "clip" }), options.partStyle?.style),
+        {
+          disabled: options.surfaceDisabled,
+          focusable: options.active !== undefined && !options.surfaceDisabled,
+        },
+      ),
+      semantics: withRole(
+        withRelationships(
+          {
+            value: options.active?.label ?? options.emptyLabel,
+            state: { disabled: options.surfaceDisabled },
+          },
+          options.activeTabId === undefined ? [] : [options.activeTabId],
+        ),
+        "tabpanel",
+        options.active?.label ?? `${options.label} panel`,
+      ),
+    }),
+  );
+}
 
 function tabsOwnerId(props: TabsProps): UIKey {
   if (props.id !== undefined) return props.id;
@@ -156,6 +255,7 @@ interface TabRenderOptions {
   readonly panelId: UIKey | undefined;
   readonly routedBindings: TabsProps["bindings"];
   readonly surfaceDisabled: boolean;
+  readonly partStyles: TabsProps["partStyles"];
 }
 
 function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
@@ -179,8 +279,16 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
         ],
         label: item.label,
         children: selected ? [selectionMarker(), tabLabel] : tabLabel,
+        className: options.partStyles?.tab?.className,
         style: mergeInteraction(
-          mergeLayout(undefined, { direction: "row", width: fraction(1), overflow: "clip" }),
+          mergeUIStyle(
+            mergeLayout(undefined, {
+              direction: "row",
+              width: fraction(1),
+              overflow: "clip",
+            }),
+            options.partStyles?.tab?.style,
+          ),
           { disabled, focusable: selected },
         ),
         semantics: withRole(

@@ -19,11 +19,17 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withDisabled,
   withRole,
   withValue,
 } from "./component-helpers.ts";
-import { cleanProps, dismissBindings, editorBindings } from "./component-utils.ts";
+import {
+  applyPartStyleToChild,
+  cleanProps,
+  dismissBindings,
+  editorBindings,
+} from "./component-utils.ts";
 import type { CatalogueComponent, EditorProps, PopoverProps } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
@@ -49,6 +55,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     controller,
     className: sourceClassName,
     bindings,
+    partStyles,
     ...rest
   } = props;
   if (!(controller?.snapshot.open ?? open)) {
@@ -67,31 +74,66 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     ...rest.semantics,
     ...(description === undefined ? {} : { description }),
   };
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children: withModalBackdrop(anchoredPopoverChildren(children, anchorId, label), layer),
+      children: popoverChildren(children, anchorId, label, layer, partStyles),
       layer,
-      className: mergeUIClassName(
-        rest.style?.recipe === undefined && !transparent ? "bg-surface" : undefined,
-        sourceClassName,
-      ),
-      style: mergeInteraction(
-        mergeLayout(rest.style, {
-          direction: rest.style?.layout?.direction ?? "column",
-          overflow: rest.style?.layout?.overflow ?? "clip",
-        }),
-        {
-          disabled: false,
-          focusable: true,
-        },
-      ),
+      className: popoverClassName(rootStyle, sourceClassName, transparent, partStyles),
+      style: popoverStyle(rest.style, rootStyle, partStyles),
       semantics: withRole(sourceSemantics, role, label),
       bindings:
         bindings ?? (dismissible ? dismissBindings(closeCommandId, `close ${label}`) : undefined),
     }),
   );
 };
+
+function popoverChildren(
+  children: UIChild | undefined,
+  anchorId: PopoverProps["anchorId"],
+  label: string,
+  layer: string,
+  partStyles: PopoverProps["partStyles"],
+): UIChild | undefined {
+  return withModalBackdrop(
+    anchoredPopoverChildren(applyPartStyleToChild(children, partStyles?.content), anchorId, label),
+    layer,
+    partStyles?.backdrop,
+  );
+}
+
+function popoverClassName(
+  rootStyle: PopoverProps["style"],
+  sourceClassName: PopoverProps["className"],
+  transparent: boolean,
+  partStyles: PopoverProps["partStyles"],
+): PopoverProps["className"] {
+  return mergeUIClassName(
+    mergeUIClassName(
+      rootStyle?.recipe === undefined && !transparent ? "bg-surface" : undefined,
+      sourceClassName,
+    ),
+    partStyles?.root?.className,
+  );
+}
+
+function popoverStyle(
+  sourceStyle: PopoverProps["style"],
+  rootStyle: PopoverProps["style"],
+  partStyles: PopoverProps["partStyles"],
+): PopoverProps["style"] {
+  return mergeInteraction(
+    mergeUIStyle(
+      mergeLayout(sourceStyle, {
+        direction: rootStyle?.layout?.direction ?? "column",
+        overflow: rootStyle?.layout?.overflow ?? "clip",
+      }),
+      partStyles?.root?.style,
+    ),
+    { disabled: false, focusable: true },
+  );
+}
 
 function anchoredPopoverChildren(
   children: UIChild | undefined,

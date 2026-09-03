@@ -31,8 +31,8 @@ export interface CatalogueContract {
   readonly semantics: readonly UISemanticRole[];
   /** Theme recipe used by the first-party implementation, when one exists. */
   readonly defaultRecipe: UIThemeRecipeName | null;
-  /** The supported override order: recipe, utility classes, then typed style. */
-  readonly recipePrecedence: readonly ["defaultRecipe", "className", "style"];
+  /** The supported override order from defaults to the most specific part. */
+  readonly recipePrecedence: readonly ["defaultRecipe", "className", "style", "partStyles"];
 }
 
 export type CatalogueGroup =

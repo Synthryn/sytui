@@ -14,11 +14,17 @@ import {
   mergeInteraction,
   mergeLayout,
   mergePaint,
+  mergeUIStyle,
   withDisabled,
   withRole,
   withValue,
 } from "./component-helpers.ts";
-import { actionBindings, appendPointerRoutes, cleanProps } from "./component-utils.ts";
+import {
+  actionBindings,
+  appendPointerRoutes,
+  applyPartStyleToChild,
+  cleanProps,
+} from "./component-utils.ts";
 import type { CatalogueComponent, ButtonProps, InputProps, TextProps } from "./component-types.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { withResponsiveColumns } from "./responsive.ts";
@@ -37,20 +43,25 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     disabled = false,
     commandId = "button.activate",
     bindings,
+    partStyles,
     ...rest
   } = props;
-  const unavailable = disabledByAuthoring(disabled, rest.style, rest.semantics);
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const unavailable = disabledByAuthoring(disabled, rootStyle, rest.semantics);
   const visualClassName = mergeUIClassName(
-    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-button"] : undefined,
+    rootStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-button"] : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
   return NativeView(
     cleanProps({
       ...rest,
-      children,
-      className: mergeUIClassName(visualClassName, sourceClassName),
+      children: applyPartStyleToChild(children, partStyles?.content),
+      className: mergeUIClassName(
+        mergeUIClassName(visualClassName, sourceClassName),
+        partStyles?.root?.className,
+      ),
       label,
-      style: mergeInteraction(rest.style, { disabled: unavailable, focusable: true }),
+      style: mergeInteraction(rootStyle, { disabled: unavailable, focusable: true }),
       semantics: withRole(withDisabled(rest.semantics, unavailable), role, label),
       bindings:
         bindings === undefined
@@ -90,6 +101,7 @@ export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElem
     label = "input",
     disabled = false,
     controller,
+    partStyles,
     ...rest
   } = props;
   const multiline = rest.multiline === true;
@@ -97,22 +109,30 @@ export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElem
   const cursor = controller?.snapshot.cursor ?? rest.cursor;
   const selectionStart = controller?.snapshot.selectionStart ?? rest.selectionStart;
   const selectionEnd = controller?.snapshot.selectionEnd ?? rest.selectionEnd;
-  const unavailable = disabledByAuthoring(disabled, rest.style, rest.semantics);
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const inputStyle = mergeUIStyle(rootStyle, partStyles?.input?.style);
+  const unavailable = disabledByAuthoring(disabled, inputStyle, rest.semantics);
   const visualClassName = mergeUIClassName(
-    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-input"] : undefined,
+    inputStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-input"] : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
   const element = NativeInput(
     cleanProps({
       ...rest,
-      className: mergeUIClassName(visualClassName, sourceClassName),
+      className: mergeUIClassName(
+        mergeUIClassName(
+          mergeUIClassName(visualClassName, sourceClassName),
+          partStyles?.root?.className,
+        ),
+        partStyles?.input?.className,
+      ),
       cursor,
       selectionStart,
       selectionEnd,
       viewport: controller?.snapshot.viewport,
       value,
       multiline,
-      style: mergeInteraction(rest.style, { disabled: unavailable, focusable: true }),
+      style: mergeInteraction(inputStyle, { disabled: unavailable, focusable: true }),
       semantics: withRole(
         withValue(withDisabled(rest.semantics, unavailable), value),
         "textbox",

@@ -17,12 +17,11 @@ export const CATALOGUE_RECIPE_PRECEDENCE: CatalogueContract["recipePrecedence"] 
   "defaultRecipe",
   "className",
   "style",
+  "partStyles",
 ] as const;
 Object.freeze(CATALOGUE_RECIPE_PRECEDENCE);
 
 const DEFAULT_RECIPES: Readonly<Partial<Record<string, UIThemeRecipeName>>> = Object.freeze({
-  AppShell: "ui-surface",
-  Panel: "ui-panel",
   Button: "ui-button",
   Input: "ui-input",
   Radio: "ui-radio",
@@ -30,16 +29,6 @@ const DEFAULT_RECIPES: Readonly<Partial<Record<string, UIThemeRecipeName>>> = Ob
   Switch: "ui-switch",
   SecretInput: "ui-input",
   Menu: "ui-menu",
-  List: "ui-menu",
-  ContextMenu: "ui-menu",
-  Select: "ui-menu",
-  Combobox: "ui-menu",
-  Tabs: "ui-surface",
-  Table: "ui-table",
-  Dialog: "ui-dialog",
-  Popover: "ui-dialog",
-  Drawer: "ui-dialog",
-  StatusBar: "ui-status",
   Progress: "ui-status",
   LoadingState: "ui-status-loading",
   FailureState: "ui-status-failure",

@@ -87,25 +87,34 @@ export type {
 export type { FormFieldProps, FormProps } from "./forms.ts";
 
 export type {
+  ButtonPartStyles,
   ButtonProps,
+  DialogPartStyles,
   EditorProps,
   FocusableProps,
   InputProps,
+  InputPartStyles,
+  ListPartStyles,
   ListItem,
   ListProps,
   NavbarProps,
   PanelProps,
   PopoverProps,
+  PopoverPartStyles,
   PopoverRole,
   SidebarProps,
   StackProps,
+  StatusBarPartStyles,
   TabItem,
+  TabsPartStyles,
   TableCell,
   TableColumn,
   TableProps,
   TableRow,
   TabsProps,
   TextProps,
+  UIPartStyle,
+  UIPartStyles,
 } from "./component-types.ts";
 export type { RadioProps, SwitchProps } from "./controls.ts";
 export type { RadioGroupItem, RadioGroupProps } from "./radio-group.ts";

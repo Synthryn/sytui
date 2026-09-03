@@ -1,5 +1,6 @@
 import { DEFINITIONS } from "./definitions.ts";
 import { CATALOGUE_RECIPE_PRECEDENCE, createCatalogueContract } from "./registry-support.ts";
+import { CATALOGUE_TRUSTED_HASHES } from "./trusted.ts";
 import type {
   CatalogueContract,
   CatalogueComponentEntry,
@@ -11,6 +12,7 @@ import type {
 export const CATALOGUE_REVISION = "0.2" as const;
 /** Alias that makes the versioned contract explicit at call sites. */
 export const COMPONENT_CATALOGUE_REVISION = CATALOGUE_REVISION;
+export { CATALOGUE_TRUSTED_HASHES } from "./trusted.ts";
 
 export type {
   CatalogueContract,
@@ -163,6 +165,7 @@ function freezeContract(contract: CatalogueContract): CatalogueContract {
     contract.recipePrecedence[0],
     contract.recipePrecedence[1],
     contract.recipePrecedence[2],
+    contract.recipePrecedence[3],
   ];
   Object.freeze(recipePrecedence);
   return Object.freeze({
@@ -263,5 +266,10 @@ export function getCatalogueContract(name: string): CatalogueContract | undefine
 
 /** Verify that a manifest still agrees with its canonical component data. */
 export function verifyCatalogueHash(manifest: CatalogueManifest = CATALOGUE_MANIFEST): boolean {
-  return manifest.hash === catalogueHash(manifest.components, manifest.revision);
+  const trustedHash = CATALOGUE_TRUSTED_HASHES[manifest.revision];
+  return (
+    trustedHash !== undefined &&
+    manifest.hash === trustedHash &&
+    manifest.hash === catalogueHash(manifest.components, manifest.revision)
+  );
 }

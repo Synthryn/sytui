@@ -1,15 +1,66 @@
 import {
   createElement,
   type UIActionBinding,
+  type UIChild,
   type UIElement,
   type UIKey,
   type UILayoutStyle,
   type UIPointerRoute,
+  type UIStyle,
 } from "@sytui/jsx";
 import { createActionBinding } from "./actions.ts";
-import { fraction } from "./component-helpers.ts";
+import { fraction, mergeUIStyle } from "./component-helpers.ts";
+import type { UIPartStyle } from "./component-types.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 export const MAX_COMPONENT_ID_LENGTH = 128;
+
+/** Apply a named part's style without adding a transport-only JSX prop. */
+export function applyPartStyle(element: UIElement, part: UIPartStyle | undefined): UIElement {
+  if (part === undefined) return element;
+  const sourceClassName =
+    typeof element.props.className === "string" ? element.props.className : undefined;
+  const sourceStyle = uiStyleValue(element.props.style);
+  const className = mergeUIClassName(sourceClassName, part.className);
+  const style = mergeUIStyle(sourceStyle, part.style);
+  return createElement(
+    element.kind,
+    {
+      ...element.props,
+      ...(className === undefined ? {} : { className }),
+      ...(style === undefined ? {} : { style }),
+    },
+    element.children,
+    element.key,
+  );
+}
+
+/** Apply one part override to all existing element children without wrapping them. */
+export function applyPartStyleToChild(
+  child: UIChild | undefined,
+  part: UIPartStyle | undefined,
+): UIChild | undefined {
+  if (child === undefined || part === undefined) return child;
+  if (isUIChildArray(child)) {
+    return Object.freeze(child.map((item) => applyPartStyleToChild(item, part) ?? item));
+  }
+  if (typeof child === "string" || typeof child === "number" || typeof child === "bigint") {
+    return applyPartStyle(createElement("text", { text: String(child) }), part);
+  }
+  return isUIElement(child) ? applyPartStyle(child, part) : child;
+}
+
+function uiStyleValue(value: unknown): UIStyle | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
+}
+
+function isUIChildArray(value: UIChild): value is readonly UIChild[] {
+  return Array.isArray(value);
+}
+
+function isUIElement(value: UIChild): value is UIElement {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && "kind" in value;
+}
 
 /**
  * Interaction phases that can carry a collection item identity.

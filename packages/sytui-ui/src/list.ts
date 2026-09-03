@@ -5,6 +5,7 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withRole,
   withRelationships,
   withSelection,
@@ -12,6 +13,7 @@ import {
 import {
   actionBindings,
   activeTabIndex,
+  applyPartStyle,
   cleanProps,
   collectionActionId,
   sameKey,
@@ -25,6 +27,7 @@ import { boundedCompositeCount, compositeWindowRange } from "./composite-window.
 import { selectionLine } from "./selection.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, ListProps } from "./component-types.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 /** A selectable list; caller bindings follow its single active item. */
 export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement => {
@@ -39,6 +42,8 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     maxVisibleItems,
     scrollCommandId,
     controller,
+    className: sourceClassName,
+    partStyles,
     bindings,
     ...rest
   } = props;
@@ -51,7 +56,8 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     (count, item) => count + (item.disabled === true ? 0 : 1),
     0,
   );
-  const surfaceDisabled = enabledCount === 0 || rest.style?.interaction?.disabled === true;
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const surfaceDisabled = enabledCount === 0 || rootStyle?.interaction?.disabled === true;
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const viewportBindings = listViewportBindings(scrollCommandId, label, surfaceDisabled);
   const range = compositeWindowRange(
@@ -72,9 +78,12 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     selectedId,
     selection,
     surfaceDisabled,
+    partStyles,
   });
   const visibleChildren =
-    itemChildren.length === 0 ? [Text({ text: emptyLabel, tone: "muted" })] : itemChildren;
+    itemChildren.length === 0
+      ? [applyPartStyle(Text({ text: emptyLabel, tone: "muted" }), partStyles?.item)]
+      : itemChildren;
   const scrollOffset = boundedCompositeActiveOffset(
     uniqueItems.length,
     range.start,
@@ -88,11 +97,15 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
     cleanProps({
       ...rest,
       label,
+      className: mergeUIClassName(sourceClassName, partStyles?.root?.className),
       offsetRow: scrollOffset,
       children: [...visibleChildren, ...(children === undefined ? [] : [children])],
       bindings: viewportBindings,
       style: mergeInteraction(
-        mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+        mergeUIStyle(
+          mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+          partStyles?.root?.style,
+        ),
         {
           disabled: surfaceDisabled,
           focusable: false,
@@ -130,6 +143,7 @@ interface ListItemRenderOptions {
   readonly selectedId: ListProps["selectedId"];
   readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
   readonly surfaceDisabled: boolean;
+  readonly partStyles: ListProps["partStyles"];
 }
 
 function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
@@ -146,6 +160,7 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
     return scopedView(
       cleanProps({
         label: item.label,
+        className: options.partStyles?.item?.className,
         children: [
           selected ? selectionLine(item.label) : Text({ text: item.label }),
           ...(item.description === undefined
@@ -153,11 +168,14 @@ function renderListItems(options: ListItemRenderOptions): readonly UIElement[] {
             : [Text({ text: item.description, tone: "muted" })]),
         ],
         style: mergeInteraction(
-          mergeLayout(undefined, {
-            direction: "column",
-            height: cells(item.description === undefined ? 1 : 2),
-            overflow: "clip",
-          }),
+          mergeUIStyle(
+            mergeLayout(undefined, {
+              direction: "column",
+              height: cells(item.description === undefined ? 1 : 2),
+              overflow: "clip",
+            }),
+            options.partStyles?.item?.style,
+          ),
           {
             disabled,
             focusable: !disabled && (options.focusAllItems || index === options.activeIndex),

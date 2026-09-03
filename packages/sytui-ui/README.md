@@ -88,6 +88,14 @@ component name or alias. Data attributes describe the styling surface only;
 they are not extra JSX transport, and cross-language state remains owned by
 the native semantic runtime. Use `verifyCatalogueHash()` before consuming a
 persisted manifest.
+`CATALOGUE_TRUSTED_HASHES` is the checked-in trust ledger used by
+`verifyCatalogueHash()`; unsupported revisions and hashes fail closed.
+
+The representative controls and surfaces accept typed `partStyles` maps for
+root, content, item, tab, panel, value, and backdrop overrides. The contract's
+recipe precedence is default recipe, caller utilities, typed style, then the
+most-specific part override; an override recipe replaces the first-party paint
+without changing the component's bindings or semantic state.
 
 `LogViewer` keeps a bounded tail and exposes a focusable scroll surface by
 default. Its `ArrowUp`/`ArrowDown`, `k`/`j`, PageUp/PageDown, Home/End, and
