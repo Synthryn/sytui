@@ -267,22 +267,6 @@ impl KittyProbeCapabilities {
         self.transfer.supports(TransferMedia::Direct)
     }
 
-    /// Return the stable reason Kitty-equivalent animation frames are not
-    /// currently admissible for this complete capability projection.
-    #[must_use]
-    pub fn animation_frames_reason(
-        &self,
-    ) -> Option<crate::capability_composition::AnimationFrameCapabilityReason> {
-        self.composition.animation_frames_reason_for(&self.encoding, &self.route, &self.transfer)
-    }
-
-    /// Return whether current profile, route, transfer, and composition
-    /// evidence proves Kitty-equivalent animation-frame operations.
-    #[must_use]
-    pub fn supports_animation_frames(&self) -> bool {
-        self.animation_frames_reason().is_none()
-    }
-
     fn from_state(
         generation: ProbeGeneration,
         route: TransferRouteEvidence,
@@ -1192,49 +1176,8 @@ mod tests {
         assert!(
             !capabilities.composition.supports(crate::CompositionFeature::InteractivePlacement)
         );
+        assert!(!capabilities.composition.supports(crate::CompositionFeature::AnimationFrames));
         assert!(!capabilities.route.supports(CAPABILITY_IMAGES));
-        assert!(!capabilities.supports_animation_frames());
-        assert_eq!(
-            capabilities.animation_frames_reason(),
-            Some(crate::capability_composition::AnimationFrameCapabilityReason::UnknownEvidence)
-        );
-    }
-
-    #[test]
-    fn animation_requires_explicit_current_local_kitty_equivalent_evidence() {
-        let generation = ProbeGeneration::new(7, "kitty-reference").expect("generation");
-        let evidence = CapabilityEvidenceRecord::new(
-            CapabilityEvidence::Supported,
-            CapabilityEvidenceSource::Capture,
-            CapabilityConfidence::Observed,
-            generation.session(),
-            1,
-        );
-        let mut capabilities = KittyProbeCapabilities::supported(
-            generation.clone(),
-            TransferRouteEvidence::new(TransferRoute::Local, evidence),
-        );
-        capabilities.encoding = GraphicsCapabilityProfile::partial(generation.session());
-        capabilities.composition = CompositionCapabilities::media_only(generation.session());
-        let _ = capabilities.composition.record(
-            crate::CompositionFeature::AnimationFrames,
-            CapabilityEvidence::Supported,
-            CapabilityEvidenceSource::Capture,
-            CapabilityConfidence::Observed,
-        );
-        let mut route = TerminalRouteCapabilities::unavailable_for(generation.session());
-        route.graphics.images = evidence;
-        capabilities.route = route;
-
-        assert!(capabilities.supports_animation_frames());
-        assert_eq!(capabilities.animation_frames_reason(), None);
-
-        capabilities.transfer = TransferCapabilities::plain_ssh_for(generation.session());
-        assert!(!capabilities.supports_animation_frames());
-        assert_eq!(
-            capabilities.animation_frames_reason(),
-            Some(crate::capability_composition::AnimationFrameCapabilityReason::UnsupportedRoute)
-        );
     }
 
     #[test]
