@@ -187,14 +187,14 @@ pub use line_layout::{
 pub use motion::{
     AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
     CompiledMotionProperty, CompiledMotionTimeline, CompiledMotionValue, CompiledTransition,
-    KeyframePropertyDeclaration, KeyframeSet, Keyframes, MAX_MOTION_DELAY_MS,
-    MAX_MOTION_DURATION_MS, MAX_MOTION_KEYFRAME_DECLARATIONS, MAX_MOTION_KEYFRAMES,
-    MAX_MOTION_NAME_BYTES, MAX_MOTION_OFFSET, MAX_MOTION_PROPERTIES, MAX_MOTION_REPEAT,
-    MAX_MOTION_TIMELINES, MotionCompileError, MotionCompileErrorKind, MotionCompiler,
-    MotionDeclarations, MotionDiagnostic, MotionDiagnosticCode, MotionDirection, MotionEasing,
-    MotionFill, MotionKeyframe, MotionLimits, MotionPlayState, MotionPolicy, MotionPropertyMode,
-    MotionPropertyRef, MotionRepeat, MotionStatus, MotionTiming, MotionValueDeclaration,
-    NamedKeyframes, TransitionDeclaration, compile_keyframes, compile_motion, compile_transition,
+    KeyframeSet, MAX_MOTION_DELAY_MS, MAX_MOTION_DURATION_MS, MAX_MOTION_KEYFRAME_DECLARATIONS,
+    MAX_MOTION_KEYFRAMES, MAX_MOTION_NAME_BYTES, MAX_MOTION_OFFSET, MAX_MOTION_PROPERTIES,
+    MAX_MOTION_REPEAT, MAX_MOTION_TIMELINES, MotionCompileError, MotionCompileErrorKind,
+    MotionCompiler, MotionDeclarations, MotionDiagnostic, MotionDiagnosticCode, MotionDirection,
+    MotionEasing, MotionFill, MotionKeyframe, MotionLimits, MotionPlayState, MotionPolicy,
+    MotionPropertyMode, MotionPropertyRef, MotionRepeat, MotionStatus, MotionTiming,
+    MotionValueDeclaration, TransitionDeclaration, compile_keyframes, compile_motion,
+    compile_transition,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{
@@ -262,10 +262,10 @@ pub use renderer_backend::{
     RendererUnsupportedReason, plan_renderer_backend,
 };
 pub use responsive_variant::{
-    ContainerRange, ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS,
-    ResponsiveRange, ResponsiveVariant, ResponsiveVariantContext, ResponsiveVariantError,
+    ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS, ResponsiveRange,
+    ResponsiveVariant, ResponsiveVariantContext, ResponsiveVariantError,
     ResponsiveVariantErrorKind, ResponsiveVariantEvaluation, ResponsiveVariantProgram,
-    ResponsiveVariantRule, ViewportRange, compile_responsive_variants,
+    compile_responsive_variants,
 };
 pub use rgba_surface::{
     MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
@@ -315,8 +315,7 @@ pub use style_local_variants::{
     StyleLocalStateKey, StyleLocalVariantCompiler, StyleLocalVariantContext,
     StyleLocalVariantDependencies, StyleLocalVariantDependency, StyleLocalVariantError,
     StyleLocalVariantErrorKind, StyleLocalVariantInvalidation, StyleLocalVariantPredicate,
-    StyleLocalVariantResult, StyleStateVariantResult, compile_style_local_variant_source,
-    compile_style_local_variants,
+    StyleLocalVariantResult, compile_style_local_variant_source, compile_style_local_variants,
 };
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, compile_style_program,

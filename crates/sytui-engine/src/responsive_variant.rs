@@ -24,8 +24,8 @@ pub const MAX_RESPONSIVE_VARIANT_NAME_BYTES: usize = 64;
 /// A bounded inclusive range over width and height.
 ///
 /// The same representation is used for viewport cells and measured container
-/// cells. The aliases [`ViewportRange`] and [`ContainerRange`] make the
-/// consuming context explicit without creating two subtly different grammars.
+/// cells. One shared range type keeps the viewport and container grammars
+/// identical without creating two subtly different representations.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ResponsiveRange {
     /// Inclusive minimum width.
@@ -129,11 +129,6 @@ impl ResponsiveRange {
     }
 }
 
-/// A viewport range, named for the context in which it is evaluated.
-pub type ViewportRange = ResponsiveRange;
-/// A container range, named for the context in which it is evaluated.
-pub type ContainerRange = ResponsiveRange;
-
 /// A container range tied to one existing container-query identity.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ContainerVariant {
@@ -144,7 +139,7 @@ pub struct ContainerVariant {
     /// Named, nearest, or exact container target.
     pub target: ContainerQueryTarget,
     /// Inclusive measured-size range.
-    pub range: ContainerRange,
+    pub range: ResponsiveRange,
 }
 
 impl ContainerVariant {
@@ -154,7 +149,7 @@ impl ContainerVariant {
         query_id: u64,
         consumer: ContainerIdentity,
         target: ContainerQueryTarget,
-        range: ContainerRange,
+        range: ResponsiveRange,
     ) -> Self {
         Self { query_id, consumer, target, range }
     }
@@ -196,7 +191,7 @@ pub struct ResponsiveVariant {
     /// Name retained in source order for diagnostics and cascade consumers.
     pub name: String,
     /// Optional logical viewport condition.
-    pub viewport: Option<ViewportRange>,
+    pub viewport: Option<ResponsiveRange>,
     /// Optional measured-container condition.
     pub container: Option<ContainerVariant>,
 }
@@ -211,7 +206,7 @@ impl ResponsiveVariant {
 
     /// Construct a viewport-only variant.
     #[must_use]
-    pub fn viewport(id: u64, name: impl Into<String>, range: ViewportRange) -> Self {
+    pub fn viewport(id: u64, name: impl Into<String>, range: ResponsiveRange) -> Self {
         Self::new(id, name).with_viewport(range)
     }
 
@@ -223,7 +218,7 @@ impl ResponsiveVariant {
 
     /// Add or replace the viewport condition.
     #[must_use]
-    pub const fn with_viewport(mut self, range: ViewportRange) -> Self {
+    pub const fn with_viewport(mut self, range: ResponsiveRange) -> Self {
         self.viewport = Some(range);
         self
     }
@@ -249,9 +244,6 @@ impl ResponsiveVariant {
         Ok(())
     }
 }
-
-/// Compatibility spelling for callers that call variants rules.
-pub type ResponsiveVariantRule = ResponsiveVariant;
 
 /// An immutable, ordered responsive-variant program.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -714,14 +706,14 @@ mod tests {
     fn ordered_viewport_ranges_and_conjunction_are_deterministic() {
         let consumer = identity(3, 1);
         let variants = [
-            ResponsiveVariant::viewport(1, "narrow", ViewportRange::width(None, Some(79))),
+            ResponsiveVariant::viewport(1, "narrow", ResponsiveRange::width(None, Some(79))),
             ResponsiveVariant::new(2, "wide")
-                .with_viewport(ViewportRange::width(Some(80), None))
+                .with_viewport(ResponsiveRange::width(Some(80), None))
                 .with_container(ContainerVariant::new(
                     7,
                     consumer,
                     ContainerQueryTarget::nearest(),
-                    ContainerRange::width(Some(4), None),
+                    ResponsiveRange::width(Some(4), None),
                 )),
             ResponsiveVariant::container(
                 3,
@@ -730,7 +722,7 @@ mod tests {
                     8,
                     consumer,
                     ContainerQueryTarget::named("shell"),
-                    ContainerRange::width(Some(10), None),
+                    ResponsiveRange::width(Some(10), None),
                 ),
             ),
         ];
@@ -764,7 +756,7 @@ mod tests {
                 7,
                 consumer,
                 ContainerQueryTarget::named("shell"),
-                ContainerRange::width(Some(4), None),
+                ResponsiveRange::width(Some(4), None),
             ),
         );
         let program = ResponsiveVariantProgram::compile(&[variant]).expect("valid variant");
@@ -791,10 +783,10 @@ mod tests {
                     7,
                     consumer,
                     ContainerQueryTarget::nearest(),
-                    ContainerRange::width(Some(4), None),
+                    ResponsiveRange::width(Some(4), None),
                 ),
             ),
-            ResponsiveVariant::viewport(2, "wide", ViewportRange::width(Some(80), None)),
+            ResponsiveVariant::viewport(2, "wide", ResponsiveRange::width(Some(80), None)),
         ])
         .expect("valid variants");
         let first_query =
