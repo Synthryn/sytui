@@ -1,4 +1,4 @@
-import type { CatalogueComponent } from "./component-types.ts";
+import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import { View as NativeView, type UIChild, type UICommonProps, type UIElement } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
@@ -8,6 +8,7 @@ import {
   fraction,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withDisabled,
   withRelationships,
   withRole,
@@ -29,12 +30,17 @@ const DEFAULT_SPLIT_RATIO = 0.5;
 
 export type SplitPaneOrientation = "horizontal" | "vertical";
 
+/** Caller-owned overrides for the split surface and its stable child parts. */
+export type SplitPanePartStyles = UIPartStyles<"root" | "primary" | "divider" | "secondary">;
+
 /**
  * A two-pane surface with a semantic, keyboard-focusable divider.
  *
  * `split` and `splitRatio` accept a ratio from zero to one, a percentage from
  * zero to one hundred, or basis points above one hundred.  This keeps the
  * controlled API convenient without allowing an unbounded cell calculation.
+ * `splitCells` and `initialSplitCells` provide the equivalent leading-pane
+ * size in terminal cells.
  */
 export interface SplitPaneProps extends UICommonProps {
   readonly label?: string;
@@ -53,6 +59,11 @@ export interface SplitPaneProps extends UICommonProps {
   readonly split?: number;
   readonly splitRatio?: number;
   readonly initialSplit?: number;
+  /** Controlled leading-pane size in terminal cells. */
+  readonly splitCells?: number;
+  /** Initial leading-pane size in terminal cells when no controlled size is set. */
+  readonly initialSplitCells?: number;
+  readonly partStyles?: SplitPanePartStyles;
   readonly minPaneSize?: number;
   /**
    * Maximum width/height of either pane while the divider is resized. When
@@ -86,10 +97,12 @@ export interface SplitPaneProps extends UICommonProps {
 }
 
 /** A bounded two-pane layout that leaves resize state in the caller. */
-export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPaneProps): UIElement => {
-  if (props.columns === undefined) {
-    return withResponsiveColumns(props, (resolvedProps) => SplitPane(resolvedProps));
-  }
+export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPaneProps): UIElement =>
+  props.columns === undefined
+    ? withResponsiveColumns(props, (resolvedProps) => SplitPane(resolvedProps))
+    : renderSplitPane(props);
+
+function renderSplitPane(props: SplitPaneProps): UIElement {
   const {
     children,
     className: sourceClassName,
@@ -105,6 +118,8 @@ export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPanePr
     split,
     splitRatio,
     initialSplit,
+    splitCells,
+    initialSplitCells,
     minPaneSize = 1,
     maxPaneSize,
     collapsed,
@@ -126,6 +141,7 @@ export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPanePr
     focusPreviousCommandId = "split-pane.focus-previous",
     focusNextCommandId = "split-pane.focus-next",
     dividerBindings,
+    partStyles,
     bindings,
     ...rest
   } = props;
@@ -135,42 +151,37 @@ export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPanePr
   const dividerLabel = boundedLabel(sourceDividerLabel, "resize divider");
   const dimension = sourceDimension(orientation, columns, rows);
   const isCompact = compactLayout(compact, dimension, compactBreakpoint);
-  const unavailable = disabledSurface(disabled, rest.style?.interaction?.disabled);
-  const ratio = normalizedRatio(firstDefined(splitRatio, split, initialSplit));
+  const rootSourceStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const unavailable = disabledSurface(disabled, rootSourceStyle?.interaction?.disabled);
+  const controlledRatio = firstDefined(splitRatio, split);
+  const ratio = normalizedRatio(firstDefined(controlledRatio, initialSplit));
+  const primaryCells = resolvePrimaryCells(splitCells, controlledRatio, initialSplitCells);
   const minimum = boundedCell(minPaneSize, 1);
   const maximum = maxPaneSize === undefined ? undefined : boundedCell(maxPaneSize, minimum);
   const spacing = boundedCell(gap, 0);
   const resizeAmount = boundedCell(resizeStep, 1);
-  const widths = paneDimensions(dimension, ratio, minimum, maximum, spacing, isCompact, collapsed);
-  const panePair = resolvePanes({ panes, primary, secondary, first, second, children });
-  const primaryPane = pane(
-    panePair[0],
+  const widths = paneDimensions(
+    dimension,
+    ratio,
+    primaryCells,
+    minimum,
+    maximum,
+    spacing,
+    isCompact,
+    collapsed,
+  );
+  const splitChildren = paneChildren({
+    panePair: resolvePanes({ panes, primary, secondary, first, second, children }),
     primaryLabel,
-    `${String(rest.id ?? "split-pane")}:primary`,
-    orientation,
-    isCompact,
-    widths.primary,
-    unavailable,
-    collapsed === "primary",
-  );
-  const secondaryPane = pane(
-    panePair[1],
     secondaryLabel,
-    `${String(rest.id ?? "split-pane")}:secondary`,
-    orientation,
-    isCompact,
-    widths.secondary,
-    unavailable,
-    collapsed === "secondary",
-  );
-  const divider = dividerSurface({
-    label: dividerLabel,
-    id: `${String(rest.id ?? "split-pane")}:divider`,
+    dividerLabel,
+    id: rest.id,
     orientation,
     compact: isCompact,
     disabled: unavailable,
-    width: widths.divider,
-    bindings: dividerBindings,
+    widths,
+    partStyles,
+    dividerBindings,
     resizeCommandId,
     resizeDecreaseCommandId,
     resizeIncreaseCommandId,
@@ -188,12 +199,15 @@ export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPanePr
     cleanProps({
       ...rest,
       className: mergeUIClassName(
-        rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-surface"] : undefined,
-        sourceClassName,
+        mergeUIClassName(
+          rootSourceStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-surface"] : undefined,
+          sourceClassName,
+        ),
+        partStyles?.root?.className,
       ),
       label,
-      children: [primaryPane, divider, secondaryPane],
-      style: rootStyle(rest.style, orientation, isCompact, spacing, unavailable),
+      children: splitChildren,
+      style: rootStyle(rootSourceStyle, orientation, isCompact, spacing, unavailable),
       semantics: withRole(
         rootSemantics(rest.semantics, rest.id, label, isCompact, widths, unavailable, collapsed),
         "region",
@@ -202,7 +216,7 @@ export const SplitPane: CatalogueComponent<SplitPaneProps> = (props: SplitPanePr
       bindings: unavailable ? disableBindings(bindings) : bindings,
     }),
   );
-};
+}
 
 export type { UIChild };
 
@@ -234,6 +248,16 @@ function disabledSurface(requested: boolean, styled: boolean | undefined): boole
 
 function firstDefined(...values: readonly (number | undefined)[]): number | undefined {
   return values.find((value): value is number => value !== undefined);
+}
+
+function resolvePrimaryCells(
+  controlledCells: number | undefined,
+  controlledRatio: number | undefined,
+  initialCells: number | undefined,
+): number | undefined {
+  if (controlledCells !== undefined) return boundedCell(controlledCells, 0);
+  if (controlledRatio !== undefined || initialCells === undefined) return undefined;
+  return boundedCell(initialCells, 0);
 }
 
 function rootStyle(
@@ -291,9 +315,83 @@ function layoutDescription(compact: boolean, collapsed: SplitPaneProps["collapse
   return `${collapsed} pane collapsed; use the divider to restore it`;
 }
 
+interface SplitPaneChildrenOptions {
+  readonly panePair: readonly [UIChild | undefined, UIChild | undefined];
+  readonly primaryLabel: string;
+  readonly secondaryLabel: string;
+  readonly dividerLabel: string;
+  readonly id: UICommonProps["id"];
+  readonly orientation: SplitPaneOrientation;
+  readonly compact: boolean;
+  readonly disabled: boolean;
+  readonly widths: PaneDimensions;
+  readonly partStyles: SplitPanePartStyles | undefined;
+  readonly dividerBindings: SplitPaneProps["dividerBindings"];
+  readonly resizeCommandId: string;
+  readonly resizeDecreaseCommandId: string;
+  readonly resizeIncreaseCommandId: string;
+  readonly resizeResetCommandId: string;
+  readonly collapsePrimaryCommandId: string;
+  readonly collapseSecondaryCommandId: string;
+  readonly restoreCommandId: string;
+  readonly focusPreviousCommandId: string;
+  readonly focusNextCommandId: string;
+  readonly resizeAmount: number;
+  readonly collapsed: SplitPaneProps["collapsed"];
+}
+
+function paneChildren(options: SplitPaneChildrenOptions): readonly UIElement[] {
+  const baseId = String(options.id ?? "split-pane");
+  const primaryPane = pane(
+    options.panePair[0],
+    options.primaryLabel,
+    `${baseId}:primary`,
+    options.orientation,
+    options.compact,
+    options.widths.primary,
+    options.disabled,
+    options.collapsed === "primary",
+    options.partStyles?.primary,
+  );
+  const secondaryPane = pane(
+    options.panePair[1],
+    options.secondaryLabel,
+    `${baseId}:secondary`,
+    options.orientation,
+    options.compact,
+    options.widths.secondary,
+    options.disabled,
+    options.collapsed === "secondary",
+    options.partStyles?.secondary,
+  );
+  const divider = dividerSurface({
+    label: options.dividerLabel,
+    id: `${baseId}:divider`,
+    orientation: options.orientation,
+    compact: options.compact,
+    disabled: options.disabled,
+    width: options.widths.divider,
+    bindings: options.dividerBindings,
+    partStyle: options.partStyles?.divider,
+    resizeCommandId: options.resizeCommandId,
+    resizeDecreaseCommandId: options.resizeDecreaseCommandId,
+    resizeIncreaseCommandId: options.resizeIncreaseCommandId,
+    resizeResetCommandId: options.resizeResetCommandId,
+    collapsePrimaryCommandId: options.collapsePrimaryCommandId,
+    collapseSecondaryCommandId: options.collapseSecondaryCommandId,
+    restoreCommandId: options.restoreCommandId,
+    focusPreviousCommandId: options.focusPreviousCommandId,
+    focusNextCommandId: options.focusNextCommandId,
+    resizeAmount: options.resizeAmount,
+    collapsed: options.collapsed,
+  });
+  return [primaryPane, divider, secondaryPane];
+}
+
 function paneDimensions(
   dimension: number,
   ratio: number,
+  primaryCells: number | undefined,
   minimum: number,
   maximum: number | undefined,
   spacing: number,
@@ -301,7 +399,12 @@ function paneDimensions(
   collapsed: SplitPaneProps["collapsed"],
 ): PaneDimensions {
   if (compact) return { primary: 0, secondary: 0, divider: 1 };
-  const available = Math.max(2, dimension - 1 - spacing * 2);
+  // Preserve a usable minimum for ordinary fixed-cell layouts, while tiny
+  // forced-cell viewports reserve the divider before allocating pane cells.
+  const available =
+    dimension < 3
+      ? Math.max(0, dimension - 1 - spacing * 2)
+      : Math.max(2, dimension - 1 - spacing * 2);
   const boundedMinimum = Math.min(minimum, Math.floor(available / 2));
   const paneMinimum = maximum === undefined ? boundedMinimum : Math.min(boundedMinimum, maximum);
   const paneMaximum =
@@ -327,10 +430,8 @@ function paneDimensions(
   const pairAvailable = maximum === undefined ? available : Math.min(available, maximum * 2);
   const primaryMinimum = Math.max(paneMinimum, pairAvailable - paneMaximum);
   const primaryMaximum = Math.min(paneMaximum, pairAvailable - paneMinimum);
-  const primary = Math.min(
-    primaryMaximum,
-    Math.max(primaryMinimum, Math.round(pairAvailable * ratio)),
-  );
+  const requestedPrimary = primaryCells ?? Math.round(pairAvailable * ratio);
+  const primary = Math.min(primaryMaximum, Math.max(primaryMinimum, requestedPrimary));
   const secondary = pairAvailable - primary;
   return {
     primary: maximum === undefined ? primary : Math.min(primary, maximum),
@@ -366,20 +467,22 @@ function pane(
   width: number,
   disabled: boolean,
   collapsed: boolean,
+  partStyle: SplitPanePartStyles["primary"] | undefined,
 ): UIElement {
   const fallback = content === undefined || content === null || content === false || content === "";
-  const unavailable = disabled || collapsed;
+  const unavailable = disabled || collapsed || partStyle?.style?.interaction?.disabled === true;
   return NativeView(
     cleanProps({
       id,
       label,
+      className: partStyle?.className,
       children: collapsed
         ? undefined
         : fallback
           ? [Text({ text: `${label} empty`, tone: "muted" })]
           : content,
       style: mergeInteraction(
-        mergeLayout(undefined, {
+        mergeLayout(partStyle?.style, {
           direction: "column",
           overflow: "clip",
           ...(collapsed
@@ -405,6 +508,7 @@ function dividerSurface(options: {
   readonly disabled: boolean;
   readonly width: number;
   readonly bindings: SplitPaneProps["dividerBindings"];
+  readonly partStyle: SplitPanePartStyles["divider"] | undefined;
   readonly resizeCommandId: string;
   readonly resizeDecreaseCommandId: string;
   readonly resizeIncreaseCommandId: string;
@@ -417,7 +521,8 @@ function dividerSurface(options: {
   readonly resizeAmount: number;
   readonly collapsed: SplitPaneProps["collapsed"];
 }): UIElement {
-  const unavailable = options.disabled || options.compact;
+  const unavailable =
+    options.disabled || options.compact || options.partStyle?.style?.interaction?.disabled === true;
   const generated = dividerActions(options, unavailable);
   const actionBindings =
     options.bindings === undefined
@@ -434,9 +539,10 @@ function dividerSurface(options: {
     cleanProps({
       id: options.id,
       label: options.label,
+      className: options.partStyle?.className,
       children: glyph,
       style: mergeInteraction(
-        mergeLayout(undefined, {
+        mergeLayout(options.partStyle?.style, {
           direction: "column",
           overflow: "clip",
           ...(options.compact
