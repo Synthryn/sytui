@@ -39,6 +39,7 @@ mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
 mod screen;
+mod style_cache;
 mod style_cascade;
 mod style_catalog;
 mod style_class_cascade;
@@ -280,6 +281,11 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
+};
+pub use style_cache::{
+    DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCache, StyleCacheContext,
+    StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity,
+    StyleCacheStats,
 };
 pub use style_cascade::{
     ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
