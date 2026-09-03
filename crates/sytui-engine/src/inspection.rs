@@ -1702,6 +1702,7 @@ pub fn inspect_paint_ir_with_outputs(
     graphics: Option<&GraphicsFramePlan>,
     backend: Option<&RendererBackendPlan>,
 ) -> Result<PaintInspectionSnapshot, StyleInspectionError> {
+    validate_output_bindings(paint, graphics, backend)?;
     paint.validate().map_err(|error| map_paint_error(error.kind(), error.message()))?;
     let order = paint
         .analyze_stacking()
@@ -1769,6 +1770,47 @@ pub fn inspect_paint_ir_with_outputs(
         graphics,
         backend,
     })
+}
+
+fn validate_output_bindings(
+    paint: &PaintIR,
+    graphics: Option<&GraphicsFramePlan>,
+    backend: Option<&RendererBackendPlan>,
+) -> Result<(), StyleInspectionError> {
+    let Some(graphics) = graphics else {
+        if backend.is_some() {
+            return Err(StyleInspectionError::invalid(
+                "renderer inspection requires its matching graphics frame",
+            ));
+        }
+        return Ok(());
+    };
+    graphics.validate().map_err(|error| StyleInspectionError::invalid(error.to_string()))?;
+    if graphics.paint() != Some(paint) {
+        return Err(StyleInspectionError::invalid(
+            "graphics inspection artifact is not bound to the inspected paint",
+        ));
+    }
+    let Some(backend) = backend else {
+        return Ok(());
+    };
+    backend.validate().map_err(|error| StyleInspectionError::invalid(error.to_string()))?;
+    if backend.revision() != graphics.revision() {
+        return Err(StyleInspectionError::invalid(
+            "renderer inspection artifact has a stale frame revision",
+        ));
+    }
+    if backend.geometry_identity() != graphics.geometry() {
+        return Err(StyleInspectionError::invalid(
+            "renderer inspection artifact has a stale geometry identity",
+        ));
+    }
+    if backend.paint_identity() != crate::renderer_backend::paint_identity(paint) {
+        return Err(StyleInspectionError::invalid(
+            "renderer inspection artifact is not bound to the inspected paint",
+        ));
+    }
+    Ok(())
 }
 
 /// Inspect an admitted graphics plan without exposing resource or text bytes.

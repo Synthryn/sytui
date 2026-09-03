@@ -10,8 +10,8 @@ use sytui_engine::{
     RendererBackendKind, RendererCapabilities, RendererInput, StyleCascadeInput, StyleCascadeLayer,
     StyleEnvironment, StyleValue, StyleValueInspection, StyleVariantInspectionSource,
     canonical_style_catalog, inspect_environment_variants, inspect_graphics_frame,
-    inspect_paint_ir, inspect_renderer_backend, inspect_resolved_style, inspect_style_cascade,
-    inspect_typed_style,
+    inspect_paint_ir, inspect_paint_ir_with_outputs, inspect_renderer_backend,
+    inspect_resolved_style, inspect_style_cascade, inspect_typed_style,
 };
 
 fn catalog() -> &'static sytui_engine::StyleCatalog {
@@ -160,6 +160,49 @@ fn environment_inspection_marks_bounded_input() {
     let snapshot = inspect_environment_variants(StyleEnvironment::unknown(1), &prefixes);
     assert_eq!(snapshot.variants().len(), sytui_engine::MAX_STYLE_INSPECTION_VARIANTS);
     assert!(snapshot.truncated());
+}
+
+#[test]
+fn paint_outputs_must_share_the_same_frame_and_paint_identity() -> Result<(), Box<dyn Error>> {
+    let paint = sytui_engine::PaintIR::from_nodes(vec![PaintNode::rect(
+        bounds(),
+        PaintColor::rgb(1, 2, 3),
+    )])?;
+    let other_paint = sytui_engine::PaintIR::from_nodes(vec![PaintNode::rect(
+        bounds(),
+        PaintColor::rgb(4, 5, 6),
+    )])?;
+    let graphics = GraphicsFramePlan::empty().with_paint(paint.clone())?.with_revision(7);
+    let other_graphics =
+        GraphicsFramePlan::empty().with_paint(other_paint.clone())?.with_revision(7);
+    let capabilities = RendererCapabilities::cell_only(1);
+    let other_input = RendererInput::new(&other_paint, &other_graphics, &capabilities);
+    let independent_backend =
+        sytui_engine::plan_renderer_backend(RendererBackendKind::Cell, &other_input)?;
+
+    let error = inspect_paint_ir_with_outputs(&paint, Some(&other_graphics), None)
+        .expect_err("mismatched graphics paint must fail closed");
+    assert_eq!(error.kind(), sytui_engine::StyleInspectionErrorKind::InvalidInput);
+    let error = inspect_paint_ir_with_outputs(&paint, Some(&graphics), Some(&independent_backend))
+        .expect_err("mismatched backend paint must fail closed");
+    assert_eq!(error.kind(), sytui_engine::StyleInspectionErrorKind::InvalidInput);
+
+    let same_input = RendererInput::new(&paint, &graphics, &capabilities);
+    let backend = sytui_engine::plan_renderer_backend(RendererBackendKind::Cell, &same_input)?;
+    let inspected = inspect_paint_ir_with_outputs(&paint, Some(&graphics), Some(&backend))?;
+    assert!(inspected.graphics().is_some());
+    assert!(inspected.backend().is_some());
+
+    let later_graphics =
+        GraphicsFramePlan::empty().with_paint(other_paint.clone())?.with_revision(8);
+    let later_input = RendererInput::new(&other_paint, &later_graphics, &capabilities);
+    let later_backend =
+        sytui_engine::plan_renderer_backend(RendererBackendKind::Cell, &later_input)?;
+    let error =
+        inspect_paint_ir_with_outputs(&other_paint, Some(&other_graphics), Some(&later_backend))
+            .expect_err("mismatched frame revision must fail closed");
+    assert_eq!(error.kind(), sytui_engine::StyleInspectionErrorKind::InvalidInput);
+    Ok(())
 }
 
 fn bounds() -> PaintRect {
