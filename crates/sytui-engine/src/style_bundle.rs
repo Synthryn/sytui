@@ -27,7 +27,10 @@ use crate::{
 /// Magic bytes at the beginning of a canonical style bundle.
 pub const STYLE_BUNDLE_MAGIC: [u8; 4] = *b"SYTB";
 /// Bundle revision currently emitted and consumed by the engine.
-pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 1);
+///
+/// Revision `0.2` adds the canonical source provenance map to the payload;
+/// the decoder intentionally does not consume the incompatible `0.1` layout.
+pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 2);
 /// Maximum deduplicated programs retained by one bundle.
 pub const MAX_STYLE_BUNDLE_PROGRAMS: usize = 256;
 /// Maximum source witnesses retained by one program.
@@ -829,7 +832,12 @@ impl StyleBundle {
         let mut reader = Reader::new(&bytes[..payload_len]);
         let _ = reader.take(STYLE_BUNDLE_MAGIC.len())?;
         let revision = Revision::new(reader.u16()?, reader.u16()?);
-        CURRENT_STYLE_BUNDLE_REVISION.require_compatible(revision).map_err(revision_error)?;
+        if revision != CURRENT_STYLE_BUNDLE_REVISION {
+            return Err(revision_error(RevisionError::Incompatible {
+                supported: CURRENT_STYLE_BUNDLE_REVISION,
+                requested: revision,
+            }));
+        }
         let catalog = StyleCatalogIdentity::from_parts(
             Revision::new(reader.u16()?, reader.u16()?),
             Revision::new(reader.u16()?, reader.u16()?),

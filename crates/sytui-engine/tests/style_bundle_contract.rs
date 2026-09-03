@@ -112,9 +112,15 @@ fn checksum_and_bounds_fail_closed() {
     assert_eq!(error.kind(), StyleBundleErrorKind::InvalidProvenance);
 
     let mut incompatible = bundle.canonical_bytes().expect("canonical bytes");
-    incompatible[6..8].copy_from_slice(&2_u16.to_le_bytes());
+    incompatible[6..8].copy_from_slice(&3_u16.to_le_bytes());
     rechecksum(&mut incompatible);
     let error = StyleBundle::from_bytes(&incompatible).expect_err("revision mismatch");
+    assert_eq!(error.kind(), StyleBundleErrorKind::IncompatibleRevision);
+
+    let mut old_layout = bundle.canonical_bytes().expect("canonical bytes");
+    old_layout[6..8].copy_from_slice(&1_u16.to_le_bytes());
+    rechecksum(&mut old_layout);
+    let error = StyleBundle::from_bytes(&old_layout).expect_err("old layout revision");
     assert_eq!(error.kind(), StyleBundleErrorKind::IncompatibleRevision);
 
     let parameter_bundle =
