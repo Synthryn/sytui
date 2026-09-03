@@ -36,6 +36,7 @@ use sytui_terminal::{
     MouseAction, MouseButton, TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
 };
 
+use crate::custom_paint::NativeCustomPaintMutation;
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
 use crate::terminal::{
@@ -225,7 +226,7 @@ impl CommitContext {
         clippy::too_many_lines,
         reason = "Commit context validation keeps all bounded witness fields together."
     )]
-    fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
+    pub(super) fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|_| {
                 BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
@@ -2625,6 +2626,18 @@ impl NativeSession {
         Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
     }
 
+    pub(super) fn ensure_custom_paint_available_handle(&self) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()?;
+        state.ensure_output_synchronized()
+    }
+
     pub(super) fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
         let viewport = {
             let state = self
@@ -2669,6 +2682,30 @@ impl NativeSession {
             BindingError::invalid_input(format!("invalid mutation batch: {error}"))
         })?;
         let context = CommitContext::from_napi(context)?;
+        self.commit_batch_with_context_handle(batch, context)
+    }
+
+    pub(super) fn commit_custom_paint_handle(
+        &self,
+        mutation: NativeCustomPaintMutation,
+        context: CommitContext,
+    ) -> BindingResult<CommitAck> {
+        let NativeCustomPaintMutation { handle, transaction, value } = mutation;
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::SetCustomPaint { handle, value }, Mutation::Commit { transaction }],
+        )
+        .map_err(|error| {
+            BindingError::invalid_input(format!("invalid custom paint mutation: {error}"))
+        })?;
+        self.commit_batch_with_context_handle(batch, context)
+    }
+
+    fn commit_batch_with_context_handle(
+        &self,
+        batch: MutationBatch,
+        context: CommitContext,
+    ) -> BindingResult<CommitAck> {
         let transaction = batch
             .operations()
             .iter()

@@ -11,7 +11,7 @@ mod session;
 mod style_registry;
 mod terminal;
 
-use napi::bindgen_prelude::{Buffer, Function};
+use napi::bindgen_prelude::{Buffer, Function, Object};
 use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
@@ -22,10 +22,10 @@ use sytui_engine::{
 
 pub use custom_paint::{
     NativeCustomPaintCellFallback, NativeCustomPaintColor, NativeCustomPaintFallback,
-    NativeCustomPaintNode, NativeCustomPaintNodeRequest, NativeCustomPaintPathCommand,
-    NativeCustomPaintPayload, NativeCustomPaintPoint, NativeCustomPaintRect,
-    NativeCustomPaintRegistration, NativeCustomPaintRegistrationInput, NativeCustomPaintRegistry,
-    NativeCustomPaintSemantics, NativeCustomPaintUsage,
+    NativeCustomPaintNode, NativeCustomPaintNodeRequest, NativeCustomPaintNodeValue,
+    NativeCustomPaintPathCommand, NativeCustomPaintPayload, NativeCustomPaintPoint,
+    NativeCustomPaintRect, NativeCustomPaintRegistration, NativeCustomPaintRegistrationInput,
+    NativeCustomPaintRegistry, NativeCustomPaintSemantics, NativeCustomPaintUsage,
 };
 use custom_surface::native_custom_surface_output;
 pub use custom_surface::{
@@ -36,7 +36,7 @@ pub use custom_surface::{
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
 pub use session::NativeSession;
-use session::{NativeOutputChunkData, SemanticEvent};
+use session::{CommitContext, NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
 pub use style_registry::{
@@ -1205,6 +1205,74 @@ impl NativeSession {
         self.commit_handle(bytes.as_ref()).map_err(Into::into)
     }
 
+    /// Accepts one retained custom-paint attach, replacement, or removal.
+    ///
+    /// The raw request is preflighted before N-API materializes nested payload
+    /// arrays or strings. The session then builds the canonical protocol tag
+    /// 19 batch and submits it through the same worker and ordering boundary
+    /// as ordinary mutation commits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the request is malformed, over budget,
+    /// belongs to another session, or the session is closed.
+    #[expect(
+        clippy::allow_attributes,
+        reason = "The generated Node-API method needs this compatibility exception."
+    )]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "The Node-API positional signature carries the immutable scene commit context."
+    )]
+    #[napi]
+    pub fn commit_custom_paint(
+        &self,
+        request: Object<'_>,
+        session_generation: String,
+        scene_revision: String,
+        root_epoch: String,
+        columns: u32,
+        rows: u32,
+        target_bindings: Option<Vec<NativeTargetBinding>>,
+        frame: Option<String>,
+        overlays: Option<Vec<NativeOverlay>>,
+        color_depth: Option<String>,
+        no_color: Option<bool>,
+        profile: Option<NativeOutputProfile>,
+        unicode_profile: Option<String>,
+        capability_snapshot: Option<NativeCapabilitySnapshot>,
+        modes: Option<NativeTerminalModes>,
+        full_frame: Option<bool>,
+        recovery_of_transaction: Option<String>,
+    ) -> napi::Result<CommitAck> {
+        self.ensure_custom_paint_available_handle().map_err(napi::Error::from)?;
+        let raw = custom_paint::preflight_mutation(&request).map_err(napi::Error::from)?;
+        let mutation = custom_paint::materialize_mutation(raw).map_err(napi::Error::from)?;
+        self.commit_custom_paint_handle(
+            mutation,
+            CommitContext::from_napi(NativeCommitContext {
+                session_generation,
+                scene_revision,
+                root_epoch,
+                columns,
+                rows,
+                frame,
+                target_bindings,
+                overlays,
+                color_depth,
+                no_color,
+                profile,
+                unicode_profile,
+                capability_snapshot,
+                modes,
+                full_frame,
+                recovery_of_transaction,
+            })
+            .map_err(napi::Error::from)?,
+        )
+        .map_err(Into::into)
+    }
+
     /// Accepts a mutation batch together with its public scene witness.
     /// Execution and output admission happen on the native worker; completed
     /// evidence is returned by `drain_events`.
@@ -1741,6 +1809,7 @@ mod tests {
         },
     };
 
+    use super::custom_paint::NativeCustomPaintMutation;
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
     use sytui_engine::{
@@ -1749,9 +1818,11 @@ mod tests {
         LayoutResult, LayoutScroll, LayoutSize, LayoutViewport,
     };
     use sytui_protocol::{
-        BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
-        Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
-        TransactionId,
+        BoundedText, CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect,
+        CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue,
+        CustomPaintPayload, CustomPaintSemanticRole, CustomPaintSemantics, EventBatch, HostHandle,
+        MAX_PENDING_COMMITS, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue,
+        SemanticEvent, SessionId, TransactionId,
     };
 
     #[test]
@@ -2149,6 +2220,28 @@ mod tests {
         }
     }
 
+    fn custom_paint_context() -> super::session::CommitContext {
+        super::session::CommitContext::from_napi(super::NativeCommitContext {
+            session_generation: String::from("1"),
+            scene_revision: String::from("0"),
+            root_epoch: String::from("0"),
+            columns: 80,
+            rows: 24,
+            frame: None,
+            target_bindings: None,
+            overlays: None,
+            color_depth: None,
+            no_color: None,
+            profile: None,
+            unicode_profile: None,
+            capability_snapshot: None,
+            modes: None,
+            full_frame: None,
+            recovery_of_transaction: None,
+        })
+        .expect("custom paint context")
+    }
+
     fn assert_recovery_rejects_input_and_controls(session: &NativeSession) {
         let expected = super::BindingError::invalid_state(
             "native terminal output is desynchronized; submit a full-frame recovery commit",
@@ -2377,6 +2470,103 @@ mod tests {
         assert_eq!(session.wake_count_handle(), 1);
         assert_eq!(drain_ready_events(&session, 1).len(), 1);
         assert_eq!(drain_ready_events(&session, 1).len(), 1);
+    }
+
+    #[test]
+    fn custom_paint_session_mutation_attaches_replaces_and_removes_atomically() {
+        fn custom_value(red: u8) -> CustomPaintNodeValue {
+            CustomPaintNodeValue::new(
+                BoundedText::try_from_str("charts.sparkline", sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("custom paint id"),
+                CURRENT_CUSTOM_PAINT_REVISION,
+                CustomPaintPayload::Solid { color: CustomPaintColor::rgba(red, 2, 3, 255) },
+                ClipRect::new(0, 0, 4, 2),
+                None,
+                ClipRect::new(0, 0, 4, 2),
+                CustomPaintSemantics {
+                    role: CustomPaintSemanticRole::Graphic,
+                    label: BoundedText::try_from_str("sparkline", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("semantic label"),
+                    value: None,
+                    description: None,
+                },
+                Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Solid {
+                    color: CustomPaintColor::rgb(1, 2, 3),
+                })),
+            )
+            .expect("custom paint value")
+        }
+
+        let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+        session.commit_handle(&root_batch(1)).expect("root commit");
+        drain_ready_events(&session, 1);
+
+        for (transaction, value) in [(2, Some(custom_value(1))), (3, Some(custom_value(4)))] {
+            let acknowledgement = session
+                .commit_custom_paint_handle(
+                    NativeCustomPaintMutation {
+                        handle: handle(1),
+                        transaction: TransactionId::new(transaction).expect("transaction"),
+                        value,
+                    },
+                    custom_paint_context(),
+                )
+                .expect("custom paint commit");
+            assert_eq!(acknowledgement.transaction, transaction.to_string());
+            assert_eq!(drain_ready_events(&session, 1).len(), 1);
+        }
+
+        let removal = session
+            .commit_custom_paint_handle(
+                NativeCustomPaintMutation {
+                    handle: handle(1),
+                    transaction: TransactionId::new(4).expect("transaction"),
+                    value: None,
+                },
+                custom_paint_context(),
+            )
+            .expect("custom paint removal");
+        assert_eq!(removal.transaction, "4");
+        assert_eq!(drain_ready_events(&session, 1).len(), 1);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn custom_paint_session_rejects_foreign_and_disposed_handles_before_admission() {
+        let session = NativeSession::with_event_limit_and_trusted_graphics(2);
+        session.commit_handle(&root_batch(1)).expect("root commit");
+        drain_ready_events(&session, 1);
+        let foreign = NativeCustomPaintMutation {
+            handle: HostHandle::new(
+                SessionId::new(2).expect("foreign session"),
+                NodeId::new(1).expect("node"),
+                NodeGeneration::new(1).expect("generation"),
+            ),
+            transaction: TransactionId::new(2).expect("transaction"),
+            value: None,
+        };
+        let acknowledgement = session
+            .commit_custom_paint_handle(foreign, custom_paint_context())
+            .expect("foreign session admission remains ordered");
+        assert_eq!(acknowledgement.transaction, "2");
+        wait_for_ready_events(&session);
+        let error =
+            session.drain_events_handle(1).expect_err("foreign session must fail in the engine");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert!(error.message().contains("another session"));
+
+        session.dispose_handle().expect("dispose");
+        let disposed = session
+            .commit_custom_paint_handle(
+                NativeCustomPaintMutation {
+                    handle: handle(1),
+                    transaction: TransactionId::new(3).expect("transaction"),
+                    value: None,
+                },
+                custom_paint_context(),
+            )
+            .expect_err("disposed session must fail");
+        assert_eq!(disposed.kind(), BindingErrorKind::InvalidState);
     }
 
     #[test]

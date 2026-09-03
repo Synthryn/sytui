@@ -11,8 +11,6 @@ import {
   createInputInteractionArtifactSnapshot,
   createNodeTerminalApp,
   DEFAULT_TERMINAL_DIMENSIONS,
-  EmbeddedStyleBundleError,
-  loadEmbeddedStyleBundle,
   parseTerminalDimensions,
   readStreamDimensions,
   normalizeTerminalResourceProfile,
@@ -94,9 +92,6 @@ export {
 } from "./keymap.ts";
 
 export { cx } from "./class-names.ts";
-
-export { EmbeddedStyleBundleError, loadEmbeddedStyleBundle };
-export type { EmbeddedStyleBundleErrorCode } from "@sytui/host-node";
 
 export {
   SytuiAppError,

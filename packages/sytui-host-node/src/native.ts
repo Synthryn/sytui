@@ -6,6 +6,7 @@ import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
 import { bindNativeCustomSurfaceSession } from "./native-custom-surface-private.ts";
+import { bindNativePaintSession } from "./native-custom-paint-session.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
@@ -367,12 +368,8 @@ function invalidNativeArtifact(message: string, artifactPath: string): NativeLoa
   return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
 }
 
-function nativeCustomSurfaceDisposedError(): NativeLoaderError {
-  return new NativeLoaderError(
-    "SYTUI_NATIVE_API_UNSUPPORTED",
-    "the native session is already disposed",
-  );
-}
+const nativeCustomSurfaceDisposedError = (): NativeLoaderError =>
+  new NativeLoaderError("SYTUI_NATIVE_API_UNSUPPORTED", "the native session is already disposed");
 
 function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
   return typeof value === "function";
@@ -834,6 +831,7 @@ export function nativeSessionHandle(
   if (customSurfaceAdapter !== undefined) {
     bindNativeCustomSurfaceSession(createdHandle, customSurfaceAdapter);
   }
+  bindNativePaintSession(createdHandle, value, artifactPath, () => state.disposed);
   LOADED_NATIVE_SESSION_IDENTITIES.add(createdHandle);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }

@@ -4,6 +4,13 @@ import {
   nativeCustomSurfaceSession,
 } from "./native-custom-surface-private.ts";
 import {
+  bindNativeCustomPaintSession,
+  nativeCustomPaintSession,
+  type NativeCustomPaintNodeRequest,
+  type NativeCustomPaintRegistrationInput,
+  type NativeCustomPaintRegistryHandle,
+} from "./native-custom-paint-private.ts";
+import {
   installNativeLoadedSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
@@ -17,11 +24,6 @@ import {
   type NativeSessionDiagnostics,
   type NativeSessionHandle,
 } from "./native.ts";
-import type {
-  NativeCustomPaintNodeRequest,
-  NativeCustomPaintRegistrationInput,
-  NativeCustomPaintRegistryHandle,
-} from "./native-custom-paint-private.ts";
 import type {
   NativeStyleRegistryHandle,
   NativeStyleRegistryRegistrationInput,
@@ -129,6 +131,10 @@ export function loadedNativeSession(
       const customSurfaceAdapter = nativeCustomSurfaceSession(handle);
       if (customSurfaceAdapter !== undefined) {
         bindNativeCustomSurfaceSession(this, customSurfaceAdapter);
+      }
+      const customPaintAdapter = nativeCustomPaintSession(handle);
+      if (customPaintAdapter !== undefined) {
+        bindNativeCustomPaintSession(this, customPaintAdapter);
       }
       defineProperty(this, "artifactIdentity", {
         configurable: false,
