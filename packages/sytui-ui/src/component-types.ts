@@ -102,6 +102,12 @@ export type TextProps = NativeTextProps &
 export interface InputProps extends NativeInputProps {
   readonly label?: string;
   readonly disabled?: boolean;
+  /** Mark the control read-only while keeping it focusable. */
+  readonly readOnly?: boolean;
+  /** Bounded validation feedback projected into semantics and paint. */
+  readonly error?: string;
+  /** Mark the control invalid without requiring an error message. */
+  readonly invalid?: boolean;
   /** Optional headless input state; the controller never enters scene props. */
   readonly controller?: TextInputController;
   readonly partStyles?: InputPartStyles;

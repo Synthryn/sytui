@@ -22,6 +22,8 @@ export interface TextInputEditContext {
   readonly metrics: TextInputMetricsCache;
   readonly navigation: TextInputNavigationCache;
   readonly wordPolicy: TextInputWordPolicy;
+  readonly disabled: boolean;
+  readonly readOnly: boolean;
   readonly compositionActive: boolean;
   readonly history: TextInputHistory;
   readonly historySnapshot: () => TextHistory;
@@ -75,6 +77,7 @@ export function setTextInputSelection(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.set-selection");
   if (blocked !== undefined) return failure(blocked);
+  if (context.disabled) return success(context.snapshot);
   const value = context.snapshot.value;
   const boundaries = context.metrics.get(value).boundaries;
   if (
@@ -112,6 +115,7 @@ export function selectTextInputWordAt(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.select-word");
   if (blocked !== undefined) return failure(blocked);
+  if (context.disabled) return success(context.snapshot);
   const value = context.snapshot.value;
   const boundaries = context.metrics.get(value).boundaries;
   if (!isCursorBoundary(offset, value.length, boundaries)) {
@@ -136,6 +140,7 @@ export function selectTextInputLineAt(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.select-line");
   if (blocked !== undefined) return failure(blocked);
+  if (context.disabled) return success(context.snapshot);
   const value = context.snapshot.value;
   const boundaries = context.metrics.get(value).boundaries;
   if (!isCursorBoundary(offset, value.length, boundaries)) {
@@ -161,6 +166,7 @@ export function pasteTextInput(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.paste");
   if (blocked !== undefined) return failure(blocked);
+  if (context.disabled || context.readOnly) return success(context.snapshot);
   return insertTextInput(context, text, "input.paste");
 }
 
@@ -182,6 +188,7 @@ export function cutTextInput(
   if (!active.ok) return active;
   const blocked = compositionError(context, "input.cut");
   if (blocked !== undefined) return failure(blocked);
+  if (context.disabled || context.readOnly) return success(context.snapshot);
   if (typeof writer !== "function") {
     return failure(invalidInput("input.cut", typeof writer, "a clipboard writer function"));
   }

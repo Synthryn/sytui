@@ -334,6 +334,9 @@ function keyboardShortcut(
   meta: boolean,
 ): TextCommand | undefined {
   const lower = key.toLowerCase();
+  if (control && shift && lower === "a") {
+    return { kind: "select-all", commandId: "input.select-all" };
+  }
   if (meta && lower === "a") return { kind: "select-all", commandId: "input.select-all" };
   if ((meta || control) && lower === "z") {
     return shift

@@ -100,6 +100,9 @@ export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElem
     className: sourceClassName,
     label = "input",
     disabled = false,
+    readOnly = false,
+    error: sourceError,
+    invalid = false,
     controller,
     partStyles,
     ...rest
@@ -109,12 +112,29 @@ export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElem
   const cursor = controller?.snapshot.cursor ?? rest.cursor;
   const selectionStart = controller?.snapshot.selectionStart ?? rest.selectionStart;
   const selectionEnd = controller?.snapshot.selectionEnd ?? rest.selectionEnd;
+  const controllerDisabled = controllerFlag(controller?.snapshot, "disabled");
+  const controllerReadOnly = controllerFlag(controller?.snapshot, "readOnly");
+  const effectiveReadOnly = readOnly || controllerReadOnly;
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const inputStyle = mergeUIStyle(rootStyle, partStyles?.input?.style);
-  const unavailable = disabledByAuthoring(disabled, inputStyle, rest.semantics);
-  const visualClassName = mergeUIClassName(
-    inputStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-input"] : undefined,
-    unavailable ? "dim fg-muted" : undefined,
+  const unavailable = disabledByAuthoring(
+    disabled || controllerDisabled,
+    inputStyle,
+    rest.semantics,
+  );
+  const error = normalizeMessage(sourceError, MAX_CONTROL_ERROR_LENGTH);
+  const isInvalid = invalid || error !== undefined;
+  const description = inputDescription(
+    rest.semantics?.description,
+    error,
+    effectiveReadOnly,
+    isInvalid,
+  );
+  const visualClassName = inputVisualClassName(
+    inputStyle,
+    unavailable,
+    effectiveReadOnly,
+    isInvalid,
   );
   const element = NativeInput(
     cleanProps({
@@ -132,23 +152,10 @@ export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElem
       viewport: controller?.snapshot.viewport,
       value,
       multiline,
+      ...(effectiveReadOnly ? { readOnly: true } : {}),
       style: mergeInteraction(inputStyle, { disabled: unavailable, focusable: true }),
-      semantics: withRole(
-        withValue(withDisabled(rest.semantics, unavailable), value),
-        "textbox",
-        label,
-      ),
-      bindings:
-        rest.bindings === undefined
-          ? appendPointerRoutes(
-              actionBindings("input.focus", "focus input", unavailable, [
-                multiline ? "Control+Enter" : "Enter",
-              ]),
-              [{ gesture: "drag", button: "primary" }],
-            )
-          : unavailable
-            ? disableBindings(rest.bindings)
-            : rest.bindings,
+      semantics: inputSemantics(rest.semantics, value, label, unavailable, description),
+      bindings: inputBindings(rest.bindings, multiline, unavailable),
     }),
   );
   return controller === undefined ? element : retainInputController(element, controller, multiline);
@@ -348,6 +355,74 @@ function normalizeMessage(value: string | undefined, maximum: number): string | 
   if (value === undefined) return undefined;
   const normalized = boundedText(value, maximum, "");
   return normalized.length === 0 ? undefined : normalized;
+}
+
+function controllerFlag(snapshot: object | undefined, flag: "disabled" | "readOnly"): boolean {
+  if (snapshot === undefined || !(flag in snapshot)) return false;
+  return flag === "disabled"
+    ? "disabled" in snapshot && snapshot.disabled === true
+    : "readOnly" in snapshot && snapshot.readOnly === true;
+}
+
+function inputVisualClassName(
+  style: UICommonProps["style"] | undefined,
+  disabled: boolean,
+  readOnly: boolean,
+  invalid: boolean,
+): string | undefined {
+  const defaults = style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-input"] : undefined;
+  const state = disabled ? "dim fg-muted" : readOnly ? "dim" : undefined;
+  return mergeUIClassName(
+    defaults,
+    mergeUIClassName(state, invalid ? "fg-danger border-danger" : undefined),
+  );
+}
+
+function inputSemantics(
+  source: UICommonProps["semantics"] | undefined,
+  value: string | undefined,
+  label: string,
+  disabled: boolean,
+  description: string | undefined,
+): UICommonProps["semantics"] {
+  return withRole(
+    withValue(
+      {
+        ...withDisabled(source, disabled),
+        ...(description === undefined ? {} : { description }),
+      },
+      value,
+    ),
+    "textbox",
+    label,
+  );
+}
+
+function inputBindings(
+  source: UICommonProps["bindings"] | undefined,
+  multiline: boolean,
+  disabled: boolean,
+): UICommonProps["bindings"] {
+  if (source !== undefined) return disabled ? disableBindings(source) : source;
+  return appendPointerRoutes(
+    actionBindings("input.focus", "focus input", disabled, [multiline ? "Control+Enter" : "Enter"]),
+    [{ gesture: "drag", button: "primary" }],
+  );
+}
+
+function inputDescription(
+  source: string | undefined,
+  error: string | undefined,
+  readOnly: boolean,
+  invalid: boolean,
+): string | undefined {
+  const parts = [
+    source === undefined ? undefined : boundedText(source, MAX_CONTROL_ERROR_LENGTH, ""),
+    readOnly ? "read-only" : undefined,
+    invalid && error === undefined ? "invalid" : undefined,
+    error === undefined ? undefined : `error: ${error}`,
+  ].filter((part): part is string => part !== undefined && part.length > 0);
+  return parts.length === 0 ? undefined : parts.join("; ");
 }
 
 function fitColumns(value: string, columns: number, profile: UnicodeProfileId | undefined): string {

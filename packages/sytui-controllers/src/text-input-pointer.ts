@@ -24,6 +24,7 @@ export interface TextInputPointerPosition {
 
 export interface TextInputPointerContext {
   readonly snapshot: TextInputSnapshot;
+  readonly disabled: boolean;
   readonly navigation: TextInputNavigationCache;
   readonly metrics: TextInputMetricsCache;
   readonly wordPolicy: TextInputWordPolicy;
@@ -57,6 +58,7 @@ export function dispatchTextInputPointer(
   if (phase === undefined) {
     return failure(invalidInput("input.pointer", String(input.phase), "a supported pointer phase"));
   }
+  if (context.disabled) return textInputDispatchResult("input.pointer", before, before);
   if (phase === "wheel") {
     return failure(invalidInput("input.pointer", "wheel", "a caret or selection pointer phase"));
   }
