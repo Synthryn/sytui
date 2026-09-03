@@ -583,6 +583,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
             cursor,
             kind === "up" ? -1 : 1,
             this.#preferredColumn,
+            value,
+            this.#viewport.width,
           )
         : moveVertically(lines, boundaries, cursor, kind === "up" ? -1 : 1, this.#preferredColumn);
       target = vertical.cursor;

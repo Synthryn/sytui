@@ -67,6 +67,9 @@ export interface VerticalCursor {
   readonly column: number;
 }
 
+/** Matches the tab stop used by the default native Unicode profile. */
+export const TEXT_INPUT_TAB_SIZE = 4;
+
 const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
 const punctuation = /[(){}[\]<>.,;:'"!?+\-=*/\\|&%^$#@~`]/u;
 const punctuationGlobal = /[(){}[\]<>.,;:'"!?+\-=*/\\|&%^$#@~`]/gu;
@@ -142,12 +145,16 @@ export function lineCellColumn(
   widths: readonly number[],
   line: TextLineRange,
   cursor: number,
+  value = "",
+  columns = Number.MAX_SAFE_INTEGER,
 ): number {
   const first = lowerBound(boundaries, line.start);
   const last = Math.max(first, lowerBound(boundaries, line.end));
   const current = Math.max(first, Math.min(lowerBound(boundaries, cursor), last));
   let column = 0;
-  for (let index = first; index < current; index += 1) column += Math.max(1, widths[index] ?? 1);
+  for (let index = first; index < current; index += 1) {
+    column += visualClusterWidth(value, boundaries, widths, index, column, columns);
+  }
   return column;
 }
 
@@ -168,13 +175,15 @@ export function cursorAtCellColumn(
   widths: readonly number[],
   line: TextLineRange,
   column: number,
+  value = "",
+  columns = Number.MAX_SAFE_INTEGER,
 ): number {
   const first = lowerBound(boundaries, line.start);
   const last = Math.max(first, lowerBound(boundaries, line.end));
   const target = Math.max(0, column);
   let current = 0;
   for (let index = first; index < last; index += 1) {
-    const width = Math.max(1, widths[index] ?? 1);
+    const width = visualClusterWidth(value, boundaries, widths, index, current, columns);
     if (target <= current) return boundaries[index] ?? line.start;
     if (target < current + width) {
       return boundaries[index + (target - current >= Math.ceil(width / 2) ? 1 : 0)] ?? line.end;
@@ -212,29 +221,24 @@ export function visualLineRanges(
     while (start < last) {
       let cursor = start;
       let occupied = 0;
-      let allowedBreak = -1;
-      let allowedWidth = 0;
       while (cursor < last) {
-        const clusterStart = boundaries[cursor] ?? line.start;
-        const clusterEnd = boundaries[cursor + 1] ?? line.end;
-        const clusterWidth = Math.max(1, widths[cursor] ?? 1);
+        const clusterWidth = visualClusterWidth(
+          value,
+          boundaries,
+          widths,
+          cursor,
+          occupied,
+          widthLimit,
+        );
         if (occupied + clusterWidth > widthLimit && cursor > start) break;
         occupied += clusterWidth;
         cursor += 1;
-        if (isSoftBreak(value.slice(clusterStart, clusterEnd))) {
-          allowedBreak = cursor;
-          allowedWidth = occupied;
-        }
       }
       let end = cursor;
       let rowWidth = occupied;
-      if (cursor < last && allowedBreak > start) {
-        end = allowedBreak;
-        rowWidth = allowedWidth;
-      }
       if (end <= start) {
         end = Math.min(last, start + 1);
-        rowWidth = Math.max(1, widths[start] ?? 1);
+        rowWidth = visualClusterWidth(value, boundaries, widths, start, 0, widthLimit);
       }
       const rowStart = boundaries[start] ?? line.start;
       const rowEnd = boundaries[end] ?? line.end;
@@ -275,6 +279,8 @@ export function moveVerticallyVisual(
   cursor: number,
   direction: -1 | 1,
   preferredColumn: number | undefined,
+  value = "",
+  columns = Number.MAX_SAFE_INTEGER,
 ): VerticalCursor {
   let currentLine = visualLineIndexAt(lines, cursor);
   const wrappedBoundary =
@@ -289,18 +295,35 @@ export function moveVerticallyVisual(
     widths,
     wrappedBoundary ? (lines[currentLine - 1] ?? current) : current,
     cursor,
+    value,
+    columns,
   );
   const column = preferredColumn ?? currentColumn;
   const targetLine = lines[currentLine + direction];
   if (targetLine === undefined) return { cursor, column };
   return {
-    cursor: cursorAtCellColumn(boundaries, widths, targetLine, column),
+    cursor: cursorAtCellColumn(boundaries, widths, targetLine, column, value, columns),
     column,
   };
 }
 
-function isSoftBreak(value: string): boolean {
-  return value.length > 0 && /[\t ]/u.test(value);
+export function visualClusterWidth(
+  value: string,
+  boundaries: readonly number[],
+  widths: readonly number[],
+  index: number,
+  column: number,
+  columns: number,
+): number {
+  const start = boundaries[index];
+  const end = boundaries[index + 1];
+  const text = start === undefined || end === undefined ? "" : value.slice(start, end);
+  if (text === "\t") {
+    const tabWidth = TEXT_INPUT_TAB_SIZE - (column % TEXT_INPUT_TAB_SIZE);
+    return tabWidth > columns ? 1 : tabWidth;
+  }
+  const width = Math.max(1, widths[index] ?? 1);
+  return width > columns ? 1 : width;
 }
 
 export function moveVertically(

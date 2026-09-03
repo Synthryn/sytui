@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { graphemeMetrics } from "../src/text-input-graphemes.ts";
+import { visualLineRanges } from "../src/text-input-navigation.ts";
 import { TextInputController, type ControllerInput } from "../src/index.ts";
 
 type KeyModifier = "alt" | "control" | "meta" | "shift";
@@ -30,6 +32,25 @@ function key(
 }
 
 describe("TextInputController multiline wrapping", () => {
+  it.each([
+    ["ab cd", ["ab c", "d"]],
+    ["a\tb", ["a\t", "b"]],
+    ["ab\tc", ["ab\t", "c"]],
+    ["abc\td", ["abc\t", "d"]],
+  ])("matches native visual rows for %j at width four", (value, expected) => {
+    const metrics = graphemeMetrics(value);
+    const lines = visualLineRanges(value, metrics.boundaries, metrics.widths, 4);
+    expect(lines.map((line) => value.slice(line.start, line.end))).toEqual(expected);
+    expect(lines.map((line) => line.width)).toEqual([4, 1]);
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width: 4, height: 2 },
+    });
+    expect(controller.snapshot.caret.line).toBe(expected.length - 1);
+    expect(controller.snapshot.value).toBe(value);
+  });
+
   it("keeps hard newlines in the source while moving through soft rows", () => {
     const value = "abcdef\nxy";
     const controller = new TextInputController({
@@ -44,6 +65,21 @@ describe("TextInputController multiline wrapping", () => {
     key(controller, "ArrowDown");
     expect(controller.snapshot).toMatchObject({ cursor: 7, caret: { line: 2, column: 0 } });
     expect(controller.snapshot.value).toBe(value);
+  });
+
+  it("keeps a cursor at a soft-wrap boundary on the preceding native row", () => {
+    const controller = new TextInputController({
+      value: "abcd",
+      multiline: true,
+      viewport: { width: 3, height: 2 },
+    });
+
+    expect(controller.setCaret(3)).toMatchObject({ ok: true });
+    expect(controller.snapshot).toMatchObject({
+      cursor: 3,
+      caret: { line: 0, column: 3 },
+      viewport: { topLine: 0, leftColumn: 0 },
+    });
   });
 
   it("keeps a preferred cell column and extends selection across wrapped rows", () => {
@@ -101,6 +137,23 @@ describe("TextInputController multiline wrapping", () => {
     });
     expect(controller.snapshot.cursor).toBe(8);
     expect(controller.snapshot.value).toBe(value);
+  });
+
+  it("maps pointer cells across a tab using its current cell column", () => {
+    const controller = new TextInputController({
+      value: "a\tb",
+      multiline: true,
+      viewport: { width: 4, height: 2 },
+    });
+
+    dispatch(controller, {
+      kind: "pointer",
+      gesture: "activate",
+      phase: "press",
+      row: 0,
+      column: 2,
+    });
+    expect(controller.snapshot.cursor).toBe(1);
   });
 
   it("inserts a newline as source text through the keyboard path", () => {

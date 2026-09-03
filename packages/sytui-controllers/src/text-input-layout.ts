@@ -47,6 +47,6 @@ export function textInputCaretFor(
     resolvedLines[lineIndex] ?? ({ start: 0, end: value.length } satisfies TextLineRange);
   return Object.freeze({
     line: lineIndex,
-    column: lineCellColumn(boundaries, widths, line, cursor),
+    column: lineCellColumn(boundaries, widths, line, cursor, value, width),
   });
 }

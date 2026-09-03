@@ -1980,6 +1980,51 @@ mod tests {
         let cursor = frame.cursor().expect("visible cursor");
         assert_eq!(cursor.row(), 1);
         assert_eq!(cursor.column(), 0);
+
+        let boundary = buffer
+            .layout_with_input_viewport(
+                3,
+                2,
+                0,
+                0,
+                true,
+                TextLayoutOptions {
+                    cursor: Some(TextCursor::new(3, CursorShape::Bar, true)),
+                    ..TextLayoutOptions::default()
+                },
+            )
+            .expect("wrapped boundary layout")
+            .cursor()
+            .expect("boundary cursor");
+        assert_eq!(boundary.row(), 0);
+        assert_eq!(boundary.column(), 3);
+    }
+
+    #[test]
+    fn wrapped_input_viewport_matches_controller_tab_and_overflow_rows() {
+        for (value, expected_rows) in [
+            ("ab cd", ["ab c", "d"]),
+            ("a\tb", ["a   ", "b"]),
+            ("ab\tc", ["ab  ", "c"]),
+            ("abc\td", ["abc ", "d"]),
+        ] {
+            let buffer =
+                TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
+            let frame = buffer
+                .layout_with_input_viewport(4, 2, 0, 0, true, TextLayoutOptions::default())
+                .expect("wrapped input layout");
+            let rows = (0..2)
+                .map(|row| {
+                    frame
+                        .spans()
+                        .iter()
+                        .filter(|span| span.row() == row)
+                        .map(CellSpan::text)
+                        .collect::<String>()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(rows, expected_rows);
+        }
     }
 
     #[test]
