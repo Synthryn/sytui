@@ -121,7 +121,7 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "8ad4d0d47d0d8e6956725e3cbf29c2f97fc40fd5ce2e96734670759d7e4d6f6d",
+      "a62277211c518aad48379a36b7099d057c263beb60f1b9548a3bf14d754e6217",
     );
     expect(Object.isFrozen(verified)).toBe(true);
     expect(Object.isFrozen(verified.protocolRevision)).toBe(true);
@@ -142,7 +142,7 @@ describe("native slice manifest", () => {
       name: "protocol revision",
       mutate: (manifest: JsonObject) => ({
         ...manifest,
-        protocolRevision: { major: 0, minor: 4 },
+        protocolRevision: { major: 0, minor: 5 },
       }),
       code: "SYTUI_MANIFEST_MALFORMED",
     },
@@ -186,6 +186,7 @@ describe("native slice manifest", () => {
       deleteText: 16,
       setStyleParameter: 17,
       setStyleClasses: 18,
+      setCustomPaint: 19,
     });
     expect(manifest.eventTags).toEqual({
       key: 1,
@@ -204,18 +205,22 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("8ad4d0d47d0d8e6956725e3cbf29c2f97fc40fd5ce2e96734670759d7e4d6f6d");
+    expect(manifestDigest).toBe("a62277211c518aad48379a36b7099d057c263beb60f1b9548a3bf14d754e6217");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     expect(manifest.vectors).toEqual([
-      { id: "mutation-commit", hex: "5359544d000003000100070100000000000000" },
+      { id: "mutation-commit", hex: "5359544d000004000100070100000000000000" },
       { id: "event-resize", hex: "5359544500000300010003010000000000000050001800" },
       {
         id: "mutation-style-parameter",
-        hex: "5359544d0000030002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+        hex: "5359544d0000040002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
       },
       {
         id: "mutation-style-classes",
-        hex: "5359544d0000030002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000",
+        hex: "5359544d0000040002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000",
+      },
+      {
+        id: "mutation-custom-paint",
+        hex: "5359544d0000040002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
       },
     ]);
     expect(manifest.fuzzSeeds).toEqual([
@@ -224,6 +229,7 @@ describe("native slice manifest", () => {
       "operation-sequence-0",
       "wake-close-0",
       "style-parameter-update",
+      "custom-paint-update",
     ]);
   });
 
@@ -234,7 +240,6 @@ describe("native slice manifest", () => {
       "native slice manifest limits must be an object",
     );
     expect(manifest.protocolRevision).toEqual(SLICE_PROTOCOL_REVISION);
-    expect(manifest.protocolRevision).toEqual(CURRENT_PROTOCOL_REVISION);
     expect(manifest.mutationMagic).toBe(
       Array.from(SLICE_MUTATION_MAGIC)
         .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -264,6 +269,7 @@ describe("native slice manifest", () => {
       deleteText: SLICE_MUTATION_TAGS[15],
       setStyleParameter: SLICE_MUTATION_TAGS[16],
       setStyleClasses: SLICE_MUTATION_TAGS[17],
+      setCustomPaint: SLICE_MUTATION_TAGS[18],
     });
     expect(manifest.eventTags).toEqual({
       key: EVENT_TAG_KEY,
@@ -291,6 +297,7 @@ describe("native slice manifest", () => {
     const mutationBytes = manifestVector(manifest, "mutation-commit");
     const styleParameterBytes = manifestVector(manifest, "mutation-style-parameter");
     const styleClassesBytes = manifestVector(manifest, "mutation-style-classes");
+    const customPaintBytes = manifestVector(manifest, "mutation-custom-paint");
     const eventBytes = manifestVector(manifest, "event-resize");
 
     expect(mutationBytes.byteLength).toBe(SLICE_MUTATION_HEADER_BYTES + 1 + 8);
@@ -326,6 +333,41 @@ describe("native slice manifest", () => {
         { kind: "commit", transaction: 1n },
       ],
     });
+    expect(decodeSliceMutationBatch(customPaintBytes)).toEqual({
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        {
+          kind: "set-custom-paint",
+          handle: { session: 1n, node: 2n, generation: 1n },
+          value: {
+            id: "charts.sparkline",
+            revision: { major: 0, minor: 1 },
+            payload: {
+              kind: "path",
+              commands: [
+                { kind: "move-to", point: { x: 0, y: 1 } },
+                { kind: "line-to", point: { x: 3, y: 0 } },
+              ],
+              fill: { red: 1, green: 2, blue: 3, alpha: 255 },
+            },
+            bounds: { x: 0, y: 0, width: 4, height: 2 },
+            clip: { x: 0, y: 0, width: 4, height: 2 },
+            damage: { x: 0, y: 0, width: 4, height: 2 },
+            semantics: {
+              role: "graphic",
+              label: "sparkline",
+              value: "42",
+              description: null,
+            },
+            fallback: {
+              kind: "cell",
+              cell: { kind: "solid", color: { red: 1, green: 2, blue: 3, alpha: 255 } },
+            },
+          },
+        },
+        { kind: "commit", transaction: 1n },
+      ],
+    });
 
     expect(decodeSemanticEventBatch(eventBytes)).toEqual({
       revision: CURRENT_PROTOCOL_REVISION,
@@ -339,7 +381,7 @@ describe("native slice manifest", () => {
     const eventBytes = manifestVector(manifest, "event-resize");
 
     for (const [name, bytes, expected] of [
-      ["mutation future minor", withU16(mutationBytes, 6, 4), /invalid-revision/u],
+      ["mutation future minor", withU16(mutationBytes, 6, 5), /invalid-revision/u],
       ["mutation major", withU16(mutationBytes, 4, 1), /invalid-revision/u],
       ["mutation tag", withByte(mutationBytes, 10, 0xff), /invalid-operation/u],
       ["mutation identifier", withZeroRange(mutationBytes, 11, 19), /invalid-identifier/u],

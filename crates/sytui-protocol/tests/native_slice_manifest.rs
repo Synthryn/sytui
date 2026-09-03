@@ -5,18 +5,21 @@
 
 use serde_json::{Value, json};
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, CodecError, EVENT_HEADER_BYTES, EVENT_MAGIC,
-    EVENT_TAG_COMMAND, EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS, EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE,
-    EVENT_TAG_POINTER, EVENT_TAG_RESIZE, EventBatch, EventSequence, MAX_BATCH_BYTES,
-    MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_PENDING_COMMITS, MAX_RECORDS, MAX_TEXT_BYTES,
-    MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_CALLBACK_TOKEN,
-    MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
-    MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
-    MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
-    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY,
-    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER,
-    MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, ProtocolError, SemanticEvent, StyleParameterId,
-    StyleParameterValue, TransactionId, ValueError, ValueKind,
+    CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, CodecError, CustomPaintCellFallback,
+    CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue, CustomPaintPathCommand,
+    CustomPaintPayload, CustomPaintPoint, CustomPaintSemanticRole, CustomPaintSemantics,
+    EVENT_HEADER_BYTES, EVENT_MAGIC, EVENT_TAG_COMMAND, EVENT_TAG_DIAGNOSTIC, EVENT_TAG_FOCUS,
+    EVENT_TAG_KEY, EVENT_TAG_LIFECYCLE, EVENT_TAG_POINTER, EVENT_TAG_RESIZE, EventBatch,
+    EventSequence, MAX_BATCH_BYTES, MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_PENDING_COMMITS,
+    MAX_RECORDS, MAX_TEXT_BYTES, MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND,
+    MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT,
+    MUTATION_TAG_CREATE_TEXT, MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE,
+    MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT,
+    MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE,
+    MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE,
+    MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT,
+    Mutation, MutationBatch, ProtocolError, SemanticEvent, StyleParameterId, StyleParameterValue,
+    TransactionId, ValueError, ValueKind,
 };
 
 const MANIFEST: &str = include_str!("../../../spec/sytui/native-slice-manifest.json");
@@ -57,7 +60,7 @@ fn mutation_vector() -> Vec<u8> {
 
 fn event_vector() -> Vec<u8> {
     EventBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+        sytui_protocol::Revision::new(0, 3),
         vec![SemanticEvent::Resize {
             sequence: EventSequence::new(1).expect("sequence"),
             columns: 80,
@@ -110,6 +113,53 @@ fn style_classes_vector() -> Vec<u8> {
     .expect("style classes bytes")
 }
 
+fn custom_paint_vector() -> Vec<u8> {
+    let text = |value: &str| {
+        sytui_protocol::BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
+            .expect("text")
+    };
+    let color = CustomPaintColor { red: 1, green: 2, blue: 3, alpha: 255 };
+    let value = CustomPaintNodeValue::new(
+        text("charts.sparkline"),
+        sytui_protocol::CURRENT_CUSTOM_PAINT_REVISION,
+        CustomPaintPayload::Path {
+            commands: vec![
+                CustomPaintPathCommand::MoveTo(CustomPaintPoint { x: 0, y: 1 }),
+                CustomPaintPathCommand::LineTo(CustomPaintPoint { x: 3, y: 0 }),
+            ],
+            fill: color,
+        },
+        sytui_protocol::ClipRect::new(0, 0, 4, 2),
+        Some(sytui_protocol::ClipRect::new(0, 0, 4, 2)),
+        sytui_protocol::ClipRect::new(0, 0, 4, 2),
+        CustomPaintSemantics {
+            role: CustomPaintSemanticRole::Graphic,
+            label: text("sparkline"),
+            value: Some(text("42")),
+            description: None,
+        },
+        Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Solid { color })),
+    )
+    .expect("custom paint value");
+    MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetCustomPaint {
+                handle: sytui_protocol::HostHandle::new(
+                    sytui_protocol::SessionId::new(1).expect("session"),
+                    sytui_protocol::NodeId::new(2).expect("node"),
+                    sytui_protocol::NodeGeneration::new(1).expect("generation"),
+                ),
+                value: Some(value),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("custom paint mutation")
+    .encode()
+    .expect("custom paint bytes")
+}
+
 fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
     bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
@@ -118,7 +168,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.4");
+    assert_eq!(manifest["revision"], "0.5");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -151,6 +201,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "deleteText": MUTATION_TAG_DELETE_TEXT,
             "setStyleParameter": MUTATION_TAG_SET_STYLE_PARAMETER,
             "setStyleClasses": MUTATION_TAG_SET_STYLE_CLASSES,
+            "setCustomPaint": MUTATION_TAG_SET_CUSTOM_PAINT,
         })
     );
     assert_eq!(
@@ -181,12 +232,14 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let event = event_vector();
     let style_parameter = style_parameter_vector();
     let style_classes = style_classes_vector();
+    let custom_paint = custom_paint_vector();
     assert_eq!(mutation.len(), MUTATION_HEADER_BYTES + 1 + core::mem::size_of::<u64>());
     assert_eq!(event.len(), EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>() + 2 * 2);
     assert_eq!(vector_hex(&manifest, "mutation-commit"), hex(&mutation));
     assert_eq!(vector_hex(&manifest, "event-resize"), hex(&event));
     assert_eq!(vector_hex(&manifest, "mutation-style-parameter"), hex(&style_parameter));
     assert_eq!(vector_hex(&manifest, "mutation-style-classes"), hex(&style_classes));
+    assert_eq!(vector_hex(&manifest, "mutation-custom-paint"), hex(&custom_paint));
 
     let seeds = manifest["fuzzSeeds"].as_array().expect("manifest fuzz seeds are an array");
     assert_eq!(
@@ -197,6 +250,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             Value::from("operation-sequence-0"),
             Value::from("wake-close-0"),
             Value::from("style-parameter-update"),
+            Value::from("custom-paint-update"),
         ]
     );
 }
@@ -204,7 +258,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 #[test]
 fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     let mut mutation = mutation_vector();
-    set_u16(&mut mutation, 6, 4);
+    set_u16(&mut mutation, 6, 5);
     assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
 
     let mut mutation = mutation_vector();
@@ -226,7 +280,7 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     ));
 
     let mut event = event_vector();
-    set_u16(&mut event, 6, 4);
+    set_u16(&mut event, 6, 5);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
     let mut event = event_vector();

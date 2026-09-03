@@ -199,9 +199,11 @@ pub(crate) fn derive_graphics_plan_with_budget(
         scene_damage.cleanup(),
     ] {
         damage.extend(category.regions().iter().filter_map(|region| {
-            intersect_rect(*region, viewport).and_then(|region| {
-                placement_bounds.and_then(|bounds| intersect_rect(region, bounds))
-            })
+            let region = intersect_rect(*region, viewport)?;
+            match placement_bounds {
+                Some(bounds) => intersect_rect(region, bounds),
+                None => Some(region),
+            }
         }));
     }
     let damage = coalesce_damage(damage);
@@ -280,6 +282,14 @@ fn build_paint_nodes(
         body.push(background.with_stacking(stacking));
     }
     body.extend(border_nodes(style, bounds, stacking));
+    if let Some(custom) = &node.custom_paint {
+        if !contains_rect(bounds, custom.bounds()) {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "custom paint bounds exceed the assigned layout bounds",
+            )));
+        }
+        body.push(PaintNode::custom(custom.clone().with_stacking(stacking)));
+    }
     if let Some(text) = text_for_node(node) {
         if !text.is_empty() {
             let source = native_text_source(node, text)?;

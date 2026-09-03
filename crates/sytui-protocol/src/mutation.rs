@@ -1,10 +1,10 @@
 use alloc::vec::Vec;
 
 use crate::{
-    BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, HostHandle,
-    Limits, MAX_RECORDS, NodeGeneration, NodeId, ProtocolError, ProtocolRevision, Revision,
-    RevisionError, SessionId, StyleParameterId, StyleParameterLength, StyleParameterSemanticColor,
-    StyleParameterValue, TransactionId,
+    BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError,
+    CustomPaintNodeValue, HostHandle, Limits, MAX_RECORDS, NodeGeneration, NodeId, ProtocolError,
+    ProtocolRevision, Revision, RevisionError, SessionId, StyleParameterId, StyleParameterLength,
+    StyleParameterSemanticColor, StyleParameterValue, TransactionId,
 };
 
 /// Magic bytes identifying a minimal mutation batch.
@@ -40,6 +40,8 @@ pub const MUTATION_TAG_DELETE_TEXT: u8 = 16;
 pub const MUTATION_TAG_SET_STYLE_PARAMETER: u8 = 17;
 /// Replace one node's complete utility class-list source.
 pub const MUTATION_TAG_SET_STYLE_CLASSES: u8 = 18;
+/// Attach, replace, or remove one retained custom-paint node.
+pub const MUTATION_TAG_SET_CUSTOM_PAINT: u8 = 19;
 
 const U64_BYTES: usize = 8;
 
@@ -72,6 +74,7 @@ pub enum Mutation {
     DeleteText { handle: HostHandle, offset: u32, length: u32 },
     SetStyleParameter { parameter: StyleParameterId, value: StyleParameterValue },
     SetStyleClasses { handle: HostHandle, source: BoundedText },
+    SetCustomPaint { handle: HostHandle, value: Option<CustomPaintNodeValue> },
     Commit { transaction: TransactionId },
 }
 
@@ -264,6 +267,9 @@ fn validate_operations(
         if matches!(operation, Mutation::SetStyleClasses { .. }) {
             require_style_classes_revision(revision)?;
         }
+        if matches!(operation, Mutation::SetCustomPaint { .. }) {
+            require_custom_paint_revision(revision)?;
+        }
         validate_operation(operation)?;
         if matches!(operation, Mutation::Commit { .. }) {
             if commit_index.is_some() {
@@ -304,6 +310,12 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
             value.validate()?;
             Ok(())
         }
+        Mutation::SetCustomPaint { value, .. } => {
+            if let Some(value) = value {
+                value.validate()?;
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
 }
@@ -324,6 +336,9 @@ fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             }
             Mutation::SetStyleParameter { value, .. } => value.encoded_bytes(),
             Mutation::SetStyleClasses { source, .. } => source.len(),
+            Mutation::SetCustomPaint { value, .. } => {
+                value.as_ref().map_or(0, CustomPaintNodeValue::text_bytes)
+            }
             _ => 0,
         };
         total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
@@ -360,6 +375,15 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
                 1 + style_parameter_id_size() + style_parameter_value_size(value)?
             }
             Mutation::SetStyleClasses { source, .. } => 1 + handle_size() + text_size(source),
+            Mutation::SetCustomPaint { value, .. } => {
+                1 + handle_size()
+                    + 1
+                    + value
+                        .as_ref()
+                        .map(CustomPaintNodeValue::encoded_size)
+                        .transpose()?
+                        .unwrap_or(0)
+            }
             Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
             Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
             Mutation::Commit { .. } => 1 + U64_BYTES,
@@ -414,6 +438,10 @@ fn text_size(value: &BoundedText) -> usize {
     U32_BYTES + value.len()
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "The closed mutation codec keeps operation tags and field order together."
+)]
 fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), ProtocolError> {
     match operation {
         Mutation::CreateRoot { handle } => {
@@ -505,6 +533,17 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_handle(bytes, *handle);
             put_text(bytes, source)?;
         }
+        Mutation::SetCustomPaint { handle, value } => {
+            bytes.push(MUTATION_TAG_SET_CUSTOM_PAINT);
+            put_handle(bytes, *handle);
+            match value {
+                Some(value) => {
+                    bytes.push(1);
+                    crate::custom_paint::encode_value(bytes, value)?;
+                }
+                None => bytes.push(0),
+            }
+        }
         Mutation::Commit { transaction } => {
             bytes.push(MUTATION_TAG_COMMIT);
             put_u64(bytes, transaction.get());
@@ -590,6 +629,15 @@ fn decode_operation(
             handle: read_handle(bytes, cursor)?,
             source: read_text(bytes, cursor, maximum_text_bytes)?,
         }),
+        MUTATION_TAG_SET_CUSTOM_PAINT => {
+            let handle = read_handle(bytes, cursor)?;
+            let value = match take(bytes, cursor, 1)?[0] {
+                0 => None,
+                1 => Some(crate::custom_paint::decode_value(bytes, cursor, maximum_text_bytes)?),
+                tag => return Err(CodecError::InvalidOperation { tag }.into()),
+            };
+            Ok(Mutation::SetCustomPaint { handle, value })
+        }
         MUTATION_TAG_COMMIT => {
             Ok(Mutation::Commit { transaction: TransactionId::new(read_u64(bytes, cursor)?)? })
         }
@@ -602,6 +650,10 @@ fn decode_operation(
 /// The decoder runs this pass before reserving the operation vector. Besides
 /// making malformed frames fail atomically, it keeps attacker-controlled
 /// length prefixes away from `Vec` and `String` allocation.
+#[expect(
+    clippy::too_many_lines,
+    reason = "The scanner mirrors the closed mutation operation grammar before allocation."
+)]
 fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
@@ -611,6 +663,9 @@ fn scan_operation(
     let tag = take(bytes, cursor, 1)?[0];
     if tag == MUTATION_TAG_SET_STYLE_CLASSES {
         require_style_classes_revision(revision)?;
+    }
+    if tag == MUTATION_TAG_SET_CUSTOM_PAINT {
+        require_custom_paint_revision(revision)?;
     }
     let text_bytes = match tag {
         MUTATION_TAG_CREATE_ROOT => {
@@ -700,6 +755,14 @@ fn scan_operation(
             scan_handle(bytes, cursor)?;
             scan_text(bytes, cursor, maximum_text_bytes)?
         }
+        MUTATION_TAG_SET_CUSTOM_PAINT => {
+            scan_handle(bytes, cursor)?;
+            match take(bytes, cursor, 1)?[0] {
+                0 => 0,
+                1 => crate::custom_paint::scan_value(bytes, cursor, maximum_text_bytes)?,
+                tag => return Err(CodecError::InvalidOperation { tag }.into()),
+            }
+        }
         MUTATION_TAG_COMMIT => {
             TransactionId::new(read_u64(bytes, cursor)?)?;
             0
@@ -714,6 +777,17 @@ fn require_style_classes_revision(revision: ProtocolRevision) -> Result<(), Prot
         return Err(RevisionError::Incompatible {
             supported: revision,
             requested: Revision::new(0, 3),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+fn require_custom_paint_revision(revision: ProtocolRevision) -> Result<(), ProtocolError> {
+    if revision.minor() < 4 {
+        return Err(RevisionError::Incompatible {
+            supported: revision,
+            requested: Revision::new(0, 4),
         }
         .into());
     }
@@ -1198,6 +1272,33 @@ mod tests {
         BoundedBytes::try_from_slice(value, crate::MAX_TEXT_BYTES).expect("bytes")
     }
 
+    fn custom_paint_value() -> CustomPaintNodeValue {
+        CustomPaintNodeValue::new(
+            text("charts.sparkline"),
+            crate::CURRENT_CUSTOM_PAINT_REVISION,
+            crate::CustomPaintPayload::Path {
+                commands: vec![
+                    crate::CustomPaintPathCommand::MoveTo(crate::CustomPaintPoint { x: 0, y: 1 }),
+                    crate::CustomPaintPathCommand::LineTo(crate::CustomPaintPoint { x: 3, y: 0 }),
+                ],
+                fill: crate::CustomPaintColor { red: 1, green: 2, blue: 3, alpha: 255 },
+            },
+            crate::ClipRect::new(0, 0, 4, 2),
+            Some(crate::ClipRect::new(0, 0, 4, 2)),
+            crate::ClipRect::new(0, 0, 4, 2),
+            crate::CustomPaintSemantics {
+                role: crate::CustomPaintSemanticRole::Graphic,
+                label: text("sparkline"),
+                value: Some(text("42")),
+                description: None,
+            },
+            Some(crate::CustomPaintFallback::Cell(crate::CustomPaintCellFallback::Solid {
+                color: crate::CustomPaintColor { red: 1, green: 2, blue: 3, alpha: 255 },
+            })),
+        )
+        .expect("custom paint value")
+    }
+
     #[test]
     fn first_frame_round_trips() {
         let root = handle(1, 1);
@@ -1282,6 +1383,60 @@ mod tests {
 
         assert_eq!(encoded[0..4], MUTATION_MAGIC);
         assert_eq!(MutationBatch::decode(&encoded).expect("decode"), batch);
+    }
+
+    #[test]
+    fn custom_paint_attach_replace_and_remove_round_trip() {
+        let target = handle(2, 1);
+        let value = custom_paint_value();
+        let operations = vec![
+            Mutation::SetCustomPaint { handle: target, value: Some(value.clone()) },
+            Mutation::SetCustomPaint { handle: target, value: Some(value) },
+            Mutation::SetCustomPaint { handle: target, value: None },
+            Mutation::Commit { transaction: TransactionId::new(9).expect("transaction") },
+        ];
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch");
+        assert_eq!(MutationBatch::decode(&batch.encode().expect("encode")).expect("decode"), batch);
+    }
+
+    #[test]
+    fn custom_paint_operations_require_protocol_revision_four() {
+        let operation =
+            Mutation::SetCustomPaint { handle: handle(2, 1), value: Some(custom_paint_value()) };
+        assert!(matches!(
+            MutationBatch::new(
+                Revision::new(0, 3),
+                vec![
+                    operation.clone(),
+                    Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+                ]
+            ),
+            Err(ProtocolError::Revision(_))
+        ));
+        let mut encoded = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                operation,
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("current batch")
+        .encode()
+        .expect("current bytes");
+        encoded[6..8].copy_from_slice(&3_u16.to_le_bytes());
+        assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
+    }
+
+    #[test]
+    fn custom_paint_scanner_rejects_old_revision_before_payload_fields() {
+        let mut bytes = vec![MUTATION_TAG_SET_CUSTOM_PAINT];
+        bytes.extend_from_slice(&u64::MAX.to_le_bytes());
+        let mut cursor = 0;
+        assert!(matches!(
+            scan_operation(&bytes, &mut cursor, crate::MAX_TEXT_BYTES, Revision::new(0, 3)),
+            Err(ProtocolError::Revision(_))
+        ));
+        assert_eq!(cursor, 1);
     }
 
     #[test]
@@ -1404,7 +1559,7 @@ mod tests {
         let mut bytes = vec![0; MUTATION_HEADER_BYTES];
         bytes[..4].copy_from_slice(&MUTATION_MAGIC);
         bytes[4..6].copy_from_slice(&0_u16.to_le_bytes());
-        bytes[6..8].copy_from_slice(&4_u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&5_u16.to_le_bytes());
         assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
         bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
         bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());
