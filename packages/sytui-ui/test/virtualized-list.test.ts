@@ -7,7 +7,7 @@ import {
 } from "../src/virtualized-list.ts";
 import { Text } from "../src/controls.ts";
 import { MAX_SCROLL_OFFSET, ScrollArea } from "../src/scroll-area.ts";
-import { VirtualizationController } from "@sytui/controllers";
+import { SelectionController, VirtualizationController } from "@sytui/controllers";
 import { type VirtualListDataSource, type VirtualListResult } from "@sytui/core";
 import { lowerSemanticTree, type UIElement } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
@@ -198,6 +198,54 @@ describe("VirtualizedList", () => {
     expect(scrolled.rows).toHaveLength(12);
     expect(calls.key).toBeLessThanOrEqual(22);
     expect(calls.item).toBeLessThanOrEqual(22);
+  });
+
+  it("keeps selection and focus attached to stable keys after a source reorder", () => {
+    let records = Array.from({ length: 100 }, (_, index) => ({
+      id: `row-${index}`,
+      value: index,
+    }));
+    const selection = new SelectionController({
+      items: records.map((record) => ({ id: record.id, label: record.id })),
+      selectedId: "row-40",
+    });
+    const model = createVirtualizedList({
+      id: "stable-virtual-list",
+      source: {
+        count: records.length,
+        getKey: (index) => (records[index] as { readonly id: string }).id,
+        getItem: (index) => (records[index] as { readonly value: number }).value,
+        findIndex: (key) => records.findIndex((record) => record.id === key),
+      },
+      viewport: { columns: 80, rows: 4 },
+      overscan: 1,
+      controller: selection,
+      renderItem: (item) => Text({ text: String(item) }),
+    });
+
+    const initial = requireValue(model.materialize());
+    expect(initial.rows.some((row) => row.key === "row-40")).toBe(true);
+
+    records = [...records.slice(0, 20), ...records.slice(20).toReversed()];
+    expect(
+      selection.setItems(records.map((record) => ({ id: record.id, label: record.id }))),
+    ).toMatchObject({ ok: true });
+    const updated = requireValue(
+      model.update({
+        count: records.length,
+        getKey: (index) => (records[index] as { readonly id: string }).id,
+        getItem: (index) => (records[index] as { readonly value: number }).value,
+        findIndex: (key) => records.findIndex((record) => record.id === key),
+      }),
+    );
+
+    expect(updated.rows.some((row) => row.key === "row-40")).toBe(true);
+    const scene = projectSurface(model.render());
+    const row = scene.nodes
+      .filter((node) => node.semantics?.role === "listitem")
+      .find((node) => node.semantics?.name === "row row-40");
+    expect(row?.semantics?.state).toMatchObject({ selected: true });
+    expect(row?.style.interaction.focusable).toBe(true);
   });
 
   it("keeps the core window coherent through scroll, resize, and source replacement", () => {

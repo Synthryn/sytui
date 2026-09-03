@@ -9,11 +9,13 @@ import {
 import {
   VirtualizationController,
   type ControllerInput,
+  type SelectionController,
   type VirtualizationSnapshot,
 } from "@sytui/controllers";
 import {
   contractErrorContext,
   contractFailure,
+  contractSuccess,
   SYTUI_CORE_CONTRACT_ID,
   SYTUI_CORE_REVISION,
 } from "@sytui/spec";
@@ -32,11 +34,31 @@ import {
   fraction,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withRole,
   withRelationships,
+  withSelection,
 } from "./component-helpers.ts";
-import { cleanProps, scopedNodeId, scopedView } from "./component-utils.ts";
+import {
+  actionBindings,
+  cleanProps,
+  scopedNodeId,
+  scopedView,
+  selectionNavigationBindings,
+} from "./component-utils.ts";
 import { EmptyState, FailureState } from "./states.ts";
+import { mergeUIClassName } from "./theme.ts";
+import {
+  resolveSelection,
+  selectionControllerFrom,
+  selectionInput,
+  virtualizationControllerFrom,
+  type ResolvedVirtualizedListSelection,
+  type VirtualizedListController,
+  type VirtualizedListKey,
+  type VirtualizedListPartStyles,
+  type VirtualizedListSelectionState,
+} from "./virtualized-list-selection.ts";
 
 /** Fixed style lengths stay within the shared style validator's cell bound. */
 const MAX_SPACER_HEIGHT = 32_768;
@@ -46,10 +68,13 @@ const MAX_NATIVE_OFFSET = 32_768;
 /** Keep ordinary row renderers below the core scene node admission bound. */
 const MAX_RENDERED_ROWS = 512;
 
-/** Context supplied to a row renderer without exposing the virtualizer state. */
 export interface VirtualizedListRenderContext<Item> {
   readonly row: VirtualListRow<Item>;
   readonly window: VirtualListWindow<Item>;
+  readonly active: boolean;
+  readonly focused: boolean;
+  readonly selected: boolean;
+  readonly anchor: boolean;
 }
 
 /** Produces the authored content for one materialized row. */
@@ -67,16 +92,28 @@ export interface VirtualizedListOptions<Item> extends UICommonProps {
   readonly overscan?: number;
   /** Fixed terminal-cell height shared by every logical row. */
   readonly rowHeight?: number;
+  /** Stable selection IDs; matched without enumerating the source. */
+  readonly selection?: VirtualizedListSelectionState | SelectionController;
+  /** Optional stable-ID selection controller. */
+  readonly selectionController?: SelectionController;
+  /** Controlled selection identity fields. */
+  readonly activeId?: VirtualizedListKey | null;
+  readonly focusedId?: VirtualizedListKey | null;
+  readonly selectedId?: VirtualizedListKey | null;
+  readonly selectedIds?: readonly VirtualizedListKey[];
+  readonly selectionAnchorId?: VirtualizedListKey | null;
+  readonly partStyles?: VirtualizedListPartStyles;
   readonly label?: string;
   readonly emptyLabel?: string;
   /** Optional caller-owned controller for keyboard and pointer dispatch. */
-  readonly controller?: VirtualizationController;
+  readonly controller?: VirtualizedListController;
 }
 
 /** State and operations retained by a virtualized surface between renders. */
 export interface VirtualizedListModel<Item> {
   readonly list: VirtualList<Item>;
-  readonly controller: VirtualizationController | undefined;
+  readonly controller: VirtualizedListController | undefined;
+  readonly selectionController: SelectionController | undefined;
   materialize(): VirtualListResult<VirtualListWindow<Item>>;
   render(): UIElement;
   scrollTo(offset: number): VirtualListResult<VirtualListWindow<Item>>;
@@ -110,9 +147,16 @@ export function VirtualizedList<Item>(options: VirtualizedListOptions<Item>): UI
 
 class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
   readonly list: VirtualList<Item>;
-  readonly controller: VirtualizationController | undefined;
+  readonly selectionController: SelectionController | undefined;
+  #virtualizationController: VirtualizationController | undefined;
+  readonly #providedController: VirtualizedListController | undefined;
+  readonly #ownsVirtualizationController: boolean;
   readonly #options: VirtualizedListOptions<Item>;
   #rejection: string | undefined;
+
+  get controller(): VirtualizedListController | undefined {
+    return this.#providedController ?? this.#virtualizationController;
+  }
 
   constructor(options: VirtualizedListOptions<Item>) {
     validateRenderCapacity(options.source.count, options.viewport.rows, options.rowHeight);
@@ -123,22 +167,29 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
       overscan: options.overscan,
       rowHeight: options.rowHeight,
     });
-    this.controller =
-      options.controller ??
+    this.selectionController =
+      options.selectionController ?? selectionControllerFrom(options.selection, options.controller);
+    this.#providedController = options.controller;
+    this.#ownsVirtualizationController =
+      virtualizationControllerFrom(options.controller) === undefined;
+    this.#virtualizationController =
+      virtualizationControllerFrom(options.controller) ??
       defaultController(this.list.source.count, logicalViewportRows(this.list), this.list.overscan);
-    validateController(this.controller, this.list);
+    validateController(this.#virtualizationController, this.list);
   }
 
   materialize(): VirtualListResult<VirtualListWindow<Item>> {
     const synchronized = this.synchronizeController();
     if (!synchronized.ok) return synchronized;
-    return this.list.materialize();
+    return this.revealSelection(synchronized.value);
   }
 
   render(): UIElement {
     if (this.#rejection !== undefined) {
       return FailureState({
         ...commonSurfaceProps(this.#options),
+        className: this.#options.partStyles?.placeholder?.className,
+        style: this.#options.partStyles?.placeholder?.style,
         label: this.#options.label ?? "virtualized list",
         message: "virtualized list update rejected",
         description: this.#rejection,
@@ -149,21 +200,23 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
     if (materialized.value.totalCount === 0) {
       return EmptyState({
         ...commonSurfaceProps(this.#options),
+        className: this.#options.partStyles?.placeholder?.className,
+        style: this.#options.partStyles?.placeholder?.style,
         label: this.#options.label ?? "virtualized list",
         message: this.#options.emptyLabel ?? "no items",
       });
     }
 
     try {
-      return renderWindow(this.#options, this.controller, materialized.value);
+      return renderWindow(this.#options, this.selectionController, materialized.value);
     } catch (cause: unknown) {
       return failureSurface(this.#options, cause);
     }
   }
 
   scrollTo(offset: number): VirtualListResult<VirtualListWindow<Item>> {
-    if (this.controller !== undefined) {
-      const controlled = this.controller.scrollTo(offset);
+    if (this.#virtualizationController !== undefined) {
+      const controlled = this.#virtualizationController.scrollTo(offset);
       if (!controlled.ok) return controllerFailure("virtualization.scroll", controlled.error.code);
     } else {
       const moved = this.list.scrollTo(offset);
@@ -173,8 +226,8 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
   }
 
   scrollBy(delta: number): VirtualListResult<VirtualListWindow<Item>> {
-    if (this.controller !== undefined) {
-      const controlled = this.controller.dispatch({
+    if (this.#virtualizationController !== undefined) {
+      const controlled = this.#virtualizationController.dispatch({
         kind: "command",
         commandId: "virtualization.scroll",
         amount: delta,
@@ -188,18 +241,21 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
   }
 
   dispatch(input: ControllerInput): VirtualListResult<VirtualListWindow<Item>> {
-    if (this.controller === undefined) {
+    if (this.selectionController !== undefined && selectionInput(input)) {
+      const selected = this.selectionController.dispatch(input);
+      if (!selected.ok) return controllerFailure("virtualization.dispatch", selected.error.code);
+      return this.materializeAtCurrentController();
+    }
+    if (this.#virtualizationController === undefined) {
       return this.dispatchWithoutController(input);
     }
-    const controlled = this.controller.dispatch(input);
+    const controlled = this.#virtualizationController.dispatch(input);
     if (!controlled.ok) return controllerFailure("virtualization.dispatch", controlled.error.code);
     return this.materializeAtCurrentController();
   }
 
   resize(viewport: VirtualListViewport): VirtualListResult<VirtualListWindow<Item>> {
-    // The core virtualizer permits a larger materialized window than the UI
-    // scene can safely lower. Reject the resize before mutating either the
-    // list or its controller so a later render cannot bypass the UI cap.
+    // Reject a resize before mutating state when the UI materialization cap is exceeded.
     if (renderCapacityExceeded(this.list.source.count, viewport.rows, this.list.rowHeight)) {
       const rejected = renderCapacityFailure();
       this.#rejection = rejected.ok ? undefined : rejected.error.remedy;
@@ -207,15 +263,19 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
     }
     const resized = this.list.resize(viewport);
     if (!resized.ok) return resized;
-    if (this.controller !== undefined) {
-      const controlled = this.controller.resize(logicalViewportRows(this.list));
+    if (this.#virtualizationController !== undefined) {
+      const controlled = this.#virtualizationController.resize(logicalViewportRows(this.list));
       if (!controlled.ok) return controllerFailure("virtualization.resize", controlled.error.code);
     }
     return this.materializeAtCurrentController();
   }
 
   update(source: VirtualListDataSource<Item>): VirtualListResult<VirtualListWindow<Item>> {
-    if (this.controller !== undefined && source.count !== this.controller.snapshot.itemCount) {
+    if (
+      !this.#ownsVirtualizationController &&
+      this.#virtualizationController !== undefined &&
+      source.count !== this.#virtualizationController.snapshot.itemCount
+    ) {
       const rejected = controllerFailure("virtualization.update", "item-count-mismatch");
       this.#rejection = rejected.ok ? undefined : rejected.error.remedy;
       return rejected;
@@ -226,13 +286,31 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
       return updated;
     }
     this.#rejection = undefined;
+    if (
+      this.#ownsVirtualizationController &&
+      (this.#virtualizationController === undefined ||
+        source.count !== this.#virtualizationController.snapshot.itemCount)
+    ) {
+      this.#virtualizationController = defaultController(
+        source.count,
+        logicalViewportRows(this.list),
+        this.list.overscan,
+      );
+    }
+    if (
+      this.#virtualizationController !== undefined &&
+      updated.value.offset !== this.#virtualizationController.snapshot.offset
+    ) {
+      const controlled = this.#virtualizationController.scrollTo(updated.value.offset);
+      if (!controlled.ok) return controllerFailure("virtualization.update", controlled.error.code);
+    }
     return this.materializeAtCurrentController();
   }
 
   private materializeAtCurrentController(): VirtualListResult<VirtualListWindow<Item>> {
     const synchronized = this.synchronizeController();
     if (!synchronized.ok) return synchronized;
-    return this.list.materialize();
+    return this.revealSelection(synchronized.value);
   }
 
   private dispatchWithoutController(
@@ -260,53 +338,54 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
   }
 
   private synchronizeController(): VirtualListResult<VirtualListWindow<Item>> {
-    if (this.controller === undefined) return this.list.materialize();
-    const validation = validateController(this.controller, this.list);
+    if (this.#virtualizationController === undefined) return this.list.materialize();
+    const validation = validateController(this.#virtualizationController, this.list);
     if (!validation.ok) return validation;
-    if (this.controller.snapshot.offset !== this.list.offset) {
-      const moved = this.list.scrollTo(this.controller.snapshot.offset);
+    if (this.#virtualizationController.snapshot.offset !== this.list.offset) {
+      const moved = this.list.scrollTo(this.#virtualizationController.snapshot.offset);
       if (!moved.ok) return moved;
     }
     return this.list.materialize();
+  }
+
+  private revealSelection(
+    current: VirtualListWindow<Item>,
+  ): VirtualListResult<VirtualListWindow<Item>> {
+    const selection = resolveSelection(this.#options, this.selectionController);
+    if (selection === undefined) return contractSuccess(current);
+    const key = selection.focusedId ?? selection.activeId;
+    if (key === null || key === undefined) return contractSuccess(current);
+    const visible = current.rows.some(
+      (row) =>
+        row.key === key && row.index >= current.visibleStart && row.index < current.visibleEnd,
+    );
+    if (visible) return contractSuccess(current);
+    const revealed = this.list.scrollToKey(key);
+    if (!revealed.ok) return revealed;
+    if (
+      this.#virtualizationController !== undefined &&
+      revealed.value.offset !== this.#virtualizationController.snapshot.offset
+    ) {
+      const controlled = this.#virtualizationController.scrollTo(revealed.value.offset);
+      if (!controlled.ok) return controllerFailure("virtualization.scroll", controlled.error.code);
+    }
+    return revealed;
   }
 }
 
 function renderWindow<Item>(
   options: VirtualizedListOptions<Item>,
-  controller: VirtualizationController | undefined,
+  selectionController: SelectionController | undefined,
   window: VirtualListWindow<Item>,
 ): UIElement {
   const label = options.label ?? "virtualized list";
   const rowHeight = window.rows[0]?.height ?? 1;
   const geometry = resolveWindowGeometry(window, rowHeight);
+  const selection = resolveSelection(options, selectionController);
   const sourceRows = window.rows.filter(
     (row) => row.index >= geometry.renderStart && row.index < geometry.renderEnd,
   );
-  const rows = sourceRows.map((row) =>
-    scopedView(
-      cleanProps({
-        label: `row ${row.key}`,
-        children: options.renderItem(row.item, { row, window }),
-        style: mergeInteraction(
-          mergeLayout(undefined, {
-            direction: "column",
-            width: fraction(1),
-            height: cells(row.height),
-            overflow: "clip",
-          }),
-          // The scroll area is the composite's sole focus stop. A row wrapper
-          // is structural; callers can still expose focusable controls inside
-          // the row renderer without adding a second row-level stop.
-          { disabled: false, focusable: false },
-        ),
-        semantics: withRole({ value: String(row.index) }, "listitem", `row ${row.key}`),
-      }),
-      options.id,
-      "virtual-row",
-      row.key,
-      row.index,
-    ),
-  );
+  const rows = renderRows(options, selectionController, selection, sourceRows, window);
   const before = geometry.usesGlobalOrigin ? spacerChunks(geometry.beforeHeight) : [];
   const after = geometry.usesGlobalOrigin ? [] : spacerChunks(geometry.afterHeight);
   const scrollBindings = listBindings(options, label);
@@ -318,19 +397,26 @@ function renderWindow<Item>(
       "region",
       `${label} viewport`,
     ),
-    style: {
-      layout: {
-        // Keep the scroll viewport at the authored logical window size.  The
-        // materialized overscan rows belong to the content, not the viewport;
-        // allowing them to determine auto-height makes small scrolls clamp to
-        // zero because the viewport grows to fit the retained rows.
-        height: cells(window.visibleEnd - window.visibleStart),
-      },
-      interaction: {
+    className: options.partStyles?.viewport?.className,
+    style: mergeInteraction(
+      mergeUIStyle(
+        {
+          layout: {
+            // Overscan belongs to content; it must not expand the scroll viewport.
+            height: cells(window.visibleEnd - window.visibleStart),
+          },
+          interaction: {
+            disabled: options.style?.interaction?.disabled === true,
+            focusable: options.style?.interaction?.disabled !== true,
+          },
+        },
+        options.partStyles?.viewport?.style,
+      ),
+      {
         disabled: options.style?.interaction?.disabled === true,
-        focusable: options.style?.interaction?.disabled !== true,
+        focusable: options.style?.interaction?.disabled !== true && selection === undefined,
       },
-    },
+    ),
     bindings: scrollBindings,
     children: [...before, ...rows, ...after],
   });
@@ -343,9 +429,13 @@ function renderWindow<Item>(
     cleanProps({
       ...commonSurfaceProps(options),
       label,
+      className: mergeUIClassName(options.className, options.partStyles?.root?.className),
       children: [viewport, ...(options.children === undefined ? [] : [options.children])],
       style: mergeInteraction(
-        mergeLayout(options.style, { direction: "column", overflow: "clip" }),
+        mergeLayout(mergeUIStyle(options.style, options.partStyles?.root?.style), {
+          direction: "column",
+          overflow: "clip",
+        }),
         { disabled: options.style?.interaction?.disabled === true, focusable: false },
       ),
       semantics: withRole(
@@ -358,6 +448,96 @@ function renderWindow<Item>(
       ),
     }),
   );
+}
+
+function renderRows<Item>(
+  options: VirtualizedListOptions<Item>,
+  selectionController: SelectionController | undefined,
+  selection: ResolvedVirtualizedListSelection | undefined,
+  sourceRows: readonly VirtualListRow<Item>[],
+  window: VirtualListWindow<Item>,
+): readonly UIElement[] {
+  const selectedIds = new Set(selection?.selectedIds ?? []);
+  const focusedId = selection?.focusedId ?? selection?.activeId;
+  const label = options.label ?? "virtualized list";
+  return sourceRows.map((row) =>
+    renderVirtualRow(
+      options,
+      selectionController,
+      selection,
+      selectedIds,
+      focusedId,
+      row,
+      window,
+      label,
+    ),
+  );
+}
+
+function renderVirtualRow<Item>(
+  options: VirtualizedListOptions<Item>,
+  selectionController: SelectionController | undefined,
+  selection: ResolvedVirtualizedListSelection | undefined,
+  selectedIds: ReadonlySet<string>,
+  focusedId: string | null | undefined,
+  row: VirtualListRow<Item>,
+  window: VirtualListWindow<Item>,
+  label: string,
+): UIElement {
+  const selected = selection !== undefined && selectedIds.has(row.key);
+  const active = selection?.activeId === row.key;
+  const focused = focusedId === row.key;
+  const anchor = selection?.selectionAnchorId === row.key;
+  const rowBindings =
+    selectionController === undefined ? undefined : selectionRowBindings(row.key, label, focused);
+  return scopedView(
+    cleanProps({
+      label: `row ${row.key}`,
+      children: options.renderItem(row.item, {
+        row,
+        window,
+        active,
+        focused,
+        selected,
+        anchor,
+      }),
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(undefined, {
+            direction: "column",
+            width: fraction(1),
+            height: cells(row.height),
+            overflow: "clip",
+          }),
+          options.partStyles?.item?.style,
+        ),
+        // Selection-aware lists use a roving row stop; the default stays viewport-only.
+        { disabled: false, focusable: selection !== undefined && focused },
+      ),
+      className: options.partStyles?.item?.className,
+      semantics: withRole(
+        withSelection({ value: String(row.index) }, selected, false),
+        "listitem",
+        `row ${row.key}`,
+      ),
+      ...(rowBindings === undefined ? {} : { bindings: rowBindings }),
+    }),
+    options.id,
+    "virtual-row",
+    row.key,
+    row.index,
+  );
+}
+
+function selectionRowBindings(
+  key: string,
+  label: string,
+  focused: boolean,
+): readonly UIActionBinding[] {
+  return [
+    ...actionBindings("selection.select", `select row ${key}`, false, ["Enter", " "], key),
+    ...(focused ? selectionNavigationBindings(label, false) : []),
+  ];
 }
 
 interface VirtualWindowGeometry {
@@ -451,6 +631,14 @@ function commonSurfaceProps<Item>(
     viewport: _viewport,
     overscan: _overscan,
     rowHeight: _rowHeight,
+    selection: _selection,
+    selectionController: _selectionController,
+    activeId: _activeId,
+    focusedId: _focusedId,
+    selectedId: _selectedId,
+    selectedIds: _selectedIds,
+    selectionAnchorId: _selectionAnchorId,
+    partStyles: _partStyles,
     label: _label,
     emptyLabel: _emptyLabel,
     controller: _controller,
@@ -463,6 +651,8 @@ function commonSurfaceProps<Item>(
 function failureSurface<Item>(options: VirtualizedListOptions<Item>, _cause: unknown): UIElement {
   return FailureState({
     ...commonSurfaceProps(options),
+    className: options.partStyles?.placeholder?.className,
+    style: options.partStyles?.placeholder?.style,
     label: options.label ?? "virtualized list",
     message: "unable to render virtualized list",
     description: "repair the bounded list source and retry",
@@ -607,3 +797,9 @@ export type {
   VirtualListViewport,
   VirtualListWindow,
 };
+export type {
+  VirtualizedListController,
+  VirtualizedListKey,
+  VirtualizedListPartStyles,
+  VirtualizedListSelectionState,
+} from "./virtualized-list-selection.ts";

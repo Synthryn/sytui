@@ -130,6 +130,48 @@ describe("SyTUI framework-owned virtual list", () => {
     expect(calls).toEqual({ getItem: 13, getKey: 13 });
   });
 
+  it("keeps the keyed scroll anchor through source insertion and reorder", () => {
+    let records = Array.from({ length: 100 }, (_, index) => ({
+      id: `row-${index}`,
+      value: index,
+    }));
+    const makeSource = (): VirtualListDataSource<number> => ({
+      count: records.length,
+      getKey: (index) => (records[index] as { readonly id: string }).id,
+      getItem: (index) => (records[index] as { readonly value: number }).value,
+      findIndex: (key) => records.findIndex((record) => record.id === key),
+    });
+    const list = new VirtualList({
+      source: makeSource(),
+      viewport: { columns: 80, rows: 4 },
+      overscan: 1,
+    });
+
+    const initial = requireValue(list.scrollTo(40));
+    expect(initial.rows.find((row) => row.index === initial.visibleStart)?.key).toBe("row-40");
+    expect(list.anchorKey).toBe("row-40");
+
+    records = [
+      { id: "inserted", value: -1 },
+      ...records.slice(0, 20),
+      ...records.slice(20).toReversed(),
+    ];
+    const updated = requireValue(list.update(makeSource()));
+
+    expect(updated.offset).toBe(80);
+    expect(updated.rows.find((row) => row.index === updated.visibleStart)?.key).toBe("row-40");
+    expect(list.anchorKey).toBe("row-40");
+  });
+
+  it("clamps a reverse scroll delta without rejecting the boundary", () => {
+    const list = new VirtualList({
+      source: source(100),
+      viewport: { columns: 80, rows: 4 },
+    });
+
+    expect(requireValue(list.scrollBy(-1)).offset).toBe(0);
+  });
+
   it("keeps rapid scroll materialization bounded for a million-row source", () => {
     const calls = { getItem: 0, getKey: 0 };
     const list = new VirtualList<string>({
