@@ -5,8 +5,8 @@
 //! tokenization, typed value admission, theme resolution, and reuse.
 
 use crate::{
-    StyleCache, StyleCacheContext, StyleCacheError, StyleCacheStats, StyleCatalog, StyleProgram,
-    StyleTheme,
+    StyleCache, StyleCacheContext, StyleCacheError, StyleCacheStats, StyleCatalog,
+    StyleParameterBatch, StyleParameterInvalidation, StyleProgram, StyleProgramId, StyleTheme,
 };
 
 /// Runtime façade for complete dynamic utility class strings.
@@ -52,6 +52,20 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     /// Return cache counters and current bounded residency.
     pub fn stats(&self) -> StyleCacheStats {
         self.cache.stats()
+    }
+
+    /// Update a resident program without parsing or recompiling its source.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the program is no longer resident or a parameter
+    /// update violates its declaration.
+    pub fn update_program_parameters(
+        &mut self,
+        program: StyleProgramId,
+        batch: &StyleParameterBatch,
+    ) -> Result<StyleParameterInvalidation, StyleCacheError> {
+        self.cache.update_program_parameters(program, batch)
     }
 
     /// Compile one complete dynamic class string through the canonical parser,

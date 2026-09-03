@@ -7,40 +7,99 @@
 
 use std::collections::BTreeMap;
 
+use crate::style_parameters::StyleParameterStore;
 use crate::{
-    CompiledStyleValue, StyleCatalog, StyleComputedStyle, StyleDeclarations, StyleDependencySet,
-    StylePropertyId, StyleTheme, StyleThemeIdentity, StyleValue, StyleValueCompilation,
-    StyleValueSlot, StyleValueSource,
+    CompiledStyleValue, StyleCatalog, StyleCatalogIdentity, StyleComputedStyle, StyleDeclarations,
+    StyleDependencySet, StyleParameterBatch, StyleParameterError, StyleParameterId,
+    StyleParameterInvalidation, StyleProgramId, StylePropertyId, StyleTheme, StyleThemeIdentity,
+    StyleValue, StyleValueCompilation, StyleValueSlot, StyleValueSource,
 };
 
 /// Maximum declarations retained by one style program.
 pub const MAX_STYLE_PROGRAM_DECLARATIONS: usize = crate::MAX_CLASS_NAME_TOKENS;
+/// Maximum compiled programs retained by one engine state.
+pub(crate) const MAX_STYLE_PROGRAMS: usize = 256;
+
+/// Failure returned while constructing a style program owner.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StyleProgramError {
+    /// Source tokenization or typed utility compilation failed.
+    Compiler(crate::StyleValueCompileError),
+    /// The compilation was admitted by a different catalog revision.
+    CatalogMismatch { expected: StyleCatalogIdentity, actual: StyleCatalogIdentity },
+    /// A compiled slot could not become a typed parameter declaration.
+    Parameters(StyleParameterError),
+}
+
+impl std::fmt::Display for StyleProgramError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Compiler(error) => error.fmt(formatter),
+            Self::CatalogMismatch { expected, actual } => write!(
+                formatter,
+                "style program catalog identity mismatch (expected {expected:?}, got {actual:?})"
+            ),
+            Self::Parameters(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for StyleProgramError {}
+
+impl From<StyleParameterError> for StyleProgramError {
+    fn from(error: StyleParameterError) -> Self {
+        Self::Parameters(error)
+    }
+}
+
+impl From<crate::StyleValueCompileError> for StyleProgramError {
+    fn from(error: crate::StyleValueCompileError) -> Self {
+        Self::Compiler(error)
+    }
+}
 
 /// A typed utility compilation plus its current theme-resolved view.
 ///
 /// Programs do not retain frontend strings or recreate dynamic values.  The
 /// original compilation keeps source provenance and local override slots;
 /// `computed` contains the canonical static values and resolver fallbacks.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct StyleProgram {
+    id: StyleProgramId,
     compilation: StyleValueCompilation,
     computed: StyleComputedStyle,
+    parameters: StyleParameterStore,
+    parameter_values: BTreeMap<StylePropertyId, StyleValue>,
 }
 
 impl StyleProgram {
     /// Compile one typed utility list against the current theme generation.
-    #[must_use]
+    ///
+    /// # Errors
+    ///
+    /// Returns a catalog or parameter error when the compilation cannot be
+    /// admitted as a program.
     pub fn compile(
         catalog: &StyleCatalog,
         theme: &StyleTheme,
         compilation: &StyleValueCompilation,
-    ) -> Self {
+    ) -> Result<Self, StyleProgramError> {
         compile_style_program(catalog, theme, compilation)
     }
 
     /// Return the original typed utility compilation.
     pub const fn compilation(&self) -> &StyleValueCompilation {
         &self.compilation
+    }
+
+    /// Return the catalog/registry identity that admitted this program.
+    pub const fn catalog_identity(&self) -> StyleCatalogIdentity {
+        self.compilation.catalog_identity()
+    }
+
+    /// Return the stable identity of this compiled program owner.
+    pub const fn id(&self) -> StyleProgramId {
+        self.id
     }
 
     /// Return declarations in source order.
@@ -51,6 +110,96 @@ impl StyleProgram {
     /// Return runtime slots in stable allocation order.
     pub fn slots(&self) -> &[StyleValueSlot] {
         self.compilation.slots()
+    }
+
+    /// Return the program-owned parameter declarations and values.
+    pub(crate) const fn parameters(&self) -> &StyleParameterStore {
+        &self.parameters
+    }
+
+    /// Return the current parameter value for one program-owned identity.
+    pub fn parameter_value(&self, id: StyleParameterId) -> Option<&StyleValue> {
+        self.parameters.value(id)
+    }
+
+    /// Encode one current parameter value for the canonical mutation boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identity is unknown or the value cannot be
+    /// represented by the protocol.
+    pub fn protocol_parameter_value(
+        &self,
+        id: StyleParameterId,
+    ) -> Result<sytui_protocol::StyleParameterValue, StyleParameterError> {
+        let value = self.parameter_value(id).ok_or_else(|| StyleParameterError::unknown(id))?;
+        crate::style_parameters::style_value_to_protocol(value)
+    }
+
+    /// Return the current typed value for one computed property.
+    pub fn typed_value(&self, property: StylePropertyId) -> Option<CompiledStyleValue> {
+        self.parameter_values
+            .get(&property)
+            .map(|value| CompiledStyleValue::Static(value.clone()))
+            .or_else(|| self.value(property).cloned().map(CompiledStyleValue::Static))
+    }
+
+    /// Look up the first parameter identity with a stable name.
+    pub fn parameter_id(&self, name: &str) -> Option<StyleParameterId> {
+        self.parameters.parameter_id(name)
+    }
+
+    /// Apply a transactional batch of runtime parameter values.
+    ///
+    /// The compiled source and slot table remain unchanged. Only computed
+    /// properties whose winning declaration uses a changed parameter are
+    /// returned as invalidated.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an update is unknown, belongs to another
+    /// program, or violates its declared schema.
+    pub fn update_parameters(
+        &mut self,
+        batch: &StyleParameterBatch,
+    ) -> Result<StyleParameterInvalidation, StyleParameterError> {
+        let invalidation = self.parameters.update_batch(batch)?;
+        for property in invalidation.properties() {
+            let Some(parameter) = self.parameters.parameter_for_property(*property) else {
+                continue;
+            };
+            let Some(value) = self.parameters.value(parameter).cloned() else {
+                continue;
+            };
+            self.parameter_values.insert(*property, value.clone());
+            self.computed.apply_parameter_value(*property, value);
+        }
+        Ok(invalidation)
+    }
+
+    /// Apply one canonical protocol parameter update without parsing source.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identity belongs to another owner, the value
+    /// is outside its declaration, or contextual lengths are not executable.
+    pub fn update_protocol_parameter(
+        &mut self,
+        parameter: sytui_protocol::StyleParameterId,
+        value: &sytui_protocol::StyleParameterValue,
+    ) -> Result<StyleParameterInvalidation, StyleParameterError> {
+        let parameter = StyleParameterId::from_protocol(parameter)?;
+        if parameter.program() != self.id {
+            return Err(StyleParameterError::mismatch(parameter));
+        }
+        let value = crate::style_parameters::style_value_from_protocol(value)?;
+        let batch = StyleParameterBatch::new([crate::StyleParameterUpdate::new(parameter, value)])?;
+        self.update_parameters(&batch)
+    }
+
+    /// Return the current parameter generation.
+    pub const fn parameter_generation(&self) -> u64 {
+        self.parameters.generation()
     }
 
     /// Return the resolved canonical style view.
@@ -119,19 +268,71 @@ impl StyleProgram {
     }
 }
 
+impl PartialEq for StyleProgram {
+    fn eq(&self, other: &Self) -> bool {
+        equivalent_compilations(&self.compilation, &other.compilation)
+            && self.computed == other.computed
+            && self.parameter_values == other.parameter_values
+    }
+}
+
+impl Eq for StyleProgram {}
+
+fn equivalent_compilations(left: &StyleValueCompilation, right: &StyleValueCompilation) -> bool {
+    left.catalog_identity() == right.catalog_identity()
+        && left.declarations().len() == right.declarations().len()
+        && left.slots().len() == right.slots().len()
+        && left.declarations().iter().zip(right.declarations()).all(|(left, right)| {
+            left.property() == right.property()
+                && left.provenance() == right.provenance()
+                && equivalent_values(left.value(), right.value())
+        })
+        && left.slots().iter().zip(right.slots()).all(|(left, right)| {
+            left.property() == right.property()
+                && left.value_type() == right.value_type()
+                && left.source() == right.source()
+                && left.expression() == right.expression()
+        })
+}
+
+fn equivalent_values(left: &CompiledStyleValue, right: &CompiledStyleValue) -> bool {
+    match (left, right) {
+        (CompiledStyleValue::Static(left), CompiledStyleValue::Static(right)) => left == right,
+        (CompiledStyleValue::Length(left), CompiledStyleValue::Length(right)) => left == right,
+        (CompiledStyleValue::Slot(left), CompiledStyleValue::Slot(right)) => {
+            left.property() == right.property()
+                && left.value_type() == right.value_type()
+                && left.source() == right.source()
+                && left.expression() == right.expression()
+        }
+        _ => false,
+    }
+}
+
 /// Compile one typed utility list against a theme.
 ///
 /// The utility compiler has already admitted the declarations and slots.  The
 /// only additional work here is resolving values which can be represented as
 /// [`StyleValueSource`]s.  Contextual lengths and function slots remain in
 /// the original compilation for the runtime owner to fill.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns a catalog or parameter error when the compilation cannot be
+/// admitted as a program.
 pub fn compile_style_program(
     catalog: &StyleCatalog,
     theme: &StyleTheme,
     compilation: &StyleValueCompilation,
-) -> StyleProgram {
+) -> Result<StyleProgram, StyleProgramError> {
     debug_assert!(compilation.len() <= MAX_STYLE_PROGRAM_DECLARATIONS);
+    let expected_catalog = StyleCatalogIdentity::from_catalog(catalog);
+    if compilation.catalog_identity() != expected_catalog {
+        return Err(StyleProgramError::CatalogMismatch {
+            expected: expected_catalog,
+            actual: compilation.catalog_identity(),
+        });
+    }
     let mut local = StyleDeclarations::new();
     let resolver = crate::StyleThemeResolver::new(catalog.registry(), theme);
     for declaration in compilation.declarations() {
@@ -140,7 +341,28 @@ pub fn compile_style_program(
         }
     }
     let computed = resolver.resolve_style(&local, None);
-    StyleProgram { compilation: compilation.clone(), computed }
+    let id = crate::style_parameters::next_style_program_id();
+    let parameters =
+        StyleParameterStore::try_from_compilation(id, catalog, compilation, &computed)?;
+    let parameter_values = compilation
+        .declarations()
+        .iter()
+        .filter_map(|declaration| {
+            let CompiledStyleValue::Slot(slot) = declaration.value() else { return None };
+            let parameter = StyleParameterId::new(id, slot.id());
+            if parameters.parameter_for_property(declaration.property()) != Some(parameter) {
+                return None;
+            }
+            parameters.value(parameter).cloned().map(|value| (declaration.property(), value))
+        })
+        .collect();
+    Ok(StyleProgram {
+        id,
+        compilation: compilation.clone(),
+        computed,
+        parameters,
+        parameter_values,
+    })
 }
 
 /// Tokenize, type-check, and compile one source list into a style program.
@@ -153,9 +375,9 @@ pub fn compile_style_program_source(
     catalog: &StyleCatalog,
     theme: &StyleTheme,
     source: &str,
-) -> Result<StyleProgram, crate::StyleValueCompileError> {
+) -> Result<StyleProgram, StyleProgramError> {
     let compilation = crate::compile_style_source(catalog, source)?;
-    Ok(compile_style_program(catalog, theme, &compilation))
+    compile_style_program(catalog, theme, &compilation)
 }
 
 fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {

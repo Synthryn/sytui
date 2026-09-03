@@ -1,16 +1,16 @@
 {
-  "reportRevision": "0.9",
-  "contractRevision": "sytui.core:0.9",
+  "reportRevision": "0.10",
+  "contractRevision": "sytui.core:0.10",
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "canonicalization": "RFC8785",
   "closure": "additionalProperties-false-on-every-object-schema",
-  "manifestDigest": "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
+  "manifestDigest": "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
   "identityDecision": {
     "kind": "new-minor-revision",
-    "from": "sytui.core:0.8",
-    "to": "sytui.core:0.9",
-    "previousManifestDigest": "ce03953d55e5a3e270c256e9cba84a335c4c6f4f43ea8bac6b1b233d7af4ce01",
-    "reason": "overflow axis policies and checked cell scrollbar gutters extend the immutable 0.8 scene schema"
+    "from": "sytui.core:0.9",
+    "to": "sytui.core:0.10",
+    "previousManifestDigest": "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
+    "reason": "revisioned typed style-parameter transport binds the immutable 0.9 semantic contract to the native slice"
   },
   "documents": [
     {
@@ -55,9 +55,9 @@
     },
     {
       "contractId": "sytui.core",
-      "revision": "0.9",
+      "revision": "0.10",
       "path": "schemas/sytui.core.schema.json",
-      "canonicalSha256": "6beceff5f70b33b257d4b24333eb2fa5121a39d6593ce56ef558f17671ee3e47",
+      "canonicalSha256": "f9dfd4d3e68e3be99e5e4c59c5bcc89c39fb62081e52e5a36155d07e46d45ac6",
       "closedObjectSchemas": 42,
       "entrypoints": [
         "CapabilityRequest",
@@ -81,5 +81,5 @@
       "entrypoints": ["BenchmarkEnvironment", "BenchmarkResult", "TraceGap", "TraceRecord"]
     }
   ],
-  "catalogDigest": "230f434e305d5e2aab4abc9e2d8a283366053df59608146aaaa339db802025cf"
+  "catalogDigest": "bafc205553d40de029f12bd42aaeefc258512c8e601b996abbd1e2c09c073d5c"
 }

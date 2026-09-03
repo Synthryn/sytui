@@ -13,6 +13,7 @@ pub enum LimitKind {
     DiagnosticBytes,
     PendingCommits,
     Bytes,
+    StyleParameter,
 }
 
 impl fmt::Display for LimitKind {
@@ -26,6 +27,7 @@ impl fmt::Display for LimitKind {
             Self::DiagnosticBytes => "diagnostic bytes",
             Self::PendingCommits => "pending commits",
             Self::Bytes => "bytes",
+            Self::StyleParameter => "style parameter",
         };
         formatter.write_str(name)
     }
@@ -46,6 +48,10 @@ pub enum ValueKind {
     Modifiers,
     Coordinate,
     Viewport,
+    StyleProgramId,
+    StyleSlotOwner,
+    StyleParameterDenominator,
+    StyleParameterToken,
 }
 
 impl fmt::Display for ValueKind {
@@ -63,6 +69,10 @@ impl fmt::Display for ValueKind {
             Self::Modifiers => "modifiers",
             Self::Coordinate => "coordinate",
             Self::Viewport => "viewport",
+            Self::StyleProgramId => "style program id",
+            Self::StyleSlotOwner => "style slot owner",
+            Self::StyleParameterDenominator => "style parameter denominator",
+            Self::StyleParameterToken => "style parameter token",
         };
         formatter.write_str(name)
     }

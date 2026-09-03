@@ -645,6 +645,8 @@ impl StyleDeclarations {
 pub enum StyleValueOrigin {
     /// The value came from a local concrete declaration.
     Local,
+    /// The value came from a program-owned runtime parameter.
+    Parameter,
     /// The value was resolved through a theme token.
     ThemeToken,
     /// The value was inherited from the parent computed style.
@@ -855,6 +857,20 @@ impl StyleComputedStyle {
                 self.theme_identity,
             )
         })
+    }
+
+    pub(crate) fn apply_parameter_value(&mut self, property: StylePropertyId, value: StyleValue) {
+        self.values.insert(property, value);
+        self.provenance.insert(property, StyleValueProvenance::new(StyleValueOrigin::Parameter));
+        self.property_dependencies.insert(property, StyleDependencySet::new());
+        self.diagnostics.retain(|diagnostic| diagnostic.property != Some(property));
+        self.dependencies = self.property_dependencies.values().fold(
+            StyleDependencySet::new(),
+            |mut dependencies, property_dependencies| {
+                dependencies.extend(property_dependencies);
+                dependencies
+            },
+        );
     }
 }
 

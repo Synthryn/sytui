@@ -5,7 +5,7 @@
     {
       "contractId": "sytui.core",
       "identityKind": "semantic",
-      "revision": "0.9",
+      "revision": "0.10",
       "identity": {
         "invariants": [
           "complete-scene-replacement",

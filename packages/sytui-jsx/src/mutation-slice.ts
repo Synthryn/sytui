@@ -1,12 +1,45 @@
+import { SliceMutationError } from "./mutation-slice-error.ts";
+import {
+  encodePropertyValue,
+  propertyValueTextBytes,
+  readPropertyValue,
+  SLICE_MAX_PROPERTY_BYTES,
+  type SlicePropertyValue,
+  validatePropertyValue,
+} from "./mutation-value-slice.ts";
+import {
+  encodeStyleParameterOperation,
+  readStyleParameterId,
+  readStyleParameterValue,
+  styleParameterValueTextBytes,
+  validateStyleParameterId,
+  validateStyleParameterValue,
+  type SliceStyleParameterId,
+  type SliceStyleParameterValue,
+} from "./style-parameter-slice.ts";
+
+export { SliceMutationError } from "./mutation-slice-error.ts";
+export {
+  SLICE_MAX_STYLE_PARAMETER_SLOTS,
+  SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES,
+  SLICE_STYLE_PARAMETER_VALUE_TAGS,
+} from "./style-parameter-slice.ts";
+export type {
+  SliceStyleParameterId,
+  SliceStyleParameterLength,
+  SliceStyleParameterValue,
+} from "./style-parameter-slice.ts";
+export type { SlicePropertyValue } from "./mutation-value-slice.ts";
+
 export const SLICE_MUTATION_MAGIC = [83, 89, 84, 77] as const;
 export const SLICE_MUTATION_HEADER_BYTES = 10;
-export const SLICE_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 1 });
+export const SLICE_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 2 });
 export const SLICE_MAX_BATCH_BYTES = 1_048_576;
 export const SLICE_MAX_RECORDS = 4_096;
-export const SLICE_MAX_TEXT_BYTES = 65_536;
+export const SLICE_MAX_TEXT_BYTES = SLICE_MAX_PROPERTY_BYTES;
 export const SLICE_MAX_BYTES = SLICE_MAX_TEXT_BYTES;
 export const SLICE_MUTATION_TAGS = Object.freeze([
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
 ] as const);
 
 const MAX_U64 = (1n << 64n) - 1n;
@@ -20,12 +53,6 @@ export interface SliceHandle {
   readonly node: bigint;
   readonly generation: bigint;
 }
-
-export type SlicePropertyValue =
-  | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
-  | Readonly<{ readonly kind: "integer"; readonly value: bigint }>
-  | Readonly<{ readonly kind: "text"; readonly value: string }>
-  | Readonly<{ readonly kind: "bytes"; readonly value: Uint8Array }>;
 
 export type SliceMutation =
   | Readonly<{ readonly kind: "create-root"; readonly handle: SliceHandle }>
@@ -85,6 +112,11 @@ export type SliceMutation =
       readonly offset: number;
       readonly length: number;
     }>
+  | Readonly<{
+      readonly kind: "set-style-parameter";
+      readonly parameter: SliceStyleParameterId;
+      readonly value: SliceStyleParameterValue;
+    }>
   | Readonly<{ readonly kind: "commit"; readonly transaction: bigint }>;
 
 export interface SliceMutationBatch {
@@ -92,27 +124,7 @@ export interface SliceMutationBatch {
   readonly operations: readonly SliceMutation[];
 }
 
-export type SliceMutationErrorCode =
-  | "batch-limit"
-  | "commit-invalid"
-  | "invalid-identifier"
-  | "invalid-magic"
-  | "invalid-operation"
-  | "invalid-value"
-  | "invalid-revision"
-  | "invalid-text"
-  | "truncated"
-  | "trailing-bytes";
-
-export class SliceMutationError extends Error {
-  readonly code: SliceMutationErrorCode;
-
-  constructor(code: SliceMutationErrorCode, message: string) {
-    super(`${code}: ${message}`);
-    this.name = "SliceMutationError";
-    this.code = code;
-  }
-}
+export type { SliceMutationErrorCode } from "./mutation-slice-error.ts";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
@@ -192,10 +204,10 @@ function validateBatch(batch: SliceMutationBatch): void {
     );
   }
   let commits = 0;
-  let textBytes = 0;
+  let aggregateTextBytes = 0;
   for (const [index, operation] of batch.operations.entries()) {
-    textBytes += operationTextBytes(operation);
-    if (textBytes > SLICE_MAX_TEXT_BYTES) {
+    aggregateTextBytes += operationTextBytes(operation);
+    if (aggregateTextBytes > SLICE_MAX_TEXT_BYTES) {
       throw new SliceMutationError("batch-limit", "mutation text exceeds its aggregate byte limit");
     }
     if (operation.kind === "commit") {
@@ -281,6 +293,10 @@ function validateBatch(batch: SliceMutationBatch): void {
           throw new SliceMutationError("invalid-operation", "delete-text length must be non-zero");
         }
         break;
+      case "set-style-parameter":
+        validateStyleParameterId(operation.parameter);
+        validateStyleParameterValue(operation.value);
+        break;
       default:
         throw new SliceMutationError("invalid-operation", "mutation operation kind is unknown");
     }
@@ -302,6 +318,8 @@ function operationTextBytes(operation: SliceMutation): number {
     case "remove-property":
     case "remove-style":
       return encodeText(operation.name).byteLength;
+    case "set-style-parameter":
+      return styleParameterValueTextBytes(operation.value);
     case "append":
     case "callback-token":
     case "commit":
@@ -312,21 +330,6 @@ function operationTextBytes(operation: SliceMutation): number {
     case "insert-before":
     case "remove":
       return 0;
-  }
-}
-
-function propertyValueTextBytes(value: SlicePropertyValue): number {
-  switch (value.kind) {
-    case "text":
-      return encodeText(value.value).byteLength;
-    case "bytes":
-      validatePropertyValue(value);
-      return value.value.byteLength;
-    case "bool":
-    case "integer":
-      return 0;
-    default:
-      throw new SliceMutationError("invalid-value", "property value kind is unknown");
   }
 }
 
@@ -368,35 +371,6 @@ function rejectSame(left: SliceHandle, right: SliceHandle, operation: string): v
 function validateName(name: string): void {
   if (encodeText(name).byteLength === 0) {
     throw new SliceMutationError("invalid-operation", "property and style names must not be empty");
-  }
-}
-
-function validatePropertyValue(value: SlicePropertyValue): void {
-  switch (value.kind) {
-    case "bool":
-      if (typeof value.value !== "boolean") {
-        throw new SliceMutationError("invalid-value", "boolean property value is malformed");
-      }
-      return;
-    case "integer":
-      if (
-        typeof value.value !== "bigint" ||
-        value.value < -(1n << 63n) ||
-        value.value > (1n << 63n) - 1n
-      ) {
-        throw new SliceMutationError("invalid-value", "integer property value is outside int64");
-      }
-      return;
-    case "text":
-      encodeText(value.value);
-      return;
-    case "bytes":
-      if (!(value.value instanceof Uint8Array) || value.value.byteLength > SLICE_MAX_BYTES) {
-        throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
-      }
-      return;
-    default:
-      throw new SliceMutationError("invalid-value", "property value kind is unknown");
   }
 }
 
@@ -483,6 +457,8 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
     case "insert-text":
     case "delete-text":
       return encodeTextOperation(operation);
+    case "set-style-parameter":
+      return encodeStyleParameterOperation(operation);
     case "commit": {
       const bytes = new Uint8Array(1 + U64_BYTES);
       bytes[0] = 7;
@@ -557,37 +533,6 @@ function encodeTextOperation(
   return bytes;
 }
 
-function encodePropertyValue(value: SlicePropertyValue): Uint8Array {
-  validatePropertyValue(value);
-  switch (value.kind) {
-    case "bool":
-      return Uint8Array.from([0, value.value ? 1 : 0]);
-    case "integer": {
-      const bytes = new Uint8Array(1 + 8);
-      bytes[0] = 1;
-      new DataView(bytes.buffer).setBigInt64(1, value.value, true);
-      return bytes;
-    }
-    case "text": {
-      const text = encodeText(value.value);
-      const bytes = new Uint8Array(1 + 4 + text.byteLength);
-      bytes[0] = 2;
-      new DataView(bytes.buffer).setUint32(1, text.byteLength, true);
-      bytes.set(text, 5);
-      return bytes;
-    }
-    case "bytes": {
-      const bytes = new Uint8Array(1 + 4 + value.value.byteLength);
-      bytes[0] = 3;
-      new DataView(bytes.buffer).setUint32(1, value.value.byteLength, true);
-      bytes.set(value.value, 5);
-      return bytes;
-    }
-    default:
-      throw new SliceMutationError("invalid-value", "property value kind is unknown");
-  }
-}
-
 function writeHandle(bytes: Uint8Array, offset: number, handle: SliceHandle): void {
   writeU64(bytes, offset, handle.session);
   writeU64(bytes, offset + U64_BYTES, handle.node);
@@ -658,6 +603,14 @@ function decodeOperation(
         operation: { kind: "commit", transaction: readU64(view, payloadOffset) },
         offset: payloadOffset + U64_BYTES,
       };
+    case 17: {
+      const parameter = readStyleParameterId(view, payloadOffset);
+      const value = readStyleParameterValue(view, payloadOffset + U64_BYTES * 2 + 8);
+      return {
+        operation: { kind: "set-style-parameter", parameter: parameter.value, value: value.value },
+        offset: value.offset,
+      };
+    }
     default:
       if (tag >= 8 && tag <= 16) return decodeExtendedOperation(view, payloadOffset, tag);
       throw new SliceMutationError("invalid-operation", `mutation operation tag ${tag} is unknown`);
@@ -742,43 +695,6 @@ function decodeExtendedOperation(
   };
 }
 
-function readPropertyValue(
-  view: DataView,
-  offset: number,
-): { readonly value: SlicePropertyValue; readonly offset: number } {
-  const kind = readU8(view, offset);
-  switch (kind) {
-    case 0: {
-      const boolean = readU8(view, offset + 1);
-      if (boolean !== 0 && boolean !== 1) {
-        throw new SliceMutationError("invalid-value", "boolean property value is malformed");
-      }
-      return { value: { kind: "bool", value: boolean === 1 }, offset: offset + 2 };
-    }
-    case 1:
-      return {
-        value: { kind: "integer", value: readI64(view, offset + 1) },
-        offset: offset + 1 + 8,
-      };
-    case 2: {
-      const text = readText(view, offset + 1);
-      return { value: { kind: "text", value: text.value }, offset: text.offset };
-    }
-    case 3: {
-      const length = readU32(view, offset + 1);
-      if (length > SLICE_MAX_BYTES) {
-        throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
-      }
-      const payloadOffset = offset + 1 + 4;
-      ensureAvailable(view, payloadOffset, length);
-      const payload = new Uint8Array(view.buffer, view.byteOffset + payloadOffset, length).slice();
-      return { value: { kind: "bytes", value: payload }, offset: payloadOffset + length };
-    }
-    default:
-      throw new SliceMutationError("invalid-value", `property value kind ${kind} is unknown`);
-  }
-}
-
 function readHandle(view: DataView, offset: number): SliceHandle {
   return {
     session: readU64(view, offset),
@@ -802,11 +718,6 @@ function readU64(view: DataView, offset: number): bigint {
   const value = view.getBigUint64(offset, true);
   assertU64(value, "identifier");
   return value;
-}
-
-function readI64(view: DataView, offset: number): bigint {
-  ensureAvailable(view, offset, U64_BYTES);
-  return view.getBigInt64(offset, true);
 }
 
 function readText(

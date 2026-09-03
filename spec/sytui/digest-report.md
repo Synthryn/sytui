@@ -1,28 +1,25 @@
-# SyTUI 0.9 digest report
+# SyTUI 0.10 digest report
 
-Contract: `sytui.core:0.9`
+Contract: `sytui.core:0.10`
 
 Hash algorithm: SHA-256 over UTF-8 bytes. All recorded digests are lowercase
 64-character hexadecimal values.
 
 ## Revision decision
 
-The immutable `sytui.core:0.8` manifest remains archived and its ledger mapping
-is unchanged. Adding canonical overflow axis policies, hidden containment, and
-checked cell scrollbar gutters changes the checked scene schema, so the current
-contract is a new `0.9` minor revision. Legacy shorthand clip scrolling remains
-available only through the compatibility path; explicitly authored visible or
-clip axes do not accept scroll offsets.
+The immutable `sytui.core:0.9` manifest remains archived and its ledger mapping
+is unchanged. Binding the revisioned typed style-parameter transport to the
+native slice changes the checked cross-frontend contract boundary, so the
+current contract is a new `0.10` minor revision.
 
 The transition is auditable as:
 
-- from: `sytui.core:0.8` manifest digest
-  `ce03953d55e5a3e270c256e9cba84a335c4c6f4f43ea8bac6b1b233d7af4ce01`;
-- to: `sytui.core:0.9` manifest digest
+- from: `sytui.core:0.9` manifest digest
   `e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a`;
-- reason: overflow axis policies and checked cell scrollbar gutters extend the
-  immutable 0.8 scene schema while preserving explicit authoring and legacy
-  compatibility boundaries.
+- to: `sytui.core:0.10` manifest digest
+  `6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767`;
+- reason: revisioned typed style-parameter transport binds the immutable 0.9
+  semantic contract to the native slice.
 
 ## Reproduction rules
 
@@ -42,30 +39,30 @@ The transition is auditable as:
   hash the exact UTF-8 bytes of their files, including the final newline.
 - `closed-schema-report.json` records each schema digest, its exact entrypoints,
   the current manifest digest, and the revision decision.
-- `revision-ledger.json` retains the historical `0.1` through immutable `0.8`
-  mappings and adds the current `0.9` mapping. Verification refuses earlier
+- `revision-ledger.json` retains the historical `0.1` through immutable `0.9`
+  mappings and adds the current `0.10` mapping. Verification refuses earlier
   revisions before consulting the current entry.
 
 ## Recorded digests
 
 Manifest digest:
-`e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a`
+`6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767`
 
 Vector-set digest:
-`9fb9aa80a07ff4539f55eaa00c2724131ee3bfcac01f9ce31578678d97bd4787`
+`9e9511d0a7fc3e6a4919c3226a0ee8a07c0183505801170279cc1031c9c8125e`
 
 Fixture digests:
 
-- canonical values: `5e9f0d9b07ee58a0a5514d7c889a0d2e53a873f9dd5d0c7355d062d7a1b91b87`;
-- compatibility matrix: `be614eb8c891b805ba9f9de52e87ef32fd1b6d4c01e762265a864cbc8a25cd36`;
-- invalid fixtures: `a41e4676a0c3c5953174be91854effc8ea8e5aafef6df3aa5d5b2f8642a51ef4`.
+- canonical values: `59904194162183bc660c8a0dd2b941053e67a9e0aea0b663c76da8e807ff9ca2`;
+- compatibility matrix: `a25e96a5110048cc034eb0e7505238b47f393bc7dd75d7cf526b9ab04d5f60f9`;
+- invalid fixtures: `90b4bcf6296a1f5f9f3ae0d28bc5b7ee97dea0dd5d9ebe68af6c9aa922a65e40`.
 
 Schema-catalog digest:
-`230f434e305d5e2aab4abc9e2d8a283366053df59608146aaaa339db802025cf`
+`bafc205553d40de029f12bd42aaeefc258512c8e601b996abbd1e2c09c073d5c`
 
 | Contract              | Revision | Semantic SHA-256                                                   | Schema SHA-256                                                     |
 | --------------------- | -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `sytui.core`          | `0.9`    | `adb11ea6d4326b16ebf452aed7c0cb6b79b977fec865fdbdbdb9173ca276e066` | `6beceff5f70b33b257d4b24333eb2fa5121a39d6593ce56ef558f17671ee3e47` |
+| `sytui.core`          | `0.10`   | `66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9` | `f9dfd4d3e68e3be99e5e4c59c5bcc89c39fb62081e52e5a36155d07e46d45ac6` |
 | `events`              | `0.4`    | `dbf109ab8e2f172e1a6506026b7bd69d18e2f3535fdcef00db1ac9445d215eac` | `d6e1e5f2c25f70e783bd25e94e24926429409f227a4c40c1470560c8b1c4abd8` |
 | `CellFrame`           | `0.2`    | `5521f70614c0d4da6eef2b01abcca03c32a4090adbeefa6726b106c9615755e0` | `0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2` |
 | `TerminalTransaction` | `0.2`    | `cb3dd8ac28ceed09af2335db3aaf829b674b0e82d62e17554c5d3bcb41d0a2d3` | `ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae` |
@@ -75,8 +72,8 @@ Schema-catalog digest:
 
 ## Compatibility result
 
-The current manifest negotiates exact `0.9` contract identity. The immutable
-`0.8`, `0.7`, `0.6`, `0.5`, `0.4`, `0.3`, `0.2`, and historical `0.1` manifests
+The current manifest negotiates exact `0.10` contract identity. The immutable
+`0.9`, `0.8`, `0.7`, `0.6`, `0.5`, `0.4`, `0.3`, `0.2`, and historical `0.1` manifests
 remain audit evidence and are refused as unsupported inputs. Package SemVer,
 adapters, features, profiles, and observed route-generation capabilities remain
 separate axes.

@@ -5,7 +5,10 @@
 //! catalog property and typed value. Values which need a later runtime
 //! binding are represented by bounded slots instead of rebuilt CSS strings.
 
-use std::fmt;
+use std::{
+    fmt,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use crate::{
     ByteSpan, LayoutLength, PaintColor, ParsedUtilityList, StyleCatalog, StyleCatalogEntry,
@@ -13,14 +16,44 @@ use crate::{
     StyleUnitAxis, StyleValue, StyleValueKind, StyleValueType, UtilityParseError, UtilityToken,
 };
 
+/// Catalog revisions that admitted one typed style compilation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StyleCatalogIdentity {
+    catalog: sytui_protocol::Revision,
+    registry: sytui_protocol::Revision,
+}
+
+impl StyleCatalogIdentity {
+    /// Return the catalog revision.
+    pub const fn catalog_revision(self) -> sytui_protocol::Revision {
+        self.catalog
+    }
+
+    /// Return the registry revision.
+    pub const fn registry_revision(self) -> sytui_protocol::Revision {
+        self.registry
+    }
+
+    pub(crate) const fn from_catalog(catalog: &StyleCatalog) -> Self {
+        Self { catalog: catalog.revision(), registry: catalog.registry_revision() }
+    }
+}
+
 /// Maximum runtime parameters retained by one compiler instance.
 pub const MAX_STYLE_VALUE_SLOTS: usize = 64;
+const MAX_STYLE_VALUE_SLOTS_U32: u32 = 64;
 /// Maximum function arguments retained by one dynamic slot.
 pub const MAX_STYLE_VALUE_FUNCTION_ARGUMENTS: usize = 16;
 /// Maximum nested function depth accepted by the value parser.
 pub const MAX_STYLE_VALUE_FUNCTION_DEPTH: usize = 8;
 /// Maximum UTF-8 bytes in one custom-property name.
 pub const MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES: usize = 128;
+
+static NEXT_STYLE_VALUE_COMPILER_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_style_value_compiler_id() -> u64 {
+    NEXT_STYLE_VALUE_COMPILER_ID.fetch_add(1, Ordering::Relaxed)
+}
 
 /// Stable classification for typed utility compilation failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -186,14 +219,46 @@ impl StyleValueSlotExpression {
     }
 }
 
-/// Opaque, compiler-local identity for one dynamic value slot.
+/// Opaque identity for one dynamic value slot.
+///
+/// The owner and generation fields make a slot meaningful only for the
+/// compiler generation that issued it. This prevents a stale numeric index
+/// from being applied to another program or a later compilation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct StyleValueSlotId(usize);
+pub struct StyleValueSlotId {
+    owner: u64,
+    generation: u32,
+    index: u32,
+}
 
 impl StyleValueSlotId {
+    /// Reconstruct a slot identity received from the canonical parameter
+    /// mutation boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns `None` for a zero owner or an index outside the slot bound.
+    pub(crate) const fn from_parts(owner: u64, generation: u32, index: u32) -> Option<Self> {
+        if owner == 0 || index >= MAX_STYLE_VALUE_SLOTS_U32 {
+            None
+        } else {
+            Some(Self { owner, generation, index })
+        }
+    }
+
     /// Return the zero-based slot number.
     pub const fn get(self) -> usize {
-        self.0
+        self.index as usize
+    }
+
+    /// Return the compiler owner that issued this slot.
+    pub const fn owner(self) -> u64 {
+        self.owner
+    }
+
+    /// Return the compiler generation that issued this slot.
+    pub const fn generation(self) -> u32 {
+        self.generation
     }
 }
 
@@ -316,6 +381,7 @@ impl CompiledStyleDeclaration {
 pub struct StyleValueCompilation {
     declarations: Vec<CompiledStyleDeclaration>,
     slots: Vec<StyleValueSlot>,
+    catalog: StyleCatalogIdentity,
 }
 
 impl StyleValueCompilation {
@@ -332,6 +398,11 @@ impl StyleValueCompilation {
     /// Return all dynamic slots in stable allocation order.
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
+    }
+
+    /// Return the catalog/registry revisions that admitted this compilation.
+    pub const fn catalog_identity(&self) -> StyleCatalogIdentity {
+        self.catalog
     }
 
     /// Return whether this compilation has no declarations.
@@ -354,12 +425,14 @@ impl StyleValueCompilation {
 pub struct StyleValueCompiler<'a> {
     catalog: &'a StyleCatalog,
     slots: Vec<StyleValueSlot>,
+    owner: u64,
+    generation: u32,
 }
 
 impl<'a> StyleValueCompiler<'a> {
     /// Construct a compiler over a validated catalog.
     pub const fn new(catalog: &'a StyleCatalog) -> Self {
-        Self { catalog, slots: Vec::new() }
+        Self { catalog, slots: Vec::new(), owner: 0, generation: 0 }
     }
 
     /// Return the catalog used for property admission.
@@ -375,6 +448,16 @@ impl<'a> StyleValueCompiler<'a> {
     /// Return slots allocated so far.
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
+    }
+
+    /// Return the slot owner identity, when a dynamic slot has been allocated.
+    pub const fn owner(&self) -> Option<u64> {
+        if self.owner == 0 { None } else { Some(self.owner) }
+    }
+
+    /// Return the current slot generation.
+    pub const fn generation(&self) -> u32 {
+        self.generation
     }
 
     /// Compile one already-tokenized utility token.
@@ -416,7 +499,11 @@ impl<'a> StyleValueCompiler<'a> {
                 }
             }
         }
-        Ok(StyleValueCompilation { declarations, slots: self.slots[slot_start..].to_vec() })
+        Ok(StyleValueCompilation {
+            declarations,
+            slots: self.slots[slot_start..].to_vec(),
+            catalog: StyleCatalogIdentity::from_catalog(self.catalog),
+        })
     }
 
     /// Tokenize and compile one source list transactionally.
@@ -768,8 +855,20 @@ impl<'a> StyleValueCompiler<'a> {
         }
         let expression = dynamic_expression(raw, entry.value_type())
             .map_err(|(kind, detail)| compile_error(kind, source, Some(entry.id()), raw, detail))?;
+        let index = u32::try_from(self.slots.len()).map_err(|_| {
+            compile_error(
+                StyleValueCompileErrorKind::LimitExceeded,
+                source,
+                Some(entry.id()),
+                raw,
+                "style value slot index cannot be represented",
+            )
+        })?;
+        if self.owner == 0 {
+            self.owner = next_style_value_compiler_id();
+        }
         let slot = StyleValueSlot {
-            id: StyleValueSlotId(self.slots.len()),
+            id: StyleValueSlotId { owner: self.owner, generation: self.generation, index },
             property: entry.id(),
             value_type: entry.value_type().clone(),
             source,

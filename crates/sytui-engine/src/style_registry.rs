@@ -595,6 +595,15 @@ impl StyleValueType {
         }
     }
 
+    /// Validate a canonical value against this schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns a schema mismatch when the value kind or bounds do not match.
+    pub fn validate_value(&self, value: &StyleValue) -> Result<(), StyleRegistryError> {
+        value.validate_against(self)
+    }
+
     fn validate(&self) -> Result<(), StyleRegistryError> {
         match self {
             Self::Boolean | Self::Color | Self::SemanticColor => Ok(()),

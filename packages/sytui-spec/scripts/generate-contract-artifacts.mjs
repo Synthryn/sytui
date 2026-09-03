@@ -117,7 +117,7 @@ function semantic(role, name, relationships = [], checked = null) {
 
 function sceneSnapshot() {
   return {
-    spec: { contractId: "sytui.core", revision: "0.9" },
+    spec: { contractId: "sytui.core", revision: "0.10" },
     sessionGeneration: "1",
     baseRevision: null,
     revision: "1",
@@ -353,7 +353,7 @@ function failureRecord() {
     remedy: "retry the task after checking the extension state",
     terminalOutcome: "failed",
     contractId: "sytui.core",
-    contractRevision: "0.9",
+    contractRevision: "0.10",
     instanceId: "1",
     correlationId: "1",
     generation: "1",
@@ -371,7 +371,7 @@ function extensionManifest() {
     artifactVersion: "1.0.0",
     artifactDigest: shaA,
     contractId: "sytui.core",
-    contractRevision: "0.9",
+    contractRevision: "0.10",
     semanticHash: shaB,
     contributionId: "example.extension",
     displayName: "Example extension",
@@ -919,7 +919,7 @@ for (const [contractId, schemaDocument] of Object.entries(SCHEMA_DOCUMENTS)) {
     contractId,
     revision:
       contractId === "sytui.core"
-        ? "0.9"
+        ? "0.10"
         : contractId === "events" || contractId === "accessibility"
           ? "0.4"
           : "0.2",
@@ -943,19 +943,19 @@ for (const documentReport of sortedDocumentReports) {
   }
 }
 const reportPayload = {
-  reportRevision: "0.9",
-  contractRevision: "sytui.core:0.9",
+  reportRevision: "0.10",
+  contractRevision: "sytui.core:0.10",
   schemaDialect: "https://json-schema.org/draft/2020-12/schema",
   canonicalization: "RFC8785",
   closure: "additionalProperties-false-on-every-object-schema",
   manifestDigest: manifest.manifestDigest,
   identityDecision: {
     kind: "new-minor-revision",
-    from: "sytui.core:0.8",
-    to: "sytui.core:0.9",
-    previousManifestDigest: "ce03953d55e5a3e270c256e9cba84a335c4c6f4f43ea8bac6b1b233d7af4ce01",
+    from: "sytui.core:0.9",
+    to: "sytui.core:0.10",
+    previousManifestDigest: "e2865871bb376847b249d207da7b29bdadbd1c8c13a68a9d1b3aacb7e2e8125a",
     reason:
-      "overflow axis policies and checked cell scrollbar gutters extend the immutable 0.8 scene schema",
+      "revisioned typed style-parameter transport binds the immutable 0.9 semantic contract to the native slice",
   },
   documents: sortedDocumentReports,
 };
@@ -986,8 +986,8 @@ const cases = validInputs.map(([id, schemaId, value]) => {
   };
 });
 const canonicalValuesArtifact = {
-  fixtureRevision: "0.9",
-  contractRevision: "sytui.core:0.9",
+  fixtureRevision: "0.10",
+  contractRevision: "sytui.core:0.10",
   canonicalization: "RFC8785-after-closed-schema-validation",
   schemaCatalogDigest: report.catalogDigest,
   cases,
@@ -1001,7 +1001,7 @@ const invalidLines = invalidInputs.map(
 );
 const invalidReport = `# SyTUI malformed boundary fixtures
 
-Contract: \`sytui.core:0.9\`
+Contract: \`sytui.core:0.10\`
 
 These vectors are rejected before canonical hashing. Diagnostics contain only
 stable codes, bounded structural paths, and actionable remedies; fixture

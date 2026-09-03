@@ -56,7 +56,7 @@ describe("minimal mutation protocol", () => {
     ).toThrow(/commit-invalid/u);
     expect(() =>
       encodeSliceMutationBatch({
-        revision: { major: 0, minor: 2 },
+        revision: { major: 0, minor: 3 },
         operations: [{ kind: "commit", transaction: 1n }],
       }),
     ).toThrow(/invalid-revision/u);
@@ -138,6 +138,54 @@ describe("minimal mutation protocol", () => {
     expect(encoded[10]).toBe(1);
     expect(encoded[encoded.length - 9]).toBe(7);
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+  });
+
+  it("round-trips typed style parameter updates with a stable lifetime identity", () => {
+    const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
+    const batch: SliceMutationBatch = {
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        {
+          kind: "set-style-parameter",
+          parameter,
+          value: { kind: "color", red: 1, green: 2, blue: 3, alpha: 255 },
+        },
+        { kind: "commit", transaction: 1n },
+      ],
+    };
+    const encoded = encodeSliceMutationBatch(batch);
+    expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
+      "5359544d0000020002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+    );
+    expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+  });
+
+  it("round-trips every typed style parameter value kind", () => {
+    const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
+    const values = [
+      { kind: "bool", value: true },
+      { kind: "integer", value: -7n },
+      { kind: "fixed-point", raw: 500n, scale: 3 },
+      { kind: "fraction", numerator: 16n, denominator: 9n },
+      { kind: "length", value: { kind: "auto" } },
+      { kind: "length", value: { kind: "fixed", value: 4 } },
+      { kind: "length", value: { kind: "percent", value: 2_500 } },
+      { kind: "length", value: { kind: "flex", grow: 2, shrink: 1 } },
+      { kind: "color", red: 1, green: 2, blue: 3, alpha: 4 },
+      { kind: "semantic-color", value: "terminal-default" },
+      { kind: "semantic-color", value: "accent" },
+      { kind: "text", value: "label" },
+      { kind: "bytes", value: new Uint8Array([1, 2, 3]) },
+      { kind: "enum", value: "center" },
+    ] as const;
+    const batch: SliceMutationBatch = {
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        ...values.map((value) => ({ kind: "set-style-parameter" as const, parameter, value })),
+        { kind: "commit", transaction: 2n },
+      ],
+    };
+    expect(decodeSliceMutationBatch(encodeSliceMutationBatch(batch))).toEqual(batch);
   });
 
   it("rejects invalid complete operations before encoding", () => {

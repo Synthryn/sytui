@@ -3,7 +3,8 @@ use alloc::vec::Vec;
 use crate::{
     BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, HostHandle,
     Limits, MAX_RECORDS, NodeGeneration, NodeId, ProtocolError, ProtocolRevision, Revision,
-    SessionId, TransactionId,
+    SessionId, StyleParameterId, StyleParameterLength, StyleParameterSemanticColor,
+    StyleParameterValue, TransactionId,
 };
 
 /// Magic bytes identifying a minimal mutation batch.
@@ -35,6 +36,8 @@ pub const MUTATION_TAG_REMOVE_STYLE: u8 = 14;
 pub const MUTATION_TAG_INSERT_TEXT: u8 = 15;
 /// Delete bounded text at a UTF-8 byte offset.
 pub const MUTATION_TAG_DELETE_TEXT: u8 = 16;
+/// Update one program-owned typed style parameter.
+pub const MUTATION_TAG_SET_STYLE_PARAMETER: u8 = 17;
 
 const U64_BYTES: usize = 8;
 
@@ -65,6 +68,7 @@ pub enum Mutation {
     RemoveStyle { handle: HostHandle, name: BoundedText },
     InsertText { handle: HostHandle, offset: u32, text: BoundedText },
     DeleteText { handle: HostHandle, offset: u32, length: u32 },
+    SetStyleParameter { parameter: StyleParameterId, value: StyleParameterValue },
     Commit { transaction: TransactionId },
 }
 
@@ -285,6 +289,11 @@ fn validate_operation(operation: &Mutation) -> Result<(), ProtocolError> {
         Mutation::RemoveStyle { name, .. } if name.is_empty() => invalid(MUTATION_TAG_REMOVE_STYLE),
         Mutation::InsertText { text, .. } if text.is_empty() => invalid(MUTATION_TAG_INSERT_TEXT),
         Mutation::DeleteText { length: 0, .. } => invalid(MUTATION_TAG_DELETE_TEXT),
+        Mutation::SetStyleParameter { parameter, value } => {
+            parameter.validate()?;
+            value.validate()?;
+            Ok(())
+        }
         _ => Ok(()),
     }
 }
@@ -303,6 +312,7 @@ fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             Mutation::RemoveProperty { name, .. } | Mutation::RemoveStyle { name, .. } => {
                 name.len()
             }
+            Mutation::SetStyleParameter { value, .. } => value.encoded_bytes(),
             _ => 0,
         };
         total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
@@ -335,6 +345,9 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             Mutation::RemoveProperty { name, .. } | Mutation::RemoveStyle { name, .. } => {
                 1 + handle_size() + text_size(name)
             }
+            Mutation::SetStyleParameter { value, .. } => {
+                1 + style_parameter_id_size() + style_parameter_value_size(value)?
+            }
             Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
             Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
             Mutation::Commit { .. } => 1 + U64_BYTES,
@@ -357,6 +370,32 @@ const U32_BYTES: usize = 4;
 
 fn handle_size() -> usize {
     3 * U64_BYTES
+}
+
+fn style_parameter_id_size() -> usize {
+    U64_BYTES + U64_BYTES + U32_BYTES + U32_BYTES
+}
+
+fn style_parameter_value_size(value: &StyleParameterValue) -> Result<usize, ProtocolError> {
+    value.validate()?;
+    let size = match value {
+        StyleParameterValue::Bool(_)
+        | StyleParameterValue::Length(StyleParameterLength::Auto)
+        | StyleParameterValue::SemanticColor(StyleParameterSemanticColor::TerminalDefault) => 1 + 1,
+        StyleParameterValue::Integer(_) => 1 + U64_BYTES,
+        StyleParameterValue::FixedPoint { .. } => 1 + U64_BYTES + 1,
+        StyleParameterValue::Fraction { .. } => 1 + U64_BYTES + U64_BYTES,
+        StyleParameterValue::Length(
+            StyleParameterLength::Fixed(_) | StyleParameterLength::Percent(_),
+        ) => 1 + 1 + U32_BYTES,
+        StyleParameterValue::Length(StyleParameterLength::Flex { .. }) => 1 + 1 + 2 * U32_BYTES,
+        StyleParameterValue::Color { .. } => 1 + 4,
+        StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Token(value))
+        | StyleParameterValue::Text(value)
+        | StyleParameterValue::Enum(value) => 1 + 1 + text_size(value),
+        StyleParameterValue::Bytes(value) => 1 + U32_BYTES + value.len(),
+    };
+    Ok(size)
 }
 
 fn text_size(value: &BoundedText) -> usize {
@@ -444,6 +483,11 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_u32(bytes, *offset);
             put_u32(bytes, *length);
         }
+        Mutation::SetStyleParameter { parameter, value } => {
+            bytes.push(MUTATION_TAG_SET_STYLE_PARAMETER);
+            put_style_parameter_id(bytes, *parameter);
+            put_style_parameter_value(bytes, value)?;
+        }
         Mutation::Commit { transaction } => {
             bytes.push(MUTATION_TAG_COMMIT);
             put_u64(bytes, transaction.get());
@@ -520,6 +564,10 @@ fn decode_operation(
             handle: read_handle(bytes, cursor)?,
             offset: read_u32(bytes, cursor)?,
             length: read_u32(bytes, cursor)?,
+        }),
+        MUTATION_TAG_SET_STYLE_PARAMETER => Ok(Mutation::SetStyleParameter {
+            parameter: read_style_parameter_id(bytes, cursor)?,
+            value: read_style_parameter_value(bytes, cursor, maximum_text_bytes)?,
         }),
         MUTATION_TAG_COMMIT => {
             Ok(Mutation::Commit { transaction: TransactionId::new(read_u64(bytes, cursor)?)? })
@@ -618,6 +666,11 @@ fn scan_operation(
             }
             0
         }
+        MUTATION_TAG_SET_STYLE_PARAMETER => {
+            let parameter = read_style_parameter_id(bytes, cursor)?;
+            parameter.validate()?;
+            scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?
+        }
         MUTATION_TAG_COMMIT => {
             TransactionId::new(read_u64(bytes, cursor)?)?;
             0
@@ -686,6 +739,94 @@ fn scan_property_value(
     }
 }
 
+fn scan_style_parameter_value(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum_text_bytes: u32,
+) -> Result<usize, ProtocolError> {
+    let tag = take(bytes, cursor, 1)?[0];
+    let text_limit = maximum_text_bytes.min(crate::MAX_STYLE_PARAMETER_VALUE_BYTES);
+    let text_bytes = match tag {
+        crate::STYLE_PARAMETER_VALUE_TAG_BOOL => {
+            let value = take(bytes, cursor, 1)?[0];
+            if value > 1 {
+                return Err(CodecError::InvalidOperation { tag }.into());
+            }
+            0
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_INTEGER => {
+            read_i64(bytes, cursor)?;
+            0
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_FIXED_POINT => {
+            read_i64(bytes, cursor)?;
+            take(bytes, cursor, 1)?;
+            0
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_FRACTION => {
+            read_i64(bytes, cursor)?;
+            let denominator = read_u64(bytes, cursor)?;
+            if denominator == 0 {
+                return Err(crate::ValueError::Zero {
+                    kind: crate::ValueKind::StyleParameterDenominator,
+                }
+                .into());
+            }
+            0
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_LENGTH => {
+            let kind = take(bytes, cursor, 1)?[0];
+            match kind {
+                crate::STYLE_PARAMETER_LENGTH_TAG_AUTO => 0,
+                crate::STYLE_PARAMETER_LENGTH_TAG_FIXED
+                | crate::STYLE_PARAMETER_LENGTH_TAG_PERCENT => {
+                    read_u32(bytes, cursor)?;
+                    0
+                }
+                crate::STYLE_PARAMETER_LENGTH_TAG_FLEX => {
+                    read_u32(bytes, cursor)?;
+                    read_u32(bytes, cursor)?;
+                    0
+                }
+                _ => return Err(CodecError::InvalidOperation { tag }.into()),
+            }
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_COLOR => {
+            take(bytes, cursor, 4)?;
+            0
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR => {
+            let kind = take(bytes, cursor, 1)?[0];
+            match kind {
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT => 0,
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN => {
+                    scan_text(bytes, cursor, text_limit)?
+                }
+                _ => return Err(CodecError::InvalidOperation { tag }.into()),
+            }
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_TEXT | crate::STYLE_PARAMETER_VALUE_TAG_ENUM => {
+            scan_text(bytes, cursor, text_limit)?
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_BYTES => {
+            let length = read_u32(bytes, cursor)?;
+            if length > crate::MAX_STYLE_PARAMETER_VALUE_BYTES {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::StyleParameter,
+                    actual: u64::from(length),
+                    maximum: u64::from(crate::MAX_STYLE_PARAMETER_VALUE_BYTES),
+                }
+                .into());
+            }
+            let length = usize_from_u32(length)?;
+            take(bytes, cursor, length)?;
+            length
+        }
+        _ => return Err(CodecError::InvalidOperation { tag }.into()),
+    };
+    Ok(text_bytes)
+}
+
 fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), ProtocolError> {
     match value {
         PropertyValue::Bool(value) => {
@@ -708,6 +849,174 @@ fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), 
         }
     }
     Ok(())
+}
+
+fn put_style_parameter_id(bytes: &mut Vec<u8>, parameter: StyleParameterId) {
+    put_u64(bytes, parameter.program());
+    put_u64(bytes, parameter.slot_owner());
+    put_u32(bytes, parameter.slot_generation());
+    put_u32(bytes, parameter.slot_index());
+}
+
+fn read_style_parameter_id(
+    bytes: &[u8],
+    cursor: &mut usize,
+) -> Result<StyleParameterId, ProtocolError> {
+    StyleParameterId::new(
+        read_u64(bytes, cursor)?,
+        read_u64(bytes, cursor)?,
+        read_u32(bytes, cursor)?,
+        read_u32(bytes, cursor)?,
+    )
+}
+
+fn put_style_parameter_value(
+    bytes: &mut Vec<u8>,
+    value: &StyleParameterValue,
+) -> Result<(), ProtocolError> {
+    value.validate()?;
+    bytes.push(value.tag());
+    match value {
+        StyleParameterValue::Bool(value) => bytes.push(u8::from(*value)),
+        StyleParameterValue::Integer(value) => bytes.extend_from_slice(&value.to_le_bytes()),
+        StyleParameterValue::FixedPoint { raw, scale } => {
+            bytes.extend_from_slice(&raw.to_le_bytes());
+            bytes.push(*scale);
+        }
+        StyleParameterValue::Fraction { numerator, denominator } => {
+            bytes.extend_from_slice(&numerator.to_le_bytes());
+            put_u64(bytes, *denominator);
+        }
+        StyleParameterValue::Length(value) => match value {
+            StyleParameterLength::Auto => bytes.push(crate::STYLE_PARAMETER_LENGTH_TAG_AUTO),
+            StyleParameterLength::Fixed(value) => {
+                bytes.push(crate::STYLE_PARAMETER_LENGTH_TAG_FIXED);
+                put_u32(bytes, *value);
+            }
+            StyleParameterLength::Percent(value) => {
+                bytes.push(crate::STYLE_PARAMETER_LENGTH_TAG_PERCENT);
+                put_u32(bytes, *value);
+            }
+            StyleParameterLength::Flex { grow, shrink } => {
+                bytes.push(crate::STYLE_PARAMETER_LENGTH_TAG_FLEX);
+                put_u32(bytes, *grow);
+                put_u32(bytes, *shrink);
+            }
+        },
+        StyleParameterValue::Color { red, green, blue, alpha } => {
+            bytes.extend_from_slice(&[*red, *green, *blue, *alpha]);
+        }
+        StyleParameterValue::SemanticColor(value) => match value {
+            StyleParameterSemanticColor::TerminalDefault => {
+                bytes.push(crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT);
+            }
+            StyleParameterSemanticColor::Token(value) => {
+                bytes.push(crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN);
+                put_text(bytes, value)?;
+            }
+        },
+        StyleParameterValue::Text(value) | StyleParameterValue::Enum(value) => {
+            put_text(bytes, value)?;
+        }
+        StyleParameterValue::Bytes(value) => {
+            let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
+            put_u32(bytes, length);
+            bytes.extend_from_slice(value.as_bytes());
+        }
+    }
+    Ok(())
+}
+
+fn read_style_parameter_value(
+    bytes: &[u8],
+    cursor: &mut usize,
+    maximum_text_bytes: u32,
+) -> Result<StyleParameterValue, ProtocolError> {
+    let tag = take(bytes, cursor, 1)?[0];
+    let text_limit = maximum_text_bytes.min(crate::MAX_STYLE_PARAMETER_VALUE_BYTES);
+    let value = match tag {
+        crate::STYLE_PARAMETER_VALUE_TAG_BOOL => match take(bytes, cursor, 1)?[0] {
+            0 => StyleParameterValue::Bool(false),
+            1 => StyleParameterValue::Bool(true),
+            _ => return Err(CodecError::InvalidOperation { tag }.into()),
+        },
+        crate::STYLE_PARAMETER_VALUE_TAG_INTEGER => {
+            StyleParameterValue::Integer(read_i64(bytes, cursor)?)
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_FIXED_POINT => StyleParameterValue::FixedPoint {
+            raw: read_i64(bytes, cursor)?,
+            scale: take(bytes, cursor, 1)?[0],
+        },
+        crate::STYLE_PARAMETER_VALUE_TAG_FRACTION => StyleParameterValue::Fraction {
+            numerator: read_i64(bytes, cursor)?,
+            denominator: read_u64(bytes, cursor)?,
+        },
+        crate::STYLE_PARAMETER_VALUE_TAG_LENGTH => {
+            let kind = take(bytes, cursor, 1)?[0];
+            let length = match kind {
+                crate::STYLE_PARAMETER_LENGTH_TAG_AUTO => StyleParameterLength::Auto,
+                crate::STYLE_PARAMETER_LENGTH_TAG_FIXED => {
+                    StyleParameterLength::Fixed(read_u32(bytes, cursor)?)
+                }
+                crate::STYLE_PARAMETER_LENGTH_TAG_PERCENT => {
+                    StyleParameterLength::Percent(read_u32(bytes, cursor)?)
+                }
+                crate::STYLE_PARAMETER_LENGTH_TAG_FLEX => StyleParameterLength::Flex {
+                    grow: read_u32(bytes, cursor)?,
+                    shrink: read_u32(bytes, cursor)?,
+                },
+                _ => return Err(CodecError::InvalidOperation { tag }.into()),
+            };
+            StyleParameterValue::Length(length)
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_COLOR => {
+            let channels = take(bytes, cursor, 4)?;
+            StyleParameterValue::Color {
+                red: channels[0],
+                green: channels[1],
+                blue: channels[2],
+                alpha: channels[3],
+            }
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR => {
+            let kind = take(bytes, cursor, 1)?[0];
+            let color = match kind {
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT => {
+                    StyleParameterSemanticColor::TerminalDefault
+                }
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN => {
+                    StyleParameterSemanticColor::Token(read_text(bytes, cursor, text_limit)?)
+                }
+                _ => return Err(CodecError::InvalidOperation { tag }.into()),
+            };
+            StyleParameterValue::SemanticColor(color)
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_TEXT => {
+            StyleParameterValue::Text(read_text(bytes, cursor, text_limit)?)
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_BYTES => {
+            let length = read_u32(bytes, cursor)?;
+            if length > crate::MAX_STYLE_PARAMETER_VALUE_BYTES {
+                return Err(crate::LimitError::Exceeded {
+                    kind: crate::LimitKind::StyleParameter,
+                    actual: u64::from(length),
+                    maximum: u64::from(crate::MAX_STYLE_PARAMETER_VALUE_BYTES),
+                }
+                .into());
+            }
+            let payload = take(bytes, cursor, usize_from_u32(length)?)?;
+            StyleParameterValue::Bytes(BoundedBytes::try_from_slice(
+                payload,
+                crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            )?)
+        }
+        crate::STYLE_PARAMETER_VALUE_TAG_ENUM => {
+            StyleParameterValue::Enum(read_text(bytes, cursor, text_limit)?)
+        }
+        _ => return Err(CodecError::InvalidOperation { tag }.into()),
+    };
+    value.validate()?;
+    Ok(value)
 }
 
 fn read_property_value(
@@ -936,6 +1245,47 @@ mod tests {
     }
 
     #[test]
+    fn style_parameter_update_round_trips_every_typed_value_kind() {
+        let parameter = StyleParameterId::new(9, 11, 2, 3).expect("parameter identity");
+        let text = |value: &str| {
+            BoundedText::try_from_str(value, crate::MAX_STYLE_PARAMETER_VALUE_BYTES)
+                .expect("parameter text")
+        };
+        let bytes = |value: &[u8]| {
+            BoundedBytes::try_from_slice(value, crate::MAX_STYLE_PARAMETER_VALUE_BYTES)
+                .expect("parameter bytes")
+        };
+        let values = vec![
+            StyleParameterValue::Bool(true),
+            StyleParameterValue::Integer(-7),
+            StyleParameterValue::FixedPoint { raw: 500, scale: 3 },
+            StyleParameterValue::Fraction { numerator: 16, denominator: 9 },
+            StyleParameterValue::Length(StyleParameterLength::Auto),
+            StyleParameterValue::Length(StyleParameterLength::Fixed(4)),
+            StyleParameterValue::Length(StyleParameterLength::Percent(2_500)),
+            StyleParameterValue::Length(StyleParameterLength::Flex { grow: 2, shrink: 1 }),
+            StyleParameterValue::Color { red: 1, green: 2, blue: 3, alpha: 4 },
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::TerminalDefault),
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Token(text("accent"))),
+            StyleParameterValue::Text(text("label")),
+            StyleParameterValue::Bytes(bytes(&[1, 2, 3])),
+            StyleParameterValue::Enum(text("center")),
+        ];
+        let operations = values
+            .iter()
+            .cloned()
+            .map(|value| Mutation::SetStyleParameter { parameter, value })
+            .chain(core::iter::once(Mutation::Commit {
+                transaction: TransactionId::new(1).expect("transaction"),
+            }))
+            .collect();
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch");
+        let encoded = batch.encode().expect("encode");
+        assert!(encoded.contains(&MUTATION_TAG_SET_STYLE_PARAMETER));
+        assert_eq!(MutationBatch::decode(&encoded).expect("decode"), batch);
+    }
+
+    #[test]
     fn invalid_operation_combinations_are_rejected_before_batch_creation() {
         let node = handle(1, 1);
         let commit = Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") };
@@ -1014,7 +1364,7 @@ mod tests {
         let mut bytes = vec![0; MUTATION_HEADER_BYTES];
         bytes[..4].copy_from_slice(&MUTATION_MAGIC);
         bytes[4..6].copy_from_slice(&0_u16.to_le_bytes());
-        bytes[6..8].copy_from_slice(&2_u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&3_u16.to_le_bytes());
         assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
         bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
         bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());

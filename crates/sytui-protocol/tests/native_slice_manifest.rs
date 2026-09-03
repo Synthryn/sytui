@@ -14,8 +14,9 @@ use sytui_protocol::{
     MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
     MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
     MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY,
-    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, ProtocolError,
-    SemanticEvent, TransactionId, ValueError, ValueKind,
+    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation,
+    MutationBatch, ProtocolError, SemanticEvent, StyleParameterId, StyleParameterValue,
+    TransactionId, ValueError, ValueKind,
 };
 
 const MANIFEST: &str = include_str!("../../../spec/sytui/native-slice-manifest.json");
@@ -68,6 +69,23 @@ fn event_vector() -> Vec<u8> {
     .expect("event bytes")
 }
 
+fn style_parameter_vector() -> Vec<u8> {
+    let parameter = StyleParameterId::new(1, 2, 0, 0).expect("parameter");
+    MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetStyleParameter {
+                parameter,
+                value: StyleParameterValue::Color { red: 1, green: 2, blue: 3, alpha: 255 },
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("style parameter mutation")
+    .encode()
+    .expect("style parameter bytes")
+}
+
 fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
     bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
@@ -76,7 +94,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.2");
+    assert_eq!(manifest["revision"], "0.3");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -107,6 +125,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "removeStyle": MUTATION_TAG_REMOVE_STYLE,
             "insertText": MUTATION_TAG_INSERT_TEXT,
             "deleteText": MUTATION_TAG_DELETE_TEXT,
+            "setStyleParameter": MUTATION_TAG_SET_STYLE_PARAMETER,
         })
     );
     assert_eq!(
@@ -135,10 +154,12 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 
     let mutation = mutation_vector();
     let event = event_vector();
+    let style_parameter = style_parameter_vector();
     assert_eq!(mutation.len(), MUTATION_HEADER_BYTES + 1 + core::mem::size_of::<u64>());
     assert_eq!(event.len(), EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>() + 2 * 2);
     assert_eq!(vector_hex(&manifest, "mutation-commit"), hex(&mutation));
     assert_eq!(vector_hex(&manifest, "event-resize"), hex(&event));
+    assert_eq!(vector_hex(&manifest, "mutation-style-parameter"), hex(&style_parameter));
 
     let seeds = manifest["fuzzSeeds"].as_array().expect("manifest fuzz seeds are an array");
     assert_eq!(
@@ -148,6 +169,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             Value::from("event-resize"),
             Value::from("operation-sequence-0"),
             Value::from("wake-close-0"),
+            Value::from("style-parameter-update"),
         ]
     );
 }
@@ -155,7 +177,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 #[test]
 fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     let mut mutation = mutation_vector();
-    set_u16(&mut mutation, 6, 2);
+    set_u16(&mut mutation, 6, 3);
     assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
 
     let mut mutation = mutation_vector();
@@ -177,7 +199,7 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     ));
 
     let mut event = event_vector();
-    set_u16(&mut event, 6, 2);
+    set_u16(&mut event, 6, 3);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
     let mut event = event_vector();

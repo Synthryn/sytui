@@ -12,7 +12,7 @@ Unknown critical features refuse with a stable code and remedy; unavailable
 optional features remain explicit. Stale capability observations become typed
 unknown evidence tied to their route generation.
 
-The `sytui.core:0.9` boundary has seven closed JSON Schema 2020-12 documents
+The `sytui.core:0.10` boundary has seven closed JSON Schema 2020-12 documents
 and explicit entrypoints for scene, semantic, cell, terminal, capability,
 accessibility, extension, scenario, trace, and benchmark records. Every object
 schema denies additional properties. Abstract 64-bit values use bounded
@@ -25,7 +25,7 @@ Both validate the complete candidate before producing RFC 8785 bytes or a
 SHA-256 hash. Rejected candidates are never mutated.
 
 The structural schema catalog and canonical vectors are immutable artifacts
-under `spec/sytui`. Revision `0.9` admits explicit overflow axis policies,
+under `spec/sytui`. Revision `0.10` admits explicit overflow axis policies,
 hidden containment, and checked cell scrollbar gutters; the exact `0.1` through
 `0.8` manifests and all trusted-ledger entries
 remain available for audit
