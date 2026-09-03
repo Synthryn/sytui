@@ -9,6 +9,8 @@ const MAX_WATCH_EVENTS = 256;
 const MAX_DIAGNOSTICS = 16;
 const MAX_DIAGNOSTIC_MESSAGE = 512;
 const DEFAULT_DEBOUNCE_MS = 200;
+const DEFAULT_WATCH: StyleBundleWatch = (path, options, listener) =>
+  nodeWatch(path, options, (eventType, filename) => listener(eventType, filename));
 
 type ArtifactPath = string | URL;
 type Timer = ReturnType<typeof setTimeout>;
@@ -66,7 +68,7 @@ export interface StyleBundleWatch {
   (
     path: string,
     options: Readonly<{ readonly persistent: boolean }>,
-    listener: (eventType: string, filename: string | Buffer | null) => void,
+    listener: (eventType: string, filename: string | Uint8Array | null) => void,
   ): StyleBundleWatcherHandle;
 }
 
@@ -126,7 +128,7 @@ class StyleBundleWatcherImpl<Value> implements StyleBundleWatcher<Value> {
     this.#invalidate = options.invalidate;
     this.#onDiagnostic = options.onDiagnostic ?? options.onError;
     this.#debounceMs = validDebounce(options.debounceMs);
-    this.#watch = options.watch ?? nodeWatch;
+    this.#watch = options.watch ?? DEFAULT_WATCH;
     this.#openWatchers();
     this.#enqueue();
   }

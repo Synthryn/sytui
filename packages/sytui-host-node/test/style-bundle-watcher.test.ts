@@ -13,12 +13,12 @@ interface WatchFixture {
 }
 
 function watchFixture(): WatchFixture {
-  const listeners: Array<(eventType: string, filename: string | Buffer | null) => void> = [];
+  const listeners: Array<(eventType: string, filename: string | Uint8Array | null) => void> = [];
   const close = vi.fn<() => void>();
   const watch = ((
     _path: string,
     _options: Readonly<{ readonly persistent: boolean }>,
-    listener: (eventType: string, filename: string | Buffer | null) => void,
+    listener: (eventType: string, filename: string | Uint8Array | null) => void,
   ) => {
     listeners.push(listener);
     return { close, on: vi.fn<() => void>() };
