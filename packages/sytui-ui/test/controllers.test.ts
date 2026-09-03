@@ -138,6 +138,8 @@ describe("@sytui/ui headless controllers", () => {
             { keys: [" "] },
             { keys: ["ArrowLeft"] },
             { keys: ["ArrowRight"] },
+            { keys: ["Home"] },
+            { keys: ["End"] },
           ],
         },
       ],
@@ -168,6 +170,30 @@ describe("@sytui/ui headless controllers", () => {
     });
     expect(
       dispatchControllerAction(controller, {
+        nodeId: "tab-one",
+        actionId: "one",
+        commandId: "tabs.select",
+        inputRoute: "keyboard",
+        key: "End",
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.last", snapshot: { activeIndex: 2 } },
+    });
+    expect(
+      dispatchControllerAction(controller, {
+        nodeId: "tab-three",
+        actionId: "three",
+        commandId: "tabs.select",
+        inputRoute: "keyboard",
+        key: "Home",
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.first", snapshot: { activeIndex: 0 } },
+    });
+    expect(
+      dispatchControllerAction(controller, {
         nodeId: "tab-disabled",
         actionId: "disabled",
         commandId: "tabs.select",
@@ -176,6 +202,98 @@ describe("@sytui/ui headless controllers", () => {
         button: "primary",
       }),
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+  });
+
+  it("keeps manual tab focus separate until activation", () => {
+    const controller = new TabsController({
+      activationMode: "manual",
+      items: [
+        { id: "one", label: "One" },
+        { id: "disabled", label: "Disabled", disabled: true },
+        { id: "three", label: "Three" },
+      ],
+    });
+    const items = [
+      { id: "one", label: "One" },
+      { id: "disabled", label: "Disabled", disabled: true },
+      { id: "three", label: "Three" },
+    ] as const;
+    const observed: string[] = [];
+    const unsubscribe = controller.subscribe((snapshot) => {
+      observed.push(`${String(snapshot.activeId)}:${String(snapshot.focusedId)}`);
+    });
+
+    expect(controller.snapshot).toMatchObject({
+      activeId: "one",
+      focusedId: "one",
+      activeIndex: 0,
+    });
+
+    expect(controller.dispatch({ kind: "keyboard", key: "ArrowRight" })).toMatchObject({
+      ok: true,
+      value: {
+        commandId: "selection.next",
+        changed: true,
+        snapshot: { activeIndex: 0, activeId: "one", focusedId: "three" },
+      },
+    });
+    expect(controller.focusedIndex).toBe(2);
+    expect(controller.snapshot).toMatchObject({ activeId: "one", focusedId: "three" });
+    expect(observed).toEqual(["one:three"]);
+    const focused = Tabs({ controller, items });
+    expect(childAt(childAt(focused, 0), 0).props).toMatchObject({
+      semantics: { state: { selected: true } },
+      style: { interaction: { focusable: false } },
+    });
+    expect(childAt(childAt(focused, 0), 2).props).toMatchObject({
+      semantics: { state: { selected: false, disabled: false } },
+      style: { interaction: { focusable: true } },
+    });
+
+    expect(controller.dispatch({ kind: "keyboard", key: "Enter" })).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.activate", changed: true, snapshot: { activeIndex: 2 } },
+    });
+    const activated = Tabs({ controller, items });
+    expect(childAt(childAt(activated, 0), 2).props).toMatchObject({
+      semantics: { state: { selected: true } },
+      style: { interaction: { focusable: true } },
+    });
+    expect(childAt(activated, 1).props).toMatchObject({ semantics: { value: "Three" } });
+
+    const reordered = controller.setItems([
+      { id: "three", label: "Three" },
+      { id: "one", label: "One" },
+      { id: "disabled", label: "Disabled", disabled: true },
+    ]);
+    expect(reordered).toMatchObject({
+      ok: true,
+      value: { activeId: "three", focusedId: "three", activeIndex: 0 },
+    });
+    const removed = controller.setItems([{ id: "one", label: "One" }]);
+    expect(removed).toMatchObject({
+      ok: true,
+      value: { activeId: "one", focusedId: "one", activeIndex: 0 },
+    });
+    const disabled = controller.setItems([{ id: "one", label: "One", disabled: true }]);
+    expect(disabled).toMatchObject({
+      ok: true,
+      value: { activeId: null, focusedId: null, activeIndex: -1 },
+    });
+    expect(observed).toEqual(["one:three", "three:three", "three:three", "one:one", "null:null"]);
+    unsubscribe();
+  });
+
+  it("validates tab activation modes at runtime", () => {
+    const items = [{ id: "one", label: "One" }];
+    expect(new TabsController({ items }).activationMode).toBe("automatic");
+    expect(new TabsController({ items, activationMode: "automatic" }).activationMode).toBe(
+      "automatic",
+    );
+    expect(new TabsController({ items, activationMode: "manual" }).activationMode).toBe("manual");
+    const invalid = { items };
+    Object.defineProperty(invalid, "activationMode", { value: "unsupported" });
+    expect(() => new TabsController(invalid)).toThrow("activationMode must be automatic or manual");
   });
 
   it("preserves sequence modifiers when the action context has no modifiers", () => {

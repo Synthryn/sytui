@@ -49,6 +49,28 @@ describe("headless component part contracts", () => {
     expect(input.props.semantics).toMatchObject({ role: "textbox", value: "draft" });
   });
 
+  it("projects validation and read-only state without changing the input role", () => {
+    const input = Input({
+      label: "Name",
+      value: "draft",
+      readOnly: true,
+      invalid: true,
+      error: "use a different name",
+      semantics: { description: "project name", role: "region" },
+    });
+
+    expect(input.props.className).toContain("fg-danger border-danger");
+    expect(input.props).toMatchObject({
+      readOnly: true,
+      style: { interaction: { disabled: false, focusable: true } },
+      semantics: {
+        role: "textbox",
+        name: "Name",
+        description: "project name; read-only; error: use a different name",
+      },
+    });
+  });
+
   it("exposes tablist, tab, and panel surfaces with selected state", () => {
     const tabs = Tabs({
       id: "sections",

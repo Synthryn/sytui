@@ -46,6 +46,7 @@ export type UIPartStyles<Part extends string> = Readonly<Partial<Record<Part, UI
 
 export type ButtonPartStyles = UIPartStyles<"root" | "content">;
 export type InputPartStyles = UIPartStyles<"root" | "input">;
+export type LayoutPartStyles = UIPartStyles<"root" | "content">;
 export type TabsPartStyles = UIPartStyles<"root" | "tablist" | "tab" | "tabpanel">;
 export type ListPartStyles = UIPartStyles<"root" | "item">;
 export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
@@ -58,6 +59,7 @@ export interface StackProps extends UICommonProps {
   readonly label?: string;
   readonly direction?: "column" | "row";
   readonly gap?: number;
+  readonly partStyles?: LayoutPartStyles;
 }
 
 export interface SidebarProps extends UICommonProps {
@@ -100,6 +102,12 @@ export type TextProps = NativeTextProps &
 export interface InputProps extends NativeInputProps {
   readonly label?: string;
   readonly disabled?: boolean;
+  /** Mark the control read-only while keeping it focusable. */
+  readonly readOnly?: boolean;
+  /** Bounded validation feedback projected into semantics and paint. */
+  readonly error?: string;
+  /** Mark the control invalid without requiring an error message. */
+  readonly invalid?: boolean;
   /** Optional headless input state; the controller never enters scene props. */
   readonly controller?: TextInputController;
   readonly partStyles?: InputPartStyles;

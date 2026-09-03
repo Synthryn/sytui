@@ -44,6 +44,7 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
   } = props;
   const selection = tabsSelection(controller, items);
   const activeIndex = activeTabIndex(items, activeId, selection?.activeIndex);
+  const focusIndex = tabsFocusIndex(controller, selection, items, activeIndex);
   const active = activeIndex < 0 ? undefined : items[activeIndex];
   const enabledCount = enabledTabCount(items);
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
@@ -57,6 +58,7 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
   const activeTabId = activeTabIdFor(ownerId, itemKeys, activeIndex);
   const tabChildren = renderTabChildren({
     activeIndex,
+    focusIndex,
     itemKeys,
     items,
     ownerId,
@@ -128,6 +130,19 @@ function tabsSelection(
         controller.snapshot,
         items.map((item) => item.id),
       );
+}
+
+function tabsFocusIndex(
+  controller: TabsProps["controller"],
+  selection: ReturnType<typeof matchingSelectionSnapshot>,
+  items: readonly TabItem[],
+  activeIndex: number,
+): number {
+  if (controller?.activationMode !== "manual" || selection === undefined) return activeIndex;
+  const focusedIndex = controller.focusedIndex;
+  return focusedIndex >= 0 && focusedIndex < items.length && items[focusedIndex]?.disabled !== true
+    ? focusedIndex
+    : activeIndex;
 }
 
 function enabledTabCount(items: readonly TabItem[]): number {
@@ -249,6 +264,7 @@ function tabsOwnerId(props: TabsProps): UIKey {
 
 interface TabRenderOptions {
   readonly activeIndex: number;
+  readonly focusIndex: number;
   readonly itemKeys: readonly (UIKey | undefined)[];
   readonly items: readonly TabItem[];
   readonly ownerId: TabsProps["id"];
@@ -263,17 +279,18 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
     const itemKey = options.itemKeys[index];
     const disabled = options.surfaceDisabled || item.disabled === true;
     const selected = !disabled && options.activeIndex === index;
+    const focused = !disabled && options.focusIndex === index;
     const tabLabel = Text({ text: item.displayLabel ?? item.label });
     const controls = selected && options.panelId !== undefined ? [options.panelId] : [];
     return scopedView(
       cleanProps({
         bindings: [
-          ...(selected && options.routedBindings !== undefined ? options.routedBindings : []),
+          ...(focused && options.routedBindings !== undefined ? options.routedBindings : []),
           ...actionBindings(
             item.commandId ?? "tabs.select",
             `select ${item.label}`,
             disabled,
-            ["Enter", " ", "ArrowLeft", "ArrowRight"],
+            ["Enter", " ", "ArrowLeft", "ArrowRight", "Home", "End"],
             collectionActionId(options.ownerId, "tab", itemKey, index),
           ),
         ],
@@ -289,7 +306,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
             }),
             options.partStyles?.tab?.style,
           ),
-          { disabled, focusable: selected },
+          { disabled, focusable: focused },
         ),
         semantics: withRole(
           withTabState(withRelationships({ name: item.label }, controls), selected, disabled),

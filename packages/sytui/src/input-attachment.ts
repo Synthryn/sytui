@@ -21,6 +21,7 @@ const ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE = "SyTUI input attachment notifica
 /** Controller contract required by the facade-owned attachment lifecycle. */
 export interface SytuiInputAttachmentController extends SytuiTextInputController {
   subscribe(listener: () => void): () => void;
+  readonly setReadOnly?: (readOnly: boolean) => ReturnType<SytuiTextInputController["dispatch"]>;
 }
 
 /** Options for a controller attachment created by the high-level facade. */
@@ -158,6 +159,7 @@ function attachElement(element: UIElement, record: AttachmentRecord): UIElement 
     record.controller,
     record.multiline ?? target.element.props.multiline === true,
   );
+  synchronizeAttachedReadOnly(record.controller, attachedTarget);
   const attached = replaceInputTarget(element, target.path, attachedTarget);
   attachmentByElement.set(attached, record);
   return attached;
@@ -495,6 +497,34 @@ function bindingForRecord(record: AttachmentRecord, element: UIElement): SytuiIn
     controller: record.controller,
     ...(multiline === undefined ? {} : { multiline }),
   };
+}
+
+function synchronizeAttachedReadOnly(
+  controller: SytuiInputAttachmentController,
+  element: UIElement,
+): void {
+  const readOnly = controllerIsReadOnly(controller) || element.props.readOnly === true;
+  if (!readOnly) return;
+  const setter = controller.setReadOnly;
+  if (setter === undefined) {
+    throw new TypeError("read-only input attachments require a read-only controller");
+  }
+  const result = setter.call(controller, true);
+  if (result.ok) {
+    if (controllerIsReadOnly(controller)) return;
+    throw new TypeError("read-only input attachment controller did not apply read-only state");
+  }
+  throw new TypeError(`failed to synchronize read-only input attachment: ${result.error.code}`);
+}
+
+function controllerIsReadOnly(controller: SytuiInputAttachmentController): boolean {
+  const snapshot = controller.snapshot;
+  return (
+    typeof snapshot === "object" &&
+    snapshot !== null &&
+    "readOnly" in snapshot &&
+    snapshot.readOnly === true
+  );
 }
 
 /** Wrap a source so discovered controllers invalidate it without manual subscriptions. */

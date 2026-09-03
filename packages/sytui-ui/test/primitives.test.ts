@@ -404,6 +404,55 @@ describe("@sytui/ui primitive bindings", () => {
     expect(row.props).toMatchObject({ style: { layout: { direction: "row" } } });
   });
 
+  it("keeps structural directions fixed while applying headless layout parts", () => {
+    const focusable = Focusable({
+      id: "focused-child",
+      label: "focused child",
+      children: Text({ text: "content" }),
+    });
+    const partStyles = {
+      root: { className: "bg-surface", style: { layout: { padding: 1 } } },
+      content: { className: "underline", style: { paint: { foreground: "accent" } } },
+    } as const;
+    const row = Row({
+      className: "row",
+      style: { layout: { direction: "column", overflow: "scroll" } },
+      partStyles,
+      children: focusable,
+    });
+    const column = Column({
+      style: { layout: { direction: "row", overflow: "visible" } },
+      partStyles,
+      children: Text({ text: "column" }),
+    });
+
+    expect(row.props).toMatchObject({
+      className: "row bg-surface",
+      style: {
+        layout: { direction: "row", overflow: "scroll", padding: 1 },
+      },
+    });
+    expect(row.children[0]?.props).toMatchObject({
+      className: "underline",
+      style: { paint: { foreground: "accent" }, interaction: { focusable: true } },
+      semantics: { role: "region", state: { disabled: false } },
+    });
+    expect(column.props).toMatchObject({
+      style: { layout: { direction: "column", overflow: "visible", padding: 1 } },
+    });
+  });
+
+  it("does not impose paint on neutral layout surfaces", () => {
+    for (const element of [
+      Box({ children: Text({ text: "box" }) }),
+      Stack({ children: Text({ text: "stack" }) }),
+      Row({ children: Text({ text: "row" }) }),
+      Column({ children: Text({ text: "column" }) }),
+    ]) {
+      expect(element.props.style).toEqual(expect.not.objectContaining({ paint: {} }));
+    }
+  });
+
   it("keeps style gap overrides and uses portable muted emphasis", () => {
     const stack = Stack({ style: { layout: { gap: 3 } }, children: Text({ text: "content" }) });
     const muted = Text({ text: "secondary", tone: "muted" });

@@ -4,11 +4,12 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withDisabled,
   withExpanded,
   withRole,
 } from "./component-helpers.ts";
-import { cleanProps } from "./component-utils.ts";
+import { applyPartStyleToChild, cleanProps } from "./component-utils.ts";
 import type {
   CatalogueComponent,
   ButtonProps,
@@ -20,14 +21,17 @@ import type {
 } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 export const Stack: CatalogueComponent<StackProps> = (props: StackProps): UIElement => {
-  const { children, direction = "column", gap, ...rest } = props;
+  const { children, className, direction = "column", gap, partStyles, ...rest } = props;
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   return NativeView(
     cleanProps({
       ...rest,
-      children,
-      style: mergeLayout(rest.style, { direction, ...(gap === undefined ? {} : { gap }) }),
+      children: applyPartStyleToChild(children, partStyles?.content),
+      className: mergeUIClassName(className, partStyles?.root?.className),
+      style: mergeLayout(rootStyle, { direction, ...(gap === undefined ? {} : { gap }) }),
     }),
   );
 };

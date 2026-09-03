@@ -428,6 +428,8 @@ export interface TextProps extends UICommonProps, UIResponsiveProps {
 export interface InputProps extends UICommonProps, UIResponsiveProps {
   readonly children?: UIChild;
   readonly value?: string;
+  /** Mark the text as read-only in the native projection. */
+  readonly readOnly?: boolean;
   readonly placeholder?: string;
   readonly multiline?: boolean;
   /** UTF-16 caret offset used to project the focused terminal cursor. */

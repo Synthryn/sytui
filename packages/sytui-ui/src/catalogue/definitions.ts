@@ -138,10 +138,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     layoutStates,
     { columns: 80, sidebar: sampleText, children: sampleText },
   ),
-  component(Stack, "Stack", "layout", ["children", "direction", "gap"], layoutStates, {
-    children: sampleText,
-    direction: "column",
-  }),
+  component(
+    Stack,
+    "Stack",
+    "layout",
+    ["children", "direction", "gap", "partStyles"],
+    layoutStates,
+    {
+      children: sampleText,
+      direction: "column",
+    },
+  ),
   component(Sidebar, "Sidebar", "layout", ["children", "width", "expanded"], layoutStates, {
     children: sampleText,
   }),
@@ -155,11 +162,15 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Focusable, "Focusable", "layout", ["children", "role", "disabled"], interactiveStates, {
     children: sampleText,
   }),
-  component(Box, "Box", "layout", ["children", "label"], layoutStates, { children: sampleText }),
-  component(Column, "Column", "layout", ["children", "gap"], layoutStates, {
+  component(Box, "Box", "layout", ["children", "label", "partStyles"], layoutStates, {
     children: sampleText,
   }),
-  component(Row, "Row", "layout", ["children", "gap"], layoutStates, { children: sampleText }),
+  component(Column, "Column", "layout", ["children", "gap", "partStyles"], layoutStates, {
+    children: sampleText,
+  }),
+  component(Row, "Row", "layout", ["children", "gap", "partStyles"], layoutStates, {
+    children: sampleText,
+  }),
   component(Overlay, "Overlay", "layout", ["children", "layer"], layoutStates, {
     children: sampleText,
   }),

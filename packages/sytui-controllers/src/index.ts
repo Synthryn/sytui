@@ -10,8 +10,15 @@ export {
   SelectionController,
   TableController,
   TabsController,
+  type TabsActivationMode,
+  type TabsControllerOptions,
   type SelectionControllerOptions,
+  type SelectionDispatch,
+  type SelectionEvent,
+  type SelectionEventKind,
+  type SelectionMode,
   type SelectionSnapshot,
+  type SelectionState,
 } from "./selection.ts";
 export {
   ComboboxController,

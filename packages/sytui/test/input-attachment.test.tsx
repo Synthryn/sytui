@@ -120,6 +120,45 @@ describe("facade input attachments", () => {
     });
   });
 
+  it("propagates authored read-only state to an attached controller", () => {
+    const controller = new TextInputController({ value: "A😀B" });
+    expect(controller.setSelection(1, "A😀".length)).toMatchObject({ ok: true });
+    const ref = createInputRef(controller);
+    const attached = ref.attach(<Input controller={controller} label="name" readOnly />);
+    expect(attached.props.readOnly).toBe(true);
+    const manager = createInputAttachmentManager([]);
+    manager.discover(attached);
+
+    expect(controller.snapshot.readOnly).toBe(true);
+    const before = controller.snapshot;
+    expect(
+      controller.dispatch({ kind: "command", commandId: "input.insert", text: "x" }),
+    ).toMatchObject({ ok: true, value: { changed: false } });
+    expect(controller.snapshot).toBe(before);
+    expect(controller.snapshot).toMatchObject({ value: "A😀B", selectedText: "😀" });
+    expect(controller.copy()).toEqual({ ok: true, value: "😀" });
+    manager.dispose();
+  });
+
+  it("fails closed when a read-only attachment cannot update its controller", () => {
+    const controller = hostileAttachmentController(() => undefined);
+
+    expect(() => createInputRef(controller).attach(<Input label="name" readOnly />)).toThrow(
+      "read-only input attachments require a read-only controller",
+    );
+  });
+
+  it("fails closed when a read-only controller does not publish its update", () => {
+    const controller = {
+      ...hostileAttachmentController(() => undefined),
+      setReadOnly: () => ({ ok: true as const, value: null }),
+    };
+
+    expect(() => createInputRef(controller).attach(<Input label="name" readOnly />)).toThrow(
+      "read-only input attachment controller did not apply read-only state",
+    );
+  });
+
   it("owns IDs, focus, controller invalidation, and cleanup for two inputs", async () => {
     const first = new TextInputController();
     const second = new TextInputController();

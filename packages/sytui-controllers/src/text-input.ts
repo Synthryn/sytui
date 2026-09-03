@@ -11,7 +11,11 @@ import {
   type ControllerSnapshot,
   MAX_TEXT_LENGTH,
 } from "./shared.ts";
-import { textInputDispatchResult } from "./text-input-dispatch.ts";
+import {
+  isTextInputCommandBlocked,
+  textInputBooleanOption,
+  textInputDispatchResult,
+} from "./text-input-dispatch.ts";
 import {
   DEFAULT_TEXT_INPUT_WORD_POLICY,
   findWordBackward,
@@ -79,6 +83,7 @@ import {
   selectTextInputLineAt,
   selectTextInputWordAt,
   setTextInputSelection,
+  setTextInputReadOnly,
   setTextInputValue,
   type TextInputEditContext,
 } from "./text-input-edit-operations.ts";
@@ -92,6 +97,8 @@ export interface TextInputSnapshot extends ControllerSnapshot {
   readonly selectionEnd: number;
   readonly selectedText: string;
   readonly focused: boolean;
+  readonly disabled: boolean;
+  readonly readOnly: boolean;
   readonly maxLength: number;
   readonly wordPolicy: TextInputWordPolicy;
   readonly caret: TextInputCaret;
@@ -104,11 +111,12 @@ export interface TextInputSnapshot extends ControllerSnapshot {
 
 export interface TextInputControllerOptions {
   readonly value?: string;
+  readonly disabled?: boolean;
+  readonly readOnly?: boolean;
   readonly maxLength?: number;
   readonly viewport?: TextInputViewportSize;
   readonly maxHistory?: number;
   readonly maxHistoryBytes?: number;
-  /** Policy used by word movement, deletion, and pointer word selection. */
   readonly wordPolicy?: TextInputWordPolicy;
 }
 
@@ -194,6 +202,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       throw new ControllerInputError("wordPolicy must be unicode or whitespace");
     }
     const value = options.value ?? "";
+    const disabled = textInputBooleanOption(options.disabled, "disabled");
+    const readOnly = textInputBooleanOption(options.readOnly, "readOnly");
     if (typeof value !== "string") throw new ControllerInputError("initial text must be a string");
     if (value.length > maxLength) throw new ControllerInputError("initial text exceeds maxLength");
     if (!isWellFormedUtf16(value)) {
@@ -224,6 +234,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         selectionEnd: cursor,
         selectedText: "",
         focused: false,
+        disabled,
+        readOnly,
         maxLength,
         wordPolicy,
         caret,
@@ -241,28 +253,28 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     this.#metrics = metricsCache;
     this.#anchor = cursor;
   }
-
   setValue(value: string): ControllerResult<TextInputSnapshot> {
     return setTextInputValue(this.editContext(), value);
+  }
+  setReadOnly(readOnly: boolean): ControllerResult<TextInputSnapshot> {
+    return setTextInputReadOnly(this.editContext(), readOnly);
   }
   setSelection(start: number, end: number): ControllerResult<TextInputSnapshot> {
     return setTextInputSelection(this.editContext(), start, end);
   }
-
   /** Move the caret to a validated grapheme boundary without selecting text. */
   setCaret(offset: number): ControllerResult<TextInputSnapshot> {
     return this.setSelection(offset, offset);
   }
-
   /** Select the Unicode-aware word (or whitespace token) at a grapheme boundary. */
   selectWordAt(offset: number): ControllerResult<TextInputSnapshot> {
     return selectTextInputWordAt(this.editContext(), offset);
   }
-
   /** Select the logical line containing a validated grapheme boundary. */
   selectLineAt(offset: number): ControllerResult<TextInputSnapshot> {
     return selectTextInputLineAt(this.editContext(), offset);
   }
+
   paste(text: string): ControllerResult<TextInputSnapshot> {
     return pasteTextInput(this.editContext(), text);
   }
@@ -401,6 +413,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       return dispatchTextInputPointer(
         {
           snapshot: this.snapshot,
+          disabled: this.snapshot.disabled,
           navigation: this.#navigation,
           metrics: this.#metrics,
           wordPolicy: this.#wordPolicy,
@@ -434,6 +447,14 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       return this.dispatchFocusCommand(command.value, before);
     }
     if (isTextInputCompositionCommand(command.value)) {
+      if (
+        isTextInputCommandBlocked(
+          command.value.kind,
+          this.snapshot.disabled,
+          this.snapshot.readOnly,
+        )
+      )
+        return textInputDispatchResult(command.value.commandId, before, before);
       return this.dispatchCompositionCommand(command.value, before);
     }
     if (this.#composition !== null) {
@@ -444,6 +465,11 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
           "composition update, end, or cancel while composing",
         ),
       );
+    }
+    if (
+      isTextInputCommandBlocked(command.value.kind, this.snapshot.disabled, this.snapshot.readOnly)
+    ) {
+      return textInputDispatchResult(command.value.commandId, before, before);
     }
     if (command.value.kind === "insert" || command.value.kind === "paste") {
       const inserted =
@@ -481,6 +507,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     before: TextInputSnapshot,
   ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
     const focused = command.kind === "focus";
+    if (focused && this.snapshot.disabled) {
+      return textInputDispatchResult(command.commandId, before, before);
+    }
     if (!focused) {
       this.#pointerDragging = false;
       this.#pointerAnchor = undefined;
@@ -633,6 +662,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       metrics: this.#metrics,
       navigation: this.#navigation,
       wordPolicy: this.#wordPolicy,
+      disabled: this.snapshot.disabled,
+      readOnly: this.snapshot.readOnly,
       compositionActive: this.#composition !== null,
       history: this.#history,
       historySnapshot: this.#historySnapshot,
@@ -660,6 +691,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   ): ControllerResult<TextInputSnapshot> {
     const active = this.active(operation);
     if (!active.ok) return active;
+    if (isTextInputCommandBlocked(kind, this.snapshot.disabled, this.snapshot.readOnly)) {
+      return success(this.snapshot);
+    }
     return applyTextInputComposition(
       this.compositionContext(),
       kind,
@@ -701,12 +735,14 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
 
   undo(): ControllerResult<TextInputSnapshot> {
+    if (this.snapshot.disabled || this.snapshot.readOnly) return success(this.snapshot);
     return this.#history.undo(this.#historySnapshot(), this.snapshot, (state) =>
       this.restoreHistory(state),
     );
   }
 
   redo(): ControllerResult<TextInputSnapshot> {
+    if (this.snapshot.disabled || this.snapshot.readOnly) return success(this.snapshot);
     return this.#history.redo(this.#historySnapshot(), this.snapshot, (state) =>
       this.restoreHistory(state),
     );
@@ -786,6 +822,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       sameTextInputViewport(this.snapshot.viewport, next.viewport) &&
       this.snapshot.canUndo === next.canUndo &&
       this.snapshot.canRedo === next.canRedo &&
+      this.snapshot.disabled === next.disabled &&
+      this.snapshot.readOnly === next.readOnly &&
       sameComposition(this.snapshot.composition, next.composition)
     ) {
       return success(this.snapshot);

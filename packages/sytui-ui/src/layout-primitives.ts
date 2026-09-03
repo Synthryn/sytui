@@ -5,13 +5,16 @@ import {
   type UICommonProps,
   type UIElement,
 } from "@sytui/jsx";
-import { cleanProps } from "./component-utils.ts";
-import type { CatalogueComponent, StackProps } from "./component-types.ts";
+import { applyPartStyleToChild, cleanProps } from "./component-utils.ts";
+import { mergeUIStyle } from "./component-helpers.ts";
+import type { CatalogueComponent, LayoutPartStyles, StackProps } from "./component-types.ts";
 import { Stack } from "./layout.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 /** A neutral view boundary whose layout is solved by the canonical renderer. */
 export interface BoxProps extends UICommonProps {
   readonly label?: string;
+  readonly partStyles?: LayoutPartStyles;
 }
 
 /** A vertical `Stack` with a fixed direction that cannot be overridden. */
@@ -26,8 +29,17 @@ export const Overlay: CatalogueComponent<OverlayProps> = (props: OverlayProps): 
 
 /** Creates a neutral view boundary without taking ownership of geometry. */
 export const Box: CatalogueComponent<BoxProps> = (props: BoxProps): UIElement => {
-  const { children, label, ...rest } = props;
-  return NativeView(cleanProps({ ...rest, children, label }));
+  const { children, label, className, partStyles, ...rest } = props;
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  return NativeView(
+    cleanProps({
+      ...rest,
+      children: applyPartStyleToChild(children, partStyles?.content),
+      className: mergeUIClassName(className, partStyles?.root?.className),
+      label,
+      style: rootStyle,
+    }),
+  );
 };
 
 /** Creates a column stack without requiring a direction prop at each callsite. */

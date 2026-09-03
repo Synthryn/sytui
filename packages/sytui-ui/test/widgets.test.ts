@@ -57,6 +57,8 @@ describe("@sytui/ui data widgets", () => {
             { keys: [" "] },
             { keys: ["ArrowLeft"] },
             { keys: ["ArrowRight"] },
+            { keys: ["Home"] },
+            { keys: ["End"] },
           ],
           pointerRoutes: [{ gesture: "activate", button: "primary" }],
         },

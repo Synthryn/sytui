@@ -89,6 +89,18 @@ describe("TextInputController editor movement and history", () => {
     expect(controller.snapshot.cursor).toBe("one, two 😀".length);
   });
 
+  it("selects the complete value with the classic control-shift shortcut", () => {
+    const controller = new TextInputController({ value: "A😀B" });
+    command(controller, "input.document-home");
+
+    key(controller, "a", ["control", "shift"]);
+    expect(controller.snapshot).toMatchObject({
+      selectionStart: 0,
+      selectionEnd: "A😀B".length,
+      selectedText: "A😀B",
+    });
+  });
+
   it("preserves word boundaries when cached segments contain combining punctuation", () => {
     const value = "e\u0301_😀";
     const controller = new TextInputController({ value });
@@ -157,6 +169,44 @@ describe("TextInputController editor movement and history", () => {
     expect(controller.snapshot.viewport).toMatchObject({ topLine: 0, leftColumn: 1 });
     expect(controller.resizeViewport(8, 4)).toMatchObject({ ok: true });
     expect(controller.snapshot.viewport).toMatchObject({ width: 8, height: 4 });
+  });
+
+  it("keeps read-only values selectable while blocking user edits", () => {
+    const controller = new TextInputController({ value: "A😀B", readOnly: true });
+
+    expect(controller.snapshot).toMatchObject({
+      value: "A😀B",
+      cursor: "A😀B".length,
+      disabled: false,
+      readOnly: true,
+    });
+    command(controller, "input.document-home");
+    command(controller, "input.select-right");
+    expect(controller.snapshot.selectedText).toBe("A");
+    command(controller, "input.insert", "x");
+    expect(controller.snapshot).toMatchObject({ value: "A😀B", selectedText: "A" });
+    expect(controller.copy()).toEqual({ ok: true, value: "A" });
+
+    let writes = 0;
+    expect(
+      controller.cut(() => {
+        writes += 1;
+        return true;
+      }),
+    ).toMatchObject({ ok: true, value: { value: "A😀B" } });
+    expect(writes).toBe(0);
+  });
+
+  it("keeps disabled input inert without losing its controlled value", () => {
+    const controller = new TextInputController({ value: "draft", disabled: true });
+    const before = controller.snapshot;
+
+    command(controller, "input.focus");
+    command(controller, "input.insert", "x");
+    command(controller, "input.select-all");
+    expect(controller.snapshot).toBe(before);
+    expect(controller.setValue("updated")).toMatchObject({ ok: true });
+    expect(controller.snapshot).toMatchObject({ value: "updated", disabled: true });
   });
 
   it("reveals a wide grapheme caret within the terminal-cell viewport", () => {

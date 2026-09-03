@@ -1,4 +1,4 @@
 /** Checked-in trust anchors for supported catalogue contract revisions. */
 export const CATALOGUE_TRUSTED_HASHES: Readonly<Record<string, string>> = Object.freeze({
-  "0.2": "09d6c608ad4324810611b481be18e3aea0fc5cc5cf97abb2a3fde850fb744162",
+  "0.2": "e342985aebb412e14ab41de0caaef8865cb1722dfe11a6bdda786f83a0e6780f",
 });
