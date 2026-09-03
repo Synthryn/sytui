@@ -183,7 +183,14 @@ function cargoTargetRoot(temporaryRoot) {
 
 export function deterministicLinkerFlags(cell) {
   if (cell.os === "darwin") return "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib";
-  if (cell.os === "win32") return "-C link-arg=/Brepro";
+  if (
+    cell.os === "win32" &&
+    cell.platformAbi === "msvc" &&
+    typeof cell.target === "string" &&
+    cell.target.endsWith("-pc-windows-msvc")
+  ) {
+    return "-C link-arg=/Brepro";
+  }
   return "";
 }
 
