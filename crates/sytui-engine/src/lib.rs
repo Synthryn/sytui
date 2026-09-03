@@ -47,6 +47,7 @@ mod style_ir;
 mod style_local_variants;
 mod style_program;
 mod style_registry;
+mod style_relationship_variants;
 mod style_theme;
 mod style_units;
 mod style_utility;
@@ -331,6 +332,17 @@ pub use style_registry::{
     StyleExtensionRange, StyleFallbackCategory, StyleInheritance, StylePropertyId, StyleRegistry,
     StyleRegistryEntry, StyleRegistryError, StyleRegistryErrorKind, StyleValue, StyleValueKind,
     StyleValueType,
+};
+pub use style_relationship_variants::{
+    MAX_STYLE_RELATIONSHIP_DEPTH, MAX_STYLE_RELATIONSHIP_EDGES, MAX_STYLE_RELATIONSHIP_FANOUT,
+    MAX_STYLE_RELATIONSHIP_NODES, MAX_STYLE_RELATIONSHIP_PREDICATES,
+    MAX_STYLE_RELATIONSHIP_VARIANTS, RelationshipNode, StyleRelationshipDependencies,
+    StyleRelationshipDependency, StyleRelationshipError, StyleRelationshipErrorKind,
+    StyleRelationshipEvaluation, StyleRelationshipIndex, StyleRelationshipKind,
+    StyleRelationshipLimits, StyleRelationshipMutation, StyleRelationshipPredicate,
+    StyleRelationshipProgram, StyleRelationshipUpdateInvalidation, StyleRelationshipVariant,
+    StyleRelationshipVariantCompiler, StyleRelationshipVariantInvalidation,
+    compile_style_relationship_variant_source, compile_style_relationship_variants,
 };
 pub use style_theme::{
     ComputedStyle as ThemeComputedStyle, MAX_STYLE_THEME_BYTES_VALUE,
