@@ -10,7 +10,7 @@ use crate::{
     CompiledKeyframes, CompiledMotionProperty, CompiledMotionValue, DirtyFlags, LayoutLength,
     MAX_LAYOUT_DIMENSION, MotionDirection, MotionEasing, MotionFill, MotionPlayState, MotionRepeat,
     MotionTiming, PaintColor, PaintRect, PaintTransform, StyleInvalidation, StyleValue,
-    StyleValueKind,
+    StyleValueKind, StyleValueType,
 };
 
 /// The inclusive progress domain used by motion sampling.
@@ -175,6 +175,10 @@ pub enum MotionTimelinePhase {
 }
 
 /// Stateless result of applying scheduler elapsed time to motion timing.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "The sample exposes independent scheduler pause, direction, and terminal facts."
+)]
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MotionTimingSample {
     phase: MotionTimelinePhase,
@@ -184,6 +188,7 @@ pub struct MotionTimingSample {
     reversed: bool,
     paused: bool,
     has_iteration: bool,
+    terminal: bool,
 }
 
 impl MotionTimingSample {
@@ -222,6 +227,11 @@ impl MotionTimingSample {
         self.has_iteration
     }
 
+    /// Return whether the scheduler can retire this timeline after the sample.
+    pub const fn is_terminal(self) -> bool {
+        self.terminal || matches!(self.phase, MotionTimelinePhase::After)
+    }
+
     /// Return whether a value should be applied under the supplied fill mode.
     pub const fn should_apply(self, fill: MotionFill) -> bool {
         if !self.has_iteration || matches!(self.phase, MotionTimelinePhase::Cancelled) {
@@ -239,7 +249,7 @@ impl MotionTimingSample {
 
     /// Return whether this sample represents the finite end of a timeline.
     pub const fn is_complete(self) -> bool {
-        matches!(self.phase, MotionTimelinePhase::After)
+        self.is_terminal()
     }
 }
 
@@ -331,6 +341,14 @@ pub fn sample_motion_timing(
     }
 
     let Some(iterations) = timing.repeat().count_value() else {
+        if timing.duration_ms() == 0 {
+            let phase = if elapsed_ms == delay {
+                MotionTimelinePhase::Active
+            } else {
+                MotionTimelinePhase::After
+            };
+            return sample_instant(timing, 0, paused, phase, true);
+        }
         return sample_running_timeline(timing, elapsed_ms - delay, None, paused);
     };
     if iterations == 0 {
@@ -344,7 +362,12 @@ pub fn sample_motion_timing(
     let duration = u64::from(timing.duration_ms());
     if duration == 0 {
         let iteration = iterations - 1;
-        return sample_instant(timing, iteration, paused);
+        let phase = if elapsed_ms == delay {
+            MotionTimelinePhase::Active
+        } else {
+            MotionTimelinePhase::After
+        };
+        return sample_instant(timing, iteration, paused, phase, true);
     }
     let total = duration.checked_mul(u64::from(iterations)).ok_or_else(|| {
         MotionInterpolationError::arithmetic("motion timeline duration overflowed")
@@ -363,6 +386,7 @@ pub fn sample_motion_timing(
             reversed: reverses(timing.direction(), iteration),
             paused,
             has_iteration: true,
+            terminal: true,
         });
     }
     sample_running_timeline(timing, active_ms, Some(duration), paused)
@@ -376,7 +400,7 @@ fn sample_running_timeline(
 ) -> Result<MotionTimingSample, MotionInterpolationError> {
     let duration = duration.unwrap_or_else(|| u64::from(timing.duration_ms()));
     if duration == 0 {
-        return sample_instant(timing, 0, paused);
+        return sample_instant(timing, 0, paused, MotionTimelinePhase::Active, false);
     }
     let iteration = u32::try_from(active_ms / duration)
         .map_err(|_| MotionInterpolationError::arithmetic("motion iteration overflowed"))?;
@@ -397,6 +421,7 @@ fn sample_running_timeline(
         reversed: reverses(timing.direction(), iteration),
         paused,
         has_iteration: true,
+        terminal: false,
     })
 }
 
@@ -404,16 +429,19 @@ fn sample_instant(
     timing: MotionTiming,
     iteration: u32,
     paused: bool,
+    phase: MotionTimelinePhase,
+    terminal: bool,
 ) -> Result<MotionTimingSample, MotionInterpolationError> {
     let progress = direction_progress(timing.direction(), iteration, MOTION_PROGRESS_MAX);
     Ok(MotionTimingSample {
-        phase: MotionTimelinePhase::Active,
+        phase,
         iteration,
         progress,
         eased_progress: ease_motion_progress(timing.easing(), progress)?,
         reversed: reverses(timing.direction(), iteration),
         paused,
         has_iteration: true,
+        terminal,
     })
 }
 
@@ -569,6 +597,15 @@ pub fn interpolate_style_value(
             format!("cannot interpolate {} with {}", from.kind().as_str(), to.kind().as_str()),
         ));
     }
+    if let (
+        StyleValue::Fraction { denominator: from_denominator, .. },
+        StyleValue::Fraction { denominator: to_denominator, .. },
+    ) = (from, to)
+    {
+        if *from_denominator == 0 || *to_denominator == 0 {
+            return Err(MotionInterpolationError::bounds("fraction denominator must be positive"));
+        }
+    }
     match (from, to) {
         (StyleValue::Integer(from), StyleValue::Integer(to)) => {
             Ok(StyleValue::Integer(interpolate_signed(*from, *to, progress)?))
@@ -587,6 +624,14 @@ pub fn interpolate_style_value(
             MotionInterpolationErrorKind::ValueKindMismatch,
             format!("fixed-point scales {from_scale} and {to_scale} differ"),
         )),
+        (from @ StyleValue::Fraction { .. }, StyleValue::Fraction { .. }) if progress == 0 => {
+            Ok(from.clone())
+        }
+        (StyleValue::Fraction { .. }, to @ StyleValue::Fraction { .. })
+            if progress == MOTION_PROGRESS_MAX =>
+        {
+            Ok(to.clone())
+        }
         (
             StyleValue::Fraction { numerator: from_numerator, denominator: from_denominator },
             StyleValue::Fraction { numerator: to_numerator, denominator: to_denominator },
@@ -639,6 +684,7 @@ pub fn sample_compiled_values(
     let property = from.property();
     if property.mode().is_interpolated() && to.property().mode().is_interpolated() {
         let value = interpolate_style_value(from.value(), to.value(), progress)?;
+        validate_sampled_value(property.value_type(), &value)?;
         Ok(MotionSampledValue::new(property, value, MotionSampleKind::Interpolated))
     } else {
         let value =
@@ -723,6 +769,17 @@ fn sample_property(
             format!("keyframe property {} has no value", property.name()),
         ));
     };
+    if let Some((_, value)) = values.iter().rev().find(|(offset, _)| *offset == progress) {
+        return Ok(MotionSampledValue::new(
+            property,
+            value.value().clone(),
+            if property.is_interpolated() {
+                MotionSampleKind::Interpolated
+            } else {
+                MotionSampleKind::Discrete
+            },
+        ));
+    }
     if values.len() == 1 {
         return Ok(MotionSampledValue::new(
             property,
@@ -731,6 +788,15 @@ fn sample_property(
         ));
     }
     if progress <= *first_offset {
+        let (_, first) =
+            values.iter().take_while(|(offset, _)| *offset == *first_offset).last().ok_or_else(
+                || {
+                    MotionInterpolationError::new(
+                        MotionInterpolationErrorKind::MissingValue,
+                        format!("keyframe property {} has no value", property.name()),
+                    )
+                },
+            )?;
         return Ok(MotionSampledValue::new(
             property,
             first.value().clone(),
@@ -751,17 +817,6 @@ fn sample_property(
         return Ok(MotionSampledValue::new(
             property,
             last.value().clone(),
-            if property.is_interpolated() {
-                MotionSampleKind::Interpolated
-            } else {
-                MotionSampleKind::Discrete
-            },
-        ));
-    }
-    if let Some((_, value)) = values.iter().rev().find(|(offset, _)| *offset == progress) {
-        return Ok(MotionSampledValue::new(
-            property,
-            value.value().clone(),
             if property.is_interpolated() {
                 MotionSampleKind::Interpolated
             } else {
@@ -820,14 +875,16 @@ fn interpolate_fraction(
     if from_denominator == 0 || to_denominator == 0 {
         return Err(MotionInterpolationError::bounds("fraction denominator must be positive"));
     }
-    let left = i128::from(from_numerator)
-        .checked_mul(i128::from(to_denominator))
+    let (from_numerator, from_denominator) = reduce_fraction(from_numerator, from_denominator)?;
+    let (to_numerator, to_denominator) = reduce_fraction(to_numerator, to_denominator)?;
+    let left = from_numerator
+        .checked_mul(to_denominator)
         .ok_or_else(|| MotionInterpolationError::arithmetic("fraction numerator overflowed"))?;
-    let right = i128::from(to_numerator)
-        .checked_mul(i128::from(from_denominator))
+    let right = to_numerator
+        .checked_mul(from_denominator)
         .ok_or_else(|| MotionInterpolationError::arithmetic("fraction numerator overflowed"))?;
-    let denominator = i128::from(from_denominator)
-        .checked_mul(i128::from(to_denominator))
+    let denominator = from_denominator
+        .checked_mul(to_denominator)
         .and_then(|value| value.checked_mul(PROGRESS_DENOMINATOR))
         .ok_or_else(|| MotionInterpolationError::arithmetic("fraction denominator overflowed"))?;
     let numerator = left
@@ -848,6 +905,46 @@ fn interpolate_fraction(
             MotionInterpolationError::arithmetic("fraction denominator was not representable")
         })?,
     })
+}
+
+fn reduce_fraction(
+    numerator: i64,
+    denominator: u64,
+) -> Result<(i128, i128), MotionInterpolationError> {
+    if denominator == 0 {
+        return Err(MotionInterpolationError::bounds("fraction denominator must be positive"));
+    }
+    let divisor =
+        i128::try_from(gcd_i128(u128::from(numerator.unsigned_abs()), u128::from(denominator)))
+            .map_err(|_| {
+                MotionInterpolationError::arithmetic("fraction divisor was not representable")
+            })?;
+    Ok((i128::from(numerator) / divisor, i128::from(denominator) / divisor))
+}
+
+fn validate_sampled_value(
+    schema: &StyleValueType,
+    value: &StyleValue,
+) -> Result<(), MotionInterpolationError> {
+    let StyleValueType::Fraction { max_denominator, min_numerator, max_numerator } = schema else {
+        return Ok(());
+    };
+    let StyleValue::Fraction { numerator, denominator } = value else {
+        return Err(MotionInterpolationError::new(
+            MotionInterpolationErrorKind::ValueKindMismatch,
+            "fraction schema received a non-fraction sample",
+        ));
+    };
+    if *denominator == 0
+        || *denominator > *max_denominator
+        || *numerator < *min_numerator
+        || *numerator > *max_numerator
+    {
+        return Err(MotionInterpolationError::bounds(
+            "sampled fraction exceeded the resolved property schema",
+        ));
+    }
+    Ok(())
 }
 
 fn interpolate_length(
@@ -1216,6 +1313,40 @@ mod tests {
     }
 
     #[test]
+    fn zero_duration_is_one_terminal_sample_and_honors_fill() {
+        let keyframes = compiled(
+            "instant",
+            [
+                MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(0, 3))])
+                    .expect("first"),
+                MotionKeyframe::from_values(
+                    MOTION_PROGRESS_MAX,
+                    [("opacity", StyleValue::fixed_point(1_000, 3))],
+                )
+                .expect("last"),
+            ],
+        );
+        for (fill, retains_after) in [
+            (MotionFill::None, false),
+            (MotionFill::Backwards, false),
+            (MotionFill::Forwards, true),
+            (MotionFill::Both, true),
+        ] {
+            let timing = MotionTiming::new(0).with_fill(fill);
+            let initial = sample_compiled_keyframes(&keyframes, timing, 0, false)
+                .expect("initial sample")
+                .expect("zero-duration sample");
+            assert_eq!(initial.timing().phase(), MotionTimelinePhase::Active);
+            assert!(initial.timing().is_terminal());
+            assert_eq!(initial.values()[0].value(), &StyleValue::fixed_point(1_000, 3));
+            let later =
+                sample_compiled_keyframes(&keyframes, timing, 1, false).expect("terminal sample");
+            assert_eq!(later.as_ref().is_some(), retains_after);
+            assert!(later.as_ref().is_none_or(|sample| sample.timing().is_complete()));
+        }
+    }
+
+    #[test]
     fn keyframe_sampling_preserves_discrete_values_and_invalidation() {
         let keyframes = compiled(
             "fade",
@@ -1259,6 +1390,39 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_keyframe_offsets_choose_the_last_source_value() {
+        let frames = KeyframeSet::new(
+            "duplicates",
+            [
+                MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(0, 3))])
+                    .expect("zero first"),
+                MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(100, 3))])
+                    .expect("zero last"),
+                MotionKeyframe::from_values(5_000, [("opacity", StyleValue::fixed_point(200, 3))])
+                    .expect("internal first"),
+                MotionKeyframe::from_values(5_000, [("opacity", StyleValue::fixed_point(300, 3))])
+                    .expect("internal last"),
+                MotionKeyframe::from_values(
+                    MOTION_PROGRESS_MAX,
+                    [("opacity", StyleValue::fixed_point(400, 3))],
+                )
+                .expect("final first"),
+                MotionKeyframe::from_values(
+                    MOTION_PROGRESS_MAX,
+                    [("opacity", StyleValue::fixed_point(500, 3))],
+                )
+                .expect("final last"),
+            ],
+        )
+        .expect("keyframes");
+        let compiled = crate::compile_keyframes(catalog(), &frames).expect("compiled keyframes");
+        for (progress, expected) in [(0, 100), (5_000, 300), (MOTION_PROGRESS_MAX, 500)] {
+            let sample = sample_compiled_keyframes_at(&compiled, progress).expect("sample");
+            assert_eq!(sample.values()[0].value(), &StyleValue::fixed_point(expected, 3));
+        }
+    }
+
+    #[test]
     fn transforms_require_valid_damage_bounds() {
         let from = PaintTransform::translation(0, 0);
         let to = PaintTransform::translation(10, 0);
@@ -1296,5 +1460,37 @@ mod tests {
             .expect("reduced sample")
             .expect("immediate value");
         assert_eq!(sample.values()[0].value(), &StyleValue::fixed_point(1_000, 3));
+    }
+
+    #[test]
+    fn fractions_preserve_endpoints_reduce_large_operands_and_respect_schema_bounds() {
+        let from = StyleValue::fraction(2, 4);
+        let to = StyleValue::fraction(6, 8);
+        assert_eq!(interpolate_style_value(&from, &to, 0).expect("first endpoint"), from);
+        assert_eq!(
+            interpolate_style_value(&from, &to, MOTION_PROGRESS_MAX).expect("last endpoint"),
+            to
+        );
+
+        let factor = 1_u64 << 32;
+        let from = StyleValue::fraction(
+            i64::try_from(1_000_000_000_u64 * factor).expect("large numerator"),
+            2_000_000_000_u64 * factor,
+        );
+        let to = StyleValue::fraction(
+            i64::try_from(2_000_000_000_u64 * factor).expect("large numerator"),
+            3_000_000_000_u64 * factor,
+        );
+        assert_eq!(
+            interpolate_style_value(&from, &to, 5_000).expect("reduced large fractions"),
+            StyleValue::fraction(7, 12)
+        );
+        assert!(
+            validate_sampled_value(
+                &StyleValueType::fraction(10, 0, 10).expect("fraction schema"),
+                &StyleValue::fraction(7, 12),
+            )
+            .is_err()
+        );
     }
 }
