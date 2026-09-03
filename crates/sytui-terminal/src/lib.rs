@@ -59,7 +59,8 @@ pub use capabilities::{
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
 };
 pub use capability_composition::{
-    AnimationId, AnimationLoop, AnimationSpec, COMPOSITION_INTERACTIVE_PLACEMENT,
+    AnimationFrameCapabilityReason, AnimationId, AnimationLoop, AnimationSpec,
+    COMPOSITION_ANIMATION_FRAME, COMPOSITION_ANIMATION_FRAMES, COMPOSITION_INTERACTIVE_PLACEMENT,
     COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA, Composition, CompositionCapabilities,
     CompositionCapabilityError, CompositionError, CompositionFeature, CompositionId,
     CompositionModel, CompositionPlaceholder, CompositionPlacement, CompositionResult,

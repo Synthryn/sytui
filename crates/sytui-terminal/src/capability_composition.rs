@@ -8,7 +8,8 @@ use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityLedger, CapabilityState,
+    CapabilityLedger, CapabilityState, GraphicsCapabilityProfile, GraphicsEncoding,
+    TerminalRouteCapabilities, TransferCapabilities, TransferMedia, TransferRoute,
 };
 
 /// Maximum number of resources admitted by one composition model.
@@ -26,6 +27,10 @@ pub const COMPOSITION_STATIC_MEDIA: &str = "graphics.composition.static-media";
 pub const COMPOSITION_STATIC_COMPOSITION: &str = "graphics.composition.static-composition";
 /// Ledger feature name for interactive placement updates.
 pub const COMPOSITION_INTERACTIVE_PLACEMENT: &str = "graphics.composition.interactive-placement";
+/// Ledger feature name for explicit animation-frame operations.
+pub const COMPOSITION_ANIMATION_FRAMES: &str = "graphics.composition.animation-frames";
+/// Compatibility spelling for the animation-frame feature key.
+pub const COMPOSITION_ANIMATION_FRAME: &str = COMPOSITION_ANIMATION_FRAMES;
 
 macro_rules! composition_id {
     ($name:ident, $docs:literal) => {
@@ -63,8 +68,8 @@ composition_id!(AnimationId, "Identity of one explicit graphics animation.");
 /// Alias for callers that use the shorter resource spelling.
 pub type ResourceId = GraphicsResourceId;
 
-/// Independent graphics capabilities. A supported media feature does not
-/// imply support for either of the other features.
+/// Independent graphics capabilities. A supported feature does not imply
+/// support for any of the other features.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CompositionFeature {
     /// A single static media resource can be displayed.
@@ -73,12 +78,18 @@ pub enum CompositionFeature {
     StaticComposition,
     /// A placement can be updated or interacted with independently.
     InteractivePlacement,
+    /// Animation frames can be loaded and composed explicitly.
+    AnimationFrames,
 }
 
 impl CompositionFeature {
     /// Every independently tracked composition feature in stable order.
-    pub const ALL: [Self; 3] =
-        [Self::StaticMedia, Self::StaticComposition, Self::InteractivePlacement];
+    pub const ALL: [Self; 4] = [
+        Self::StaticMedia,
+        Self::StaticComposition,
+        Self::InteractivePlacement,
+        Self::AnimationFrames,
+    ];
 
     /// Short alias for the static media tier.
     pub const MEDIA: Self = Self::StaticMedia;
@@ -86,6 +97,12 @@ impl CompositionFeature {
     pub const COMPOSITION: Self = Self::StaticComposition;
     /// Short alias for the interactive placement tier.
     pub const INTERACTIVE: Self = Self::InteractivePlacement;
+    /// Short alias for explicit animation-frame operations.
+    pub const ANIMATION: Self = Self::AnimationFrames;
+    /// Alias for callers that use the singular operation spelling.
+    pub const ANIMATION_FRAME: Self = Self::AnimationFrames;
+    /// Alias that spells out the animation-frame capability.
+    pub const ANIMATION_FRAMES: Self = Self::AnimationFrames;
 
     /// Return the stable ledger feature name.
     #[must_use]
@@ -94,6 +111,7 @@ impl CompositionFeature {
             Self::StaticMedia => COMPOSITION_STATIC_MEDIA,
             Self::StaticComposition => COMPOSITION_STATIC_COMPOSITION,
             Self::InteractivePlacement => COMPOSITION_INTERACTIVE_PLACEMENT,
+            Self::AnimationFrames => COMPOSITION_ANIMATION_FRAMES,
         }
     }
 }
@@ -101,7 +119,54 @@ impl CompositionFeature {
 /// Alias used by callers that name the feature tiers explicitly.
 pub type CompositionTier = CompositionFeature;
 
-/// Capability evidence for the three independently modelled composition tiers.
+/// Stable reasons for rejecting Kitty-equivalent animation-frame evidence.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum AnimationFrameCapabilityReason {
+    /// No animation-frame observation was recorded.
+    UnknownEvidence,
+    /// The active observation explicitly rejected animation frames.
+    UnsupportedEvidence,
+    /// The record source cannot prove animation-frame behavior.
+    UntrustedEvidence,
+    /// Evidence belongs to another session generation.
+    StaleGeneration,
+    /// Static media is not currently proven by the same composition set.
+    StaticMediaUnavailable,
+    /// The current graphics profile does not prove the frame encoding.
+    ProfileUnavailable,
+    /// The current route does not preserve graphics media.
+    RouteUnavailable,
+    /// The route uses an unproven non-local transfer path.
+    UnsupportedRoute,
+    /// No direct or chunked transfer is currently proven.
+    TransferUnavailable,
+}
+
+impl AnimationFrameCapabilityReason {
+    /// Return the stable diagnostic spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::UnknownEvidence => "unknown-evidence",
+            Self::UnsupportedEvidence => "unsupported-evidence",
+            Self::UntrustedEvidence => "untrusted-evidence",
+            Self::StaleGeneration => "stale-generation",
+            Self::StaticMediaUnavailable => "static-media-unavailable",
+            Self::ProfileUnavailable => "profile-unavailable",
+            Self::RouteUnavailable => "route-unavailable",
+            Self::UnsupportedRoute => "unsupported-route",
+            Self::TransferUnavailable => "transfer-unavailable",
+        }
+    }
+}
+
+impl fmt::Display for AnimationFrameCapabilityReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+/// Capability evidence for the independently modelled composition features.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CompositionCapabilities {
     /// Evidence for one static media surface.
@@ -110,6 +175,8 @@ pub struct CompositionCapabilities {
     pub static_composition: CapabilityEvidenceRecord,
     /// Evidence for updates, movement, and interaction on a placement.
     pub interactive_placement: CapabilityEvidenceRecord,
+    /// Evidence for explicit animation-frame load and composition operations.
+    pub animation_frames: CapabilityEvidenceRecord,
     session_generation: u64,
     revision: u64,
 }
@@ -123,6 +190,7 @@ impl CompositionCapabilities {
             static_media: unknown,
             static_composition: unknown,
             interactive_placement: unknown,
+            animation_frames: unknown,
             session_generation,
             revision: 0,
         }
@@ -137,7 +205,7 @@ impl CompositionCapabilities {
     /// Return the intentionally incomplete media-only fixture.
     ///
     /// This is suitable for Kitty/media-only environments: it does not claim
-    /// composition, layering, movement, or interaction.
+    /// composition, layering, movement, interaction, or animation frames.
     #[must_use]
     pub const fn media_only(session_generation: u64) -> Self {
         let supported = CapabilityEvidenceRecord::new(
@@ -151,6 +219,7 @@ impl CompositionCapabilities {
             static_media: supported,
             static_composition: CapabilityEvidenceRecord::unknown(session_generation),
             interactive_placement: CapabilityEvidenceRecord::unknown(session_generation),
+            animation_frames: CapabilityEvidenceRecord::unknown(session_generation),
             session_generation,
             revision: 1,
         }
@@ -176,6 +245,7 @@ impl CompositionCapabilities {
             static_media: supported,
             static_composition: supported,
             interactive_placement: supported,
+            animation_frames: supported,
             session_generation,
             revision: 1,
         }
@@ -189,6 +259,7 @@ impl CompositionCapabilities {
             static_media: ledger.get(COMPOSITION_STATIC_MEDIA),
             static_composition: ledger.get(COMPOSITION_STATIC_COMPOSITION),
             interactive_placement: ledger.get(COMPOSITION_INTERACTIVE_PLACEMENT),
+            animation_frames: ledger.get(COMPOSITION_ANIMATION_FRAMES),
             session_generation,
             revision: ledger.revision(),
         }
@@ -213,6 +284,7 @@ impl CompositionCapabilities {
             CompositionFeature::StaticMedia => self.static_media,
             CompositionFeature::StaticComposition => self.static_composition,
             CompositionFeature::InteractivePlacement => self.interactive_placement,
+            CompositionFeature::AnimationFrames => self.animation_frames,
         }
     }
 
@@ -236,8 +308,101 @@ impl CompositionCapabilities {
     /// Return whether evidence explicitly proves one feature.
     #[must_use]
     pub const fn supports(&self, feature: CompositionFeature) -> bool {
-        let evidence = self.evidence(feature);
-        evidence.is_current(self.session_generation) && evidence.enables()
+        match feature {
+            CompositionFeature::AnimationFrames => self.supports_animation_frames(),
+            CompositionFeature::StaticMedia
+            | CompositionFeature::StaticComposition
+            | CompositionFeature::InteractivePlacement => {
+                let evidence = self.evidence(feature);
+                evidence.is_current(self.session_generation) && evidence.enables()
+            }
+        }
+    }
+
+    /// Return the local reason animation-frame evidence cannot be enabled.
+    #[must_use]
+    pub const fn animation_frames_reason(&self) -> Option<AnimationFrameCapabilityReason> {
+        let evidence = self.animation_frames;
+        if !evidence.is_current(self.session_generation) {
+            Some(AnimationFrameCapabilityReason::StaleGeneration)
+        } else if evidence.state.is_unknown() {
+            Some(AnimationFrameCapabilityReason::UnknownEvidence)
+        } else if evidence.state.is_unsupported() {
+            Some(AnimationFrameCapabilityReason::UnsupportedEvidence)
+        } else if !evidence.enables() || !animation_evidence_source_is_trusted(evidence.source) {
+            Some(AnimationFrameCapabilityReason::UntrustedEvidence)
+        } else {
+            None
+        }
+    }
+
+    /// Return whether animation-frame behavior is positively observed for the
+    /// current composition session.
+    #[must_use]
+    pub const fn supports_animation_frames(&self) -> bool {
+        self.animation_frames_reason().is_none()
+    }
+
+    /// Return the reason a Kitty-equivalent animation path is not admissible.
+    ///
+    /// Animation requires explicit current evidence in this composition set,
+    /// a current raw-RGBA graphics profile, current route image evidence, and
+    /// a local direct or chunked transfer.  Restricting this adapter to the
+    /// observed local route keeps unproven SSH, multiplexer, and other terminal
+    /// profiles on the cell/static fallback path.
+    #[must_use]
+    pub fn animation_frames_reason_for(
+        &self,
+        profile: &GraphicsCapabilityProfile,
+        route: &TerminalRouteCapabilities,
+        transfer: &TransferCapabilities,
+    ) -> Option<AnimationFrameCapabilityReason> {
+        let generation = self.session_generation;
+        if profile.session_generation() != generation
+            || route.session_generation() != generation
+            || transfer.session_generation != generation
+            || !self.static_media.is_current(generation)
+            || !profile.encoding(GraphicsEncoding::RawRgba).is_current(generation)
+            || !route.graphics.images.is_current(generation)
+            || !transfer.route_evidence.is_current(generation)
+        {
+            return Some(AnimationFrameCapabilityReason::StaleGeneration);
+        }
+        self.animation_frames_reason().or_else(|| {
+            if !self.supports(CompositionFeature::StaticMedia) {
+                return Some(AnimationFrameCapabilityReason::StaticMediaUnavailable);
+            }
+            let profile_evidence = profile.encoding(GraphicsEncoding::RawRgba);
+            if !profile.supports_encoding(GraphicsEncoding::RawRgba)
+                || !animation_evidence_source_is_trusted(profile_evidence.source)
+            {
+                return Some(AnimationFrameCapabilityReason::ProfileUnavailable);
+            }
+            if !route.graphics.supports_kitty(generation)
+                || !animation_evidence_source_is_trusted(route.graphics.images.source)
+            {
+                return Some(AnimationFrameCapabilityReason::RouteUnavailable);
+            }
+            if transfer.route != TransferRoute::Local {
+                return Some(AnimationFrameCapabilityReason::UnsupportedRoute);
+            }
+            if !animation_transfer_is_trusted(transfer) {
+                return Some(AnimationFrameCapabilityReason::TransferUnavailable);
+            }
+            None
+        })
+    }
+
+    /// Return whether the current profile and local route prove Kitty-equivalent
+    /// animation-frame behavior.
+    #[must_use]
+    pub fn supports_animation_frames_for(
+        &self,
+        profile: &GraphicsCapabilityProfile,
+        route: &TerminalRouteCapabilities,
+        transfer: &TransferCapabilities,
+    ) -> bool {
+        self.animation_frames_reason_for(profile, route, transfer).is_none()
     }
 
     /// Record one feature observation without changing sibling features.
@@ -276,6 +441,7 @@ impl CompositionCapabilities {
             CompositionFeature::StaticMedia => self.static_media = record,
             CompositionFeature::StaticComposition => self.static_composition = record,
             CompositionFeature::InteractivePlacement => self.interactive_placement = record,
+            CompositionFeature::AnimationFrames => self.animation_frames = record,
         }
         record
     }
@@ -311,8 +477,30 @@ impl CompositionCapabilities {
             CompositionFeature::StaticMedia => self.static_media = record,
             CompositionFeature::StaticComposition => self.static_composition = record,
             CompositionFeature::InteractivePlacement => self.interactive_placement = record,
+            CompositionFeature::AnimationFrames => self.animation_frames = record,
         }
     }
+}
+
+const fn animation_evidence_source_is_trusted(source: CapabilityEvidenceSource) -> bool {
+    matches!(
+        source,
+        CapabilityEvidenceSource::Probe
+            | CapabilityEvidenceSource::ProbeReply
+            | CapabilityEvidenceSource::LiveBehavior
+            | CapabilityEvidenceSource::Observation
+            | CapabilityEvidenceSource::RouteObservation
+            | CapabilityEvidenceSource::Capture
+    )
+}
+
+fn animation_transfer_is_trusted(transfer: &TransferCapabilities) -> bool {
+    animation_evidence_source_is_trusted(transfer.route_evidence.source)
+        && [TransferMedia::Direct, TransferMedia::Chunked].into_iter().any(|media| {
+            let capability = transfer.get(media);
+            capability.is_enabled()
+                && animation_evidence_source_is_trusted(capability.evidence.source)
+        })
 }
 
 impl Default for CompositionCapabilities {
@@ -1323,11 +1511,16 @@ mod tests {
     }
 
     #[test]
-    fn media_only_does_not_infer_composition_or_interaction() {
+    fn media_only_does_not_infer_composition_interaction_or_animation() {
         let capabilities = CompositionCapabilities::kitty_media_only(3);
         assert!(capabilities.supports(CompositionFeature::StaticMedia));
         assert!(!capabilities.supports(CompositionFeature::StaticComposition));
         assert!(!capabilities.supports(CompositionFeature::InteractivePlacement));
+        assert!(!capabilities.supports_animation_frames());
+        assert_eq!(
+            capabilities.animation_frames_reason(),
+            Some(AnimationFrameCapabilityReason::UnknownEvidence)
+        );
     }
 
     #[test]
@@ -1343,6 +1536,201 @@ mod tests {
         assert!(capabilities.supports(CompositionFeature::StaticMedia));
         assert!(!capabilities.supports(CompositionFeature::StaticComposition));
         assert_eq!(capabilities.session_generation(), 3);
+    }
+
+    fn animation_evidence(generation: u64) -> CapabilityEvidenceRecord {
+        CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+            generation,
+            1,
+        )
+    }
+
+    fn animation_profile(generation: u64) -> GraphicsCapabilityProfile {
+        GraphicsCapabilityProfile::partial(generation)
+    }
+
+    fn animation_route(generation: u64) -> TerminalRouteCapabilities {
+        let mut route = TerminalRouteCapabilities::unavailable_for(generation);
+        route.graphics.images = animation_evidence(generation);
+        route
+    }
+
+    fn animation_transfer(generation: u64, transfer_route: TransferRoute) -> TransferCapabilities {
+        let evidence = animation_evidence(generation);
+        let route_evidence = CapabilityEvidenceRecord::new(
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::RouteObservation,
+            CapabilityConfidence::Observed,
+            generation,
+            1,
+        );
+        TransferCapabilities::from_observations(
+            crate::TransferRouteEvidence::new(transfer_route, route_evidence),
+            &[crate::TransferCapabilityObservation::new(
+                TransferMedia::Direct,
+                evidence,
+                crate::TransferReplyExpectation::None,
+                crate::TransferLimits::default_for(TransferMedia::Direct),
+            )],
+        )
+    }
+
+    #[test]
+    fn animation_frames_require_current_kitty_equivalent_profile_and_route() {
+        let generation = 7;
+        let mut composition = CompositionCapabilities::media_only(generation);
+        let observed = composition.record(
+            CompositionFeature::AnimationFrames,
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+        );
+        assert_eq!(observed.state, CapabilityEvidence::Supported);
+        assert_eq!(observed.source, CapabilityEvidenceSource::Capture);
+        assert_eq!(observed.session_generation, generation);
+        assert!(composition.supports_animation_frames());
+        assert!(composition.supports_animation_frames_for(
+            &animation_profile(generation),
+            &animation_route(generation),
+            &animation_transfer(generation, TransferRoute::Local),
+        ));
+    }
+
+    #[test]
+    fn animation_frames_fail_closed_with_stable_reasons() {
+        let generation = 7;
+        let mut composition = CompositionCapabilities::media_only(generation);
+        let _ = composition.record(
+            CompositionFeature::AnimationFrames,
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+        );
+
+        let unknown_profile = GraphicsCapabilityProfile::unknown(generation);
+        assert_eq!(
+            composition.animation_frames_reason_for(
+                &unknown_profile,
+                &animation_route(generation),
+                &animation_transfer(generation, TransferRoute::Local),
+            ),
+            Some(AnimationFrameCapabilityReason::ProfileUnavailable)
+        );
+
+        assert_eq!(
+            composition.animation_frames_reason_for(
+                &animation_profile(generation - 1),
+                &animation_route(generation),
+                &animation_transfer(generation, TransferRoute::Local),
+            ),
+            Some(AnimationFrameCapabilityReason::StaleGeneration)
+        );
+
+        assert_eq!(
+            composition.animation_frames_reason_for(
+                &animation_profile(generation),
+                &TerminalRouteCapabilities::unavailable_for(generation),
+                &animation_transfer(generation, TransferRoute::Local),
+            ),
+            Some(AnimationFrameCapabilityReason::RouteUnavailable)
+        );
+
+        assert_eq!(
+            composition.animation_frames_reason_for(
+                &animation_profile(generation),
+                &animation_route(generation),
+                &animation_transfer(generation, TransferRoute::Ssh),
+            ),
+            Some(AnimationFrameCapabilityReason::UnsupportedRoute)
+        );
+        for route in [
+            TransferRoute::Multiplexer,
+            TransferRoute::Unsupported,
+            TransferRoute::Unknown,
+            TransferRoute::Contradictory,
+        ] {
+            assert_eq!(
+                composition.animation_frames_reason_for(
+                    &animation_profile(generation),
+                    &animation_route(generation),
+                    &animation_transfer(generation, route),
+                ),
+                Some(AnimationFrameCapabilityReason::UnsupportedRoute)
+            );
+        }
+
+        let stale = composition
+            .with_evidence(CompositionFeature::AnimationFrames, animation_evidence(generation - 1));
+        assert_eq!(
+            stale.animation_frames_reason(),
+            Some(AnimationFrameCapabilityReason::StaleGeneration)
+        );
+        assert!(!stale.supports_animation_frames());
+
+        let configured = CompositionCapabilities::media_only(generation).with_evidence(
+            CompositionFeature::AnimationFrames,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::Configuration,
+                CapabilityConfidence::Confirmed,
+                generation,
+                1,
+            ),
+        );
+        assert!(!configured.supports_animation_frames());
+        assert_eq!(
+            configured.animation_frames_reason(),
+            Some(AnimationFrameCapabilityReason::UntrustedEvidence)
+        );
+
+        let mut rejected = CompositionCapabilities::media_only(generation);
+        let _ = rejected.record(
+            CompositionFeature::AnimationFrames,
+            CapabilityEvidence::Unsupported,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+        );
+        assert_eq!(
+            rejected.animation_frames_reason(),
+            Some(AnimationFrameCapabilityReason::UnsupportedEvidence)
+        );
+        assert_eq!(
+            AnimationFrameCapabilityReason::UnsupportedEvidence.as_str(),
+            "unsupported-evidence"
+        );
+        assert_eq!(
+            AnimationFrameCapabilityReason::UnsupportedEvidence.to_string(),
+            "unsupported-evidence"
+        );
+    }
+
+    #[test]
+    fn animation_evidence_projection_resets_on_new_ledger_generation() {
+        let generation = 3;
+        let evidence = animation_evidence(generation);
+        let mut ledger = CapabilityLedger::new(generation);
+        let _ = ledger.observe(
+            COMPOSITION_STATIC_MEDIA,
+            CapabilityEvidence::Supported,
+            CapabilityEvidenceSource::Capture,
+            CapabilityConfidence::Observed,
+        );
+        let _ = ledger.merge(COMPOSITION_ANIMATION_FRAMES, evidence);
+        let capabilities = CompositionCapabilities::from_ledger(&ledger);
+        assert!(capabilities.supports(CompositionFeature::StaticMedia));
+        assert!(capabilities.supports_animation_frames());
+
+        ledger.begin_session(generation + 1);
+        let next = CompositionCapabilities::from_ledger(&ledger);
+        assert!(!next.supports(CompositionFeature::StaticMedia));
+        assert!(!next.supports_animation_frames());
+        assert_eq!(
+            next.animation_frames_reason(),
+            Some(AnimationFrameCapabilityReason::UnknownEvidence)
+        );
     }
 
     #[test]
