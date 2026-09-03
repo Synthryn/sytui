@@ -26,6 +26,7 @@ pub struct NodeSnapshot {
     pub(crate) callback: Option<CallbackToken>,
     pub(crate) properties: BTreeMap<String, PropertyValue>,
     pub(crate) styles: BTreeMap<String, PropertyValue>,
+    pub(crate) custom_paint: Option<crate::CustomPaintNode>,
     pub(crate) dirty: DirtyState,
 }
 
@@ -70,6 +71,12 @@ impl NodeSnapshot {
         &self.styles
     }
 
+    /// Returns the retained custom-paint node, when one is attached.
+    #[must_use]
+    pub fn custom_paint(&self) -> Option<&crate::CustomPaintNode> {
+        self.custom_paint.as_ref()
+    }
+
     /// Returns the node's retained invalidation state.
     pub const fn dirty(&self) -> DirtyState {
         self.dirty
@@ -91,6 +98,7 @@ pub(crate) struct RetainedNode {
     pub(crate) callback: Option<CallbackToken>,
     pub(crate) properties: BTreeMap<String, PropertyValue>,
     pub(crate) styles: BTreeMap<String, PropertyValue>,
+    pub(crate) custom_paint: Option<crate::CustomPaintNode>,
     pub(crate) class_styles: BTreeMap<String, PropertyValue>,
     pub(crate) inline_styles: BTreeMap<String, PropertyValue>,
     pub(crate) dirty: DirtyState,
@@ -109,6 +117,7 @@ impl RetainedNode {
             styles: BTreeMap::new(),
             class_styles: BTreeMap::new(),
             inline_styles: BTreeMap::new(),
+            custom_paint: None,
             dirty: DirtyState::default(),
         }
     }

@@ -12,6 +12,7 @@
 extern crate alloc;
 
 mod bounds;
+mod custom_paint;
 mod error;
 mod event;
 mod mutation;
@@ -23,6 +24,13 @@ pub use bounds::{
     BoundedBytes, BoundedText, ClipRect, ClipRectError, Limits, MAX_BATCH_BYTES,
     MAX_DIAGNOSTIC_BYTES, MAX_EVENT_BYTES, MAX_NESTING_DEPTH, MAX_PENDING_COMMITS, MAX_RECORDS,
     MAX_TEXT_BYTES,
+};
+pub use custom_paint::{
+    CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCapability, CustomPaintCellFallback,
+    CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue, CustomPaintPathCommand,
+    CustomPaintPayload, CustomPaintPayloadKind, CustomPaintPoint, CustomPaintSemanticRole,
+    CustomPaintSemantics, CustomPaintValue, MAX_CUSTOM_PAINT_DIMENSION, MAX_CUSTOM_PAINT_ID_BYTES,
+    MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
 };
 pub use error::{
     CellSurfaceError, CellSurfaceErrorKind, CodecError, LimitError, LimitKind, ProtocolError,
@@ -40,9 +48,10 @@ pub use mutation::{
     MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT, MUTATION_TAG_CREATE_TEXT,
     MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
     MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
-    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_PROPERTY,
-    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER,
-    MUTATION_TAG_SET_TEXT, Mutation, MutationBatch, PropertyValue,
+    MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT,
+    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES,
+    MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch,
+    PropertyValue,
 };
 pub use revision::{
     CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, ProtocolRevision, Revision, SpecRevision,
