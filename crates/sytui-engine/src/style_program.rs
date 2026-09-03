@@ -30,6 +30,8 @@ pub enum StyleProgramError {
     CatalogMismatch { expected: StyleCatalogIdentity, actual: StyleCatalogIdentity },
     /// The compilation was admitted by a different declarative extension set.
     ExtensionMismatch { expected: StyleExtensionIdentity, actual: StyleExtensionIdentity },
+    /// A compiled declaration or slot no longer matches the supplied catalog.
+    InvalidCompilation(String),
     /// The supplied declarative extension registry is not valid for the catalog.
     Extensions(StyleExtensionError),
     /// A compiled slot could not become a typed parameter declaration.
@@ -48,6 +50,7 @@ impl std::fmt::Display for StyleProgramError {
                 formatter,
                 "style program extension identity mismatch (expected {expected:?}, got {actual:?})"
             ),
+            Self::InvalidCompilation(message) => formatter.write_str(message),
             Self::Extensions(error) => error.fmt(formatter),
             Self::Parameters(error) => error.fmt(formatter),
         }
@@ -408,6 +411,7 @@ fn compile_style_program_inner(
             actual: compilation.extension_identity(),
         });
     }
+    validate_compilation_against_catalog(catalog, compilation)?;
     let mut local = StyleDeclarations::new();
     let resolver = crate::StyleThemeResolver::new(catalog.registry(), theme);
     for declaration in compilation.declarations() {
@@ -470,6 +474,76 @@ pub fn compile_style_program_source_with_extensions(
 ) -> Result<StyleProgram, StyleProgramError> {
     let compilation = crate::compile_style_source_with_extensions(catalog, extensions, source)?;
     compile_style_program_with_extensions(catalog, extensions, theme, &compilation)
+}
+
+fn validate_compilation_against_catalog(
+    catalog: &StyleCatalog,
+    compilation: &StyleValueCompilation,
+) -> Result<(), StyleProgramError> {
+    if compilation.len() > MAX_STYLE_PROGRAM_DECLARATIONS
+        || compilation.slots().len() > crate::MAX_STYLE_VALUE_SLOTS
+    {
+        return Err(StyleProgramError::InvalidCompilation(
+            "style compilation exceeds its declaration or slot limit".to_owned(),
+        ));
+    }
+    for slot in compilation.slots() {
+        let entry = catalog.get(slot.property()).ok_or_else(|| {
+            StyleProgramError::InvalidCompilation(
+                "style compilation slot property is absent from the catalog".to_owned(),
+            )
+        })?;
+        if entry.value_type() != slot.value_type() {
+            return Err(StyleProgramError::InvalidCompilation(
+                "style compilation slot schema differs from the catalog".to_owned(),
+            ));
+        }
+        if !entry.is_supported() || !entry.is_authorable() {
+            return Err(StyleProgramError::InvalidCompilation(
+                "style compilation slot targets a non-authorable property".to_owned(),
+            ));
+        }
+    }
+    for declaration in compilation.declarations() {
+        let entry = catalog.get(declaration.property()).ok_or_else(|| {
+            StyleProgramError::InvalidCompilation(
+                "style compilation declaration property is absent from the catalog".to_owned(),
+            )
+        })?;
+        if !entry.is_supported() || !entry.is_authorable() {
+            return Err(StyleProgramError::InvalidCompilation(
+                "style compilation declaration targets a non-authorable property".to_owned(),
+            ));
+        }
+        match declaration.value() {
+            CompiledStyleValue::Static(value) => entry
+                .validate_value(value)
+                .map_err(|error| StyleProgramError::InvalidCompilation(error.to_string()))?,
+            CompiledStyleValue::Length(value) => {
+                value
+                    .validate()
+                    .map_err(|error| StyleProgramError::InvalidCompilation(error.to_string()))?;
+                if let Some(layout) = value.layout_length() {
+                    entry.validate_value(&StyleValue::Length(layout)).map_err(|error| {
+                        StyleProgramError::InvalidCompilation(error.to_string())
+                    })?;
+                } else if !matches!(entry.value_policy(), crate::StyleCatalogValuePolicy::Registry)
+                {
+                    return Err(StyleProgramError::InvalidCompilation(
+                        "context-bearing length is outside the catalog value policy".to_owned(),
+                    ));
+                }
+            }
+            CompiledStyleValue::Slot(slot) => {
+                if slot.property() != declaration.property() {
+                    return Err(StyleProgramError::InvalidCompilation(
+                        "style declaration slot property differs from its declaration".to_owned(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
