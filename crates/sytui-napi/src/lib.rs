@@ -798,7 +798,7 @@ fn bound_hit_regions(
                 modal_scope: placement
                     .modal_scope
                     .as_ref()
-                    .or_else(|| target_placement.modal_scope.as_ref())
+                    .or(target_placement.modal_scope.as_ref())
                     .map(|scope| bound_geometry_target(scope, by_native)),
             })
         })

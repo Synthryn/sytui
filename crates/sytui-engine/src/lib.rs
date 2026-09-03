@@ -25,6 +25,7 @@ mod layout;
 mod layout_mapping;
 mod line_layout;
 mod motion;
+mod motion_interpolation;
 mod node;
 mod paint;
 mod pixel_geometry;
@@ -197,6 +198,13 @@ pub use motion::{
     MotionPropertyMode, MotionPropertyRef, MotionRepeat, MotionStatus, MotionTiming,
     MotionValueDeclaration, TransitionDeclaration, compile_keyframes, compile_motion,
     compile_transition,
+};
+pub use motion_interpolation::{
+    MOTION_PROGRESS_MAX, MotionInterpolationError, MotionInterpolationErrorKind, MotionSample,
+    MotionSampleKind, MotionSampledValue, MotionTimelinePhase, MotionTimingSample,
+    ease_motion_progress, interpolate_paint_transform, interpolate_paint_transform_with_bounds,
+    interpolate_style_value, sample_compiled_keyframes, sample_compiled_keyframes_at,
+    sample_compiled_values, sample_motion_timing,
 };
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{
