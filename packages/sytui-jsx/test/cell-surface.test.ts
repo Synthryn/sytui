@@ -1,4 +1,5 @@
 import { createCellSurface, type CellSurfaceFrame } from "@sytui/core";
+import { contractErrorContext, contractFailure } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
 import { mountCellSurface, resolveViewportElement } from "../src/index.ts";
@@ -41,12 +42,39 @@ function requiredSurface() {
 }
 
 describe("mountCellSurface", () => {
-  it("uses the existing custom-surface viewport and fallback lifecycle", () => {
+  it("keeps forced-cell fallback on the existing custom-surface lifecycle", () => {
     const mounted = mountCellSurface(requiredSurface(), { fallback: "unavailable" });
     expect(resolveViewportElement(mounted, { viewport: { columns: 3, rows: 2 } })).toMatchObject({
       kind: "custom-surface",
       props: { alt: "cell", protocol: "demo.cell" },
       children: [{ kind: "text", props: { text: "unavailable" } }],
+    });
+  });
+
+  it("binds admission to the CellSurface bounds instead of the host viewport", () => {
+    let admittedViewport: { readonly columns: number; readonly rows: number } | undefined;
+    const mounted = mountCellSurface(requiredSurface(), {
+      fallback: "unavailable",
+      nativeAdmission: (descriptor) => {
+        admittedViewport = descriptor.context.viewport;
+        return contractFailure({
+          class: "invalid-input",
+          code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+          context: contractErrorContext(),
+          expected: ["a native snapshot"],
+          operation: "boundary.parse",
+          received: ["test"],
+          remedy: "retry",
+        });
+      },
+    });
+    const resolved = resolveViewportElement(mounted, { viewport: { columns: 20, rows: 8 } });
+    expect(admittedViewport).toEqual({ columns: 1, rows: 1 });
+    expect(resolved.props.style).toMatchObject({
+      layout: {
+        height: { kind: "cells", value: 1 },
+        width: { kind: "cells", value: 1 },
+      },
     });
   });
 });

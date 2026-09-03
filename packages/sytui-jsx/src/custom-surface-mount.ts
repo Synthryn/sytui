@@ -233,7 +233,7 @@ function mountedDescriptor<Slot>(
     descriptor.protocol,
     descriptor.context.fallbackText,
     fallbackOrText(fallback, descriptor.context.fallbackText),
-    viewport,
+    descriptor.context.viewport,
   );
 }
 
@@ -259,8 +259,16 @@ function mountedSnapshot<Slot>(
         snapshot.origin,
         snapshot.clip,
         viewport,
+        { columns: snapshot.columns, rows: snapshot.rows },
       )
-    : mountedFallback(surface, options, fallback, snapshot.accessibleText, viewport, snapshot);
+    : mountedFallback(
+        surface,
+        options,
+        fallback,
+        snapshot.accessibleText,
+        { columns: snapshot.columns, rows: snapshot.rows },
+        snapshot,
+      );
 }
 
 type MountEntry = Readonly<{
@@ -285,6 +293,7 @@ function mountedEntries(
   origin: CustomSurfacePoint,
   clip: CustomSurfaceRect,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  surfaceViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
 ): UIElement {
   if (entries.length > MAX_MOUNT_ENTRIES) {
     throw new UIInputError("custom surface entries exceed the mount limit");
@@ -293,8 +302,8 @@ function mountedEntries(
   const children =
     visible.length === 0
       ? fallbackOrText(fallback, accessibleText)
-      : rowElements(visible, origin, options, viewport);
-  return customSurfaceElement(options, alt, protocol, accessibleText, children);
+      : rowElements(visible, origin, options, surfaceViewport);
+  return customSurfaceElement(options, alt, protocol, accessibleText, children, surfaceViewport);
 }
 
 function mountedFallback<Slot>(
@@ -302,7 +311,7 @@ function mountedFallback<Slot>(
   options: CapturedOptions,
   fallback: readonly UIElement[],
   text: string,
-  viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  surfaceViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
   snapshot?: CustomSurfaceSnapshot,
 ): UIElement {
   const label = text.length > 0 ? text : surface.fallbackText;
@@ -313,7 +322,7 @@ function mountedFallback<Slot>(
     snapshot?.protocol ?? surface.protocol,
     label,
     children,
-    viewport,
+    surfaceViewport,
   );
 }
 
