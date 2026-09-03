@@ -146,6 +146,11 @@ pub use child_vt_surface::{
     DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES, DEFAULT_CHILD_VT_SURFACE_REGION_CELLS,
     MAX_CHILD_VT_SURFACE_INPUT_BYTES, MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
+pub use clock::animation::{
+    AnimationError, AnimationFrame, AnimationFrameRequest, AnimationScheduler,
+    AnimationStartRequest, AnimationTime, CONSTRAINED_ROUTE_FRAME_INTERVAL_MS,
+    DEFAULT_ANIMATION_DEADLINE_ENTRIES,
+};
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use enhanced_keyboard_probe::{
     DEFAULT_ENHANCED_KEYBOARD_PROBE_DEADLINE_MS, DEFAULT_KEYBOARD_PROBE_DEADLINE_MS,
