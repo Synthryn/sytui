@@ -2,6 +2,11 @@ import type { LengthValue } from "@sytui/spec";
 
 import { invalid, validateColorReference, validateLength } from "./style-validation.ts";
 
+/** Maximum UTF-8 bytes accepted by the Rust tokenizer for one utility token. */
+export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
+/** Maximum UTF-8 bytes accepted by the Rust tokenizer for one class source. */
+export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
+
 /**
  * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.4,
  * registry 0.3). Keep this list in lockstep with the Rust catalog: context
@@ -51,6 +56,15 @@ const LENGTH_PROPERTIES = [
   "border-bottom-width",
   "border-left-width",
   "outline-width",
+] as const;
+const POSITION_LENGTH_PROPERTIES = [
+  "inset",
+  "inset-inline",
+  "inset-block",
+  "top",
+  "right",
+  "bottom",
+  "left",
 ] as const;
 
 const INTEGER_PROPERTIES = [
@@ -157,12 +171,32 @@ const PROPERTY_SET = new Set<string>([
   ...Object.keys(ENUM_VALUES),
 ]);
 const LENGTH_SET = new Set<string>(LENGTH_PROPERTIES);
+const POSITION_LENGTH_SET = new Set<string>(POSITION_LENGTH_PROPERTIES);
 const INTEGER_SET = new Set<string>(INTEGER_PROPERTIES);
 const BOOLEAN_SET = new Set<string>(BOOLEAN_PROPERTIES);
 const TEXT_SET = new Set<string>(TEXT_PROPERTIES);
 const COLOR_SET = new Set<string>(COLOR_PROPERTIES);
 const SEMANTIC_COLOR_SET = new Set<string>(SEMANTIC_COLOR_PROPERTIES);
 const FIXED_POINT_SET = new Set<string>(FIXED_POINT_PROPERTIES);
+
+export type InlineStyleValueKind =
+  | "boolean"
+  | "color"
+  | "fixed-point"
+  | "length"
+  | "integer"
+  | "semantic-color"
+  | "text"
+  | "enum";
+
+export interface InlineStylePropertyMetadata {
+  readonly name: string;
+  readonly valueKind: InlineStyleValueKind;
+  /** Length: maxFixed, maxPercent, maxFlexWeight; others: schema bounds. */
+  readonly bounds?: readonly number[];
+  readonly maxBytes?: number;
+  readonly enumValues?: readonly string[];
+}
 
 type PropertyOf<Values extends readonly string[]> = Values[number];
 
@@ -175,6 +209,49 @@ export type InlineStyleProperty =
   | PropertyOf<typeof SEMANTIC_COLOR_PROPERTIES>
   | PropertyOf<typeof FIXED_POINT_PROPERTIES>
   | keyof typeof ENUM_VALUES;
+
+/** Registry projection used by the consistency test and diagnostics. */
+export const INLINE_STYLE_CATALOG: readonly InlineStylePropertyMetadata[] = Object.freeze([
+  ...LENGTH_PROPERTIES.map(
+    (name): InlineStylePropertyMetadata => ({
+      name,
+      valueKind: "length",
+      bounds: lengthBounds(name),
+    }),
+  ),
+  ...INTEGER_PROPERTIES.map(
+    (name): InlineStylePropertyMetadata => ({
+      name,
+      valueKind: "integer",
+      bounds: integerBounds(name),
+    }),
+  ),
+  ...BOOLEAN_PROPERTIES.map(
+    (name): InlineStylePropertyMetadata => ({ name, valueKind: "boolean" }),
+  ),
+  ...TEXT_PROPERTIES.map(
+    (name): InlineStylePropertyMetadata => ({
+      name,
+      valueKind: "text",
+      maxBytes: name === "container-name" ? 64 : 4_096,
+    }),
+  ),
+  ...COLOR_PROPERTIES.map((name): InlineStylePropertyMetadata => ({ name, valueKind: "color" })),
+  ...SEMANTIC_COLOR_PROPERTIES.map(
+    (name): InlineStylePropertyMetadata => ({ name, valueKind: "semantic-color" }),
+  ),
+  ...FIXED_POINT_PROPERTIES.map(
+    (name): InlineStylePropertyMetadata => ({
+      name,
+      valueKind: "fixed-point",
+      bounds: name === "opacity" ? [3, 0, 1_000] : [2, 1, 100_000],
+    }),
+  ),
+  ...Object.keys(ENUM_VALUES).map((name): InlineStylePropertyMetadata => {
+    if (!isEnumProperty(name)) invalid("a supported canonical inline style property", name);
+    return { name, valueKind: "enum", enumValues: ENUM_VALUES[name] };
+  }),
+]);
 
 type EnumProperty = keyof typeof ENUM_VALUES;
 type InlineStyleLengthProperty = PropertyOf<typeof LENGTH_PROPERTIES>;
@@ -221,7 +298,7 @@ export interface InlineStyleBuilder {
 
 /** Build a deterministic Rust utility source from computed typed declarations. */
 export function createInlineStyleBuilder(initial: InlineStyle = {}): InlineStyleBuilder {
-  const values = new Map<string, unknown>();
+  const values: [string, unknown][] = [];
   if (initial === null || typeof initial !== "object" || Array.isArray(initial)) {
     invalid("an inline style object", typeof initial);
   }
@@ -236,10 +313,25 @@ export function createInlineStyleBuilder(initial: InlineStyle = {}): InlineStyle
       return builder;
     },
     build(): InlineStyleSource {
-      const source = [...values.entries()]
+      const declarations = values
         .toSorted(([left], [right]) => comparePropertyNames(left, right))
-        .map(([property, value]) => `[${property}:${serializeValue(property, value)}]`)
-        .join(" ");
+        .map(([property, value]) => {
+          const declaration = `[${property}:${serializeValue(property, value)}]`;
+          if (utf8Bytes(declaration) > MAX_INLINE_STYLE_TOKEN_BYTES) {
+            invalid(
+              `an inline style declaration of at most ${MAX_INLINE_STYLE_TOKEN_BYTES} UTF-8 bytes`,
+              `${property}=${utf8Bytes(declaration)}`,
+            );
+          }
+          return declaration;
+        });
+      const source = declarations.join(" ");
+      if (utf8Bytes(source) > MAX_INLINE_STYLE_SOURCE_BYTES) {
+        invalid(
+          `an inline style source of at most ${MAX_INLINE_STYLE_SOURCE_BYTES} UTF-8 bytes`,
+          String(utf8Bytes(source)),
+        );
+      }
       return inlineStyleSource(source);
     },
   };
@@ -251,10 +343,10 @@ export function defineInlineStyle(style: InlineStyle = {}): InlineStyleSource {
   return createInlineStyleBuilder(style).build();
 }
 
-function setValue(values: Map<string, unknown>, property: string, value: unknown): void {
+function setValue(values: [string, unknown][], property: string, value: unknown): void {
   if (!PROPERTY_SET.has(property)) invalid("a supported canonical inline style property", property);
   validateValue(property, value);
-  values.set(property, value);
+  values.push([property, value]);
 }
 
 function validateValue(property: string, value: unknown): void {
@@ -291,6 +383,9 @@ function validateValue(property: string, value: unknown): void {
 
 function validateLengthValue(property: string, value: unknown): void {
   if (!isLengthValue(value)) invalid("a canonical style length value", property);
+  if (POSITION_LENGTH_SET.has(property) && value.kind === "fraction") {
+    invalid("a fixed or percentage style length value", property);
+  }
   validateLength(value, `inline ${property}`);
 }
 
@@ -364,6 +459,10 @@ function integerBounds(property: string): readonly [number, number] {
   return [0, 32_768];
 }
 
+function lengthBounds(property: string): readonly [number, number, number] {
+  return POSITION_LENGTH_SET.has(property) ? [32_768, 100_000, 0] : [32_768, 100_000, 1_000_000];
+}
+
 function fixedPointBounds(property: string): {
   readonly scale: number;
   readonly minRaw: number;
@@ -416,6 +515,10 @@ function escapeArbitraryValue(value: string): string {
     .replaceAll("(", "\\(")
     .replaceAll(")", "\\)")
     .replaceAll(" ", "\\ ");
+}
+
+function utf8Bytes(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
 }
 
 function isLengthValue(value: unknown): value is LengthValue {
