@@ -62,6 +62,25 @@ function assertBounded(rendered: ReturnType<typeof renderAt>, columns: number): 
   }
 }
 
+function tableSemanticIdentity(scene: ReturnType<typeof projectUi>) {
+  return scene.nodes
+    .filter((node) =>
+      ["grid", "row", "columnheader", "cell", "separator"].includes(node.semantics?.role ?? ""),
+    )
+    .map((node) => [node.semantics?.role, node.semantics?.name, node.id]);
+}
+
+function tableCellForRow(scene: ReturnType<typeof projectUi>, name: string, rowName: string) {
+  const row = scene.nodes.find((node) => node.semantics?.name === rowName);
+  if (row === undefined) throw new Error(`missing ${rowName}`);
+  return scene.nodes.find(
+    (node) =>
+      node.semantics?.role === "cell" &&
+      node.semantics.name === name &&
+      node.semantics.relationships.includes(row.id),
+  );
+}
+
 describe("@sytui/ui responsive table", () => {
   it("projects grid rows, cells, and column headers with accurate roles", () => {
     const table = tableAt(40);
@@ -304,5 +323,50 @@ describe("@sytui/ui responsive table", () => {
     const tableRows = table.scene.nodes.filter(isBodyRow);
     expect(tableRows.map((node) => node.semantics?.name)).toEqual(["row duplicate", "row other"]);
     expect(tableRows.filter((node) => node.style.interaction.focusable)).toHaveLength(1);
+  });
+
+  it("keeps keyed columns, rows, cells, and separators stable across renders", () => {
+    const source = {
+      id: "stable-table",
+      label: "stable",
+      viewportColumns: 80,
+      columns: [
+        { id: "name", label: "name" },
+        { id: "state", label: "state" },
+      ],
+      rows: [
+        { id: "build", cells: ["build", "ready"] },
+        { id: "test", cells: ["tests", "running"] },
+      ],
+    } as const;
+    const first = projectUi(Table(source));
+    const second = projectUi(Table(source));
+    expect(tableSemanticIdentity(second)).toEqual(tableSemanticIdentity(first));
+
+    const reordered = projectUi(
+      Table({
+        ...source,
+        columns: [source.columns[1], source.columns[0]],
+      }),
+    );
+    const firstNameCell = tableCellForRow(first, "name", "row build");
+    const reorderedNameCell = tableCellForRow(reordered, "name", "row build");
+    expect(firstNameCell?.id).toBe(reorderedNameCell?.id);
+  });
+
+  it("keeps the first duplicate column and preserves its source cell", () => {
+    const table = Table({
+      id: "duplicate-columns",
+      viewportColumns: 80,
+      columns: [
+        { id: "name", label: "Name" },
+        { id: "name", label: "Duplicate name" },
+        { id: "state", label: "State" },
+      ],
+      rows: [{ id: "build", cells: ["build", "ignored", "ready"] }],
+    });
+
+    expect(childAt(table, 0).children.map((cell) => cell.props.text)).toEqual(["Name", "State"]);
+    expect(childAt(table, 1).children.map((cell) => cell.props.text)).toEqual(["build", "ready"]);
   });
 });
