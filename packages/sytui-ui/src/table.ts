@@ -39,7 +39,7 @@ import {
 import { selectionCell, selectionMarker } from "./selection.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
-import type { CatalogueComponent, TableProps, UIPartStyle } from "./component-types.ts";
+import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
 import { mergeUIClassName, UI_THEME_GLYPHS } from "./theme.ts";
 
 const MIN_WIDE_COLUMN_WIDTH = 10;
@@ -49,28 +49,12 @@ export const MAX_TABLE_COLUMNS = 128;
 const generatedTableOwnerIds = new WeakMap<object, string>();
 let nextGeneratedTableOwnerId = 0n;
 
-type TablePartName =
-  | "root"
-  | "header"
-  | "body"
-  | "row"
-  | "cell"
-  | "separator"
-  | "empty"
-  | "loading";
-
-export type TablePartStyles = Readonly<Partial<Record<TablePartName, UIPartStyle>>>;
-
-type TableRenderProps = TableProps & {
-  readonly loading?: boolean;
-  readonly loadingLabel?: string;
-  readonly partStyles?: TablePartStyles;
-};
+type TableRenderProps = TableProps;
 
 /** A responsive table; caller bindings follow its single active row. */
 export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElement => {
   const ownerId = tableOwnerId(props);
-  const renderProps = props as TableRenderProps;
+  const renderProps = props;
   if (props.viewportColumns === undefined) {
     const fallback = renderTable(
       { ...renderProps, viewportColumns: boundedColumns(undefined) },

@@ -119,6 +119,7 @@ export type {
   TabsPartStyles,
   TableCell,
   TableColumn,
+  TablePartStyles,
   TableProps,
   TableRow,
   TabsProps,

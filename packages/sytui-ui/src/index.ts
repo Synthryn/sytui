@@ -349,6 +349,7 @@ export type {
   TabsPartStyles,
   TableCell,
   TableColumn,
+  TablePartStyles,
   TableProps,
   TableRow,
   TabsProps,
@@ -488,7 +489,14 @@ export {
   DEFAULT_SPLIT_PANE_COLUMNS,
   MAX_SPLIT_PANE_DIMENSION,
 } from "./split-pane.ts";
-export type { SplitPaneOrientation, SplitPaneProps } from "./split-pane.ts";
+export type { SplitPaneOrientation, SplitPanePartStyles, SplitPaneProps } from "./split-pane.ts";
+export type {
+  ResolvedVirtualizedListSelection,
+  VirtualizedListController,
+  VirtualizedListKey,
+  VirtualizedListPartStyles,
+  VirtualizedListSelectionState,
+} from "./virtualized-list-selection.ts";
 export {
   DEFAULT_RESIZABLE_REGION_COLUMNS,
   DEFAULT_RESIZABLE_REGION_ROWS,
