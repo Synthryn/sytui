@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadNativeBinding } from "./native.ts";
+import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 
 const MAX_STYLE_BUNDLE_BYTES = 8 * 1024 * 1024;
 const MAX_STYLE_BUNDLE_METADATA_BYTES = 64 * 1024;
@@ -19,23 +22,25 @@ export class EmbeddedStyleBundleError extends Error {
   }
 }
 
+export interface EmbeddedStyleBundleLoadOptions {
+  /** Override the package-local artifact for development-time loading. */
+  readonly artifactPath?: string | URL;
+  /** Metadata is a sibling `style-bundle.json` by default. */
+  readonly metadataPath?: string | URL;
+  /** Replace the native admission boundary in tests or another host. */
+  readonly validate?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
+}
+
 /** Read and validate the build-produced bundle without scanning source files. */
-export function loadEmbeddedStyleBundle(): Uint8Array {
-  const artifactPath = new URL("./style-bundle.bin", import.meta.url);
-  const metadataPath = new URL("./style-bundle.json", import.meta.url);
+export function loadEmbeddedStyleBundle(options: EmbeddedStyleBundleLoadOptions = {}): Uint8Array {
+  const artifactPath = options.artifactPath ?? new URL("./style-bundle.bin", import.meta.url);
+  const metadataPath = options.metadataPath ?? siblingMetadataPath(artifactPath);
   const bytes = readBundleBytes(artifactPath);
   const metadata = readBundleMetadata(metadataPath);
   validateMetadata(bytes, metadata);
-  const binding = loadNativeBinding();
-  const validator = binding.validateStyleBundle;
-  if (validator === undefined) {
-    throw new EmbeddedStyleBundleError(
-      "invalid",
-      "the loaded native artifact does not expose StyleBundle validation",
-    );
-  }
+  const validator = options.validate ?? nativeStyleBundleValidator;
   try {
-    const nativeMetadata = validator.call(binding, bytes);
+    const nativeMetadata = validator(bytes);
     if (
       nativeMetadata.revision !== metadata.revision ||
       nativeMetadata.bytes !== metadata.bytes ||
@@ -55,7 +60,31 @@ export function loadEmbeddedStyleBundle(): Uint8Array {
   return bytes;
 }
 
-function readBundleBytes(path: URL): Uint8Array {
+function nativeStyleBundleValidator(bytes: Uint8Array): NativeStyleBundleMetadata {
+  const binding = loadNativeBinding();
+  const validator = binding.validateStyleBundle;
+  if (validator === undefined) {
+    throw new EmbeddedStyleBundleError(
+      "invalid",
+      "the loaded native artifact does not expose StyleBundle validation",
+    );
+  }
+  return validator.call(binding, bytes);
+}
+
+function siblingMetadataPath(artifactPath: string | URL): string | URL {
+  if (artifactPath instanceof URL)
+    return pathToFileURL(siblingMetadataFilePath(fileURLToPath(artifactPath)));
+  return siblingMetadataFilePath(artifactPath);
+}
+
+function siblingMetadataFilePath(artifactPath: string): string {
+  const fileName = basename(artifactPath);
+  const metadataName = fileName === "style-bundle.bin" ? "style-bundle.json" : `${fileName}.json`;
+  return join(dirname(artifactPath), metadataName);
+}
+
+function readBundleBytes(path: string | URL): Uint8Array {
   let size: number;
   try {
     const metadata = lstatSync(path);
@@ -93,7 +122,7 @@ function readBundleBytes(path: URL): Uint8Array {
   return bytes;
 }
 
-function readBundleMetadata(path: URL): Readonly<Record<string, unknown>> {
+function readBundleMetadata(path: string | URL): Readonly<Record<string, unknown>> {
   try {
     const metadata = lstatSync(path);
     if (

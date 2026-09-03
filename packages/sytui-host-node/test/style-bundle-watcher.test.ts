@@ -1,0 +1,232 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  createStyleBundleWatcher,
+  type StyleBundleWatch,
+  type StyleBundleWatcher,
+} from "../src/index.ts";
+
+interface WatchFixture {
+  readonly emit: (filename?: string) => void;
+  readonly close: ReturnType<typeof vi.fn<() => void>>;
+  readonly watch: StyleBundleWatch;
+}
+
+function watchFixture(): WatchFixture {
+  const listeners: Array<(eventType: string, filename: string | Buffer | null) => void> = [];
+  const close = vi.fn<() => void>();
+  const watch = ((
+    _path: string,
+    _options: Readonly<{ readonly persistent: boolean }>,
+    listener: (eventType: string, filename: string | Buffer | null) => void,
+  ) => {
+    listeners.push(listener);
+    return { close, on: vi.fn<() => void>() };
+  }) as StyleBundleWatch;
+  return {
+    emit: (filename = "style-bundle.bin") => {
+      for (const listener of listeners) listener("change", filename);
+    },
+    close,
+    watch,
+  };
+}
+
+function decodeInitial(bytes: Uint8Array): string {
+  return String(bytes[0]);
+}
+
+function initialPublish(): void {
+  throw new Error("publish failed");
+}
+
+function initialInvalidate(): void {
+  return undefined;
+}
+
+type Decoder = (bytes: Uint8Array) => string | Promise<string>;
+
+function nextDecoder(decoders: Decoder[]): Decoder {
+  const decoder = decoders.shift();
+  return decoder ?? (() => "unexpected decoder call");
+}
+
+function watcherFixture(
+  options: {
+    readonly bytes?: number;
+    readonly decoder?: (
+      bytes: Uint8Array,
+      context: { readonly generation: number; readonly artifactPath: string },
+    ) => string | Promise<string>;
+    readonly publisher?: (value: string) => void | Promise<void>;
+    readonly invalidate?: () => void | Promise<void>;
+    readonly onDiagnostic?: (message: string) => void;
+  } = {},
+): {
+  readonly watcher: StyleBundleWatcher<string>;
+  readonly fixture: WatchFixture;
+  readonly setBytes: (value: number) => void;
+  readonly loads: ReturnType<typeof vi.fn<() => Uint8Array>>;
+  readonly published: ReturnType<typeof vi.fn<(value: string) => void | Promise<void>>>;
+  readonly invalidations: ReturnType<typeof vi.fn<() => void | Promise<void>>>;
+  readonly diagnostics: string[];
+} {
+  const fixture = watchFixture();
+  let byte = options.bytes ?? 1;
+  const loads = vi.fn<() => Uint8Array>(() => new Uint8Array([byte]));
+  const published = vi.fn<(value: string) => void | Promise<void>>(
+    options.publisher ?? (() => undefined),
+  );
+  const invalidations = vi.fn<() => void | Promise<void>>(options.invalidate ?? (() => undefined));
+  const diagnostics: string[] = [];
+  const watcher = createStyleBundleWatcher({
+    artifactPath: "/tmp/style-bundle.bin",
+    debounceMs: 10,
+    load: loads,
+    decoder: options.decoder ?? ((bytes) => String(bytes[0])),
+    publisher: (value) => published(value),
+    invalidate: () => invalidations(),
+    onDiagnostic: (diagnostic) => {
+      diagnostics.push(options.onDiagnostic === undefined ? diagnostic.message : "reported");
+      options.onDiagnostic?.(diagnostic.message);
+    },
+    watch: fixture.watch,
+  });
+  return {
+    watcher,
+    fixture,
+    setBytes: (value) => {
+      byte = value;
+    },
+    loads,
+    published,
+    invalidations,
+    diagnostics,
+  };
+}
+
+describe("style bundle watcher", () => {
+  it("loads initially, debounces changes, and preserves the mounted value", async () => {
+    vi.useFakeTimers();
+    const state = watcherFixture();
+    await state.watcher.ready;
+
+    expect(state.watcher.snapshot.accepted).toBe("1");
+    expect(state.published).toHaveBeenCalledTimes(1);
+    expect(state.invalidations).toHaveBeenCalledTimes(1);
+
+    state.setBytes(2);
+    state.fixture.emit();
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(9);
+    expect(state.loads).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await state.watcher.whenIdle();
+
+    expect(state.watcher.snapshot.accepted).toBe("2");
+    expect(state.loads).toHaveBeenCalledTimes(2);
+    expect(state.invalidations).toHaveBeenCalledTimes(2);
+    state.watcher.dispose();
+    vi.useRealTimers();
+  });
+
+  it("retains the last accepted bundle across failure and recovers", async () => {
+    vi.useFakeTimers();
+    let decode = decodeInitial;
+    const state = watcherFixture({
+      decoder: (bytes) => decode(bytes),
+    });
+    await state.watcher.ready;
+    decode = () => {
+      throw new Error("bad style source");
+    };
+    state.setBytes(2);
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(10);
+    await state.watcher.whenIdle();
+
+    expect(state.watcher.snapshot.accepted).toBe("1");
+    expect(state.watcher.lastDiagnostic?.phase).toBe("decode");
+    expect(state.diagnostics).toEqual(["bad style source"]);
+
+    decode = (bytes) => String(bytes[0]);
+    state.setBytes(3);
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(10);
+    await state.watcher.whenIdle();
+    expect(state.watcher.snapshot.accepted).toBe("3");
+    expect(state.invalidations).toHaveBeenCalledTimes(2);
+    state.watcher.dispose();
+    vi.useRealTimers();
+  });
+
+  it("does not publish a stale asynchronous generation", async () => {
+    vi.useFakeTimers();
+    const first = Promise.withResolvers<string>();
+    const decodeResults: Decoder[] = [() => first.promise, (bytes) => String(bytes[0])];
+    const state = watcherFixture({
+      decoder: (bytes) => nextDecoder(decodeResults)(bytes),
+    });
+
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(10);
+    state.setBytes(2);
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(10);
+    first.resolve("stale");
+    await state.watcher.whenIdle();
+
+    expect(state.published).toHaveBeenCalledWith("2");
+    expect(state.published).not.toHaveBeenCalledWith("stale");
+    state.watcher.dispose();
+    vi.useRealTimers();
+  });
+
+  it("reports publisher and invalidation failures without discarding accepted state", async () => {
+    vi.useFakeTimers();
+    let publish = initialPublish;
+    let invalidate = initialInvalidate;
+    const state = watcherFixture({
+      publisher: () => publish(),
+      invalidate: () => invalidate(),
+    });
+    await state.watcher.ready;
+    expect(state.watcher.lastDiagnostic?.phase).toBe("publish");
+    expect(state.watcher.snapshot.accepted).toBeNull();
+
+    publish = () => undefined;
+    invalidate = () => {
+      throw new Error("invalidate failed");
+    };
+    state.setBytes(2);
+    state.fixture.emit();
+    await vi.advanceTimersByTimeAsync(10);
+    await state.watcher.whenIdle();
+
+    expect(state.watcher.snapshot.accepted).toBe("2");
+    expect(state.watcher.lastDiagnostic?.phase).toBe("invalidate");
+    expect(state.diagnostics).toEqual(["publish failed", "invalidate failed"]);
+    state.watcher.dispose();
+    vi.useRealTimers();
+  });
+
+  it("swallows callback failures and stops all post-dispose work", async () => {
+    vi.useFakeTimers();
+    const gate = Promise.withResolvers<string>();
+    const state = watcherFixture({
+      decoder: () => gate.promise,
+      onDiagnostic: () => {
+        throw new Error("diagnostic callback failed");
+      },
+    });
+    state.watcher.dispose();
+    gate.resolve("late");
+    await state.watcher.whenIdle();
+    expect(state.published).not.toHaveBeenCalled();
+    expect(state.invalidations).not.toHaveBeenCalled();
+    expect(state.fixture.close).toHaveBeenCalledTimes(1);
+    state.watcher.stop();
+    expect(state.fixture.close).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});
