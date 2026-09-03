@@ -1,5 +1,6 @@
 import type { NativeSessionHandle } from "./native.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
+import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 
 export interface NativeSessionOptions {
@@ -47,6 +48,8 @@ export interface NativeSessionConstructor {
 export interface NativeBindingCandidate extends Readonly<Record<string, unknown>> {
   readonly NativeSession: NativeSessionConstructor;
   readonly create: (...args: readonly unknown[]) => unknown;
+  readonly NativeCustomPaintRegistry?: new () => unknown;
+  readonly CustomPaintRegistry?: new () => unknown;
 }
 
 export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
@@ -98,6 +101,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
 export interface NativeBinding {
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
+  readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<

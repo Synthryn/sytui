@@ -270,6 +270,8 @@ export {
   isLoadedNativeSession,
   resolveNativeArtifactPath,
 } from "./native.ts";
+export { createNativeCustomPaintRegistry } from "./custom-paint.ts";
+export type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 export type {
   NativeBinding,

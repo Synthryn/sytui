@@ -40,6 +40,7 @@ mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
 mod screen;
+mod style_bundle;
 mod style_cache;
 mod style_cascade;
 mod style_catalog;
@@ -292,6 +293,16 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
+};
+pub use style_bundle::{
+    CURRENT_STYLE_BUNDLE_REVISION, MAX_STYLE_BUNDLE_BYTES, MAX_STYLE_BUNDLE_DIAGNOSTICS,
+    MAX_STYLE_BUNDLE_PROGRAM_PROVENANCE, MAX_STYLE_BUNDLE_PROGRAMS, MAX_STYLE_BUNDLE_PROVENANCE,
+    MAX_STYLE_BUNDLE_SOURCE_BYTES, MAX_STYLE_BUNDLE_STRING_BYTES, MAX_STYLE_BUNDLE_THEME_TOKENS,
+    STYLE_BUNDLE_MAGIC, StyleBundle, StyleBundleBuilder, StyleBundleDeclaration,
+    StyleBundleDiagnostic, StyleBundleError, StyleBundleErrorKind, StyleBundleInputIdentity,
+    StyleBundleParameter, StyleBundleParameterId, StyleBundleProgram, StyleBundleProgramId,
+    StyleBundleSourceProvenance, StyleBundleTheme, StyleBundleThemeToken,
+    StyleBundleTokenProvenance, StyleBundleValue,
 };
 pub use style_cache::{
     DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCache, StyleCacheContext,

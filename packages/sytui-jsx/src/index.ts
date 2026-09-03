@@ -113,6 +113,21 @@ export type {
   SliceStyleParameterLength,
   SliceStyleParameterValue,
 } from "./mutation-slice.ts";
+export {
+  createStyleParameterHandle,
+  setStyleParameters,
+  styleParameterMutation,
+} from "./style-variables.ts";
+export type {
+  StyleParameterBatchResult,
+  StyleParameterDescriptor,
+  StyleParameterHandle,
+  StyleParameterKind,
+  StyleParameterMutation,
+  StyleParameterSchema,
+  StyleParameterValue,
+  StyleParameterValueForSchema,
+} from "./style-variables.ts";
 export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
 export type {
   HostIdentityErrorCode,

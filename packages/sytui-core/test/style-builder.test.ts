@@ -1,0 +1,202 @@
+import { describe, expect, it } from "vitest";
+
+import catalog from "../../../spec/sytui/styleir-layout-catalog.json" with { type: "json" };
+
+import {
+  createInlineStyleBuilder,
+  defineInlineStyle,
+  INLINE_STYLE_CATALOG,
+  MAX_INLINE_STYLE_SOURCE_BYTES,
+  MAX_INLINE_STYLE_TOKEN_BYTES,
+  type InlineStyle,
+  type InlineStylePropertyMetadata,
+  type InlineStyleValueKind,
+} from "../src/style-builder.ts";
+
+const validTypedStyle = {
+  width: { kind: "cells", value: 4 },
+  opacity: 0.5,
+  display: "flex",
+} satisfies InlineStyle;
+// @ts-expect-error Context-only and unsupported catalog properties are not authorable.
+const invalidTypedStyle: InlineStyle = { hover: true, "background-gradient": "none" };
+void validTypedStyle;
+void invalidTypedStyle;
+function checkInvalidBuilderValue(): void {
+  // @ts-expect-error Enum values come from the canonical registry.
+  createInlineStyleBuilder().set("direction", "diagonal");
+}
+void checkInvalidBuilderValue;
+
+const EXPECTED_REGISTRY_CATALOG = catalog.entries
+  .filter(
+    (entry) =>
+      ownValue(entry, "access") === "authorable" && ownValue(entry, "support") === "accepted",
+  )
+  .map((entry) => registryMetadata(entry))
+  .toSorted((left, right) => compareNames(left.name, right.name));
+
+describe("typed inline style builder", () => {
+  it("serializes registry values as deterministic Rust utility declarations", () => {
+    const style: InlineStyle = {
+      direction: "row",
+      width: { kind: "cells", value: 20 },
+      gap: { kind: "cells", value: 2 },
+      color: "text",
+      "background-color": "surface",
+    };
+
+    expect(defineInlineStyle(style)).toBe(
+      "[background-color:surface] [color:text] [direction:row] [gap:2c] [width:20c]",
+    );
+  });
+
+  it("keeps builder updates ordered for the Rust inline cascade", () => {
+    const builder = createInlineStyleBuilder({ width: { kind: "cells", value: 4 } });
+    builder.set("width", { kind: "cells", value: 12 }).set("opacity", 0.5);
+
+    expect(builder.build()).toBe("[opacity:0.5] [width:4c] [width:12c]");
+  });
+
+  it("escapes arbitrary text before it reaches the Rust scanner", () => {
+    expect(defineInlineStyle({ "grid-template-columns": "minmax(1c, 2c) 1fr" })).toBe(
+      "[grid-template-columns:minmax\\(1c,\\ 2c\\)\\ 1fr]",
+    );
+  });
+
+  it("rejects unsupported properties and malformed values at runtime", () => {
+    const unsupported: InlineStyle = {};
+    Object.defineProperty(unsupported, "background-gradient", { value: "none", enumerable: true });
+    expect(() => defineInlineStyle(unsupported)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+
+    const malformed: InlineStyle = {};
+    Object.defineProperty(malformed, "opacity", { value: 2, enumerable: true });
+    expect(() => defineInlineStyle(malformed)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+  });
+
+  it("enforces the Rust tokenizer token and source byte bounds", () => {
+    const value = "a".repeat(MAX_INLINE_STYLE_TOKEN_BYTES - "[color:]".length);
+    expect(defineInlineStyle({ color: value })).toBe(`[color:${value}]`);
+
+    const oversizedToken = "a".repeat(MAX_INLINE_STYLE_TOKEN_BYTES - "[color:]".length + 1);
+    expect(() => defineInlineStyle({ color: oversizedToken })).toThrow(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    );
+
+    const sourceAtLimit = createInlineStyleBuilder();
+    for (let index = 0; index < 1_169; index += 1) {
+      sourceAtLimit.set("color", "token");
+    }
+    sourceAtLimit.set("color", "aaaaaaaaaa");
+    expect(sourceAtLimit.build()).toHaveLength(MAX_INLINE_STYLE_SOURCE_BYTES);
+
+    sourceAtLimit.set("color", "aaaaaaaaaaa");
+    expect(() => sourceAtLimit.build()).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+  });
+
+  it("keeps the builder catalog synchronized with the canonical registry", () => {
+    const actual = INLINE_STYLE_CATALOG.toSorted((left, right) =>
+      compareNames(left.name, right.name),
+    );
+    expect(actual).toEqual(EXPECTED_REGISTRY_CATALOG);
+  });
+});
+
+function registryMetadata(entry: object): InlineStylePropertyMetadata {
+  const name = stringValue(ownValue(entry, "name"));
+  const valueKind = valueKindValue(ownValue(entry, "valueKind"));
+  const schema = recordValue(ownValue(entry, "schema"));
+  if (valueKind === "length") {
+    return {
+      name,
+      valueKind,
+      bounds: [
+        numberValue(ownValue(schema, "maxFixed")),
+        numberValue(ownValue(schema, "maxPercent")),
+        numberValue(ownValue(schema, "maxFlexWeight")),
+      ],
+    };
+  }
+  if (valueKind === "integer") {
+    return {
+      name,
+      valueKind,
+      bounds: [numberValue(ownValue(schema, "min")), numberValue(ownValue(schema, "max"))],
+    };
+  }
+  if (valueKind === "fixed-point") {
+    return {
+      name,
+      valueKind,
+      bounds: [
+        numberValue(ownValue(schema, "scale")),
+        numberValue(ownValue(schema, "minRaw")),
+        numberValue(ownValue(schema, "maxRaw")),
+      ],
+    };
+  }
+  if (valueKind === "text") {
+    return {
+      name,
+      valueKind,
+      maxBytes: numberValue(ownValue(schema, "maxBytes")),
+    };
+  }
+  if (valueKind === "enum") {
+    return {
+      name,
+      valueKind,
+      enumValues: stringArray(ownValue(schema, "values")),
+    };
+  }
+  return { name, valueKind };
+}
+
+function ownValue(value: object, key: string): unknown {
+  return Object.getOwnPropertyDescriptor(value, key)?.value;
+}
+
+function recordValue(value: unknown): Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("catalog schema must be an object");
+  }
+  return Object.fromEntries(Object.entries(value));
+}
+
+function stringValue(value: unknown): string {
+  if (typeof value !== "string") throw new Error("catalog value must be a string");
+  return value;
+}
+
+function numberValue(value: unknown): number {
+  if (typeof value !== "number") throw new Error("catalog value must be a number");
+  return value;
+}
+
+function valueKindValue(value: unknown): InlineStyleValueKind {
+  const kind = stringValue(value);
+  if (
+    kind === "boolean" ||
+    kind === "color" ||
+    kind === "fixed-point" ||
+    kind === "length" ||
+    kind === "integer" ||
+    kind === "semantic-color" ||
+    kind === "text" ||
+    kind === "enum"
+  ) {
+    return kind;
+  }
+  throw new Error("catalog value has an unsupported kind");
+}
+
+function stringArray(value: unknown): readonly string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+    throw new Error("catalog value must be a string array");
+  }
+  return value;
+}
+
+function compareNames(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}

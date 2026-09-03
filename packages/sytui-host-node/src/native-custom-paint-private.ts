@@ -1,0 +1,125 @@
+/** Raw typed records emitted by the native custom PaintIR registry. */
+export interface NativeCustomPaintColor {
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+  readonly alpha?: number | null;
+}
+
+export interface NativeCustomPaintPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface NativeCustomPaintRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface NativeCustomPaintPathCommand {
+  readonly kind: string;
+  readonly point?: NativeCustomPaintPoint | null;
+  readonly control?: NativeCustomPaintPoint | null;
+  readonly controlA?: NativeCustomPaintPoint | null;
+  readonly controlB?: NativeCustomPaintPoint | null;
+  readonly to?: NativeCustomPaintPoint | null;
+}
+
+export interface NativeCustomPaintPayload {
+  readonly kind: string;
+  readonly color?: NativeCustomPaintColor | null;
+  readonly text?: string | null;
+  readonly commands?: readonly NativeCustomPaintPathCommand[] | null;
+  readonly fill?: NativeCustomPaintColor | null;
+}
+
+export interface NativeCustomPaintCellFallback {
+  readonly kind: string;
+  readonly color?: NativeCustomPaintColor | null;
+  readonly text?: string | null;
+  readonly foreground?: NativeCustomPaintColor | null;
+  readonly background?: NativeCustomPaintColor | null;
+}
+
+export interface NativeCustomPaintFallback {
+  readonly kind: string;
+  readonly cell?: NativeCustomPaintCellFallback | null;
+  readonly capability?: string | null;
+}
+
+export interface NativeCustomPaintSemantics {
+  readonly role: string;
+  readonly label: string;
+  readonly value?: string | null;
+  readonly description?: string | null;
+}
+
+export interface NativeCustomPaintRegistrationInput {
+  readonly id: string;
+  readonly revision: string;
+  readonly payload: string;
+  readonly fallback?: NativeCustomPaintFallback | null;
+}
+
+export interface NativeCustomPaintRegistration {
+  readonly contractId?: string;
+  readonly contract_id?: string;
+  readonly id: string;
+  readonly revision: string;
+  readonly payload: string;
+  readonly fallback?: NativeCustomPaintFallback | null;
+}
+
+export interface NativeCustomPaintNodeRequest {
+  readonly id: string;
+  readonly revision: string;
+  readonly payload: NativeCustomPaintPayload;
+  readonly bounds: NativeCustomPaintRect;
+  readonly clip?: NativeCustomPaintRect | null;
+  readonly damage: NativeCustomPaintRect;
+  readonly semantics: NativeCustomPaintSemantics;
+}
+
+export interface NativeCustomPaintUsage {
+  readonly payloadBytes?: number;
+  readonly payload_bytes?: number;
+  readonly pathCommands?: number;
+  readonly path_commands?: number;
+  readonly textBytes?: number;
+  readonly text_bytes?: number;
+  readonly semanticBytes?: number;
+  readonly semantic_bytes?: number;
+}
+
+export interface NativeCustomPaintNode {
+  readonly contractId?: string;
+  readonly contract_id?: string;
+  readonly id: string;
+  readonly revision: string;
+  readonly payloadKind?: string;
+  readonly payload_kind?: string;
+  readonly payload: NativeCustomPaintPayload;
+  readonly bounds: NativeCustomPaintRect;
+  readonly clip?: NativeCustomPaintRect | null;
+  readonly damage: NativeCustomPaintRect;
+  readonly visibleBounds?: NativeCustomPaintRect | null;
+  readonly visible_bounds?: NativeCustomPaintRect | null;
+  readonly semantics: NativeCustomPaintSemantics;
+  readonly fallback?: NativeCustomPaintFallback | null;
+  readonly requiredCapability?: string | null;
+  readonly required_capability?: string | null;
+  readonly registered: boolean;
+  readonly usage: NativeCustomPaintUsage;
+}
+
+export interface NativeCustomPaintRegistryHandle {
+  readonly register: (registration: NativeCustomPaintRegistrationInput) => unknown;
+  readonly instantiate: (request: NativeCustomPaintNodeRequest) => unknown;
+  readonly node: (request: NativeCustomPaintNodeRequest) => unknown;
+}
+
+export interface NativeCustomPaintRegistryConstructor {
+  new (): unknown;
+}

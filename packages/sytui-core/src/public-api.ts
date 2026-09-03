@@ -162,6 +162,32 @@ export {
   createCustomSurfaceExtension,
   CUSTOM_SURFACE_DEFAULT_LIMITS,
 } from "./custom-surface.ts";
+export {
+  createCustomPaintRegistry,
+  createCustomPaintRegistryExtension,
+  CURRENT_CUSTOM_PAINT_REVISION,
+  CUSTOM_PAINT_CONTRACT_ID,
+} from "./custom-paint.ts";
+export type {
+  CustomPaintCapability,
+  CustomPaintCellFallback,
+  CustomPaintColor,
+  CustomPaintFallback,
+  CustomPaintNativeRegistryAdapter,
+  CustomPaintNode,
+  CustomPaintNodeInput,
+  CustomPaintPathCommand,
+  CustomPaintPayload,
+  CustomPaintPayloadKind,
+  CustomPaintPoint,
+  CustomPaintRect,
+  CustomPaintRegistration,
+  CustomPaintRegistrationInput,
+  CustomPaintRegistry,
+  CustomPaintSemantics,
+  CustomPaintSemanticRole,
+  CustomPaintUsage,
+} from "./custom-paint.ts";
 export type {
   CustomSurface,
   CustomSurfaceCell,
@@ -219,6 +245,12 @@ export {
   toDeclaredStyle,
 } from "./style.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "./style-dx.ts";
+export {
+  createInlineStyleBuilder,
+  defineInlineStyle,
+  MAX_INLINE_STYLE_SOURCE_BYTES,
+  MAX_INLINE_STYLE_TOKEN_BYTES,
+} from "./style-builder.ts";
 export type {
   ThemeColorDepth,
   ThemeGlyphName,
@@ -229,6 +261,13 @@ export type {
   ThemeToken,
   ThemeTokenName,
 } from "./style-dx.ts";
+export type {
+  InlineStyle,
+  InlineStyleBuilder,
+  InlineStyleProperty,
+  InlineStyleSource,
+  InlineStyleValue,
+} from "./style-builder.ts";
 export type {
   AuthorStyle,
   ColorDepth,

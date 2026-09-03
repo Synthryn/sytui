@@ -25,7 +25,8 @@ import {
   type NativeArtifactIdentity,
 } from "./native-artifact-identity.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
-import { loadedNativeSession } from "./native-binding.ts";
+import { loadedNativeCustomPaintRegistry, loadedNativeSession } from "./native-binding.ts";
+import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type {
   NativeBindingCandidate,
   NativeOptionalSessionMethods,
@@ -336,6 +337,8 @@ export interface NativeBinding {
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
+  /** Native registry for typed custom PaintIR nodes, when supported. */
+  readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
 }
 export type NativeLoaderErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
@@ -852,6 +855,8 @@ export function asNativeBinding(
   }
   const create = candidate.create;
   const nativeSessionConstructor = candidate.NativeSession;
+  const nativeCustomPaintRegistryConstructor =
+    candidate.NativeCustomPaintRegistry ?? candidate.CustomPaintRegistry;
   let binding: NativeBinding | undefined;
   const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
     if (receiver !== binding) {
@@ -860,6 +865,14 @@ export function asNativeBinding(
   };
   const createdBinding: NativeBinding = {
     NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
+    ...(typeof nativeCustomPaintRegistryConstructor === "function"
+      ? {
+          NativeCustomPaintRegistry: loadedNativeCustomPaintRegistry(
+            nativeCustomPaintRegistryConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
       return nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity);
