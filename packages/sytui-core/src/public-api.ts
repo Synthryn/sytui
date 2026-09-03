@@ -219,6 +219,7 @@ export {
   toDeclaredStyle,
 } from "./style.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "./style-dx.ts";
+export { createInlineStyleBuilder, defineInlineStyle } from "./style-builder.ts";
 export type {
   ThemeColorDepth,
   ThemeGlyphName,
@@ -229,6 +230,13 @@ export type {
   ThemeToken,
   ThemeTokenName,
 } from "./style-dx.ts";
+export type {
+  InlineStyle,
+  InlineStyleBuilder,
+  InlineStyleProperty,
+  InlineStyleSource,
+  InlineStyleValue,
+} from "./style-builder.ts";
 export type {
   AuthorStyle,
   ColorDepth,
