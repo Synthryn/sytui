@@ -290,7 +290,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
             item.commandId ?? "tabs.select",
             `select ${item.label}`,
             disabled,
-            ["Enter", " ", "ArrowLeft", "ArrowRight"],
+            ["Enter", " ", "ArrowLeft", "ArrowRight", "Home", "End"],
             collectionActionId(options.ownerId, "tab", itemKey, index),
           ),
         ],

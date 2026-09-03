@@ -91,6 +91,7 @@ export function selectionSnapshot(
   controlled: boolean,
   revision: bigint,
   base?: SelectionSnapshot,
+  requestedFocusedId?: string | null,
 ): SelectionSnapshot {
   const activeId = validAnchor(items, requestedActiveId) ? requestedActiveId : null;
   const selectedIds = normalizeSelectedIds(
@@ -109,6 +110,12 @@ export function selectionSnapshot(
     requestedAnchorId !== null && validAnchor(items, requestedAnchorId)
       ? requestedAnchorId
       : (selectedIds[0] ?? null);
+  const focusedId =
+    requestedFocusedId === undefined
+      ? activeId
+      : requestedFocusedId !== null && validAnchor(items, requestedFocusedId)
+        ? requestedFocusedId
+        : activeId;
   return Object.freeze({
     ...(base === undefined ? {} : base),
     kind: "selection" as const,
@@ -118,7 +125,7 @@ export function selectionSnapshot(
     activeIndex: activeId === null ? -1 : items.findIndex((item) => item.id === activeId),
     selectedIndices: Object.freeze(selectedIndices),
     activeId,
-    focusedId: activeId,
+    focusedId,
     selectedId: selectedIds[0] ?? null,
     selectedIds,
     selectionMode,
@@ -336,6 +343,7 @@ export function hasModifier(
 export function sameSnapshotContent(left: SelectionSnapshot, right: SelectionSnapshot): boolean {
   return (
     left.activeId === right.activeId &&
+    left.focusedId === right.focusedId &&
     left.selectionAnchorId === right.selectionAnchorId &&
     left.selectionMode === right.selectionMode &&
     left.loop === right.loop &&

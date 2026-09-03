@@ -19,6 +19,7 @@ import {
   dispatchResult,
   enabledIds,
   enabledIndex,
+  enabledIndices,
   initialActiveId,
   initialAnchorId,
   initialSelectedIds,
@@ -204,6 +205,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
         this.snapshot.controlled,
         this.nextRevision(),
         this.snapshot,
+        this.snapshot.focusedId,
       );
       if (sameSnapshotContent(this.snapshot, next)) return success(this.snapshot);
       return this.commit(next);
@@ -244,6 +246,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       this.snapshot.controlled,
       this.nextRevision(),
       this.snapshot,
+      this.snapshot.focusedId,
     );
     this.#selectionExplicit = true;
     return this.commit(next);
@@ -301,6 +304,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
         this.snapshot.controlled,
         this.nextRevision(),
         this.snapshot,
+        this.snapshot.focusedId,
       );
       this.#selectionExplicit = true;
       if (sameSnapshotContent(this.snapshot, next)) return success(this.snapshot);
@@ -336,6 +340,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
         this.snapshot.controlled,
         this.nextRevision(),
         this.snapshot,
+        itemId,
       );
       return this.commit(next);
     } catch (cause: unknown) {
@@ -399,6 +404,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       this.snapshot.controlled,
       this.nextRevision(),
       this.snapshot,
+      this.snapshot.focusedId,
     );
     return this.commitSelectionResult(this.snapshot, next, command.commandId, "clear", null);
   }
@@ -423,6 +429,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       this.snapshot.controlled,
       this.nextRevision(),
       this.snapshot,
+      this.snapshot.focusedId,
     );
     return this.commitSelectionResult(
       this.snapshot,
@@ -471,6 +478,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       this.snapshot.controlled,
       this.nextRevision(),
       this.snapshot,
+      itemId,
     );
     const eventKind: SelectionEventKind = command.extend
       ? "range"
@@ -510,6 +518,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       this.snapshot.controlled,
       this.nextRevision(),
       this.snapshot,
+      nextItem.id,
     );
     return this.commitSelectionResult(
       previous,
@@ -552,13 +561,24 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
 export class TabsController extends SelectionController {
   readonly #activationMode: TabsActivationMode;
   #focusedIndex: number;
-  #focusedItemId: string | undefined;
+  #focusedItemId: string | null;
 
   constructor(options: TabsControllerOptions) {
     super(options);
-    this.#activationMode = options.activationMode ?? "automatic";
-    this.#focusedIndex = this.snapshot.activeIndex;
-    this.#focusedItemId = this.snapshot.items[this.#focusedIndex]?.id;
+    const activationMode =
+      options.activationMode === undefined ? "automatic" : options.activationMode;
+    if (activationMode !== "automatic" && activationMode !== "manual") {
+      throw new ControllerInputError("activationMode must be automatic or manual");
+    }
+    this.#activationMode = activationMode;
+    this.#focusedIndex = super.snapshot.activeIndex;
+    this.#focusedItemId = super.snapshot.focusedId;
+  }
+
+  override get snapshot(): SelectionSnapshot {
+    const snapshot = super.snapshot;
+    if (snapshot.focusedId === this.#focusedItemId) return snapshot;
+    return Object.freeze({ ...snapshot, focusedId: this.#focusedItemId });
   }
 
   get activationMode(): TabsActivationMode {
@@ -567,7 +587,7 @@ export class TabsController extends SelectionController {
 
   /** Focus may lead selection when manual activation is enabled. */
   get focusedIndex(): number {
-    if (this.#focusedItemId !== undefined) {
+    if (this.#focusedItemId !== null) {
       const itemIndex = this.snapshot.items.findIndex(
         (item) => item.id === this.#focusedItemId && item.disabled !== true,
       );
@@ -607,18 +627,88 @@ export class TabsController extends SelectionController {
       const navigation = tabNavigation(input);
       if (navigation !== undefined) return this.navigate(navigation);
     }
-    const result = super.dispatch(input);
-    this.syncFocus(result);
-    return result;
+    return this.dispatchPrepared(input);
   }
 
   private forward(
     input: Extract<ControllerInput, { readonly kind: "keyboard" }>,
     key: "ArrowUp" | "ArrowDown",
   ): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
-    const result = super.dispatch({ ...input, key });
-    this.syncFocus(result);
+    return this.dispatchPrepared({ ...input, key });
+  }
+
+  override setItems(items: readonly ControllerItem[]): ControllerResult<SelectionSnapshot> {
+    const previous = this.#focusedItemId;
+    let normalized: readonly ControllerItem[];
+    try {
+      normalized = validateItems(items);
+    } catch {
+      return super.setItems(items);
+    }
+    const activeId = retainedActiveId(
+      normalized,
+      this.snapshot.activeId,
+      this.snapshot.activeIndex,
+    );
+    this.#focusedItemId = retainedFocusedId(normalized, previous, activeId);
+    const result = super.setItems(normalized);
+    if (!result.ok) this.#focusedItemId = previous;
     return result;
+  }
+
+  override focus(itemId: string): ControllerResult<SelectionSnapshot> {
+    const previous = this.#focusedItemId;
+    this.#focusedItemId = itemId;
+    if (this.snapshot.activeId === itemId) {
+      if (this.snapshot.focusedId === itemId) return success(this.snapshot);
+      const committed = this.commit(
+        Object.freeze({
+          ...this.snapshot,
+          focusedId: itemId,
+          revision: this.nextRevision(),
+        }),
+      );
+      if (!committed.ok) this.#focusedItemId = previous;
+      return committed;
+    }
+    const result = super.focus(itemId);
+    if (!result.ok) this.#focusedItemId = previous;
+    return result;
+  }
+
+  private dispatchPrepared(
+    input: ControllerInput,
+  ): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
+    const previous = this.#focusedItemId;
+    const next = this.focusIdForInput(input);
+    if (next !== undefined) this.#focusedItemId = next;
+    const result = super.dispatch(input);
+    if (!result.ok) this.#focusedItemId = previous;
+    else this.syncFocus(result);
+    return result;
+  }
+
+  private focusIdForInput(input: ControllerInput): string | undefined {
+    const command = commandFor(input);
+    if (!command.ok) return undefined;
+    if (
+      command.value.kind === "move" ||
+      command.value.kind === "first" ||
+      command.value.kind === "last"
+    ) {
+      const next = nextNavigationIndex(this.snapshot, command.value);
+      return next.ok ? this.snapshot.items[next.value]?.id : undefined;
+    }
+    if (command.value.kind === "select") {
+      const target = resolveTarget(
+        this.snapshot.items,
+        command.value.target,
+        this.snapshot.activeIndex,
+        "selection.select",
+      );
+      return target.ok ? this.snapshot.items[target.value]?.id : undefined;
+    }
+    return undefined;
   }
 
   private navigate(
@@ -678,8 +768,18 @@ export class TabsController extends SelectionController {
   private syncFocus(result: ControllerResult<ControllerDispatch<SelectionSnapshot>>): void {
     if (!result.ok) return;
     this.#focusedIndex = result.value.snapshot.activeIndex;
-    this.#focusedItemId = this.snapshot.items[this.#focusedIndex]?.id;
+    this.#focusedItemId = result.value.snapshot.focusedId;
   }
+}
+
+function retainedFocusedId(
+  items: readonly ControllerItem[],
+  focusedId: string | null,
+  fallbackId: string | null,
+): string | null {
+  if (focusedId !== null && enabledIndex(items, focusedId) >= 0) return focusedId;
+  if (fallbackId !== null && enabledIndex(items, fallbackId) >= 0) return fallbackId;
+  return items.find((item) => item.disabled !== true)?.id ?? null;
 }
 
 type TabNavigation =
