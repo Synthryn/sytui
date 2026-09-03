@@ -1,26 +1,37 @@
 import { DEFINITIONS } from "./definitions.ts";
+import { CATALOGUE_RECIPE_PRECEDENCE, createCatalogueContract } from "./registry-support.ts";
 import type {
+  CatalogueContract,
   CatalogueComponentEntry,
   CatalogueDefinition,
   CatalogueManifest,
 } from "./registry-types.ts";
 
 /** The immutable revision of the public SyTUI component catalogue. */
-export const CATALOGUE_REVISION = "0.1" as const;
+export const CATALOGUE_REVISION = "0.2" as const;
 /** Alias that makes the versioned contract explicit at call sites. */
 export const COMPONENT_CATALOGUE_REVISION = CATALOGUE_REVISION;
 
 export type {
+  CatalogueContract,
   CatalogueComponentEntry,
   CatalogueDefinition,
+  CatalogueEventName,
   CatalogueExample,
   CatalogueGroup,
   CatalogueManifest,
 } from "./registry-types.ts";
 
-export { registerCatalogueComponents } from "./registry-support.ts";
+export {
+  CATALOGUE_RECIPE_PRECEDENCE,
+  createCatalogueContract,
+  registerCatalogueComponents,
+} from "./registry-support.ts";
 
 function canonicalDefinition(definition: CatalogueDefinition): Readonly<Record<string, unknown>> {
+  const contract =
+    definition.contract ??
+    createCatalogueContract(definition.name, definition.group, definition.props, definition.states);
   return {
     aliases: [...(definition.aliases ?? [])],
     description: definition.description,
@@ -34,6 +45,15 @@ function canonicalDefinition(definition: CatalogueDefinition): Readonly<Record<s
     name: definition.name,
     props: [...definition.props],
     states: [...definition.states],
+    contract: {
+      dataAttributes: [...contract.dataAttributes],
+      defaultRecipe: contract.defaultRecipe,
+      events: [...contract.events],
+      parts: [...contract.parts],
+      recipePrecedence: [...contract.recipePrecedence],
+      semantics: [...contract.semantics],
+      states: [...contract.states],
+    },
   };
 }
 
@@ -85,9 +105,13 @@ export function buildCatalogue(
     if (entry.props.length === 0 || entry.states.length === 0 || entry.examples.length === 0) {
       throw new Error(`catalogue component metadata is incomplete: ${entry.name}`);
     }
+    const contract =
+      entry.contract ?? createCatalogueContract(entry.name, entry.group, entry.props, entry.states);
+    validateContract(entry.name, contract);
     return Object.freeze({
       ...entry,
       aliases: Object.freeze(entryAliases),
+      contract: freezeContract(contract),
       examples: Object.freeze(
         entry.examples.map((example) =>
           Object.freeze({ ...example, props: Object.freeze({ ...example.props }) }),
@@ -101,6 +125,54 @@ export function buildCatalogue(
     components: Object.freeze(components),
     hash: catalogueHash(definitions, revision),
     revision,
+  });
+}
+
+function validateContract(name: string, contract: CatalogueContract): void {
+  if (
+    contract.parts.length === 0 ||
+    contract.states.length === 0 ||
+    contract.dataAttributes.length === 0 ||
+    contract.semantics.length === 0
+  ) {
+    throw new Error(`catalogue component contract is incomplete: ${name}`);
+  }
+  const allText = [
+    ...contract.parts,
+    ...contract.states,
+    ...contract.dataAttributes,
+    ...contract.events,
+    ...contract.semantics,
+  ];
+  if (allText.some((value) => value.trim().length === 0)) {
+    throw new Error(`catalogue component contract contains an empty value: ${name}`);
+  }
+  if (contract.dataAttributes.some((value) => !/^data-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value))) {
+    throw new Error(`catalogue component contract has an invalid data attribute: ${name}`);
+  }
+  if (
+    contract.recipePrecedence.length !== CATALOGUE_RECIPE_PRECEDENCE.length ||
+    contract.recipePrecedence.some((value, index) => value !== CATALOGUE_RECIPE_PRECEDENCE[index])
+  ) {
+    throw new Error(`catalogue component contract has unsupported recipe precedence: ${name}`);
+  }
+}
+
+function freezeContract(contract: CatalogueContract): CatalogueContract {
+  const recipePrecedence: CatalogueContract["recipePrecedence"] = [
+    contract.recipePrecedence[0],
+    contract.recipePrecedence[1],
+    contract.recipePrecedence[2],
+  ];
+  Object.freeze(recipePrecedence);
+  return Object.freeze({
+    ...contract,
+    dataAttributes: Object.freeze([...contract.dataAttributes]),
+    events: Object.freeze([...contract.events]),
+    parts: Object.freeze([...contract.parts]),
+    recipePrecedence,
+    semantics: Object.freeze([...contract.semantics]),
+    states: Object.freeze([...contract.states]),
   });
 }
 
@@ -182,6 +254,11 @@ export const COMPONENT_CATALOGUE_HASH = CATALOGUE_HASH;
 /** Find a component by canonical name or declared alias. */
 export function getCatalogueComponent(name: string): CatalogueComponentEntry | undefined {
   return CATALOGUE.find((entry) => entry.name === name || entry.aliases.includes(name));
+}
+
+/** Find the stable headless contract by canonical name or alias. */
+export function getCatalogueContract(name: string): CatalogueContract | undefined {
+  return getCatalogueComponent(name)?.contract;
 }
 
 /** Verify that a manifest still agrees with its canonical component data. */

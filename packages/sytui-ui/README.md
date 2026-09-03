@@ -80,9 +80,14 @@ markup stays text and terminal control sequences never become link authority.
 
 `CATALOGUE_MANIFEST` exposes the versioned, immutable catalogue. Its
 `CATALOGUE_REVISION` and `CATALOGUE_HASH` identify the canonical component
-metadata; each entry includes discoverable props, states, aliases, and an
-executable example. Use `verifyCatalogueHash()` before consuming a persisted
-manifest.
+metadata; each entry includes discoverable props, states, aliases, an
+executable example, and a headless contract. The contract names stable parts,
+data attributes, observable events, emitted semantic roles, and the optional
+default theme recipe. `getCatalogueContract(name)` resolves that metadata by
+component name or alias. Data attributes describe the styling surface only;
+they are not extra JSX transport, and cross-language state remains owned by
+the native semantic runtime. Use `verifyCatalogueHash()` before consuming a
+persisted manifest.
 
 `LogViewer` keeps a bounded tail and exposes a focusable scroll surface by
 default. Its `ArrowUp`/`ArrowDown`, `k`/`j`, PageUp/PageDown, Home/End, and

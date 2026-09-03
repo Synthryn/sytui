@@ -5,10 +5,12 @@ import {
   CATALOGUE,
   CATALOGUE_HASH,
   CATALOGUE_MANIFEST,
+  CATALOGUE_RECIPE_PRECEDENCE,
   CATALOGUE_REVISION,
   catalogueCanonicalJson,
   catalogueHash,
   getCatalogueComponent,
+  getCatalogueContract,
   verifyCatalogueHash,
 } from "../src/index.ts";
 
@@ -24,7 +26,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.2" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.3" })).toBe(false);
   });
 
   it("freezes complete metadata and executes every component example", () => {
@@ -56,5 +58,37 @@ describe("versioned component catalogue", () => {
     expect(getCatalogueComponent("Image")?.name).toBe("Image");
     expect(getCatalogueComponent("DocumentEditorView")?.name).toBe("DocumentEditor");
     expect(getCatalogueComponent("does-not-exist")).toBeUndefined();
+  });
+
+  it("publishes stable parts, state attributes, events, semantics, and recipe precedence", () => {
+    expect(CATALOGUE_RECIPE_PRECEDENCE).toEqual(["defaultRecipe", "className", "style"]);
+    for (const entry of CATALOGUE) {
+      expect(entry.contract.parts).toContain("root");
+      expect(entry.contract.states).toEqual(entry.states);
+      expect(entry.contract.dataAttributes).toEqual(
+        expect.arrayContaining(["data-part", "data-state"]),
+      );
+      expect(entry.contract.events).toEqual(expect.any(Array));
+      expect(entry.contract.semantics.length).toBeGreaterThan(0);
+      expect(entry.contract.recipePrecedence).toEqual(CATALOGUE_RECIPE_PRECEDENCE);
+      expect(Object.isFrozen(entry.contract)).toBe(true);
+      expect(Object.isFrozen(entry.contract.parts)).toBe(true);
+      expect(Object.isFrozen(entry.contract.dataAttributes)).toBe(true);
+      expect(Object.isFrozen(entry.contract.events)).toBe(true);
+      expect(Object.isFrozen(entry.contract.semantics)).toBe(true);
+      expect(Object.isFrozen(entry.contract.states)).toBe(true);
+    }
+
+    expect(getCatalogueContract("Button")).toMatchObject({
+      parts: ["root", "content"],
+      events: ["activate", "focus", "blur"],
+      semantics: ["button"],
+      defaultRecipe: "ui-button",
+    });
+    expect(getCatalogueContract("Tabs")).toMatchObject({
+      parts: ["root", "tablist", "tab", "tabpanel"],
+      semantics: ["region", "tablist", "tab", "tabpanel"],
+    });
+    expect(getCatalogueContract("DocumentEditorView")).toBe(getCatalogueContract("DocumentEditor"));
   });
 });

@@ -3,6 +3,7 @@ export {
   CATALOGUE,
   CATALOGUE_HASH,
   CATALOGUE_MANIFEST,
+  CATALOGUE_RECIPE_PRECEDENCE,
   CATALOGUE_REVISION,
   COMPONENT_CATALOGUE,
   COMPONENT_CATALOGUE_HASH,
@@ -10,11 +11,15 @@ export {
   catalogueCanonicalJson,
   catalogueHash,
   getCatalogueComponent,
+  getCatalogueContract,
+  createCatalogueContract,
   verifyCatalogueHash,
 } from "./registry.ts";
 export type {
+  CatalogueContract,
   CatalogueComponentEntry,
   CatalogueDefinition,
+  CatalogueEventName,
   CatalogueExample,
   CatalogueGroup,
   CatalogueManifest,
