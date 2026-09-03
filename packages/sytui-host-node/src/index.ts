@@ -272,6 +272,7 @@ export {
 } from "./native.ts";
 export { EmbeddedStyleBundleError, loadEmbeddedStyleBundle } from "./style-bundle.ts";
 export type { EmbeddedStyleBundleErrorCode } from "./style-bundle.ts";
+export type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 export { createNativeCustomPaintRegistry } from "./custom-paint.ts";
 export type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";

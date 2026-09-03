@@ -26,6 +26,7 @@ import {
 } from "./native-artifact-identity.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 import { loadedNativeCustomPaintRegistry, loadedNativeSession } from "./native-binding.ts";
+import { styleBundleValidator, type NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type {
   NativeBindingCandidate,
@@ -337,6 +338,7 @@ export interface NativeBinding {
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
+  readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
   /** Native registry for typed custom PaintIR nodes, when supported. */
   readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
 }
@@ -877,6 +879,7 @@ export function asNativeBinding(
       receiverGuard(this);
       return nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity);
     },
+    ...styleBundleValidator(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
   };
   binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);
   return binding;

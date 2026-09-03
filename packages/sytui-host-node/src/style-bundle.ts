@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { loadNativeBinding } from "./native.ts";
 
-const STYLE_BUNDLE_MAGIC = "SYTB";
-const HASH_OFFSET = 14_695_981_039_346_656_037n;
-const HASH_PRIME = 1_099_511_628_211n;
-const UINT64_MASK = 0xffff_ffff_ffff_ffffn;
+const MAX_STYLE_BUNDLE_BYTES = 8 * 1024 * 1024;
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
+const BUNDLE_IDENTITY_PATTERN = /^[a-f0-9]{16}$/u;
 
 export type EmbeddedStyleBundleErrorCode = "missing" | "invalid";
 
@@ -21,88 +20,107 @@ export class EmbeddedStyleBundleError extends Error {
 
 /** Read and validate the build-produced bundle without scanning source files. */
 export function loadEmbeddedStyleBundle(): Uint8Array {
-  let bytes: Uint8Array;
-  let metadata: unknown;
+  const artifactPath = new URL("./style-bundle.bin", import.meta.url);
+  const metadataPath = new URL("./style-bundle.json", import.meta.url);
+  const bytes = readBundleBytes(artifactPath);
+  const metadata = readBundleMetadata(metadataPath);
+  validateMetadata(bytes, metadata);
+  const binding = loadNativeBinding();
+  const validator = binding.validateStyleBundle;
+  if (validator === undefined) {
+    throw new EmbeddedStyleBundleError(
+      "invalid",
+      "the loaded native artifact does not expose StyleBundle validation",
+    );
+  }
   try {
-    bytes = new Uint8Array(readFileSync(new URL("./style-bundle.bin", import.meta.url)));
-    metadata = JSON.parse(
-      readFileSync(new URL("./style-bundle.json", import.meta.url), "utf8"),
-    ) as unknown;
+    const nativeMetadata = validator.call(binding, bytes);
+    if (
+      nativeMetadata.revision !== metadata.revision ||
+      nativeMetadata.bytes !== metadata.bytes ||
+      nativeMetadata.inputIdentity !== metadata.bundleInputIdentity
+    ) {
+      throw new EmbeddedStyleBundleError(
+        "invalid",
+        "the native StyleBundle metadata does not match the embedded metadata",
+      );
+    }
+  } catch (cause: unknown) {
+    throw new EmbeddedStyleBundleError(
+      "invalid",
+      `the native StyleBundle validator rejected the embedded artifact (${cause instanceof Error ? cause.message : "invalid bundle"})`,
+    );
+  }
+  return bytes;
+}
+
+function readBundleBytes(path: URL): Uint8Array {
+  let size: number;
+  try {
+    const metadata = statSync(path);
+    if (!metadata.isFile()) throw new Error("bundle is not a regular file");
+    size = metadata.size;
+  } catch (cause: unknown) {
+    throw new EmbeddedStyleBundleError(
+      "missing",
+      `the package does not contain a readable embedded style bundle (${cause instanceof Error ? cause.message : "inspect failed"})`,
+    );
+  }
+  if (size > MAX_STYLE_BUNDLE_BYTES) {
+    throw new EmbeddedStyleBundleError(
+      "invalid",
+      "the embedded style bundle exceeds its byte limit",
+    );
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(readFileSync(path));
   } catch (cause: unknown) {
     throw new EmbeddedStyleBundleError(
       "missing",
       `the package does not contain a readable embedded style bundle (${cause instanceof Error ? cause.message : "read failed"})`,
     );
   }
-  validateBundle(bytes, metadata);
+  if (bytes.byteLength > MAX_STYLE_BUNDLE_BYTES || bytes.byteLength !== size) {
+    throw new EmbeddedStyleBundleError(
+      "invalid",
+      "the embedded style bundle changed during the read",
+    );
+  }
   return bytes;
 }
 
-function validateBundle(bytes: Uint8Array, metadata: unknown): void {
-  if (bytes.byteLength < 12 || text(bytes.subarray(0, 4)) !== STYLE_BUNDLE_MAGIC) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle magic or size is invalid");
+function readBundleMetadata(path: URL): Readonly<Record<string, unknown>> {
+  try {
+    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (isRecord(value)) return value;
+  } catch {
+    // Normalize malformed and missing metadata to one fail-closed error below.
   }
-  if (!isRecord(metadata)) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle metadata is malformed");
-  }
-  const major = readU16(bytes, 4);
-  const minor = readU16(bytes, 6);
-  const revision = metadata.revision;
-  if (revision !== `${major}.${minor}`) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle revision does not match its metadata");
-  }
-  if (
-    metadata.format !== "sytui.style-bundle" ||
-    metadata.bytes !== bytes.byteLength ||
-    typeof metadata.sha256 !== "string" ||
-    !DIGEST_PATTERN.test(metadata.sha256) ||
-    typeof metadata.inputDigest !== "string" ||
-    !DIGEST_PATTERN.test(metadata.inputDigest)
-  ) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle metadata is invalid");
-  }
-  const payloadLength = bytes.byteLength - 8;
-  if (readU64(bytes, payloadLength) !== checksum(bytes.subarray(0, payloadLength))) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle checksum is invalid");
-  }
-  const digest = createHash("sha256").update(bytes).digest("hex");
-  if (digest !== metadata.sha256) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle digest does not match its metadata");
-  }
+  throw new EmbeddedStyleBundleError("invalid", "the embedded style bundle metadata is malformed");
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function text(bytes: Uint8Array): string {
-  return String.fromCharCode(...bytes);
-}
-
-function readU16(bytes: Uint8Array, offset: number): number {
-  const first = bytes[offset];
-  const second = bytes[offset + 1];
-  if (first === undefined || second === undefined) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle revision is truncated");
+function validateMetadata(bytes: Uint8Array, metadata: Readonly<Record<string, unknown>>): void {
+  if (
+    metadata.format !== "sytui.style-bundle" ||
+    typeof metadata.revision !== "string" ||
+    !/^\d+\.\d+$/u.test(metadata.revision) ||
+    metadata.bytes !== bytes.byteLength ||
+    typeof metadata.sha256 !== "string" ||
+    !DIGEST_PATTERN.test(metadata.sha256) ||
+    typeof metadata.inputDigest !== "string" ||
+    !DIGEST_PATTERN.test(metadata.inputDigest) ||
+    typeof metadata.bundleInputIdentity !== "string" ||
+    !BUNDLE_IDENTITY_PATTERN.test(metadata.bundleInputIdentity)
+  ) {
+    throw new EmbeddedStyleBundleError("invalid", "the embedded style bundle metadata is invalid");
   }
-  return first | (second << 8);
-}
-
-function readU64(bytes: Uint8Array, offset: number): bigint {
-  if (offset < 0 || offset + 8 > bytes.byteLength) {
-    throw new EmbeddedStyleBundleError("invalid", "bundle checksum is truncated");
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== metadata.sha256) {
+    throw new EmbeddedStyleBundleError("invalid", "the embedded style bundle digest is invalid");
   }
-  let value = 0n;
-  for (let index = 0; index < 8; index += 1) {
-    const byte = bytes[offset + index];
-    if (byte === undefined) throw new EmbeddedStyleBundleError("invalid", "bundle is truncated");
-    value |= BigInt(byte) << BigInt(index * 8);
-  }
-  return value;
-}
-
-function checksum(bytes: Uint8Array): bigint {
-  let value = HASH_OFFSET;
-  for (const byte of bytes) value = ((value ^ BigInt(byte)) * HASH_PRIME) & UINT64_MASK;
-  return value;
 }

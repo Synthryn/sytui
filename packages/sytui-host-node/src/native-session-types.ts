@@ -48,6 +48,8 @@ export interface NativeSessionConstructor {
 export interface NativeBindingCandidate extends Readonly<Record<string, unknown>> {
   readonly NativeSession: NativeSessionConstructor;
   readonly create: (...args: readonly unknown[]) => unknown;
+  readonly validate_style_bundle?: (...args: readonly unknown[]) => unknown;
+  readonly validateStyleBundle?: (...args: readonly unknown[]) => unknown;
   readonly NativeCustomPaintRegistry?: new () => unknown;
   readonly CustomPaintRegistry?: new () => unknown;
 }
