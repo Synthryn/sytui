@@ -178,6 +178,48 @@ describe("@sytui/ui headless controllers", () => {
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
   });
 
+  it("keeps manual tab focus separate until activation", () => {
+    const controller = new TabsController({
+      activationMode: "manual",
+      items: [
+        { id: "one", label: "One" },
+        { id: "disabled", label: "Disabled", disabled: true },
+        { id: "three", label: "Three" },
+      ],
+    });
+    const items = [
+      { id: "one", label: "One" },
+      { id: "disabled", label: "Disabled", disabled: true },
+      { id: "three", label: "Three" },
+    ] as const;
+
+    expect(controller.dispatch({ kind: "keyboard", key: "ArrowRight" })).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.next", changed: true, snapshot: { activeIndex: 0 } },
+    });
+    expect(controller.focusedIndex).toBe(2);
+    const focused = Tabs({ controller, items });
+    expect(childAt(childAt(focused, 0), 0).props).toMatchObject({
+      semantics: { state: { selected: true } },
+      style: { interaction: { focusable: false } },
+    });
+    expect(childAt(childAt(focused, 0), 2).props).toMatchObject({
+      semantics: { state: { selected: false, disabled: false } },
+      style: { interaction: { focusable: true } },
+    });
+
+    expect(controller.dispatch({ kind: "keyboard", key: "Enter" })).toMatchObject({
+      ok: true,
+      value: { commandId: "selection.activate", changed: true, snapshot: { activeIndex: 2 } },
+    });
+    const activated = Tabs({ controller, items });
+    expect(childAt(childAt(activated, 0), 2).props).toMatchObject({
+      semantics: { state: { selected: true } },
+      style: { interaction: { focusable: true } },
+    });
+    expect(childAt(activated, 1).props).toMatchObject({ semantics: { value: "Three" } });
+  });
+
   it("preserves sequence modifiers when the action context has no modifiers", () => {
     const controller = new ContextMenuController({
       items: [{ id: "one", label: "One" }],

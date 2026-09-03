@@ -127,6 +127,13 @@ export interface SelectionControllerOptions extends SelectionState {
   readonly controlled?: boolean;
 }
 
+/** Whether tab focus changes also activate the selected panel. */
+export type TabsActivationMode = "automatic" | "manual";
+
+export interface TabsControllerOptions extends SelectionControllerOptions {
+  readonly activationMode?: TabsActivationMode;
+}
+
 export class SelectionController extends ControllerBase<SelectionSnapshot> {
   #selectionExplicit: boolean;
 
@@ -547,18 +554,182 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
 }
 
 export class TabsController extends SelectionController {
-  override dispatch(input: ControllerInput): ControllerResult<SelectionDispatch> {
-    if (input.kind === "keyboard") {
-      if (input.key === "ArrowLeft") {
-        return super.dispatch({ ...input, key: "ArrowUp" });
-      }
-      if (input.key === "ArrowRight") {
-        return super.dispatch({ ...input, key: "ArrowDown" });
-      }
+  readonly #activationMode: TabsActivationMode;
+  #focusedIndex: number;
+  #focusedItemId: string | undefined;
+
+  constructor(options: TabsControllerOptions) {
+    super(options);
+    this.#activationMode = options.activationMode ?? "automatic";
+    this.#focusedIndex = this.snapshot.activeIndex;
+    this.#focusedItemId = this.snapshot.items[this.#focusedIndex]?.id;
+  }
+
+  get activationMode(): TabsActivationMode {
+    return this.#activationMode;
+  }
+
+  /** Focus may lead selection when manual activation is enabled. */
+  get focusedIndex(): number {
+    if (this.#focusedItemId !== undefined) {
+      const itemIndex = this.snapshot.items.findIndex(
+        (item) => item.id === this.#focusedItemId && item.disabled !== true,
+      );
+      if (itemIndex >= 0) return itemIndex;
     }
-    return super.dispatch(input);
+    const focused = this.#focusedIndex;
+    if (
+      focused >= 0 &&
+      focused < this.snapshot.items.length &&
+      this.snapshot.items[focused]?.disabled !== true
+    ) {
+      return focused;
+    }
+    return this.snapshot.activeIndex;
+  }
+
+  dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
+    if (input.kind === "keyboard" && input.key === "ArrowLeft") {
+      if (this.#activationMode === "manual" && !input.modifiers?.includes("control")) {
+        return this.navigate({ kind: "move", delta: -1, commandId: "selection.previous" });
+      }
+      return this.forward(input, "ArrowUp");
+    }
+    if (input.kind === "keyboard" && input.key === "ArrowRight") {
+      if (this.#activationMode === "manual" && !input.modifiers?.includes("control")) {
+        return this.navigate({ kind: "move", delta: 1, commandId: "selection.next" });
+      }
+      return this.forward(input, "ArrowDown");
+    }
+    if (this.#activationMode === "manual") {
+      if (input.kind === "keyboard" && (input.key === "Enter" || input.key === " ")) {
+        return this.activateFocused("selection.activate");
+      }
+      if (input.kind === "command" && input.commandId === "selection.activate") {
+        return this.activateFocused(input.commandId);
+      }
+      const navigation = tabNavigation(input);
+      if (navigation !== undefined) return this.navigate(navigation);
+    }
+    const result = super.dispatch(input);
+    this.syncFocus(result);
+    return result;
+  }
+
+  private forward(
+    input: Extract<ControllerInput, { readonly kind: "keyboard" }>,
+    key: "ArrowUp" | "ArrowDown",
+  ): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
+    const result = super.dispatch({ ...input, key });
+    this.syncFocus(result);
+    return result;
+  }
+
+  private navigate(
+    navigation: TabNavigation,
+  ): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
+    const enabled = enabledIndices(this.snapshot.items);
+    if (enabled.length === 0) {
+      return failure(invalidInput("selection.move", "empty", "a non-empty enabled item list"));
+    }
+    const current = this.focusedIndex;
+    let next: number | undefined;
+    if (navigation.kind === "first") next = enabled[0];
+    else if (navigation.kind === "last") next = enabled.at(-1);
+    else {
+      const delta: -1 | 1 = navigation.delta;
+      next = nextEnabledIndex(enabled, current, delta, this.snapshot.loop);
+    }
+    if (next === undefined || next === current) {
+      return success(
+        Object.freeze({
+          commandId: navigation.commandId,
+          changed: false,
+          activated: false,
+          snapshot: this.snapshot,
+        }),
+      );
+    }
+    this.#focusedIndex = next;
+    this.#focusedItemId = this.snapshot.items[next]?.id;
+    const committed = this.commitSelectionSnapshot();
+    if (!committed.ok) return committed;
+    return success(
+      Object.freeze({
+        commandId: navigation.commandId,
+        changed: true,
+        activated: false,
+        snapshot: committed.value,
+      }),
+    );
+  }
+
+  private activateFocused(
+    commandId: string,
+  ): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
+    const index = this.focusedIndex;
+    if (index < 0) {
+      return failure(invalidInput("selection.activate", "empty", "a selectable item"));
+    }
+    const result = super.dispatch({ kind: "command", commandId: "selection.select", index });
+    this.syncFocus(result);
+    if (!result.ok) return result;
+    return success(Object.freeze({ ...result.value, commandId }));
+  }
+
+  private syncFocus(result: ControllerResult<ControllerDispatch<SelectionSnapshot>>): void {
+    if (!result.ok) return;
+    this.#focusedIndex = result.value.snapshot.activeIndex;
+    this.#focusedItemId = this.snapshot.items[this.#focusedIndex]?.id;
   }
 }
+
+type TabNavigation =
+  | Readonly<{ readonly kind: "move"; readonly delta: -1 | 1; readonly commandId: string }>
+  | Readonly<{ readonly kind: "first"; readonly commandId: string }>
+  | Readonly<{ readonly kind: "last"; readonly commandId: string }>;
+
+function tabNavigation(input: ControllerInput): TabNavigation | undefined {
+  if (input.kind === "keyboard") {
+    if (input.modifiers?.includes("control")) return undefined;
+    if (input.key === "ArrowUp" || input.key === "ArrowLeft" || input.key === "k") {
+      return { kind: "move", delta: -1, commandId: "selection.previous" };
+    }
+    if (input.key === "ArrowDown" || input.key === "ArrowRight" || input.key === "j") {
+      return { kind: "move", delta: 1, commandId: "selection.next" };
+    }
+    if (input.key === "Home") return { kind: "first", commandId: "selection.first" };
+    if (input.key === "End") return { kind: "last", commandId: "selection.last" };
+  }
+  if (input.kind === "command") {
+    if (input.commandId === "selection.previous") {
+      return { kind: "move", delta: -1, commandId: input.commandId };
+    }
+    if (input.commandId === "selection.next") {
+      return { kind: "move", delta: 1, commandId: input.commandId };
+    }
+    if (input.commandId === "selection.first" || input.commandId === "selection.last") {
+      return {
+        kind: input.commandId === "selection.first" ? "first" : "last",
+        commandId: input.commandId,
+      };
+    }
+  }
+  return undefined;
+}
+
+function nextEnabledIndex(
+  enabled: readonly number[],
+  current: number,
+  delta: -1 | 1,
+  loop: boolean,
+): number | undefined {
+  const position = enabled.indexOf(current);
+  const candidate = (position < 0 ? (delta > 0 ? -1 : enabled.length) : position) + delta;
+  if (loop) return enabled[(candidate + enabled.length) % enabled.length];
+  return enabled[Math.min(Math.max(candidate, 0), enabled.length - 1)];
+}
+
 export class ListController extends SelectionController {}
 export class MenuController extends SelectionController {}
 export class TableController extends SelectionController {}

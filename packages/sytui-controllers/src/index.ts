@@ -10,6 +10,8 @@ export {
   SelectionController,
   TableController,
   TabsController,
+  type TabsActivationMode,
+  type TabsControllerOptions,
   type SelectionControllerOptions,
   type SelectionDispatch,
   type SelectionEvent,
