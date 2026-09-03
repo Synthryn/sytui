@@ -3,6 +3,7 @@ import {
   type InputInteractionReceipt,
   type NativeAppliedCommit,
   type NativeFrameSnapshot,
+  type NativeGeometryHitRegion,
   type NativeInputDrain,
   type NativeInputRecord,
   type NativeInteractionGeometry,
@@ -42,6 +43,7 @@ type NativeW07Commit = (
   overlays: readonly NativeOverlay[],
 ) => NativeWorkloadCommit;
 type NativePlacement = NativeInteractionGeometry["placements"][number];
+type NativeModalScope = NonNullable<NativePlacement["modalScope"]>;
 type NativeW07GeometryEvidence = Readonly<{
   readonly modalClipped: NonNullable<NativePlacement["clippedRect"]>;
   readonly modalPlacement: NativePlacement;
@@ -88,6 +90,7 @@ export interface NativeW07Interaction {
 const NATIVE_MAX_READY_CHECKS = 1_000_000;
 const NATIVE_READY_YIELD_INTERVAL = 128;
 const NATIVE_WAIT_CELL = new Int32Array(new SharedArrayBuffer(4));
+const NATIVE_MAX_UINT64 = (1n << 64n) - 1n;
 
 export function waitForNativeReadyCount(
   ready: () => number,
@@ -254,6 +257,174 @@ function nativeInteractionGeometry(commit: NativeWorkloadCommit): NativeInteract
     );
   }
   return geometry;
+}
+
+function canonicalNativeIdentity(value: string, label: string): string {
+  if (!/^(0|[1-9][0-9]*)$/u.test(value)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `${label} must be a canonical unsigned 64-bit integer`,
+    );
+  }
+  const parsed = BigInt(value);
+  if (parsed === 0n || parsed > NATIVE_MAX_UINT64) {
+    throw new BenchmarkFailure("SYTUI_BENCHMARK_WORKLOAD_FAILED", `${label} is out of range`);
+  }
+  return value;
+}
+
+function sameNativeModalScope(left: NativeModalScope, right: NativeModalScope): boolean {
+  return (
+    left.node === right.node &&
+    left.generation === right.generation &&
+    left.nativeNode === right.nativeNode
+  );
+}
+
+function validateNativeModalScopes(
+  scopes: readonly (NativeModalScope | null | undefined)[],
+  expected: NativeModalScope,
+): void {
+  for (const [index, scope] of scopes.entries()) {
+    if (scope === undefined) continue;
+    if (scope === null) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        `native benchmark modal geometry published a malformed modal scope at index ${index}`,
+      );
+    }
+    const checked = Object.freeze({
+      generation: canonicalNativeIdentity(
+        scope.generation,
+        `native benchmark modal scope ${index} generation`,
+      ),
+      nativeNode: canonicalNativeIdentity(
+        scope.nativeNode,
+        `native benchmark modal scope ${index} native node`,
+      ),
+      node: canonicalNativeIdentity(scope.node, `native benchmark modal scope ${index} node`),
+    });
+    if (!sameNativeModalScope(checked, expected)) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        "native benchmark modal geometry published a conflicting modal scope",
+      );
+    }
+  }
+}
+
+function validateNativeModalRegionTargets(
+  regions: readonly NativeGeometryHitRegion[],
+  expected: NativeModalScope,
+): void {
+  for (const [index, region] of regions.entries()) {
+    const target = Object.freeze({
+      generation: canonicalNativeIdentity(
+        region.target.generation,
+        `native benchmark modal hit target ${index} generation`,
+      ),
+      nativeNode: canonicalNativeIdentity(
+        region.target.nativeNode,
+        `native benchmark modal hit target ${index} native node`,
+      ),
+      node: canonicalNativeIdentity(
+        region.target.node,
+        `native benchmark modal hit target ${index} node`,
+      ),
+    });
+    if (!sameNativeModalScope(target, expected)) {
+      throw new BenchmarkFailure(
+        "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+        "native benchmark modal hit target identity does not match its retained placement",
+      );
+    }
+  }
+}
+
+/** Bind W07's semantic modal target to the native geometry before publishing evidence. */
+export function bindNativeBenchmarkModalScope(
+  applied: NativeAppliedCommit,
+  modalNode: number,
+): NativeAppliedCommit {
+  if (!Number.isSafeInteger(modalNode) || modalNode <= 0) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark modal target is not a positive node ID",
+    );
+  }
+  const geometry = applied.geometry;
+  const witness = geometry?.witness;
+  if (
+    geometry === undefined ||
+    witness === undefined ||
+    witness.transaction !== applied.transaction ||
+    witness.sessionGeneration !== applied.sessionGeneration ||
+    witness.sceneRevision !== applied.sceneRevision ||
+    witness.rootEpoch !== applied.rootEpoch ||
+    witness.columns !== applied.columns ||
+    witness.rows !== applied.rows
+  ) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark modal geometry is missing a witness matching its applied commit",
+    );
+  }
+  const modalNodeId = String(modalNode);
+  const modalPlacements = geometry.placements.filter(
+    (placement) => placement.node === modalNodeId && !placement.isOverlay,
+  );
+  if (modalPlacements.length !== 1) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark modal target ${modalNodeId} did not publish one retained placement`,
+    );
+  }
+  const modalPlacement = modalPlacements[0];
+  if (modalPlacement === undefined) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark modal target ${modalNodeId} did not publish retained geometry`,
+    );
+  }
+  const modalScope = Object.freeze({
+    generation: canonicalNativeIdentity(
+      modalPlacement.generation,
+      "native benchmark modal placement generation",
+    ),
+    nativeNode: canonicalNativeIdentity(
+      modalPlacement.nativeNode,
+      "native benchmark modal placement native node",
+    ),
+    node: canonicalNativeIdentity(modalPlacement.node, "native benchmark modal placement node"),
+  });
+  const hitRegions = geometry.hitRegions;
+  const modalRegions = hitRegions?.filter((region) => region.target.node === modalNodeId) ?? [];
+  if (hitRegions === undefined || modalRegions.length === 0) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      `native benchmark modal target ${modalNodeId} did not publish matching hit regions`,
+    );
+  }
+  validateNativeModalRegionTargets(modalRegions, modalScope);
+  const existingScopes = [
+    modalPlacement.modalScope,
+    ...modalRegions.map((region) => region.modalScope),
+  ];
+  const hasScope = existingScopes.some((scope) => scope !== undefined);
+  if (!hasScope) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark modal geometry is missing modal scopes",
+    );
+  }
+  if (existingScopes.some((scope) => scope === undefined)) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark modal geometry published partial modal scopes",
+    );
+  }
+  validateNativeModalScopes(existingScopes, modalScope);
+  return applied;
 }
 
 function sameNativeRect(left: NativeRect, right: NativeRect): boolean {
@@ -580,6 +751,17 @@ export function runNativeW07Interaction(
     y: 8,
     zIndex: 8,
   });
+  const modalBackdrop: NativeOverlay = Object.freeze({
+    backdrop: true,
+    clipToOwner: false,
+    height: 24,
+    id: "102",
+    owner: "35",
+    width: 80,
+    x: 0,
+    y: 0,
+    zIndex: 2,
+  });
   const baselineSession = createNativeSession({ headless: true });
   let baseline: NativeWorkloadCommit;
   try {
@@ -590,21 +772,25 @@ export function runNativeW07Interaction(
   const baselineFrame = nativeFrameEvidence(baseline.applied);
   const session = createNativeSession({ headless: true });
   try {
-    const applied = commit(session, [modal, popover]);
-    const geometry = nativeInteractionGeometry(applied);
+    const applied = commit(session, [modal, popover, modalBackdrop]);
+    const scopedApplied = Object.freeze({
+      ...applied,
+      applied: bindNativeBenchmarkModalScope(applied.applied, 4),
+    });
+    const geometry = nativeInteractionGeometry(scopedApplied);
     const evidence = nativeW07GeometryEvidence(geometry, popover, modal);
-    const frameEvidence = nativeW07FrameEvidence(applied.applied, baselineFrame, evidence);
+    const frameEvidence = nativeW07FrameEvidence(scopedApplied.applied, baselineFrame, evidence);
     const fixture = createNativeBenchmarkInteractionBridge(
-      applied.applied,
+      scopedApplied.applied,
       [1, 2, 3, 4],
       [1, 2],
       4,
       [4],
     );
     try {
-      const routed = nativeW07InputEvidence(session, fixture, applied, evidence, measure);
+      const routed = nativeW07InputEvidence(session, fixture, scopedApplied, evidence, measure);
       return Object.freeze({
-        commit: applied,
+        commit: scopedApplied,
         escape: routed.escape,
         escapeReceipt: routed.escapeReceipt,
         focus: routed.focus,

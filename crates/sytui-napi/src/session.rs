@@ -3756,7 +3756,7 @@ fn apply_pending_commit(
         BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
     })?;
     let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
-    let hit_regions = native_hit_regions(&geometry)?;
+    let hit_regions = native_hit_regions(&geometry, modal_scope.is_some())?;
     candidate.replace_hit_regions(&hit_regions).map_err(|error| {
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
@@ -3819,11 +3819,21 @@ fn assemble_input(
     Ok(events)
 }
 
-fn native_hit_regions(geometry: &NativeInteractionGeometry) -> BindingResult<Vec<HitRegion>> {
-    geometry.hit_regions.iter().map(native_hit_region).collect::<BindingResult<Vec<_>>>()
+fn native_hit_regions(
+    geometry: &NativeInteractionGeometry,
+    bind_modal_scopes: bool,
+) -> BindingResult<Vec<HitRegion>> {
+    geometry
+        .hit_regions
+        .iter()
+        .map(|region| native_hit_region(region, bind_modal_scopes))
+        .collect::<BindingResult<Vec<_>>>()
 }
 
-fn native_hit_region(region: &NativeGeometryHitRegion) -> BindingResult<HitRegion> {
+fn native_hit_region(
+    region: &NativeGeometryHitRegion,
+    bind_modal_scope: bool,
+) -> BindingResult<HitRegion> {
     let target = native_geometry_handle(&region.target, "native hit target")?;
     let owner = native_geometry_handle(&region.owner, "native hit owner")?;
     let mut hit = HitRegion::new(target, owner, native_interaction_rect(&region.rect));
@@ -3838,9 +3848,9 @@ fn native_hit_region(region: &NativeGeometryHitRegion) -> BindingResult<HitRegio
     hit.visible = region.visible;
     hit.pointer_events = PointerEvents::Auto;
     hit.modal_backdrop = region.backdrop;
-    hit.modal_scope = region
-        .modal_scope
-        .as_ref()
+    hit.modal_scope = bind_modal_scope
+        .then(|| region.modal_scope.as_ref())
+        .flatten()
         .map(|scope| native_geometry_handle(scope, "native modal scope"))
         .transpose()?;
     Ok(hit)
@@ -3853,6 +3863,7 @@ fn topmost_modal_scope(
     let scope = geometry
         .placements
         .iter()
+        .filter(|placement| placement.is_overlay && !placement.backdrop)
         .filter_map(|placement| {
             placement
                 .modal_scope

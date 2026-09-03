@@ -1,11 +1,76 @@
 import { describe, expect, it } from "vitest";
 
-import { loadNativeBinding } from "@sytui/host-node";
+import {
+  loadNativeBinding,
+  type NativeAppliedCommit,
+  type NativeGeometryHitRegion,
+  type NativeGeometryPlacement,
+  type NativeInteractionGeometry,
+} from "@sytui/host-node";
 
-import { waitForNativeReadyCount } from "../src/benchmarks-native-interaction.ts";
+import {
+  bindNativeBenchmarkModalScope,
+  waitForNativeReadyCount,
+} from "../src/benchmarks-native-interaction.ts";
 import { runNativeW02, runNativeW07 } from "../src/benchmarks-native-workloads.ts";
 import { runTierABenchmarks, type BenchmarkAdapterResult } from "../src/index.ts";
 import { adapterProbe } from "./fixtures/benchmark-adapter.ts";
+
+const nativeModalTarget = Object.freeze({ generation: "1", nativeNode: "4", node: "4" });
+const nativeModalPlacement: NativeGeometryPlacement = Object.freeze({
+  clippedRect: { column: 0, height: 1, row: 0, width: 4 },
+  contentRect: { column: 0, height: 1, row: 0, width: 4 },
+  generation: "1",
+  isOverlay: false,
+  modalScope: nativeModalTarget,
+  nativeNode: "4",
+  nativeOwner: "3",
+  node: "4",
+  owner: "3",
+  rect: { column: 0, height: 1, row: 0, width: 4 },
+  scrollExtent: { height: 1, width: 4 },
+  scrollOffset: { columns: 0, rows: 0 },
+  sourceOrder: 0,
+  visible: true,
+  zIndex: 0,
+});
+const nativeModalHitRegion: NativeGeometryHitRegion = Object.freeze({
+  clipRect: { column: 0, height: 1, row: 0, width: 4 },
+  owner: nativeModalTarget,
+  ownerSpan: { column: 0, height: 1, row: 0, width: 4 },
+  paintOrder: 0,
+  modalScope: nativeModalTarget,
+  rect: { column: 0, height: 1, row: 0, width: 4 },
+  scrollOffset: { columns: 0, rows: 0 },
+  target: nativeModalTarget,
+  visible: true,
+});
+const nativeModalWitness = Object.freeze({
+  columns: 80,
+  rootEpoch: "1",
+  rows: 24,
+  sceneRevision: "1",
+  sessionGeneration: "1",
+  transaction: "1",
+});
+const nativeModalGeometry: NativeInteractionGeometry = Object.freeze({
+  geometryHash: "1",
+  hitRegions: Object.freeze([nativeModalHitRegion]),
+  placements: Object.freeze([nativeModalPlacement]),
+  witness: nativeModalWitness,
+});
+
+function nativeModalApplied(geometry: NativeInteractionGeometry): NativeAppliedCommit {
+  return {
+    columns: 80,
+    geometry,
+    rootEpoch: "1",
+    rows: 24,
+    sceneRevision: "1",
+    sessionGeneration: "1",
+    transaction: "1",
+  };
+}
 
 describe("SyTUI Tier A headless benchmarks", () => {
   it("emits representative Tier A workloads with schema-valid records", () => {
@@ -149,4 +214,72 @@ describe("SyTUI Tier A headless benchmarks", () => {
       },
     });
   }, 120_000);
+
+  it("binds W07 modal scopes from one complete native commit witness", () => {
+    const applied = nativeModalApplied(nativeModalGeometry);
+    const scoped = bindNativeBenchmarkModalScope(applied, 4);
+
+    expect(scoped).toBe(applied);
+    expect(scoped.transaction).toBe(applied.transaction);
+    expect(scoped.geometry?.witness).toEqual(nativeModalWitness);
+    expect(scoped.geometry?.placements[0]?.modalScope).toEqual(nativeModalTarget);
+    expect(scoped.geometry?.hitRegions?.[0]?.modalScope).toEqual(nativeModalTarget);
+  });
+
+  it("rejects malformed, partial, and conflicting W07 modal evidence", () => {
+    const missing = nativeModalApplied(
+      Object.freeze({
+        ...nativeModalGeometry,
+        hitRegions: Object.freeze([{ ...nativeModalHitRegion, modalScope: undefined }]),
+        placements: Object.freeze([{ ...nativeModalPlacement, modalScope: undefined }]),
+      }),
+    );
+    expect(() => bindNativeBenchmarkModalScope(missing, 4)).toThrow("missing modal scopes");
+
+    const witnessMismatch = nativeModalApplied(
+      Object.freeze({
+        ...nativeModalGeometry,
+        witness: Object.freeze({ ...nativeModalWitness, transaction: "2" }),
+      }),
+    );
+    expect(() => bindNativeBenchmarkModalScope(witnessMismatch, 4)).toThrow(
+      "witness matching its applied commit",
+    );
+
+    const partial = nativeModalApplied(
+      Object.freeze({
+        ...nativeModalGeometry,
+        hitRegions: Object.freeze([{ ...nativeModalHitRegion, modalScope: undefined }]),
+      }),
+    );
+    expect(() => bindNativeBenchmarkModalScope(partial, 4)).toThrow("partial modal scopes");
+
+    const conflicting = nativeModalApplied(
+      Object.freeze({
+        ...nativeModalGeometry,
+        hitRegions: Object.freeze([
+          {
+            ...nativeModalHitRegion,
+            modalScope: { ...nativeModalTarget, generation: "2" },
+          },
+        ]),
+        placements: Object.freeze([{ ...nativeModalPlacement, modalScope: nativeModalTarget }]),
+      }),
+    );
+    expect(() => bindNativeBenchmarkModalScope(conflicting, 4)).toThrow("conflicting modal scope");
+
+    for (const target of [
+      { ...nativeModalTarget, node: "5" },
+      { ...nativeModalTarget, generation: "2" },
+      { ...nativeModalTarget, nativeNode: "5" },
+    ]) {
+      const mismatched = nativeModalApplied(
+        Object.freeze({
+          ...nativeModalGeometry,
+          hitRegions: Object.freeze([{ ...nativeModalHitRegion, target }]),
+        }),
+      );
+      expect(() => bindNativeBenchmarkModalScope(mismatched, 4)).toThrow("native benchmark modal");
+    }
+  });
 });

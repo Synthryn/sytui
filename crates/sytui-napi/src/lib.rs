@@ -798,6 +798,7 @@ fn bound_hit_regions(
                 modal_scope: placement
                     .modal_scope
                     .as_ref()
+                    .or_else(|| target_placement.modal_scope.as_ref())
                     .map(|scope| bound_geometry_target(scope, by_native)),
             })
         })
@@ -885,7 +886,7 @@ fn derive_modal_scopes(
             ));
         }
     }
-    let mut derived = BTreeMap::new();
+    let mut derived = modal_roots.iter().map(|root| (*root, *root)).collect::<BTreeMap<_, _>>();
     for placement in placements.iter().filter(|placement| {
         placement.is_overlay && placement.z_index == 2 && placement.owner_id.is_some()
     }) {
@@ -2565,6 +2566,17 @@ mod tests {
             .expect("modal contextual commit accepted");
         let events = drain_ready_events(&session, 1);
         let applied = events[0].applied.as_ref().expect("applied modal witness");
+        let retained = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "9001")
+            .expect("retained modal placement");
+        assert_eq!(retained.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
+        assert_eq!(
+            retained.modal_scope.as_ref().map(|scope| scope.native_node.as_str()),
+            Some("1")
+        );
         let modal = applied
             .geometry
             .placements
