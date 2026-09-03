@@ -120,5 +120,83 @@ describe("custom PaintIR facade", () => {
       }),
     });
     expect(forged.instantiate(nodeInput)).toMatchObject({ ok: false });
+
+    const staleRegistration = createCustomPaintRegistry({
+      instantiate: () => nativeNode(),
+      node: () => nativeNode(),
+      register: (request) => ({
+        contractId: CUSTOM_PAINT_CONTRACT_ID,
+        fallback,
+        id: `${request.id}.stale`,
+        payload: request.payload,
+        revision: request.revision,
+      }),
+    });
+    expect(
+      staleRegistration.register({
+        fallback,
+        id: nodeInput.id,
+        payload: "path",
+        revision: CURRENT_CUSTOM_PAINT_REVISION,
+      }),
+    ).toMatchObject({ ok: false });
+
+    const mismatchedFallback = createCustomPaintRegistry({
+      instantiate: () => nativeNode(),
+      node: () => nativeNode(),
+      register: (request) => ({
+        contractId: CUSTOM_PAINT_CONTRACT_ID,
+        fallback: {
+          cell: { color: { blue: 9, green: 9, red: 9 }, kind: "solid" },
+          kind: "cell",
+        },
+        id: request.id,
+        payload: request.payload,
+        revision: request.revision,
+      }),
+    });
+    expect(
+      mismatchedFallback.register({
+        fallback,
+        id: nodeInput.id,
+        payload: "path",
+        revision: CURRENT_CUSTOM_PAINT_REVISION,
+      }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("rejects oversized text and path arrays before invoking the native adapter", () => {
+    let calls = 0;
+    const adapter: CustomPaintNativeRegistryAdapter = {
+      instantiate: () => {
+        calls += 1;
+        return nativeNode();
+      },
+      node: () => {
+        calls += 1;
+        return nativeNode();
+      },
+      register: () => nativeNode(),
+    };
+    const registry = createCustomPaintRegistry(adapter);
+    const oversizedPath = registry.instantiate({
+      ...nodeInput,
+      payload: {
+        commands: Array.from({ length: 4_097 }, () => ({
+          kind: "line-to" as const,
+          point: { x: 0, y: 0 },
+        })),
+        fill: color,
+        kind: "path",
+      },
+    });
+    expect(oversizedPath).toMatchObject({ ok: false, error: { class: "resource-limit" } });
+
+    const oversizedText = registry.instantiate({
+      ...nodeInput,
+      payload: { kind: "text", text: "界".repeat(1_366) },
+    });
+    expect(oversizedText).toMatchObject({ ok: false, error: { class: "resource-limit" } });
+    expect(calls).toBe(0);
   });
 });

@@ -2,12 +2,16 @@
 
 use std::sync::Mutex;
 
+use napi::JsString;
+use napi::bindgen_prelude::{Array, FromNapiValue, JsValue, Object, Unknown, ValueType};
 use napi_derive::napi;
 use sytui_engine::{
     CustomPaintCapability, CustomPaintCellFallback, CustomPaintError, CustomPaintFallback,
     CustomPaintGeometry, CustomPaintNode, CustomPaintPathCommand, CustomPaintPayload,
     CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry, CustomPaintSemanticRole,
-    CustomPaintSemantics, PaintColor, PaintPoint, PaintRect,
+    CustomPaintSemantics, MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES, PaintColor, PaintPoint,
+    PaintRect,
 };
 use sytui_protocol::Revision;
 
@@ -173,6 +177,14 @@ impl NativeCustomPaintRegistry {
     #[napi]
     pub fn register(
         &self,
+        registration: Object<'_>,
+    ) -> napi::Result<NativeCustomPaintRegistration> {
+        preflight_registration(&registration)?;
+        self.register_record(materialize_registration(&registration)?)
+    }
+
+    fn register_record(
+        &self,
         registration: NativeCustomPaintRegistrationInput,
     ) -> napi::Result<NativeCustomPaintRegistration> {
         let registration = registration.into_engine()?;
@@ -190,11 +202,9 @@ impl NativeCustomPaintRegistry {
     /// Returns a binding error when the node declaration is malformed or does
     /// not match an admitted registration.
     #[napi]
-    pub fn instantiate(
-        &self,
-        request: NativeCustomPaintNodeRequest,
-    ) -> napi::Result<NativeCustomPaintNode> {
-        self.instantiate_request(request, false)
+    pub fn instantiate(&self, request: Object<'_>) -> napi::Result<NativeCustomPaintNode> {
+        preflight_node(&request)?;
+        self.instantiate_record(materialize_node(&request)?, false)
     }
 
     /// Instantiate a node using the engine's separate bounds, clip, and damage
@@ -205,14 +215,12 @@ impl NativeCustomPaintRegistry {
     /// Returns a binding error when the node declaration is malformed or does
     /// not match an admitted registration.
     #[napi]
-    pub fn node(
-        &self,
-        request: NativeCustomPaintNodeRequest,
-    ) -> napi::Result<NativeCustomPaintNode> {
-        self.instantiate_request(request, true)
+    pub fn node(&self, request: Object<'_>) -> napi::Result<NativeCustomPaintNode> {
+        preflight_node(&request)?;
+        self.instantiate_record(materialize_node(&request)?, true)
     }
 
-    fn instantiate_request(
+    fn instantiate_record(
         &self,
         request: NativeCustomPaintNodeRequest,
         use_node_operation: bool,
@@ -244,6 +252,343 @@ impl NativeCustomPaintRegistry {
         };
         native_node(&node).map_err(napi::Error::from)
     }
+}
+
+fn preflight_registration(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "custom paint registration")?;
+    preflight_string_property(object, "id", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    preflight_string_property(object, "revision", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    preflight_string_property(object, "payload", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    if let Some(fallback) = raw_optional_object_property(object, "fallback")? {
+        preflight_fallback(&fallback)?;
+    }
+    Ok(())
+}
+
+fn preflight_node(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "custom paint node")?;
+    preflight_string_property(object, "id", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    preflight_string_property(object, "revision", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    let payload = raw_object_property(object, "payload")?;
+    preflight_payload(&payload)?;
+    let bounds = raw_object_property(object, "bounds")?;
+    preflight_rect(&bounds)?;
+    if let Some(clip) = raw_optional_object_property(object, "clip")? {
+        preflight_rect(&clip)?;
+    }
+    let damage = raw_object_property(object, "damage")?;
+    preflight_rect(&damage)?;
+    let semantics = raw_object_property(object, "semantics")?;
+    preflight_semantics(&semantics)?;
+    Ok(())
+}
+
+fn preflight_payload(object: &Object<'_>) -> BindingResult<()> {
+    let kind = bounded_string_property(object, "kind", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    match kind.as_str() {
+        "solid" => preflight_color(&raw_object_property(object, "color")?),
+        "text" => {
+            preflight_string_property(object, "text", MAX_CUSTOM_PAINT_TEXT_BYTES)?;
+            Ok(())
+        }
+        "path" => {
+            preflight_color(&raw_object_property(object, "fill")?)?;
+            let commands = raw_array_property(object, "commands")?;
+            if commands.len() as usize > MAX_CUSTOM_PAINT_PATH_COMMANDS {
+                return Err(limit_error(
+                    "custom paint path commands",
+                    commands.len() as usize,
+                    MAX_CUSTOM_PAINT_PATH_COMMANDS,
+                ));
+            }
+            for index in 0..commands.len() {
+                preflight_path_command(&raw_array_object(&commands, index)?)?;
+            }
+            Ok(())
+        }
+        _ => Err(BindingError::invalid_input(format!(
+            "custom paint payload kind {kind} is unsupported"
+        ))),
+    }
+}
+
+fn preflight_path_command(object: &Object<'_>) -> BindingResult<()> {
+    let kind = bounded_string_property(object, "kind", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    match kind.as_str() {
+        "move-to" | "line-to" => preflight_point(&raw_object_property(object, "point")?),
+        "quad-to" => {
+            preflight_point(&raw_object_property(object, "control")?)?;
+            preflight_point(&raw_object_property(object, "to")?)
+        }
+        "cubic-to" => {
+            let control_a = if raw_optional_object_property(object, "controlA")?.is_some() {
+                raw_object_property(object, "controlA")?
+            } else {
+                raw_object_property(object, "control_a")?
+            };
+            preflight_point(&control_a)?;
+            preflight_point(&raw_object_property(object, "controlB")?)?;
+            preflight_point(&raw_object_property(object, "to")?)
+        }
+        "close" => Ok(()),
+        _ => Err(BindingError::invalid_input(format!(
+            "custom paint path command kind {kind} is unsupported"
+        ))),
+    }
+}
+
+fn preflight_fallback(object: &Object<'_>) -> BindingResult<()> {
+    let kind = bounded_string_property(object, "kind", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    match kind.as_str() {
+        "cell" => preflight_cell_fallback(&raw_object_property(object, "cell")?),
+        "unsupported" => {
+            preflight_string_property(object, "capability", MAX_CUSTOM_PAINT_ID_BYTES)?;
+            Ok(())
+        }
+        _ => Err(BindingError::invalid_input(format!(
+            "custom paint fallback kind {kind} is unsupported"
+        ))),
+    }
+}
+
+fn preflight_cell_fallback(object: &Object<'_>) -> BindingResult<()> {
+    let kind = bounded_string_property(object, "kind", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    match kind.as_str() {
+        "solid" => preflight_color(&raw_object_property(object, "color")?),
+        "text" => {
+            preflight_string_property(object, "text", MAX_CUSTOM_PAINT_TEXT_BYTES)?;
+            preflight_color(&raw_object_property(object, "foreground")?)?;
+            preflight_color(&raw_object_property(object, "background")?)
+        }
+        _ => Err(BindingError::invalid_input(format!(
+            "custom paint cell fallback kind {kind} is unsupported"
+        ))),
+    }
+}
+
+fn preflight_semantics(object: &Object<'_>) -> BindingResult<()> {
+    let mut bytes = preflight_string_property(object, "label", MAX_CUSTOM_PAINT_TEXT_BYTES)?;
+    for key in ["value", "description"] {
+        if let Some(value) = raw_optional_string_property(object, key)? {
+            bytes = bytes.checked_add(value).ok_or_else(|| {
+                BindingError::invalid_input("custom paint semantic byte count overflowed")
+            })?;
+            if bytes > MAX_CUSTOM_PAINT_SEMANTIC_BYTES {
+                return Err(limit_error(
+                    "custom paint semantic metadata",
+                    bytes,
+                    MAX_CUSTOM_PAINT_SEMANTIC_BYTES,
+                ));
+            }
+        }
+    }
+    bounded_string_property(object, "role", MAX_CUSTOM_PAINT_ID_BYTES)?;
+    Ok(())
+}
+
+fn preflight_color(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "custom paint color")?;
+    for key in ["red", "green", "blue"] {
+        preflight_number_property(object, key)?;
+    }
+    preflight_optional_number_property(object, "alpha")
+}
+
+fn preflight_point(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "custom paint point")?;
+    preflight_number_property(object, "x")?;
+    preflight_number_property(object, "y")
+}
+
+fn preflight_rect(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "custom paint rectangle")?;
+    for key in ["x", "y", "width", "height"] {
+        preflight_number_property(object, key)?;
+    }
+    Ok(())
+}
+
+fn ensure_record(object: &Object<'_>, label: &str) -> BindingResult<()> {
+    if object.is_array().map_err(|_| raw_error(label))? {
+        return Err(BindingError::invalid_input(format!("{label} must be a plain object")));
+    }
+    Ok(())
+}
+
+fn raw_property<'env>(object: &Object<'env>, key: &str) -> BindingResult<Option<Unknown<'env>>> {
+    object.get::<Unknown>(key).map_err(|_| raw_error(key))
+}
+
+fn required_raw_property<'env>(object: &Object<'env>, key: &str) -> BindingResult<Unknown<'env>> {
+    let value = raw_property(object, key)?
+        .ok_or_else(|| BindingError::invalid_input(format!("custom paint {key} is required")))?;
+    if is_nullish(value)? {
+        return Err(BindingError::invalid_input(format!("custom paint {key} is required")));
+    }
+    Ok(value)
+}
+
+fn raw_object_property<'env>(object: &Object<'env>, key: &str) -> BindingResult<Object<'env>> {
+    let value = required_raw_property(object, key)?;
+    if value.get_type().map_err(|_| raw_error(key))? != ValueType::Object
+        || value.is_array().map_err(|_| raw_error(key))?
+    {
+        return Err(raw_error(key));
+    }
+    object.get::<Object>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))
+}
+
+fn raw_optional_object_property<'env>(
+    object: &Object<'env>,
+    key: &str,
+) -> BindingResult<Option<Object<'env>>> {
+    let Some(value) = raw_property(object, key)? else { return Ok(None) };
+    if is_nullish(value)? {
+        return Ok(None);
+    }
+    if value.get_type().map_err(|_| raw_error(key))? != ValueType::Object
+        || value.is_array().map_err(|_| raw_error(key))?
+    {
+        return Err(raw_error(key));
+    }
+    object.get::<Object>(key).map_err(|_| raw_error(key))?.map(Some).ok_or_else(|| raw_error(key))
+}
+
+fn raw_array_property<'env>(object: &Object<'env>, key: &str) -> BindingResult<Array<'env>> {
+    let value = required_raw_property(object, key)?;
+    if value.get_type().map_err(|_| raw_error(key))? != ValueType::Object
+        || !value.is_array().map_err(|_| raw_error(key))?
+    {
+        return Err(raw_error(key));
+    }
+    object.get::<Array>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))
+}
+
+fn raw_array_object<'env>(array: &Array<'env>, index: u32) -> BindingResult<Object<'env>> {
+    let value = array
+        .get::<Unknown>(index)
+        .map_err(|_| raw_error("custom paint path command"))?
+        .ok_or_else(|| raw_error("custom paint path command"))?;
+    if value.get_type().map_err(|_| raw_error("custom paint path command"))? != ValueType::Object
+        || value.is_array().map_err(|_| raw_error("custom paint path command"))?
+    {
+        return Err(raw_error("custom paint path command"));
+    }
+    array
+        .get::<Object>(index)
+        .map_err(|_| raw_error("custom paint path command"))?
+        .ok_or_else(|| raw_error("custom paint path command"))
+}
+
+fn preflight_number_property(object: &Object<'_>, key: &str) -> BindingResult<()> {
+    let value = required_raw_property(object, key)?;
+    if value.get_type().map_err(|_| raw_error(key))? != ValueType::Number {
+        return Err(raw_error(key));
+    }
+    Ok(())
+}
+
+fn preflight_optional_number_property(object: &Object<'_>, key: &str) -> BindingResult<()> {
+    let Some(value) = raw_property(object, key)? else { return Ok(()) };
+    if is_nullish(value)? {
+        return Ok(());
+    }
+    if value.get_type().map_err(|_| raw_error(key))? != ValueType::Number {
+        return Err(raw_error(key));
+    }
+    Ok(())
+}
+
+fn preflight_string_property(
+    object: &Object<'_>,
+    key: &str,
+    maximum: usize,
+) -> BindingResult<usize> {
+    let value = required_raw_property(object, key)?;
+    raw_string_length(object, key, value, maximum)
+}
+
+fn raw_optional_string_property(object: &Object<'_>, key: &str) -> BindingResult<Option<usize>> {
+    let Some(value) = raw_property(object, key)? else { return Ok(None) };
+    if is_nullish(value)? {
+        return Ok(None);
+    }
+    Ok(Some(raw_string_length(object, key, value, MAX_CUSTOM_PAINT_TEXT_BYTES)?))
+}
+
+fn bounded_string_property(
+    object: &Object<'_>,
+    key: &str,
+    maximum: usize,
+) -> BindingResult<String> {
+    preflight_string_property(object, key, maximum)?;
+    object.get::<String>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))
+}
+
+fn raw_string_length(
+    object: &Object<'_>,
+    label: &str,
+    value: Unknown<'_>,
+    maximum: usize,
+) -> BindingResult<usize> {
+    if value.get_type().map_err(|_| raw_error(label))? != ValueType::String {
+        return Err(raw_error(label));
+    }
+    let string = object
+        .get::<JsString>(label)
+        .map_err(|_| raw_error(label))?
+        .ok_or_else(|| raw_error(label))?;
+    let bytes = string.utf8_len().map_err(|_| raw_error(label))?;
+    if bytes > maximum {
+        return Err(limit_error(label, bytes, maximum));
+    }
+    Ok(bytes)
+}
+
+fn is_nullish(value: Unknown<'_>) -> BindingResult<bool> {
+    Ok(matches!(
+        value.get_type().map_err(|_| raw_error("custom paint value"))?,
+        ValueType::Null | ValueType::Undefined
+    ))
+}
+
+fn raw_error(label: &str) -> BindingError {
+    BindingError::invalid_input(format!("custom paint {label} is malformed"))
+}
+
+fn limit_error(label: &str, value: usize, maximum: usize) -> BindingError {
+    BindingError::invalid_input(format!("{label} {value} exceeds maximum {maximum}"))
+}
+
+fn materialize_registration(
+    object: &Object<'_>,
+) -> BindingResult<NativeCustomPaintRegistrationInput> {
+    Ok(NativeCustomPaintRegistrationInput {
+        id: required_value(object, "id")?,
+        revision: required_value(object, "revision")?,
+        payload: required_value(object, "payload")?,
+        fallback: optional_value(object, "fallback")?,
+    })
+}
+
+fn materialize_node(object: &Object<'_>) -> BindingResult<NativeCustomPaintNodeRequest> {
+    Ok(NativeCustomPaintNodeRequest {
+        id: required_value(object, "id")?,
+        revision: required_value(object, "revision")?,
+        payload: required_value(object, "payload")?,
+        bounds: required_value(object, "bounds")?,
+        clip: optional_value(object, "clip")?,
+        damage: required_value(object, "damage")?,
+        semantics: required_value(object, "semantics")?,
+    })
+}
+
+fn required_value<T: FromNapiValue>(object: &Object<'_>, key: &str) -> BindingResult<T> {
+    object.get::<T>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))
+}
+
+fn optional_value<T: FromNapiValue>(object: &Object<'_>, key: &str) -> BindingResult<Option<T>> {
+    Ok(object.get::<Option<T>>(key).map_err(|_| raw_error(key))?.flatten())
 }
 
 impl NativeCustomPaintRegistrationInput {
@@ -714,9 +1059,9 @@ mod tests {
     #[test]
     fn registration_and_node_are_engine_admitted() {
         let registry = NativeCustomPaintRegistry::new();
-        let registered = registry.register(registration()).expect("registration");
+        let registered = registry.register_record(registration()).expect("registration");
         assert_eq!(registered.contract_id, "sytui.custom-paint");
-        let node = registry.instantiate(request(path_payload())).expect("node");
+        let node = registry.instantiate_record(request(path_payload()), false).expect("node");
         assert_eq!(node.id, "charts.sparkline");
         assert_eq!(node.revision, "0.1");
         assert_eq!(node.visible_bounds.map(|rect| (rect.x, rect.y)), Some((2, 1)));
@@ -729,7 +1074,7 @@ mod tests {
         let registry = NativeCustomPaintRegistry::new();
         assert!(
             registry
-                .register(NativeCustomPaintRegistrationInput {
+                .register_record(NativeCustomPaintRegistrationInput {
                     revision: String::from("0.2"),
                     ..registration()
                 })
@@ -737,7 +1082,7 @@ mod tests {
         );
         assert!(
             registry
-                .register(NativeCustomPaintRegistrationInput {
+                .register_record(NativeCustomPaintRegistrationInput {
                     id: String::from("bad identity!"),
                     ..registration()
                 })
@@ -745,7 +1090,7 @@ mod tests {
         );
         assert!(
             registry
-                .register(NativeCustomPaintRegistrationInput {
+                .register_record(NativeCustomPaintRegistrationInput {
                     fallback: Some(NativeCustomPaintFallback {
                         kind: String::from("unsupported"),
                         cell: None,
@@ -755,28 +1100,34 @@ mod tests {
                 })
                 .is_err()
         );
-        registry.register(registration()).expect("registration");
+        registry.register_record(registration()).expect("registration");
         assert!(
             registry
-                .instantiate(request(NativeCustomPaintPayload {
-                    kind: String::from("text"),
-                    color: None,
-                    text: Some(String::from("wrong schema")),
-                    commands: None,
-                    fill: None,
-                }))
+                .instantiate_record(
+                    request(NativeCustomPaintPayload {
+                        kind: String::from("text"),
+                        color: None,
+                        text: Some(String::from("wrong schema")),
+                        commands: None,
+                        fill: None,
+                    }),
+                    false
+                )
                 .is_err()
         );
         assert!(
             registry
-                .instantiate(NativeCustomPaintNodeRequest {
-                    bounds: NativeCustomPaintRect {
-                        width: 0,
-                        height: 0,
-                        ..request(path_payload()).bounds
+                .instantiate_record(
+                    NativeCustomPaintNodeRequest {
+                        bounds: NativeCustomPaintRect {
+                            width: 0,
+                            height: 0,
+                            ..request(path_payload()).bounds
+                        },
+                        ..request(path_payload())
                     },
-                    ..request(path_payload())
-                })
+                    false
+                )
                 .is_err()
         );
     }

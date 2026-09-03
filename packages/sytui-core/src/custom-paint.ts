@@ -6,6 +6,11 @@ import {
 } from "@sytui/spec";
 
 const FREEZE = Object.freeze;
+const TEXT_ENCODER = new TextEncoder();
+const MAX_CUSTOM_PAINT_ID_BYTES = 128;
+const MAX_CUSTOM_PAINT_TEXT_BYTES = 4_096;
+const MAX_CUSTOM_PAINT_PATH_COMMANDS = 4_096;
+const MAX_CUSTOM_PAINT_SEMANTIC_BYTES = 16_384;
 
 /** Stable identity for the typed custom PaintIR contract. */
 export const CUSTOM_PAINT_CONTRACT_ID = "sytui.custom-paint" as const;
@@ -162,26 +167,34 @@ export function createCustomPaintRegistry(
   const nodeOperation = (
     run: (request: CustomPaintNodeInput) => unknown,
     request: CustomPaintNodeInput,
+    registration: CustomPaintRegistration | undefined,
   ): ContractResult<CustomPaintNode> => {
     try {
       const nativeRequest = nativeNodeInput(request);
-      return contractSuccess(nativeNode(run(nativeRequest), "custom paint node", nativeRequest));
+      return contractSuccess(
+        nativeNode(run(nativeRequest), "custom paint node", nativeRequest, registration),
+      );
     } catch (cause: unknown) {
       return customPaintFailure(cause);
     }
   };
+  const registrations = new Map<string, CustomPaintRegistration>();
   return FREEZE({
     instantiate: (request: CustomPaintNodeInput): ContractResult<CustomPaintNode> =>
-      nodeOperation(adapter.instantiate, request),
+      nodeOperation(adapter.instantiate, request, registrations.get(request.id)),
     node: (request: CustomPaintNodeInput): ContractResult<CustomPaintNode> =>
-      nodeOperation(adapter.node, request),
-    register: (
-      registration: CustomPaintRegistrationInput,
-    ): ContractResult<CustomPaintRegistration> =>
-      operation(
-        () => adapter.register(nativeRegistrationInput(registration)),
-        (value) => nativeRegistration(value),
-      ),
+      nodeOperation(adapter.node, request, registrations.get(request.id)),
+    register: (registration: CustomPaintRegistrationInput): ContractResult<CustomPaintRegistration> => {
+      const result = operation(
+        () => {
+          const input = nativeRegistrationInput(registration);
+          return adapter.register(input);
+        },
+        (value) => nativeRegistration(value, registration),
+      );
+      if (result.ok) registrations.set(result.value.id, result.value);
+      return result;
+    },
   });
 }
 
@@ -190,6 +203,7 @@ export const createCustomPaintRegistryExtension = createCustomPaintRegistry;
 function nativeRegistrationInput(
   registration: CustomPaintRegistrationInput,
 ): CustomPaintRegistrationInput {
+  preflightRegistrationInput(registration);
   return FREEZE({
     ...(registration.fallback === undefined
       ? {}
@@ -201,6 +215,7 @@ function nativeRegistrationInput(
 }
 
 function nativeNodeInput(request: CustomPaintNodeInput): CustomPaintNodeInput {
+  preflightNodeInput(request);
   return FREEZE({
     bounds: nativeRect(request.bounds),
     damage: nativeRect(request.damage),
@@ -226,6 +241,8 @@ function nativePayload(payload: CustomPaintPayload): CustomPaintPayload {
         fill: nativeColor(payload.fill),
         kind: "path",
       });
+    default:
+      throw new TypeError("custom paint payload kind was unsupported");
   }
 }
 
@@ -249,7 +266,144 @@ function nativePathCommand(command: CustomPaintPathCommand): CustomPaintPathComm
       });
     case "close":
       return FREEZE({ kind: "close" });
+    default:
+      throw new TypeError("custom paint path command kind was unsupported");
   }
+}
+
+function preflightRegistrationInput(registration: CustomPaintRegistrationInput): void {
+  preflightText(registration.id, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint identity");
+  preflightText(registration.revision, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint revision");
+  preflightText(registration.payload, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint payload kind");
+  if (registration.fallback !== undefined) preflightFallback(registration.fallback);
+}
+
+function preflightNodeInput(request: CustomPaintNodeInput): void {
+  preflightText(request.id, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint identity");
+  preflightText(request.revision, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint revision");
+  preflightPayload(request.payload);
+  preflightRect(request.bounds);
+  if (request.clip !== undefined && request.clip !== null) preflightRect(request.clip);
+  preflightRect(request.damage);
+  preflightSemantics(request.semantics);
+}
+
+function preflightPayload(payload: CustomPaintPayload): void {
+  if (payload.kind === "solid") {
+    preflightColor(payload.color);
+  } else if (payload.kind === "text") {
+    preflightText(payload.text, MAX_CUSTOM_PAINT_TEXT_BYTES, "custom paint payload text");
+  } else if (payload.kind === "path") {
+    preflightColor(payload.fill);
+    if (!isPathCommandArray(payload.commands)) {
+      throw new TypeError("custom paint path commands were not an array");
+    }
+    if (payload.commands.length > MAX_CUSTOM_PAINT_PATH_COMMANDS) {
+      throw resourceLimit(
+        "custom paint path commands",
+        payload.commands.length,
+        MAX_CUSTOM_PAINT_PATH_COMMANDS,
+      );
+    }
+    for (const command of payload.commands) preflightPathCommand(command);
+  } else {
+    throw new TypeError("custom paint payload kind was unsupported");
+  }
+}
+
+function isPathCommandArray(value: unknown): value is readonly CustomPaintPathCommand[] {
+  return Array.isArray(value);
+}
+
+function preflightPathCommand(command: CustomPaintPathCommand): void {
+  if (command.kind === "move-to" || command.kind === "line-to") {
+    preflightPoint(command.point);
+  } else if (command.kind === "quad-to") {
+    preflightPoint(command.control);
+    preflightPoint(command.to);
+  } else if (command.kind === "cubic-to") {
+    preflightPoint(command.controlA);
+    preflightPoint(command.controlB);
+    preflightPoint(command.to);
+  } else if (command.kind !== "close") {
+    throw new TypeError("custom paint path command kind was unsupported");
+  }
+}
+
+function preflightFallback(fallback: CustomPaintFallback): void {
+  if (fallback.kind === "cell") {
+    preflightCellFallback(fallback.cell);
+  } else if (fallback.kind !== "unsupported") {
+    throw new TypeError("custom paint fallback kind was unsupported");
+  }
+}
+
+function preflightCellFallback(fallback: CustomPaintCellFallback): void {
+  if (fallback.kind === "solid") {
+    preflightColor(fallback.color);
+  } else if (fallback.kind === "text") {
+    preflightText(fallback.text, MAX_CUSTOM_PAINT_TEXT_BYTES, "custom paint fallback text");
+    preflightColor(fallback.foreground);
+    preflightColor(fallback.background);
+  } else {
+    throw new TypeError("custom paint cell fallback kind was unsupported");
+  }
+}
+
+function preflightSemantics(semantics: CustomPaintSemantics): void {
+  preflightText(semantics.role, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint semantic role");
+  let bytes = preflightText(
+    semantics.label,
+    MAX_CUSTOM_PAINT_TEXT_BYTES,
+    "custom paint semantic label",
+  );
+  for (const [label, value] of [
+    ["custom paint semantic value", semantics.value],
+    ["custom paint semantic description", semantics.description],
+  ] as const) {
+    if (value !== undefined) {
+      bytes += preflightText(value, MAX_CUSTOM_PAINT_TEXT_BYTES, label);
+      if (bytes > MAX_CUSTOM_PAINT_SEMANTIC_BYTES) {
+        throw resourceLimit("custom paint semantic metadata", bytes, MAX_CUSTOM_PAINT_SEMANTIC_BYTES);
+      }
+    }
+  }
+}
+
+function preflightColor(color: CustomPaintColor): void {
+  for (const value of [color.red, color.green, color.blue, color.alpha ?? 255]) {
+    if (!Number.isSafeInteger(value)) throw new TypeError("custom paint color channel was invalid");
+  }
+}
+
+function preflightPoint(point: CustomPaintPoint): void {
+  if (!Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y)) {
+    throw new TypeError("custom paint point was invalid");
+  }
+}
+
+function preflightRect(rect: CustomPaintRect): void {
+  if (
+    !Number.isSafeInteger(rect.x) ||
+    !Number.isSafeInteger(rect.y) ||
+    !Number.isSafeInteger(rect.width) ||
+    !Number.isSafeInteger(rect.height)
+  ) {
+    throw new TypeError("custom paint rectangle was invalid");
+  }
+}
+
+function preflightText(value: string, maximum: number, label: string): number {
+  if (typeof value !== "string") throw new TypeError(`${label} was not a string`);
+  const result = TEXT_ENCODER.encodeInto(value, new Uint8Array(maximum + 1));
+  if (result.read !== value.length || result.written > maximum) {
+    throw resourceLimit(label, result.written, maximum);
+  }
+  return result.written;
+}
+
+function resourceLimit(label: string, value: number, maximum: number): RangeError {
+  return new RangeError(`${label} ${value} exceeds maximum ${maximum}`);
 }
 
 function nativeFallback(fallback: CustomPaintFallback): CustomPaintFallback {
@@ -295,19 +449,34 @@ function nativeRect(rect: CustomPaintRect): CustomPaintRect {
   return FREEZE({ height: rect.height, width: rect.width, x: rect.x, y: rect.y });
 }
 
-function nativeRegistration(value: unknown): CustomPaintRegistration {
+function nativeRegistration(
+  value: unknown,
+  expected?: CustomPaintRegistrationInput,
+): CustomPaintRegistration {
   const source = record(value, "native custom paint registration");
   const contractId = stringField(source, "contractId", "contract_id");
   const fallback = fallbackField(sourceValue(source, "fallback"));
+  const id = stringField(source, "id");
+  const payload = payloadKindField(stringField(source, "payload"));
+  const revision = stringField(source, "revision");
   if (contractId !== CUSTOM_PAINT_CONTRACT_ID || fallback === null) {
     throw new TypeError("native custom paint registration was not canonical");
+  }
+  if (
+    expected !== undefined &&
+    (id !== expected.id ||
+      revision !== expected.revision ||
+      payload !== expected.payload ||
+      !sameValue(fallback, expected.fallback === undefined ? null : nativeFallback(expected.fallback)))
+  ) {
+    throw new TypeError("native custom paint registration disagreed with its request");
   }
   return FREEZE({
     contractId: CUSTOM_PAINT_CONTRACT_ID,
     fallback,
-    id: stringField(source, "id"),
-    payload: payloadKindField(stringField(source, "payload")),
-    revision: stringField(source, "revision"),
+    id,
+    payload,
+    revision,
   });
 }
 
@@ -315,6 +484,7 @@ function nativeNode(
   value: unknown,
   label: string,
   expected?: CustomPaintNodeInput,
+  registration?: CustomPaintRegistration,
 ): CustomPaintNode {
   const source = record(value, label);
   const contractId = stringField(source, "contractId", "contract_id");
@@ -342,7 +512,8 @@ function nativeNode(
       !sameValue(bounds, expected.bounds) ||
       !sameValue(clip, expected.clip ?? null) ||
       !sameValue(damage, expected.damage) ||
-      !sameValue(semantics, expected.semantics))
+      !sameValue(semantics, expected.semantics) ||
+      (registration !== undefined && !sameValue(fallback, registration.fallback)))
   ) {
     throw new TypeError("native custom paint node disagreed with its request");
   }

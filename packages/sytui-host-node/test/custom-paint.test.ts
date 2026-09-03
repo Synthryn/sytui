@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createNativeCustomPaintRegistry } from "../src/index.ts";
+import { createNativeCustomPaintRegistry, loadNativeBinding } from "../src/index.ts";
 import type { CustomPaintNodeInput, CustomPaintRegistry } from "@sytui/core";
+import type { NativeCustomPaintNodeRequest } from "../src/native-custom-paint-private.ts";
 
 const color = Object.freeze({ red: 1, green: 2, blue: 3 });
 
@@ -34,6 +35,12 @@ function registerPath(registry: CustomPaintRegistry): void {
     revision: pathNode.revision,
   });
   if (!result.ok) throw new Error(result.error.code);
+}
+
+function createRawRegistry() {
+  const constructor = loadNativeBinding({ runtimeVersion: "22.0.0" }).NativeCustomPaintRegistry;
+  if (constructor === undefined) throw new Error("native custom PaintIR registry is unavailable");
+  return new constructor();
 }
 
 describe("native custom PaintIR registry", () => {
@@ -118,5 +125,32 @@ describe("native custom PaintIR registry", () => {
         requiredCapability: "kitty",
       },
     });
+  });
+
+  it("preflights hostile native arrays and strings before typed materialization", () => {
+    const registry = createRawRegistry();
+    const request: NativeCustomPaintNodeRequest = {
+      bounds: { height: 4, width: 8, x: 0, y: 0 },
+      damage: { height: 4, width: 8, x: 0, y: 0 },
+      id: "charts.untrusted",
+      payload: {
+        commands: Array.from({ length: 4_097 }, () => ({
+          kind: "line-to" as const,
+          point: { x: 0, y: 0 },
+        })),
+        fill: color,
+        kind: "path",
+      },
+      revision: "0.1",
+      semantics: { label: "untrusted", role: "graphic" },
+    };
+    expect(() => registry.node(request)).toThrow(/maximum|invalid input/u);
+
+    expect(() =>
+      registry.node({
+        ...request,
+        payload: { kind: "text", text: "x".repeat(4_097) },
+      }),
+    ).toThrow(/maximum|invalid input/u);
   });
 });
