@@ -20,6 +20,7 @@ mod grid_placement;
 mod handles;
 mod headless;
 mod hit_test;
+mod inspection;
 mod invalidation;
 mod layout;
 mod layout_mapping;
@@ -173,6 +174,24 @@ pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{
     HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,
     PointerEvents, ScrollOffset, VisualLayer,
+};
+pub use inspection::{
+    CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
+    MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
+    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS,
+    PaintContextInspection, PaintIRInspectionSnapshot, PaintInspectionSnapshot,
+    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
+    PaintResourceInspection, PaintTextSourceCategory, RendererFallbackInspection,
+    RendererInspectionSnapshot, RendererNodeInspection, ResolvedStyleInspection,
+    StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
+    StyleInspectionErrorKind, StyleInspectionSnapshot, StyleLengthInspection,
+    StylePropertyInspection, StyleValueInspection, StyleVariantInspection,
+    StyleVariantInspectionSnapshot, StyleVariantInspectionSource, StyleWinnerInspection,
+    VariantInspectionSnapshot, inspect_environment_variants, inspect_graphics_frame,
+    inspect_local_variants, inspect_paint, inspect_paint_ir, inspect_paint_ir_with_outputs,
+    inspect_relationship_variants, inspect_renderer_backend, inspect_resolved_style,
+    inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_theme_style,
+    inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
