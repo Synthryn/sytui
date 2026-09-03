@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildStyleBundle } from "./build-style-bundle.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SYTUI_PACKAGE_NAME = /^@sytui\/[a-z0-9][a-z0-9._-]*$/u;
@@ -242,6 +243,7 @@ if (invokedPath === import.meta.url) {
   try {
     if (process.argv.length > 2) throw new Error("package build script does not accept options");
     buildPackages();
+    buildStyleBundle();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`build: ${message}\n`);
