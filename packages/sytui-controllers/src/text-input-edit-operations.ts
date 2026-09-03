@@ -68,6 +68,26 @@ export function setTextInputValue(
   );
 }
 
+export function setTextInputReadOnly(
+  context: TextInputEditContext,
+  readOnly: boolean,
+): ControllerResult<TextInputSnapshot> {
+  const active = context.active("input.set-read-only");
+  if (!active.ok) return active;
+  if (typeof readOnly !== "boolean")
+    return failure(invalidInput("input.set-read-only", typeof readOnly, "a boolean"));
+  if (context.readOnly === readOnly) return success(context.snapshot);
+  if (context.compositionActive)
+    return failure(invalidInput("input.set-read-only", "active composition", "no composition"));
+  return context.commitState(
+    Object.freeze({
+      ...context.snapshot,
+      revision: context.snapshot.revision + 1n,
+      readOnly,
+    }),
+  );
+}
+
 export function setTextInputSelection(
   context: TextInputEditContext,
   start: number,
