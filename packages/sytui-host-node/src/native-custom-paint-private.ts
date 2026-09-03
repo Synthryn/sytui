@@ -1,4 +1,5 @@
-import type { NativeCommitAcknowledgement } from "./native.ts";
+import type { NativeCommitAcknowledgement, NativeCommitContext } from "./native.ts";
+import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 
 /** Raw typed records emitted by the native custom PaintIR registry. */
 export interface NativeCustomPaintColor {
@@ -93,7 +94,7 @@ export interface NativeCustomPaintNodeValue {
   readonly clip?: NativeCustomPaintRect | null;
   readonly damage: NativeCustomPaintRect;
   readonly semantics: NativeCustomPaintSemantics;
-  readonly fallback?: NativeCustomPaintFallback | null;
+  readonly fallback: NativeCustomPaintFallback;
 }
 
 /** Raw session-scoped attach, replacement, or removal request. */
@@ -102,7 +103,8 @@ export interface NativeCustomPaintMutationRequest {
   readonly node: string;
   readonly generation: string;
   readonly transaction: string;
-  readonly value?: NativeCustomPaintNodeValue | null;
+  readonly context: NativeCommitContext;
+  readonly value: NativeCustomPaintNodeValue | null;
 }
 
 /** Immutable acknowledgement for one retained custom-paint submission. */
@@ -158,7 +160,13 @@ export interface NativeCustomPaintSessionAdapter {
   readonly commit: (request: NativeCustomPaintMutationRequest) => NativeCustomPaintMutationReceipt;
 }
 
+interface NativeCustomPaintRequestRecord {
+  readonly request: NativeCustomPaintMutationRequest;
+  readonly sessionIdentity: object;
+}
+
 const NATIVE_CUSTOM_PAINT_SESSION_ADAPTERS = new WeakMap<object, NativeCustomPaintSessionAdapter>();
+const NATIVE_CUSTOM_PAINT_REQUESTS = new WeakMap<object, NativeCustomPaintRequestRecord>();
 
 /** Bind a private custom-paint adapter to one loaded native session handle. */
 export function bindNativeCustomPaintSession(
@@ -176,4 +184,44 @@ export function nativeCustomPaintSession(
     return undefined;
   }
   return NATIVE_CUSTOM_PAINT_SESSION_ADAPTERS.get(session);
+}
+
+/** Snapshot one request and bind it to the exact session adapter identity. */
+export function bindNativeCustomPaintRequest(
+  request: NativeCustomPaintMutationRequest,
+  sessionIdentity: object,
+): NativeCustomPaintMutationRequest {
+  if (request === null || typeof request !== "object" || Array.isArray(request)) {
+    throw new TypeError("the custom paint mutation request was not a plain object");
+  }
+  const existing = NATIVE_CUSTOM_PAINT_REQUESTS.get(request);
+  if (existing !== undefined) {
+    if (existing.sessionIdentity !== sessionIdentity) {
+      throw new TypeError("the custom paint mutation request belongs to a different session");
+    }
+    return existing.request;
+  }
+  const { context, generation, node, session, transaction, value } = request;
+  const canonical = Object.freeze({
+    context: cloneNativeCommitContext(context),
+    generation,
+    node,
+    session,
+    transaction,
+    value,
+  });
+  const record = Object.freeze({ request: canonical, sessionIdentity });
+  NATIVE_CUSTOM_PAINT_REQUESTS.set(request, record);
+  NATIVE_CUSTOM_PAINT_REQUESTS.set(canonical, record);
+  return canonical;
+}
+
+/** Return a request only when it was snapshotted for this exact session. */
+export function nativeCustomPaintRequest(
+  request: NativeCustomPaintMutationRequest,
+  sessionIdentity: object,
+): NativeCustomPaintMutationRequest | undefined {
+  if (request === null || typeof request !== "object" || Array.isArray(request)) return undefined;
+  const record = NATIVE_CUSTOM_PAINT_REQUESTS.get(request);
+  return record?.sessionIdentity === sessionIdentity ? record.request : undefined;
 }

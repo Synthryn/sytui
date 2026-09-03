@@ -226,7 +226,7 @@ impl CommitContext {
         clippy::too_many_lines,
         reason = "Commit context validation keeps all bounded witness fields together."
     )]
-    fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
+    pub(super) fn from_napi(context: NativeCommitContext) -> BindingResult<Self> {
         let parse = |value: String, label: &str| {
             value.parse::<u64>().map_err(|_| {
                 BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
@@ -2688,13 +2688,9 @@ impl NativeSession {
     pub(super) fn commit_custom_paint_handle(
         &self,
         mutation: NativeCustomPaintMutation,
+        context: CommitContext,
     ) -> BindingResult<CommitAck> {
         let NativeCustomPaintMutation { handle, transaction, value } = mutation;
-        if handle.session().get() != 1 {
-            return Err(BindingError::invalid_input(
-                "custom paint handle belongs to a different native session",
-            ));
-        }
         let batch = MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
             vec![Mutation::SetCustomPaint { handle, value }, Mutation::Commit { transaction }],
@@ -2702,21 +2698,6 @@ impl NativeSession {
         .map_err(|error| {
             BindingError::invalid_input(format!("invalid custom paint mutation: {error}"))
         })?;
-        let context = {
-            let state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-            if state.disposed {
-                return Err(BindingError::invalid_state("native session is already disposed"));
-            }
-            state.ensure_worker_available()?;
-            CommitContext {
-                columns: state.frame_columns,
-                rows: state.frame_rows,
-                ..Default::default()
-            }
-        };
         self.commit_batch_with_context_handle(batch, context)
     }
 

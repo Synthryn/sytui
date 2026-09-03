@@ -1,5 +1,6 @@
 import {
   bindNativeCustomPaintSession,
+  nativeCustomPaintRequest,
   type NativeCustomPaintMutationReceipt,
   type NativeCustomPaintMutationRequest,
   type NativeCustomPaintSessionAdapter,
@@ -77,16 +78,39 @@ export function nativeCustomPaintSessionAdapter(
     sessionIdentity,
     commit(request: NativeCustomPaintMutationRequest): NativeCustomPaintMutationReceipt {
       if (isDisposed()) throw disposedError();
-      if (request === null || typeof request !== "object" || Array.isArray(request)) {
-        throw invalidArtifact("the custom paint mutation request was not a plain object");
+      const canonical = nativeCustomPaintRequest(request, sessionIdentity);
+      if (canonical === undefined) {
+        throw invalidArtifact("the custom paint mutation request was not issued by this session");
       }
-      const canonical = Object.freeze({ ...request });
       const acknowledgement = parseAcknowledgement(
-        Reflect.apply(commitCustomPaint, nativeValue, [canonical]),
+        Reflect.apply(commitCustomPaint, nativeValue, nativePaintArguments(canonical)),
         artifactPath,
         invalidNativeArtifact,
       );
       return Object.freeze({ kind: "custom-paint-mutation", ...acknowledgement });
     },
   });
+}
+
+function nativePaintArguments(request: NativeCustomPaintMutationRequest): readonly unknown[] {
+  const context = request.context;
+  return [
+    request,
+    context.sessionGeneration,
+    context.sceneRevision,
+    context.rootEpoch,
+    context.columns,
+    context.rows,
+    context.targetBindings,
+    context.frame,
+    context.overlays,
+    context.colorDepth,
+    context.noColor,
+    context.profile,
+    context.unicodeProfile,
+    context.capabilitySnapshot,
+    context.modes,
+    context.fullFrame,
+    context.recoveryOfTransaction,
+  ];
 }

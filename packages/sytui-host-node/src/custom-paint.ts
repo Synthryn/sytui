@@ -12,6 +12,7 @@ import {
   type NativeLoaderOptions,
 } from "./native.ts";
 import {
+  bindNativeCustomPaintRequest,
   nativeCustomPaintSession,
   type NativeCustomPaintMutationReceipt,
   type NativeCustomPaintMutationRequest,
@@ -71,7 +72,7 @@ export function commitNativeCustomPaint(
       "the loaded native artifact does not expose retained custom PaintIR mutations",
     );
   }
-  return adapter.commit(request);
+  return adapter.commit(bindNativeCustomPaintRequest(request, adapter.sessionIdentity));
 }
 
 /** Alias emphasizing that the operation crosses the host batch boundary. */
