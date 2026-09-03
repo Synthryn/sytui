@@ -30,6 +30,8 @@ pub enum StyleProgramError {
     CatalogMismatch { expected: StyleCatalogIdentity, actual: StyleCatalogIdentity },
     /// The compilation was admitted by a different declarative extension set.
     ExtensionMismatch { expected: StyleExtensionIdentity, actual: StyleExtensionIdentity },
+    /// A compiled declaration or slot no longer matches the supplied catalog.
+    InvalidCompilation(String),
     /// The supplied declarative extension registry is not valid for the catalog.
     Extensions(StyleExtensionError),
     /// A compiled slot could not become a typed parameter declaration.
@@ -48,6 +50,7 @@ impl std::fmt::Display for StyleProgramError {
                 formatter,
                 "style program extension identity mismatch (expected {expected:?}, got {actual:?})"
             ),
+            Self::InvalidCompilation(message) => formatter.write_str(message),
             Self::Extensions(error) => error.fmt(formatter),
             Self::Parameters(error) => error.fmt(formatter),
         }
@@ -408,6 +411,7 @@ fn compile_style_program_inner(
             actual: compilation.extension_identity(),
         });
     }
+    validate_compilation_against_catalog(catalog, compilation)?;
     let mut local = StyleDeclarations::new();
     let resolver = crate::StyleThemeResolver::new(catalog.registry(), theme);
     for declaration in compilation.declarations() {
@@ -472,6 +476,76 @@ pub fn compile_style_program_source_with_extensions(
     compile_style_program_with_extensions(catalog, extensions, theme, &compilation)
 }
 
+fn validate_compilation_against_catalog(
+    catalog: &StyleCatalog,
+    compilation: &StyleValueCompilation,
+) -> Result<(), StyleProgramError> {
+    if compilation.len() > MAX_STYLE_PROGRAM_DECLARATIONS
+        || compilation.slots().len() > crate::MAX_STYLE_VALUE_SLOTS
+    {
+        return Err(StyleProgramError::InvalidCompilation(
+            "style compilation exceeds its declaration or slot limit".to_owned(),
+        ));
+    }
+    for slot in compilation.slots() {
+        let entry = catalog.get(slot.property()).ok_or_else(|| {
+            StyleProgramError::InvalidCompilation(
+                "style compilation slot property is absent from the catalog".to_owned(),
+            )
+        })?;
+        if entry.value_type() != slot.value_type() {
+            return Err(StyleProgramError::InvalidCompilation(
+                "style compilation slot schema differs from the catalog".to_owned(),
+            ));
+        }
+        if !entry.is_supported() || !entry.is_authorable() {
+            return Err(StyleProgramError::InvalidCompilation(
+                "style compilation slot targets a non-authorable property".to_owned(),
+            ));
+        }
+    }
+    for declaration in compilation.declarations() {
+        let entry = catalog.get(declaration.property()).ok_or_else(|| {
+            StyleProgramError::InvalidCompilation(
+                "style compilation declaration property is absent from the catalog".to_owned(),
+            )
+        })?;
+        if !entry.is_supported() || !entry.is_authorable() {
+            return Err(StyleProgramError::InvalidCompilation(
+                "style compilation declaration targets a non-authorable property".to_owned(),
+            ));
+        }
+        match declaration.value() {
+            CompiledStyleValue::Static(value) => entry
+                .validate_value(value)
+                .map_err(|error| StyleProgramError::InvalidCompilation(error.to_string()))?,
+            CompiledStyleValue::Length(value) => {
+                value
+                    .validate()
+                    .map_err(|error| StyleProgramError::InvalidCompilation(error.to_string()))?;
+                if let Some(layout) = value.layout_length() {
+                    entry.validate_value(&StyleValue::Length(layout)).map_err(|error| {
+                        StyleProgramError::InvalidCompilation(error.to_string())
+                    })?;
+                } else if !matches!(entry.value_policy(), crate::StyleCatalogValuePolicy::Registry)
+                {
+                    return Err(StyleProgramError::InvalidCompilation(
+                        "context-bearing length is outside the catalog value policy".to_owned(),
+                    ));
+                }
+            }
+            CompiledStyleValue::Slot(slot) => {
+                if slot.property() != declaration.property() {
+                    return Err(StyleProgramError::InvalidCompilation(
+                        "style declaration slot property differs from its declaration".to_owned(),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
     match value {
         CompiledStyleValue::Static(value) => Some(StyleValueSource::literal(value.clone())),
@@ -480,6 +554,82 @@ fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
         }
         CompiledStyleValue::Slot(slot) => {
             slot.expression().reference().cloned().map(StyleValueSource::token)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{STYLE_CORE_NAMESPACE, StyleCatalogEntry, StyleRegistryEntry, StyleValueType};
+
+    fn catalog() -> &'static StyleCatalog {
+        crate::canonical_style_catalog().expect("canonical catalog")
+    }
+
+    #[test]
+    fn current_catalog_program_revalidates_static_lengths_and_slots() {
+        let catalog = catalog();
+        let program =
+            compile_style_program_source(catalog, &StyleTheme::new(), "w-[12vw] h-(--height) p-2")
+                .expect("current catalog program");
+
+        let width = catalog.get_by_name(STYLE_CORE_NAMESPACE, "width").expect("width").id();
+        let height = catalog.get_by_name(STYLE_CORE_NAMESPACE, "height").expect("height").id();
+        let padding = catalog.get_by_name(STYLE_CORE_NAMESPACE, "padding").expect("padding").id();
+        assert_eq!(program.catalog_identity(), StyleCatalogIdentity::from_catalog(catalog));
+        assert_eq!(program.declarations().len(), 3);
+        assert_eq!(program.slots().len(), 1);
+        assert_eq!(program.declarations()[0].property(), width);
+        assert_eq!(program.declarations()[1].property(), height);
+        assert_eq!(program.declarations()[2].property(), padding);
+        assert_eq!(program.slots()[0].property(), height);
+        assert_eq!(
+            program.declarations()[0].value().style_length(),
+            Some(&crate::StyleLength::viewport_width(1_200))
+        );
+    }
+
+    #[test]
+    fn catalog_content_mismatch_is_rejected_before_theme_substitution() {
+        let canonical = catalog();
+        let direction =
+            canonical.get_by_name(STYLE_CORE_NAMESPACE, "direction").expect("direction");
+        let metadata = StyleRegistryEntry::new(
+            direction.id(),
+            direction.namespace(),
+            direction.name(),
+            StyleValueType::enumeration(["column", "row", "diagonal"]).expect("schema"),
+            direction.initial_value().clone(),
+            direction.inheritance(),
+            direction.fallback(),
+        )
+        .expect("metadata");
+        let replacement = StyleCatalogEntry::new(
+            metadata,
+            direction.family(),
+            direction.invalidation(),
+            direction.support().clone(),
+        );
+        let changed = StyleCatalog::new_with_registry_revision(
+            canonical.revision(),
+            canonical.registry_revision(),
+            canonical.entries().iter().map(|entry| {
+                if entry.id() == direction.id() { replacement.clone() } else { entry.clone() }
+            }),
+        )
+        .expect("changed catalog");
+        let compilation = crate::compile_style_source(canonical, "row").expect("compilation");
+
+        let error = compile_style_program(&changed, &StyleTheme::new(), &compilation)
+            .expect_err("stale catalog must be rejected");
+        match error {
+            StyleProgramError::CatalogMismatch { expected, actual } => {
+                assert_eq!(expected, StyleCatalogIdentity::from_catalog(&changed));
+                assert_eq!(actual, StyleCatalogIdentity::from_catalog(canonical));
+                assert_ne!(expected, actual);
+            }
+            other => panic!("expected catalog mismatch, got {other:?}"),
         }
     }
 }
