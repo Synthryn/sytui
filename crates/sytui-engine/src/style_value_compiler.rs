@@ -22,14 +22,16 @@ use crate::{
 pub struct StyleCatalogIdentity {
     catalog: sytui_protocol::Revision,
     registry: sytui_protocol::Revision,
+    content_digest: u64,
 }
 
 impl StyleCatalogIdentity {
-    pub(crate) const fn from_parts(
+    pub(crate) const fn from_parts_with_digest(
         catalog: sytui_protocol::Revision,
         registry: sytui_protocol::Revision,
+        content_digest: u64,
     ) -> Self {
-        Self { catalog, registry }
+        Self { catalog, registry, content_digest }
     }
 
     /// Return the catalog revision.
@@ -42,8 +44,22 @@ impl StyleCatalogIdentity {
         self.registry
     }
 
+    /// Return the canonical catalog/registry content digest.
+    pub const fn content_digest(self) -> u64 {
+        self.content_digest
+    }
+
+    /// Alias for [`Self::content_digest`].
+    pub const fn digest(self) -> u64 {
+        self.content_digest()
+    }
+
     pub(crate) const fn from_catalog(catalog: &StyleCatalog) -> Self {
-        Self { catalog: catalog.revision(), registry: catalog.registry_revision() }
+        Self {
+            catalog: catalog.revision(),
+            registry: catalog.registry_revision(),
+            content_digest: catalog.content_digest(),
+        }
     }
 }
 

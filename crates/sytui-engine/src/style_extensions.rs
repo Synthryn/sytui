@@ -507,7 +507,8 @@ impl StyleVariantDefinition {
             StyleVariantSource::Catalog(prefix) => {
                 validate_name(prefix, StyleExtensionErrorKind::InvalidVariant)?;
             }
-            StyleVariantSource::Context { .. } | StyleVariantSource::Capability(_) => {}
+            StyleVariantSource::Context { value, .. } => validate_context_value(value)?,
+            StyleVariantSource::Capability(_) => {}
             StyleVariantSource::Selector(selector) => validate_selector(selector)?,
         }
         Ok(())
@@ -665,6 +666,19 @@ impl StyleExtensionRegistry {
                 format!("custom utility {:?} is already registered", definition.name),
             ));
         }
+        if self
+            .utilities
+            .keys()
+            .any(|existing| utility_languages_overlap(existing, &definition.name))
+        {
+            return Err(StyleExtensionError::invalid(
+                StyleExtensionErrorKind::ConflictingDefinition,
+                format!(
+                    "custom utility {:?} overlaps an existing utility match language",
+                    definition.name
+                ),
+            ));
+        }
         if self.utilities.len() >= MAX_STYLE_EXTENSION_UTILITIES {
             return Err(StyleExtensionError::limit(
                 "custom utility registry exceeds its entry limit",
@@ -676,11 +690,18 @@ impl StyleExtensionRegistry {
             self.utilities.remove(&name);
             return Err(error);
         }
-        if self.canonical_bytes_unchecked().len() > MAX_STYLE_EXTENSION_BYTES {
-            self.utilities.remove(&name);
-            return Err(StyleExtensionError::limit(
-                "style extension payload exceeds its byte limit",
-            ));
+        match self.encoded_size() {
+            Ok(size) if size <= MAX_STYLE_EXTENSION_BYTES => {}
+            Ok(_) => {
+                self.utilities.remove(&name);
+                return Err(StyleExtensionError::limit(
+                    "style extension payload exceeds its byte limit",
+                ));
+            }
+            Err(error) => {
+                self.utilities.remove(&name);
+                return Err(error);
+            }
         }
         Ok(())
     }
@@ -749,11 +770,18 @@ impl StyleExtensionRegistry {
             self.variants.remove(&name);
             return Err(error);
         }
-        if self.canonical_bytes_unchecked().len() > MAX_STYLE_EXTENSION_BYTES {
-            self.variants.remove(&name);
-            return Err(StyleExtensionError::limit(
-                "style extension payload exceeds its byte limit",
-            ));
+        match self.encoded_size() {
+            Ok(size) if size <= MAX_STYLE_EXTENSION_BYTES => {}
+            Ok(_) => {
+                self.variants.remove(&name);
+                return Err(StyleExtensionError::limit(
+                    "style extension payload exceeds its byte limit",
+                ));
+            }
+            Err(error) => {
+                self.variants.remove(&name);
+                return Err(error);
+            }
         }
         Ok(())
     }
@@ -859,7 +887,7 @@ impl StyleExtensionRegistry {
         }
         self.validate_alias_cycles()?;
         self.validate_variant_cycles()?;
-        if self.canonical_bytes_unchecked().len() > MAX_STYLE_EXTENSION_BYTES {
+        if self.encoded_size()? > MAX_STYLE_EXTENSION_BYTES {
             return Err(StyleExtensionError::limit(
                 "style extension payload exceeds its byte limit",
             ));
@@ -911,6 +939,11 @@ impl StyleExtensionRegistry {
     /// Returns an error when validation or the aggregate byte bound fails.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, StyleExtensionError> {
         self.validate()?;
+        if self.encoded_size()? > MAX_STYLE_EXTENSION_BYTES {
+            return Err(StyleExtensionError::limit(
+                "style extension payload exceeds its byte limit",
+            ));
+        }
         Ok(self.canonical_bytes_unchecked())
     }
 
@@ -1240,6 +1273,12 @@ impl StyleExtensionRegistry {
                         "custom variant context property is absent from the catalog",
                     )
                 })?;
+                if property.is_extension() && entry.namespace() != self.namespace {
+                    return Err(StyleExtensionError::new(
+                        StyleExtensionErrorKind::CatalogMismatch,
+                        "custom variant context property belongs to a different extension namespace",
+                    ));
+                }
                 if !entry.is_context_only() {
                     return Err(StyleExtensionError::new(
                         StyleExtensionErrorKind::ContextOnlyProperty,
@@ -1291,11 +1330,14 @@ impl StyleExtensionRegistry {
             )
         })?;
         for token in parsed.iter() {
-            if token.has_no_variants() {
-                let body = token.unescaped_body();
-                if self.utilities.contains_key(&body) {
-                    self.visit_utility_alias(&body, stack)?;
-                }
+            let body = token.unescaped_body();
+            let Some((target, definition)) =
+                self.utilities.iter().find(|(name, _)| utility_match(name, &body).is_some())
+            else {
+                continue;
+            };
+            if definition.expansion.is_some() {
+                self.visit_utility_alias(target, stack)?;
             }
         }
         stack.pop();
@@ -1381,6 +1423,42 @@ impl StyleExtensionRegistry {
             }
         }
         bytes
+    }
+
+    fn encoded_size(&self) -> Result<usize, StyleExtensionError> {
+        let mut size = 4_usize
+            .checked_add(2 + 2)
+            .and_then(|size| size.checked_add(string_size(&self.namespace)))
+            .and_then(|size| size.checked_add(4))
+            .ok_or_else(|| StyleExtensionError::limit("style extension size overflowed"))?;
+        for definition in self.utilities.values() {
+            size = size
+                .checked_add(string_size(&definition.name))
+                .and_then(|size| size.checked_add(property_size(definition.property.as_ref())))
+                .and_then(|size| {
+                    size.checked_add(optional_string_size(definition.value.as_deref()))
+                })
+                .and_then(|size| {
+                    size.checked_add(optional_string_size(definition.expansion.as_deref()))
+                })
+                .and_then(|size| size.checked_add(4))
+                .ok_or_else(|| StyleExtensionError::limit("style extension size overflowed"))?;
+            for value in &definition.values {
+                size = size
+                    .checked_add(string_size(value))
+                    .ok_or_else(|| StyleExtensionError::limit("style extension size overflowed"))?;
+            }
+        }
+        size = size
+            .checked_add(4)
+            .ok_or_else(|| StyleExtensionError::limit("style extension size overflowed"))?;
+        for definition in self.variants.values() {
+            size = size
+                .checked_add(string_size(&definition.name))
+                .and_then(|size| size.checked_add(source_size(&definition.source)))
+                .ok_or_else(|| StyleExtensionError::limit("style extension size overflowed"))?;
+        }
+        Ok(size)
     }
 }
 
@@ -1516,6 +1594,43 @@ fn validate_authorable_entry(entry: &crate::StyleCatalogEntry) -> Result<(), Sty
     Ok(())
 }
 
+fn validate_context_value(value: &StyleValue) -> Result<(), StyleExtensionError> {
+    match value {
+        StyleValue::Text(value) | StyleValue::Enum(value) => {
+            if value.is_empty() || value.len() > MAX_STYLE_EXTENSION_VALUE_BYTES {
+                return Err(StyleExtensionError::limit(
+                    "custom predicate text value is empty or oversized",
+                ));
+            }
+            if value.chars().any(char::is_control) {
+                return Err(StyleExtensionError::invalid(
+                    StyleExtensionErrorKind::InvalidValue,
+                    "custom predicate text value contains a control character",
+                ));
+            }
+            Ok(())
+        }
+        StyleValue::Bytes(value) if value.len() <= MAX_STYLE_EXTENSION_VALUE_BYTES => Ok(()),
+        StyleValue::Bytes(_) => {
+            Err(StyleExtensionError::limit("custom predicate byte value exceeds its byte limit"))
+        }
+        StyleValue::SemanticColor(_) | StyleValue::Length(_) => crate::StyleValueType::length()
+            .validate_value(value)
+            .or_else(|_| crate::StyleValueType::SemanticColor.validate_value(value))
+            .map_err(|error| {
+                StyleExtensionError::invalid(
+                    StyleExtensionErrorKind::InvalidValue,
+                    error.to_string(),
+                )
+            }),
+        StyleValue::Boolean(_)
+        | StyleValue::Integer(_)
+        | StyleValue::FixedPoint { .. }
+        | StyleValue::Fraction { .. }
+        | StyleValue::Color(_) => Ok(()),
+    }
+}
+
 enum UtilityMatch {
     Exact,
     Pattern(String),
@@ -1544,6 +1659,24 @@ fn utility_match(pattern: &str, body: &str) -> Option<UtilityMatch> {
         value
     };
     Some(UtilityMatch::Pattern(value.to_owned()))
+}
+
+fn utility_languages_overlap(left: &str, right: &str) -> bool {
+    match (utility_pattern_parts(left), utility_pattern_parts(right)) {
+        (None, None) => left == right,
+        (None, Some(_)) => utility_match(right, left).is_some(),
+        (Some(_), None) => utility_match(left, right).is_some(),
+        (Some((left_prefix, left_suffix)), Some((right_prefix, right_suffix))) => {
+            (left_prefix.starts_with(right_prefix) || right_prefix.starts_with(left_prefix))
+                && (left_suffix.ends_with(right_suffix) || right_suffix.ends_with(left_suffix))
+        }
+    }
+}
+
+fn utility_pattern_parts(value: &str) -> Option<(&str, &str)> {
+    let open = value.find('<')?;
+    let close = value[open..].find('>').map(|offset| open + offset)?;
+    Some((&value[..open], &value[close + 1..]))
 }
 
 fn variant_pattern_matches(pattern: &str, value: &str) -> bool {
@@ -1648,8 +1781,12 @@ fn write_style_value(bytes: &mut Vec<u8>, value: &StyleValue) {
                 }
             }
         }
-        StyleValue::Text(value) | StyleValue::Enum(value) => {
+        StyleValue::Text(value) => {
             bytes.push(7);
+            write_string(bytes, value);
+        }
+        StyleValue::Enum(value) => {
+            bytes.push(9);
             write_string(bytes, value);
         }
         StyleValue::Bytes(value) => {
@@ -1676,6 +1813,56 @@ fn write_layout_length(bytes: &mut Vec<u8>, value: crate::LayoutLength) {
             bytes.extend_from_slice(&grow.to_le_bytes());
             bytes.extend_from_slice(&shrink.to_le_bytes());
         }
+    }
+}
+
+fn string_size(value: &str) -> usize {
+    4_usize.saturating_add(value.len())
+}
+
+fn optional_string_size(value: Option<&str>) -> usize {
+    1_usize.saturating_add(value.map_or(0, string_size))
+}
+
+fn property_size(property: Option<&StyleExtensionProperty>) -> usize {
+    match property {
+        Some(StyleExtensionProperty::Id(_)) => 1 + 4,
+        Some(StyleExtensionProperty::Name(name)) => 1 + string_size(name),
+        None => 1,
+    }
+}
+
+fn source_size(source: &StyleVariantSource) -> usize {
+    match source {
+        StyleVariantSource::Catalog(prefix) => 1 + string_size(prefix),
+        StyleVariantSource::Context { property: _, value } => 1 + 4 + style_value_size(value),
+        StyleVariantSource::Capability(_) => 1 + 1,
+        StyleVariantSource::Selector(selector) => 1 + string_size(selector),
+    }
+}
+
+fn style_value_size(value: &StyleValue) -> usize {
+    match value {
+        StyleValue::Boolean(_)
+        | StyleValue::SemanticColor(crate::StyleSemanticColor::TerminalDefault) => 1 + 1,
+        StyleValue::Integer(_) => 1 + 8,
+        StyleValue::FixedPoint { .. } => 1 + 8 + 1,
+        StyleValue::Fraction { .. } => 1 + 8 + 8,
+        StyleValue::Length(value) => 1 + layout_length_size(*value),
+        StyleValue::Color(_) => 1 + 4,
+        StyleValue::SemanticColor(crate::StyleSemanticColor::Token(token)) => {
+            1 + 1 + string_size(token)
+        }
+        StyleValue::Text(value) | StyleValue::Enum(value) => 1 + string_size(value),
+        StyleValue::Bytes(value) => 1 + 4 + value.len(),
+    }
+}
+
+fn layout_length_size(value: crate::LayoutLength) -> usize {
+    match value {
+        crate::LayoutLength::Fixed(_) | crate::LayoutLength::Percent(_) => 1 + 4,
+        crate::LayoutLength::Auto => 1,
+        crate::LayoutLength::Flex { .. } => 1 + 4 + 4,
     }
 }
 

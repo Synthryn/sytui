@@ -1793,6 +1793,7 @@ impl StyleCatalogEntry {
 pub struct StyleCatalog {
     revision: Revision,
     registry_revision: Revision,
+    content_digest: u64,
     registry: StyleRegistry,
     entries: Vec<StyleCatalogEntry>,
 }
@@ -1883,7 +1884,8 @@ impl StyleCatalog {
                 "catalog metadata does not match its canonical registry",
             ));
         }
-        let catalog = Self { revision, registry_revision, registry, entries };
+        let content_digest = catalog_content_digest(&registry, &entries)?;
+        let catalog = Self { revision, registry_revision, content_digest, registry, entries };
         validate_variant_inventory(&catalog)?;
         Ok(catalog)
     }
@@ -1923,6 +1925,16 @@ impl StyleCatalog {
     /// Return the registry wire revision emitted for this catalog.
     pub const fn registry_revision(&self) -> Revision {
         self.registry_revision
+    }
+
+    /// Return the canonical digest of registry bytes and catalog metadata.
+    pub const fn content_digest(&self) -> u64 {
+        self.content_digest
+    }
+
+    /// Alias for [`Self::content_digest`].
+    pub const fn digest(&self) -> u64 {
+        self.content_digest()
     }
 
     /// Return the underlying canonical registry.
@@ -2038,6 +2050,11 @@ impl StyleCatalog {
         {
             return Err(StyleRegistryError::new_for_catalog(
                 "catalog metadata does not match its canonical registry",
+            ));
+        }
+        if self.content_digest != catalog_content_digest(&self.registry, &self.entries)? {
+            return Err(StyleRegistryError::new_for_catalog(
+                "catalog content digest does not match its canonical metadata",
             ));
         }
         validate_variant_inventory(self)?;
@@ -3660,6 +3677,46 @@ fn validate_id_name_lock(entries: &[StyleCatalogEntry]) -> Result<(), StyleRegis
         ));
     }
     Ok(())
+}
+
+fn catalog_content_digest(
+    registry: &StyleRegistry,
+    entries: &[StyleCatalogEntry],
+) -> Result<u64, StyleRegistryError> {
+    let mut bytes = registry.canonical_bytes()?;
+    for entry in entries {
+        bytes.extend_from_slice(&entry.id().get().to_le_bytes());
+        for value in [
+            entry.family().as_str(),
+            entry.invalidation().as_str(),
+            entry.value_policy().as_str(),
+            entry.capability().as_str(),
+            entry.support().as_str(),
+            entry.degradation().as_str(),
+            entry.rich_outcome().as_str(),
+            entry.cell_outcome().as_str(),
+            entry.degradation_code(),
+        ] {
+            bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
+            bytes.extend_from_slice(value.as_bytes());
+        }
+        if let Some(reason) = entry.support_reason() {
+            bytes.push(1);
+            bytes.extend_from_slice(&u32::try_from(reason.len()).unwrap_or(u32::MAX).to_le_bytes());
+            bytes.extend_from_slice(reason.as_bytes());
+        } else {
+            bytes.push(0);
+        }
+    }
+    Ok(stable_digest(&bytes))
+}
+
+fn stable_digest(bytes: &[u8]) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    for byte in bytes {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);
+    }
+    hash
 }
 
 struct CatalogBuilder {
