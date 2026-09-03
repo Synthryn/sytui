@@ -53,11 +53,10 @@ import { ContextMenu } from "./context-menu.ts";
 import { Menu } from "./menu.ts";
 import { SplitPane } from "./split-pane.ts";
 import { DataGrid } from "./data-grid.ts";
+import { Dialog } from "./dialog.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { Image, Media } from "./media.ts";
-import { closedOverlayStyle, dialogSemantics, mergeDialogStyle } from "./dialog-style.ts";
 import {
-  Overlay as NativeOverlay,
   View as NativeView,
   cx,
   MAX_CLASS_NAME_LENGTH,
@@ -80,17 +79,14 @@ import {
   shellSemantics,
   suffixedId,
 } from "./catalogue/shell-policy.ts";
-import { withResponsiveColumns } from "./responsive.ts";
-import { mergeUIClassName } from "./theme.ts";
 import {
   defaultDrawerBindings,
-  dialogBindings,
   drawerCells,
   drawerStyle,
   shellStyle,
-  withModalBackdrop,
 } from "./shell-render-helpers.ts";
 import { registerCatalogueComponents } from "./catalogue/registry.ts";
+export type { DialogProps } from "./dialog.ts";
 export type * from "./data-grid.ts";
 export {
   createDataGridDataSource,
@@ -256,6 +252,7 @@ export {
   ConfirmDialog,
   ContextMenu,
   DataGrid,
+  Dialog,
   Diff,
   Editor,
   Focusable,
@@ -310,6 +307,7 @@ export type {
   ChartProps,
   CommandPaletteItem,
   CommandPaletteProps,
+  ButtonPartStyles,
   ButtonProps,
   BoxProps,
   ColumnProps,
@@ -318,28 +316,34 @@ export type {
   ConfirmDialogAction,
   ConfirmDialogSeverity,
   EditorProps,
+  DialogPartStyles,
   FocusableProps,
   FormFieldProps,
   FormProps,
   InputProps,
+  InputPartStyles,
   InspectorItem,
   InspectorProps,
   InspectorSection,
   InspectorSensitiveValuePolicy,
   InspectorValue,
   ListItem,
+  ListPartStyles,
   ListProps,
   NavbarProps,
   OverlayProps,
   PanelProps,
   PopoverProps,
+  PopoverPartStyles,
   PopoverRole,
   RowProps,
   SidebarProps,
   StackProps,
   StatusBarItem,
+  StatusBarPartStyles,
   StatusBarProps,
   TabItem,
+  TabsPartStyles,
   TableCell,
   TableColumn,
   TableProps,
@@ -354,6 +358,8 @@ export type {
   FeedbackTone,
   SecretInputProps,
   SecretInputRevealMode,
+  UIPartStyle,
+  UIPartStyles,
 } from "./components.ts";
 export * from "./catalogue-phase2.ts";
 export {
@@ -487,6 +493,7 @@ export type {
   LoadingStateProps,
   StatusStateKind,
   StatusStateProps,
+  StatusStatePartStyles,
 } from "./states.ts";
 export { KeyboardLegend } from "./legend.ts";
 export type {
@@ -570,74 +577,6 @@ export type { ProgressProps } from "./progress.ts";
 export * from "./prompt-tools.ts";
 export * from "./theme-picker.ts";
 export * from "./which-key.ts";
-
-export interface DialogProps extends UICommonProps {
-  /** Accessible name used when `semantics.name` is not supplied. */
-  readonly label?: string;
-  /** Optional accessible description for the dialog surface. */
-  readonly description?: string;
-  /** Layer assigned to the overlay; modal is the safe default. */
-  readonly layer?: "chrome" | "popover" | "modal" | "system";
-  /** Adds the standard Escape/secondary-click dismissal binding. */
-  readonly dismissible?: boolean;
-  /** Whether the dialog is visible when no controller supplies lifecycle state. */
-  readonly open?: boolean;
-  /** Opt into a transparent surface; modal dialogs are opaque by default. */
-  readonly transparent?: boolean;
-  /** Terminal width used to make a narrow dialog a full-width sheet. */
-  readonly columns?: number;
-  /** Optional headless dialog lifecycle state. */
-  readonly controller?: DialogController;
-}
-
-/**
- * Creates a modal-capable overlay with a stable dialog role. Dismissal is
- * opt-in so applications can choose whether Escape and secondary-click are
- * commands for their own dialog lifecycle.
- */
-export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIElement => {
-  if (props.columns === undefined)
-    return withResponsiveColumns(props, (resolvedProps) => Dialog(resolvedProps));
-  const {
-    children,
-    label = "dialog",
-    description,
-    layer = "modal",
-    dismissible = false,
-    open = true,
-    transparent = false,
-    columns,
-    controller,
-    bindings,
-    ...rest
-  } = props;
-  if (!(controller?.snapshot.open ?? open)) {
-    return NativeView(
-      cleanProps({
-        ...rest,
-        children: undefined,
-        semantics: undefined,
-        bindings: undefined,
-        style: closedOverlayStyle(),
-      }),
-    );
-  }
-  const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
-  return NativeOverlay(
-    cleanProps({
-      ...rest,
-      children: withModalBackdrop(children, layer),
-      layer,
-      className: mergeUIClassName(
-        rest.style?.recipe === undefined && !transparent ? "bg-surface" : undefined,
-        rest.className,
-      ),
-      style: mergeDialogStyle(rest.style, narrow),
-      semantics: dialogSemantics(rest.semantics, label, description),
-      bindings: bindings ?? (dismissible ? dialogBindings() : undefined),
-    }),
-  );
-};
 
 /** A drawer-specialized popover with menu semantics and safe dismissal defaults. */
 export interface DrawerProps extends PopoverProps {

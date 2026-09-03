@@ -3,7 +3,18 @@ import { createStyleStateSnapshot, DARK_THEME, type StyleTheme } from "@sytui/co
 import { cx, type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
-import { Button, FailureState, Input, LoadingState, Text } from "../src/index.ts";
+import {
+  Button,
+  Dialog,
+  FailureState,
+  Input,
+  List,
+  LoadingState,
+  Popover,
+  StatusBar,
+  Tabs,
+  Text,
+} from "../src/index.ts";
 
 const baseOptions = {
   baseRevision: null,
@@ -140,5 +151,21 @@ describe("@sytui/ui semantic visual recipes", () => {
     expect(focused.cellFrame.styles).toContainEqual(
       expect.objectContaining({ background: "yellow", attributes: ["underline"] }),
     );
+  });
+
+  it("lets representative headless surfaces replace defaults with one recipe", () => {
+    const surfaces = [
+      Button({ style: { recipe: "app-surface" }, children: "button" }),
+      Input({ style: { recipe: "app-surface" }, value: "input" }),
+      Tabs({ style: { recipe: "app-surface" }, items: [{ id: "one", label: "One" }] }),
+      List({ style: { recipe: "app-surface" }, items: [{ id: "one", label: "One" }] }),
+      Dialog({ style: { recipe: "app-surface" }, children: "dialog" }),
+      Popover({ open: true, style: { recipe: "app-surface" }, children: "popover" }),
+      StatusBar({ style: { recipe: "app-surface" }, items: [{ id: "one", label: "One" }] }),
+    ];
+    for (const surface of surfaces) {
+      expect(surface.props.style).toMatchObject({ recipe: "app-surface" });
+      expect(surface.props.className).toBeUndefined();
+    }
   });
 });

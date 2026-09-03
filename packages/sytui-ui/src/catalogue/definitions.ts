@@ -239,13 +239,27 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(ThemePreview, "ThemePreview", "content", ["theme", "environment"], contentStates, {
     theme,
   }),
-  component(Button, "Button", "forms", ["children", "label", "disabled"], interactiveStates, {
-    label: "Run",
-    children: sampleText,
-  }),
-  component(Input, "Input", "forms", ["value", "placeholder", "disabled"], interactiveStates, {
-    value: "Example",
-  }),
+  component(
+    Button,
+    "Button",
+    "forms",
+    ["children", "label", "disabled", "partStyles"],
+    interactiveStates,
+    {
+      label: "Run",
+      children: sampleText,
+    },
+  ),
+  component(
+    Input,
+    "Input",
+    "forms",
+    ["value", "placeholder", "disabled", "partStyles"],
+    interactiveStates,
+    {
+      value: "Example",
+    },
+  ),
   component(Editor, "Editor", "forms", ["value", "columns", "height"], interactiveStates, {
     value: "Example",
     columns: 80,
@@ -295,17 +309,31 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     collectionStates,
     { items: [] },
   ),
-  component(List, "List", "navigation", ["items", "selectedId", "navigation"], collectionStates, {
-    items: [],
-  }),
+  component(
+    List,
+    "List",
+    "navigation",
+    ["items", "selectedId", "navigation", "partStyles"],
+    collectionStates,
+    {
+      items: [],
+    },
+  ),
   component(Table, "Table", "navigation", ["columns", "rows", "selectedId"], collectionStates, {
     columns: [],
     rows: [],
     viewportColumns: 80,
   }),
-  component(Tabs, "Tabs", "navigation", ["items", "activeId", "controller"], collectionStates, {
-    items: [],
-  }),
+  component(
+    Tabs,
+    "Tabs",
+    "navigation",
+    ["items", "activeId", "controller", "partStyles"],
+    collectionStates,
+    {
+      items: [],
+    },
+  ),
   component(
     Tree,
     "Tree",
@@ -337,7 +365,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     deferredComponent("Dialog"),
     "Dialog",
     "overlays",
-    ["children", "open", "dismissible"],
+    ["children", "open", "dismissible", "partStyles"],
     interactiveStates,
     { open: true, columns: 80, children: sampleText },
   ),
@@ -349,10 +377,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     interactiveStates,
     { open: true, columns: 80, children: sampleText },
   ),
-  component(Popover, "Popover", "overlays", ["children", "open", "role"], interactiveStates, {
-    open: true,
-    children: sampleText,
-  }),
+  component(
+    Popover,
+    "Popover",
+    "overlays",
+    ["children", "open", "role", "partStyles"],
+    interactiveStates,
+    {
+      open: true,
+      children: sampleText,
+    },
+  ),
   component(Alert, "Alert", "feedback", ["message", "tone", "label"], feedbackStates, {
     message: "Ready",
   }),
@@ -379,26 +414,54 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     value: 50,
     columns: 80,
   }),
-  component(StatusBar, "StatusBar", "feedback", ["items", "compact", "separator"], feedbackStates, {
-    items: [],
-  }),
+  component(
+    StatusBar,
+    "StatusBar",
+    "feedback",
+    ["items", "compact", "separator", "partStyles"],
+    feedbackStates,
+    {
+      items: [],
+    },
+  ),
   component(
     StatusState,
     "StatusState",
     "feedback",
-    ["kind", "message", "description"],
+    ["kind", "message", "description", "partStyles"],
     feedbackStates,
     { kind: "loading" },
   ),
-  component(EmptyState, "EmptyState", "feedback", ["message", "label"], feedbackStates, {
-    message: "Nothing here",
-  }),
-  component(LoadingState, "LoadingState", "feedback", ["message", "label"], feedbackStates, {
-    message: "Loading",
-  }),
-  component(FailureState, "FailureState", "feedback", ["message", "description"], feedbackStates, {
-    message: "Unavailable",
-  }),
+  component(
+    EmptyState,
+    "EmptyState",
+    "feedback",
+    ["message", "label", "partStyles"],
+    feedbackStates,
+    {
+      message: "Nothing here",
+    },
+  ),
+  component(
+    LoadingState,
+    "LoadingState",
+    "feedback",
+    ["message", "label", "partStyles"],
+    feedbackStates,
+    {
+      message: "Loading",
+    },
+  ),
+  component(
+    FailureState,
+    "FailureState",
+    "feedback",
+    ["message", "description", "partStyles"],
+    feedbackStates,
+    {
+      message: "Unavailable",
+    },
+  ),
   component(Badge, "Badge", "feedback", ["children", "label", "tone"], feedbackStates, {
     label: "New",
   }),

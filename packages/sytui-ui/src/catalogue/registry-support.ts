@@ -1,13 +1,82 @@
 import type { UIElement } from "@sytui/jsx";
 import type { CatalogueComponent } from "../component-types.ts";
 import type {
+  CatalogueContract,
   CatalogueDefinition,
+  CatalogueEventName,
   CatalogueExample,
   CatalogueGroup,
   CatalogueImplementation,
 } from "./registry-types.ts";
+import type { UIThemeRecipeName } from "../theme.ts";
 
 const componentBindings = new Map<string, CatalogueImplementation>();
+
+/** One order is shared by every first-party component and replacement. */
+export const CATALOGUE_RECIPE_PRECEDENCE: CatalogueContract["recipePrecedence"] = [
+  "defaultRecipe",
+  "className",
+  "style",
+  "partStyles",
+] as const;
+Object.freeze(CATALOGUE_RECIPE_PRECEDENCE);
+
+const DEFAULT_RECIPES: Readonly<Partial<Record<string, UIThemeRecipeName>>> = Object.freeze({
+  Button: "ui-button",
+  Input: "ui-input",
+  Radio: "ui-radio",
+  Checkbox: "ui-checkbox",
+  Switch: "ui-switch",
+  SecretInput: "ui-input",
+  Menu: "ui-menu",
+  Progress: "ui-status",
+  LoadingState: "ui-status-loading",
+  FailureState: "ui-status-failure",
+  EmptyState: "ui-status-empty",
+});
+
+const SEMANTICS: Readonly<
+  Partial<Record<string, readonly CatalogueContract["semantics"][number][]>>
+> = Object.freeze({
+  AppShell: ["application"],
+  Button: ["button"],
+  Input: ["textbox"],
+  Radio: ["radio"],
+  Checkbox: ["checkbox"],
+  Switch: ["switch"],
+  Tabs: ["region", "tablist", "tab", "tabpanel"],
+  List: ["list", "listitem"],
+  Table: ["grid", "row", "cell"],
+  Dialog: ["dialog"],
+  Popover: ["dialog", "region"],
+  Drawer: ["menu", "region"],
+  StatusBar: ["status", "button"],
+  StatusState: ["status"],
+});
+
+const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
+  Button: ["root", "content"],
+  Input: ["root", "input"],
+  Tabs: ["root", "tablist", "tab", "tabpanel"],
+  List: ["root", "item"],
+  Dialog: ["root", "content", "backdrop"],
+  Popover: ["root", "content", "backdrop"],
+  Drawer: ["root", "content", "backdrop"],
+  StatusBar: ["root", "item", "value"],
+  StatusState: ["root", "message", "description"],
+});
+
+const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
+  Button: ["activate", "focus", "blur"],
+  Input: ["focus", "blur", "input", "change"],
+  Tabs: ["focus", "blur", "select", "change"],
+  List: ["focus", "blur", "select", "scroll"],
+  Dialog: ["open", "close", "focus"],
+  Popover: ["open", "close", "focus"],
+  Drawer: ["open", "close", "focus"],
+  StatusBar: ["update", "activate"],
+  StatusState: ["update"],
+});
 
 export function registerCatalogueComponents(components: Readonly<Record<string, unknown>>): void {
   for (const [name, implementation] of Object.entries(components)) {
@@ -67,6 +136,7 @@ export function definition(
   states: readonly string[],
   examples: readonly CatalogueExample[],
   aliases: readonly string[] = [],
+  contract?: CatalogueContract,
 ): CatalogueDefinition {
   return Object.freeze({
     component: asComponent(implementation),
@@ -77,6 +147,7 @@ export function definition(
     props: Object.freeze([...props]),
     states: Object.freeze([...states]),
     aliases: Object.freeze([...aliases]),
+    contract: contract ?? createCatalogueContract(name, group, props, states),
   });
 }
 
@@ -90,6 +161,7 @@ export function component<Props extends object>(
   sampleProps: Readonly<Record<string, unknown>> = {},
   aliases: readonly string[] = [],
   renderPropsFactory?: () => unknown,
+  contract?: CatalogueContract,
 ): CatalogueDefinition {
   return definition(
     implementation,
@@ -100,5 +172,87 @@ export function component<Props extends object>(
     states,
     [example(implementation, name, `<${name} />`, sampleProps, renderProps, renderPropsFactory)],
     aliases,
+    contract,
   );
+}
+
+/** Build the stable metadata used by the public catalogue manifest. */
+export function createCatalogueContract(
+  name: string,
+  group: CatalogueGroup,
+  props: readonly string[],
+  states: readonly string[],
+): CatalogueContract {
+  const partNames = PARTS[name] ?? defaultParts(props);
+  const dataAttributes = [
+    "data-part",
+    "data-state",
+    ...states.filter((state) => state !== "default").map((state) => dataAttribute(state)),
+  ];
+  const eventNames = EVENTS[name] ?? defaultEvents(group, props, states);
+  const semantics = SEMANTICS[name] ?? defaultSemantics(group);
+  return Object.freeze({
+    parts: Object.freeze([...new Set(partNames)]),
+    states: Object.freeze([...new Set(states)]),
+    dataAttributes: Object.freeze([...new Set(dataAttributes)]),
+    events: Object.freeze([...new Set(eventNames)]),
+    semantics: Object.freeze([...new Set(semantics)]),
+    defaultRecipe: DEFAULT_RECIPES[name] ?? null,
+    recipePrecedence: CATALOGUE_RECIPE_PRECEDENCE,
+  });
+}
+
+function defaultParts(props: readonly string[]): readonly string[] {
+  const parts = ["root"];
+  if (props.includes("children")) parts.push("content");
+  if (props.some((prop) => ["items", "rows", "entries", "points", "panes"].includes(prop))) {
+    parts.push("item");
+  }
+  return parts;
+}
+
+function defaultEvents(
+  group: CatalogueGroup,
+  props: readonly string[],
+  states: readonly string[],
+): readonly CatalogueEventName[] {
+  const events: CatalogueEventName[] = [];
+  if (group === "forms" || group === "navigation" || group === "overlays") {
+    events.push("focus", "blur");
+  }
+  if (props.includes("items") || props.includes("rows") || props.includes("selectedId")) {
+    events.push("select");
+  }
+  if (props.includes("open")) events.push("open", "close");
+  if (props.includes("value")) events.push("change");
+  if (states.some((state) => ["loading", "failure"].includes(state))) events.push("update");
+  return events;
+}
+
+function defaultSemantics(
+  group: CatalogueGroup,
+): readonly CatalogueContract["semantics"][number][] {
+  switch (group) {
+    case "forms":
+      return ["region"];
+    case "navigation":
+      return ["list"];
+    case "overlays":
+      return ["dialog"];
+    case "feedback":
+      return ["status"];
+    case "agent":
+      return ["log"];
+    case "layout":
+    case "content":
+    case "data":
+      return ["region"];
+  }
+}
+
+function dataAttribute(value: string): string {
+  return `data-${value
+    .replace(/([a-z])([A-Z])/gu, "$1-$2")
+    .replace(/[^a-zA-Z0-9]+/gu, "-")
+    .toLowerCase()}`;
 }

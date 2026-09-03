@@ -27,6 +27,43 @@ export function mergeLayout(style: UIStyle | undefined, patch: UILayoutStyle): U
   };
 }
 
+/** Merge one caller-owned part style without dropping the component surface. */
+export function mergeUIStyle(
+  source: UIStyle | undefined,
+  override: UIStyle | undefined,
+): UIStyle | undefined {
+  if (source === undefined) return override;
+  if (override === undefined) return source;
+  return {
+    ...source,
+    ...override,
+    ...(source.layout === undefined && override.layout === undefined
+      ? {}
+      : { layout: { ...source.layout, ...override.layout } }),
+    ...(source.paint === undefined && override.paint === undefined
+      ? {}
+      : { paint: { ...source.paint, ...override.paint } }),
+    ...(source.interaction === undefined && override.interaction === undefined
+      ? {}
+      : { interaction: { ...source.interaction, ...override.interaction } }),
+    ...(source.variant === undefined && override.variant === undefined
+      ? {}
+      : { variant: { ...source.variant, ...override.variant } }),
+    ...(override.conditions === undefined && source.conditions === undefined
+      ? {}
+      : { conditions: override.conditions ?? source.conditions }),
+    ...(override.utilities === undefined && source.utilities === undefined
+      ? {}
+      : { utilities: override.utilities ?? source.utilities }),
+    ...(override.recipe === undefined && source.recipe === undefined
+      ? {}
+      : { recipe: override.recipe ?? source.recipe }),
+    ...(override.glyphProfile === undefined && source.glyphProfile === undefined
+      ? {}
+      : { glyphProfile: override.glyphProfile ?? source.glyphProfile }),
+  };
+}
+
 export function mergeInteraction(
   style: UIStyle | undefined,
   patch: Readonly<{ readonly disabled: boolean; readonly focusable: boolean }>,

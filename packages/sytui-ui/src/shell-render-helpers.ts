@@ -1,6 +1,8 @@
 import { View as NativeView, type UIActionBinding, type UIChild, type UIStyle } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
+import { mergeUIStyle } from "./component-helpers.ts";
+import type { UIPartStyle } from "./component-types.ts";
 
 export function dialogBindings(): readonly UIActionBinding[] {
   return Object.freeze([
@@ -63,14 +65,19 @@ export function drawerCells(
 export function withModalBackdrop(
   children: UIChild | undefined,
   layer: string,
+  partStyle?: UIPartStyle,
 ): UIChild | undefined {
   if (layer !== "modal" || hasModalBackdrop(children)) return children;
   const backdrop = NativeView({
     stacking: "backdrop",
-    style: {
-      layout: { width: drawerCells(0), height: drawerCells(0), overflow: "clip" },
-      interaction: { disabled: false, focusable: false, pointerEvents: "none" },
-    },
+    ...(partStyle?.className === undefined ? {} : { className: partStyle.className }),
+    style: mergeUIStyle(
+      {
+        layout: { width: drawerCells(0), height: drawerCells(0), overflow: "clip" },
+        interaction: { disabled: false, focusable: false, pointerEvents: "none" },
+      },
+      partStyle?.style,
+    ),
   });
   return children === undefined ? backdrop : [children, backdrop];
 }

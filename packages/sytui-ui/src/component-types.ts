@@ -35,6 +35,24 @@ export type CatalogueComponent<Props extends object> = <Input extends Props>(
   props: ExactCatalogueProps<Props, Input>,
 ) => UIElement;
 
+/** Caller-owned styling for one named component part. */
+export interface UIPartStyle {
+  readonly className?: UICommonProps["className"];
+  readonly style?: UICommonProps["style"];
+}
+
+/** Type a component's named part overrides without adding JSX transport. */
+export type UIPartStyles<Part extends string> = Readonly<Partial<Record<Part, UIPartStyle>>>;
+
+export type ButtonPartStyles = UIPartStyles<"root" | "content">;
+export type InputPartStyles = UIPartStyles<"root" | "input">;
+export type TabsPartStyles = UIPartStyles<"root" | "tablist" | "tab" | "tabpanel">;
+export type ListPartStyles = UIPartStyles<"root" | "item">;
+export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
+export type PopoverPartStyles = DialogPartStyles;
+export type StatusBarPartStyles = UIPartStyles<"root" | "item" | "value">;
+export type StatusStatePartStyles = UIPartStyles<"root" | "message" | "description">;
+
 export interface StackProps extends UICommonProps {
   /** Accessible name for the stack boundary when it is exposed as a region. */
   readonly label?: string;
@@ -69,6 +87,7 @@ export interface FocusableProps extends UICommonProps {
 
 export interface ButtonProps extends FocusableProps {
   readonly commandId?: string;
+  readonly partStyles?: ButtonPartStyles;
 }
 
 export type TextProps = NativeTextProps &
@@ -83,6 +102,7 @@ export interface InputProps extends NativeInputProps {
   readonly disabled?: boolean;
   /** Optional headless input state; the controller never enters scene props. */
   readonly controller?: TextInputController;
+  readonly partStyles?: InputPartStyles;
 }
 
 export interface TabItem {
@@ -103,6 +123,7 @@ export interface TabsProps extends UICommonProps {
   readonly emptyLabel?: string;
   /** Optional headless selection state used when item identity matches. */
   readonly controller?: TabsController;
+  readonly partStyles?: TabsPartStyles;
 }
 
 export interface SegmentedControlItem {
@@ -147,6 +168,7 @@ export interface ListProps extends UICommonProps {
   readonly scrollCommandId?: string;
   /** Optional headless selection state used when item identity matches. */
   readonly controller?: ListController;
+  readonly partStyles?: ListPartStyles;
 }
 
 /** A menu item uses stable identity so action dispatch can avoid index plumbing. */
@@ -253,6 +275,7 @@ export interface PopoverProps extends UICommonProps {
   readonly closeCommandId?: string;
   /** Optional dialog lifecycle state; closed controllers render no content. */
   readonly controller?: DialogController;
+  readonly partStyles?: PopoverPartStyles;
 }
 
 export interface EditorProps extends UICommonProps {

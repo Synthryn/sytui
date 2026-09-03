@@ -110,12 +110,19 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
 test("compiled ui entrypoint exposes a complete executable component catalogue", () => {
   assert.equal(typeof ui.CATALOGUE_REVISION, "string");
   assert.equal(typeof ui.CATALOGUE_HASH, "string");
+  assert.equal(typeof ui.getCatalogueContract, "function");
+  assert.equal(ui.CATALOGUE_TRUSTED_HASHES[ui.CATALOGUE_REVISION], ui.CATALOGUE_HASH);
   assert.equal(ui.verifyCatalogueHash(), true);
   assert.ok(ui.CATALOGUE.length >= 79);
   for (const entry of ui.CATALOGUE) {
     assert.equal(typeof entry.component, "function", `missing component: ${entry.name}`);
     assert.ok(entry.props.length > 0, `missing props: ${entry.name}`);
     assert.ok(entry.states.length > 0, `missing states: ${entry.name}`);
+    assert.ok(entry.contract.parts.includes("root"), `missing root part: ${entry.name}`);
+    assert.ok(
+      entry.contract.dataAttributes.includes("data-state"),
+      `missing state attribute: ${entry.name}`,
+    );
     for (const example of entry.examples) {
       assert.equal(typeof example.render().kind, "string", `example did not render: ${entry.name}`);
     }

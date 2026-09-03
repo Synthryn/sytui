@@ -1,4 +1,4 @@
-import type { CatalogueComponent } from "./component-types.ts";
+import type { CatalogueComponent, StatusStatePartStyles } from "./component-types.ts";
 import {
   Text as NativeText,
   View as NativeView,
@@ -9,6 +9,10 @@ import {
   type UIStyle,
 } from "@sytui/jsx";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
+import { applyPartStyle } from "./component-utils.ts";
+import { mergeUIStyle } from "./component-helpers.ts";
+
+export type { StatusStatePartStyles } from "./component-types.ts";
 
 const MAX_STATUS_DESCRIPTION_LENGTH = 16_384;
 const MAX_STATUS_NAME_LENGTH = 4_096;
@@ -22,6 +26,7 @@ export interface StatusStateProps extends UICommonProps {
   readonly label?: string;
   readonly message?: string;
   readonly description?: string;
+  readonly partStyles?: StatusStatePartStyles;
 }
 
 export type EmptyStateProps = Omit<StatusStateProps, "kind">;
@@ -39,26 +44,38 @@ export const StatusState: CatalogueComponent<StatusStateProps> = (
     label: sourceLabel,
     message: sourceMessage,
     description,
+    partStyles,
     ...rest
   } = props;
   const label = statusText(sourceLabel, defaultLabel(kind), MAX_STATUS_NAME_LENGTH);
   const message = statusText(sourceMessage, defaultMessage(kind), MAX_STATUS_VALUE_LENGTH);
   const content = children ?? [
-    NativeText({ text: message, className: messageClassName(kind) }),
+    applyPartStyle(
+      NativeText({ text: message, className: messageClassName(kind) }),
+      partStyles?.message,
+    ),
     ...(description === undefined
       ? []
-      : [NativeText({ text: description, className: "fg-muted" })]),
+      : [
+          applyPartStyle(
+            NativeText({ text: description, className: "fg-muted" }),
+            partStyles?.description,
+          ),
+        ]),
   ];
   return NativeView(
     cleanProps({
       ...rest,
       children: content,
       className: mergeUIClassName(
-        rest.style?.recipe === undefined ? statusClassName(kind) : undefined,
-        sourceClassName,
+        mergeUIClassName(
+          rest.style?.recipe === undefined ? statusClassName(kind) : undefined,
+          sourceClassName,
+        ),
+        partStyles?.root?.className,
       ),
       label,
-      style: mergeLayout(rest.style),
+      style: mergeLayout(mergeUIStyle(rest.style, partStyles?.root?.style)),
       semantics: statusSemantics(rest.semantics, kind, label, message, description),
     }),
   );

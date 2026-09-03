@@ -1,6 +1,9 @@
 import type { NativeSessionHandle } from "./native.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
+import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
+import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
+import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { UnicodeProfileId } from "@sytui/core";
 
 export interface NativeSessionOptions {
@@ -52,6 +55,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly validateStyleBundle?: (...args: readonly unknown[]) => unknown;
   readonly NativeCustomPaintRegistry?: new () => unknown;
   readonly CustomPaintRegistry?: new () => unknown;
+  readonly NativeStyleRegistry?: new () => unknown;
+  readonly StyleRegistry?: new () => unknown;
 }
 
 export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
@@ -101,9 +106,12 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
 }
 
 export interface NativeBinding {
+  readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
+  readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
   readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
+  readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<

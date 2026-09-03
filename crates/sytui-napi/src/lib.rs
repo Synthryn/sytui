@@ -8,6 +8,7 @@ mod custom_paint;
 mod custom_surface;
 mod error;
 mod session;
+mod style_registry;
 mod terminal;
 
 use napi::bindgen_prelude::{Buffer, Function};
@@ -38,6 +39,12 @@ pub use session::NativeSession;
 use session::{NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
+pub use style_registry::{
+    NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
+    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistry,
+    NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
+    NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
+};
 #[cfg(test)]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
