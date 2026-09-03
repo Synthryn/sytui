@@ -1,0 +1,337 @@
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
+use sytui_engine::{
+    CURRENT_STYLE_EXTENSION_REVISION, StyleBundle, StyleBundleBuilder, StyleCatalogEntry,
+    StyleExtensionErrorKind, StyleExtensionRange, StyleExtensionRegistry, StyleFallbackCategory,
+    StyleInheritance, StyleInvalidation, StyleProgramError, StylePropertyFamily, StylePropertyId,
+    StyleRegistryEntry, StyleTheme, StyleUtilityDefinition, StyleValue, StyleValueCompileErrorKind,
+    StyleValueType, StyleVariantDefinition, canonical_style_catalog, compile_style_program_source,
+    compile_style_program_source_with_extensions, compile_style_source_with_extensions,
+};
+
+fn catalog() -> &'static sytui_engine::StyleCatalog {
+    canonical_style_catalog().expect("catalog")
+}
+
+fn extensions() -> StyleExtensionRegistry {
+    let mut extensions =
+        StyleExtensionRegistry::new("plugin.styles", CURRENT_STYLE_EXTENSION_REVISION)
+            .expect("extensions");
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("card", "p-2 bg-red"))
+        .expect("utility alias");
+    extensions
+        .register_utility(StyleUtilityDefinition::new("brand-<color>", "background-color"))
+        .expect("utility pattern");
+    extensions
+        .register_variant(StyleVariantDefinition::alias("touch", "mouse"))
+        .expect("variant alias");
+    let contract = extensions
+        .variant_contract(catalog(), "touch")
+        .expect("contract resolution")
+        .expect("custom contract");
+    assert_eq!(contract.required_capability(), sytui_engine::StyleCapabilityRequirement::Mouse);
+    extensions
+}
+
+#[test]
+fn custom_utilities_and_variants_use_the_canonical_compiler() {
+    let extensions = extensions();
+    let compilation =
+        compile_style_source_with_extensions(catalog(), &extensions, "card touch:brand-red")
+            .expect("extension compilation");
+    assert_eq!(compilation.len(), 3);
+    assert_eq!(compilation.extension_identity(), extensions.identity());
+    assert_eq!(
+        compilation.declarations()[0].value().static_value(),
+        Some(&StyleValue::Length(sytui_engine::LayoutLength::fixed(2)))
+    );
+    assert_eq!(
+        compilation.declarations()[2].value().static_value(),
+        Some(&StyleValue::Color(sytui_engine::PaintColor::rgb(128, 0, 0)))
+    );
+}
+
+#[test]
+fn inactive_or_unsupported_variants_still_validate_their_body() {
+    let initial_extensions = extensions();
+    let invalid_body =
+        compile_style_source_with_extensions(catalog(), &initial_extensions, "touch:not-real")
+            .expect_err("unknown body");
+    assert_eq!(invalid_body.kind(), StyleValueCompileErrorKind::UnknownUtility);
+
+    let unsupported = StyleVariantDefinition::alias("future", "group-hover");
+    let mut extensions = initial_extensions;
+    extensions.register_variant(unsupported).expect("definition");
+    let error = compile_style_source_with_extensions(catalog(), &extensions, "future:bg-red")
+        .expect_err("unsupported source");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant);
+}
+
+#[test]
+fn extension_identity_is_required_by_programs_and_bundles() {
+    let extensions = extensions();
+    let extension_bytes = extensions.canonical_bytes().expect("extension bytes");
+    let decoded_extensions =
+        StyleExtensionRegistry::from_bytes(&extension_bytes).expect("extension round trip");
+    assert_eq!(decoded_extensions, extensions);
+    let theme = StyleTheme::new();
+    let program =
+        compile_style_program_source_with_extensions(catalog(), &extensions, &theme, "card")
+            .expect("program");
+    assert_eq!(program.extension_identity(), extensions.identity());
+    let plain = compile_style_program_source(catalog(), &theme, "p-2").expect("plain");
+    let mismatch = sytui_engine::StyleProgram::compile_with_extensions(
+        catalog(),
+        &extensions,
+        &theme,
+        plain.compilation(),
+    )
+    .expect_err("extension mismatch");
+    assert!(matches!(mismatch, StyleProgramError::ExtensionMismatch { .. }));
+
+    let mut plain_builder = StyleBundleBuilder::new(catalog(), &theme);
+    let plain_error = plain_builder.add_program(program.clone()).expect_err("plain builder");
+    assert_eq!(plain_error.kind(), sytui_engine::StyleBundleErrorKind::CatalogMismatch);
+
+    let bundle =
+        StyleBundle::from_programs_with_extensions(catalog(), &extensions, &theme, [program])
+            .expect("bundle");
+    assert_eq!(bundle.revision(), sytui_engine::CURRENT_STYLE_BUNDLE_REVISION);
+    let bytes = bundle.canonical_bytes().expect("bytes");
+    let decoded = StyleBundle::from_bytes(&bytes).expect("round trip");
+    assert_eq!(decoded, bundle);
+    assert_eq!(decoded.extension_identity(), extensions.identity());
+    decoded.validate_against_extensions(catalog(), &extensions).expect("extension validation");
+    assert!(decoded.validate_against(catalog()).is_err());
+
+    let plain_program =
+        compile_style_program_source_with_extensions(catalog(), &extensions, &theme, "card")
+            .expect("second program");
+    assert!(StyleBundle::from_programs(catalog(), &theme, [plain_program]).is_err());
+}
+
+#[test]
+fn duplicate_and_cyclic_definitions_are_explicit() {
+    let mut extensions = StyleExtensionRegistry::with_namespace("plugin.styles").expect("registry");
+    extensions.register_utility(StyleUtilityDefinition::alias("one", "p-1")).expect("one");
+    let duplicate = extensions
+        .register_utility(StyleUtilityDefinition::alias("one", "p-2"))
+        .expect_err("duplicate");
+    assert_eq!(duplicate.kind(), StyleExtensionErrorKind::DuplicateUtility);
+    extensions.register_utility(StyleUtilityDefinition::alias("two", "three")).expect("two");
+    assert!(extensions.register_utility(StyleUtilityDefinition::alias("three", "two")).is_err());
+
+    let mut overlap = StyleExtensionRegistry::with_namespace("plugin.styles").expect("registry");
+    overlap
+        .register_utility(StyleUtilityDefinition::new("tone-<color>", "background-color"))
+        .expect("pattern");
+    let conflict = overlap
+        .register_utility(StyleUtilityDefinition::alias("tone-red", "p-1"))
+        .expect_err("overlapping match language");
+    assert_eq!(conflict.kind(), StyleExtensionErrorKind::ConflictingDefinition);
+
+    let mut variant_cycle =
+        StyleExtensionRegistry::with_namespace("plugin.styles").expect("registry");
+    variant_cycle
+        .register_variant(StyleVariantDefinition::alias("one", "two"))
+        .expect("forward variant");
+    assert!(variant_cycle.register_variant(StyleVariantDefinition::alias("two", "one")).is_err());
+}
+
+#[test]
+fn extension_properties_use_registry_ranges_and_typed_compilation() {
+    let id = sytui_engine::STYLE_PROPERTY_ID_EXTENSION_MIN + 1;
+    let metadata = StyleRegistryEntry::new(
+        StylePropertyId::new(id).expect("property id"),
+        "plugin.styles",
+        "panel",
+        StyleValueType::Boolean,
+        StyleValue::Boolean(false),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+    )
+    .expect("metadata");
+    let entry = StyleCatalogEntry::new(
+        metadata,
+        StylePropertyFamily::Interaction,
+        StyleInvalidation::Paint,
+        sytui_engine::StyleSupport::Accepted,
+    );
+    let catalog = catalog()
+        .with_extensions(
+            [entry],
+            [StyleExtensionRange::new("plugin.styles", id, id).expect("range")],
+        )
+        .expect("catalog");
+    let mut extensions = StyleExtensionRegistry::with_namespace("plugin.styles").expect("registry");
+    extensions
+        .register_utility(StyleUtilityDefinition::with_fixed_value(
+            "panel",
+            StylePropertyId::new(id).expect("property id"),
+            "true",
+        ))
+        .expect("utility");
+    let compilation = compile_style_source_with_extensions(&catalog, &extensions, "panel")
+        .expect("custom property compilation");
+    assert_eq!(compilation.declarations()[0].property().get(), id);
+    let program = compile_style_program_source_with_extensions(
+        &catalog,
+        &extensions,
+        &StyleTheme::new(),
+        "panel",
+    )
+    .expect("custom property program");
+    assert_eq!(
+        program.value(StylePropertyId::new(id).expect("property id")),
+        Some(&StyleValue::Boolean(true))
+    );
+}
+
+#[test]
+fn context_value_tags_round_trip_and_validate_against_catalog() {
+    let metadata = context_metadata();
+    let first = metadata.first().expect("context metadata").0;
+    let catalog = context_catalog(&metadata, first);
+    let mut extensions = StyleExtensionRegistry::with_namespace("plugin.values").expect("registry");
+    for (index, (id, _, _, _, value)) in metadata.iter().enumerate() {
+        extensions
+            .register_variant(StyleVariantDefinition::context(
+                format!("value-{index}"),
+                StylePropertyId::new(*id).expect("property id"),
+                value.clone(),
+            ))
+            .expect("variant");
+    }
+    let bytes = extensions.canonical_bytes().expect("extension bytes");
+    let decoded = StyleExtensionRegistry::from_bytes(&bytes).expect("decoded extensions");
+    assert_eq!(decoded, extensions);
+    decoded.validate_against(&catalog).expect("catalog validation");
+}
+
+type ContextMetadata = (u32, &'static str, StyleValueType, StyleValue, StyleValue);
+
+fn context_row(
+    id: u32,
+    name: &'static str,
+    schema: StyleValueType,
+    initial: StyleValue,
+    value: StyleValue,
+) -> ContextMetadata {
+    (id, name, schema, initial, value)
+}
+
+fn context_metadata() -> Vec<ContextMetadata> {
+    let first = sytui_engine::STYLE_PROPERTY_ID_EXTENSION_MIN + 10;
+    vec![
+        context_row(
+            first,
+            "boolean",
+            StyleValueType::Boolean,
+            StyleValue::Boolean(false),
+            StyleValue::Boolean(true),
+        ),
+        context_row(
+            first + 1,
+            "integer",
+            StyleValueType::integer(-4, 4).expect("integer schema"),
+            StyleValue::Integer(0),
+            StyleValue::Integer(2),
+        ),
+        context_row(
+            first + 2,
+            "fixed",
+            StyleValueType::fixed_point(2, -100, 100).expect("fixed schema"),
+            StyleValue::fixed_point(0, 2),
+            StyleValue::fixed_point(25, 2),
+        ),
+        context_row(
+            first + 3,
+            "fraction",
+            StyleValueType::fraction(8, -8, 8).expect("fraction schema"),
+            StyleValue::fraction(1, 1),
+            StyleValue::fraction(3, 4),
+        ),
+        context_row(
+            first + 4,
+            "length",
+            StyleValueType::length(),
+            StyleValue::Length(sytui_engine::LayoutLength::Auto),
+            StyleValue::Length(sytui_engine::LayoutLength::Fixed(2)),
+        ),
+        context_row(
+            first + 5,
+            "color",
+            StyleValueType::Color,
+            StyleValue::Color(sytui_engine::PaintColor::rgb(0, 0, 0)),
+            StyleValue::Color(sytui_engine::PaintColor::rgb(1, 2, 3)),
+        ),
+        context_row(
+            first + 6,
+            "semantic",
+            StyleValueType::SemanticColor,
+            StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::TerminalDefault),
+            StyleValue::SemanticColor(
+                sytui_engine::StyleSemanticColor::token("accent").expect("token"),
+            ),
+        ),
+        context_row(
+            first + 7,
+            "text",
+            StyleValueType::text(16).expect("text schema"),
+            StyleValue::text("initial"),
+            StyleValue::text("value"),
+        ),
+        context_row(
+            first + 8,
+            "bytes",
+            StyleValueType::bytes(16).expect("bytes schema"),
+            StyleValue::bytes(Vec::new()),
+            StyleValue::bytes(vec![1, 2, 3]),
+        ),
+        context_row(
+            first + 9,
+            "enum",
+            StyleValueType::enumeration(["closed", "open"]).expect("enum schema"),
+            StyleValue::enum_member("closed"),
+            StyleValue::enum_member("open"),
+        ),
+    ]
+}
+
+fn context_catalog(metadata: &[ContextMetadata], first: u32) -> sytui_engine::StyleCatalog {
+    let entries = metadata.iter().map(|(id, name, schema, initial, _)| {
+        let entry = StyleRegistryEntry::new(
+            StylePropertyId::new(*id).expect("property id"),
+            "plugin.values",
+            *name,
+            schema.clone(),
+            initial.clone(),
+            StyleInheritance::NotInherited,
+            StyleFallbackCategory::Cell,
+        )
+        .expect("metadata")
+        .with_context(
+            sytui_engine::StyleCatalogAccess::ContextOnly,
+            sytui_engine::StyleCatalogDependency::State,
+            sytui_engine::StyleContextUnknownPolicy::Inactive,
+            sytui_engine::StyleContextGeneration::Frame,
+        )
+        .expect("context");
+        StyleCatalogEntry::new(
+            entry,
+            StylePropertyFamily::Interaction,
+            StyleInvalidation::AllContext,
+            sytui_engine::StyleSupport::Accepted,
+        )
+    });
+    catalog()
+        .with_extensions(
+            entries,
+            [StyleExtensionRange::new("plugin.values", first, first + 9).expect("range")],
+        )
+        .expect("catalog")
+}

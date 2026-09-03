@@ -1443,16 +1443,23 @@ impl StyleCatalogEntry {
         .to_owned();
         let paint_degradation =
             paint_degradation_for(metadata.name(), &support, metadata.fallback(), capability);
-        let access = access_for(metadata.name());
-        let dependency = dependency_for(metadata.name());
-        let unknown_policy = if access == StyleCatalogAccess::ContextOnly {
+        let external = metadata.namespace() != STYLE_CORE_NAMESPACE;
+        let access = if external { metadata.access() } else { access_for(metadata.name()) };
+        let dependency =
+            if external { metadata.dependency() } else { dependency_for(metadata.name()) };
+        let unknown_policy = if external {
+            metadata.unknown_policy()
+        } else if access == StyleCatalogAccess::ContextOnly {
             StyleContextUnknownPolicy::Inactive
         } else {
             StyleContextUnknownPolicy::NotApplicable
         };
-        let generation = generation_for(dependency);
-        let metadata =
-            metadata.with_context_unchecked(access, dependency, unknown_policy, generation);
+        let generation = if external { metadata.generation() } else { generation_for(dependency) };
+        let metadata = if external {
+            metadata
+        } else {
+            metadata.with_context_unchecked(access, dependency, unknown_policy, generation)
+        };
         let invalidation = if access == StyleCatalogAccess::ContextOnly {
             StyleInvalidation::AllContext
         } else {
@@ -1786,6 +1793,7 @@ impl StyleCatalogEntry {
 pub struct StyleCatalog {
     revision: Revision,
     registry_revision: Revision,
+    content_digest: u64,
     registry: StyleRegistry,
     entries: Vec<StyleCatalogEntry>,
 }
@@ -1818,6 +1826,33 @@ impl StyleCatalog {
     where
         I: IntoIterator<Item = StyleCatalogEntry>,
     {
+        Self::new_with_registry_revision_and_ranges(
+            revision,
+            registry_revision,
+            entries,
+            std::iter::empty(),
+        )
+    }
+
+    /// Construct a catalog with explicit extension-property ranges.
+    ///
+    /// Extension entries remain subject to the same typed schemas, access
+    /// modes, and registry ownership checks as core entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when entries or extension ranges conflict or exceed
+    /// registry/catalog bounds.
+    pub fn new_with_registry_revision_and_ranges<I, R>(
+        revision: Revision,
+        registry_revision: Revision,
+        entries: I,
+        extension_ranges: R,
+    ) -> Result<Self, StyleRegistryError>
+    where
+        I: IntoIterator<Item = StyleCatalogEntry>,
+        R: IntoIterator<Item = crate::StyleExtensionRange>,
+    {
         let mut iterator = entries.into_iter();
         let mut entries = Vec::new();
         for _ in 0..MAX_STYLE_REGISTRY_ENTRIES {
@@ -1836,7 +1871,7 @@ impl StyleCatalog {
         let registry = StyleRegistry::new(
             registry_revision,
             entries.iter().map(|entry| entry.metadata.clone()),
-            std::iter::empty(),
+            extension_ranges,
         )?;
         entries.sort_unstable_by_key(StyleCatalogEntry::id);
         if entries.len() != registry.entries().len()
@@ -1849,9 +1884,37 @@ impl StyleCatalog {
                 "catalog metadata does not match its canonical registry",
             ));
         }
-        let catalog = Self { revision, registry_revision, registry, entries };
+        let content_digest = catalog_content_digest(&registry, &entries)?;
+        let catalog = Self { revision, registry_revision, content_digest, registry, entries };
         validate_variant_inventory(&catalog)?;
         Ok(catalog)
+    }
+
+    /// Add extension-owned catalog entries while retaining this catalog's
+    /// revisions and canonical core metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when entries or extension ranges conflict or exceed
+    /// registry/catalog bounds.
+    pub fn with_extensions<I, R>(
+        &self,
+        entries: I,
+        extension_ranges: R,
+    ) -> Result<Self, StyleRegistryError>
+    where
+        I: IntoIterator<Item = StyleCatalogEntry>,
+        R: IntoIterator<Item = crate::StyleExtensionRange>,
+    {
+        let mut combined = self.entries.clone();
+        combined.extend(entries);
+        let ranges = self.registry.extension_ranges().iter().cloned().chain(extension_ranges);
+        Self::new_with_registry_revision_and_ranges(
+            self.revision,
+            self.registry_revision,
+            combined,
+            ranges,
+        )
     }
 
     /// Return the catalog revision.
@@ -1862,6 +1925,16 @@ impl StyleCatalog {
     /// Return the registry wire revision emitted for this catalog.
     pub const fn registry_revision(&self) -> Revision {
         self.registry_revision
+    }
+
+    /// Return the canonical digest of registry bytes and catalog metadata.
+    pub const fn content_digest(&self) -> u64 {
+        self.content_digest
+    }
+
+    /// Alias for [`Self::content_digest`].
+    pub const fn digest(&self) -> u64 {
+        self.content_digest()
     }
 
     /// Return the underlying canonical registry.
@@ -1977,6 +2050,11 @@ impl StyleCatalog {
         {
             return Err(StyleRegistryError::new_for_catalog(
                 "catalog metadata does not match its canonical registry",
+            ));
+        }
+        if self.content_digest != catalog_content_digest(&self.registry, &self.entries)? {
+            return Err(StyleRegistryError::new_for_catalog(
+                "catalog content digest does not match its canonical metadata",
             ));
         }
         validate_variant_inventory(self)?;
@@ -3599,6 +3677,46 @@ fn validate_id_name_lock(entries: &[StyleCatalogEntry]) -> Result<(), StyleRegis
         ));
     }
     Ok(())
+}
+
+fn catalog_content_digest(
+    registry: &StyleRegistry,
+    entries: &[StyleCatalogEntry],
+) -> Result<u64, StyleRegistryError> {
+    let mut bytes = registry.canonical_bytes()?;
+    for entry in entries {
+        bytes.extend_from_slice(&entry.id().get().to_le_bytes());
+        for value in [
+            entry.family().as_str(),
+            entry.invalidation().as_str(),
+            entry.value_policy().as_str(),
+            entry.capability().as_str(),
+            entry.support().as_str(),
+            entry.degradation().as_str(),
+            entry.rich_outcome().as_str(),
+            entry.cell_outcome().as_str(),
+            entry.degradation_code(),
+        ] {
+            bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
+            bytes.extend_from_slice(value.as_bytes());
+        }
+        if let Some(reason) = entry.support_reason() {
+            bytes.push(1);
+            bytes.extend_from_slice(&u32::try_from(reason.len()).unwrap_or(u32::MAX).to_le_bytes());
+            bytes.extend_from_slice(reason.as_bytes());
+        } else {
+            bytes.push(0);
+        }
+    }
+    Ok(stable_digest(&bytes))
+}
+
+fn stable_digest(bytes: &[u8]) -> u64 {
+    let mut hash = 14_695_981_039_346_656_037_u64;
+    for byte in bytes {
+        hash = (hash ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);
+    }
+    hash
 }
 
 struct CatalogBuilder {

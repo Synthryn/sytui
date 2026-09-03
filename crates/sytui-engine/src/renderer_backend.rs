@@ -829,6 +829,7 @@ impl<'a> RendererInput<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RendererBackendPlan {
     revision: u64,
+    paint_identity: u64,
     budget: GraphicsBudget,
     geometry: Option<PixelGeometryIdentity>,
     cell_only_fallback: Option<GraphicsFramePlanError>,
@@ -841,6 +842,10 @@ pub struct RendererBackendPlan {
 }
 
 impl RendererBackendPlan {
+    pub(crate) const fn paint_identity(&self) -> u64 {
+        self.paint_identity
+    }
+
     /// Return the engine revision retained by the graphics input.
     #[must_use]
     pub const fn revision(&self) -> u64 {
@@ -1683,6 +1688,7 @@ pub fn plan_renderer_backend(
     }
     let plan = RendererBackendPlan {
         revision: input.graphics.revision(),
+        paint_identity: paint_identity(input.paint),
         budget: input.graphics.budget(),
         geometry: input.graphics.geometry().cloned(),
         cell_only_fallback: input.graphics.fallback_error().cloned(),
@@ -1695,6 +1701,15 @@ pub fn plan_renderer_backend(
     };
     plan.validate()?;
     Ok(plan)
+}
+
+pub(crate) fn paint_identity(paint: &PaintIR) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in paint.serialize_debug().bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 fn validate_input(input: &RendererInput<'_>) -> Result<(), RendererBackendError> {
