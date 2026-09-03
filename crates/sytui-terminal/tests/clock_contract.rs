@@ -27,6 +27,7 @@ fn fake_clock_deadlines_are_ordered_cancellable_and_bounded() {
     let mut scheduler = DeadlineScheduler::new(clock, 2).expect("scheduler");
     let first = scheduler.schedule(20, DeadlineKind::InputPrefix).expect("first");
     let second = scheduler.schedule(10, DeadlineKind::FrameWrite).expect("second");
+    assert_eq!(scheduler.next_due_micros(), Some(110));
     assert_eq!(scheduler.schedule(1, DeadlineKind::Animation), Err(DeadlineError::QueueFull));
     assert!(scheduler.cancel(first));
     scheduler.clock().advance(10);
@@ -35,6 +36,7 @@ fn fake_clock_deadlines_are_ordered_cancellable_and_bounded() {
     assert_eq!(due[0].token, second);
     assert_eq!(due[0].kind, DeadlineKind::FrameWrite);
     assert!(scheduler.is_empty());
+    assert_eq!(scheduler.next_due_micros(), None);
 }
 
 #[test]

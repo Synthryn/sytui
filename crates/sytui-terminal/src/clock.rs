@@ -3,6 +3,9 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+#[path = "animation.rs"]
+pub(crate) mod animation;
+
 /// Monotonic clock boundary owned by the caller or deterministic test.
 pub trait MonotonicClock {
     /// Return the current non-decreasing tick in microseconds.
@@ -102,6 +105,12 @@ impl<C: MonotonicClock> DeadlineScheduler<C> {
     #[must_use]
     pub const fn clock(&self) -> &C {
         &self.clock
+    }
+
+    /// Return the earliest resident deadline without removing it.
+    #[must_use]
+    pub fn next_due_micros(&self) -> Option<u64> {
+        self.entries.keys().next().copied()
     }
 
     /// Schedule work after a relative delay.
