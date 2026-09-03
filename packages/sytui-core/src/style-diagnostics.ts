@@ -82,8 +82,8 @@ export interface StyleDiagnosticSourceInput {
   readonly provenance?: unknown;
 }
 
-/** Optional identity fields retained by the canonical error context. */
-export type StyleDiagnosticContextInput = Partial<Omit<ContractErrorContext, "cause">>;
+/** Optional identity and redacted-cause fields retained by the canonical error context. */
+export type StyleDiagnosticContextInput = Partial<ContractErrorContext>;
 
 /** Structural input accepted from scanner, bundle, and native compiler adapters. */
 export interface StyleDiagnosticInput {
@@ -384,6 +384,7 @@ function normalizeContext(
     generation: contextValue(input?.generation),
     correlationId: contextValue(input?.correlationId),
     traceId: contextValue(input?.traceId),
+    cause: input?.cause ?? null,
   };
 }
 

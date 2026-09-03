@@ -2,15 +2,23 @@ import { watch as nodeWatch } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { normalizeStyleDiagnostic, type StyleCompileDiagnostic } from "@sytui/core";
+import { redactedCauseMetadata, type ContractErrorCode } from "@sytui/spec";
 import { loadEmbeddedStyleBundle, type EmbeddedStyleBundleLoadOptions } from "./style-bundle.ts";
 
 const MAX_STYLE_BUNDLE_BYTES = 8 * 1024 * 1024;
 const MAX_WATCH_EVENTS = 256;
 const MAX_DIAGNOSTICS = 16;
-const MAX_DIAGNOSTIC_MESSAGE = 512;
 const DEFAULT_DEBOUNCE_MS = 200;
 const DEFAULT_WATCH: StyleBundleWatch = (path, options, listener) =>
   nodeWatch(path, options, (eventType, filename) => listener(eventType, filename));
+const RELOAD_CODES = Object.freeze({
+  watch: "SYTUI_STYLE_BUNDLE_WATCH_FAILED",
+  load: "SYTUI_STYLE_BUNDLE_LOAD_FAILED",
+  decode: "SYTUI_STYLE_BUNDLE_DECODE_FAILED",
+  publish: "SYTUI_STYLE_BUNDLE_PUBLISH_FAILED",
+  invalidate: "SYTUI_STYLE_BUNDLE_INVALIDATE_FAILED",
+}) satisfies Readonly<Record<StyleBundleReloadPhase, ContractErrorCode>>;
 
 type ArtifactPath = string | URL;
 type Timer = ReturnType<typeof setTimeout>;
@@ -25,17 +33,26 @@ export type StyleBundleDecoder<Value> = (
   context: StyleBundleReloadContext,
 ) => Value | Promise<Value>;
 
+export interface StyleBundlePublication {
+  /** Apply the prepared value. */
+  readonly commit: () => void | Promise<void>;
+  /** Restore the previously accepted value after a failed transaction. */
+  readonly rollback: () => void | Promise<void>;
+}
+
 export type StyleBundlePublisher<Value> = (
   value: Value,
   context: StyleBundleReloadContext,
-) => void | Promise<void>;
+) => StyleBundlePublication | Promise<StyleBundlePublication>;
 
-export interface StyleBundleReloadDiagnostic {
-  readonly artifactPath: string;
-  readonly generation: number;
-  readonly message: string;
-  readonly phase: "decode" | "invalidate" | "load" | "publish" | "watch";
-}
+export type StyleBundleReloadPhase = "decode" | "invalidate" | "load" | "publish" | "watch";
+
+export type StyleBundleReloadDiagnostic = StyleCompileDiagnostic &
+  Readonly<{
+    readonly artifactPath: string;
+    readonly generation: number;
+    readonly reloadPhase: StyleBundleReloadPhase;
+  }>;
 
 export interface StyleBundleWatcherSnapshot<Value> {
   readonly accepted: Value | null;
@@ -280,45 +297,87 @@ class StyleBundleWatcherImpl<Value> implements StyleBundleWatcher<Value> {
       return;
     }
     if (!this.#isCurrent(generation)) return;
+    let publication: StyleBundlePublication;
     try {
-      await this.#publisher(value, context);
+      const prepared = await this.#publisher(value, context);
+      if (!isPublication(prepared)) {
+        throw new Error("style bundle publisher did not return a publication transaction");
+      }
+      publication = prepared;
     } catch (cause: unknown) {
       this.#recordIfCurrent(generation, "publish", cause);
       return;
     }
-    if (!this.#isCurrent(generation)) return;
-    this.#accepted = value;
-    this.#acceptedGeneration = generation;
+    if (!this.#isCurrent(generation)) {
+      await this.#rollback(
+        publication,
+        generation,
+        "publish",
+        new Error("stale style bundle generation"),
+      );
+      return;
+    }
+    try {
+      await publication.commit();
+    } catch (cause: unknown) {
+      await this.#rollback(publication, generation, "publish", cause);
+      return;
+    }
+    if (!this.#isCurrent(generation)) {
+      await this.#rollback(
+        publication,
+        generation,
+        "publish",
+        new Error("stale style bundle generation"),
+      );
+      return;
+    }
     try {
       await this.#invalidate();
     } catch (cause: unknown) {
-      this.#recordIfCurrent(generation, "invalidate", cause);
+      await this.#rollback(publication, generation, "invalidate", cause);
+      return;
     }
+    if (!this.#isCurrent(generation)) {
+      await this.#rollback(
+        publication,
+        generation,
+        "invalidate",
+        new Error("stale style bundle generation"),
+      );
+      return;
+    }
+    this.#accepted = value;
+    this.#acceptedGeneration = generation;
   }
 
   #isCurrent(generation: number): boolean {
     return !this.#stopped && generation === this.#generation;
   }
 
-  #recordIfCurrent(
-    generation: number,
-    phase: StyleBundleReloadDiagnostic["phase"],
-    cause: unknown,
-  ): void {
+  #recordIfCurrent(generation: number, phase: StyleBundleReloadPhase, cause: unknown): void {
     if (this.#isCurrent(generation)) this.#recordDiagnostic(generation, phase, cause);
   }
 
-  #recordDiagnostic(
-    generation: number,
-    phase: StyleBundleReloadDiagnostic["phase"],
-    cause: unknown,
-  ): void {
-    const message = boundedMessage(cause);
+  #recordDiagnostic(generation: number, reloadPhase: StyleBundleReloadPhase, cause: unknown): void {
+    const causeMessage = safeCauseMessage(cause);
     const diagnostic = Object.freeze({
+      ...normalizeStyleDiagnostic({
+        phase: "runtime",
+        code: RELOAD_CODES[reloadPhase],
+        kind: reloadPhase === "load" || reloadPhase === "watch" ? "source" : "value",
+        ...(causeMessage === undefined ? {} : { message: causeMessage }),
+        expected: ["a complete style bundle reload transaction"],
+        received: [cause instanceof Error ? cause.name : "<unknown>"],
+        remedy: "repair the style bundle boundary and retry the reload",
+        context: {
+          generation: String(generation),
+          cause: redactedCauseMetadata(cause),
+        },
+      }),
       artifactPath: this.#artifactPath,
       generation,
-      message,
-      phase,
+      reloadPhase,
     });
     this.#diagnostics.push(diagnostic);
     if (this.#diagnostics.length > MAX_DIAGNOSTICS) this.#diagnostics.shift();
@@ -328,6 +387,25 @@ class StyleBundleWatcherImpl<Value> implements StyleBundleWatcher<Value> {
     } catch {
       // Diagnostics must not make the watcher or host process fail.
     }
+  }
+
+  async #rollback(
+    publication: StyleBundlePublication,
+    generation: number,
+    reloadPhase: StyleBundleReloadPhase,
+    cause: unknown,
+  ): Promise<void> {
+    try {
+      await publication.rollback();
+    } catch (rollbackCause: unknown) {
+      this.#recordIfCurrent(
+        generation,
+        reloadPhase,
+        new AggregateError([cause, rollbackCause], "style bundle publication rollback failed"),
+      );
+      return;
+    }
+    this.#recordIfCurrent(generation, reloadPhase, cause);
   }
 }
 
@@ -352,11 +430,22 @@ function validDebounce(value: number | undefined): number {
   return value;
 }
 
-function boundedMessage(cause: unknown): string {
-  const message = cause instanceof Error ? cause.message : String(cause);
-  return message.length <= MAX_DIAGNOSTIC_MESSAGE
-    ? message
-    : `${message.slice(0, MAX_DIAGNOSTIC_MESSAGE - 1)}…`;
+function isPublication(value: unknown): value is StyleBundlePublication {
+  if (value === null || typeof value !== "object") return false;
+  return (
+    typeof Reflect.get(value, "commit") === "function" &&
+    typeof Reflect.get(value, "rollback") === "function"
+  );
+}
+
+function safeCauseMessage(cause: unknown): string | undefined {
+  if (cause instanceof Error) return cause.message;
+  if (typeof cause === "string") return cause;
+  try {
+    return String(cause);
+  } catch {
+    return undefined;
+  }
 }
 
 function deferred(): {

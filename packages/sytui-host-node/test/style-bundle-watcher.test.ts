@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createStyleBundleWatcher,
+  type StyleBundlePublication,
+  type StyleBundlePublisher,
   type StyleBundleWatch,
   type StyleBundleWatcher,
 } from "../src/index.ts";
@@ -36,8 +38,8 @@ function decodeInitial(bytes: Uint8Array): string {
   return String(bytes[0]);
 }
 
-function initialPublish(): void {
-  throw new Error("publish failed");
+function publication(): StyleBundlePublication {
+  return { commit: () => undefined, rollback: () => undefined };
 }
 
 function initialInvalidate(): void {
@@ -58,7 +60,7 @@ function watcherFixture(
       bytes: Uint8Array,
       context: { readonly generation: number; readonly artifactPath: string },
     ) => string | Promise<string>;
-    readonly publisher?: (value: string) => void | Promise<void>;
+    readonly publisher?: StyleBundlePublisher<string>;
     readonly invalidate?: () => void | Promise<void>;
     readonly onDiagnostic?: (message: string) => void;
   } = {},
@@ -67,16 +69,14 @@ function watcherFixture(
   readonly fixture: WatchFixture;
   readonly setBytes: (value: number) => void;
   readonly loads: ReturnType<typeof vi.fn<() => Uint8Array>>;
-  readonly published: ReturnType<typeof vi.fn<(value: string) => void | Promise<void>>>;
+  readonly published: ReturnType<typeof vi.fn<StyleBundlePublisher<string>>>;
   readonly invalidations: ReturnType<typeof vi.fn<() => void | Promise<void>>>;
   readonly diagnostics: string[];
 } {
   const fixture = watchFixture();
   let byte = options.bytes ?? 1;
   const loads = vi.fn<() => Uint8Array>(() => new Uint8Array([byte]));
-  const published = vi.fn<(value: string) => void | Promise<void>>(
-    options.publisher ?? (() => undefined),
-  );
+  const published = vi.fn<StyleBundlePublisher<string>>(options.publisher ?? (() => publication()));
   const invalidations = vi.fn<() => void | Promise<void>>(options.invalidate ?? (() => undefined));
   const diagnostics: string[] = [];
   const watcher = createStyleBundleWatcher({
@@ -84,7 +84,7 @@ function watcherFixture(
     debounceMs: 10,
     load: loads,
     decoder: options.decoder ?? ((bytes) => String(bytes[0])),
-    publisher: (value) => published(value),
+    publisher: (value, context) => published(value, context),
     invalidate: () => invalidations(),
     onDiagnostic: (diagnostic) => {
       diagnostics.push(options.onDiagnostic === undefined ? diagnostic.message : "reported");
@@ -146,7 +146,9 @@ describe("style bundle watcher", () => {
     await state.watcher.whenIdle();
 
     expect(state.watcher.snapshot.accepted).toBe("1");
-    expect(state.watcher.lastDiagnostic?.phase).toBe("decode");
+    expect(state.watcher.lastDiagnostic?.reloadPhase).toBe("decode");
+    expect(state.watcher.lastDiagnostic?.phase).toBe("runtime");
+    expect(state.watcher.lastDiagnostic?.error.code).toBe("SYTUI_STYLE_BUNDLE_DECODE_FAILED");
     expect(state.diagnostics).toEqual(["bad style source"]);
 
     decode = (bytes) => String(bytes[0]);
@@ -156,6 +158,26 @@ describe("style bundle watcher", () => {
     await state.watcher.whenIdle();
     expect(state.watcher.snapshot.accepted).toBe("3");
     expect(state.invalidations).toHaveBeenCalledTimes(2);
+    state.watcher.dispose();
+    vi.useRealTimers();
+  });
+
+  it("redacts secret and terminal-control text in canonical diagnostics", async () => {
+    vi.useFakeTimers();
+    const state = watcherFixture({
+      decoder: () => {
+        throw new Error("password=sk_live_secret\u001b]0;private\u0007");
+      },
+    });
+    await state.watcher.ready;
+
+    const diagnostic = state.watcher.lastDiagnostic;
+    expect(diagnostic?.reloadPhase).toBe("decode");
+    expect(diagnostic?.error.code).toBe("SYTUI_STYLE_BUNDLE_DECODE_FAILED");
+    expect(diagnostic?.message).toBe("<redacted>");
+    expect(diagnostic?.error.cause).toMatchObject({ kind: "error", redacted: true });
+    expect(JSON.stringify(diagnostic)).not.toContain("sk_live_secret");
+    expect(JSON.stringify(diagnostic)).not.toContain("\u001b");
     state.watcher.dispose();
     vi.useRealTimers();
   });
@@ -176,25 +198,34 @@ describe("style bundle watcher", () => {
     first.resolve("stale");
     await state.watcher.whenIdle();
 
-    expect(state.published).toHaveBeenCalledWith("2");
-    expect(state.published).not.toHaveBeenCalledWith("stale");
+    expect(state.published).toHaveBeenCalledWith("2", expect.anything());
+    expect(state.published).not.toHaveBeenCalledWith("stale", expect.anything());
     state.watcher.dispose();
     vi.useRealTimers();
   });
 
-  it("reports publisher and invalidation failures without discarding accepted state", async () => {
+  it("rolls back external publication when invalidation fails", async () => {
     vi.useFakeTimers();
-    let publish = initialPublish;
+    let external = "old";
+    let rollbackCalls = 0;
+    const prepared: StyleBundlePublication = {
+      commit: () => {
+        external = "new";
+      },
+      rollback: () => {
+        rollbackCalls += 1;
+        external = "old";
+      },
+    };
     let invalidate = initialInvalidate;
     const state = watcherFixture({
-      publisher: () => publish(),
+      publisher: () => prepared,
       invalidate: () => invalidate(),
     });
     await state.watcher.ready;
-    expect(state.watcher.lastDiagnostic?.phase).toBe("publish");
-    expect(state.watcher.snapshot.accepted).toBeNull();
+    expect(state.watcher.snapshot.accepted).toBe("1");
+    expect(external).toBe("new");
 
-    publish = () => undefined;
     invalidate = () => {
       throw new Error("invalidate failed");
     };
@@ -203,9 +234,38 @@ describe("style bundle watcher", () => {
     await vi.advanceTimersByTimeAsync(10);
     await state.watcher.whenIdle();
 
-    expect(state.watcher.snapshot.accepted).toBe("2");
-    expect(state.watcher.lastDiagnostic?.phase).toBe("invalidate");
-    expect(state.diagnostics).toEqual(["publish failed", "invalidate failed"]);
+    expect(state.watcher.snapshot.accepted).toBe("1");
+    expect(external).toBe("old");
+    expect(rollbackCalls).toBe(1);
+    expect(state.watcher.lastDiagnostic?.reloadPhase).toBe("invalidate");
+    expect(state.watcher.lastDiagnostic?.error.code).toBe("SYTUI_STYLE_BUNDLE_INVALIDATE_FAILED");
+    expect(state.diagnostics).toEqual(["invalidate failed"]);
+    state.watcher.dispose();
+    vi.useRealTimers();
+  });
+
+  it("rolls back a partially committed publication failure", async () => {
+    vi.useFakeTimers();
+    let external = "old";
+    let rollbackCalls = 0;
+    const prepared: StyleBundlePublication = {
+      commit: () => {
+        external = "new";
+        throw new Error("commit failed");
+      },
+      rollback: () => {
+        rollbackCalls += 1;
+        external = "old";
+      },
+    };
+    const state = watcherFixture({ publisher: () => prepared });
+    await state.watcher.ready;
+
+    expect(external).toBe("old");
+    expect(rollbackCalls).toBe(1);
+    expect(state.watcher.snapshot.accepted).toBeNull();
+    expect(state.watcher.lastDiagnostic?.reloadPhase).toBe("publish");
+    expect(state.diagnostics).toEqual(["commit failed"]);
     state.watcher.dispose();
     vi.useRealTimers();
   });

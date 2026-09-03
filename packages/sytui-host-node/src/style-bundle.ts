@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadNativeBinding } from "./native.ts";
@@ -85,59 +85,83 @@ function siblingMetadataFilePath(artifactPath: string): string {
 }
 
 function readBundleBytes(path: string | URL): Uint8Array {
-  let size: number;
   try {
-    const metadata = lstatSync(path);
-    if (!metadata.isFile() || metadata.isSymbolicLink()) {
-      throw new Error("bundle is not a regular file");
-    }
-    size = metadata.size;
+    return readRegularFile(path, MAX_STYLE_BUNDLE_BYTES, "embedded style bundle");
   } catch (cause: unknown) {
-    throw new EmbeddedStyleBundleError(
-      "missing",
-      `the package does not contain a readable embedded style bundle (${cause instanceof Error ? cause.message : "inspect failed"})`,
-    );
-  }
-  if (size > MAX_STYLE_BUNDLE_BYTES) {
-    throw new EmbeddedStyleBundleError(
-      "invalid",
-      "the embedded style bundle exceeds its byte limit",
-    );
-  }
-  let bytes: Uint8Array;
-  try {
-    bytes = new Uint8Array(readFileSync(path));
-  } catch (cause: unknown) {
+    if (cause instanceof EmbeddedStyleBundleError) throw cause;
     throw new EmbeddedStyleBundleError(
       "missing",
       `the package does not contain a readable embedded style bundle (${cause instanceof Error ? cause.message : "read failed"})`,
     );
   }
-  if (bytes.byteLength > MAX_STYLE_BUNDLE_BYTES || bytes.byteLength !== size) {
-    throw new EmbeddedStyleBundleError(
-      "invalid",
-      "the embedded style bundle changed during the read",
-    );
-  }
-  return bytes;
 }
 
 function readBundleMetadata(path: string | URL): Readonly<Record<string, unknown>> {
+  let bytes: Uint8Array;
   try {
-    const metadata = lstatSync(path);
-    if (
-      !metadata.isFile() ||
-      metadata.isSymbolicLink() ||
-      metadata.size > MAX_STYLE_BUNDLE_METADATA_BYTES
-    ) {
-      throw new Error("bundle metadata exceeds its byte limit");
-    }
-    const value: unknown = JSON.parse(readFileSync(path, "utf8"));
+    bytes = readRegularFile(path, MAX_STYLE_BUNDLE_METADATA_BYTES, "style bundle metadata");
+    const value: unknown = JSON.parse(Buffer.from(bytes).toString("utf8"));
     if (isRecord(value)) return value;
   } catch {
     // Normalize malformed and missing metadata to one fail-closed error below.
   }
   throw new EmbeddedStyleBundleError("invalid", "the embedded style bundle metadata is malformed");
+}
+
+function readRegularFile(path: string | URL, maximum: number, label: string): Uint8Array {
+  let descriptor: number;
+  try {
+    descriptor = openSync(
+      path,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+  } catch (cause: unknown) {
+    const code = isNoFollowFailure(cause) ? "invalid" : "missing";
+    throw new EmbeddedStyleBundleError(
+      code,
+      `could not open ${label} (${cause instanceof Error ? cause.message : "open failed"})`,
+    );
+  }
+  try {
+    const before = fstatSync(descriptor);
+    if (!before.isFile()) {
+      throw new EmbeddedStyleBundleError("invalid", `${label} is not a regular file`);
+    }
+    if (before.size > maximum) {
+      throw new EmbeddedStyleBundleError("invalid", `${label} exceeds its byte limit`);
+    }
+    const bytes = Buffer.allocUnsafe(before.size);
+    let offset = 0;
+    while (offset < bytes.byteLength) {
+      const read = readSync(descriptor, bytes, offset, bytes.byteLength - offset, null);
+      if (read === 0) throw new EmbeddedStyleBundleError("invalid", `${label} is truncated`);
+      offset += read;
+    }
+    const after = fstatSync(descriptor);
+    if (!sameFileSnapshot(before, after)) {
+      throw new EmbeddedStyleBundleError("invalid", `${label} changed during the read`);
+    }
+    return new Uint8Array(bytes);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function sameFileSnapshot(
+  before: ReturnType<typeof fstatSync>,
+  after: ReturnType<typeof fstatSync>,
+): boolean {
+  return (
+    before.dev === after.dev &&
+    before.ino === after.ino &&
+    before.size === after.size &&
+    before.mtimeMs === after.mtimeMs &&
+    before.ctimeMs === after.ctimeMs
+  );
+}
+
+function isNoFollowFailure(cause: unknown): boolean {
+  return isRecord(cause) && cause.code === "ELOOP";
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {

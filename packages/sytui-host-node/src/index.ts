@@ -279,9 +279,11 @@ export type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 export { createStyleBundleWatcher } from "./style-bundle-watcher.ts";
 export type {
   StyleBundleDecoder,
+  StyleBundlePublication,
   StyleBundlePublisher,
   StyleBundleReloadContext,
   StyleBundleReloadDiagnostic,
+  StyleBundleReloadPhase,
   StyleBundleWatch,
   StyleBundleWatcherHandle,
   StyleBundleWatcher,
