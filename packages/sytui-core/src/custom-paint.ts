@@ -377,15 +377,20 @@ function sameValue(left: unknown, right: unknown): boolean {
 type NativeRecord = Readonly<Record<string, unknown>>;
 
 function record(value: unknown, label: string): NativeRecord {
+  if (!isNativeRecord(value)) throw new TypeError(`${label} was not a plain object`);
+  return value;
+}
+
+function isNativeRecord(value: unknown): value is NativeRecord {
   if (
     value === null ||
     typeof value !== "object" ||
     Array.isArray(value) ||
     (Reflect.getPrototypeOf(value) !== Object.prototype && Reflect.getPrototypeOf(value) !== null)
   ) {
-    throw new TypeError(`${label} was not a plain object`);
+    return false;
   }
-  return value as NativeRecord;
+  return true;
 }
 
 function sourceValue(source: NativeRecord, key: string, alternate?: string): unknown {

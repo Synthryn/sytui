@@ -26,6 +26,7 @@ import {
 } from "./native-artifact-identity.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 import { loadedNativeCustomPaintRegistry, loadedNativeSession } from "./native-binding.ts";
+import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type {
   NativeBindingCandidate,
   NativeOptionalSessionMethods,
@@ -337,7 +338,7 @@ export interface NativeBinding {
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
   /** Native registry for typed custom PaintIR nodes, when supported. */
-  readonly NativeCustomPaintRegistry?: new () => import("./native-custom-paint-private.ts").NativeCustomPaintRegistryHandle;
+  readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
 }
 export type NativeLoaderErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"

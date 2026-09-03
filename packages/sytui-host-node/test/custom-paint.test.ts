@@ -68,12 +68,11 @@ describe("native custom PaintIR registry", () => {
     expect(
       registry.register({ id: "bad identity!", payload: "path", revision: "0.1" }),
     ).toMatchObject({ ok: false });
+    const unsupportedFallback = { capability: "kitty" as const, kind: "unsupported" as const };
+    Object.defineProperty(unsupportedFallback, "capability", { value: "sixel" });
     expect(
       registry.register({
-        fallback: {
-          capability: "sixel" as unknown as "kitty",
-          kind: "unsupported",
-        },
+        fallback: unsupportedFallback,
         id: "charts.unsupported",
         payload: "path",
         revision: "0.1",

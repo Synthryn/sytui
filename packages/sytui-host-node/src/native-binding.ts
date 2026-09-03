@@ -282,11 +282,20 @@ export function loadedNativeCustomPaintRegistry(
 }
 
 function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {
+  if (value === null || typeof value !== "object") return false;
   return (
-    value !== null &&
-    typeof value === "object" &&
-    typeof (value as NativeCustomPaintRegistryHandle).register === "function" &&
-    typeof (value as NativeCustomPaintRegistryHandle).instantiate === "function" &&
-    typeof (value as NativeCustomPaintRegistryHandle).node === "function"
+    typeof nativeCustomPaintMethod(value, "register") === "function" &&
+    typeof nativeCustomPaintMethod(value, "instantiate") === "function" &&
+    typeof nativeCustomPaintMethod(value, "node") === "function"
   );
+}
+
+function nativeCustomPaintMethod(value: object, key: string): unknown {
+  let current: object | null = value;
+  while (current !== null) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, key);
+    if (descriptor !== undefined) return "value" in descriptor ? descriptor.value : undefined;
+    current = Reflect.getPrototypeOf(current);
+  }
+  return undefined;
 }
