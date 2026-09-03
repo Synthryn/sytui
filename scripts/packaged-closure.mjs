@@ -7,7 +7,6 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertPackedRemoval } from "./check-removal.mjs";
 
-const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const CLOSURE_SCHEMA_VERSION = "0.1";
 const MANIFEST_NAME = "manifest.json";
@@ -22,6 +21,25 @@ const ARCHIVE_TEXT_FILE =
   /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+export function resolveNpmInvocation({
+  platform = process.platform,
+  execPath = process.execPath,
+  environment = process.env,
+  exists = existsSync,
+} = {}) {
+  const configuredCli = environment.npm_execpath;
+  if (typeof configuredCli === "string" && configuredCli.length > 0) {
+    if (!configuredCli.toLowerCase().endsWith(".js") || !exists(configuredCli)) {
+      throw new Error("packaged closure npm CLI is unavailable");
+    }
+    return Object.freeze({ command: execPath, args: [configuredCli] });
+  }
+  if (platform !== "win32") return Object.freeze({ command: "npm", args: [] });
+  const bundledCli = resolve(dirname(execPath), "node_modules/npm/bin/npm-cli.js");
+  if (!exists(bundledCli)) throw new Error("packaged closure npm CLI is unavailable");
+  return Object.freeze({ command: execPath, args: [bundledCli] });
+}
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -186,9 +204,18 @@ function parseNpmPackOutput(output, entry) {
 }
 
 function packEntry(entry, destination, environment) {
+  const npm = resolveNpmInvocation({ environment });
   const output = run(
-    NPM_COMMAND,
-    ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
+    npm.command,
+    [
+      ...npm.args,
+      "pack",
+      "--ignore-scripts",
+      "--pack-destination",
+      destination,
+      "--json",
+      "--loglevel=error",
+    ],
     { cwd: entry.directory, env: environment },
   );
   const filename = parseNpmPackOutput(output, entry);
