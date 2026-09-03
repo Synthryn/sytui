@@ -5,6 +5,7 @@ const core = await import("@sytui/core");
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
+  "createCellSurface",
   "createCustomPaintRegistry",
   "createSemanticHost",
   "createStyleCompiler",

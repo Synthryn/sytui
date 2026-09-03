@@ -29,7 +29,13 @@ export {
 export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
 export type { CustomSurfaceHitBinding, CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
+export { mountCellSurface } from "./cell-surface.ts";
 export type {
+  CellSurface,
+  CellSurfaceBounds,
+  CellSurfaceCursor,
+  CellSurfaceFrame,
+  CellSurfaceOptions,
   CustomSurfaceCell,
   CustomSurfaceContent,
   CustomSurfaceDisposalReceipt,

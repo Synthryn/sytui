@@ -212,6 +212,14 @@ export type {
   CustomSurfaceSnapshot,
   CustomSurfaceStyle,
 } from "./custom-surface.ts";
+export { createCellSurface } from "./cell-surface.ts";
+export type {
+  CellSurface,
+  CellSurfaceBounds,
+  CellSurfaceCursor,
+  CellSurfaceFrame,
+  CellSurfaceOptions,
+} from "./cell-surface.ts";
 export type {
   SceneRenderCommandTarget,
   SceneRenderInteraction,
