@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { createNativeCustomPaintRegistry, loadNativeBinding } from "../src/index.ts";
+import {
+  commitNativeCustomPaint,
+  createNativeCustomPaintRegistry,
+  createNativeSession,
+  loadNativeBinding,
+  type NativeCustomPaintMutationRequest,
+  type NativeSessionHandle,
+} from "../src/index.ts";
 import type { CustomPaintNodeInput, CustomPaintRegistry } from "@sytui/core";
 import type { NativeCustomPaintNodeRequest } from "../src/native-custom-paint-private.ts";
 
@@ -42,6 +49,52 @@ function createRawRegistry() {
   if (constructor === undefined) throw new Error("native custom PaintIR registry is unavailable");
   return new constructor();
 }
+
+function rootBatch(transaction: number): Uint8Array {
+  const bytes = new Uint8Array(10 + 1 + 24 + 1 + 8);
+  bytes.set([83, 89, 84, 77, 0, 0, 4, 0, 2, 0]);
+  bytes[10] = 1;
+  const root = new DataView(bytes.buffer);
+  root.setBigUint64(11, 1n, true);
+  root.setBigUint64(19, 1n, true);
+  root.setBigUint64(27, 1n, true);
+  bytes[35] = 7;
+  root.setBigUint64(36, BigInt(transaction), true);
+  return bytes;
+}
+
+function waitForCommit(session: NativeSessionHandle, transaction: string): void {
+  if (session.waitForCommit?.(transaction) !== true) {
+    throw new Error(`native commit ${transaction} did not become ready`);
+  }
+  session.drainEvents(1);
+}
+
+function customPaintMutation(
+  transaction: number,
+  value: NativeCustomPaintMutationRequest["value"],
+): NativeCustomPaintMutationRequest {
+  return {
+    generation: "1",
+    node: "1",
+    session: "1",
+    transaction: String(transaction),
+    value,
+  };
+}
+
+const mutationValue = Object.freeze({
+  bounds: Object.freeze({ height: 2, width: 4, x: 0, y: 0 }),
+  damage: Object.freeze({ height: 2, width: 4, x: 0, y: 0 }),
+  fallback: Object.freeze({
+    cell: Object.freeze({ color, kind: "solid" as const }),
+    kind: "cell" as const,
+  }),
+  id: "charts.scene",
+  payload: Object.freeze({ color, kind: "solid" as const }),
+  revision: "0.1",
+  semantics: Object.freeze({ label: "scene", role: "graphic" as const }),
+});
 
 describe("native custom PaintIR registry", () => {
   it("returns deterministic registration, node, semantic, and cell-fallback evidence", () => {
@@ -152,5 +205,70 @@ describe("native custom PaintIR registry", () => {
         payload: { kind: "text", text: "x".repeat(4_097) },
       }),
     ).toThrow(/maximum|invalid input/u);
+  });
+
+  it("submits session-owned attach, replacement, and removal mutations", () => {
+    const session = createNativeSession({ headless: true, runtimeVersion: "22.0.0" });
+    try {
+      session.commit(rootBatch(1));
+      waitForCommit(session, "1");
+
+      const attached = commitNativeCustomPaint(session, customPaintMutation(2, mutationValue));
+      expect(attached).toMatchObject({
+        accepted: true,
+        kind: "custom-paint-mutation",
+        transaction: "2",
+      });
+      expect(Object.isFrozen(attached)).toBe(true);
+      waitForCommit(session, "2");
+
+      const replaced = commitNativeCustomPaint(
+        session,
+        customPaintMutation(3, {
+          ...mutationValue,
+          payload: { color: { red: 4, green: 5, blue: 6 }, kind: "solid" },
+        }),
+      );
+      expect(replaced.transaction).toBe("3");
+      waitForCommit(session, "3");
+
+      const removed = commitNativeCustomPaint(session, customPaintMutation(4, null));
+      expect(removed.transaction).toBe("4");
+      waitForCommit(session, "4");
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it("rejects foreign, oversized, disposed, and unauthenticated mutation requests", () => {
+    const session = createNativeSession({ headless: true, runtimeVersion: "22.0.0" });
+    try {
+      expect(() =>
+        commitNativeCustomPaint(session, { ...customPaintMutation(1, null), session: "2" }),
+      ).toThrow(/different native session/u);
+
+      const hostile = {
+        ...mutationValue,
+        payload: {
+          commands: Array.from({ length: 4_097 }, () => ({
+            kind: "line-to" as const,
+            point: { x: 0, y: 0 },
+          })),
+          fill: color,
+          kind: "path" as const,
+        },
+      };
+      expect(() => commitNativeCustomPaint(session, customPaintMutation(1, hostile))).toThrow(
+        /maximum|invalid input/u,
+      );
+    } finally {
+      session.dispose();
+    }
+    expect(() => commitNativeCustomPaint(session, customPaintMutation(2, null))).toThrow(
+      /disposed/u,
+    );
+    expect(() =>
+      commitNativeCustomPaint({ isDisposed: () => false }, customPaintMutation(1, null)),
+    ).toThrow(/loaded native binding/u);
   });
 });

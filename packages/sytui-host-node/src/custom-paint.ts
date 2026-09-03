@@ -4,11 +4,20 @@ import {
   type CustomPaintNativeRegistryAdapter,
 } from "@sytui/core";
 
-import { loadNativeBinding, NativeLoaderError, type NativeLoaderOptions } from "./native.ts";
-import type {
-  NativeCustomPaintNodeRequest,
-  NativeCustomPaintRegistrationInput,
-  NativeCustomPaintRegistryHandle,
+import {
+  isLoadedNativeSession,
+  loadNativeBinding,
+  NativeLoaderError,
+  type NativeSessionHandle,
+  type NativeLoaderOptions,
+} from "./native.ts";
+import {
+  nativeCustomPaintSession,
+  type NativeCustomPaintMutationReceipt,
+  type NativeCustomPaintMutationRequest,
+  type NativeCustomPaintNodeRequest,
+  type NativeCustomPaintRegistrationInput,
+  type NativeCustomPaintRegistryHandle,
 } from "./native-custom-paint-private.ts";
 
 const freeze = Object.freeze;
@@ -43,6 +52,30 @@ export function nativeCustomPaintRegistry(value: unknown): CustomPaintNativeRegi
     register: (registration: NativeCustomPaintRegistrationInput) => handle.register(registration),
   });
 }
+
+/** Submit one retained custom-paint mutation through a loaded native session. */
+export function commitNativeCustomPaint(
+  session: Pick<NativeSessionHandle, "isDisposed">,
+  request: NativeCustomPaintMutationRequest,
+): NativeCustomPaintMutationReceipt {
+  if (!isLoadedNativeSession(session)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "custom paint mutations require a session created by the loaded native binding",
+    );
+  }
+  const adapter = nativeCustomPaintSession(session);
+  if (adapter === undefined) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the loaded native artifact does not expose retained custom PaintIR mutations",
+    );
+  }
+  return adapter.commit(request);
+}
+
+/** Alias emphasizing that the operation crosses the host batch boundary. */
+export const submitNativeCustomPaint = commitNativeCustomPaint;
 
 function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {
   if (value === null || typeof value !== "object") return false;

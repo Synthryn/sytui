@@ -36,6 +36,7 @@ use sytui_terminal::{
     MouseAction, MouseButton, TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
 };
 
+use crate::custom_paint::NativeCustomPaintMutation;
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
 use crate::terminal::{
@@ -2625,6 +2626,18 @@ impl NativeSession {
         Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
     }
 
+    pub(super) fn ensure_custom_paint_available_handle(&self) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()?;
+        state.ensure_output_synchronized()
+    }
+
     pub(super) fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
         let viewport = {
             let state = self
@@ -2669,6 +2682,49 @@ impl NativeSession {
             BindingError::invalid_input(format!("invalid mutation batch: {error}"))
         })?;
         let context = CommitContext::from_napi(context)?;
+        self.commit_batch_with_context_handle(batch, context)
+    }
+
+    pub(super) fn commit_custom_paint_handle(
+        &self,
+        mutation: NativeCustomPaintMutation,
+    ) -> BindingResult<CommitAck> {
+        let NativeCustomPaintMutation { handle, transaction, value } = mutation;
+        if handle.session().get() != 1 {
+            return Err(BindingError::invalid_input(
+                "custom paint handle belongs to a different native session",
+            ));
+        }
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::SetCustomPaint { handle, value }, Mutation::Commit { transaction }],
+        )
+        .map_err(|error| {
+            BindingError::invalid_input(format!("invalid custom paint mutation: {error}"))
+        })?;
+        let context = {
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            CommitContext {
+                columns: state.frame_columns,
+                rows: state.frame_rows,
+                ..Default::default()
+            }
+        };
+        self.commit_batch_with_context_handle(batch, context)
+    }
+
+    fn commit_batch_with_context_handle(
+        &self,
+        batch: MutationBatch,
+        context: CommitContext,
+    ) -> BindingResult<CommitAck> {
         let transaction = batch
             .operations()
             .iter()

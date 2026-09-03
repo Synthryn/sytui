@@ -63,6 +63,8 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly dispose: (...args: readonly unknown[]) => unknown;
   readonly isDisposed: (...args: readonly unknown[]) => unknown;
   readonly commit: (...args: readonly unknown[]) => unknown;
+  readonly commit_custom_paint?: (...args: readonly unknown[]) => unknown;
+  readonly commitCustomPaint?: (...args: readonly unknown[]) => unknown;
   readonly commit_with_context?: (...args: readonly unknown[]) => unknown;
   readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly render_custom_surface?: (...args: readonly unknown[]) => unknown;

@@ -290,8 +290,17 @@ export type {
   StyleBundleWatcherOptions,
   StyleBundleWatcherSnapshot,
 } from "./style-bundle-watcher.ts";
-export { createNativeCustomPaintRegistry } from "./custom-paint.ts";
-export type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
+export {
+  commitNativeCustomPaint,
+  createNativeCustomPaintRegistry,
+  submitNativeCustomPaint,
+} from "./custom-paint.ts";
+export type {
+  NativeCustomPaintMutationReceipt,
+  NativeCustomPaintMutationRequest,
+  NativeCustomPaintNodeValue,
+  NativeCustomPaintRegistryHandle,
+} from "./native-custom-paint-private.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";
 export type {

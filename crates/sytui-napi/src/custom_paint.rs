@@ -13,7 +13,19 @@ use sytui_engine::{
     MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES, PaintColor, PaintPoint,
     PaintRect,
 };
-use sytui_protocol::Revision;
+use sytui_protocol::{
+    BoundedText, ClipRect, CustomPaintCellFallback as ProtocolCustomPaintCellFallback,
+    CustomPaintColor as ProtocolCustomPaintColor,
+    CustomPaintFallback as ProtocolCustomPaintFallback,
+    CustomPaintNodeValue as ProtocolCustomPaintNodeValue,
+    CustomPaintPathCommand as ProtocolCustomPaintPathCommand,
+    CustomPaintPayload as ProtocolCustomPaintPayload,
+    CustomPaintSemanticRole as ProtocolCustomPaintSemanticRole,
+    CustomPaintSemantics as ProtocolCustomPaintSemantics, HostHandle,
+    MAX_CUSTOM_PAINT_ID_BYTES as PROTOCOL_CUSTOM_PAINT_ID_BYTES,
+    MAX_CUSTOM_PAINT_TEXT_BYTES as PROTOCOL_CUSTOM_PAINT_TEXT_BYTES, NodeGeneration, NodeId,
+    Revision, SessionId, TransactionId,
+};
 
 use crate::{BindingError, BindingResult};
 
@@ -33,7 +45,7 @@ pub struct NativeCustomPaintPoint {
     pub y: i32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 #[napi(object)]
 pub struct NativeCustomPaintRect {
     pub x: i32,
@@ -124,6 +136,28 @@ pub struct NativeCustomPaintNodeRequest {
     pub clip: Option<NativeCustomPaintRect>,
     pub damage: NativeCustomPaintRect,
     pub semantics: NativeCustomPaintSemantics,
+}
+
+/// Complete raw value carried by a retained custom-paint mutation.
+#[derive(Debug, Clone)]
+#[napi(object)]
+pub struct NativeCustomPaintNodeValue {
+    pub id: String,
+    pub revision: String,
+    pub payload: NativeCustomPaintPayload,
+    pub bounds: NativeCustomPaintRect,
+    pub clip: Option<NativeCustomPaintRect>,
+    pub damage: NativeCustomPaintRect,
+    pub semantics: NativeCustomPaintSemantics,
+    pub fallback: Option<NativeCustomPaintFallback>,
+}
+
+/// Owned mutation data after the raw N-API request has passed preflight.
+#[derive(Debug)]
+pub(crate) struct NativeCustomPaintMutation {
+    pub(crate) handle: HostHandle,
+    pub(crate) transaction: TransactionId,
+    pub(crate) value: Option<ProtocolCustomPaintNodeValue>,
 }
 
 #[derive(Debug, Clone)]
@@ -254,6 +288,57 @@ impl NativeCustomPaintRegistry {
     }
 }
 
+/// Check a raw retained custom-paint mutation before typed N-API conversion.
+pub(crate) fn preflight_mutation(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "custom paint mutation")?;
+    for key in ["session", "node", "generation", "transaction"] {
+        preflight_string_property(object, key, MAX_CUSTOM_PAINT_ID_BYTES)?;
+    }
+    if let Some(value) = raw_optional_object_property(object, "value")? {
+        preflight_node_value(&value)?;
+    }
+    Ok(())
+}
+
+/// Materialize one preflighted raw mutation into the protocol value model.
+pub(crate) fn materialize_mutation(
+    object: &Object<'_>,
+) -> BindingResult<NativeCustomPaintMutation> {
+    let session_value: String = required_value(object, "session")?;
+    let node_value: String = required_value(object, "node")?;
+    let generation_value: String = required_value(object, "generation")?;
+    let transaction_value: String = required_value(object, "transaction")?;
+    let session = parse_identifier(&session_value, "session")?;
+    if session != 1 {
+        return Err(BindingError::invalid_input(
+            "custom paint handle belongs to a different native session",
+        ));
+    }
+    let node = parse_identifier(&node_value, "node")?;
+    let generation = parse_identifier(&generation_value, "generation")?;
+    let transaction = parse_identifier(&transaction_value, "transaction")?;
+    let value = raw_optional_object_property(object, "value")?
+        .map(|value| materialize_node_value(&value))
+        .transpose()?
+        .map(NativeCustomPaintNodeValue::into_protocol)
+        .transpose()?;
+    let session = SessionId::new(session)
+        .map_err(|error| BindingError::invalid_input(format!("custom paint session: {error}")))?;
+    let node = NodeId::new(node)
+        .map_err(|error| BindingError::invalid_input(format!("custom paint node: {error}")))?;
+    let generation = NodeGeneration::new(generation).map_err(|error| {
+        BindingError::invalid_input(format!("custom paint generation: {error}"))
+    })?;
+    let transaction = TransactionId::new(transaction).map_err(|error| {
+        BindingError::invalid_input(format!("custom paint transaction: {error}"))
+    })?;
+    Ok(NativeCustomPaintMutation {
+        handle: HostHandle::new(session, node, generation),
+        transaction,
+        value,
+    })
+}
+
 fn preflight_registration(object: &Object<'_>) -> BindingResult<()> {
     ensure_record(object, "custom paint registration")?;
     preflight_string_property(object, "id", MAX_CUSTOM_PAINT_ID_BYTES)?;
@@ -281,6 +366,12 @@ fn preflight_node(object: &Object<'_>) -> BindingResult<()> {
     let semantics = raw_object_property(object, "semantics")?;
     preflight_semantics(&semantics)?;
     Ok(())
+}
+
+fn preflight_node_value(object: &Object<'_>) -> BindingResult<()> {
+    preflight_node(object)?;
+    let fallback = raw_object_property(object, "fallback")?;
+    preflight_fallback(&fallback)
 }
 
 fn preflight_payload(object: &Object<'_>) -> BindingResult<()> {
@@ -583,6 +674,19 @@ fn materialize_node(object: &Object<'_>) -> BindingResult<NativeCustomPaintNodeR
     })
 }
 
+fn materialize_node_value(object: &Object<'_>) -> BindingResult<NativeCustomPaintNodeValue> {
+    Ok(NativeCustomPaintNodeValue {
+        id: required_value(object, "id")?,
+        revision: required_value(object, "revision")?,
+        payload: required_value(object, "payload")?,
+        bounds: required_value(object, "bounds")?,
+        clip: optional_value(object, "clip")?,
+        damage: required_value(object, "damage")?,
+        semantics: required_value(object, "semantics")?,
+        fallback: optional_value(object, "fallback")?,
+    })
+}
+
 fn required_value<T: FromNapiValue>(object: &Object<'_>, key: &str) -> BindingResult<T> {
     object.get::<T>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))
 }
@@ -601,6 +705,24 @@ impl NativeCustomPaintRegistrationInput {
     }
 }
 
+impl NativeCustomPaintNodeValue {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintNodeValue> {
+        let id =
+            bounded_protocol_text(&self.id, PROTOCOL_CUSTOM_PAINT_ID_BYTES, "custom paint id")?;
+        let revision = parse_revision(&self.revision)?;
+        let payload = self.payload.into_protocol()?;
+        let bounds = protocol_rect(self.bounds);
+        let clip = self.clip.map(protocol_rect);
+        let damage = protocol_rect(self.damage);
+        let semantics = self.semantics.into_protocol()?;
+        let fallback = self.fallback.map(NativeCustomPaintFallback::into_protocol).transpose()?;
+        ProtocolCustomPaintNodeValue::new(
+            id, revision, payload, bounds, clip, damage, semantics, fallback,
+        )
+        .map_err(protocol_custom_paint_error)
+    }
+}
+
 impl NativeCustomPaintPayload {
     fn into_engine(self) -> BindingResult<CustomPaintPayload> {
         match self.kind.as_str() {
@@ -616,6 +738,37 @@ impl NativeCustomPaintPayload {
                 Ok(CustomPaintPayload::Path {
                     commands,
                     fill: required(self.fill, "path fill color")?.into_engine()?,
+                })
+            }
+            _ => Err(BindingError::invalid_input(format!(
+                "custom paint payload kind {} is unsupported",
+                self.kind
+            ))),
+        }
+    }
+}
+
+impl NativeCustomPaintPayload {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintPayload> {
+        match self.kind.as_str() {
+            "solid" => Ok(ProtocolCustomPaintPayload::Solid {
+                color: required(self.color, "solid color")?.into_protocol()?,
+            }),
+            "text" => Ok(ProtocolCustomPaintPayload::Text {
+                text: bounded_protocol_text(
+                    &required(self.text, "text payload")?,
+                    PROTOCOL_CUSTOM_PAINT_TEXT_BYTES,
+                    "custom paint text payload",
+                )?,
+            }),
+            "path" => {
+                let commands = required(self.commands, "path commands")?
+                    .into_iter()
+                    .map(NativeCustomPaintPathCommand::into_protocol)
+                    .collect::<BindingResult<Vec<_>>>()?;
+                Ok(ProtocolCustomPaintPayload::Path {
+                    commands,
+                    fill: required(self.fill, "path fill color")?.into_protocol()?,
                 })
             }
             _ => Err(BindingError::invalid_input(format!(
@@ -657,6 +810,38 @@ impl NativeCustomPaintPathCommand {
     }
 }
 
+impl NativeCustomPaintPathCommand {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintPathCommand> {
+        match self.kind.as_str() {
+            "move-to" | "moveTo" | "move" => Ok(ProtocolCustomPaintPathCommand::MoveTo(
+                required(self.point, "move-to point")?.into_protocol(),
+            )),
+            "line-to" | "lineTo" | "line" => Ok(ProtocolCustomPaintPathCommand::LineTo(
+                required(self.point, "line-to point")?.into_protocol(),
+            )),
+            "quad-to" | "quadTo" | "quad" => Ok(ProtocolCustomPaintPathCommand::QuadTo {
+                control: required(self.control, "quad-to control point")?.into_protocol(),
+                to: required(self.to, "quad-to endpoint")?.into_protocol(),
+            }),
+            "cubic-to" | "cubicTo" | "cubic" => Ok(ProtocolCustomPaintPathCommand::CubicTo {
+                control_a: required(
+                    self.control_a.or(self.control),
+                    "cubic-to first control point",
+                )?
+                .into_protocol(),
+                control_b: required(self.control_b, "cubic-to second control point")?
+                    .into_protocol(),
+                to: required(self.to, "cubic-to endpoint")?.into_protocol(),
+            }),
+            "close" => Ok(ProtocolCustomPaintPathCommand::Close),
+            _ => Err(BindingError::invalid_input(format!(
+                "custom paint path command kind {} is unsupported",
+                self.kind
+            ))),
+        }
+    }
+}
+
 impl NativeCustomPaintFallback {
     fn into_engine(self) -> BindingResult<CustomPaintFallback> {
         match self.kind.as_str() {
@@ -667,6 +852,26 @@ impl NativeCustomPaintFallback {
                 self.capability,
                 "fallback capability",
             )?)?)),
+            _ => Err(BindingError::invalid_input(format!(
+                "custom paint fallback kind {} is unsupported",
+                self.kind
+            ))),
+        }
+    }
+}
+
+impl NativeCustomPaintFallback {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintFallback> {
+        match self.kind.as_str() {
+            "cell" => Ok(ProtocolCustomPaintFallback::Cell(
+                required(self.cell, "cell fallback")?.into_protocol()?,
+            )),
+            "unsupported" => Ok(ProtocolCustomPaintFallback::Unsupported {
+                capability: parse_protocol_capability(&required(
+                    self.capability,
+                    "fallback capability",
+                )?)?,
+            }),
             _ => Err(BindingError::invalid_input(format!(
                 "custom paint fallback kind {} is unsupported",
                 self.kind
@@ -687,6 +892,31 @@ impl NativeCustomPaintCellFallback {
                 required(self.background, "text fallback background")?.into_engine()?,
             )
             .map_err(custom_paint_binding_error)?),
+            _ => Err(BindingError::invalid_input(format!(
+                "custom paint cell fallback kind {} is unsupported",
+                self.kind
+            ))),
+        }
+    }
+}
+
+impl NativeCustomPaintCellFallback {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintCellFallback> {
+        match self.kind.as_str() {
+            "solid" => Ok(ProtocolCustomPaintCellFallback::Solid {
+                color: required(self.color, "solid cell fallback color")?.into_protocol()?,
+            }),
+            "text" => Ok(ProtocolCustomPaintCellFallback::Text {
+                text: bounded_protocol_text(
+                    &required(self.text, "text cell fallback")?,
+                    PROTOCOL_CUSTOM_PAINT_TEXT_BYTES,
+                    "custom paint fallback text",
+                )?,
+                foreground: required(self.foreground, "text fallback foreground")?
+                    .into_protocol()?,
+                background: required(self.background, "text fallback background")?
+                    .into_protocol()?,
+            }),
             _ => Err(BindingError::invalid_input(format!(
                 "custom paint cell fallback kind {} is unsupported",
                 self.kind
@@ -724,9 +954,64 @@ impl NativeCustomPaintSemantics {
     }
 }
 
+impl NativeCustomPaintSemantics {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintSemantics> {
+        let role = match self.role.as_str() {
+            "graphic" => ProtocolCustomPaintSemanticRole::Graphic,
+            "text" => ProtocolCustomPaintSemanticRole::Text,
+            "status" => ProtocolCustomPaintSemanticRole::Status,
+            "image" => ProtocolCustomPaintSemanticRole::Image,
+            _ => {
+                return Err(BindingError::invalid_input(format!(
+                    "custom paint semantic role {} is unsupported",
+                    self.role
+                )));
+            }
+        };
+        let label = bounded_protocol_text(
+            &self.label,
+            PROTOCOL_CUSTOM_PAINT_TEXT_BYTES,
+            "custom paint semantic label",
+        )?;
+        let semantics = ProtocolCustomPaintSemantics::with_role(role, label)
+            .map_err(protocol_custom_paint_error)?;
+        let semantics = match self.value {
+            Some(value) => semantics
+                .with_value(bounded_protocol_text(
+                    &value,
+                    PROTOCOL_CUSTOM_PAINT_TEXT_BYTES,
+                    "custom paint semantic value",
+                )?)
+                .map_err(protocol_custom_paint_error)?,
+            None => semantics,
+        };
+        match self.description {
+            Some(description) => semantics
+                .with_description(bounded_protocol_text(
+                    &description,
+                    PROTOCOL_CUSTOM_PAINT_TEXT_BYTES,
+                    "custom paint semantic description",
+                )?)
+                .map_err(protocol_custom_paint_error),
+            None => Ok(semantics),
+        }
+    }
+}
+
 impl NativeCustomPaintColor {
     fn into_engine(self) -> BindingResult<PaintColor> {
         Ok(PaintColor::rgba(
+            channel(self.red, "red")?,
+            channel(self.green, "green")?,
+            channel(self.blue, "blue")?,
+            channel(self.alpha.unwrap_or(u32::from(u8::MAX)), "alpha")?,
+        ))
+    }
+}
+
+impl NativeCustomPaintColor {
+    fn into_protocol(self) -> BindingResult<ProtocolCustomPaintColor> {
+        Ok(ProtocolCustomPaintColor::rgba(
             channel(self.red, "red")?,
             channel(self.green, "green")?,
             channel(self.blue, "blue")?,
@@ -741,10 +1026,46 @@ impl NativeCustomPaintPoint {
     }
 }
 
+impl NativeCustomPaintPoint {
+    const fn into_protocol(self) -> sytui_protocol::CustomPaintPoint {
+        sytui_protocol::CustomPaintPoint::new(self.x, self.y)
+    }
+}
+
 impl NativeCustomPaintRect {
     const fn into_engine(self) -> PaintRect {
         PaintRect::new(self.x, self.y, self.width, self.height)
     }
+}
+
+const fn protocol_rect(rect: NativeCustomPaintRect) -> ClipRect {
+    ClipRect::new(rect.x, rect.y, rect.width, rect.height)
+}
+
+fn bounded_protocol_text(value: &str, maximum: u32, label: &str) -> BindingResult<BoundedText> {
+    BoundedText::try_from_str(value, maximum)
+        .map_err(|error| BindingError::invalid_input(format!("{label}: {error}")))
+}
+
+fn parse_identifier(value: &str, label: &str) -> BindingResult<u64> {
+    value.parse::<u64>().map_err(|_| {
+        BindingError::invalid_input(format!(
+            "custom paint {label} must be an unsigned 64-bit integer"
+        ))
+    })
+}
+
+fn parse_protocol_capability(value: &str) -> BindingResult<sytui_protocol::CustomPaintCapability> {
+    match value {
+        "kitty" => Ok(sytui_protocol::CustomPaintCapability::KittyGraphics),
+        _ => Err(BindingError::invalid_input(format!(
+            "custom paint capability {value} is unsupported"
+        ))),
+    }
+}
+
+fn protocol_custom_paint_error(error: sytui_protocol::ProtocolError) -> BindingError {
+    BindingError::invalid_input(format!("custom paint admission failed: {error}"))
 }
 
 fn parse_revision(value: &str) -> BindingResult<Revision> {

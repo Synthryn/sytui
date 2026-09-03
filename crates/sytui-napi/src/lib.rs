@@ -11,7 +11,7 @@ mod session;
 mod style_registry;
 mod terminal;
 
-use napi::bindgen_prelude::{Buffer, Function};
+use napi::bindgen_prelude::{Buffer, Function, Object};
 use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
@@ -22,10 +22,10 @@ use sytui_engine::{
 
 pub use custom_paint::{
     NativeCustomPaintCellFallback, NativeCustomPaintColor, NativeCustomPaintFallback,
-    NativeCustomPaintNode, NativeCustomPaintNodeRequest, NativeCustomPaintPathCommand,
-    NativeCustomPaintPayload, NativeCustomPaintPoint, NativeCustomPaintRect,
-    NativeCustomPaintRegistration, NativeCustomPaintRegistrationInput, NativeCustomPaintRegistry,
-    NativeCustomPaintSemantics, NativeCustomPaintUsage,
+    NativeCustomPaintNode, NativeCustomPaintNodeRequest, NativeCustomPaintNodeValue,
+    NativeCustomPaintPathCommand, NativeCustomPaintPayload, NativeCustomPaintPoint,
+    NativeCustomPaintRect, NativeCustomPaintRegistration, NativeCustomPaintRegistrationInput,
+    NativeCustomPaintRegistry, NativeCustomPaintSemantics, NativeCustomPaintUsage,
 };
 use custom_surface::native_custom_surface_output;
 pub use custom_surface::{
@@ -1205,6 +1205,25 @@ impl NativeSession {
         self.commit_handle(bytes.as_ref()).map_err(Into::into)
     }
 
+    /// Accepts one retained custom-paint attach, replacement, or removal.
+    ///
+    /// The raw request is preflighted before N-API materializes nested payload
+    /// arrays or strings. The session then builds the canonical protocol tag
+    /// 19 batch and submits it through the same worker and ordering boundary
+    /// as ordinary mutation commits.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the request is malformed, over budget,
+    /// belongs to another session, or the session is closed.
+    #[napi]
+    pub fn commit_custom_paint(&self, request: Object<'_>) -> napi::Result<CommitAck> {
+        self.ensure_custom_paint_available_handle().map_err(napi::Error::from)?;
+        custom_paint::preflight_mutation(&request).map_err(napi::Error::from)?;
+        let mutation = custom_paint::materialize_mutation(&request).map_err(napi::Error::from)?;
+        self.commit_custom_paint_handle(mutation).map_err(Into::into)
+    }
+
     /// Accepts a mutation batch together with its public scene witness.
     /// Execution and output admission happen on the native worker; completed
     /// evidence is returned by `drain_events`.
@@ -1741,6 +1760,7 @@ mod tests {
         },
     };
 
+    use super::custom_paint::NativeCustomPaintMutation;
     use super::{BindingError, BindingErrorKind, NativeSession};
     use napi::{Error as NapiError, Status};
     use sytui_engine::{
@@ -1749,9 +1769,11 @@ mod tests {
         LayoutResult, LayoutScroll, LayoutSize, LayoutViewport,
     };
     use sytui_protocol::{
-        BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch, HostHandle, MAX_PENDING_COMMITS,
-        Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue, SemanticEvent, SessionId,
-        TransactionId,
+        BoundedText, CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect,
+        CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback, CustomPaintNodeValue,
+        CustomPaintPayload, CustomPaintSemanticRole, CustomPaintSemantics, EventBatch, HostHandle,
+        MAX_PENDING_COMMITS, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue,
+        SemanticEvent, SessionId, TransactionId,
     };
 
     #[test]
@@ -2377,6 +2399,87 @@ mod tests {
         assert_eq!(session.wake_count_handle(), 1);
         assert_eq!(drain_ready_events(&session, 1).len(), 1);
         assert_eq!(drain_ready_events(&session, 1).len(), 1);
+    }
+
+    #[test]
+    fn custom_paint_session_mutation_attaches_replaces_and_removes_atomically() {
+        fn custom_value(red: u8) -> CustomPaintNodeValue {
+            CustomPaintNodeValue::new(
+                BoundedText::try_from_str("charts.sparkline", sytui_protocol::MAX_TEXT_BYTES)
+                    .expect("custom paint id"),
+                CURRENT_CUSTOM_PAINT_REVISION,
+                CustomPaintPayload::Solid { color: CustomPaintColor::rgba(red, 2, 3, 255) },
+                ClipRect::new(0, 0, 4, 2),
+                None,
+                ClipRect::new(0, 0, 4, 2),
+                CustomPaintSemantics {
+                    role: CustomPaintSemanticRole::Graphic,
+                    label: BoundedText::try_from_str("sparkline", sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("semantic label"),
+                    value: None,
+                    description: None,
+                },
+                Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Solid {
+                    color: CustomPaintColor::rgb(1, 2, 3),
+                })),
+            )
+            .expect("custom paint value")
+        }
+
+        let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+        session.commit_handle(&root_batch(1)).expect("root commit");
+        drain_ready_events(&session, 1);
+
+        for (transaction, value) in [(2, Some(custom_value(1))), (3, Some(custom_value(4)))] {
+            let acknowledgement = session
+                .commit_custom_paint_handle(NativeCustomPaintMutation {
+                    handle: handle(1),
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    value,
+                })
+                .expect("custom paint commit");
+            assert_eq!(acknowledgement.transaction, transaction.to_string());
+            assert_eq!(drain_ready_events(&session, 1).len(), 1);
+        }
+
+        let removal = session
+            .commit_custom_paint_handle(NativeCustomPaintMutation {
+                handle: handle(1),
+                transaction: TransactionId::new(4).expect("transaction"),
+                value: None,
+            })
+            .expect("custom paint removal");
+        assert_eq!(removal.transaction, "4");
+        assert_eq!(drain_ready_events(&session, 1).len(), 1);
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn custom_paint_session_rejects_foreign_and_disposed_handles_before_admission() {
+        let session = NativeSession::with_event_limit_and_trusted_graphics(2);
+        let foreign = NativeCustomPaintMutation {
+            handle: HostHandle::new(
+                SessionId::new(2).expect("foreign session"),
+                NodeId::new(1).expect("node"),
+                NodeGeneration::new(1).expect("generation"),
+            ),
+            transaction: TransactionId::new(1).expect("transaction"),
+            value: None,
+        };
+        let error =
+            session.commit_custom_paint_handle(foreign).expect_err("foreign session must fail");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
+        assert_eq!(session.pending_events_handle().expect("no pending work"), 0);
+
+        session.dispose_handle().expect("dispose");
+        let disposed = session
+            .commit_custom_paint_handle(NativeCustomPaintMutation {
+                handle: handle(1),
+                transaction: TransactionId::new(2).expect("transaction"),
+                value: None,
+            })
+            .expect_err("disposed session must fail");
+        assert_eq!(disposed.kind(), BindingErrorKind::InvalidState);
     }
 
     #[test]

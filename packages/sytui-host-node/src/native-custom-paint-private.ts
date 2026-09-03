@@ -1,3 +1,5 @@
+import type { NativeCommitAcknowledgement } from "./native.ts";
+
 /** Raw typed records emitted by the native custom PaintIR registry. */
 export interface NativeCustomPaintColor {
   readonly red: number;
@@ -82,6 +84,32 @@ export interface NativeCustomPaintNodeRequest {
   readonly semantics: NativeCustomPaintSemantics;
 }
 
+/** Complete value accepted by the retained custom-paint mutation boundary. */
+export interface NativeCustomPaintNodeValue {
+  readonly id: string;
+  readonly revision: string;
+  readonly payload: NativeCustomPaintPayload;
+  readonly bounds: NativeCustomPaintRect;
+  readonly clip?: NativeCustomPaintRect | null;
+  readonly damage: NativeCustomPaintRect;
+  readonly semantics: NativeCustomPaintSemantics;
+  readonly fallback?: NativeCustomPaintFallback | null;
+}
+
+/** Raw session-scoped attach, replacement, or removal request. */
+export interface NativeCustomPaintMutationRequest {
+  readonly session: string;
+  readonly node: string;
+  readonly generation: string;
+  readonly transaction: string;
+  readonly value?: NativeCustomPaintNodeValue | null;
+}
+
+/** Immutable acknowledgement for one retained custom-paint submission. */
+export interface NativeCustomPaintMutationReceipt extends NativeCommitAcknowledgement {
+  readonly kind: "custom-paint-mutation";
+}
+
 export interface NativeCustomPaintUsage {
   readonly payloadBytes?: number;
   readonly payload_bytes?: number;
@@ -122,4 +150,30 @@ export interface NativeCustomPaintRegistryHandle {
 
 export interface NativeCustomPaintRegistryConstructor {
   new (): unknown;
+}
+
+/** Session-private custom-paint mutation adapter. */
+export interface NativeCustomPaintSessionAdapter {
+  readonly sessionIdentity: object;
+  readonly commit: (request: NativeCustomPaintMutationRequest) => NativeCustomPaintMutationReceipt;
+}
+
+const NATIVE_CUSTOM_PAINT_SESSION_ADAPTERS = new WeakMap<object, NativeCustomPaintSessionAdapter>();
+
+/** Bind a private custom-paint adapter to one loaded native session handle. */
+export function bindNativeCustomPaintSession(
+  session: object,
+  adapter: NativeCustomPaintSessionAdapter,
+): void {
+  NATIVE_CUSTOM_PAINT_SESSION_ADAPTERS.set(session, adapter);
+}
+
+/** Read the private custom-paint adapter for one exact loaded session. */
+export function nativeCustomPaintSession(
+  session: unknown,
+): NativeCustomPaintSessionAdapter | undefined {
+  if (session === null || (typeof session !== "object" && typeof session !== "function")) {
+    return undefined;
+  }
+  return NATIVE_CUSTOM_PAINT_SESSION_ADAPTERS.get(session);
 }
