@@ -6,7 +6,9 @@
 
 use std::{fmt, str::FromStr};
 
-use crate::{StyleCatalog, StyleInvalidation, StylePropertyId, StyleValue, StyleValueKind};
+use crate::{
+    LayoutLength, StyleCatalog, StyleInvalidation, StylePropertyId, StyleValue, StyleValueKind,
+};
 
 /// Maximum properties in one transition or keyframe set.
 pub const MAX_MOTION_PROPERTIES: usize = 16;
@@ -716,9 +718,6 @@ impl MotionValueDeclaration {
     }
 }
 
-/// Compatibility spelling for a keyframe property declaration.
-pub type KeyframePropertyDeclaration = MotionValueDeclaration;
-
 /// One keyframe at a normalized offset.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MotionKeyframe {
@@ -727,18 +726,34 @@ pub struct MotionKeyframe {
 }
 
 impl MotionKeyframe {
-    /// Construct a keyframe. The compiler validates offset and declaration bounds.
-    #[must_use]
-    pub fn new<I>(offset: u16, declarations: I) -> Self
+    /// Construct a keyframe while enforcing the canonical declaration bound.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the iterator contains more than
+    /// [`MAX_MOTION_PROPERTIES`] declarations. The iterator is consumed only
+    /// through the bound plus one element.
+    pub fn new<I>(offset: u16, declarations: I) -> Result<Self, MotionCompileError>
     where
         I: IntoIterator<Item = MotionValueDeclaration>,
     {
-        Self { offset, declarations: declarations.into_iter().collect() }
+        Ok(Self {
+            offset,
+            declarations: collect_bounded(
+                declarations,
+                MAX_MOTION_PROPERTIES,
+                "motion keyframe property limit exceeded",
+            )?,
+        })
     }
 
     /// Construct a keyframe from property/value pairs.
-    #[must_use]
-    pub fn from_values<I, P>(offset: u16, declarations: I) -> Self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the iterator contains more than
+    /// [`MAX_MOTION_PROPERTIES`] declarations.
+    pub fn from_values<I, P>(offset: u16, declarations: I) -> Result<Self, MotionCompileError>
     where
         I: IntoIterator<Item = (P, StyleValue)>,
         P: Into<MotionPropertyRef>,
@@ -770,13 +785,26 @@ pub struct KeyframeSet {
 }
 
 impl KeyframeSet {
-    /// Construct a named keyframe set. The compiler validates the name and frames.
-    #[must_use]
-    pub fn new<I>(name: impl Into<String>, frames: I) -> Self
+    /// Construct a named keyframe set while enforcing the canonical frame bound.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the iterator contains more than
+    /// [`MAX_MOTION_KEYFRAMES`] frames. The iterator is consumed only through
+    /// the bound plus one element.
+    pub fn new<I>(name: impl AsRef<str>, frames: I) -> Result<Self, MotionCompileError>
     where
         I: IntoIterator<Item = MotionKeyframe>,
     {
-        Self { name: name.into(), frames: frames.into_iter().collect() }
+        validate_name(name.as_ref(), MAX_MOTION_NAME_BYTES, "keyframe name")?;
+        Ok(Self {
+            name: name.as_ref().to_owned(),
+            frames: collect_bounded(
+                frames,
+                MAX_MOTION_KEYFRAMES,
+                "motion keyframe limit exceeded",
+            )?,
+        })
     }
 
     /// Return the keyframe set name.
@@ -790,11 +818,6 @@ impl KeyframeSet {
     }
 }
 
-/// Compatibility spelling for named keyframes.
-pub type NamedKeyframes = KeyframeSet;
-/// Compatibility spelling for a keyframe declaration.
-pub type Keyframes = KeyframeSet;
-
 /// A transition declaration before catalog resolution.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TransitionDeclaration {
@@ -804,26 +827,48 @@ pub struct TransitionDeclaration {
 
 impl TransitionDeclaration {
     /// Construct a transition declaration with a duration.
-    #[must_use]
-    pub fn new<I, P>(properties: I, duration_ms: u32) -> Self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the iterator contains more than
+    /// [`MAX_MOTION_PROPERTIES`] properties.
+    pub fn new<I, P>(properties: I, duration_ms: u32) -> Result<Self, MotionCompileError>
     where
         I: IntoIterator<Item = P>,
         P: Into<MotionPropertyRef>,
     {
-        Self {
-            properties: properties.into_iter().map(Into::into).collect(),
+        Ok(Self {
+            properties: collect_bounded(
+                properties.into_iter().map(Into::into),
+                MAX_MOTION_PROPERTIES,
+                "motion transition property limit exceeded",
+            )?,
             timing: MotionTiming::new(duration_ms),
-        }
+        })
     }
 
     /// Construct a transition from complete timing metadata.
-    #[must_use]
-    pub fn with_timing<I, P>(properties: I, timing: MotionTiming) -> Self
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the iterator contains more than
+    /// [`MAX_MOTION_PROPERTIES`] properties.
+    pub fn with_timing<I, P>(
+        properties: I,
+        timing: MotionTiming,
+    ) -> Result<Self, MotionCompileError>
     where
         I: IntoIterator<Item = P>,
         P: Into<MotionPropertyRef>,
     {
-        Self { properties: properties.into_iter().map(Into::into).collect(), timing }
+        Ok(Self {
+            properties: collect_bounded(
+                properties.into_iter().map(Into::into),
+                MAX_MOTION_PROPERTIES,
+                "motion transition property limit exceeded",
+            )?,
+            timing,
+        })
     }
 
     /// Return transition properties in source order.
@@ -860,15 +905,26 @@ pub struct AnimationDeclaration {
 
 impl AnimationDeclaration {
     /// Construct an animation declaration with a duration.
-    #[must_use]
-    pub fn new(name: impl Into<String>, duration_ms: u32) -> Self {
-        Self { name: name.into(), timing: MotionTiming::new(duration_ms) }
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the animation name is not a bounded identifier.
+    pub fn new(name: impl AsRef<str>, duration_ms: u32) -> Result<Self, MotionCompileError> {
+        validate_name(name.as_ref(), MAX_MOTION_NAME_BYTES, "animation name")?;
+        Ok(Self { name: name.as_ref().to_owned(), timing: MotionTiming::new(duration_ms) })
     }
 
     /// Construct an animation declaration from complete timing metadata.
-    #[must_use]
-    pub fn with_timing(name: impl Into<String>, timing: MotionTiming) -> Self {
-        Self { name: name.into(), timing }
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the animation name is not a bounded identifier.
+    pub fn with_timing(
+        name: impl AsRef<str>,
+        timing: MotionTiming,
+    ) -> Result<Self, MotionCompileError> {
+        validate_name(name.as_ref(), MAX_MOTION_NAME_BYTES, "animation name")?;
+        Ok(Self { name: name.as_ref().to_owned(), timing })
     }
 
     /// Return the referenced keyframe set name.
@@ -898,18 +954,45 @@ impl MotionDeclarations {
     }
 
     /// Add a transition declaration.
-    pub fn push_transition(&mut self, transition: TransitionDeclaration) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this input already contains
+    /// [`MAX_MOTION_TIMELINES`] declarations.
+    pub fn push_transition(
+        &mut self,
+        transition: TransitionDeclaration,
+    ) -> Result<(), MotionCompileError> {
+        self.reserve_timeline()?;
         self.transitions.push(transition);
+        Ok(())
     }
 
     /// Add a keyframe set.
-    pub fn push_keyframes(&mut self, keyframes: KeyframeSet) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this input already contains
+    /// [`MAX_MOTION_TIMELINES`] declarations.
+    pub fn push_keyframes(&mut self, keyframes: KeyframeSet) -> Result<(), MotionCompileError> {
+        self.reserve_timeline()?;
         self.keyframes.push(keyframes);
+        Ok(())
     }
 
     /// Add an animation declaration.
-    pub fn push_animation(&mut self, animation: AnimationDeclaration) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this input already contains
+    /// [`MAX_MOTION_TIMELINES`] declarations.
+    pub fn push_animation(
+        &mut self,
+        animation: AnimationDeclaration,
+    ) -> Result<(), MotionCompileError> {
+        self.reserve_timeline()?;
         self.animations.push(animation);
+        Ok(())
     }
 
     /// Return transitions in source order.
@@ -925,6 +1008,19 @@ impl MotionDeclarations {
     /// Return animations in source order.
     pub fn animations(&self) -> &[AnimationDeclaration] {
         &self.animations
+    }
+
+    fn reserve_timeline(&self) -> Result<(), MotionCompileError> {
+        let count = self
+            .transitions
+            .len()
+            .checked_add(self.keyframes.len())
+            .and_then(|count| count.checked_add(self.animations.len()))
+            .ok_or_else(|| MotionCompileError::limit("motion timeline count overflow"))?;
+        if count >= MAX_MOTION_TIMELINES {
+            return Err(MotionCompileError::limit("motion timeline limit exceeded"));
+        }
+        Ok(())
     }
 }
 
@@ -1282,7 +1378,7 @@ impl<'a> MotionCompiler<'a> {
         }
 
         let mut frames = Vec::with_capacity(declaration.frames().len());
-        let mut properties = Vec::new();
+        let mut properties: Vec<CompiledMotionProperty> = Vec::new();
         let mut diagnostics = Vec::new();
         let mut previous_offset = None;
         let mut total_declarations = 0_usize;
@@ -1341,10 +1437,6 @@ impl<'a> MotionCompiler<'a> {
                         error.to_string(),
                     )
                 })?;
-                let mut property = property;
-                if !property.value_kind_is_interpolable(declaration.value().kind()) {
-                    property.mode = MotionPropertyMode::Discrete;
-                }
                 compiled.push(CompiledMotionValue { property, value: declaration.value().clone() });
             }
             frames.push(CompiledMotionKeyframe { offset: frame.offset(), declarations: compiled });
@@ -1352,29 +1444,33 @@ impl<'a> MotionCompiler<'a> {
 
         for frame in &frames {
             for value in &frame.declarations {
-                let Some(existing) = properties
-                    .iter_mut()
-                    .find(|item: &&mut CompiledMotionProperty| item.id == value.property.id)
-                else {
-                    self.record_mode_diagnostic(&value.property, &mut diagnostics);
-                    properties.push(value.property.clone());
-                    continue;
-                };
-                if !value_kinds_compatible(existing.value_kind, value.value.kind())
-                    || existing.mode != value.property.mode
-                    || !value.property.value_kind_is_interpolable(value.value.kind())
-                {
-                    existing.mode = MotionPropertyMode::Discrete;
-                    if !diagnostics.iter().any(|diagnostic| {
-                        diagnostic.code == MotionDiagnosticCode::ValueKindMismatch
-                            && diagnostic.property == Some(existing.id)
-                    }) {
-                        diagnostics.push(MotionDiagnostic::new(
-                            MotionDiagnosticCode::ValueKindMismatch,
-                            Some(existing.id),
-                            Some(&existing.name),
-                            "keyframe values do not share one typed interpolation kind",
+                if !properties.iter().any(|item| item.id == value.property.id) {
+                    if properties.len() >= self.limits.max_properties {
+                        return Err(MotionCompileError::limit(
+                            "motion keyframe property limit exceeded",
                         ));
+                    }
+                    properties.push(value.property.clone());
+                }
+            }
+        }
+        for property in &mut properties {
+            let property_id = property.id;
+            let values = frames
+                .iter()
+                .flat_map(|frame| frame.declarations.iter())
+                .filter(|value| value.property.id == property_id)
+                .map(|value| &value.value)
+                .collect::<Vec<_>>();
+            let mode = concrete_mode(property, &values);
+            property.mode = mode;
+            if mode == MotionPropertyMode::Discrete {
+                self.record_keyframe_diagnostic(property, &values, &mut diagnostics);
+            }
+            for frame in &mut frames {
+                for value in &mut frame.declarations {
+                    if value.property.id == property_id {
+                        value.property.mode = mode;
                     }
                 }
             }
@@ -1551,6 +1647,26 @@ impl<'a> MotionCompiler<'a> {
         }
     }
 
+    fn record_keyframe_diagnostic(
+        &self,
+        property: &CompiledMotionProperty,
+        values: &[&StyleValue],
+        diagnostics: &mut Vec<MotionDiagnostic>,
+    ) {
+        if !self.catalog.get(property.id).is_some_and(crate::StyleCatalogEntry::is_supported)
+            || !is_interpolable_schema(property.name(), property.value_kind)
+        {
+            self.record_mode_diagnostic(property, diagnostics);
+        } else if !concrete_values_compatible(property, values) {
+            diagnostics.push(MotionDiagnostic::new(
+                MotionDiagnosticCode::ValueKindMismatch,
+                Some(property.id),
+                Some(&property.name),
+                "keyframe values do not share one typed interpolation kind",
+            ));
+        }
+    }
+
     fn apply_timing(&self, timing: MotionTiming) -> Result<MotionTiming, MotionCompileError> {
         if timing.duration_ms() > self.limits.max_duration_ms {
             return Err(MotionCompileError::limit("motion duration exceeds configured limit"));
@@ -1622,12 +1738,6 @@ impl MotionLimits {
     }
 }
 
-impl CompiledMotionProperty {
-    fn value_kind_is_interpolable(&self, kind: StyleValueKind) -> bool {
-        is_interpolable_schema(&self.name, kind)
-    }
-}
-
 fn is_interpolable_schema(name: &str, kind: StyleValueKind) -> bool {
     matches!(
         kind,
@@ -1640,8 +1750,56 @@ fn is_interpolable_schema(name: &str, kind: StyleValueKind) -> bool {
         && matches!(kind, StyleValueKind::SemanticColor))
 }
 
-fn value_kinds_compatible(schema: StyleValueKind, value: StyleValueKind) -> bool {
+fn concrete_mode(property: &CompiledMotionProperty, values: &[&StyleValue]) -> MotionPropertyMode {
+    if property.mode == MotionPropertyMode::Discrete
+        || !is_interpolable_schema(property.name(), property.value_kind())
+        || values.is_empty()
+        || !concrete_values_compatible(property, values)
+    {
+        MotionPropertyMode::Discrete
+    } else {
+        MotionPropertyMode::Interpolated
+    }
+}
+
+fn concrete_values_compatible(property: &CompiledMotionProperty, values: &[&StyleValue]) -> bool {
+    let Some(first) = values.first() else { return false };
+    if !schema_accepts_value(property.value_kind(), first.kind()) {
+        return false;
+    }
+    values.iter().all(|value| concrete_values_match(first, value))
+}
+
+fn schema_accepts_value(schema: StyleValueKind, value: StyleValueKind) -> bool {
     schema == value || (schema == StyleValueKind::SemanticColor && value == StyleValueKind::Color)
+}
+
+fn concrete_values_match(first: &StyleValue, value: &StyleValue) -> bool {
+    match (first, value) {
+        (StyleValue::Color(_), StyleValue::Color(_)) => true,
+        (
+            StyleValue::FixedPoint { scale: left, .. },
+            StyleValue::FixedPoint { scale: right, .. },
+        ) => left == right,
+        (StyleValue::Length(left), StyleValue::Length(right)) => {
+            length_families_match(*left, *right)
+        }
+        (left, right)
+            if left.kind() == right.kind() && !matches!(left, StyleValue::SemanticColor(_)) =>
+        {
+            true
+        }
+        _ => false,
+    }
+}
+
+fn length_families_match(left: LayoutLength, right: LayoutLength) -> bool {
+    matches!(
+        (left, right),
+        (LayoutLength::Fixed(_), LayoutLength::Fixed(_))
+            | (LayoutLength::Percent(_), LayoutLength::Percent(_))
+            | (LayoutLength::Flex { .. }, LayoutLength::Flex { .. })
+    )
 }
 
 fn extend_unique(diagnostics: &mut Vec<MotionDiagnostic>, additions: &[MotionDiagnostic]) {
@@ -1650,6 +1808,30 @@ fn extend_unique(diagnostics: &mut Vec<MotionDiagnostic>, additions: &[MotionDia
             diagnostics.push(diagnostic.clone());
         }
     }
+}
+
+fn collect_bounded<I>(
+    values: I,
+    maximum: usize,
+    message: &str,
+) -> Result<Vec<I::Item>, MotionCompileError>
+where
+    I: IntoIterator,
+{
+    let mut iterator = values.into_iter();
+    let (lower, upper) = iterator.size_hint();
+    if lower > maximum || upper.is_some_and(|count| count > maximum) {
+        return Err(MotionCompileError::limit(message));
+    }
+    let mut retained = Vec::with_capacity(lower.min(maximum));
+    for _ in 0..maximum {
+        let Some(value) = iterator.next() else { break };
+        retained.push(value);
+    }
+    if iterator.next().is_some() {
+        return Err(MotionCompileError::limit(message));
+    }
+    Ok(retained)
 }
 
 fn validate_name(value: &str, maximum: usize, label: &str) -> Result<(), MotionCompileError> {
@@ -1719,7 +1901,8 @@ mod tests {
         let declaration = TransitionDeclaration::with_timing(
             ["opacity", "background-color"],
             MotionTiming::new(150).with_delay(20).with_easing(MotionEasing::EaseInOut),
-        );
+        )
+        .expect("transition declaration");
         let first = compile_transition(catalog(), &declaration).expect("transition");
         let second = compile_transition(catalog(), &declaration).expect("repeat transition");
         assert_eq!(first, second);
@@ -1740,16 +1923,19 @@ mod tests {
                         ("opacity", StyleValue::fixed_point(0, 3)),
                         ("display", StyleValue::enum_member("block")),
                     ],
-                ),
+                )
+                .expect("first keyframe"),
                 MotionKeyframe::from_values(
                     MAX_MOTION_OFFSET,
                     [
                         ("opacity", StyleValue::fixed_point(1_000, 3)),
                         ("display", StyleValue::enum_member("grid")),
                     ],
-                ),
+                )
+                .expect("last keyframe"),
             ],
-        );
+        )
+        .expect("keyframe set");
         let compiled = compile_keyframes(catalog(), &keyframes).expect("keyframes");
         assert_eq!(compiled.name(), "fade");
         assert_eq!(compiled.frames().len(), 2);
@@ -1770,12 +1956,14 @@ mod tests {
             [MotionKeyframe::from_values(
                 0,
                 [("width", StyleValue::Length(LayoutLength::Fixed(1)))],
-            )],
-        );
+            )
+            .expect("keyframe")],
+        )
+        .expect("keyframe set");
         let error = compile_keyframes(catalog(), &invalid).expect_err("missing endpoint");
         assert_eq!(error.kind(), MotionCompileErrorKind::InvalidValue);
 
-        let transition = TransitionDeclaration::new(["display"], 10);
+        let transition = TransitionDeclaration::new(["display"], 10).expect("transition");
         let compiled = compile_transition(catalog(), &transition).expect("discrete transition");
         assert_eq!(compiled.properties()[0].mode(), MotionPropertyMode::Discrete);
         assert_eq!(compiled.diagnostics()[0].code(), "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY");
@@ -1786,23 +1974,28 @@ mod tests {
                 MotionKeyframe::from_values(
                     0,
                     [("background-color", StyleValue::Color(PaintColor::rgb(0, 0, 0)))],
-                ),
+                )
+                .expect("first keyframe"),
                 MotionKeyframe::from_values(
                     MAX_MOTION_OFFSET,
                     [("background-color", StyleValue::Color(PaintColor::rgb(255, 255, 255)))],
-                ),
+                )
+                .expect("last keyframe"),
             ],
-        );
+        )
+        .expect("keyframe set");
         assert!(compile_keyframes(catalog(), &color).is_ok());
     }
 
     #[test]
     fn bounds_and_policy_are_enforced_without_clock_or_output_work() {
-        let oversized = TransitionDeclaration::new(["opacity"], MAX_MOTION_DURATION_MS + 1);
+        let oversized = TransitionDeclaration::new(["opacity"], MAX_MOTION_DURATION_MS + 1)
+            .expect("transition");
         let error = compile_transition(catalog(), &oversized).expect_err("duration bound");
         assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
 
-        let transition = TransitionDeclaration::new(["opacity"], 300).with_delay(80);
+        let transition =
+            TransitionDeclaration::new(["opacity"], 300).expect("transition").with_delay(80);
         let reduced = MotionCompiler::new(catalog())
             .with_policy(MotionPolicy::Reduced)
             .compile_transition(&transition)
@@ -1814,7 +2007,7 @@ mod tests {
 
         let disabled = MotionCompiler::new(catalog())
             .with_policy(MotionPolicy::Disabled)
-            .compile_transition(&TransitionDeclaration::new(["opacity"], 300))
+            .compile_transition(&TransitionDeclaration::new(["opacity"], 300).expect("transition"))
             .expect("disabled transition");
         assert_eq!(disabled.status(), MotionStatus::Disabled);
         assert_eq!(disabled.diagnostics()[0].code(), "SYTUI_MOTION_DISABLED");
@@ -1825,22 +2018,163 @@ mod tests {
         let keyframes = KeyframeSet::new(
             "pulse",
             [
-                MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(0, 3))]),
+                MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(0, 3))])
+                    .expect("first keyframe"),
                 MotionKeyframe::from_values(
                     MAX_MOTION_OFFSET,
                     [("opacity", StyleValue::fixed_point(1_000, 3))],
-                ),
+                )
+                .expect("last keyframe"),
             ],
-        );
+        )
+        .expect("keyframe set");
         let mut input = MotionDeclarations::new();
-        input.push_keyframes(keyframes);
-        input.push_animation(AnimationDeclaration::with_timing(
-            "pulse",
-            MotionTiming::new(200).with_repeat(MotionRepeat::Infinite),
-        ));
+        input.push_keyframes(keyframes).expect("keyframes");
+        input
+            .push_animation(
+                AnimationDeclaration::with_timing(
+                    "pulse",
+                    MotionTiming::new(200).with_repeat(MotionRepeat::Infinite),
+                )
+                .expect("animation declaration"),
+            )
+            .expect("animation");
         let compiled = compile_motion(catalog(), &input).expect("motion");
         assert_eq!(compiled.keyframes().len(), 1);
         assert_eq!(compiled.animations().len(), 1);
         assert_eq!(compiled.animations()[0].timing().repeat(), MotionRepeat::Infinite);
+    }
+
+    #[test]
+    fn constructors_and_insertions_reject_oversized_iterators_without_retaining_them() {
+        let error = MotionKeyframe::new(
+            0,
+            std::iter::repeat_with(|| {
+                MotionValueDeclaration::new("opacity", StyleValue::fixed_point(0, 3))
+            })
+            .take(MAX_MOTION_PROPERTIES + 1),
+        )
+        .expect_err("keyframe property bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+
+        let empty_frame = || MotionKeyframe::new(0, std::iter::empty()).expect("empty frame");
+        let error = KeyframeSet::new(
+            "too-many-frames",
+            std::iter::repeat_with(empty_frame).take(MAX_MOTION_KEYFRAMES + 1),
+        )
+        .expect_err("keyframe bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+
+        let error = KeyframeSet::new("x".repeat(MAX_MOTION_NAME_BYTES + 1), std::iter::empty())
+            .expect_err("keyframe name bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::InvalidValue);
+
+        let error = TransitionDeclaration::new(
+            std::iter::repeat("opacity").take(MAX_MOTION_PROPERTIES + 1),
+            1,
+        )
+        .expect_err("transition property bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+
+        let error = AnimationDeclaration::new("x".repeat(MAX_MOTION_NAME_BYTES + 1), 1)
+            .expect_err("animation name bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::InvalidValue);
+
+        let transition = TransitionDeclaration::new(["opacity"], 1).expect("transition");
+        let mut declarations = MotionDeclarations::new();
+        for _ in 0..MAX_MOTION_TIMELINES {
+            declarations.push_transition(transition.clone()).expect("timeline capacity");
+        }
+        let error = declarations.push_transition(transition).expect_err("motion timeline bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+    }
+
+    #[test]
+    fn custom_limits_are_checked_before_compiled_storage() {
+        let limits = MotionLimits {
+            max_properties: 1,
+            max_keyframes: 2,
+            max_keyframe_declarations: 2,
+            max_name_bytes: 16,
+            max_duration_ms: 10,
+            max_delay_ms: 10,
+            max_repeat: 2,
+            max_timelines: 1,
+        };
+        let compiler = MotionCompiler::with_limits(catalog(), limits).expect("limits");
+        let transition = TransitionDeclaration::new(["opacity", "color"], 1).expect("transition");
+        let error = compiler.compile_transition(&transition).expect_err("property bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+
+        let keyframe = |offset| {
+            MotionKeyframe::from_values(offset, [("opacity", StyleValue::fixed_point(0, 3))])
+                .expect("keyframe")
+        };
+        let keyframes = KeyframeSet::new("small", [keyframe(0), keyframe(MAX_MOTION_OFFSET)])
+            .expect("keyframe set");
+        let mut declarations = MotionDeclarations::new();
+        declarations.push_keyframes(keyframes).expect("keyframes");
+        declarations
+            .push_animation(AnimationDeclaration::new("small", 1).expect("animation declaration"))
+            .expect("animation");
+        let error = compiler.compile(&declarations).expect_err("timeline bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+
+        let property_limited =
+            MotionCompiler::with_limits(catalog(), MotionLimits { max_timelines: 2, ..limits })
+                .expect("property limits");
+        let keyframes = KeyframeSet::new(
+            "properties",
+            [
+                MotionKeyframe::from_values(0, [("opacity", StyleValue::fixed_point(0, 3))])
+                    .expect("opacity keyframe"),
+                MotionKeyframe::from_values(
+                    MAX_MOTION_OFFSET,
+                    [("color", StyleValue::Color(PaintColor::rgb(0, 0, 0)))],
+                )
+                .expect("color keyframe"),
+            ],
+        )
+        .expect("keyframe set");
+        let error =
+            property_limited.compile_keyframes(&keyframes).expect_err("property union bound");
+        assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
+    }
+
+    #[test]
+    fn mixed_length_families_are_discrete_with_a_stable_diagnostic() {
+        let keyframes = KeyframeSet::new(
+            "resize",
+            [
+                MotionKeyframe::from_values(
+                    0,
+                    [("width", StyleValue::Length(LayoutLength::Fixed(2)))],
+                )
+                .expect("fixed keyframe"),
+                MotionKeyframe::from_values(
+                    MAX_MOTION_OFFSET,
+                    [("width", StyleValue::Length(LayoutLength::Percent(5_000)))],
+                )
+                .expect("percent keyframe"),
+            ],
+        )
+        .expect("keyframe set");
+        let compiled = compile_keyframes(catalog(), &keyframes).expect("mixed lengths");
+        let width = compiled
+            .properties()
+            .iter()
+            .find(|property| property.name() == "width")
+            .expect("width property");
+        assert_eq!(width.mode(), MotionPropertyMode::Discrete);
+        assert!(compiled.diagnostics().iter().any(|diagnostic| {
+            diagnostic.code() == "SYTUI_MOTION_VALUE_KIND_MISMATCH"
+                && diagnostic.property_name() == Some("width")
+        }));
+        assert!(compiled.frames().iter().all(|frame| {
+            frame.declarations().iter().all(|value| {
+                value.property().name() != "width"
+                    || value.property().mode() == MotionPropertyMode::Discrete
+            })
+        }));
     }
 }
