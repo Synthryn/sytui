@@ -1,0 +1,33 @@
+{
+  "schema": "sytui.kitty-animation-physical.v1",
+  "provenance": {
+    "source": "physical",
+    "kitty_version": "0.48.1",
+    "platform": "macos-arm64",
+    "profile": "kitty-0.48.1-macos-arm64",
+    "route": "kitty-reference",
+    "session": 7,
+    "capture_id": 1,
+    "protocol_image_id": 257,
+    "physical_complete": true,
+    "cleaned_up": true,
+    "visual_capture": "not_claimed",
+    "official_release": "https://github.com/kovidgoyal/kitty/releases/tag/v0.48.1",
+    "official_dmg_sha256": "6d4e683945815e9d5ca42eac9480a3692258cf6145c823b92623f54b5dfa4b36",
+    "official_signature": "https://github.com/kovidgoyal/kitty/releases/download/v0.48.1/kitty-0.48.1.dmg.sig",
+    "gpg_key_fingerprint": "3CE1780F78DD88DF45194FD706BC317B515ACE7C",
+    "gpg_signature": "good",
+    "mounted_app_codesign": "valid",
+    "mounted_executable_sha256": "cd7bbe79dcaa6b9e904b9c84006b5b2a01b34ed47c5c0b4a3fac677ac16f1f6a",
+    "capture_json_sha256": "de5f05f63ed8609719a57e76e21120dddd21d6636ba6c1bb990952b8c94e506a",
+    "raw_sha256": "f7f94c9c1db431b89606e195a6a5e05591fd92212de275c6e953d9b91ec5e601",
+    "profile_sidecar_sha256": "a9eac16c97e4733c7bc54d30c19664a9f4eba83e0845682083a3daf240bf31df"
+  },
+  "transcript": {
+    "file": "kitty-animation-physical.transcript",
+    "bytes": 4493,
+    "sha256": "8d71ab9f38bd809a4118709f63b56c36e02ebe1012039e0e066a0f45a9c4aac6",
+    "duplex": true,
+    "payloads_embedded": false
+  }
+}

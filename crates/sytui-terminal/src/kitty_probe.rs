@@ -1176,6 +1176,7 @@ mod tests {
         assert!(
             !capabilities.composition.supports(crate::CompositionFeature::InteractivePlacement)
         );
+        assert!(!capabilities.composition.supports(crate::CompositionFeature::AnimationFrames));
         assert!(!capabilities.route.supports(CAPABILITY_IMAGES));
     }
 
