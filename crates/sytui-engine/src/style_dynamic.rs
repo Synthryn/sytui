@@ -1,9 +1,8 @@
 //! Bounded runtime compilation for complete dynamic utility class strings.
 //!
 //! Dynamic input is intentionally kept at the same source boundary as build
-//! extracted classes.  The runtime only canonicalizes class-list whitespace;
-//! tokenization, typed value admission, theme resolution, and reuse remain
-//! owned by the existing style pipeline.
+//! extracted classes.  The canonical tokenizer owns class-list whitespace,
+//! tokenization, typed value admission, theme resolution, and reuse.
 
 use crate::{
     StyleCache, StyleCacheContext, StyleCacheError, StyleCacheStats, StyleCatalog, StyleProgram,
@@ -13,16 +12,13 @@ use crate::{
 /// Runtime façade for complete dynamic utility class strings.
 pub struct StyleDynamicClassCompiler<'catalog> {
     cache: StyleCache<'catalog>,
-    /// Avoid repeating the lexical normalization pass for the common case of
-    /// the same dynamic prop being compiled across adjacent frames.
-    last_normalized: Option<(String, String)>,
 }
 
 impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     /// Construct a runtime compiler with the canonical style-cache bounds.
     #[must_use]
     pub fn new(catalog: &'catalog StyleCatalog) -> Self {
-        Self { cache: StyleCache::new(catalog), last_normalized: None }
+        Self { cache: StyleCache::new(catalog) }
     }
 
     /// Construct a runtime compiler with explicit style-cache bounds.
@@ -35,10 +31,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         max_entries: usize,
         max_weight: usize,
     ) -> Result<Self, StyleCacheError> {
-        Ok(Self {
-            cache: StyleCache::with_limits(catalog, max_entries, max_weight)?,
-            last_normalized: None,
-        })
+        Ok(Self { cache: StyleCache::with_limits(catalog, max_entries, max_weight)? })
     }
 
     /// Return the canonical catalog used by this compiler.
@@ -46,7 +39,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.catalog()
     }
 
-    /// Return the style cache used for normalized runtime programs.
+    /// Return the style cache used for runtime programs.
     pub const fn cache(&self) -> &StyleCache<'catalog> {
         &self.cache
     }
@@ -64,9 +57,9 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     /// Compile one complete dynamic class string through the canonical parser,
     /// typed compiler, theme resolver, and style-program cache.
     ///
-    /// Whitespace between tokens is canonicalized to one ASCII space.  Token
-    /// text, including whitespace inside balanced arbitrary values, remains in
-    /// source order.  Fragment construction is not represented by this API;
+    /// Class-list whitespace is handled by the canonical tokenizer while the
+    /// original source remains attached to every declaration, slot, and typed
+    /// diagnostic. Fragment construction is not represented by this API;
     /// callers must provide one complete class-list string.
     ///
     /// # Errors
@@ -79,15 +72,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         theme: &StyleTheme,
         context: StyleCacheContext,
     ) -> Result<StyleProgram, StyleCacheError> {
-        if let Some((previous, normalized)) = self.last_normalized.as_ref() {
-            if previous == source {
-                return self.cache.program(normalized, theme, context);
-            }
-        }
-
-        let normalized = normalize_source(source)?;
-        self.last_normalized = Some((source.to_owned(), normalized.clone()));
-        self.cache.program(&normalized, theme, context)
+        self.cache.program(source, theme, context)
     }
 
     /// Alias for [`Self::compile`] using the source-oriented compiler naming
@@ -109,21 +94,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     /// Remove retained programs and parser residency.
     pub fn clear(&mut self) {
         self.cache.clear();
-        self.last_normalized = None;
     }
-}
-
-fn normalize_source(source: &str) -> Result<String, StyleCacheError> {
-    let parsed =
-        crate::StyleUtilityParser::new().tokenize(source).map_err(StyleCacheError::Tokenizer)?;
-    let mut normalized = String::with_capacity(source.len());
-    for token in parsed.iter() {
-        if !normalized.is_empty() {
-            normalized.push(' ');
-        }
-        normalized.push_str(token.as_str());
-    }
-    Ok(normalized)
 }
 
 #[cfg(test)]
@@ -150,12 +121,12 @@ mod tests {
     }
 
     #[test]
-    fn runtime_matches_build_program_after_whitespace_normalization() {
+    fn runtime_matches_build_program_with_original_source() {
         let theme = theme();
         let expected = crate::compile_style_program_source(
             catalog(),
             &theme,
-            "w-[theme(panel)] bg-[accent] p-2",
+            "  w-[theme(panel)]\tbg-[accent]\n p-2  ",
         )
         .expect("build program");
         let actual = StyleDynamicClassCompiler::new(catalog())
@@ -165,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    fn repeated_source_reuses_normalized_program_and_parse() {
+    fn repeated_source_reuses_program_and_parse() {
         let theme = theme();
         let mut compiler = StyleDynamicClassCompiler::new(catalog());
         compiler
@@ -181,7 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn equivalent_spacing_reuses_the_same_normalized_program() {
+    fn equivalent_spacing_recurrence_stays_bounded_without_side_cache() {
         let theme = theme();
         let mut compiler = StyleDynamicClassCompiler::new(catalog());
         compiler
@@ -192,8 +163,14 @@ mod tests {
             .compile(" p-1  bg-[accent] ", &theme, StyleCacheContext::new())
             .expect("equivalent program");
         let second = compiler.stats();
-        assert_eq!(second.parses, first.parses);
-        assert_eq!(second.hits, first.hits + 1);
+        assert_eq!(second.parses, first.parses + 1);
+        assert_eq!(second.entries, first.entries + 1);
+        compiler
+            .compile("p-1\tbg-[accent]", &theme, StyleCacheContext::new())
+            .expect("first recurrence");
+        let third = compiler.stats();
+        assert_eq!(third.parses, second.parses);
+        assert_eq!(third.hits, second.hits + 1);
     }
 
     #[test]
@@ -257,6 +234,54 @@ mod tests {
             StyleCacheError::Compiler(error)
                 if error.kind() == crate::StyleValueCompileErrorKind::UnknownUtility
         ));
+    }
+
+    #[test]
+    fn original_whitespace_is_retained_in_errors_declarations_and_slots() {
+        let theme = theme();
+        let mut compiler = StyleDynamicClassCompiler::new(catalog());
+        let malformed = compiler
+            .compile("  bg-[x", &theme, StyleCacheContext::new())
+            .expect_err("malformed source");
+        assert!(matches!(&malformed, StyleCacheError::Tokenizer(_)));
+        let error = match malformed {
+            StyleCacheError::Tokenizer(error) => error,
+            _ => return,
+        };
+        assert_eq!(error.span(), crate::ByteSpan::new(5, 7).expect("span"));
+
+        let program = compiler
+            .compile("  p-1   bg-(--accent)", &theme, StyleCacheContext::new())
+            .expect("program");
+        assert_eq!(
+            program.declarations()[0].source_span(),
+            crate::ByteSpan::new(2, 5).expect("declaration span")
+        );
+        assert_eq!(
+            program.declarations()[1].source_span(),
+            crate::ByteSpan::new(8, 21).expect("slot span")
+        );
+        assert_eq!(program.slots()[0].source(), crate::ByteSpan::new(8, 21).expect("slot source"));
+
+        let build = crate::compile_style_program_source(catalog(), &theme, "  p-1   bg-(--accent)")
+            .expect("build program");
+        assert_eq!(program, build);
+    }
+
+    #[test]
+    fn tiny_cache_budget_is_rejected_or_kept_out_of_residency() {
+        let error = StyleDynamicClassCompiler::with_limits(catalog(), 0, 1)
+            .err()
+            .expect("zero entry budget");
+        assert_eq!(error.kind(), StyleCacheErrorKind::InvalidBudget);
+
+        let theme = theme();
+        let mut compiler =
+            StyleDynamicClassCompiler::with_limits(catalog(), 1, 1).expect("positive tiny budget");
+        compiler.compile("p-1", &theme, StyleCacheContext::new()).expect("uncached program");
+        let stats = compiler.stats();
+        assert_eq!(stats.entries, 0);
+        assert!(stats.rejected > 0);
     }
 
     #[test]
