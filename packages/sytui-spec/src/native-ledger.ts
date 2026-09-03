@@ -10,18 +10,18 @@ import { isSha256Digest, sha256Text } from "./manifest.ts";
 
 /** The native mutation/event boundary has its own revision identity. */
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = "sytui.native.slice" as const;
-export const SYTUI_NATIVE_SLICE_REVISION = "0.2" as const;
-export const SYTUI_NATIVE_SLICE_SPEC_REVISION = "0.9" as const;
-export type NativeSliceRevision = "0.1" | "0.2";
-export type NativeSliceSpecRevision = "0.8" | "0.9";
+export const SYTUI_NATIVE_SLICE_REVISION = "0.3" as const;
+export const SYTUI_NATIVE_SLICE_SPEC_REVISION = "0.10" as const;
+export type NativeSliceRevision = "0.1" | "0.2" | "0.3";
+export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = Object.freeze({
   major: 0,
-  minor: 1,
+  minor: 2,
 });
 
 export interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
   readonly major: 0;
-  readonly minor: 1;
+  readonly minor: 1 | 2;
 }
 
 export interface NativeSliceMutationTags extends Readonly<Record<string, JsonValue>> {
@@ -41,6 +41,7 @@ export interface NativeSliceMutationTags extends Readonly<Record<string, JsonVal
   readonly removeStyle: 14;
   readonly insertText: 15;
   readonly deleteText: 16;
+  readonly setStyleParameter: 17;
 }
 
 export interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>> {
@@ -63,7 +64,7 @@ export interface NativeSliceLimits extends Readonly<Record<string, JsonValue>> {
 }
 
 export interface NativeSliceVector extends Readonly<Record<string, JsonValue>> {
-  readonly id: "mutation-commit" | "event-resize";
+  readonly id: "mutation-commit" | "event-resize" | "mutation-style-parameter";
   readonly hex: string;
 }
 
@@ -84,6 +85,7 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
     "event-resize",
     "operation-sequence-0",
     "wake-close-0",
+    "style-parameter-update",
   ];
   readonly manifestDigest: string;
 }
@@ -92,7 +94,7 @@ export interface NativeSliceRevisionLedgerEntry {
   readonly contractId: typeof SYTUI_NATIVE_SLICE_CONTRACT_ID;
   readonly revision: NativeSliceRevision;
   readonly specRevision: NativeSliceSpecRevision;
-  readonly protocolRevision: typeof SYTUI_NATIVE_SLICE_PROTOCOL_REVISION;
+  readonly protocolRevision: NativeSliceProtocolRevision;
   readonly manifestDigest: string;
 }
 
@@ -110,15 +112,22 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: "0.1",
       specRevision: "0.8",
-      protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
+      protocolRevision: Object.freeze({ major: 0, minor: 1 }),
       manifestDigest: "8751681cfbd07190a659426a880f5fc7c3094357804525837fdba821e4f87ef7",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.2",
+      specRevision: "0.9",
+      protocolRevision: Object.freeze({ major: 0, minor: 1 }),
+      manifestDigest: "18ecdf9d116e47e03ae58dabbab3e29e894dfd17d960c0cabf1de1767382b579",
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "18ecdf9d116e47e03ae58dabbab3e29e894dfd17d960c0cabf1de1767382b579",
+      manifestDigest: "12e41ad650a09f7bb10c1c5ec3070993469910b96589d3fadfd894e0ed73a0ce",
     }),
   ]),
 });
@@ -156,6 +165,7 @@ const MUTATION_TAG_KEYS = Object.freeze([
   "removeStyle",
   "insertText",
   "deleteText",
+  "setStyleParameter",
 ]);
 const EVENT_TAG_KEYS = Object.freeze([
   "key",
@@ -192,6 +202,7 @@ const EXPECTED_MUTATION_TAGS: NativeSliceMutationTags = Object.freeze({
   removeStyle: 14,
   insertText: 15,
   deleteText: 16,
+  setStyleParameter: 17,
 });
 const EXPECTED_EVENT_TAGS: NativeSliceEventTags = Object.freeze({
   key: 1,
@@ -211,14 +222,19 @@ const EXPECTED_LIMITS: NativeSliceLimits = Object.freeze({
   maxPendingCommits: 256,
 });
 const EXPECTED_VECTORS: readonly NativeSliceVector[] = Object.freeze([
-  Object.freeze({ id: "mutation-commit", hex: "5359544d000001000100070100000000000000" }),
-  Object.freeze({ id: "event-resize", hex: "5359544500000100010003010000000000000050001800" }),
+  Object.freeze({ id: "mutation-commit", hex: "5359544d000002000100070100000000000000" }),
+  Object.freeze({ id: "event-resize", hex: "5359544500000200010003010000000000000050001800" }),
+  Object.freeze({
+    id: "mutation-style-parameter",
+    hex: "5359544d0000020002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+  }),
 ]);
 const EXPECTED_FUZZ_SEEDS: NativeSliceManifest["fuzzSeeds"] = Object.freeze([
   "mutation-commit",
   "event-resize",
   "operation-sequence-0",
   "wake-close-0",
+  "style-parameter-update",
 ]);
 
 /** Verify the checked-in native boundary manifest against its trusted revision. */
@@ -321,7 +337,7 @@ function parseProtocolRevision(value: JsonValue): NativeSliceProtocolRevision | 
   return isJsonObject(value) &&
     hasExactKeys(value, PROTOCOL_REVISION_KEYS) &&
     value.major === 0 &&
-    value.minor === 1
+    value.minor === 2
     ? SYTUI_NATIVE_SLICE_PROTOCOL_REVISION
     : null;
 }

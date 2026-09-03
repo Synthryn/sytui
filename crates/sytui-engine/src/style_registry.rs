@@ -604,10 +604,6 @@ impl StyleValueType {
         value.validate_against(self)
     }
 
-    pub(crate) fn validate_schema(&self) -> Result<(), StyleRegistryError> {
-        self.validate()
-    }
-
     fn validate(&self) -> Result<(), StyleRegistryError> {
         match self {
             Self::Boolean | Self::Color | Self::SemanticColor => Ok(()),

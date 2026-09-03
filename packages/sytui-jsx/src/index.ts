@@ -93,11 +93,14 @@ export {
   SLICE_MAX_BATCH_BYTES,
   SLICE_MAX_BYTES,
   SLICE_MAX_RECORDS,
+  SLICE_MAX_STYLE_PARAMETER_SLOTS,
+  SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES,
   SLICE_MAX_TEXT_BYTES,
   SLICE_MUTATION_HEADER_BYTES,
   SLICE_MUTATION_MAGIC,
   SLICE_MUTATION_TAGS,
   SLICE_PROTOCOL_REVISION,
+  SLICE_STYLE_PARAMETER_VALUE_TAGS,
 } from "./mutation-slice.ts";
 export type {
   SliceHandle,
@@ -106,6 +109,9 @@ export type {
   SliceMutationErrorCode,
   SlicePropertyValue,
   SliceRevision,
+  SliceStyleParameterId,
+  SliceStyleParameterLength,
+  SliceStyleParameterValue,
 } from "./mutation-slice.ts";
 export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
 export type {

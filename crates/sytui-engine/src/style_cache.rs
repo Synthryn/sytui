@@ -15,9 +15,9 @@ use crate::style_ir::StyleIR;
 use crate::{
     InternedUtilityList, RelationshipNode, StyleCatalog, StyleCatalogDependency,
     StyleEnvironmentGenerations, StyleParameterBatch, StyleParameterError,
-    StyleParameterInvalidation, StyleProgram, StyleProgramId, StyleTheme, StyleUtilityInterner,
-    StyleValue, StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, UtilityInternId,
-    UtilityParseError,
+    StyleParameterInvalidation, StyleProgram, StyleProgramError, StyleProgramId, StyleTheme,
+    StyleUtilityInterner, StyleValue, StyleValueCompilation, StyleValueCompileError,
+    StyleValueCompiler, UtilityInternId, UtilityParseError,
 };
 
 /// Default number of computed style entries retained by one cache.
@@ -199,6 +199,8 @@ pub enum StyleCacheErrorKind {
     Style,
     /// A program-owned runtime parameter update failed.
     Parameter,
+    /// A style program could not be bound to the cache catalog.
+    Program,
 }
 
 /// Error returned by bounded style-cache operations.
@@ -214,6 +216,8 @@ pub enum StyleCacheError {
     Style(String),
     /// A program-owned runtime parameter update failed.
     Parameter(StyleParameterError),
+    /// A style program could not be bound to the cache catalog.
+    Program(StyleProgramError),
 }
 
 impl StyleCacheError {
@@ -225,6 +229,7 @@ impl StyleCacheError {
             Self::Compiler(_) => StyleCacheErrorKind::Compiler,
             Self::Style(_) => StyleCacheErrorKind::Style,
             Self::Parameter(_) => StyleCacheErrorKind::Parameter,
+            Self::Program(_) => StyleCacheErrorKind::Program,
         }
     }
 }
@@ -242,6 +247,7 @@ impl fmt::Display for StyleCacheError {
             Self::Compiler(error) => error.fmt(formatter),
             Self::Style(message) => formatter.write_str(message),
             Self::Parameter(error) => error.fmt(formatter),
+            Self::Program(error) => error.fmt(formatter),
         }
     }
 }
@@ -263,6 +269,12 @@ impl From<StyleValueCompileError> for StyleCacheError {
 impl From<StyleParameterError> for StyleCacheError {
     fn from(error: StyleParameterError) -> Self {
         Self::Parameter(error)
+    }
+}
+
+impl From<StyleProgramError> for StyleCacheError {
+    fn from(error: StyleProgramError) -> Self {
+        Self::Program(error)
     }
 }
 
@@ -708,7 +720,7 @@ impl<'catalog> StyleCache<'catalog> {
         self.stats.misses = self.stats.misses.saturating_add(1);
         let (compilation, compilation_cacheable) = self.compilation_for(&interned, cacheable)?;
         cacheable = cacheable && compilation_cacheable;
-        let program = StyleProgram::compile(self.catalog, theme, &compilation);
+        let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
             self.insert(key, program.clone(), None);
         }
@@ -736,7 +748,7 @@ impl<'catalog> StyleCache<'catalog> {
         let cacheable = self.interned.contains_key(&interned.id());
         let (compilation, compilation_cacheable) = self.compilation_for(interned, cacheable)?;
         let cacheable = cacheable && compilation_cacheable;
-        let program = StyleProgram::compile(self.catalog, theme, &compilation);
+        let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
             self.insert(key, program.clone(), None);
         }
@@ -773,7 +785,9 @@ impl<'catalog> StyleCache<'catalog> {
             };
             let mut candidate = entry.program.clone();
             let invalidation = candidate.update_parameters(batch)?;
-            let new_weight = style_weight(&candidate, None);
+            let retained_style_ir =
+                if invalidation.is_empty() { entry.style_ir.as_ref() } else { None };
+            let new_weight = style_weight(&candidate, retained_style_ir);
             if new_weight > self.max_weight {
                 return Err(StyleParameterError::limit(
                     "updated style program exceeds its cache budget",
@@ -781,6 +795,14 @@ impl<'catalog> StyleCache<'catalog> {
                 .into());
             }
             let old_weight = entry.weight;
+            let projected_weight =
+                self.resident_weight.saturating_sub(old_weight).saturating_add(new_weight);
+            if projected_weight > self.max_weight {
+                return Err(StyleParameterError::limit(
+                    "updated style program exceeds the cache budget",
+                )
+                .into());
+            }
             entry.program = candidate;
             if !invalidation.is_empty() {
                 entry.style_ir = None;
@@ -792,19 +814,6 @@ impl<'catalog> StyleCache<'catalog> {
             self.resident_weight.saturating_sub(old_weight).saturating_add(new_weight);
         self.touch(key);
         Ok(invalidation)
-    }
-
-    /// Alias for [`Self::update_program_parameters`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::update_program_parameters`].
-    pub fn update_parameters(
-        &mut self,
-        program: StyleProgramId,
-        batch: &StyleParameterBatch,
-    ) -> Result<StyleParameterInvalidation, StyleCacheError> {
-        self.update_program_parameters(program, batch)
     }
 
     /// Alias for [`Self::program`].
@@ -1102,12 +1111,47 @@ fn style_weight(program: &StyleProgram, style_ir: Option<&StyleIR>) -> usize {
         .iter()
         .map(|token| token.qualified_name().len())
         .fold(0usize, usize::saturating_add);
+    let parameter_weight = program
+        .parameters()
+        .declarations()
+        .iter()
+        .map(|declaration| {
+            declaration
+                .name()
+                .len()
+                .saturating_add(style_value_type_weight(declaration.value_type()))
+                .saturating_add(parameter_value_weight(declaration.default_value()))
+                .saturating_add(32)
+        })
+        .fold(0usize, usize::saturating_add)
+        .saturating_add(
+            program
+                .parameters()
+                .values()
+                .values()
+                .map(parameter_value_weight)
+                .fold(0usize, usize::saturating_add),
+        );
     declaration_weight
         .saturating_add(compilation_weight)
         .saturating_add(value_weight)
         .saturating_add(dependency_weight)
+        .saturating_add(parameter_weight)
         .saturating_add(style_ir.map_or(0, |style| style.canonical_bytes().len()))
         .max(1)
+}
+
+fn style_value_type_weight(value_type: &crate::StyleValueType) -> usize {
+    match value_type {
+        crate::StyleValueType::Enum { values } => {
+            values.iter().map(String::len).fold(0usize, usize::saturating_add)
+        }
+        _ => std::mem::size_of_val(value_type),
+    }
+}
+
+fn parameter_value_weight(value: &crate::StyleValue) -> usize {
+    style_value_weight(value)
 }
 
 fn utility_list_weight(list: &InternedUtilityList) -> usize {

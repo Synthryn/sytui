@@ -859,16 +859,9 @@ impl StyleComputedStyle {
         })
     }
 
-    pub(crate) fn apply_parameter_value(
-        &mut self,
-        property: StylePropertyId,
-        value: Option<StyleValue>,
-    ) {
-        if let Some(value) = value {
-            self.values.insert(property, value);
-            self.provenance
-                .insert(property, StyleValueProvenance::new(StyleValueOrigin::Parameter));
-        }
+    pub(crate) fn apply_parameter_value(&mut self, property: StylePropertyId, value: StyleValue) {
+        self.values.insert(property, value);
+        self.provenance.insert(property, StyleValueProvenance::new(StyleValueOrigin::Parameter));
         self.property_dependencies.insert(property, StyleDependencySet::new());
         self.diagnostics.retain(|diagnostic| diagnostic.property != Some(property));
         self.dependencies = self.property_dependencies.values().fold(

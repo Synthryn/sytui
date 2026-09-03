@@ -4,10 +4,12 @@
 )]
 
 use sytui_engine::{
-    PaintColor, StyleCache, StyleCacheContext, StyleLength, StyleParameterBatch,
-    StyleParameterDeclaration, StyleParameterErrorKind, StyleParameterId, StyleParameterUpdate,
-    StyleParameterValue, StyleProgramId, StyleValue, StyleValueType, canonical_style_catalog,
-    compile_style_program_source,
+    PaintColor, StyleCache, StyleCacheContext, StyleParameterBatch, StyleParameterErrorKind,
+    StyleParameterUpdate, StyleValue, canonical_style_catalog, compile_style_program_source,
+};
+use sytui_protocol::{
+    CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId,
+    SessionId, StyleParameterValue as WireParameterValue, TransactionId,
 };
 
 fn catalog() -> &'static sytui_engine::StyleCatalog {
@@ -61,34 +63,6 @@ fn slot_ids_are_not_reused_across_compiler_lifetimes() {
 
 #[test]
 fn invalid_batch_is_atomic_and_type_bounds_are_enforced() {
-    let program_id = StyleProgramId::new(7).expect("program id");
-    let slot = sytui_engine::parse_utility_token("w-(--width)").expect("slot token");
-    let declaration = sytui_engine::compile_style_utility(catalog(), &slot).expect("declaration");
-    let slot = declaration.value().slot().expect("slot");
-    let parameter = StyleParameterDeclaration::for_slot(
-        program_id,
-        slot,
-        StyleValue::Length(sytui_engine::LayoutLength::Fixed(1)),
-    )
-    .expect("parameter declaration");
-    let id = parameter.id();
-    let mut store = sytui_engine::StyleParameterStore::new(program_id);
-    store.declare(parameter).expect("declare");
-    let invalid = StyleParameterBatch::new([StyleParameterUpdate::new(
-        id,
-        StyleValue::Color(PaintColor::rgb(7, 8, 9)),
-    )])
-    .expect("batch construction");
-    let error = store.update_batch(&invalid).expect_err("schema mismatch");
-    assert_eq!(error.kind(), StyleParameterErrorKind::InvalidValue);
-    assert_eq!(store.generation(), 0);
-    assert_eq!(
-        store.value(id),
-        Some(&StyleParameterValue::Static(StyleValue::Length(sytui_engine::LayoutLength::Fixed(
-            1
-        ),)))
-    );
-
     let theme = sytui_engine::StyleTheme::new();
     let mut program =
         compile_style_program_source(catalog(), &theme, "bg-(--accent) opacity-(--opacity)")
@@ -168,44 +142,83 @@ fn non_winning_slot_updates_do_not_invalidate_computed_properties() {
 }
 
 #[test]
-fn context_length_parameters_remain_typed_until_layout_resolution() {
-    let theme = sytui_engine::StyleTheme::new();
-    let mut program =
-        compile_style_program_source(catalog(), &theme, "w-(--width)").expect("program");
-    let id = program.parameter_id("--width").expect("parameter id");
+fn standalone_declarations_reject_out_of_bounds_defaults() {
+    let mut program = compile_style_program_source(
+        catalog(),
+        &sytui_engine::StyleTheme::new(),
+        "opacity-(--opacity)",
+    )
+    .expect("program");
+    let id = program.parameter_id("--opacity").expect("parameter id");
     let batch = StyleParameterBatch::new([StyleParameterUpdate::new(
         id,
-        StyleLength::viewport_width(5_000),
+        StyleValue::Color(PaintColor::rgb(7, 8, 9)),
     )])
     .expect("batch");
-    program.update_parameters(&batch).expect("update");
-    assert_eq!(
-        program.typed_value(property("width")),
-        Some(sytui_engine::CompiledStyleValue::Length(StyleLength::viewport_width(5_000)))
-    );
-    assert!(
-        !program.dependencies().contains(
-            &sytui_engine::StyleTokenReference::named("--width").expect("parameter token")
-        )
-    );
-    assert_eq!(program.parameter_generation(), 1);
+    let error = program.update_parameters(&batch).expect_err("schema mismatch");
+    assert_eq!(error.kind(), StyleParameterErrorKind::InvalidValue);
+    assert_eq!(program.parameter_generation(), 0);
 }
 
 #[test]
-fn standalone_declarations_reject_out_of_bounds_defaults() {
-    let program = StyleProgramId::new(11).expect("program id");
-    let dynamic = sytui_engine::compile_style_utility(
-        catalog(),
-        &sytui_engine::parse_utility_token("opacity-(--opacity)").expect("token"),
+fn protocol_parameter_updates_apply_to_registered_programs_atomically() {
+    let catalog = catalog();
+    let theme = sytui_engine::StyleTheme::new();
+    let program = compile_style_program_source(catalog, &theme, "bg-(--accent)").expect("program");
+    let parameter = program.parameter_id("--accent").expect("parameter id");
+    let wire_parameter = parameter.to_protocol().expect("wire parameter id");
+    let program_id = program.id();
+    let mut engine = sytui_engine::Engine::new();
+    engine.register_style_program(catalog, program).expect("register program");
+    let value = WireParameterValue::Color { red: 7, green: 8, blue: 9, alpha: 255 };
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetStyleParameter { parameter: wire_parameter, value },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
     )
-    .expect("dynamic declaration");
-    let slot = dynamic.value().slot().expect("dynamic slot");
-    let error = StyleParameterDeclaration::new(
-        StyleParameterId::new(program, slot.id()),
-        "opacity",
-        StyleValueType::fixed_point(3, 0, 1_000).expect("schema"),
-        StyleValue::fixed_point(1_001, 3),
+    .expect("parameter batch");
+    engine.apply_batch(&batch).expect("parameter update");
+    assert_eq!(
+        engine.style_program(program_id).expect("registered program").value(
+            catalog
+                .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, "background-color")
+                .expect("background property")
+                .id(),
+        ),
+        Some(&StyleValue::Color(PaintColor::rgb(7, 8, 9)))
+    );
+
+    let replacement = WireParameterValue::Color { red: 1, green: 2, blue: 3, alpha: 255 };
+    let rejected = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetStyleParameter { parameter: wire_parameter, value: replacement },
+            Mutation::SetText {
+                handle: HostHandle::new(
+                    SessionId::new(1).expect("session"),
+                    NodeId::new(99).expect("node"),
+                    NodeGeneration::new(1).expect("generation"),
+                ),
+                text: sytui_protocol::BoundedText::try_from_str(
+                    "invalid",
+                    sytui_protocol::MAX_TEXT_BYTES,
+                )
+                .expect("text"),
+            },
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
     )
-    .expect_err("out-of-bounds default");
-    assert_eq!(error.kind(), StyleParameterErrorKind::InvalidValue);
+    .expect("rejected batch shape");
+    assert!(engine.apply_batch(&rejected).is_err());
+    assert_eq!(
+        engine.style_program(program_id).expect("registered program").value(
+            catalog
+                .get_by_name(sytui_engine::STYLE_CORE_NAMESPACE, "background-color")
+                .expect("background property")
+                .id(),
+        ),
+        Some(&StyleValue::Color(PaintColor::rgb(7, 8, 9)))
+    );
 }

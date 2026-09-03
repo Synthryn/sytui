@@ -68,19 +68,6 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.update_program_parameters(program, batch)
     }
 
-    /// Alias for [`Self::update_program_parameters`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::update_program_parameters`].
-    pub fn update_parameters(
-        &mut self,
-        program: StyleProgramId,
-        batch: &StyleParameterBatch,
-    ) -> Result<StyleParameterInvalidation, StyleCacheError> {
-        self.update_program_parameters(program, batch)
-    }
-
     /// Compile one complete dynamic class string through the canonical parser,
     /// typed compiler, theme resolver, and style-program cache.
     ///

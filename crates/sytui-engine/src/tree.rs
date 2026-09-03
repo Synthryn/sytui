@@ -16,7 +16,7 @@ use crate::{
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
     NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey,
-    RenderCacheStats, ScreenBuffer,
+    RenderCacheStats, ScreenBuffer, StyleCatalog, StyleProgram, StyleProgramId,
 };
 
 /// Opaque retained engine state.
@@ -72,6 +72,30 @@ impl Engine {
     /// Returns an error when the batch is invalid for the current retained tree.
     pub fn apply(&mut self, batch: &MutationBatch) -> EngineResult<()> {
         self.apply_batch(batch)
+    }
+
+    /// Register one already-compiled style program for parameter mutations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the program was compiled against another catalog,
+    /// is already registered, or the program registry is full.
+    pub fn register_style_program(
+        &mut self,
+        catalog: &StyleCatalog,
+        program: StyleProgram,
+    ) -> EngineResult<StyleProgramId> {
+        self.state.register_style_program(catalog, program)
+    }
+
+    /// Return one registered style program for read-only inspection.
+    pub fn style_program(&self, program: StyleProgramId) -> Option<&StyleProgram> {
+        self.state.style_programs.get(&program)
+    }
+
+    /// Remove one registered style program.
+    pub fn unregister_style_program(&mut self, program: StyleProgramId) -> Option<StyleProgram> {
+        self.state.style_programs.remove(&program)
     }
 
     /// Returns whether the engine has no retained nodes.
@@ -696,6 +720,7 @@ pub(crate) struct EngineState {
     last_graphics: Option<GraphicsFramePlan>,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
+    style_programs: BTreeMap<StyleProgramId, StyleProgram>,
 }
 
 impl Default for EngineState {
@@ -724,6 +749,7 @@ impl EngineState {
             last_graphics: None,
             last_transaction: None,
             revision: 0,
+            style_programs: BTreeMap::new(),
         }
     }
 
@@ -745,6 +771,7 @@ impl EngineState {
         }
 
         let mut pending_dirty = BTreeMap::new();
+        let mut style_parameter_changed = false;
         let mut commit = None;
         for (index, operation) in operations.iter().enumerate() {
             if matches!(operation, Mutation::Commit { .. }) {
@@ -764,6 +791,7 @@ impl EngineState {
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
             if self.apply_operation(operation)? {
+                style_parameter_changed |= matches!(operation, Mutation::SetStyleParameter { .. });
                 self.invalidate_intrinsic_measurements(operation, &targets);
                 let flags = dirty_flags(operation);
                 for target in targets {
@@ -775,7 +803,7 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
-        if !pending_dirty.is_empty() {
+        if !pending_dirty.is_empty() || style_parameter_changed {
             self.render_cache.clear();
             let revision = self.next_revision()?;
             for ((node_id, generation), flags) in pending_dirty {
@@ -789,6 +817,27 @@ impl EngineState {
         }
         self.last_transaction = Some(transaction);
         self.validate_invariants()
+    }
+
+    fn register_style_program(
+        &mut self,
+        catalog: &StyleCatalog,
+        program: StyleProgram,
+    ) -> EngineResult<StyleProgramId> {
+        if program.catalog_identity() != crate::StyleCatalogIdentity::from_catalog(catalog) {
+            return Err(EngineError::invalid_input(
+                "style program was compiled against a different catalog revision",
+            ));
+        }
+        if self.style_programs.len() >= crate::style_program::MAX_STYLE_PROGRAMS {
+            return Err(EngineError::invalid_state("style program registry limit exceeded"));
+        }
+        let id = program.id();
+        if self.style_programs.contains_key(&id) {
+            return Err(EngineError::invalid_state("style program identity is already registered"));
+        }
+        self.style_programs.insert(id, program);
+        Ok(id)
     }
 
     fn invalidate_intrinsic_before(&mut self, operation: &Mutation) {
@@ -893,6 +942,7 @@ impl EngineState {
             | Mutation::RemoveProperty { .. }
             | Mutation::SetStyle { .. }
             | Mutation::RemoveStyle { .. }
+            | Mutation::SetStyleParameter { .. }
             | Mutation::CallbackToken { .. }
             | Mutation::Commit { .. } => {}
         }
@@ -978,6 +1028,9 @@ impl EngineState {
             Mutation::DeleteText { handle, offset, length } => {
                 self.delete_text(*handle, *offset, *length)
             }
+            Mutation::SetStyleParameter { parameter, value } => {
+                self.set_style_parameter(*parameter, value)
+            }
             Mutation::Commit { .. } => {
                 Err(EngineError::invalid_input("commit is not an apply operation"))
             }
@@ -1034,7 +1087,7 @@ impl EngineState {
                     }
                 }
             }
-            Mutation::Commit { .. } => {}
+            Mutation::SetStyleParameter { .. } | Mutation::Commit { .. } => {}
         }
         targets
     }
@@ -1408,6 +1461,24 @@ impl EngineState {
         Ok(node.styles.remove(name).is_some())
     }
 
+    fn set_style_parameter(
+        &mut self,
+        parameter: sytui_protocol::StyleParameterId,
+        value: &sytui_protocol::StyleParameterValue,
+    ) -> EngineResult<bool> {
+        let program_id = crate::StyleProgramId::new(parameter.program()).ok_or_else(|| {
+            EngineError::invalid_input("style parameter program identity is zero")
+        })?;
+        let program = self.style_programs.get_mut(&program_id).ok_or_else(|| {
+            EngineError::invalid_state("style parameter program is not registered")
+        })?;
+        let invalidation =
+            program.update_protocol_parameter(parameter, value).map_err(|error| {
+                EngineError::invalid_input(format!("style parameter update rejected: {error}"))
+            })?;
+        Ok(!invalidation.parameters().is_empty())
+    }
+
     fn ensure_property_limit(&self, name: &str, value: &PropertyValue) -> EngineResult<()> {
         let value_bytes = match value {
             PropertyValue::Bool(_) | PropertyValue::Integer(_) => 0,
@@ -1762,6 +1833,7 @@ fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
             property_dirty_flags(name.as_str(), STYLE_IMPACT)
         }
+        Mutation::SetStyleParameter { .. } => STYLE_IMPACT,
         Mutation::Commit { .. } => DirtyFlags::NONE,
     }
 }

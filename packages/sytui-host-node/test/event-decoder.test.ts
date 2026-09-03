@@ -58,7 +58,7 @@ describe("semantic event decoder", () => {
   it("matches the Rust canonical all-variant vector", () => {
     const decoded = decodeSemanticEventBatch(CANONICAL_RUST_EVENT_BATCH);
 
-    expect(decoded.revision).toEqual({ major: 0, minor: 1 });
+    expect(decoded.revision).toEqual({ major: 0, minor: 2 });
     expect(decoded.events).toHaveLength(7);
     expect(decoded.events[0]).toMatchObject({
       kind: "key",

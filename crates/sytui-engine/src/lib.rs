@@ -337,12 +337,11 @@ pub use style_local_variants::{
 };
 pub use style_parameters::{
     MAX_STYLE_PARAMETER_DECLARATIONS, MAX_STYLE_PARAMETER_NAME_BYTES, MAX_STYLE_PARAMETER_UPDATES,
-    StyleParameterBatch, StyleParameterDeclaration, StyleParameterError, StyleParameterErrorKind,
-    StyleParameterId, StyleParameterInvalidation, StyleParameterStore, StyleParameterUpdate,
-    StyleParameterValue, StyleProgramId,
+    StyleParameterBatch, StyleParameterError, StyleParameterErrorKind, StyleParameterId,
+    StyleParameterInvalidation, StyleParameterUpdate, StyleProgramId,
 };
 pub use style_program::{
-    MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, compile_style_program,
+    MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, StyleProgramError, compile_style_program,
     compile_style_program_source,
 };
 pub use style_registry::{
@@ -397,9 +396,9 @@ pub use style_utility::{
 pub use style_value_compiler::{
     CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES,
     MAX_STYLE_VALUE_FUNCTION_ARGUMENTS, MAX_STYLE_VALUE_FUNCTION_DEPTH, MAX_STYLE_VALUE_SLOTS,
-    StyleValueCompilation, StyleValueCompileError, StyleValueCompileErrorKind, StyleValueCompiler,
-    StyleValueSlot, StyleValueSlotExpression, StyleValueSlotId, compile_style_source,
-    compile_style_utilities, compile_style_utility,
+    StyleCatalogIdentity, StyleValueCompilation, StyleValueCompileError,
+    StyleValueCompileErrorKind, StyleValueCompiler, StyleValueSlot, StyleValueSlotExpression,
+    StyleValueSlotId, compile_style_source, compile_style_utilities, compile_style_utility,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub use text_cache::{
