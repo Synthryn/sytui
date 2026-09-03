@@ -54,7 +54,7 @@
     },
     {
       "id": "event-resize",
-      "hex": "5359544500000400010003010000000000000050001800"
+      "hex": "5359544500000300010003010000000000000050001800"
     },
     {
       "id": "mutation-style-parameter",
@@ -77,5 +77,5 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809"
+  "manifestDigest": "a62277211c518aad48379a36b7099d057c263beb60f1b9548a3bf14d754e6217"
 }

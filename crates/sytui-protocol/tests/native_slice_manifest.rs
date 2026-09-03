@@ -60,7 +60,7 @@ fn mutation_vector() -> Vec<u8> {
 
 fn event_vector() -> Vec<u8> {
     EventBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+        sytui_protocol::Revision::new(0, 3),
         vec![SemanticEvent::Resize {
             sequence: EventSequence::new(1).expect("sequence"),
             columns: 80,

@@ -56,7 +56,7 @@ describe("minimal mutation protocol", () => {
     ).toThrow(/commit-invalid/u);
     expect(() =>
       encodeSliceMutationBatch({
-        revision: { major: 0, minor: 4 },
+        revision: { major: 0, minor: 5 },
         operations: [{ kind: "commit", transaction: 1n }],
       }),
     ).toThrow(/invalid-revision/u);
@@ -156,7 +156,7 @@ describe("minimal mutation protocol", () => {
     };
     const encoded = encodeSliceMutationBatch(batch);
     expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
-      "5359544d0000030002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+      "5359544d0000040002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
     );
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
   });
@@ -180,6 +180,52 @@ describe("minimal mutation protocol", () => {
     });
     encoded[6] = 2;
     expect(() => decodeSliceMutationBatch(encoded)).toThrow(/invalid-revision/u);
+  });
+
+  it("round-trips a retained custom paint node and its explicit fallback", () => {
+    const customPaint = {
+      id: "charts.sparkline",
+      revision: { major: 0, minor: 1 },
+      payload: {
+        kind: "path" as const,
+        commands: [
+          { kind: "move-to" as const, point: { x: 0, y: 1 } },
+          { kind: "line-to" as const, point: { x: 3, y: 0 } },
+        ],
+        fill: { red: 1, green: 2, blue: 3, alpha: 255 },
+      },
+      bounds: { x: 0, y: 0, width: 4, height: 2 },
+      clip: { x: 0, y: 0, width: 4, height: 2 },
+      damage: { x: 0, y: 0, width: 4, height: 2 },
+      semantics: { role: "graphic" as const, label: "sparkline", value: "42", description: null },
+      fallback: {
+        kind: "cell" as const,
+        cell: { kind: "solid" as const, color: { red: 1, green: 2, blue: 3, alpha: 255 } },
+      },
+    };
+    const batch: SliceMutationBatch = {
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        { kind: "set-custom-paint", handle: view, value: customPaint },
+        { kind: "commit", transaction: 1n },
+      ],
+    };
+    const encoded = encodeSliceMutationBatch(batch);
+    expect(Array.from(encoded, (byte) => byte.toString(16).padStart(2, "0")).join("")).toBe(
+      "5359544d0000040002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
+    );
+    expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
+    expect(
+      decodeSliceMutationBatch(
+        encodeSliceMutationBatch({
+          revision: SLICE_PROTOCOL_REVISION,
+          operations: [
+            { kind: "set-custom-paint", handle: view, value: null },
+            { kind: "commit", transaction: 2n },
+          ],
+        }),
+      ).operations[0],
+    ).toEqual({ kind: "set-custom-paint", handle: view, value: null });
   });
 
   it("round-trips every typed style parameter value kind", () => {
