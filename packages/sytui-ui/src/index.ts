@@ -329,6 +329,7 @@ export type {
   InspectorValue,
   ListItem,
   ListPartStyles,
+  LayoutPartStyles,
   ListProps,
   NavbarProps,
   OverlayProps,

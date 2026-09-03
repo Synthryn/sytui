@@ -94,6 +94,7 @@ export type {
   FocusableProps,
   InputProps,
   InputPartStyles,
+  LayoutPartStyles,
   ListPartStyles,
   ListItem,
   ListProps,

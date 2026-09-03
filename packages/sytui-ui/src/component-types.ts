@@ -46,6 +46,7 @@ export type UIPartStyles<Part extends string> = Readonly<Partial<Record<Part, UI
 
 export type ButtonPartStyles = UIPartStyles<"root" | "content">;
 export type InputPartStyles = UIPartStyles<"root" | "input">;
+export type LayoutPartStyles = UIPartStyles<"root" | "content">;
 export type TabsPartStyles = UIPartStyles<"root" | "tablist" | "tab" | "tabpanel">;
 export type ListPartStyles = UIPartStyles<"root" | "item">;
 export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
@@ -58,6 +59,7 @@ export interface StackProps extends UICommonProps {
   readonly label?: string;
   readonly direction?: "column" | "row";
   readonly gap?: number;
+  readonly partStyles?: LayoutPartStyles;
 }
 
 export interface SidebarProps extends UICommonProps {
