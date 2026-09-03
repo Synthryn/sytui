@@ -54,6 +54,8 @@ export type ControllerInput =
       readonly phase?: "cancel" | "move" | "press" | "release" | "wheel";
       readonly column?: number;
       readonly row?: number;
+      /** Optional vertical wheel delta before route normalization. */
+      readonly deltaRow?: number;
       /** Optional horizontal wheel delta for two-axis controllers. */
       readonly deltaColumn?: number;
       readonly modifiers?: readonly KeyModifier[];
@@ -251,6 +253,11 @@ export abstract class ControllerBase<
 
   get listenerFailure(): ControllerError | null {
     return this.#listenerFailure;
+  }
+
+  /** Whether this controller has completed deterministic listener cleanup. */
+  get disposed(): boolean {
+    return this.#disposed;
   }
 
   subscribe(listener: ControllerListener<State>): () => void {
