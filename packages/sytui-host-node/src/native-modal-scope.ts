@@ -188,6 +188,7 @@ function validatePlacementScopes(
   for (const placement of placements) {
     const scope = placement.modalScope;
     if (scope === undefined || scope === null) continue;
+    if (placement.isOverlay && placement.backdrop === true) continue;
     validateNativeModalScope(scope, artifacts, index, "native placement modal scope");
     if (!artifactOwnerMatches(artifacts, BigInt(placement.node), BigInt(scope.node))) {
       throw new TypeError("native modal scope is not an owner of its placement");

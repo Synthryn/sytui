@@ -3853,6 +3853,7 @@ fn topmost_modal_scope(
     let scope = geometry
         .placements
         .iter()
+        .filter(|placement| placement.is_overlay && !placement.backdrop)
         .filter_map(|placement| {
             placement
                 .modal_scope
