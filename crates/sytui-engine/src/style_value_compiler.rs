@@ -599,7 +599,7 @@ impl<'a> StyleValueCompiler<'a> {
         if let Some(extensions) = self.extensions {
             extensions
                 .validate_against(self.catalog)
-                .map_err(|error| extension_error(error, span, None, "style extension registry"))?;
+                .map_err(|error| extension_error(&error, span, None, "style extension registry"))?;
         }
         Ok(())
     }
@@ -615,7 +615,7 @@ impl<'a> StyleValueCompiler<'a> {
         if let Some(extensions) = self.extensions {
             if let Some(resolved) = extensions
                 .resolve_utility(self.catalog, &body)
-                .map_err(|error| extension_error(error, token.body_span(), None, &body))?
+                .map_err(|error| extension_error(&error, token.body_span(), None, &body))?
             {
                 if let Some(expansion) = resolved.expansion {
                     if stack.len() >= crate::MAX_STYLE_EXTENSION_RECURSION
@@ -759,7 +759,7 @@ impl<'a> StyleValueCompiler<'a> {
                 .extensions
                 .map(|extensions| extensions.validate_variant(self.catalog, &name))
                 .transpose()
-                .map_err(|error| extension_error(error, prefix.span(), None, &name))?
+                .map_err(|error| extension_error(&error, prefix.span(), None, &name))?
                 .unwrap_or(false);
             if (!supported && !custom) || unsupported_container {
                 return Err(compile_error(
@@ -1090,6 +1090,11 @@ pub fn compile_style_source(
 }
 
 /// Compile one token with a declarative extension registry.
+///
+/// # Errors
+///
+/// Returns an error when extension, variant, property, or value admission
+/// fails.
 pub fn compile_style_utility_with_extensions(
     catalog: &StyleCatalog,
     extensions: &StyleExtensionRegistry,
@@ -1099,6 +1104,11 @@ pub fn compile_style_utility_with_extensions(
 }
 
 /// Compile one tokenized list with a declarative extension registry.
+///
+/// # Errors
+///
+/// Returns an error when extension, variant, property, or value admission
+/// fails.
 pub fn compile_style_utilities_with_extensions(
     catalog: &StyleCatalog,
     extensions: &StyleExtensionRegistry,
@@ -1108,6 +1118,11 @@ pub fn compile_style_utilities_with_extensions(
 }
 
 /// Tokenize and compile one source list with a declarative extension registry.
+///
+/// # Errors
+///
+/// Returns an error when tokenization, extension, variant, property, or value
+/// admission fails.
 pub fn compile_style_source_with_extensions(
     catalog: &StyleCatalog,
     extensions: &StyleExtensionRegistry,
@@ -1267,8 +1282,8 @@ fn prefixed_source(parent: &UtilityToken, child: &UtilityToken) -> String {
     let prefixes = parent
         .prefixes()
         .iter()
-        .map(|prefix| prefix.raw())
-        .chain(child.prefixes().iter().map(|prefix| prefix.raw()))
+        .map(crate::UtilityVariantPrefix::raw)
+        .chain(child.prefixes().iter().map(crate::UtilityVariantPrefix::raw))
         .collect::<Vec<_>>();
     format!("{}:{}", prefixes.join(":"), child.body())
 }
@@ -1937,7 +1952,7 @@ fn compile_error(
 }
 
 fn extension_error(
-    error: StyleExtensionError,
+    error: &StyleExtensionError,
     span: ByteSpan,
     property: Option<StylePropertyId>,
     offending: &str,

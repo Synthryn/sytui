@@ -104,6 +104,11 @@ impl StyleProgram {
     }
 
     /// Compile one typed utility list against a declarative extension set.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the extension registry, catalog identity, or
+    /// compiled parameters are incompatible.
     pub fn compile_with_extensions(
         catalog: &StyleCatalog,
         extensions: &StyleExtensionRegistry,
@@ -366,6 +371,11 @@ pub fn compile_style_program(
 }
 
 /// Compile one typed utility list against a declarative extension set.
+///
+/// # Errors
+///
+/// Returns an error when the extension registry, catalog identity, or
+/// compiled parameters are incompatible.
 pub fn compile_style_program_with_extensions(
     catalog: &StyleCatalog,
     extensions: &StyleExtensionRegistry,
@@ -447,6 +457,11 @@ pub fn compile_style_program_source(
 
 /// Tokenize, type-check, and compile one source list with declarative
 /// extensions against a theme.
+///
+/// # Errors
+///
+/// Returns an error when tokenization, extension admission, catalog identity,
+/// theme resolution, or parameters are incompatible.
 pub fn compile_style_program_source_with_extensions(
     catalog: &StyleCatalog,
     extensions: &StyleExtensionRegistry,

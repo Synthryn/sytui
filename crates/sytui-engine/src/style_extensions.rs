@@ -588,6 +588,10 @@ impl StyleExtensionRegistry {
     }
 
     /// Construct a registry for one extension-owned namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the namespace or revision is not admissible.
     pub fn new(
         namespace: impl Into<String>,
         revision: Revision,
@@ -604,11 +608,19 @@ impl StyleExtensionRegistry {
     }
 
     /// Construct a registry using the current extension revision.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the namespace is malformed or oversized.
     pub fn with_namespace(namespace: impl Into<String>) -> Result<Self, StyleExtensionError> {
         Self::new(namespace, CURRENT_STYLE_EXTENSION_REVISION)
     }
 
     /// Construct a registry with revision-first argument ordering.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the namespace or revision is not admissible.
     pub fn with_revision(
         revision: Revision,
         namespace: impl Into<String>,
@@ -627,6 +639,11 @@ impl StyleExtensionRegistry {
     }
 
     /// Register one custom utility definition.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the definition conflicts, is malformed, or
+    /// exceeds a registry bound.
     pub fn register_utility(
         &mut self,
         mut definition: StyleUtilityDefinition,
@@ -669,6 +686,10 @@ impl StyleExtensionRegistry {
     }
 
     /// Register either a utility or variant declaration.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the declaration is not admissible.
     pub fn register<D>(&mut self, definition: D) -> Result<(), StyleExtensionError>
     where
         D: Into<StyleExtensionDefinition>,
@@ -680,6 +701,10 @@ impl StyleExtensionRegistry {
     }
 
     /// Alias for [`Self::register_utility`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the utility is not admissible.
     pub fn register_utility_contract(
         &mut self,
         definition: StyleUtilityDefinition,
@@ -688,6 +713,11 @@ impl StyleExtensionRegistry {
     }
 
     /// Register one custom variant definition.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the definition conflicts, is malformed, or
+    /// exceeds a registry bound.
     pub fn register_variant(
         &mut self,
         definition: StyleVariantDefinition,
@@ -729,6 +759,10 @@ impl StyleExtensionRegistry {
     }
 
     /// Alias for [`Self::register_variant`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the variant is not admissible.
     pub fn register_variant_contract(
         &mut self,
         definition: StyleVariantDefinition,
@@ -767,6 +801,10 @@ impl StyleExtensionRegistry {
     }
 
     /// Resolve one custom variant's canonical predicate metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the variant or its catalog contract is invalid.
     pub fn variant_contract(
         &self,
         catalog: &StyleCatalog,
@@ -790,6 +828,11 @@ impl StyleExtensionRegistry {
     }
 
     /// Validate declarations and their alias graph without a catalog.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a declaration, graph, or aggregate bound is
+    /// invalid.
     pub fn validate(&self) -> Result<(), StyleExtensionError> {
         validate_namespace(&self.namespace)?;
         CURRENT_STYLE_EXTENSION_REVISION.require_compatible(self.revision).map_err(|error| {
@@ -826,6 +869,11 @@ impl StyleExtensionRegistry {
 
     /// Validate all property references and inherited predicate contracts
     /// against one catalog.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a property or predicate is not admitted by the
+    /// catalog.
     pub fn validate_against(&self, catalog: &StyleCatalog) -> Result<(), StyleExtensionError> {
         self.validate()?;
         for definition in self.utilities.values() {
@@ -841,6 +889,11 @@ impl StyleExtensionRegistry {
     }
 
     /// Alias emphasizing the catalog admission boundary.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a property or predicate is not admitted by the
+    /// catalog.
     pub fn validate_catalog(&self, catalog: &StyleCatalog) -> Result<(), StyleExtensionError> {
         self.validate_against(catalog)
     }
@@ -852,12 +905,21 @@ impl StyleExtensionRegistry {
     }
 
     /// Encode the declarations in a deterministic bounded binary form.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when validation or the aggregate byte bound fails.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, StyleExtensionError> {
         self.validate()?;
         Ok(self.canonical_bytes_unchecked())
     }
 
     /// Decode and validate a canonical extension payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the payload is malformed, non-canonical, or
+    /// outside the supported revision and size bounds.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, StyleExtensionError> {
         if bytes.len() > MAX_STYLE_EXTENSION_BYTES {
             return Err(StyleExtensionError::limit(
@@ -954,7 +1016,7 @@ impl StyleExtensionRegistry {
         body: &str,
     ) -> Result<Option<ResolvedStyleUtility>, StyleExtensionError> {
         self.validate_against(catalog)?;
-        let mut matched: Option<(&StyleUtilityDefinition, Option<String>)> = None;
+        let mut matched: Option<(&StyleUtilityDefinition, UtilityMatch)> = None;
         for definition in self.utilities.values() {
             let Some(value) = utility_match(&definition.name, body) else { continue };
             if matched.is_some() {
@@ -971,7 +1033,11 @@ impl StyleExtensionRegistry {
             .as_ref()
             .map(|property| self.resolve_property(catalog, property))
             .transpose()?
-            .map(|entry| entry.id());
+            .map(crate::StyleCatalogEntry::id);
+        let captured = match captured {
+            UtilityMatch::Exact => None,
+            UtilityMatch::Pattern(value) => Some(value),
+        };
         let value =
             definition.value.clone().or(captured).or_else(|| definition.values.first().cloned());
         if let Some(value) = &value {
@@ -1022,7 +1088,7 @@ impl StyleExtensionRegistry {
             StyleVariantSource::Catalog(prefix) => {
                 if self.variants.contains_key(prefix) {
                     let mut contract = self.build_variant_contract(catalog, prefix, stack)?;
-                    contract.prefix = name.to_owned();
+                    name.clone_into(&mut contract.prefix);
                     contract.source = definition.source.clone();
                     Ok(contract)
                 } else {
@@ -1450,9 +1516,14 @@ fn validate_authorable_entry(entry: &crate::StyleCatalogEntry) -> Result<(), Sty
     Ok(())
 }
 
-fn utility_match(pattern: &str, body: &str) -> Option<Option<String>> {
+enum UtilityMatch {
+    Exact,
+    Pattern(String),
+}
+
+fn utility_match(pattern: &str, body: &str) -> Option<UtilityMatch> {
     if pattern == body {
-        return Some(None);
+        return Some(UtilityMatch::Exact);
     }
     let open = pattern.find('<')?;
     let close = pattern[open..].find('>').map(|offset| open + offset)?;
@@ -1465,11 +1536,14 @@ fn utility_match(pattern: &str, body: &str) -> Option<Option<String>> {
     let value = if (value.starts_with('[') && value.ends_with(']'))
         || (value.starts_with('(') && value.ends_with(')'))
     {
-        if value.len() < 3 { return None } else { &value[1..value.len() - 1] }
+        if value.len() < 3 {
+            return None;
+        }
+        &value[1..value.len() - 1]
     } else {
         value
     };
-    Some(Some(value.to_owned()))
+    Some(UtilityMatch::Pattern(value.to_owned()))
 }
 
 fn variant_pattern_matches(pattern: &str, value: &str) -> bool {
@@ -1508,7 +1582,7 @@ fn capability_tag(capability: StyleCapabilityRequirement) -> u8 {
 }
 
 fn write_string(bytes: &mut Vec<u8>, value: &str) {
-    bytes.extend_from_slice(&(value.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
     bytes.extend_from_slice(value.as_bytes());
 }
 
@@ -1580,7 +1654,7 @@ fn write_style_value(bytes: &mut Vec<u8>, value: &StyleValue) {
         }
         StyleValue::Bytes(value) => {
             bytes.push(8);
-            bytes.extend_from_slice(&(value.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_le_bytes());
             bytes.extend_from_slice(value);
         }
     }

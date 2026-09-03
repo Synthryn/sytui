@@ -1837,6 +1837,11 @@ impl StyleCatalog {
     ///
     /// Extension entries remain subject to the same typed schemas, access
     /// modes, and registry ownership checks as core entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when entries or extension ranges conflict or exceed
+    /// registry/catalog bounds.
     pub fn new_with_registry_revision_and_ranges<I, R>(
         revision: Revision,
         registry_revision: Revision,
@@ -1885,6 +1890,11 @@ impl StyleCatalog {
 
     /// Add extension-owned catalog entries while retaining this catalog's
     /// revisions and canonical core metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when entries or extension ranges conflict or exceed
+    /// registry/catalog bounds.
     pub fn with_extensions<I, R>(
         &self,
         entries: I,
