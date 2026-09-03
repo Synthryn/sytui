@@ -153,10 +153,6 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       throw new ControllerInputError("controlled must be boolean");
     }
 
-    const explicitSelection =
-      options.selectedIds !== undefined ||
-      options.selectedId !== undefined ||
-      options.selectedIndex !== undefined;
     const selectedIds = initialSelectedIds(items, options, selectionMode);
     const activeId = initialActiveId(items, options, selectedIds);
     const anchorId = initialAnchorId(items, options.selectionAnchorId, selectedIds);
@@ -172,7 +168,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
         0n,
       ),
     );
-    this.#selectionExplicit = explicitSelection || options.controlled === true;
+    this.#selectionExplicit = options.controlled === true;
   }
 
   setItems(items: readonly ControllerItem[]): ControllerResult<SelectionSnapshot> {

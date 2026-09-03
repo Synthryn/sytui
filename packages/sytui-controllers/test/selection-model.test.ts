@@ -142,6 +142,38 @@ describe("SelectionController", () => {
     expect(unchanged.snapshot.revision).toBe(reconciled.revision + 1n);
   });
 
+  it("selects an uncontrolled replacement when the active item is filtered out", () => {
+    const uncontrolled = new SelectionController({
+      items: [
+        { id: "hidden", label: "Hidden" },
+        { id: "visible", label: "Visible" },
+      ],
+      selectedIndex: 0,
+    });
+    const filtered = value(uncontrolled.setItems([{ id: "visible", label: "Visible" }]));
+    expect(filtered).toMatchObject({
+      activeId: "visible",
+      selectedId: "visible",
+      selectedIds: ["visible"],
+      selectedIndices: [0],
+    });
+
+    const controlled = new SelectionController({
+      items: [
+        { id: "hidden", label: "Hidden" },
+        { id: "visible", label: "Visible" },
+      ],
+      selectedIds: ["hidden"],
+      controlled: true,
+    });
+    const controlledFiltered = value(controlled.setItems([{ id: "visible", label: "Visible" }]));
+    expect(controlledFiltered).toMatchObject({
+      activeId: "visible",
+      selectedIds: [],
+      selectedIndices: [],
+    });
+  });
+
   it("bounds empty and disabled collections without inventing an index identity", () => {
     const controller = new SelectionController({
       items: [
