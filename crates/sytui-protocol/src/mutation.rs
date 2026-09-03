@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use crate::{
     BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, HostHandle,
     Limits, MAX_RECORDS, NodeGeneration, NodeId, ProtocolError, ProtocolRevision, Revision,
-    SessionId, StyleParameterId, StyleParameterLength, StyleParameterSemanticColor,
+    RevisionError, SessionId, StyleParameterId, StyleParameterLength, StyleParameterSemanticColor,
     StyleParameterValue, TransactionId,
 };
 
@@ -93,7 +93,7 @@ impl MutationBatch {
         operations: Vec<Mutation>,
     ) -> Result<Self, ProtocolError> {
         CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
-        validate_operations(&operations)?;
+        validate_operations(revision, &operations)?;
         Ok(Self { revision, operations })
     }
 
@@ -121,6 +121,7 @@ impl MutationBatch {
     /// Returns an error when the batch exceeds `limits` or cannot be encoded.
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
+        validate_operations(self.revision, &self.operations)?;
         let text_bytes = text_bytes(&self.operations)?;
         let encoded_size = encoded_size(&self.operations)?;
         limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes)?;
@@ -203,7 +204,7 @@ impl MutationBatch {
         let mut text_bytes = 0_usize;
         let mut commit_index = None;
         for index in 0..count {
-            let tag = scan_operation(bytes, &mut scan_cursor, limits.max_text_bytes())?;
+            let tag = scan_operation(bytes, &mut scan_cursor, limits.max_text_bytes(), revision)?;
             text_bytes = text_bytes.checked_add(tag.1).ok_or(CodecError::LengthOverflow)?;
             if tag.0 == MUTATION_TAG_COMMIT {
                 if commit_index.is_some() {
@@ -238,12 +239,15 @@ impl MutationBatch {
         for _ in 0..count {
             operations.push(decode_operation(bytes, &mut cursor, limits.max_text_bytes())?);
         }
-        validate_operations(&operations)?;
+        validate_operations(revision, &operations)?;
         Ok(Self { revision, operations })
     }
 }
 
-fn validate_operations(operations: &[Mutation]) -> Result<(), ProtocolError> {
+fn validate_operations(
+    revision: ProtocolRevision,
+    operations: &[Mutation],
+) -> Result<(), ProtocolError> {
     if operations.is_empty() {
         return Err(CodecError::EmptyBatch.into());
     }
@@ -257,6 +261,9 @@ fn validate_operations(operations: &[Mutation]) -> Result<(), ProtocolError> {
     }
     let mut commit_index = None;
     for (index, operation) in operations.iter().enumerate() {
+        if matches!(operation, Mutation::SetStyleClasses { .. }) {
+            require_style_classes_revision(revision)?;
+        }
         validate_operation(operation)?;
         if matches!(operation, Mutation::Commit { .. }) {
             if commit_index.is_some() {
@@ -599,8 +606,12 @@ fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
+    revision: ProtocolRevision,
 ) -> Result<(u8, usize), ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
+    if tag == MUTATION_TAG_SET_STYLE_CLASSES {
+        require_style_classes_revision(revision)?;
+    }
     let text_bytes = match tag {
         MUTATION_TAG_CREATE_ROOT => {
             scan_handle(bytes, cursor)?;
@@ -696,6 +707,17 @@ fn scan_operation(
         _ => return Err(CodecError::UnknownOperation { tag }.into()),
     };
     Ok((tag, text_bytes))
+}
+
+fn require_style_classes_revision(revision: ProtocolRevision) -> Result<(), ProtocolError> {
+    if revision.minor() < 3 {
+        return Err(RevisionError::Incompatible {
+            supported: revision,
+            requested: Revision::new(0, 3),
+        }
+        .into());
+    }
+    Ok(())
 }
 
 fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {

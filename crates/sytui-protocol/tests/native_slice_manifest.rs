@@ -254,3 +254,38 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
         Err(ProtocolError::Codec(CodecError::TrailingBytes { .. }))
     ));
 }
+
+#[test]
+fn style_class_operations_require_protocol_revision_three() {
+    let operation = Mutation::SetStyleClasses {
+        handle: sytui_protocol::HostHandle::new(
+            sytui_protocol::SessionId::new(1).expect("session"),
+            sytui_protocol::NodeId::new(2).expect("node"),
+            sytui_protocol::NodeGeneration::new(1).expect("generation"),
+        ),
+        source: sytui_protocol::BoundedText::try_from_str("row", sytui_protocol::MAX_TEXT_BYTES)
+            .expect("source"),
+    };
+    assert!(matches!(
+        MutationBatch::new(
+            sytui_protocol::Revision::new(0, 2),
+            vec![
+                operation.clone(),
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ]
+        ),
+        Err(ProtocolError::Revision(_))
+    ));
+    let mut encoded = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            operation,
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("current batch")
+    .encode()
+    .expect("current bytes");
+    set_u16(&mut encoded, 6, 2);
+    assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
+}

@@ -133,7 +133,12 @@ export class HostIdentityReconciler {
   constructor(options: HostIdentityOptions = {}) {
     this.#session = options.session ?? 1n;
     this.#lifecycle = options.lifecycle;
-    this.#styleRuntime = options.styleRuntime ?? "typescript";
+    this.#styleRuntime =
+      options.styleRuntime === "rust" &&
+      options.theme === undefined &&
+      options.styleEnvironment === undefined
+        ? "rust"
+        : "typescript";
     this.#maxDraftLookups = options.maxDraftLookups ?? MAX_DRAFT_LOOKUPS;
     if (
       !Number.isSafeInteger(this.#maxDraftLookups) ||

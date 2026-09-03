@@ -8,17 +8,17 @@ use sytui_protocol::{
 use crate::layout_mapping::{LayoutMapper, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::node::RetainedNode;
 use crate::render;
+use crate::style_ir::StyleIR;
 use crate::{
     AnsiFrame, CommittedFrame, DirtyFlags, DirtyState, EngineError, EngineResult,
     FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
     GraphicsFramePlanError, HandleArena, HitRegion, HitTestIndex, HitTestResult,
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
-    InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLength,
-    LayoutLimits, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
-    MAX_HIT_REGIONS, NodeKind, NodeSnapshot, PaintColor, PixelGeometry, RasterPromotionProfile,
-    RenderCache, RenderCacheKey, RenderCacheStats, ScreenBuffer, StyleCacheContext, StyleCatalog,
-    StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleSemanticColor, StyleTheme,
-    StyleValue,
+    InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
+    LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
+    NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCache, RenderCacheKey,
+    RenderCacheStats, ScreenBuffer, StyleCacheContext, StyleCatalog, StyleDynamicClassCompiler,
+    StyleProgram, StyleProgramId, StyleTheme,
 };
 
 /// Opaque retained engine state.
@@ -1905,142 +1905,23 @@ fn style_program_values(
     catalog: &StyleCatalog,
     program: &StyleProgram,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
-    let mut styles = BTreeMap::new();
-    let mut emphasis = Vec::new();
     let mut properties = BTreeSet::new();
     for declaration in program.declarations() {
-        properties.insert(declaration.property());
-    }
-    for property in properties {
-        let Some(value) = program.value(property) else {
-            continue;
-        };
-        let Some(entry) = catalog.get(property) else {
-            return Err(EngineError::internal("style program property is absent from its catalog"));
-        };
-        let Some((name, value)) = style_program_value(entry.name(), value, &mut emphasis)? else {
-            continue;
-        };
-        styles.insert(name.to_owned(), value);
-    }
-    if !emphasis.is_empty() {
-        styles.insert(
-            "emphasis".to_owned(),
-            PropertyValue::Text(bounded_style_text(&emphasis.join(" "))?),
-        );
-    }
-    Ok(styles)
-}
-
-fn style_program_value(
-    name: &str,
-    value: &StyleValue,
-    emphasis: &mut Vec<&'static str>,
-) -> EngineResult<Option<(&'static str, PropertyValue)>> {
-    let property = match name {
-        "direction" | "flex-direction" => "direction",
-        "width" => "width",
-        "height" => "height",
-        "minWidth" => "minWidth",
-        "minHeight" => "minHeight",
-        "gap" => "gap",
-        "padding" => "padding",
-        "scrollbarWidth" => "scrollbarWidth",
-        "overflow" => "overflow",
-        "overflow-x" => "overflow-x",
-        "overflow-y" => "overflow-y",
-        "color" => "foreground",
-        "background-color" => "background",
-        "border-color" => "border",
-        "font-weight" => {
-            if matches!(value, StyleValue::Enum(value) if value == "bold") {
-                emphasis.push("bold");
-            }
-            return Ok(None);
-        }
-        "font-style" => {
-            if matches!(value, StyleValue::Enum(value) if value == "italic") {
-                emphasis.push("italic");
-            }
-            return Ok(None);
-        }
-        "text-decoration" => {
-            if matches!(value, StyleValue::Enum(value) if value == "underline") {
-                emphasis.push("underline");
-            }
-            return Ok(None);
-        }
-        "text-overflow" => {
-            return Ok(Some((
-                "truncate",
-                PropertyValue::Bool(matches!(
-                    value,
-                    StyleValue::Enum(value) if value == "ellipsis"
-                )),
+        let entry = catalog.get(declaration.property()).ok_or_else(|| {
+            EngineError::internal("style program property is absent from its catalog")
+        })?;
+        if !entry.is_supported() || !crate::style_ir::is_retained_property(entry.name()) {
+            return Err(EngineError::invalid_input(format!(
+                "style property {} cannot be represented by the retained renderer",
+                entry.name()
             )));
         }
-        "disabled" => "disabled",
-        "focusable" => "focusable",
-        "pointer-events" => "pointer-events",
-        "glyph-profile" => "glyph-profile",
-        "opacity" => {
-            let StyleValue::FixedPoint { raw, scale: 3 } = value else {
-                return Err(EngineError::invalid_input(
-                    "style opacity must use scale-three fixed-point",
-                ));
-            };
-            let alpha = (raw.saturating_mul(255) + 500) / 1_000;
-            return Ok(Some(("opacity", PropertyValue::Integer(alpha))));
-        }
-        _ => return Ok(None),
-    };
-    let value = match value {
-        StyleValue::Boolean(value) => PropertyValue::Bool(*value),
-        StyleValue::Integer(value) => PropertyValue::Integer(*value),
-        StyleValue::Length(value) if matches!(property, "gap" | "padding" | "scrollbarWidth") => {
-            let LayoutLength::Fixed(value) = value else {
-                return Err(EngineError::invalid_input(
-                    "style spacing must use a fixed cell length",
-                ));
-            };
-            PropertyValue::Integer(i64::from(*value))
-        }
-        StyleValue::Length(value) => PropertyValue::Text(length_text(*value)?),
-        StyleValue::Color(value) => PropertyValue::Text(bounded_style_text(&color_text(*value))?),
-        StyleValue::SemanticColor(value) => {
-            PropertyValue::Text(bounded_style_text(&semantic_color_text(value))?)
-        }
-        StyleValue::Text(value) | StyleValue::Enum(value) => {
-            PropertyValue::Text(bounded_style_text(value)?)
-        }
-        StyleValue::FixedPoint { .. } | StyleValue::Fraction { .. } | StyleValue::Bytes(_) => {
-            return Ok(None);
-        }
-    };
-    Ok(Some((property, value)))
-}
-
-fn length_text(value: LayoutLength) -> EngineResult<sytui_protocol::BoundedText> {
-    let value = match value {
-        LayoutLength::Auto => "auto".to_owned(),
-        LayoutLength::Fixed(value) => format!("cells:{value}"),
-        LayoutLength::Percent(value) => format!("percent:{value}"),
-        LayoutLength::Flex { grow, .. } => format!("fraction:{grow}"),
-    };
-    bounded_style_text(&value)
-}
-
-fn bounded_style_text(value: &str) -> EngineResult<sytui_protocol::BoundedText> {
-    sytui_protocol::BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
-        .map_err(|_| EngineError::invalid_input("style value exceeds its text limit"))
-}
-
-fn color_text(value: PaintColor) -> String {
-    format!("truecolor:{:02x}{:02x}{:02x}", value.red, value.green, value.blue)
-}
-
-fn semantic_color_text(value: &StyleSemanticColor) -> String {
-    match value {
-        StyleSemanticColor::TerminalDefault | StyleSemanticColor::Token(_) => "default".to_owned(),
+        properties.insert(declaration.property());
     }
+    let style = StyleIR::try_from_theme(catalog, program.computed()).map_err(|error| {
+        EngineError::invalid_input(format!("style class lowering failed: {error}"))
+    })?;
+    style.retained_styles(catalog, program.computed(), &properties).map_err(|error| {
+        EngineError::invalid_input(format!("style class lowering failed: {error}"))
+    })
 }

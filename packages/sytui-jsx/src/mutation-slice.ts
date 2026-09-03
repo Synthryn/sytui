@@ -211,6 +211,7 @@ function validateBatch(batch: SliceMutationBatch): void {
   let commits = 0;
   let aggregateTextBytes = 0;
   for (const [index, operation] of batch.operations.entries()) {
+    validateStyleClassRevision(batch.revision, operation);
     aggregateTextBytes += operationTextBytes(operation);
     if (aggregateTextBytes > SLICE_MAX_TEXT_BYTES) {
       throw new SliceMutationError("batch-limit", "mutation text exceeds its aggregate byte limit");
@@ -356,6 +357,15 @@ function validateRevision(revision: SliceRevision): void {
     revision.minor > SLICE_PROTOCOL_REVISION.minor
   ) {
     throw new SliceMutationError("invalid-revision", "mutation protocol revision is unsupported");
+  }
+}
+
+function validateStyleClassRevision(revision: SliceRevision, operation: SliceMutation): void {
+  if (operation.kind === "set-style-classes" && revision.minor < 3) {
+    throw new SliceMutationError(
+      "invalid-revision",
+      "set-style-classes requires mutation protocol revision 0.3 or newer",
+    );
   }
 }
 

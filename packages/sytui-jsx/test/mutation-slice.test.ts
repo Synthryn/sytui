@@ -161,6 +161,27 @@ describe("minimal mutation protocol", () => {
     expect(decodeSliceMutationBatch(encoded)).toEqual(batch);
   });
 
+  it("rejects class operations in older protocol headers", () => {
+    expect(() =>
+      encodeSliceMutationBatch({
+        revision: { major: 0, minor: 2 },
+        operations: [
+          { kind: "set-style-classes", handle: root, source: "row" },
+          { kind: "commit", transaction: 1n },
+        ],
+      }),
+    ).toThrow(/invalid-revision/u);
+    const encoded = encodeSliceMutationBatch({
+      revision: SLICE_PROTOCOL_REVISION,
+      operations: [
+        { kind: "set-style-classes", handle: root, source: "row" },
+        { kind: "commit", transaction: 1n },
+      ],
+    });
+    encoded[6] = 2;
+    expect(() => decodeSliceMutationBatch(encoded)).toThrow(/invalid-revision/u);
+  });
+
   it("round-trips every typed style parameter value kind", () => {
     const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
     const values = [

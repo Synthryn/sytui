@@ -5,7 +5,12 @@
 //! so no bounds or stacking metadata can disappear during cell fallback.
 #![expect(dead_code, reason = "the isolated POC is consumed by later engine tickets")]
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
+
+use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
 use crate::{
     LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow, MAX_GRADIENT_POSITION,
@@ -899,15 +904,135 @@ impl StyleIR {
             let entry = catalog.get(*property).ok_or_else(|| {
                 StyleError::invalid(format!("style property {property} is not registered"))
             })?;
-            if value == entry.initial_value()
-                && !crate::style_catalog::style_ir_lowers_property(entry.name())
-            {
+            if !crate::style_catalog::style_ir_lowers_property(entry.name()) {
                 continue;
             }
             apply_style_value(&mut style, catalog, *property, value)?;
         }
         style.validate()?;
         Ok(style)
+    }
+
+    /// Lower selected canonical `StyleIR` properties to the retained host keys.
+    ///
+    /// This is the one bridge used by retained consumers. Callers must first
+    /// reject declarations outside the executable retained-style subset; this method
+    /// never silently drops a selected property.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The canonical retained-style mapping keeps all accepted property spellings together."
+    )]
+    pub(crate) fn retained_styles(
+        &self,
+        catalog: &StyleCatalog,
+        computed: &StyleComputedStyle,
+        properties: &BTreeSet<StylePropertyId>,
+    ) -> Result<BTreeMap<String, PropertyValue>, StyleError> {
+        let mut styles = BTreeMap::new();
+        let mut emphasis = Vec::new();
+        for property in properties {
+            let entry = catalog.get(*property).ok_or_else(|| {
+                StyleError::invalid(format!("style property {property} is not registered"))
+            })?;
+            let value = match entry.name() {
+                "direction" => PropertyValue::Text(retained_text(match self.layout.direction {
+                    LayoutAxis::Column => "column",
+                    LayoutAxis::Row => "row",
+                })?),
+                "width" => PropertyValue::Text(retained_length(
+                    self.typed_width
+                        .as_ref()
+                        .and_then(StyleLength::layout_length)
+                        .unwrap_or(self.layout.width),
+                )?),
+                "height" => PropertyValue::Text(retained_length(
+                    self.typed_height
+                        .as_ref()
+                        .and_then(StyleLength::layout_length)
+                        .unwrap_or(self.layout.height),
+                )?),
+                "gap" => PropertyValue::Integer(i64::from(self.layout.gap)),
+                "padding" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
+                "overflow" => PropertyValue::Text(retained_text(match self.overflow {
+                    LayoutOverflow::Clip => "clip",
+                    LayoutOverflow::Hidden => "hidden",
+                    LayoutOverflow::Scroll => "scroll",
+                    LayoutOverflow::Visible => "visible",
+                })?),
+                "color" => PropertyValue::Text(retained_color(self.paint.foreground)?),
+                "background-color" => PropertyValue::Text(retained_color(self.paint.background)?),
+                "border-color" => PropertyValue::Text(retained_color(self.paint.border.color)?),
+                "border-radius" => PropertyValue::Integer(i64::from(self.paint.radius)),
+                "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
+                "flex-grow" | "justify-content" | "overflow-x" | "overflow-y"
+                | "scrollbar-width" | "min-width" | "min-height" | "pointer-events"
+                | "glyph-profile" | "font-weight" | "font-style" | "text-decoration"
+                | "text-overflow" => {
+                    let value = computed.value(*property).ok_or_else(|| {
+                        StyleError::invalid(format!(
+                            "style property {} has no computed value",
+                            entry.name()
+                        ))
+                    })?;
+                    if matches!(entry.name(), "font-weight" | "font-style" | "text-decoration") {
+                        let Some(value) = (match (entry.name(), value) {
+                            ("font-weight", StyleValue::Enum(value)) if value == "bold" => {
+                                Some("bold")
+                            }
+                            ("font-style", StyleValue::Enum(value)) if value == "italic" => {
+                                Some("italic")
+                            }
+                            ("text-decoration", StyleValue::Enum(value))
+                                if value == "underline" =>
+                            {
+                                Some("underline")
+                            }
+                            _ => None,
+                        }) else {
+                            continue;
+                        };
+                        emphasis.push(value);
+                        continue;
+                    }
+                    retained_extra_value(entry.name(), value)?
+                }
+                name => {
+                    return Err(StyleError::invalid(format!(
+                        "style property {name} has no retained host representation"
+                    )));
+                }
+            };
+            let retained_name = match entry.name() {
+                "color" => "foreground",
+                "background-color" => "background",
+                "border-color" => "border",
+                "border-radius" => "radius",
+                "overflow-x" => "overflowX",
+                "overflow-y" => "overflowY",
+                "scrollbar-width" => "scrollbarWidth",
+                "min-width" => "minWidth",
+                "min-height" => "minHeight",
+                "pointer-events" => "pointerEvents",
+                "glyph-profile" => "glyphProfile",
+                "flex-grow" => "flex-grow",
+                "justify-content" => "justify",
+                "text-overflow" => "truncate",
+                _ => entry.name(),
+            };
+            let truncates =
+                entry.name() == "text-overflow" && matches!(&value, PropertyValue::Bool(true));
+            styles.insert(retained_name.to_owned(), value);
+            if truncates {
+                styles.insert("overflow".to_owned(), PropertyValue::Text(retained_text("clip")?));
+            }
+        }
+        if !emphasis.is_empty() {
+            styles.insert(
+                "emphasis".to_owned(),
+                PropertyValue::Text(retained_text(&emphasis.join(" "))?),
+            );
+        }
+        Ok(styles)
     }
 
     /// Return layout references.
@@ -1162,6 +1287,72 @@ fn style_length_value(value: &StyleValue, name: &str) -> Result<StyleLength, Sty
         StyleValue::Length(length) => Ok(StyleLength::from_layout(*length)),
         _ => Err(StyleError::invalid(format!("style {name} expects a length value"))),
     }
+}
+
+pub(crate) fn is_retained_property(name: &str) -> bool {
+    crate::style_catalog::style_ir_lowers_property(name)
+        || matches!(
+            name,
+            "flex-grow"
+                | "justify-content"
+                | "overflow-x"
+                | "overflow-y"
+                | "scrollbar-width"
+                | "min-width"
+                | "min-height"
+                | "pointer-events"
+                | "glyph-profile"
+                | "font-weight"
+                | "font-style"
+                | "text-decoration"
+                | "text-overflow"
+        )
+}
+
+fn retained_extra_value(name: &str, value: &StyleValue) -> Result<PropertyValue, StyleError> {
+    match name {
+        "flex-grow" | "scrollbar-width" => match value {
+            StyleValue::Integer(value) => Ok(PropertyValue::Integer(*value)),
+            _ => Err(StyleError::invalid(format!("style property {name} expects an integer"))),
+        },
+        "min-width" | "min-height" => match value {
+            StyleValue::Length(value) => Ok(PropertyValue::Text(retained_length(*value)?)),
+            _ => Err(StyleError::invalid(format!("style property {name} expects a length"))),
+        },
+        "justify-content" | "overflow-x" | "overflow-y" | "pointer-events" | "glyph-profile" => {
+            match value {
+                StyleValue::Enum(value) | StyleValue::Text(value) => {
+                    Ok(PropertyValue::Text(retained_text(value)?))
+                }
+                _ => Err(StyleError::invalid(format!("style property {name} expects text"))),
+            }
+        }
+        "text-overflow" => match value {
+            StyleValue::Enum(value) if value == "ellipsis" => Ok(PropertyValue::Bool(true)),
+            StyleValue::Enum(value) if value == "clip" => Ok(PropertyValue::Bool(false)),
+            _ => Err(StyleError::invalid("text-overflow expects clip or ellipsis")),
+        },
+        _ => Err(StyleError::invalid(format!("style property {name} is not an extra property"))),
+    }
+}
+
+fn retained_text(value: &str) -> Result<BoundedText, StyleError> {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES)
+        .map_err(|error| StyleError::invalid(error.to_string()))
+}
+
+fn retained_length(value: LayoutLength) -> Result<BoundedText, StyleError> {
+    let value = match value {
+        LayoutLength::Auto => "auto".to_owned(),
+        LayoutLength::Fixed(value) => format!("cells:{value}"),
+        LayoutLength::Percent(value) => format!("percent:{value}"),
+        LayoutLength::Flex { grow, .. } => format!("fraction:{grow}"),
+    };
+    retained_text(&value)
+}
+
+fn retained_color(value: PaintColor) -> Result<BoundedText, StyleError> {
+    retained_text(&format!("truecolor:{:02x}{:02x}{:02x}", value.red, value.green, value.blue))
 }
 
 fn fixed_length_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {

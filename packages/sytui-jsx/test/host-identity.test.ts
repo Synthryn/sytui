@@ -299,6 +299,29 @@ describe("host identity reconciliation", () => {
     ).toBe(false);
   });
 
+  it("keeps configured theme and environment classes on the compatibility path", () => {
+    const reconciler = new HostIdentityReconciler({
+      styleRuntime: "rust",
+      theme: DEFAULT_THEME,
+      styleEnvironment: { noColor: true, ascii: true },
+    });
+    const result = reconciler.reconcile(
+      rootWith([createElement("text", { className: "bg-red", text: "runtime" })]),
+    );
+    expect(
+      result.batch.operations.some((operation) => operation.kind === "set-style-classes"),
+    ).toBe(false);
+    expect(result.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "background",
+          value: { kind: "text", value: "default" },
+        }),
+      ]),
+    );
+  });
+
   it("keeps a dense native tree within the atomic mutation record limit", () => {
     const result = new HostIdentityReconciler().reconcile(denseTree(300));
 
