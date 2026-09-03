@@ -19,6 +19,10 @@ import { DEFAULT_THEME, FocusManager, type StyleTheme } from "@sytui/core";
 import { type UIElement } from "@sytui/jsx";
 import type { SceneSnapshot } from "@sytui/spec";
 
+function tableRowAt(element: UIElement, index: number): UIElement {
+  return childAt(childAt(element, 1), index * 2 + 1);
+}
+
 describe("@sytui/ui data widgets", () => {
   it("composes typed tabs with focus, hit, and narrow-safe tracks", () => {
     const tabs = Tabs({
@@ -296,7 +300,7 @@ describe("@sytui/ui data widgets", () => {
       ],
     });
     const header = childAt(table, 0);
-    const selectedRow = childAt(table, 2);
+    const selectedRow = tableRowAt(table, 1);
 
     expect(selectedItem.props).toMatchObject({
       semantics: { role: "listitem", state: { selected: true, disabled: false } },
@@ -366,10 +370,10 @@ describe("@sytui/ui data widgets", () => {
     });
     expect(childAt(childAt(tabs, 0), 1).children[0]?.props.glyph).toBe("selection");
     expect(childAt(list, 1).children[0]?.children[0]?.props.glyph).toBe("selection");
-    expect(childAt(table, 2).children[0]?.children[0]?.props.glyph).toBe("selection");
+    expect(tableRowAt(table, 1).children[0]?.children[0]?.props.glyph).toBe("selection");
     expect(childAt(childAt(tabs, 0), 0).children[0]?.props).not.toHaveProperty("glyph");
     expect(childAt(list, 0).children[0]?.props).not.toHaveProperty("glyph");
-    expect(childAt(table, 1).children[0]?.props).not.toHaveProperty("glyph");
+    expect(tableRowAt(table, 0).children[0]?.props).not.toHaveProperty("glyph");
 
     const serialized = JSON.stringify([...surfaces, borderRun]);
     expect(serialized).toContain('"glyph":"border"');

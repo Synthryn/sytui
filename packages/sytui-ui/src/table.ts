@@ -40,7 +40,8 @@ import { selectionCell, selectionMarker } from "./selection.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
-import { mergeUIClassName, UI_THEME_GLYPHS } from "./theme.ts";
+import { mergeUIClassName } from "./theme.ts";
+import { tableBody, tableSeparators, tableState } from "./table-structure.ts";
 
 const MIN_WIDE_COLUMN_WIDTH = 10;
 /** Keep a hostile column declaration below the shared mutation budget. */
@@ -137,6 +138,103 @@ function renderTable(props: TableRenderProps, ownerId: UIKey): UIElement {
     ownerId,
     partStyles,
   });
+  const bodyState = tableBodyState({
+    activeIndex,
+    columnCount: tableColumnsSource.length,
+    compact,
+    emptyLabel,
+    headerId,
+    label,
+    loading,
+    loadingLabel,
+    maxVisibleItems: maxVisibleItems !== undefined,
+    ownerId,
+    partStyles,
+    range,
+    rowChildren,
+    surfaceDisabled,
+    totalRows: uniqueRows.length,
+    visibleRows,
+  });
+  const { body, bodyId, scrollOffset } = bodyState;
+  const selectedRowLabel = selectedTableRowLabel(uniqueRows, selection, selectedId);
+  return renderTableSurface({
+    body,
+    bodyId,
+    children,
+    emptyLabel,
+    header,
+    headerId,
+    label,
+    loading,
+    loadingLabel,
+    partStyles,
+    rest,
+    rowChildren,
+    scrollOffset,
+    selectedRowLabel,
+    sourceClassName,
+    surfaceDisabled,
+  });
+}
+
+export type { TablePartStyles, TableProps };
+
+interface TableLifecycleOptions {
+  readonly emptyLabel: string;
+  readonly label: string;
+  readonly loading: boolean;
+  readonly loadingLabel: string;
+  readonly ownerId: UIKey;
+  readonly partStyles: TablePartStyles | undefined;
+  readonly rowCount: number;
+}
+
+function tableLifecycle(options: TableLifecycleOptions): readonly UIElement[] {
+  const { emptyLabel, label, loading, loadingLabel, ownerId, partStyles, rowCount } = options;
+  if (loading) return [tableState(label, "loading", loadingLabel, ownerId, partStyles)];
+  if (rowCount === 0) return [tableState(label, "empty", emptyLabel, ownerId, partStyles)];
+  return [];
+}
+
+interface TableBodyStateOptions {
+  readonly activeIndex: number;
+  readonly columnCount: number;
+  readonly compact: boolean;
+  readonly emptyLabel: string;
+  readonly headerId: UIKey | undefined;
+  readonly label: string;
+  readonly loading: boolean;
+  readonly loadingLabel: string;
+  readonly maxVisibleItems: boolean;
+  readonly ownerId: UIKey;
+  readonly partStyles: TablePartStyles | undefined;
+  readonly range: CompositeWindowRange;
+  readonly rowChildren: readonly UIElement[];
+  readonly surfaceDisabled: boolean;
+  readonly totalRows: number;
+  readonly visibleRows: readonly TableProps["rows"][number][];
+}
+
+function tableBodyState(options: TableBodyStateOptions) {
+  const {
+    activeIndex,
+    columnCount,
+    compact,
+    emptyLabel,
+    headerId,
+    label,
+    loading,
+    loadingLabel,
+    maxVisibleItems,
+    ownerId,
+    partStyles,
+    range,
+    rowChildren,
+    surfaceDisabled,
+    totalRows,
+    visibleRows,
+  } = options;
   const visibleSeparators = tableSeparators({
     label,
     ownerId,
@@ -145,49 +243,39 @@ function renderTable(props: TableRenderProps, ownerId: UIKey): UIElement {
     rangeStart: range.start,
     partStyles,
   });
-  const lifecycle =
-    loading && rowChildren.length === 0
-      ? [tableState(label, "loading", loadingLabel, ownerId, partStyles)]
-      : rowChildren.length === 0
-        ? [tableState(label, "empty", emptyLabel, ownerId, partStyles)]
-        : [
-            ...visibleSeparators,
-            ...(loading ? [tableState(label, "loading", loadingLabel, ownerId, partStyles)] : []),
-          ];
-  const selectedRowLabel = selectedTableRowLabel(uniqueRows, selection, selectedId);
-  const scrollOffset = tableActiveScrollOffset(
-    uniqueRows.length,
-    range.start,
-    range.end,
-    activeIndex,
-    compact,
-    tableColumnsSource.length,
-    maxVisibleItems !== undefined,
-  );
-  return renderTableSurface({
-    children,
+  const lifecycle = tableLifecycle({
     emptyLabel,
-    header,
-    headerId,
     label,
-    lifecycle,
     loading,
     loadingLabel,
     ownerId,
     partStyles,
-    rest,
+    rowCount: rowChildren.length,
+  });
+  const bodyId = suffixedId(ownerId, "body");
+  const body = tableBody({
+    bodyId,
+    label,
+    lifecycle,
+    ownerId,
+    partStyles,
     rowChildren,
-    scrollOffset,
-    selectedRowLabel,
-    sourceClassName,
+    rangeStart: range.start,
     surfaceDisabled,
     visibleRows,
     visibleSeparators,
-    rangeStart: range.start,
   });
+  const scrollOffset = tableActiveScrollOffset(
+    totalRows,
+    range.start,
+    range.end,
+    activeIndex,
+    compact,
+    columnCount,
+    maxVisibleItems,
+  );
+  return { body, bodyId, lifecycle, scrollOffset, visibleSeparators };
 }
-
-export type { TableProps };
 
 function tableOwnerId(props: TableProps): UIKey {
   if (props.id !== undefined) return props.id;
@@ -199,23 +287,16 @@ function tableOwnerId(props: TableProps): UIKey {
   return generated;
 }
 
-function elementId(element: UIElement): UIKey | undefined {
-  const id = element.props.id;
-  return typeof id === "string" || typeof id === "number" || typeof id === "bigint"
-    ? id
-    : undefined;
-}
-
 interface TableSurfaceOptions {
+  readonly body: UIElement;
+  readonly bodyId: UIKey | undefined;
   readonly children: TableProps["children"];
   readonly emptyLabel: string;
   readonly header: UIElement;
   readonly headerId: UIKey | undefined;
   readonly label: string;
-  readonly lifecycle: readonly UIElement[];
   readonly loading: boolean;
   readonly loadingLabel: string;
-  readonly ownerId: UIKey;
   readonly partStyles: TablePartStyles | undefined;
   readonly rest: UICommonProps;
   readonly rowChildren: readonly UIElement[];
@@ -223,22 +304,19 @@ interface TableSurfaceOptions {
   readonly selectedRowLabel: string | undefined;
   readonly sourceClassName: UICommonProps["className"];
   readonly surfaceDisabled: boolean;
-  readonly visibleRows: readonly TableProps["rows"][number][];
-  readonly visibleSeparators: readonly UIElement[];
-  readonly rangeStart: number;
 }
 
 function renderTableSurface(options: TableSurfaceOptions): UIElement {
   const {
+    body,
+    bodyId,
     children,
     emptyLabel,
     header,
     headerId,
     label,
-    lifecycle,
     loading,
     loadingLabel,
-    ownerId,
     partStyles,
     rest,
     rowChildren,
@@ -246,9 +324,6 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
     selectedRowLabel,
     sourceClassName,
     surfaceDisabled,
-    visibleRows,
-    visibleSeparators,
-    rangeStart,
   } = options;
   return NativeScrollArea(
     cleanProps({
@@ -256,11 +331,7 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
       className: tableClassName(sourceClassName, partStyles),
       label,
       offsetRow: scrollOffset,
-      children: [
-        header,
-        ...(rowChildren.length === 0 ? lifecycle : [...rowChildren, ...lifecycle]),
-        ...(children === undefined ? [] : [children]),
-      ],
+      children: [header, body, ...(children === undefined ? [] : [children])],
       style: mergeInteraction(
         mergeUIStyle(
           mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
@@ -283,15 +354,7 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
           },
           [
             ...(headerId === undefined ? [] : [headerId]),
-            ...visibleRows
-              .map((row, offset) => scopedNodeId(ownerId, "table-row", row.id, rangeStart + offset))
-              .filter((id): id is NonNullable<typeof id> => id !== undefined),
-            ...visibleSeparators
-              .map((separator) => elementId(separator))
-              .filter((id): id is NonNullable<typeof id> => id !== undefined),
-            ...lifecycle
-              .map((state) => elementId(state))
-              .filter((id): id is NonNullable<typeof id> => id !== undefined),
+            ...(bodyId === undefined ? [] : [bodyId]),
           ],
         ),
         "grid",
@@ -396,21 +459,18 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
       ),
     );
     const rowStyle = mergeUIStyle(
-      mergeUIStyle(
-        mergeLayout(undefined, {
-          direction: compact ? "column" : "row",
-          height: cells(compact ? Math.max(1, columns.length) : 1),
-          overflow: "clip",
-        }),
-        partStyles?.body?.style,
-      ),
+      mergeLayout(undefined, {
+        direction: compact ? "column" : "row",
+        height: cells(compact ? Math.max(1, columns.length) : 1),
+        overflow: "clip",
+      }),
       partStyles?.row?.style,
     );
     return scopedView(
       cleanProps({
         label: `row ${String(row.id)}`,
         children: rowCells,
-        className: mergeUIClassName(partStyles?.body?.className, partStyles?.row?.className),
+        className: partStyles?.row?.className,
         style: mergeInteraction(rowStyle, {
           disabled,
           focusable: !disabled && index === activeIndex,
@@ -632,102 +692,6 @@ function tableClassName(
   return mergeUIClassName(sourceClassName, partStyles?.root?.className);
 }
 
-interface TableSeparatorOptions {
-  readonly label: string;
-  readonly ownerId: UIKey;
-  readonly headerId: UIKey | undefined;
-  readonly rows: readonly TableProps["rows"][number][];
-  readonly rangeStart: number;
-  readonly partStyles: TablePartStyles | undefined;
-}
-
-function tableSeparators(options: TableSeparatorOptions): readonly UIElement[] {
-  const { label, ownerId, headerId, rows, rangeStart, partStyles } = options;
-  if (rows.length === 0 || partStyles === undefined) return [];
-  const separators: UIElement[] = [
-    tableSeparator(
-      label,
-      ownerId,
-      "header",
-      0,
-      headerId,
-      scopedNodeId(ownerId, "table-row", rows[0]?.id, rangeStart),
-      partStyles,
-    ),
-  ];
-  for (let offset = 1; offset < rows.length; offset += 1) {
-    const previous = rows[offset - 1];
-    const current = rows[offset];
-    if (previous === undefined || current === undefined) continue;
-    separators.push(
-      tableSeparator(
-        label,
-        ownerId,
-        JSON.stringify([String(previous.id), String(current.id)]),
-        rangeStart + offset,
-        scopedNodeId(ownerId, "table-row", previous.id, rangeStart + offset - 1),
-        scopedNodeId(ownerId, "table-row", current.id, rangeStart + offset),
-        partStyles,
-      ),
-    );
-  }
-  return separators;
-}
-
-function tableSeparator(
-  label: string,
-  ownerId: UIKey,
-  identity: string,
-  index: number,
-  previousId: UIKey | undefined,
-  nextId: UIKey | undefined,
-  partStyles: TablePartStyles | undefined,
-): UIElement {
-  const id = scopedNodeId(ownerId, "table-separator", identity, index);
-  const relationships = [previousId, nextId].filter(
-    (value): value is NonNullable<typeof value> => value !== undefined,
-  );
-  return Text({
-    ...(id === undefined ? {} : { id }),
-    text: UI_THEME_GLYPHS.border.unicode,
-    glyph: "border",
-    label: `${label} separator`,
-    className: partStyles?.separator?.className,
-    style: mergeUIStyle(
-      mergeLayout(undefined, { width: { kind: "fraction", weight: 1 }, height: cells(1) }),
-      partStyles?.separator?.style,
-    ),
-    semantics: withRole(
-      withRelationships({ value: UI_THEME_GLYPHS.border.unicode }, relationships),
-      "separator",
-      `${label} separator`,
-    ),
-  });
-}
-
-function tableState(
-  label: string,
-  kind: "empty" | "loading",
-  message: string,
-  ownerId: UIKey,
-  partStyles: TablePartStyles | undefined,
-): UIElement {
-  const id = suffixedId(ownerId, kind);
-  const stateStyle = kind === "loading" ? "loading" : "empty";
-  const state = Text({
-    ...(id === undefined ? {} : { id }),
-    text: message,
-    label: `${label} ${stateStyle}`,
-    tone: kind === "loading" ? "accent" : "muted",
-    semantics: withRole(
-      { value: message, live: kind === "loading" ? "polite" : "off" },
-      "status",
-      `${label} ${stateStyle}`,
-    ),
-  });
-  return applyPartStyle(applyPartStyle(state, partStyles?.body), partStyles?.[kind]);
-}
-
 function tableNeedsStacking(viewportColumns: number, columnCount: number): boolean {
   if (responsiveMode(viewportColumns) === "narrow") return true;
   return columnCount > Math.max(1, Math.floor(viewportColumns / MIN_WIDE_COLUMN_WIDTH));
@@ -748,8 +712,8 @@ function tableActiveScrollOffset(
     start,
     end,
     activeIndex,
-    rowHeight,
-    compact ? Math.max(1, columnCount) : 1,
+    rowHeight + 1,
+    rowHeight + 1,
     revealWhenAllMaterialized,
   );
 }

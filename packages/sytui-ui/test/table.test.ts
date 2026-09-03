@@ -17,6 +17,7 @@ const EXPECTED_LIVE_LAYOUT: Readonly<
 
 function tableAt(columns: number): UIElement {
   return Table({
+    id: "jobs",
     label: "jobs",
     viewportColumns: columns,
     columns: [
@@ -44,6 +45,14 @@ function childAt(element: UIElement, index: number): UIElement {
   const child = element.children[index];
   if (child === undefined) throw new Error(`missing table child ${index}`);
   return child;
+}
+
+function tableBodyAt(element: UIElement): UIElement {
+  return childAt(element, 1);
+}
+
+function tableRowAt(element: UIElement, index: number): UIElement {
+  return childAt(tableBodyAt(element), index * 2 + 1);
 }
 
 function isBodyRow(node: ReturnType<typeof projectUi>["nodes"][number]): boolean {
@@ -85,9 +94,14 @@ describe("@sytui/ui responsive table", () => {
   it("projects grid rows, cells, and column headers with accurate roles", () => {
     const table = tableAt(40);
     const header = childAt(table, 0);
-    const row = childAt(table, 1);
+    const body = tableBodyAt(table);
+    const row = tableRowAt(table, 0);
 
     expect(table.props).toMatchObject({ semantics: { role: "grid", name: "jobs" } });
+    expect(body.props).toMatchObject({
+      id: "jobs:body",
+      semantics: { role: "region", name: "jobs body" },
+    });
     expect(header.props).toMatchObject({ semantics: { role: "row" } });
     expect(header.children[0]?.props).toMatchObject({
       semantics: { role: "columnheader", name: "name" },
@@ -124,7 +138,7 @@ describe("@sytui/ui responsive table", () => {
   it("uses labeled records at narrow widths without dropping fields", () => {
     const table = tableAt(20);
     const header = childAt(table, 0);
-    const firstRow = childAt(table, 1);
+    const firstRow = tableRowAt(table, 0);
 
     expect(header.props).toMatchObject({
       label: "jobs records",
@@ -196,7 +210,7 @@ describe("@sytui/ui responsive table", () => {
   it("keeps the equal-track table at the wide boundary and above", () => {
     const table = tableAt(40);
     const header = childAt(table, 0);
-    const firstRow = childAt(table, 1);
+    const firstRow = tableRowAt(table, 0);
 
     expect(header.props).toMatchObject({
       label: "jobs columns",
@@ -230,7 +244,7 @@ describe("@sytui/ui responsive table", () => {
       ],
     });
     const header = childAt(table, 0);
-    const row = childAt(table, 1);
+    const row = tableRowAt(table, 0);
     const frameText = renderAt(table, columns, 20)
       .cellFrame.spans.map((span) => span.text)
       .join("");
@@ -280,7 +294,7 @@ describe("@sytui/ui responsive table", () => {
     });
 
     expect(table.children[0]?.children).toHaveLength(128);
-    expect(table.children[1]?.children).toHaveLength(128);
+    expect(tableRowAt(table, 0).children).toHaveLength(128);
     const rendered = renderAt(table, 120, 8);
     expect(rendered.scene.nodes.length).toBeLessThan(600);
     expect(
@@ -354,6 +368,57 @@ describe("@sytui/ui responsive table", () => {
     expect(firstNameCell?.id).toBe(reorderedNameCell?.id);
   });
 
+  it("nests rows under one owned body without style-dependent separators", () => {
+    const source = {
+      id: "nested-table",
+      label: "nested",
+      viewportColumns: 80,
+      columns: [{ id: "name", label: "name" }],
+      rows: [
+        { id: "one", cells: ["build"] },
+        { id: "two", cells: ["test"] },
+      ],
+    } as const;
+    const plain = Table(source);
+    const styled = Table({ ...source, style: { paint: { foreground: "accent" } } });
+    const body = tableBodyAt(plain);
+    const rows = body.children.filter((_child, index) => index % 2 === 1);
+
+    expect(plain.children.map((child) => child.props.id)).toEqual([
+      "nested-table:header",
+      "nested-table:body",
+    ]);
+    expect(body.props).toMatchObject({
+      id: "nested-table:body",
+      label: "nested body",
+      semantics: { role: "region", name: "nested body" },
+    });
+    expect(rows.map((row) => row.props.id)).toEqual([
+      "nested-table:table-row:key-one",
+      "nested-table:table-row:key-two",
+    ]);
+    expect(body.children.filter((child) => child.props.glyph === "border")).toHaveLength(2);
+
+    const plainScene = projectUi(plain);
+    const plainSeparators = plainScene.nodes
+      .filter((node) => node.semantics?.role === "separator")
+      .map((node) => node.id);
+    const styledSeparators = projectUi(styled)
+      .nodes.filter((node) => node.semantics?.role === "separator")
+      .map((node) => node.id);
+    expect(styledSeparators).toEqual(plainSeparators);
+    const header = plainScene.nodes.find((node) => node.semantics?.name === "nested columns");
+    const firstRow = plainScene.nodes.find((node) => node.semantics?.name === "row one");
+    const secondRow = plainScene.nodes.find((node) => node.semantics?.name === "row two");
+    expect(plainScene.nodes.find((node) => node.semantics?.name === "nested body")).toBeDefined();
+    expect(
+      plainScene.nodes.find((node) => node.id === plainSeparators[0])?.semantics?.relationships,
+    ).toEqual(expect.arrayContaining([header?.id, firstRow?.id]));
+    expect(
+      plainScene.nodes.find((node) => node.id === plainSeparators[1])?.semantics?.relationships,
+    ).toEqual(expect.arrayContaining([firstRow?.id, secondRow?.id]));
+  });
+
   it("keeps the first duplicate column and preserves its source cell", () => {
     const table = Table({
       id: "duplicate-columns",
@@ -367,6 +432,9 @@ describe("@sytui/ui responsive table", () => {
     });
 
     expect(childAt(table, 0).children.map((cell) => cell.props.text)).toEqual(["Name", "State"]);
-    expect(childAt(table, 1).children.map((cell) => cell.props.text)).toEqual(["build", "ready"]);
+    expect(tableRowAt(table, 0).children.map((cell) => cell.props.text)).toEqual([
+      "build",
+      "ready",
+    ]);
   });
 });

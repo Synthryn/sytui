@@ -1,0 +1,196 @@
+import { View as NativeView, type UIElement, type UIKey } from "@sytui/jsx";
+
+import {
+  cells,
+  fraction,
+  mergeInteraction,
+  mergeLayout,
+  mergeUIStyle,
+  withRelationships,
+  withRole,
+} from "./component-helpers.ts";
+import { applyPartStyle, cleanProps, scopedNodeId } from "./component-utils.ts";
+import { suffixedId } from "./catalogue/shell-policy.ts";
+import { Text } from "./controls.ts";
+import { UI_THEME_GLYPHS } from "./theme.ts";
+import type { TablePartStyles, TableProps } from "./component-types.ts";
+
+export interface TableBodyOptions {
+  readonly bodyId: UIKey | undefined;
+  readonly label: string;
+  readonly lifecycle: readonly UIElement[];
+  readonly ownerId: UIKey;
+  readonly partStyles: TablePartStyles | undefined;
+  readonly rangeStart: number;
+  readonly rowChildren: readonly UIElement[];
+  readonly surfaceDisabled: boolean;
+  readonly visibleRows: readonly TableProps["rows"][number][];
+  readonly visibleSeparators: readonly UIElement[];
+}
+
+export function tableBody(options: TableBodyOptions): UIElement {
+  const {
+    bodyId,
+    label,
+    lifecycle,
+    ownerId,
+    partStyles,
+    rangeStart,
+    rowChildren,
+    surfaceDisabled,
+    visibleRows,
+    visibleSeparators,
+  } = options;
+  const rowIds = visibleRows
+    .map((row, offset) => scopedNodeId(ownerId, "table-row", row.id, rangeStart + offset))
+    .filter((id): id is NonNullable<typeof id> => id !== undefined);
+  const separatorIds = visibleSeparators
+    .map((separator) => elementId(separator))
+    .filter((id): id is NonNullable<typeof id> => id !== undefined);
+  const lifecycleIds = lifecycle
+    .map((state) => elementId(state))
+    .filter((id): id is NonNullable<typeof id> => id !== undefined);
+  return NativeView(
+    cleanProps({
+      ...(bodyId === undefined ? {} : { id: bodyId }),
+      label: `${label} body`,
+      className: partStyles?.body?.className,
+      children:
+        rowChildren.length === 0
+          ? lifecycle
+          : [...tableBodyRows(rowChildren, visibleSeparators), ...lifecycle],
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(undefined, { direction: "column", overflow: "clip" }),
+          partStyles?.body?.style,
+        ),
+        { disabled: surfaceDisabled, focusable: false },
+      ),
+      semantics: withRole(
+        withRelationships(undefined, [...rowIds, ...separatorIds, ...lifecycleIds]),
+        "region",
+        `${label} body`,
+      ),
+    }),
+  );
+}
+
+function tableBodyRows(
+  rowChildren: readonly UIElement[],
+  separators: readonly UIElement[],
+): readonly UIElement[] {
+  const children: UIElement[] = [];
+  for (let index = 0; index < rowChildren.length; index += 1) {
+    const separator = separators[index];
+    if (separator !== undefined) children.push(separator);
+    const row = rowChildren[index];
+    if (row !== undefined) children.push(row);
+  }
+  return children;
+}
+
+export function elementId(element: UIElement): UIKey | undefined {
+  const id = element.props.id;
+  return typeof id === "string" || typeof id === "number" || typeof id === "bigint"
+    ? id
+    : undefined;
+}
+
+export interface TableSeparatorOptions {
+  readonly label: string;
+  readonly ownerId: UIKey;
+  readonly headerId: UIKey | undefined;
+  readonly rows: readonly TableProps["rows"][number][];
+  readonly rangeStart: number;
+  readonly partStyles: TablePartStyles | undefined;
+}
+
+export function tableSeparators(options: TableSeparatorOptions): readonly UIElement[] {
+  const { label, ownerId, headerId, rows, rangeStart, partStyles } = options;
+  if (rows.length === 0) return [];
+  const separators: UIElement[] = [
+    tableSeparator(
+      label,
+      ownerId,
+      JSON.stringify(["header-to-row", String(rows[0]?.id)]),
+      0,
+      headerId,
+      scopedNodeId(ownerId, "table-row", rows[0]?.id, rangeStart),
+      partStyles,
+    ),
+  ];
+  for (let offset = 1; offset < rows.length; offset += 1) {
+    const previous = rows[offset - 1];
+    const current = rows[offset];
+    if (previous === undefined || current === undefined) continue;
+    separators.push(
+      tableSeparator(
+        label,
+        ownerId,
+        JSON.stringify(["row-to-row", String(previous.id), String(current.id)]),
+        rangeStart + offset,
+        scopedNodeId(ownerId, "table-row", previous.id, rangeStart + offset - 1),
+        scopedNodeId(ownerId, "table-row", current.id, rangeStart + offset),
+        partStyles,
+      ),
+    );
+  }
+  return separators;
+}
+
+function tableSeparator(
+  label: string,
+  ownerId: UIKey,
+  identity: string,
+  index: number,
+  previousId: UIKey | undefined,
+  nextId: UIKey | undefined,
+  partStyles: TablePartStyles | undefined,
+): UIElement {
+  const id = scopedNodeId(ownerId, "table-separator", identity, index);
+  const relationships = [previousId, nextId].filter(
+    (value): value is NonNullable<typeof value> => value !== undefined,
+  );
+  return Text({
+    ...(id === undefined ? {} : { id }),
+    text: UI_THEME_GLYPHS.border.unicode,
+    glyph: "border",
+    label: `${label} separator`,
+    className: partStyles?.separator?.className,
+    style: mergeUIStyle(
+      mergeLayout(undefined, {
+        width: fraction(1),
+        height: cells(1),
+      }),
+      partStyles?.separator?.style,
+    ),
+    semantics: withRole(
+      withRelationships({ value: UI_THEME_GLYPHS.border.unicode }, relationships),
+      "separator",
+      `${label} separator`,
+    ),
+  });
+}
+
+export function tableState(
+  label: string,
+  kind: "empty" | "loading",
+  message: string,
+  ownerId: UIKey,
+  partStyles: TablePartStyles | undefined,
+): UIElement {
+  const id = suffixedId(ownerId, kind);
+  const stateLabel = `${label} ${kind}`;
+  const state = Text({
+    ...(id === undefined ? {} : { id }),
+    text: message,
+    label: stateLabel,
+    tone: kind === "loading" ? "accent" : "muted",
+    semantics: withRole(
+      { value: message, live: kind === "loading" ? "polite" : "off" },
+      "status",
+      stateLabel,
+    ),
+  });
+  return applyPartStyle(state, partStyles?.[kind]);
+}

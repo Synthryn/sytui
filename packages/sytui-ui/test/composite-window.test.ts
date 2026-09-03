@@ -15,10 +15,10 @@ const BOUNDARY_VIEWPORTS = [20, 80] as const;
 const ITEM_COUNT = 40;
 const WINDOW_SIZE = 4;
 const TWO_COLUMN_TABLE_ACTIVE_OFFSETS: Readonly<Record<(typeof VIEWPORTS)[number], number>> = {
-  20: 6,
-  40: 3,
-  80: 3,
-  120: 3,
+  20: 9,
+  40: 6,
+  80: 6,
+  120: 6,
 };
 
 function renderAt(element: UIElement, columns: number, rows = 8): NativeRendered {
