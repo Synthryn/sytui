@@ -244,9 +244,8 @@ mod tests {
             .compile("  bg-[x", &theme, StyleCacheContext::new())
             .expect_err("malformed source");
         assert!(matches!(&malformed, StyleCacheError::Tokenizer(_)));
-        let error = match malformed {
-            StyleCacheError::Tokenizer(error) => error,
-            _ => return,
+        let StyleCacheError::Tokenizer(error) = malformed else {
+            return;
         };
         assert_eq!(error.span(), crate::ByteSpan::new(5, 7).expect("span"));
 
