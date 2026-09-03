@@ -885,16 +885,21 @@ fn derive_modal_scopes(
             ));
         }
     }
-    let mut derived = BTreeMap::new();
+    let mut derived = modal_roots.iter().map(|root| (*root, *root)).collect::<BTreeMap<_, _>>();
     for placement in placements.iter().filter(|placement| {
-        placement.is_overlay && placement.z_index == 2 && placement.owner_id.is_some()
+        placement.is_overlay && placement.z_index >= 2 && placement.owner_id.is_some()
     }) {
         let Some(owner) = placement.owner_id else {
             continue;
         };
-        let root = nearest_modal_root(owner, &by_id, &modal_roots).ok_or_else(|| {
-            BindingError::invalid_input("native modal overlay has no explicit backdrop owner")
-        })?;
+        let Some(root) = nearest_modal_root(owner, &by_id, &modal_roots) else {
+            if placement.z_index == 2 {
+                return Err(BindingError::invalid_input(
+                    "native modal overlay has no explicit backdrop owner",
+                ));
+            }
+            continue;
+        };
         derived.insert(placement.id, root);
     }
     Ok(derived)
@@ -2565,6 +2570,17 @@ mod tests {
             .expect("modal contextual commit accepted");
         let events = drain_ready_events(&session, 1);
         let applied = events[0].applied.as_ref().expect("applied modal witness");
+        let retained = applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node == "9001")
+            .expect("retained modal placement");
+        assert_eq!(retained.modal_scope.as_ref().map(|scope| scope.node.as_str()), Some("9001"));
+        assert_eq!(
+            retained.modal_scope.as_ref().map(|scope| scope.native_node.as_str()),
+            Some("1")
+        );
         let modal = applied
             .geometry
             .placements

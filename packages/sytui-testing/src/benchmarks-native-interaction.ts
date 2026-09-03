@@ -411,32 +411,20 @@ export function bindNativeBenchmarkModalScope(
     ...modalRegions.map((region) => region.modalScope),
   ];
   const hasScope = existingScopes.some((scope) => scope !== undefined);
-  if (hasScope && existingScopes.some((scope) => scope === undefined)) {
+  if (!hasScope) {
+    throw new BenchmarkFailure(
+      "SYTUI_BENCHMARK_WORKLOAD_FAILED",
+      "native benchmark modal geometry is missing modal scopes",
+    );
+  }
+  if (existingScopes.some((scope) => scope === undefined)) {
     throw new BenchmarkFailure(
       "SYTUI_BENCHMARK_WORKLOAD_FAILED",
       "native benchmark modal geometry published partial modal scopes",
     );
   }
   validateNativeModalScopes(existingScopes, modalScope);
-  if (hasScope) return applied;
-  return Object.freeze({
-    ...applied,
-    geometry: Object.freeze({
-      ...geometry,
-      hitRegions: Object.freeze(
-        hitRegions.map((region) =>
-          region.target.node === modalNodeId ? Object.freeze({ ...region, modalScope }) : region,
-        ),
-      ),
-      placements: Object.freeze(
-        geometry.placements.map((placement) =>
-          placement.node === modalNodeId && !placement.isOverlay
-            ? Object.freeze({ ...placement, modalScope })
-            : placement,
-        ),
-      ),
-    }),
-  });
+  return applied;
 }
 
 function sameNativeRect(left: NativeRect, right: NativeRect): boolean {
@@ -763,6 +751,17 @@ export function runNativeW07Interaction(
     y: 8,
     zIndex: 8,
   });
+  const modalBackdrop: NativeOverlay = Object.freeze({
+    backdrop: true,
+    clipToOwner: false,
+    height: 24,
+    id: "102",
+    owner: "35",
+    width: 80,
+    x: 0,
+    y: 0,
+    zIndex: 2,
+  });
   const baselineSession = createNativeSession({ headless: true });
   let baseline: NativeWorkloadCommit;
   try {
@@ -773,7 +772,7 @@ export function runNativeW07Interaction(
   const baselineFrame = nativeFrameEvidence(baseline.applied);
   const session = createNativeSession({ headless: true });
   try {
-    const applied = commit(session, [modal, popover]);
+    const applied = commit(session, [modal, popover, modalBackdrop]);
     const scopedApplied = Object.freeze({
       ...applied,
       applied: bindNativeBenchmarkModalScope(applied.applied, 4),

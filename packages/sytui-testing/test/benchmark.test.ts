@@ -22,6 +22,7 @@ const nativeModalPlacement: NativeGeometryPlacement = Object.freeze({
   contentRect: { column: 0, height: 1, row: 0, width: 4 },
   generation: "1",
   isOverlay: false,
+  modalScope: nativeModalTarget,
   nativeNode: "4",
   nativeOwner: "3",
   node: "4",
@@ -38,6 +39,7 @@ const nativeModalHitRegion: NativeGeometryHitRegion = Object.freeze({
   owner: nativeModalTarget,
   ownerSpan: { column: 0, height: 1, row: 0, width: 4 },
   paintOrder: 0,
+  modalScope: nativeModalTarget,
   rect: { column: 0, height: 1, row: 0, width: 4 },
   scrollOffset: { columns: 0, rows: 0 },
   target: nativeModalTarget,
@@ -217,7 +219,7 @@ describe("SyTUI Tier A headless benchmarks", () => {
     const applied = nativeModalApplied(nativeModalGeometry);
     const scoped = bindNativeBenchmarkModalScope(applied, 4);
 
-    expect(scoped).not.toBe(applied);
+    expect(scoped).toBe(applied);
     expect(scoped.transaction).toBe(applied.transaction);
     expect(scoped.geometry?.witness).toEqual(nativeModalWitness);
     expect(scoped.geometry?.placements[0]?.modalScope).toEqual(nativeModalTarget);
@@ -225,6 +227,15 @@ describe("SyTUI Tier A headless benchmarks", () => {
   });
 
   it("rejects malformed, partial, and conflicting W07 modal evidence", () => {
+    const missing = nativeModalApplied(
+      Object.freeze({
+        ...nativeModalGeometry,
+        hitRegions: Object.freeze([{ ...nativeModalHitRegion, modalScope: undefined }]),
+        placements: Object.freeze([{ ...nativeModalPlacement, modalScope: undefined }]),
+      }),
+    );
+    expect(() => bindNativeBenchmarkModalScope(missing, 4)).toThrow("missing modal scopes");
+
     const witnessMismatch = nativeModalApplied(
       Object.freeze({
         ...nativeModalGeometry,
@@ -238,7 +249,7 @@ describe("SyTUI Tier A headless benchmarks", () => {
     const partial = nativeModalApplied(
       Object.freeze({
         ...nativeModalGeometry,
-        placements: Object.freeze([{ ...nativeModalPlacement, modalScope: nativeModalTarget }]),
+        hitRegions: Object.freeze([{ ...nativeModalHitRegion, modalScope: undefined }]),
       }),
     );
     expect(() => bindNativeBenchmarkModalScope(partial, 4)).toThrow("partial modal scopes");
