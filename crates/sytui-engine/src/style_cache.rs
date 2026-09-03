@@ -173,6 +173,14 @@ pub struct StyleCacheStats {
     pub entries: usize,
     /// Estimated weighted resident bytes.
     pub weight: usize,
+    /// Total resident list, compilation, and computed-program entries.
+    pub resident_entries: usize,
+    /// Number of interned utility-list entries.
+    pub interned_entries: usize,
+    /// Number of typed compilation entries.
+    pub compilation_entries: usize,
+    /// Number of cached `StyleIR` views.
+    pub style_ir_entries: usize,
     /// Number of source lists lexically parsed by the interner.
     pub parses: usize,
 }
@@ -260,13 +268,11 @@ struct RelationshipContextKey {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct CapabilityGenerations {
     profile: u64,
-    route: u64,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct MotionGenerations {
     profile: u64,
-    route: u64,
     motion: u64,
 }
 
@@ -306,14 +312,12 @@ impl ContextKey {
             }),
             viewport_generation: dependencies.viewport.then_some(context.viewport_generation),
             container_generation: dependencies.container.then_some(context.container_generation),
-            capability_generations: dependencies.profile.then_some(CapabilityGenerations {
-                profile: environment.profile(),
-                route: environment.route(),
-            }),
+            capability_generations: dependencies
+                .profile
+                .then_some(CapabilityGenerations { profile: environment.profile() }),
             route_generation: dependencies.route.then_some(environment.route()),
             motion_generations: dependencies.motion.then_some(MotionGenerations {
                 profile: environment.profile(),
-                route: environment.route(),
                 motion: environment.motion(),
             }),
         }
@@ -332,14 +336,12 @@ impl ContextKey {
             || self
                 .container_generation
                 .is_some_and(|generation| generation != context.container_generation)
-            || self.capability_generations.is_some_and(|generations| {
-                generations.profile != environment.profile()
-                    || generations.route != environment.route()
-            })
+            || self
+                .capability_generations
+                .is_some_and(|generations| generations.profile != environment.profile())
             || self.route_generation.is_some_and(|generation| generation != environment.route())
             || self.motion_generations.is_some_and(|generations| {
                 generations.profile != environment.profile()
-                    || generations.route != environment.route()
                     || generations.motion != environment.motion()
             })
     }
@@ -428,6 +430,13 @@ struct CacheEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct CompilationEntry {
     compilation: StyleValueCompilation,
+    weight: usize,
+    stamp: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct InternedEntry {
+    weight: usize,
     stamp: u64,
 }
 
@@ -437,12 +446,15 @@ pub struct StyleCache<'catalog> {
     interner: StyleUtilityInterner,
     max_entries: usize,
     max_weight: usize,
+    interned: BTreeMap<UtilityInternId, InternedEntry>,
+    interned_lru: BTreeSet<(u64, UtilityInternId)>,
     compilations: BTreeMap<UtilityInternId, CompilationEntry>,
     compilation_lru: BTreeSet<(u64, UtilityInternId)>,
     entries: BTreeMap<(UtilityInternId, ContextKey), CacheEntry>,
     lru: BTreeSet<(u64, UtilityInternId, ContextKey)>,
     next_stamp: u64,
     resident_weight: usize,
+    lexical_parses: usize,
     stats: StyleCacheStats,
 }
 
@@ -482,14 +494,130 @@ impl<'catalog> StyleCache<'catalog> {
             interner: StyleUtilityInterner::new(),
             max_entries,
             max_weight,
+            interned: BTreeMap::new(),
+            interned_lru: BTreeSet::new(),
             compilations: BTreeMap::new(),
             compilation_lru: BTreeSet::new(),
             entries: BTreeMap::new(),
             lru: BTreeSet::new(),
             next_stamp: 0,
             resident_weight: 0,
+            lexical_parses: 0,
             stats: StyleCacheStats::default(),
         }
+    }
+
+    fn reset_residency(&mut self) {
+        self.interned.clear();
+        self.interned_lru.clear();
+        self.compilations.clear();
+        self.compilation_lru.clear();
+        self.entries.clear();
+        self.lru.clear();
+        self.resident_weight = 0;
+        self.interner = StyleUtilityInterner::new();
+    }
+
+    fn intern_source(
+        &mut self,
+        source: &str,
+    ) -> Result<(InternedUtilityList, bool), StyleCacheError> {
+        let estimated_weight = source.len().saturating_add(32);
+        if estimated_weight > self.max_weight {
+            let mut temporary = StyleUtilityInterner::new();
+            let interned = temporary.intern(source)?;
+            self.lexical_parses = self.lexical_parses.saturating_add(1);
+            self.stats.rejected = self.stats.rejected.saturating_add(1);
+            return Ok((interned, false));
+        }
+
+        let previous_parse_count = self.interner.parse_count();
+        let mut recovered_from_full_interner = false;
+        let interned = match self.interner.intern(source) {
+            Ok(interned) => interned,
+            Err(error) if error.kind() == crate::UtilityParseErrorKind::InternerFull => {
+                self.reset_residency();
+                recovered_from_full_interner = true;
+                self.interner.intern(source)?
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let current_parse_count = self.interner.parse_count();
+        if recovered_from_full_interner || current_parse_count > previous_parse_count {
+            self.lexical_parses =
+                self.lexical_parses.saturating_add(if recovered_from_full_interner {
+                    current_parse_count
+                } else {
+                    current_parse_count.saturating_sub(previous_parse_count)
+                });
+        }
+
+        let id = interned.id();
+        if let Some(entry) = self.interned.get(&id) {
+            self.touch_interned(id, entry.stamp);
+            return Ok((interned, true));
+        }
+        let weight = utility_list_weight(&interned);
+        if weight > self.max_weight {
+            self.reset_residency();
+            let mut temporary = StyleUtilityInterner::new();
+            let interned = temporary.intern(source)?;
+            self.lexical_parses = self.lexical_parses.saturating_add(1);
+            self.stats.rejected = self.stats.rejected.saturating_add(1);
+            return Ok((interned, false));
+        }
+        if !self.ensure_room(weight) {
+            let mut temporary = StyleUtilityInterner::new();
+            let interned = temporary.intern(source)?;
+            self.lexical_parses = self.lexical_parses.saturating_add(1);
+            self.stats.rejected = self.stats.rejected.saturating_add(1);
+            return Ok((interned, false));
+        }
+        let stamp = self.allocate_stamp();
+        self.interned_lru.insert((stamp, id));
+        self.interned.insert(id, InternedEntry { weight, stamp });
+        self.resident_weight = self.resident_weight.saturating_add(weight);
+        Ok((interned, true))
+    }
+
+    fn ensure_room(&mut self, weight: usize) -> bool {
+        while self.resident_weight.saturating_add(weight) > self.max_weight {
+            if let Some((stamp, intern_id, context)) = self.lru.pop_first() {
+                if let Some(entry) = self.entries.remove(&(intern_id, context)) {
+                    self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
+                    self.stats.evictions = self.stats.evictions.saturating_add(1);
+                    debug_assert_eq!(entry.stamp, stamp);
+                    continue;
+                }
+            }
+            if let Some((stamp, intern_id)) = self.compilation_lru.pop_first() {
+                if let Some(entry) = self.compilations.remove(&intern_id) {
+                    self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
+                    self.stats.evictions = self.stats.evictions.saturating_add(1);
+                    debug_assert_eq!(entry.stamp, stamp);
+                    continue;
+                }
+            }
+            if !self.interned.is_empty() {
+                // The interner only exposes generation-scoped clearing. A
+                // full reset keeps old handles from ever aliasing new lists.
+                // ponytail: clear the generation instead of adding tombstones; use per-entry
+                // tombstones if cache pressure needs finer-grained retention.
+                self.reset_residency();
+                return false;
+            }
+            return self.resident_weight.saturating_add(weight) <= self.max_weight;
+        }
+        true
+    }
+
+    fn touch_interned(&mut self, id: UtilityInternId, old_stamp: u64) {
+        self.interned_lru.remove(&(old_stamp, id));
+        let stamp = self.allocate_stamp();
+        if let Some(entry) = self.interned.get_mut(&id) {
+            entry.stamp = stamp;
+        }
+        self.interned_lru.insert((stamp, id));
     }
 
     /// Return the style catalog owned by this cache.
@@ -517,7 +645,12 @@ impl<'catalog> StyleCache<'catalog> {
         let mut stats = self.stats;
         stats.entries = self.entries.len();
         stats.weight = self.resident_weight;
-        stats.parses = self.interner.parse_count();
+        stats.resident_entries = self.interned.len() + self.compilations.len() + self.entries.len();
+        stats.interned_entries = self.interned.len();
+        stats.compilation_entries = self.compilations.len();
+        stats.style_ir_entries =
+            self.entries.values().filter(|entry| entry.style_ir.is_some()).count();
+        stats.parses = self.lexical_parses;
         stats
     }
 
@@ -528,7 +661,7 @@ impl<'catalog> StyleCache<'catalog> {
     /// Returns an error when the source is outside the bounded utility grammar
     /// or the interner has reached its entry limit.
     pub fn intern(&mut self, source: &str) -> Result<InternedUtilityList, StyleCacheError> {
-        Ok(self.interner.intern(source)?)
+        Ok(self.intern_source(source)?.0)
     }
 
     /// Return or compile one typed class-list compilation.
@@ -537,8 +670,8 @@ impl<'catalog> StyleCache<'catalog> {
     ///
     /// Returns an error when tokenization or typed value admission fails.
     pub fn compilation(&mut self, source: &str) -> Result<StyleValueCompilation, StyleCacheError> {
-        let interned = self.intern(source)?;
-        self.compilation_for(&interned)
+        let (interned, cacheable) = self.intern_source(source)?;
+        Ok(self.compilation_for(&interned, cacheable)?.0)
     }
 
     /// Return or compile one theme-resolved style program.
@@ -552,15 +685,48 @@ impl<'catalog> StyleCache<'catalog> {
         theme: &StyleTheme,
         context: StyleCacheContext,
     ) -> Result<StyleProgram, StyleCacheError> {
-        let interned = self.intern(source)?;
+        let (interned, mut cacheable) = self.intern_source(source)?;
         let key = self.key(&interned, context);
-        if let Some(program) = self.get_program(key, theme) {
-            return Ok(program);
+        if cacheable {
+            if let Some(program) = self.get_program(key, theme) {
+                return Ok(program);
+            }
         }
         self.stats.misses = self.stats.misses.saturating_add(1);
-        let compilation = self.compilation_for(&interned)?;
+        let (compilation, compilation_cacheable) = self.compilation_for(&interned, cacheable)?;
+        cacheable = cacheable && compilation_cacheable;
         let program = StyleProgram::compile(self.catalog, theme, &compilation);
-        self.insert(key, program.clone(), None);
+        if cacheable {
+            self.insert(key, program.clone(), None);
+        }
+        Ok(program)
+    }
+
+    /// Return or compile one theme-resolved style program from an interned list.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when typed value admission fails.
+    pub fn program_from_interned(
+        &mut self,
+        interned: &InternedUtilityList,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        let key = self.key(interned, context);
+        if self.interned.contains_key(&interned.id()) {
+            if let Some(program) = self.get_program(key, theme) {
+                return Ok(program);
+            }
+        }
+        self.stats.misses = self.stats.misses.saturating_add(1);
+        let cacheable = self.interned.contains_key(&interned.id());
+        let (compilation, compilation_cacheable) = self.compilation_for(interned, cacheable)?;
+        let cacheable = cacheable && compilation_cacheable;
+        let program = StyleProgram::compile(self.catalog, theme, &compilation);
+        if cacheable {
+            self.insert(key, program.clone(), None);
+        }
         Ok(program)
     }
 
@@ -592,32 +758,35 @@ impl<'catalog> StyleCache<'catalog> {
         theme: &StyleTheme,
         context: StyleCacheContext,
     ) -> Result<StyleIR, StyleCacheError> {
-        let interned = self.intern(source)?;
+        let (interned, mut cacheable) = self.intern_source(source)?;
         let key = self.key(&interned, context);
-        if let Some(entry) = self.entries.get(&key) {
-            if entry.program.is_stale(theme) {
-                self.remove(key);
-            } else if let Some(style_ir) = entry.style_ir.clone() {
-                self.stats.hits = self.stats.hits.saturating_add(1);
-                self.touch(key);
-                return Ok(style_ir);
+        if cacheable {
+            if let Some(entry) = self.entries.get(&key) {
+                if entry.program.is_stale(theme) {
+                    self.remove(key);
+                } else if let Some(style_ir) = entry.style_ir.clone() {
+                    self.stats.hits = self.stats.hits.saturating_add(1);
+                    self.touch(key);
+                    return Ok(style_ir);
+                }
             }
         }
-        let program = self.program(source, theme, context)?;
+        let program = self.program_from_interned(&interned, theme, context)?;
+        if cacheable && !self.interned.contains_key(&interned.id()) {
+            cacheable = false;
+        }
         let style_ir = StyleIR::try_from_theme(self.catalog, program.computed())
             .map_err(|error| StyleCacheError::Style(error.to_string()))?;
-        self.insert(key, program, Some(style_ir.clone()));
+        if cacheable {
+            self.insert(key, program, Some(style_ir.clone()));
+        }
         Ok(style_ir)
     }
 
     /// Remove all retained values and reset parser residency.
     pub fn clear(&mut self) {
-        self.compilations.clear();
-        self.compilation_lru.clear();
-        self.entries.clear();
-        self.lru.clear();
-        self.resident_weight = 0;
-        self.interner.clear();
+        self.reset_residency();
+        self.lexical_parses = 0;
     }
 
     /// Remove only programs stale for changed theme dependencies.
@@ -679,16 +848,63 @@ impl<'catalog> StyleCache<'catalog> {
     fn compilation_for(
         &mut self,
         interned: &InternedUtilityList,
-    ) -> Result<StyleValueCompilation, StyleCacheError> {
+        cacheable: bool,
+    ) -> Result<(StyleValueCompilation, bool), StyleCacheError> {
         let id = interned.id();
-        if let Some(entry) = self.compilations.get(&id) {
-            let compilation = entry.compilation.clone();
-            self.touch_compilation(id);
-            return Ok(compilation);
+        if cacheable {
+            if let Some(entry) = self.compilations.get(&id) {
+                let compilation = entry.compilation.clone();
+                self.touch_compilation(id);
+                self.touch_interned_if_resident(id);
+                return Ok((compilation, true));
+            }
         }
-        let compilation = StyleValueCompiler::new(self.catalog).compile_list(interned.parsed())?;
-        self.insert_compilation(id, compilation.clone());
-        Ok(compilation)
+        let compilation =
+            match StyleValueCompiler::new(self.catalog).compile_list(interned.parsed()) {
+                Ok(compilation) => compilation,
+                Err(error) => {
+                    if cacheable {
+                        self.reset_residency();
+                    }
+                    return Err(error.into());
+                }
+            };
+        if !cacheable {
+            return Ok((compilation, false));
+        }
+        let inserted = self.insert_compilation(id, compilation.clone());
+        Ok((compilation, inserted && self.interned.contains_key(&id)))
+    }
+
+    fn touch_interned_if_resident(&mut self, id: UtilityInternId) {
+        let Some(stamp) = self.interned.get(&id).map(|entry| entry.stamp) else { return };
+        self.touch_interned(id, stamp);
+    }
+
+    fn insert_compilation(
+        &mut self,
+        id: UtilityInternId,
+        compilation: StyleValueCompilation,
+    ) -> bool {
+        let weight = compilation_weight(&compilation);
+        if weight > self.max_weight || !self.ensure_room(weight) {
+            self.stats.rejected = self.stats.rejected.saturating_add(1);
+            return false;
+        }
+        self.remove_compilation(id);
+        while self.compilations.len() >= self.max_entries {
+            let Some((stamp, oldest)) = self.compilation_lru.pop_first() else { break };
+            if let Some(entry) = self.compilations.remove(&oldest) {
+                self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
+                self.stats.evictions = self.stats.evictions.saturating_add(1);
+                debug_assert_eq!(entry.stamp, stamp);
+            }
+        }
+        let stamp = self.allocate_stamp();
+        self.compilation_lru.insert((stamp, id));
+        self.resident_weight = self.resident_weight.saturating_add(weight);
+        self.compilations.insert(id, CompilationEntry { compilation, weight, stamp });
+        true
     }
 
     fn get_program(
@@ -709,19 +925,6 @@ impl<'catalog> StyleCache<'catalog> {
         program
     }
 
-    fn insert_compilation(&mut self, id: UtilityInternId, compilation: StyleValueCompilation) {
-        self.remove_compilation(id);
-        while self.compilations.len() >= self.max_entries {
-            let Some((stamp, oldest)) = self.compilation_lru.pop_first() else { break };
-            if let Some(entry) = self.compilations.remove(&oldest) {
-                debug_assert_eq!(entry.stamp, stamp);
-            }
-        }
-        let stamp = self.allocate_stamp();
-        self.compilation_lru.insert((stamp, id));
-        self.compilations.insert(id, CompilationEntry { compilation, stamp });
-    }
-
     fn touch_compilation(&mut self, id: UtilityInternId) {
         let Some(old_stamp) = self.compilations.get(&id).map(|entry| entry.stamp) else { return };
         self.compilation_lru.remove(&(old_stamp, id));
@@ -735,6 +938,7 @@ impl<'catalog> StyleCache<'catalog> {
     fn remove_compilation(&mut self, id: UtilityInternId) {
         if let Some(entry) = self.compilations.remove(&id) {
             self.compilation_lru.remove(&(entry.stamp, id));
+            self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
         }
     }
 
@@ -743,16 +947,18 @@ impl<'catalog> StyleCache<'catalog> {
         key: (UtilityInternId, ContextKey),
         program: StyleProgram,
         style_ir: Option<StyleIR>,
-    ) {
+    ) -> bool {
         let weight = style_weight(&program, style_ir.as_ref());
         if weight > self.max_weight {
             self.stats.rejected = self.stats.rejected.saturating_add(1);
-            return;
+            return false;
         }
         self.remove(key);
-        while self.entries.len() >= self.max_entries
-            || self.resident_weight.saturating_add(weight) > self.max_weight
-        {
+        if !self.ensure_room(weight) {
+            self.stats.rejected = self.stats.rejected.saturating_add(1);
+            return false;
+        }
+        while self.entries.len() >= self.max_entries {
             let Some((stamp, intern_id, context)) = self.lru.pop_first() else { break };
             if let Some(entry) = self.entries.remove(&(intern_id, context)) {
                 self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
@@ -764,6 +970,7 @@ impl<'catalog> StyleCache<'catalog> {
         self.lru.insert((stamp, key.0, key.1));
         self.resident_weight = self.resident_weight.saturating_add(weight);
         self.entries.insert(key, CacheEntry { program, style_ir, weight, stamp });
+        true
     }
 
     fn touch(&mut self, key: (UtilityInternId, ContextKey)) {
@@ -823,6 +1030,33 @@ fn style_weight(program: &StyleProgram, style_ir: Option<&StyleIR>) -> usize {
         .saturating_add(value_weight)
         .saturating_add(dependency_weight)
         .saturating_add(style_ir.map_or(0, |style| style.canonical_bytes().len()))
+        .max(1)
+}
+
+fn utility_list_weight(list: &InternedUtilityList) -> usize {
+    list.source().len().saturating_add(list.tokens().len().saturating_mul(64)).saturating_add(32)
+}
+
+fn compilation_weight(compilation: &StyleValueCompilation) -> usize {
+    let declarations = compilation
+        .declarations()
+        .iter()
+        .map(|declaration| declaration.source_span().len().saturating_add(32))
+        .fold(0usize, usize::saturating_add);
+    let values = compilation
+        .declarations()
+        .iter()
+        .map(|declaration| match declaration.value() {
+            crate::CompiledStyleValue::Static(value) => style_value_weight(value),
+            crate::CompiledStyleValue::Length(length) => std::mem::size_of_val(length),
+            crate::CompiledStyleValue::Slot(slot) => slot.expression().name().len().saturating_add(
+                slot.expression().arguments().iter().map(String::len).sum::<usize>(),
+            ),
+        })
+        .fold(0usize, usize::saturating_add);
+    declarations
+        .saturating_add(values)
+        .saturating_add(compilation.slots().len().saturating_mul(32))
         .max(1)
 }
 
@@ -995,7 +1229,7 @@ mod tests {
         cache.program("text-red", &theme, StyleCacheContext::new()).expect("red");
         cache.program("text-blue", &theme, StyleCacheContext::new()).expect("blue");
         assert_eq!(cache.stats().entries, 1);
-        assert_eq!(cache.stats().evictions, 1);
+        assert_eq!(cache.stats().evictions, 2);
         cache.program("text-blue", &theme, StyleCacheContext::new()).expect("blue hit");
         assert_eq!(cache.stats().hits, 1);
     }
@@ -1018,5 +1252,52 @@ mod tests {
             StyleCacheContext::new().with_state(identity, 1),
         );
         assert_eq!(cache.invalidate_identity(identity), 1);
+    }
+
+    #[test]
+    fn failed_compilation_drops_resident_source_and_recovers() {
+        let mut cache = StyleCache::new(catalog());
+        let valid = cache.intern("text-red").expect("valid source");
+        assert!(cache.intern("unknown-utility").is_ok());
+        let error = cache.compilation("unknown-utility").expect_err("unknown utility");
+        assert_eq!(error.kind(), StyleCacheErrorKind::Compiler);
+        assert_eq!(cache.stats().interned_entries, 0);
+        assert_eq!(cache.stats().compilation_entries, 0);
+        assert!(cache.interner().get(valid.id()).is_none());
+        assert!(cache.interner().get_by_source("unknown-utility").is_none());
+        cache.compilation("text-red").expect("recovered source");
+        assert_eq!(cache.stats().interned_entries, 1);
+        assert_eq!(cache.stats().compilation_entries, 1);
+    }
+
+    #[test]
+    fn full_interner_recovers_without_reusing_stale_handles() {
+        let mut cache = StyleCache::new(catalog());
+        let first = cache.intern("w-[1c]").expect("first source");
+        for value in 2..=crate::MAX_UTILITY_INTERNED_LISTS {
+            let source = format!("w-[{value}c]");
+            cache.intern(&source).expect("bounded source");
+        }
+        let recovered = cache
+            .intern(&format!("w-[{}c]", crate::MAX_UTILITY_INTERNED_LISTS + 1))
+            .expect("recovered source");
+        assert_ne!(first, recovered);
+        assert!(cache.interner().get(first.id()).is_none());
+        assert_eq!(cache.stats().interned_entries, 1);
+        assert_eq!(cache.stats().parses, crate::MAX_UTILITY_INTERNED_LISTS + 1);
+    }
+
+    #[test]
+    fn resident_weight_covers_lists_compilations_programs_and_style_ir() {
+        let limit = 64 * 1024;
+        let mut cache = StyleCache::with_limits(catalog(), 2, limit).expect("limits");
+        let theme = theme(PaintColor::rgb(1, 2, 3));
+        cache.style_ir("text-red", &theme, StyleCacheContext::new()).expect("first style");
+        cache.style_ir("text-blue", &theme, StyleCacheContext::new()).expect("second style");
+        let stats = cache.stats();
+        assert!(stats.weight <= limit);
+        assert_eq!(stats.entries, 2);
+        assert!(stats.resident_entries >= stats.entries);
+        assert_eq!(stats.style_ir_entries, 2);
     }
 }
