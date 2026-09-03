@@ -292,6 +292,13 @@ export type {
 } from "./style-bundle-watcher.ts";
 export { createNativeCustomPaintRegistry } from "./custom-paint.ts";
 export type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
+export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
+export type { NativeStyleRegistryOptions } from "./style-registry.ts";
+export type {
+  NativeStyleRegistryConstructor,
+  NativeStyleRegistryHandle,
+  NativeStyleRegistryRegistrationInput,
+} from "./native-style-registry-private.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 export type {
   NativeBinding,

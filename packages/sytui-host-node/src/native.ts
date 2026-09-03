@@ -25,10 +25,14 @@ import {
   type NativeArtifactIdentity,
 } from "./native-artifact-identity.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
-import { loadedNativeCustomPaintRegistry, loadedNativeSession } from "./native-binding.ts";
-import { styleBundleValidator, type NativeStyleBundleMetadata } from "./native-style-bundle.ts";
-import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
+import {
+  loadedNativeCustomPaintRegistry,
+  loadedNativeSession,
+  loadedNativeStyleRegistryBinding,
+} from "./native-binding.ts";
+import { styleBundleValidator } from "./native-style-bundle.ts";
 import type {
+  NativeBinding,
   NativeBindingCandidate,
   NativeOptionalSessionMethods,
   NativeSessionConstructor,
@@ -39,6 +43,7 @@ import type {
   InputParserEvent,
   InputParserSignal,
 } from "./input-parser-types.ts";
+export type { NativeBinding } from "./native-session-types.ts";
 
 const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
 
@@ -333,15 +338,6 @@ export interface NativeSessionHandle {
   wakeCount(): number;
 }
 
-export interface NativeBinding {
-  /** Verified identity of the artifact that backs this binding. */
-  readonly artifactIdentity?: NativeArtifactIdentity;
-  readonly NativeSession: new () => NativeSessionHandle;
-  readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
-  readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
-  /** Native registry for typed custom PaintIR nodes, when supported. */
-  readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
-}
 export type NativeLoaderErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
   | "SYTUI_NATIVE_ARTIFACT_MISSING"
@@ -875,6 +871,10 @@ export function asNativeBinding(
           ),
         }
       : {}),
+    ...loadedNativeStyleRegistryBinding(
+      candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
+      artifactPath,
+    ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
       return nativeSessionHandle(create.call(null, options), artifactPath, artifactIdentity);

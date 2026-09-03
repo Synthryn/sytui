@@ -22,6 +22,10 @@ import type {
   NativeCustomPaintRegistrationInput,
   NativeCustomPaintRegistryHandle,
 } from "./native-custom-paint-private.ts";
+import type {
+  NativeStyleRegistryHandle,
+  NativeStyleRegistryRegistrationInput,
+} from "./native-style-registry-private.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -281,6 +285,56 @@ export function loadedNativeCustomPaintRegistry(
   return LoadedNativeCustomPaintRegistry;
 }
 
+/** Guard and isolate the mutable native declarative style registry instance. */
+export function loadedNativeStyleRegistry(
+  nativeRegistryConstructor: new () => unknown,
+  artifactPath: string,
+): new () => NativeStyleRegistryHandle {
+  const LoadedNativeStyleRegistry = class LoadedNativeStyleRegistry implements NativeStyleRegistryHandle {
+    readonly #handle: NativeStyleRegistryHandle;
+
+    constructor() {
+      const value: unknown = new nativeRegistryConstructor();
+      if (!isNativeStyleRegistry(value)) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_ARTIFACT_INVALID",
+          "the native StyleIR registry has an invalid shape",
+          artifactPath,
+        );
+      }
+      const receiverGuard = (receiver: unknown): void => {
+        if (receiver !== this) {
+          throw new TypeError("native StyleIR registry method called with an invalid receiver");
+        }
+      };
+      const register = value.register;
+      this.#handle = freeze({
+        register: (registration: NativeStyleRegistryRegistrationInput): unknown => {
+          receiverGuard(this);
+          return Reflect.apply(register, value, [registration]);
+        },
+      });
+      freeze(this);
+    }
+
+    register(registration: NativeStyleRegistryRegistrationInput): unknown {
+      return this.#handle.register(registration);
+    }
+  };
+  freeze(LoadedNativeStyleRegistry.prototype);
+  freeze(LoadedNativeStyleRegistry);
+  return LoadedNativeStyleRegistry;
+}
+
+export function loadedNativeStyleRegistryBinding(
+  nativeRegistryConstructor: (new () => unknown) | undefined,
+  artifactPath: string,
+): { readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle } {
+  return typeof nativeRegistryConstructor === "function"
+    ? { NativeStyleRegistry: loadedNativeStyleRegistry(nativeRegistryConstructor, artifactPath) }
+    : {};
+}
+
 function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {
   if (value === null || typeof value !== "object") return false;
   return (
@@ -288,6 +342,11 @@ function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaint
     typeof nativeCustomPaintMethod(value, "instantiate") === "function" &&
     typeof nativeCustomPaintMethod(value, "node") === "function"
   );
+}
+
+function isNativeStyleRegistry(value: unknown): value is NativeStyleRegistryHandle {
+  if (value === null || typeof value !== "object") return false;
+  return typeof nativeCustomPaintMethod(value, "register") === "function";
 }
 
 function nativeCustomPaintMethod(value: object, key: string): unknown {
