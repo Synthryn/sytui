@@ -149,7 +149,7 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "a62277211c518aad48379a36b7099d057c263beb60f1b9548a3bf14d754e6217",
+      manifestDigest: "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
     }),
   ]),
 });
@@ -249,7 +249,7 @@ const EXPECTED_LIMITS: NativeSliceLimits = Object.freeze({
 });
 const EXPECTED_VECTORS: readonly NativeSliceVector[] = Object.freeze([
   Object.freeze({ id: "mutation-commit", hex: "5359544d000004000100070100000000000000" }),
-  Object.freeze({ id: "event-resize", hex: "5359544500000300010003010000000000000050001800" }),
+  Object.freeze({ id: "event-resize", hex: "5359544500000400010003010000000000000050001800" }),
   Object.freeze({
     id: "mutation-style-parameter",
     hex: "5359544d0000040002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
