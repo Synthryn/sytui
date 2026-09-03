@@ -66,14 +66,18 @@ export class StyleRetention {
     );
   }
 
-  hasCachedResolution(element: UIElement): boolean {
-    return this.#cache.has(this.resolutionKey(element));
+  hasCachedResolution(element: UIElement, includeClassName = true): boolean {
+    return this.#cache.has(this.cacheKey(element, undefined, includeClassName));
   }
 
-  resolve(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
+  resolve(
+    element: UIElement,
+    state?: StyleState,
+    includeClassName = true,
+  ): ReadonlyMap<string, SlicePropertyValue> {
     const style = element.props.style;
-    const className = element.props.className;
-    const key = this.resolutionKey(element, state);
+    const className = includeClassName ? element.props.className : undefined;
+    const key = this.cacheKey(element, state, includeClassName);
     const cached = this.#cache.get(key);
     if (cached !== undefined) {
       this.#cache.delete(key);
@@ -106,9 +110,13 @@ export class StyleRetention {
   }
 
   /** Return only values that differ from the native retained-style defaults. */
-  resolveForHost(element: UIElement, state?: StyleState): ReadonlyMap<string, SlicePropertyValue> {
-    const resolved = this.resolve(element, state);
-    const authored = authoredStyleKeys(element);
+  resolveForHost(
+    element: UIElement,
+    state?: StyleState,
+    includeClassName = true,
+  ): ReadonlyMap<string, SlicePropertyValue> {
+    const resolved = this.resolve(element, state, includeClassName);
+    const authored = authoredStyleKeys(element, includeClassName);
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
       if (!isNativeDefaultStyle(name, value) || authored.all || authored.keys.has(name)) {
@@ -121,6 +129,20 @@ export class StyleRetention {
   clear(): void {
     this.#cache.clear();
     this.#compiler.clear();
+  }
+
+  private cacheKey(
+    element: UIElement,
+    state: StyleState | undefined,
+    includeClassName: boolean,
+  ): string {
+    return styleCacheKey(
+      element.props.style,
+      includeClassName ? element.props.className : undefined,
+      this.#theme,
+      this.#styleEnvironment,
+      state,
+    );
   }
 }
 
@@ -201,13 +223,17 @@ function textValue(value: string): SlicePropertyValue {
   return { kind: "text", value };
 }
 
-function authoredStyleKeys(element: UIElement): {
+function authoredStyleKeys(
+  element: UIElement,
+  includeClassName: boolean,
+): {
   readonly all: boolean;
   readonly keys: ReadonlySet<string>;
 } {
   const keys = new Set<string>();
   const source = propertyRecord(element.props.style);
-  const hasClassName = element.props.className !== undefined && element.props.className !== null;
+  const hasClassName =
+    includeClassName && element.props.className !== undefined && element.props.className !== null;
   if (source === null && !hasClassName) {
     return { all: false, keys };
   }

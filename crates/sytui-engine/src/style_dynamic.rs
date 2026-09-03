@@ -10,6 +10,7 @@ use crate::{
 };
 
 /// Runtime façade for complete dynamic utility class strings.
+#[derive(Clone, Debug)]
 pub struct StyleDynamicClassCompiler<'catalog> {
     cache: StyleCache<'catalog>,
 }
@@ -283,9 +284,8 @@ mod tests {
 
     #[test]
     fn tiny_cache_budget_is_rejected_or_kept_out_of_residency() {
-        let error = StyleDynamicClassCompiler::with_limits(catalog(), 0, 1)
-            .err()
-            .expect("zero entry budget");
+        let error =
+            StyleDynamicClassCompiler::with_limits(catalog(), 0, 1).expect_err("zero entry budget");
         assert_eq!(error.kind(), StyleCacheErrorKind::InvalidBudget);
 
         let theme = theme();

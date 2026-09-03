@@ -33,13 +33,13 @@ export type { SlicePropertyValue } from "./mutation-value-slice.ts";
 
 export const SLICE_MUTATION_MAGIC = [83, 89, 84, 77] as const;
 export const SLICE_MUTATION_HEADER_BYTES = 10;
-export const SLICE_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 2 });
+export const SLICE_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 export const SLICE_MAX_BATCH_BYTES = 1_048_576;
 export const SLICE_MAX_RECORDS = 4_096;
 export const SLICE_MAX_TEXT_BYTES = SLICE_MAX_PROPERTY_BYTES;
 export const SLICE_MAX_BYTES = SLICE_MAX_TEXT_BYTES;
 export const SLICE_MUTATION_TAGS = Object.freeze([
-  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
 ] as const);
 
 const MAX_U64 = (1n << 64n) - 1n;
@@ -116,6 +116,11 @@ export type SliceMutation =
       readonly kind: "set-style-parameter";
       readonly parameter: SliceStyleParameterId;
       readonly value: SliceStyleParameterValue;
+    }>
+  | Readonly<{
+      readonly kind: "set-style-classes";
+      readonly handle: SliceHandle;
+      readonly source: string;
     }>
   | Readonly<{ readonly kind: "commit"; readonly transaction: bigint }>;
 
@@ -297,6 +302,10 @@ function validateBatch(batch: SliceMutationBatch): void {
         validateStyleParameterId(operation.parameter);
         validateStyleParameterValue(operation.value);
         break;
+      case "set-style-classes":
+        validateHandle(operation.handle);
+        encodeText(operation.source);
+        break;
       default:
         throw new SliceMutationError("invalid-operation", "mutation operation kind is unknown");
     }
@@ -320,6 +329,8 @@ function operationTextBytes(operation: SliceMutation): number {
       return encodeText(operation.name).byteLength;
     case "set-style-parameter":
       return styleParameterValueTextBytes(operation.value);
+    case "set-style-classes":
+      return encodeText(operation.source).byteLength;
     case "append":
     case "callback-token":
     case "commit":
@@ -459,6 +470,15 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
       return encodeTextOperation(operation);
     case "set-style-parameter":
       return encodeStyleParameterOperation(operation);
+    case "set-style-classes": {
+      const source = encodeText(operation.source);
+      const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + source.byteLength);
+      bytes[0] = 18;
+      writeHandle(bytes, 1, operation.handle);
+      new DataView(bytes.buffer).setUint32(1 + HANDLE_BYTES, source.byteLength, true);
+      bytes.set(source, 1 + HANDLE_BYTES + 4);
+      return bytes;
+    }
     case "commit": {
       const bytes = new Uint8Array(1 + U64_BYTES);
       bytes[0] = 7;
@@ -609,6 +629,14 @@ function decodeOperation(
       return {
         operation: { kind: "set-style-parameter", parameter: parameter.value, value: value.value },
         offset: value.offset,
+      };
+    }
+    case 18: {
+      const handle = readHandle(view, payloadOffset);
+      const source = readText(view, payloadOffset + HANDLE_BYTES);
+      return {
+        operation: { kind: "set-style-classes", handle, source: source.value },
+        offset: source.offset,
       };
     }
     default:

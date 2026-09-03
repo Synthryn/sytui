@@ -466,6 +466,7 @@ struct InternedEntry {
 }
 
 /// Bounded parsed-list, typed-compilation, and computed-style cache.
+#[derive(Clone, Debug)]
 pub struct StyleCache<'catalog> {
     catalog: &'catalog StyleCatalog,
     interner: StyleUtilityInterner,

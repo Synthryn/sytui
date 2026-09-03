@@ -38,6 +38,8 @@ pub const MUTATION_TAG_INSERT_TEXT: u8 = 15;
 pub const MUTATION_TAG_DELETE_TEXT: u8 = 16;
 /// Update one program-owned typed style parameter.
 pub const MUTATION_TAG_SET_STYLE_PARAMETER: u8 = 17;
+/// Replace one node's complete utility class-list source.
+pub const MUTATION_TAG_SET_STYLE_CLASSES: u8 = 18;
 
 const U64_BYTES: usize = 8;
 
@@ -69,6 +71,7 @@ pub enum Mutation {
     InsertText { handle: HostHandle, offset: u32, text: BoundedText },
     DeleteText { handle: HostHandle, offset: u32, length: u32 },
     SetStyleParameter { parameter: StyleParameterId, value: StyleParameterValue },
+    SetStyleClasses { handle: HostHandle, source: BoundedText },
     Commit { transaction: TransactionId },
 }
 
@@ -313,6 +316,7 @@ fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
                 name.len()
             }
             Mutation::SetStyleParameter { value, .. } => value.encoded_bytes(),
+            Mutation::SetStyleClasses { source, .. } => source.len(),
             _ => 0,
         };
         total.checked_add(operation_bytes).ok_or(CodecError::LengthOverflow.into())
@@ -348,6 +352,7 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
             Mutation::SetStyleParameter { value, .. } => {
                 1 + style_parameter_id_size() + style_parameter_value_size(value)?
             }
+            Mutation::SetStyleClasses { source, .. } => 1 + handle_size() + text_size(source),
             Mutation::InsertText { text, .. } => 1 + handle_size() + U32_BYTES + text_size(text),
             Mutation::DeleteText { .. } => 1 + handle_size() + 2 * U32_BYTES,
             Mutation::Commit { .. } => 1 + U64_BYTES,
@@ -488,6 +493,11 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_style_parameter_id(bytes, *parameter);
             put_style_parameter_value(bytes, value)?;
         }
+        Mutation::SetStyleClasses { handle, source } => {
+            bytes.push(MUTATION_TAG_SET_STYLE_CLASSES);
+            put_handle(bytes, *handle);
+            put_text(bytes, source)?;
+        }
         Mutation::Commit { transaction } => {
             bytes.push(MUTATION_TAG_COMMIT);
             put_u64(bytes, transaction.get());
@@ -568,6 +578,10 @@ fn decode_operation(
         MUTATION_TAG_SET_STYLE_PARAMETER => Ok(Mutation::SetStyleParameter {
             parameter: read_style_parameter_id(bytes, cursor)?,
             value: read_style_parameter_value(bytes, cursor, maximum_text_bytes)?,
+        }),
+        MUTATION_TAG_SET_STYLE_CLASSES => Ok(Mutation::SetStyleClasses {
+            handle: read_handle(bytes, cursor)?,
+            source: read_text(bytes, cursor, maximum_text_bytes)?,
         }),
         MUTATION_TAG_COMMIT => {
             Ok(Mutation::Commit { transaction: TransactionId::new(read_u64(bytes, cursor)?)? })
@@ -670,6 +684,10 @@ fn scan_operation(
             let parameter = read_style_parameter_id(bytes, cursor)?;
             parameter.validate()?;
             scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?
+        }
+        MUTATION_TAG_SET_STYLE_CLASSES => {
+            scan_handle(bytes, cursor)?;
+            scan_text(bytes, cursor, maximum_text_bytes)?
         }
         MUTATION_TAG_COMMIT => {
             TransactionId::new(read_u64(bytes, cursor)?)?;
@@ -1364,7 +1382,7 @@ mod tests {
         let mut bytes = vec![0; MUTATION_HEADER_BYTES];
         bytes[..4].copy_from_slice(&MUTATION_MAGIC);
         bytes[4..6].copy_from_slice(&0_u16.to_le_bytes());
-        bytes[6..8].copy_from_slice(&3_u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&4_u16.to_le_bytes());
         assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
         bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
         bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());
