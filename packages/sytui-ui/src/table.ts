@@ -712,8 +712,8 @@ function tableActiveScrollOffset(
     start,
     end,
     activeIndex,
-    rowHeight + 1,
-    rowHeight + 1,
+    rowHeight,
+    compact ? Math.max(1, columnCount) : 1,
     revealWhenAllMaterialized,
   );
 }

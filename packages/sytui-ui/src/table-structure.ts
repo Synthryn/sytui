@@ -160,7 +160,8 @@ function tableSeparator(
     style: mergeUIStyle(
       mergeLayout(undefined, {
         width: fraction(1),
-        height: cells(1),
+        height: cells(0),
+        overflow: "clip",
       }),
       partStyles?.separator?.style,
     ),
