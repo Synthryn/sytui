@@ -305,6 +305,17 @@ function renderModalInput(
       {state.open ? (
         <overlay layer="modal" style={{ interaction: { focusable: false } }}>
           <Input id={602n} controller={controller} />
+          <view
+            stacking="backdrop"
+            style={{
+              layout: {
+                width: { kind: "cells", value: 0 },
+                height: { kind: "cells", value: 0 },
+                overflow: "clip",
+              },
+              interaction: { disabled: false, focusable: false, pointerEvents: "none" },
+            }}
+          />
         </overlay>
       ) : null}
     </view>

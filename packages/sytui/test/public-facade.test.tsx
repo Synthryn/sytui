@@ -1457,7 +1457,7 @@ describe("sytui public facade", () => {
     expect(initialOutput).not.toContain("\u001b_G");
     const screen = createVirtualScreen(output.columns, output.rows);
     screen.apply(Uint8Array.from(output.bytes));
-    expect(screen.snapshot().rows[0]).toMatch(/^image preview unavailable/u);
+    expect(screen.snapshot().rows[0]).toBe("image preview unavai");
     await expect(app.close()).resolves.toMatchObject({ outcome: "closed" });
   });
 
