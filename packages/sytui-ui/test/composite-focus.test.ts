@@ -252,6 +252,8 @@ describe("@sytui/ui composite focus contracts", () => {
             { keys: [" "] },
             { keys: ["ArrowLeft"] },
             { keys: ["ArrowRight"] },
+            { keys: ["Home"] },
+            { keys: ["End"] },
           ],
         }),
       ]),
