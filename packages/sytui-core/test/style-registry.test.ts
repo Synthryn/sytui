@@ -4,7 +4,10 @@ import {
   createStyleRegistry,
   CURRENT_STYLE_EXTENSION_REVISION,
   CURRENT_STYLE_REGISTRY_REVISION,
+  MAX_STYLE_EXTENSION_UTILITIES,
+  MAX_STYLE_REGISTRY_ENTRIES,
   STYLE_EXTENSION_CONTRACT_ID,
+  STYLE_REGISTRY_CONTRACT_ID,
   type StyleRegistryNativeRegistryAdapter,
   type StyleRegistryRegistrationInput,
 } from "../src/index.ts";
@@ -37,7 +40,7 @@ function nativeSnapshot(input: StyleRegistryRegistrationInput): Record<string, u
   }));
   return {
     catalogRevision: "0.4",
-    contractId: STYLE_EXTENSION_CONTRACT_ID,
+    extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
     extensionBytes: new Uint8Array([2]),
     extensionIdentity: "b".repeat(16),
     extensionRanges: input.extensionRanges ?? [],
@@ -45,14 +48,16 @@ function nativeSnapshot(input: StyleRegistryRegistrationInput): Record<string, u
     properties,
     provenance: {
       catalogRevision: "0.4",
-      contractId: STYLE_EXTENSION_CONTRACT_ID,
+      extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
       extensionRevision: input.extensionRevision,
       namespace: input.namespace,
+      registryContractId: STYLE_REGISTRY_CONTRACT_ID,
       registryRevision: input.revision,
     },
     registryBytes: new Uint8Array([1]),
     registryIdentity: "a".repeat(16),
     registryRevision: input.revision,
+    registryContractId: STYLE_REGISTRY_CONTRACT_ID,
     utilities: [],
     variants: [],
     extensionRevision: input.extensionRevision,
@@ -66,6 +71,7 @@ function resultValue<Value>(result: ContractResult<Value>): Value {
 
 describe("typed StyleIR registry facade", () => {
   it("forwards namespaced declarations and preserves decimal metadata", () => {
+    expect(STYLE_REGISTRY_CONTRACT_ID).not.toBe(STYLE_EXTENSION_CONTRACT_ID);
     let received: StyleRegistryRegistrationInput | undefined;
     const adapter: StyleRegistryNativeRegistryAdapter = {
       register: (input) => {
@@ -105,8 +111,46 @@ describe("typed StyleIR registry facade", () => {
     expect(rejected).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_UNKNOWN_PROPERTY" } });
 
     const forged = createStyleRegistry({
-      register: () => ({ ...nativeSnapshot({ namespace: "plugin.styles" }), contractId: "wrong" }),
+      register: () => ({
+        ...nativeSnapshot({ namespace: "plugin.styles" }),
+        registryContractId: "wrong",
+      }),
     }).register({ namespace: "plugin.styles" });
     expect(forged).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_INVALID_VALUE" } });
+  });
+
+  it("bounds collections before invoking the native adapter", () => {
+    let calls = 0;
+    const registry = createStyleRegistry({
+      register: (input) => {
+        calls += 1;
+        return nativeSnapshot(input);
+      },
+    });
+    const result = registry.register({
+      namespace: "plugin.styles",
+      properties: Array.from({ length: MAX_STYLE_REGISTRY_ENTRIES + 1 }, () => property),
+    });
+    expect(result).toMatchObject({ ok: false, error: { class: "resource-limit" } });
+    expect(calls).toBe(0);
+  });
+
+  it("bounds cumulative extension text before cloning utility declarations", () => {
+    let calls = 0;
+    const registry = createStyleRegistry({
+      register: (input) => {
+        calls += 1;
+        return nativeSnapshot(input);
+      },
+    });
+    const result = registry.register({
+      namespace: "plugin.styles",
+      utilities: Array.from({ length: MAX_STYLE_EXTENSION_UTILITIES }, (_, index) => ({
+        expansion: "p-1 ".repeat(4_096),
+        name: `alias-${index}`,
+      })),
+    });
+    expect(result).toMatchObject({ ok: false, error: { class: "resource-limit" } });
+    expect(calls).toBe(0);
   });
 });

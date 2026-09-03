@@ -3,13 +3,23 @@ import { contractSuccess, type ContractResult } from "@sytui/spec";
 import { normalizeSnapshot, styleRegistryFailure } from "./style-registry-normalize.ts";
 
 const freeze = Object.freeze;
+const TEXT_ENCODER = new TextEncoder();
+export const MAX_STYLE_REGISTRY_BYTES = 256 * 1024;
+export const MAX_STYLE_EXTENSION_BYTES = 512 * 1024;
+export const MAX_STYLE_REGISTRY_ENTRIES = 512;
+export const MAX_STYLE_EXTENSION_RANGES = 64;
+export const MAX_STYLE_EXTENSION_UTILITIES = 128;
+export const MAX_STYLE_EXTENSION_VARIANTS = 64;
+const MAX_STYLE_NESTING = 16;
 
-/** Stable contract identity shared by the Rust registry and its adapters. */
+/** Stable identity for canonical StyleRegistry metadata and bytes. */
+export const STYLE_REGISTRY_CONTRACT_ID = "sytui.style-registry" as const;
+/** Stable identity for declarative utility and variant bytes. */
 export const STYLE_EXTENSION_CONTRACT_ID = "sytui.style-extensions" as const;
-/** Compatibility spelling for callers that name the complete registry. */
-export const STYLE_REGISTRY_CONTRACT_ID = STYLE_EXTENSION_CONTRACT_ID;
 /** Current canonical `StyleRegistry` wire revision consumed by the engine. */
 export const CURRENT_STYLE_REGISTRY_REVISION = "0.3" as const;
+/** Current canonical StyleIR catalog revision used for admission metadata. */
+export const CURRENT_STYLE_CATALOG_REVISION = "0.4" as const;
 /** Current declarative utility/variant revision consumed by the engine. */
 export const CURRENT_STYLE_EXTENSION_REVISION = "0.1" as const;
 export const CURRENT_STYLE_EXTENSIONS_REVISION = CURRENT_STYLE_EXTENSION_REVISION;
@@ -285,7 +295,8 @@ export interface StyleVariantMetadata {
 }
 
 export interface StyleRegistryProvenance {
-  readonly contractId: typeof STYLE_EXTENSION_CONTRACT_ID;
+  readonly registryContractId: typeof STYLE_REGISTRY_CONTRACT_ID;
+  readonly extensionContractId: typeof STYLE_EXTENSION_CONTRACT_ID;
   readonly namespace: string;
   readonly registryRevision: string;
   readonly extensionRevision: string;
@@ -293,7 +304,8 @@ export interface StyleRegistryProvenance {
 }
 
 export interface StyleRegistrySnapshot {
-  readonly contractId: typeof STYLE_EXTENSION_CONTRACT_ID;
+  readonly registryContractId: typeof STYLE_REGISTRY_CONTRACT_ID;
+  readonly extensionContractId: typeof STYLE_EXTENSION_CONTRACT_ID;
   readonly namespace: string;
   readonly registryRevision: string;
   readonly extensionRevision: string;
@@ -345,6 +357,7 @@ export function createStyleRegistry(
     registration: StyleRegistryRegistrationInput,
   ): ContractResult<StyleRegistrySnapshot> => {
     try {
+      preflightRegistration(registration, defaults);
       const input = nativeRegistrationInput(registration, defaults);
       const value = normalizeSnapshot(adapter.register(input), input);
       return contractSuccess(value);
@@ -360,6 +373,167 @@ export const createStyleRegistryExtension = createStyleRegistry;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+interface RegistrationBudget {
+  registry: number;
+  extension: number;
+}
+
+function preflightRegistration(
+  input: unknown,
+  defaults: Readonly<{
+    readonly namespace: string;
+    readonly revision: string;
+    readonly extensionRevision: string;
+  }>,
+): void {
+  if (!isRecord(input)) throw new TypeError("style registry registration must be an object");
+  const budget: RegistrationBudget = { extension: 0, registry: 0 };
+  const source = input;
+  preflightText(sourceValue(source, "namespace") ?? defaults.namespace, budget, "both");
+  preflightText(sourceValue(source, "revision") ?? defaults.revision, budget, "both");
+  preflightText(
+    sourceValue(source, "extensionRevision") ?? defaults.extensionRevision,
+    budget,
+    "extension",
+  );
+  const properties = preflightCollection(
+    sourceValue(source, "properties") ?? sourceValue(source, "entries"),
+    MAX_STYLE_REGISTRY_ENTRIES,
+    "style registry properties",
+  );
+  const ranges = preflightCollection(
+    sourceValue(source, "extensionRanges") ?? sourceValue(source, "ranges"),
+    MAX_STYLE_EXTENSION_RANGES,
+    "style registry extension ranges",
+  );
+  const utilities = preflightCollection(
+    sourceValue(source, "utilities"),
+    MAX_STYLE_EXTENSION_UTILITIES,
+    "style registry utilities",
+  );
+  const variants = preflightCollection(
+    sourceValue(source, "variants"),
+    MAX_STYLE_EXTENSION_VARIANTS,
+    "style registry variants",
+  );
+  preflightValues(properties, budget, "registry");
+  preflightValues(ranges, budget, "registry");
+  preflightValues(utilities, budget, "extension");
+  preflightValues(variants, budget, "extension");
+  preflightValues([sourceValue(source, "property")], budget, "registry");
+  preflightValues(
+    [sourceValue(source, "utility"), sourceValue(source, "variant")],
+    budget,
+    "extension",
+  );
+  if (budget.registry > MAX_STYLE_REGISTRY_BYTES) {
+    throw new RangeError("style registry declaration exceeds its byte budget");
+  }
+  if (budget.extension > MAX_STYLE_EXTENSION_BYTES) {
+    throw new RangeError("style extension declaration exceeds its byte budget");
+  }
+}
+
+function preflightCollection(
+  value: unknown,
+  maximum: number,
+  label: string,
+): readonly unknown[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isUnknownArray(value)) throw new TypeError(`${label} must be an array`);
+  if (value.length > maximum) throw new RangeError(`${label} exceeds its limit`);
+  return value;
+}
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function preflightValues(
+  values: readonly unknown[] | undefined,
+  budget: RegistrationBudget,
+  target: "registry" | "extension" | "both",
+): void {
+  if (values === undefined) return;
+  for (const value of values) preflightValue(value, budget, target, 0);
+}
+
+function preflightValue(
+  value: unknown,
+  budget: RegistrationBudget,
+  target: "registry" | "extension" | "both",
+  depth: number,
+): void {
+  if (
+    value === undefined ||
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number"
+  ) {
+    return;
+  }
+  if (depth > MAX_STYLE_NESTING)
+    throw new RangeError("style registry declaration nesting exceeds its limit");
+  if (typeof value === "string") {
+    addBudget(budget, TEXT_ENCODER.encode(value).byteLength + 4, target);
+    return;
+  }
+  if (value instanceof Uint8Array) {
+    addBudget(budget, value.byteLength + 4, target);
+    return;
+  }
+  if (Array.isArray(value)) {
+    addBudget(budget, 16, target);
+    for (const entry of value) preflightValue(entry, budget, target, depth + 1);
+    return;
+  }
+  if (!isRecord(value))
+    throw new TypeError("style registry declaration contains an unsupported value");
+  addBudget(budget, 32, target);
+  for (const entry of Object.values(value)) preflightValue(entry, budget, target, depth + 1);
+}
+
+function preflightText(
+  value: unknown,
+  budget: RegistrationBudget,
+  target: "registry" | "extension" | "both",
+): void {
+  if (typeof value !== "string") throw new TypeError("style registry text field was malformed");
+  preflightValue(value, budget, target, 0);
+}
+
+function addBudget(
+  budget: RegistrationBudget,
+  amount: number,
+  target: "registry" | "extension" | "both",
+): void {
+  if (target === "registry" || target === "both") {
+    budget.registry = boundedBudgetSum(
+      budget.registry,
+      amount,
+      MAX_STYLE_REGISTRY_BYTES,
+      "style registry declaration",
+    );
+  }
+  if (target === "extension" || target === "both") {
+    budget.extension = boundedBudgetSum(
+      budget.extension,
+      amount,
+      MAX_STYLE_EXTENSION_BYTES,
+      "style extension declaration",
+    );
+  }
+}
+
+function boundedBudgetSum(current: number, amount: number, maximum: number, label: string): number {
+  if (amount > maximum - current) throw new RangeError(`${label} exceeds its byte budget`);
+  return current + amount;
+}
+
+function sourceValue(source: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.entries(source).find(([entryKey]) => entryKey === key)?.[1];
 }
 
 function nativeRegistrationInput(

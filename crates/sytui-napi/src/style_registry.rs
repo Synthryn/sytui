@@ -6,8 +6,8 @@
 
 use std::sync::Mutex;
 
-use napi::JsValue;
-use napi::bindgen_prelude::{Array, Buffer, Object, Unknown, ValueType};
+use napi::bindgen_prelude::{Array, Buffer, Object, Uint8Array, Unknown, ValueType};
+use napi::{JsString, JsValue};
 use napi_derive::napi;
 use sytui_engine::{
     CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_REGISTRY_REVISION, LayoutLength,
@@ -28,6 +28,8 @@ use sytui_protocol::Revision;
 use crate::{BindingError, BindingResult};
 
 const MAX_STYLE_REGISTRY_INPUT_BYTES: usize = MAX_STYLE_REGISTRY_BYTES;
+const MAX_STYLE_EXTENSION_INPUT_BYTES: usize = sytui_engine::MAX_STYLE_EXTENSION_BYTES;
+const STYLE_REGISTRY_CONTRACT_ID: &str = "sytui.style-registry";
 
 /// A bounded extension-property range returned by native admission.
 #[derive(Debug, Clone)]
@@ -179,7 +181,8 @@ pub struct NativeStyleVariant {
 #[derive(Debug, Clone)]
 #[napi(object)]
 pub struct NativeStyleRegistryProvenance {
-    pub contract_id: String,
+    pub registry_contract_id: String,
+    pub extension_contract_id: String,
     pub namespace: String,
     pub registry_revision: String,
     pub extension_revision: String,
@@ -189,7 +192,8 @@ pub struct NativeStyleRegistryProvenance {
 /// Immutable inspection/admission result for a declarative style registry.
 #[napi(object)]
 pub struct NativeStyleRegistrySnapshot {
-    pub contract_id: String,
+    pub registry_contract_id: String,
+    pub extension_contract_id: String,
     pub namespace: String,
     pub registry_revision: String,
     pub extension_revision: String,
@@ -278,6 +282,642 @@ struct ParsedRegistration {
     variants: Vec<StyleVariantDefinition>,
 }
 
+#[derive(Default)]
+struct InputBudget {
+    registry: usize,
+    extension: usize,
+}
+
+impl InputBudget {
+    fn add(&mut self, amount: usize, target: BudgetTarget, label: &str) -> BindingResult<()> {
+        match target {
+            BudgetTarget::Registry => {
+                Self::add_one(&mut self.registry, amount, MAX_STYLE_REGISTRY_INPUT_BYTES, label)
+            }
+            BudgetTarget::Extension => {
+                Self::add_one(&mut self.extension, amount, MAX_STYLE_EXTENSION_INPUT_BYTES, label)
+            }
+            BudgetTarget::Both => {
+                Self::add_one(&mut self.registry, amount, MAX_STYLE_REGISTRY_INPUT_BYTES, label)?;
+                Self::add_one(&mut self.extension, amount, MAX_STYLE_EXTENSION_INPUT_BYTES, label)
+            }
+        }
+    }
+
+    fn add_one(total: &mut usize, amount: usize, maximum: usize, label: &str) -> BindingResult<()> {
+        if amount > maximum.saturating_sub(*total) {
+            return Err(BindingError::invalid_input(format!("{label} exceeds its byte budget")));
+        }
+        *total += amount;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum BudgetTarget {
+    Registry,
+    Extension,
+    Both,
+}
+
+fn preflight_registration(object: &Object<'_>) -> BindingResult<()> {
+    ensure_record(object, "style registry registration")?;
+    let mut budget = InputBudget::default();
+    preflight_text_field(
+        object,
+        &["namespace"],
+        MAX_STYLE_NAMESPACE_BYTES,
+        BudgetTarget::Both,
+        &mut budget,
+        "style registry namespace",
+    )?;
+    preflight_text_field(
+        object,
+        &["revision", "registryRevision"],
+        64,
+        BudgetTarget::Both,
+        &mut budget,
+        "style registry revision",
+    )?;
+    preflight_text_field(
+        object,
+        &["extensionRevision", "extension_revision"],
+        64,
+        BudgetTarget::Extension,
+        &mut budget,
+        "style extension revision",
+    )?;
+    if let Some(array) = optional_array(object, &["extensionRanges", "extension_ranges", "ranges"])?
+    {
+        bounded_count(array.len(), MAX_STYLE_EXTENSION_RANGES, "style extension range")?;
+        for index in 0..array.len() {
+            preflight_range(&array_object(&array, index, "style extension range")?, &mut budget)?;
+        }
+    }
+    if let Some(array) = optional_array(object, &["properties", "entries"])? {
+        bounded_count(array.len(), MAX_STYLE_REGISTRY_ENTRIES, "style registry property")?;
+        for index in 0..array.len() {
+            preflight_property(
+                &array_object(&array, index, "style registry property")?,
+                &mut budget,
+            )?;
+        }
+    }
+    if let Some(array) = optional_array(object, &["utilities"])? {
+        bounded_count(array.len(), MAX_STYLE_EXTENSION_UTILITIES, "style extension utility")?;
+        for index in 0..array.len() {
+            preflight_utility(
+                &array_object(&array, index, "style extension utility")?,
+                &mut budget,
+            )?;
+        }
+    }
+    if let Some(array) = optional_array(object, &["variants"])? {
+        bounded_count(array.len(), MAX_STYLE_EXTENSION_VARIANTS, "style extension variant")?;
+        for index in 0..array.len() {
+            preflight_variant(
+                &array_object(&array, index, "style extension variant")?,
+                &mut budget,
+            )?;
+        }
+    }
+    if let Some(property) = optional_object(object, &["property"])? {
+        preflight_property(&property, &mut budget)?;
+    }
+    if let Some(utility) = optional_object(object, &["utility"])? {
+        preflight_utility(&utility, &mut budget)?;
+    }
+    if let Some(variant) = optional_object(object, &["variant"])? {
+        preflight_variant(&variant, &mut budget)?;
+    }
+    Ok(())
+}
+
+fn preflight_range(object: &Object<'_>, budget: &mut InputBudget) -> BindingResult<()> {
+    budget.add(16, BudgetTarget::Registry, "style registry range")?;
+    preflight_text_field(
+        object,
+        &["namespace"],
+        MAX_STYLE_NAMESPACE_BYTES,
+        BudgetTarget::Registry,
+        budget,
+        "style registry range namespace",
+    )?;
+    Ok(())
+}
+
+fn preflight_property(object: &Object<'_>, budget: &mut InputBudget) -> BindingResult<()> {
+    budget.add(64, BudgetTarget::Registry, "style registry property")?;
+    preflight_text_field(
+        object,
+        &["namespace"],
+        MAX_STYLE_NAMESPACE_BYTES,
+        BudgetTarget::Registry,
+        budget,
+        "style property namespace",
+    )?;
+    preflight_text_field(
+        object,
+        &["name"],
+        MAX_STYLE_PROPERTY_NAME_BYTES,
+        BudgetTarget::Registry,
+        budget,
+        "style property name",
+    )?;
+    let value_type =
+        required_object(object, &["valueType", "value_type"], "style property value type")?;
+    preflight_value_type(&value_type, budget)?;
+    let initial_value = required_object(
+        object,
+        &["initialValue", "initial_value", "defaultValue"],
+        "style property initial value",
+    )?;
+    preflight_style_value(&initial_value, budget, BudgetTarget::Registry)?;
+    for keys in [
+        &["inheritance"][..],
+        &["fallback"][..],
+        &["access"][..],
+        &["dependency"][..],
+        &["unknownPolicy", "unknown_policy"][..],
+        &["generation"][..],
+        &["family"][..],
+        &["invalidation"][..],
+    ] {
+        preflight_text_field(
+            object,
+            keys,
+            MAX_STYLE_PROPERTY_NAME_BYTES,
+            BudgetTarget::Registry,
+            budget,
+            "style property metadata",
+        )?;
+    }
+    if let Some(support) = optional_object(object, &["support"])? {
+        budget.add(16, BudgetTarget::Registry, "style property support")?;
+        preflight_text_field(
+            &support,
+            &["kind"],
+            MAX_STYLE_PROPERTY_NAME_BYTES,
+            BudgetTarget::Registry,
+            budget,
+            "style property support",
+        )?;
+        preflight_text_field(
+            &support,
+            &["reason"],
+            MAX_STYLE_INITIAL_VALUE_BYTES,
+            BudgetTarget::Registry,
+            budget,
+            "style property support reason",
+        )?;
+    }
+    Ok(())
+}
+
+fn preflight_value_type(object: &Object<'_>, budget: &mut InputBudget) -> BindingResult<()> {
+    budget.add(16, BudgetTarget::Registry, "style value type")?;
+    let kind = preflight_text_field(
+        object,
+        &["kind"],
+        MAX_STYLE_PROPERTY_NAME_BYTES,
+        BudgetTarget::Registry,
+        budget,
+        "style value type kind",
+    )?;
+    let Some(kind) = kind else { return Ok(()) };
+    match kind.as_str() {
+        "integer" => {
+            preflight_text_field(
+                object,
+                &["min"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style integer minimum",
+            )?;
+            preflight_text_field(
+                object,
+                &["max"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style integer maximum",
+            )?;
+        }
+        "fixed-point" => {
+            preflight_text_field(
+                object,
+                &["minRaw", "min_raw"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style fixed-point minimum",
+            )?;
+            preflight_text_field(
+                object,
+                &["maxRaw", "max_raw"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style fixed-point maximum",
+            )?;
+        }
+        "fraction" => {
+            preflight_text_field(
+                object,
+                &["maxDenominator", "max_denominator"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style fraction denominator",
+            )?;
+            preflight_text_field(
+                object,
+                &["minNumerator", "min_numerator"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style fraction minimum",
+            )?;
+            preflight_text_field(
+                object,
+                &["maxNumerator", "max_numerator"],
+                64,
+                BudgetTarget::Registry,
+                budget,
+                "style fraction maximum",
+            )?;
+        }
+        "text" | "bytes" => {
+            budget.add(8, BudgetTarget::Registry, "style value type")?;
+        }
+        "enum" => {
+            let Some(values) = optional_array(object, &["values"])? else { return Ok(()) };
+            bounded_count(values.len(), MAX_STYLE_ENUM_VALUES, "style enum value")?;
+            for index in 0..values.len() {
+                preflight_array_text(
+                    &values,
+                    index,
+                    MAX_STYLE_INITIAL_VALUE_BYTES,
+                    budget,
+                    BudgetTarget::Registry,
+                    "style enum value",
+                )?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn preflight_style_value(
+    object: &Object<'_>,
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+) -> BindingResult<()> {
+    budget.add(16, target, "style value")?;
+    let Some(kind) = preflight_text_field(
+        object,
+        &["kind"],
+        MAX_STYLE_PROPERTY_NAME_BYTES,
+        target,
+        budget,
+        "style value kind",
+    )?
+    else {
+        return Ok(());
+    };
+    match kind.as_str() {
+        "integer" | "fixed-point" | "text" | "enum" => {
+            preflight_text_field(
+                object,
+                &["value", "raw"],
+                MAX_STYLE_INITIAL_VALUE_BYTES,
+                target,
+                budget,
+                "style value text",
+            )?;
+        }
+        "fraction" => {
+            preflight_text_field(
+                object,
+                &["numerator"],
+                64,
+                target,
+                budget,
+                "style fraction numerator",
+            )?;
+            preflight_text_field(
+                object,
+                &["denominator"],
+                64,
+                target,
+                budget,
+                "style fraction denominator",
+            )?;
+        }
+        "length" => {
+            if let Some(value) = optional_object(object, &["value"])? {
+                budget.add(16, target, "style length value")?;
+                preflight_text_field(
+                    &value,
+                    &["kind"],
+                    MAX_STYLE_PROPERTY_NAME_BYTES,
+                    target,
+                    budget,
+                    "style length kind",
+                )?;
+            }
+        }
+        "color" => {
+            budget.add(16, target, "style color value")?;
+        }
+        "semantic-color" => {
+            let Some(value) = optional_raw(object, &["value"])? else { return Ok(()) };
+            if value.get_type().map_err(|_| raw_error("style semantic color value"))?
+                == ValueType::String
+            {
+                preflight_text_field(
+                    object,
+                    &["value"],
+                    MAX_STYLE_INITIAL_VALUE_BYTES,
+                    target,
+                    budget,
+                    "style semantic color value",
+                )?;
+            } else if let Some(value) = optional_object(object, &["value"])? {
+                preflight_style_value_object(&value, budget, target)?;
+            }
+        }
+        "bytes" => {
+            preflight_bytes_field(object, &["value"], budget, target)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn preflight_style_value_object(
+    object: &Object<'_>,
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+) -> BindingResult<()> {
+    budget.add(16, target, "style nested value")?;
+    let kind = preflight_text_field(
+        object,
+        &["kind"],
+        MAX_STYLE_PROPERTY_NAME_BYTES,
+        target,
+        budget,
+        "style nested value kind",
+    )?;
+    if kind.as_deref() == Some("token") {
+        preflight_text_field(
+            object,
+            &["name"],
+            MAX_STYLE_PROPERTY_NAME_BYTES,
+            target,
+            budget,
+            "style nested value name",
+        )?;
+    }
+    Ok(())
+}
+
+fn preflight_utility(object: &Object<'_>, budget: &mut InputBudget) -> BindingResult<()> {
+    budget.add(48, BudgetTarget::Extension, "style extension utility")?;
+    preflight_text_field(
+        object,
+        &["name", "utility"],
+        MAX_STYLE_EXTENSION_NAME_BYTES,
+        BudgetTarget::Extension,
+        budget,
+        "style extension utility name",
+    )?;
+    preflight_text_field(
+        object,
+        &["value"],
+        MAX_STYLE_EXTENSION_VALUE_BYTES,
+        BudgetTarget::Extension,
+        budget,
+        "style extension utility value",
+    )?;
+    preflight_text_field(
+        object,
+        &["expansion"],
+        MAX_CLASS_NAME_LENGTH,
+        BudgetTarget::Extension,
+        budget,
+        "style extension utility expansion",
+    )?;
+    if let Some(property) = optional_raw(object, &["property"])? {
+        match property.get_type().map_err(|_| raw_error("style utility property"))? {
+            ValueType::String => {
+                preflight_text_field(
+                    object,
+                    &["property"],
+                    MAX_STYLE_PROPERTY_NAME_BYTES,
+                    BudgetTarget::Extension,
+                    budget,
+                    "style utility property",
+                )?;
+            }
+            ValueType::Object => {
+                if let Some(reference) = optional_object(object, &["property"])? {
+                    preflight_text_field(
+                        &reference,
+                        &["name"],
+                        MAX_STYLE_PROPERTY_NAME_BYTES,
+                        BudgetTarget::Extension,
+                        budget,
+                        "style utility property",
+                    )?;
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(values) = optional_array(object, &["values"])? {
+        bounded_count(values.len(), MAX_STYLE_EXTENSION_VALUES, "style extension utility value")?;
+        for index in 0..values.len() {
+            preflight_array_text(
+                &values,
+                index,
+                MAX_STYLE_EXTENSION_VALUE_BYTES,
+                budget,
+                BudgetTarget::Extension,
+                "style extension utility value",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn preflight_variant(object: &Object<'_>, budget: &mut InputBudget) -> BindingResult<()> {
+    budget.add(48, BudgetTarget::Extension, "style extension variant")?;
+    preflight_text_field(
+        object,
+        &["name", "prefix"],
+        MAX_STYLE_EXTENSION_NAME_BYTES,
+        BudgetTarget::Extension,
+        budget,
+        "style extension variant name",
+    )?;
+    let Some(source) = optional_object(object, &["source"])? else { return Ok(()) };
+    budget.add(16, BudgetTarget::Extension, "style extension variant source")?;
+    let Some(kind) = preflight_text_field(
+        &source,
+        &["kind", "type"],
+        MAX_STYLE_PROPERTY_NAME_BYTES,
+        BudgetTarget::Extension,
+        budget,
+        "style extension variant source kind",
+    )?
+    else {
+        return Ok(());
+    };
+    match kind.as_str() {
+        "catalog" | "alias" => {
+            preflight_text_field(
+                &source,
+                &["catalog", "prefix", "name"],
+                MAX_STYLE_EXTENSION_NAME_BYTES,
+                BudgetTarget::Extension,
+                budget,
+                "style extension variant catalog source",
+            )?;
+        }
+        "context" => {
+            if let Some(value) = optional_object(&source, &["value"])? {
+                preflight_style_value(&value, budget, BudgetTarget::Extension)?;
+            }
+        }
+        "capability" => {
+            preflight_text_field(
+                &source,
+                &["capability"],
+                MAX_STYLE_PROPERTY_NAME_BYTES,
+                BudgetTarget::Extension,
+                budget,
+                "style extension variant capability",
+            )?;
+        }
+        "selector" => {
+            preflight_text_field(
+                &source,
+                &["selector"],
+                MAX_STYLE_EXTENSION_VALUE_BYTES,
+                BudgetTarget::Extension,
+                budget,
+                "style extension variant selector",
+            )?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn preflight_text_field(
+    object: &Object<'_>,
+    keys: &[&str],
+    maximum: usize,
+    target: BudgetTarget,
+    budget: &mut InputBudget,
+    label: &str,
+) -> BindingResult<Option<String>> {
+    let Some(key) = present_key(object, keys)? else { return Ok(None) };
+    let value = object
+        .get::<Unknown>(key)
+        .map_err(|_| raw_error(label))?
+        .ok_or_else(|| raw_error(label))?;
+    if value.get_type().map_err(|_| raw_error(label))? != ValueType::String {
+        return Err(raw_error(label));
+    }
+    let string = object
+        .get::<JsString>(key)
+        .map_err(|_| raw_error(label))?
+        .ok_or_else(|| raw_error(label))?;
+    let bytes = string.utf8_len().map_err(|_| raw_error(label))?;
+    if bytes > maximum {
+        return Err(BindingError::invalid_input(format!("{label} exceeds its byte limit")));
+    }
+    budget.add(bytes + 4, target, label)?;
+    Ok(Some(
+        object.get::<String>(key).map_err(|_| raw_error(label))?.ok_or_else(|| raw_error(label))?,
+    ))
+}
+
+fn preflight_array_text(
+    array: &Array<'_>,
+    index: u32,
+    maximum: usize,
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+    label: &str,
+) -> BindingResult<()> {
+    let value = array
+        .get::<Unknown>(index)
+        .map_err(|_| raw_error(label))?
+        .ok_or_else(|| raw_error(label))?;
+    if value.get_type().map_err(|_| raw_error(label))? != ValueType::String {
+        return Err(raw_error(label));
+    }
+    let string = array
+        .get::<JsString>(index)
+        .map_err(|_| raw_error(label))?
+        .ok_or_else(|| raw_error(label))?;
+    let bytes = string.utf8_len().map_err(|_| raw_error(label))?;
+    if bytes > maximum {
+        return Err(BindingError::invalid_input(format!("{label} exceeds its byte limit")));
+    }
+    budget.add(bytes + 4, target, label)
+}
+
+fn preflight_bytes_field(
+    object: &Object<'_>,
+    keys: &[&str],
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+) -> BindingResult<()> {
+    let Some(value) = optional_raw(object, keys)? else { return Ok(()) };
+    if value.is_buffer().map_err(|_| raw_error("style byte value"))? {
+        let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
+        let buffer = object
+            .get::<Buffer>(key)
+            .map_err(|_| raw_error("style byte value"))?
+            .ok_or_else(|| raw_error("style byte value"))?;
+        if buffer.len() > MAX_STYLE_INITIAL_BYTES {
+            return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
+        }
+        return budget.add(buffer.len() + 4, target, "style byte value");
+    }
+    if value.is_typedarray().map_err(|_| raw_error("style byte value"))? {
+        let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
+        let bytes = object
+            .get::<Uint8Array>(key)
+            .map_err(|_| raw_error("style byte value"))?
+            .ok_or_else(|| raw_error("style byte value"))?;
+        if bytes.len() > MAX_STYLE_INITIAL_BYTES {
+            return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
+        }
+        return budget.add(bytes.len() + 4, target, "style byte value");
+    }
+    if !value.is_array().map_err(|_| raw_error("style byte value"))? {
+        return Err(raw_error("style byte value"));
+    }
+    let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
+    let array = object
+        .get::<Array>(key)
+        .map_err(|_| raw_error("style byte value"))?
+        .ok_or_else(|| raw_error("style byte value"))?;
+    bounded_count(array.len(), MAX_STYLE_INITIAL_BYTES, "style byte value")?;
+    budget.add(
+        usize::try_from(array.len()).map_err(|_| raw_error("style byte value"))? + 4,
+        target,
+        "style byte value",
+    )
+}
+
 fn append_registration(
     state: Option<&RegistryState>,
     registration: ParsedRegistration,
@@ -332,9 +972,88 @@ fn append_registration(
 }
 
 fn build_snapshot(state: &RegistryState) -> napi::Result<NativeStyleRegistrySnapshot> {
-    CURRENT_STYLE_REGISTRY_REVISION.require_compatible(state.revision).map_err(|error| {
-        BindingError::invalid_input(format!("style registry revision is incompatible: {error}"))
-    })?;
+    let (registry, catalog, extensions) = admit_state(state)?;
+    let registry_bytes = registry.canonical_bytes().map_err(|error| registry_error(&error))?;
+    let extension_bytes = extensions.canonical_bytes().map_err(|error| extension_error(&error))?;
+    if registry_bytes.len() > MAX_STYLE_REGISTRY_INPUT_BYTES {
+        return Err(
+            BindingError::invalid_input("style registry payload exceeds its byte limit").into()
+        );
+    }
+    if extension_bytes.len() > MAX_STYLE_EXTENSION_INPUT_BYTES {
+        return Err(
+            BindingError::invalid_input("style extension payload exceeds its byte limit").into()
+        );
+    }
+    let properties = registry
+        .entries()
+        .iter()
+        .map(|entry| {
+            let record = state
+                .properties
+                .iter()
+                .find(|property| property.metadata.id() == entry.id())
+                .ok_or_else(|| {
+                    BindingError::internal("style registry property metadata disappeared")
+                })?;
+            native_property(&catalog, entry, record)
+        })
+        .collect::<BindingResult<Vec<_>>>()?;
+    let utilities = extensions.utilities().map(native_utility).collect::<Vec<_>>();
+    let variants = extensions
+        .variants()
+        .map(|variant| native_variant(&extensions, &catalog, variant))
+        .collect::<BindingResult<Vec<_>>>()?;
+    let ranges = registry.extension_ranges().iter().map(native_range).collect::<Vec<_>>();
+    let registry_identity = format!("{:016x}", digest(&registry_bytes));
+    let extension_identity = format!("{:016x}", extensions.identity().digest());
+    let registry_revision = registry.revision().to_string();
+    let extension_revision = extensions.revision().to_string();
+    let catalog_revision = catalog.revision().to_string();
+    let provenance = NativeStyleRegistryProvenance {
+        registry_contract_id: String::from(STYLE_REGISTRY_CONTRACT_ID),
+        extension_contract_id: String::from(STYLE_EXTENSION_CONTRACT_ID),
+        namespace: state.namespace.clone(),
+        registry_revision: registry_revision.clone(),
+        extension_revision: extension_revision.clone(),
+        catalog_revision: catalog_revision.clone(),
+    };
+    Ok(NativeStyleRegistrySnapshot {
+        registry_contract_id: String::from(STYLE_REGISTRY_CONTRACT_ID),
+        extension_contract_id: String::from(STYLE_EXTENSION_CONTRACT_ID),
+        namespace: state.namespace.clone(),
+        registry_revision,
+        extension_revision,
+        catalog_revision,
+        registry_identity,
+        extension_identity,
+        registry_bytes: Buffer::from(registry_bytes),
+        extension_bytes: Buffer::from(extension_bytes),
+        extension_ranges: ranges,
+        properties,
+        utilities,
+        variants,
+        provenance,
+    })
+}
+
+fn admit_state(
+    state: &RegistryState,
+) -> napi::Result<(StyleRegistry, StyleCatalog, StyleExtensionRegistry)> {
+    if state.revision != CURRENT_STYLE_REGISTRY_REVISION {
+        return Err(BindingError::invalid_input(format!(
+            "style registry revision {} is not the current {}",
+            state.revision, CURRENT_STYLE_REGISTRY_REVISION
+        ))
+        .into());
+    }
+    if state.extension_revision != CURRENT_STYLE_EXTENSION_REVISION {
+        return Err(BindingError::invalid_input(format!(
+            "style extension revision {} is not the current {}",
+            state.extension_revision, CURRENT_STYLE_EXTENSION_REVISION
+        ))
+        .into());
+    }
     if state.properties.iter().any(|property| property.metadata.namespace() != state.namespace)
         || state.ranges.iter().any(|range| range.namespace() != state.namespace)
     {
@@ -370,63 +1089,7 @@ fn build_snapshot(state: &RegistryState) -> napi::Result<NativeStyleRegistrySnap
         extensions.register_variant(variant).map_err(|error| extension_error(&error))?;
     }
     extensions.validate_against(&catalog).map_err(|error| extension_error(&error))?;
-    let registry_bytes = registry.canonical_bytes().map_err(|error| registry_error(&error))?;
-    let extension_bytes = extensions.canonical_bytes().map_err(|error| extension_error(&error))?;
-    if registry_bytes.len() > MAX_STYLE_REGISTRY_INPUT_BYTES
-        || extension_bytes.len() > MAX_STYLE_REGISTRY_INPUT_BYTES
-    {
-        return Err(
-            BindingError::invalid_input("style registry payload exceeds its byte limit").into()
-        );
-    }
-    let properties = registry
-        .entries()
-        .iter()
-        .map(|entry| {
-            let record = state
-                .properties
-                .iter()
-                .find(|property| property.metadata.id() == entry.id())
-                .ok_or_else(|| {
-                    BindingError::internal("style registry property metadata disappeared")
-                })?;
-            native_property(&catalog, entry, record)
-        })
-        .collect::<BindingResult<Vec<_>>>()?;
-    let utilities = extensions.utilities().map(native_utility).collect::<Vec<_>>();
-    let variants = extensions
-        .variants()
-        .map(|variant| native_variant(&extensions, &catalog, variant))
-        .collect::<BindingResult<Vec<_>>>()?;
-    let ranges = registry.extension_ranges().iter().map(native_range).collect::<Vec<_>>();
-    let registry_identity = format!("{:016x}", digest(&registry_bytes));
-    let extension_identity = format!("{:016x}", extensions.identity().digest());
-    let registry_revision = registry.revision().to_string();
-    let extension_revision = extensions.revision().to_string();
-    let catalog_revision = catalog.revision().to_string();
-    let provenance = NativeStyleRegistryProvenance {
-        contract_id: String::from(STYLE_EXTENSION_CONTRACT_ID),
-        namespace: state.namespace.clone(),
-        registry_revision: registry_revision.clone(),
-        extension_revision: extension_revision.clone(),
-        catalog_revision: catalog_revision.clone(),
-    };
-    Ok(NativeStyleRegistrySnapshot {
-        contract_id: String::from(STYLE_EXTENSION_CONTRACT_ID),
-        namespace: state.namespace.clone(),
-        registry_revision,
-        extension_revision,
-        catalog_revision,
-        registry_identity,
-        extension_identity,
-        registry_bytes: Buffer::from(registry_bytes),
-        extension_bytes: Buffer::from(extension_bytes),
-        extension_ranges: ranges,
-        properties,
-        utilities,
-        variants,
-        provenance,
-    })
+    Ok((registry, catalog, extensions))
 }
 
 fn canonical_catalog() -> Result<StyleCatalog, sytui_engine::StyleRegistryError> {
@@ -447,11 +1110,21 @@ fn extension_error(error: &StyleExtensionError) -> napi::Error {
 }
 
 fn parse_registration(object: &Object<'_>) -> BindingResult<ParsedRegistration> {
-    ensure_record(object, "style registry registration")?;
+    preflight_registration(object)?;
     let namespace = optional_string(object, &["namespace"], MAX_STYLE_NAMESPACE_BYTES)?;
     let revision = optional_revision(object, &["revision", "registryRevision"])?;
     let extension_revision =
         optional_revision(object, &["extensionRevision", "extension_revision"])?;
+    if revision.is_some_and(|value| value != CURRENT_STYLE_REGISTRY_REVISION) {
+        return Err(BindingError::invalid_input(format!(
+            "style registry revision is not the current {CURRENT_STYLE_REGISTRY_REVISION}"
+        )));
+    }
+    if extension_revision.is_some_and(|value| value != CURRENT_STYLE_EXTENSION_REVISION) {
+        return Err(BindingError::invalid_input(format!(
+            "style extension revision is not the current {CURRENT_STYLE_EXTENSION_REVISION}"
+        )));
+    }
     let ranges = parse_ranges(object)?;
     let mut properties = parse_properties(object)?;
     let mut utilities = parse_utilities(object)?;
@@ -983,6 +1656,17 @@ fn parse_bytes(object: &Object<'_>, keys: &[&str]) -> BindingResult<Vec<u8>> {
             return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
         }
         return Ok(buffer.to_vec());
+    }
+    if value.is_typedarray().map_err(|_| raw_error("style byte value"))? {
+        let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
+        let bytes = object
+            .get::<Uint8Array>(key)
+            .map_err(|_| raw_error("style byte value"))?
+            .ok_or_else(|| raw_error("style byte value"))?;
+        if bytes.len() > MAX_STYLE_INITIAL_BYTES {
+            return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
+        }
+        return Ok(bytes.to_vec());
     }
     if !value.is_array().map_err(|_| raw_error("style byte value"))? {
         return Err(raw_error("style byte value"));

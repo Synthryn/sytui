@@ -2,8 +2,17 @@ import { contractErrorContext, contractFailure, type ContractResult } from "@syt
 
 import {
   CURRENT_STYLE_EXTENSION_REVISION,
+  CURRENT_STYLE_CATALOG_REVISION,
+  CURRENT_STYLE_REGISTRY_REVISION,
   DEFAULT_STYLE_REGISTRY_NAMESPACE,
+  MAX_STYLE_EXTENSION_BYTES,
+  MAX_STYLE_EXTENSION_RANGES,
+  MAX_STYLE_EXTENSION_UTILITIES,
+  MAX_STYLE_EXTENSION_VARIANTS,
   STYLE_EXTENSION_CONTRACT_ID,
+  STYLE_REGISTRY_CONTRACT_ID,
+  MAX_STYLE_REGISTRY_BYTES,
+  MAX_STYLE_REGISTRY_ENTRIES,
   type StyleExtensionRange,
   type StyleInitialValue,
   type StyleLengthValue,
@@ -31,24 +40,63 @@ export function normalizeSnapshot(
   input: StyleRegistryRegistrationInput,
 ): StyleRegistrySnapshot {
   const source = record(value, "native style registry snapshot");
-  const contractId = stringField(source, "contractId", "contract_id");
-  if (contractId !== STYLE_EXTENSION_CONTRACT_ID) {
+  const registryContractId = stringField(source, "registryContractId", "registry_contract_id");
+  const extensionContractId = stringField(source, "extensionContractId", "extension_contract_id");
+  if (registryContractId !== STYLE_REGISTRY_CONTRACT_ID) {
     throw new TypeError("native style registry contract identity was not canonical");
+  }
+  if (extensionContractId !== STYLE_EXTENSION_CONTRACT_ID) {
+    throw new TypeError("native style extension contract identity was not canonical");
   }
   const namespace = stringField(source, "namespace");
   const registryRevision = revisionField(source, "registryRevision", "registry_revision");
   const extensionRevision = revisionField(source, "extensionRevision", "extension_revision");
   const catalogRevision = revisionField(source, "catalogRevision", "catalog_revision");
+  if (registryRevision !== CURRENT_STYLE_REGISTRY_REVISION) {
+    throw new TypeError("native style registry revision was not current");
+  }
+  if (extensionRevision !== CURRENT_STYLE_EXTENSION_REVISION) {
+    throw new TypeError("native style extension revision was not current");
+  }
+  if (catalogRevision !== CURRENT_STYLE_CATALOG_REVISION) {
+    throw new TypeError("native style catalog revision was not current");
+  }
   const registryIdentity = digestField(source, "registryIdentity", "registry_identity");
   const extensionIdentity = digestField(source, "extensionIdentity", "extension_identity");
-  const registryBytes = bytesField(source, "registryBytes", "registry_bytes");
-  const extensionBytes = bytesField(source, "extensionBytes", "extension_bytes");
-  const extensionRanges = arrayField(source, "extensionRanges", "extension_ranges").map(
-    normalizeRange,
+  preflightSnapshot(source);
+  const registryBytes = bytesField(
+    source,
+    "registryBytes",
+    "registry_bytes",
+    MAX_STYLE_REGISTRY_BYTES,
   );
-  const properties = arrayField(source, "properties").map(normalizeProperty);
-  const utilities = arrayField(source, "utilities").map(normalizeUtility);
-  const variants = arrayField(source, "variants").map(normalizeVariant);
+  const extensionBytes = bytesField(
+    source,
+    "extensionBytes",
+    "extension_bytes",
+    MAX_STYLE_EXTENSION_BYTES,
+  );
+  const extensionRanges = arrayField(
+    source,
+    "extensionRanges",
+    "extension_ranges",
+    MAX_STYLE_EXTENSION_RANGES,
+  ).map(normalizeRange);
+  const properties = arrayField(source, "properties", undefined, MAX_STYLE_REGISTRY_ENTRIES).map(
+    normalizeProperty,
+  );
+  const utilities = arrayField(source, "utilities", undefined, MAX_STYLE_EXTENSION_UTILITIES).map(
+    normalizeUtility,
+  );
+  const variants = arrayField(source, "variants", undefined, MAX_STYLE_EXTENSION_VARIANTS).map(
+    normalizeVariant,
+  );
+  if (
+    extensionRanges.some((range) => range.namespace !== namespace) ||
+    properties.some((property) => property.namespace !== namespace)
+  ) {
+    throw new TypeError("native style registry metadata used a different namespace");
+  }
   if (namespace !== (input.namespace ?? DEFAULT_STYLE_REGISTRY_NAMESPACE)) {
     throw new TypeError("native style registry namespace disagreed with its request");
   }
@@ -57,15 +105,25 @@ export function normalizeSnapshot(
     provenanceValue === undefined || provenanceValue === null
       ? freeze({
           catalogRevision,
-          contractId: STYLE_EXTENSION_CONTRACT_ID,
+          extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
           extensionRevision,
           namespace,
+          registryContractId: STYLE_REGISTRY_CONTRACT_ID,
           registryRevision,
         })
       : normalizeProvenance(provenanceValue);
+  if (
+    provenance.registryContractId !== registryContractId ||
+    provenance.extensionContractId !== extensionContractId ||
+    provenance.namespace !== namespace ||
+    provenance.registryRevision !== registryRevision ||
+    provenance.extensionRevision !== extensionRevision ||
+    provenance.catalogRevision !== catalogRevision
+  ) {
+    throw new TypeError("native style registry provenance disagreed with its snapshot");
+  }
   return freeze({
     catalogRevision,
-    contractId: STYLE_EXTENSION_CONTRACT_ID,
     extensionBytes,
     extensionIdentity,
     extensionRanges: freeze(extensionRanges),
@@ -78,20 +136,54 @@ export function normalizeSnapshot(
     utilities: freeze(utilities),
     variants: freeze(variants),
     extensionRevision,
+    extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
+    registryContractId: STYLE_REGISTRY_CONTRACT_ID,
   });
+}
+
+function preflightSnapshot(source: Readonly<Record<string, unknown>>): void {
+  const registryBytes = sourceValue(source, "registryBytes", "registry_bytes");
+  const extensionBytes = sourceValue(source, "extensionBytes", "extension_bytes");
+  preflightBytes(registryBytes, MAX_STYLE_REGISTRY_BYTES, "native style registry bytes");
+  preflightBytes(extensionBytes, MAX_STYLE_EXTENSION_BYTES, "native style extension bytes");
+  preflightArray(source, "extensionRanges", "extension_ranges", MAX_STYLE_EXTENSION_RANGES);
+  preflightArray(source, "properties", undefined, MAX_STYLE_REGISTRY_ENTRIES);
+  preflightArray(source, "utilities", undefined, MAX_STYLE_EXTENSION_UTILITIES);
+  preflightArray(source, "variants", undefined, MAX_STYLE_EXTENSION_VARIANTS);
+}
+
+function preflightArray(
+  source: Readonly<Record<string, unknown>>,
+  key: string,
+  alternate: string | undefined,
+  maximum: number,
+): void {
+  const value = sourceValue(source, key, alternate);
+  if (!Array.isArray(value)) throw new TypeError(`native style ${key} was not an array`);
+  if (value.length > maximum) throw new RangeError(`native style ${key} exceeds its limit`);
+}
+
+function preflightBytes(value: unknown, maximum: number, label: string): void {
+  if (!(value instanceof Uint8Array)) throw new TypeError(`${label} were not bytes`);
+  if (value.byteLength > maximum) throw new RangeError(`${label} exceed their limit`);
 }
 
 function normalizeProvenance(value: unknown): StyleRegistryProvenance {
   const source = record(value, "native style registry provenance");
-  const contractId = stringField(source, "contractId", "contract_id");
-  if (contractId !== STYLE_EXTENSION_CONTRACT_ID) {
+  const registryContractId = stringField(source, "registryContractId", "registry_contract_id");
+  const extensionContractId = stringField(source, "extensionContractId", "extension_contract_id");
+  if (registryContractId !== STYLE_REGISTRY_CONTRACT_ID) {
     throw new TypeError("native style registry provenance was not canonical");
+  }
+  if (extensionContractId !== STYLE_EXTENSION_CONTRACT_ID) {
+    throw new TypeError("native style extension provenance was not canonical");
   }
   return freeze({
     catalogRevision: revisionField(source, "catalogRevision", "catalog_revision"),
-    contractId: STYLE_EXTENSION_CONTRACT_ID,
+    extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
     extensionRevision: revisionField(source, "extensionRevision", "extension_revision"),
     namespace: stringField(source, "namespace"),
+    registryContractId: STYLE_REGISTRY_CONTRACT_ID,
     registryRevision: revisionField(source, "registryRevision", "registry_revision"),
   });
 }
@@ -548,9 +640,11 @@ function arrayField(
   source: Readonly<Record<string, unknown>>,
   key: string,
   alternate?: string,
+  maximum = Number.MAX_SAFE_INTEGER,
 ): readonly unknown[] {
   const value = sourceValue(source, key, alternate);
   if (!Array.isArray(value)) throw new TypeError(`native style ${key} was not an array`);
+  if (value.length > maximum) throw new RangeError(`native style ${key} exceeds its limit`);
   return value;
 }
 
@@ -592,9 +686,11 @@ function bytesField(
   source: Readonly<Record<string, unknown>>,
   key: string,
   alternate: string,
+  maximum: number,
 ): Uint8Array {
   const value = sourceValue(source, key, alternate);
   if (!(value instanceof Uint8Array)) throw new TypeError(`native style ${key} was not bytes`);
+  if (value.byteLength > maximum) throw new RangeError(`native style ${key} exceeds its limit`);
   return new Uint8Array(value);
 }
 
@@ -622,8 +718,8 @@ export function styleRegistryFailure(cause: unknown): ContractResult<never> {
     class: revision ? "contract-mismatch" : limit ? "resource-limit" : "invalid-input",
     code,
     context: contractErrorContext({
-      contractId: STYLE_EXTENSION_CONTRACT_ID,
-      contractRevision: CURRENT_STYLE_EXTENSION_REVISION,
+      contractId: STYLE_REGISTRY_CONTRACT_ID,
+      contractRevision: CURRENT_STYLE_REGISTRY_REVISION,
     }),
     expected: ["a typed StyleIR registry admission accepted by Rust"],
     operation: "boundary.parse",
