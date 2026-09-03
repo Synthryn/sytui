@@ -3849,7 +3849,7 @@ fn native_hit_region(
     hit.pointer_events = PointerEvents::Auto;
     hit.modal_backdrop = region.backdrop;
     hit.modal_scope = bind_modal_scope
-        .then(|| region.modal_scope.as_ref())
+        .then_some(region.modal_scope.as_ref())
         .flatten()
         .map(|scope| native_geometry_handle(scope, "native modal scope"))
         .transpose()?;

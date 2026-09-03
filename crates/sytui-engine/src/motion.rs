@@ -8,6 +8,7 @@ use std::{fmt, str::FromStr};
 
 use crate::{
     LayoutLength, StyleCatalog, StyleInvalidation, StylePropertyId, StyleValue, StyleValueKind,
+    StyleValueType,
 };
 
 /// Maximum properties in one transition or keyframe set.
@@ -1047,6 +1048,7 @@ pub struct CompiledMotionProperty {
     name: String,
     mode: MotionPropertyMode,
     value_kind: StyleValueKind,
+    value_type: StyleValueType,
     invalidation: StyleInvalidation,
 }
 
@@ -1069,6 +1071,11 @@ impl CompiledMotionProperty {
     /// Return the value schema kind.
     pub const fn value_kind(&self) -> StyleValueKind {
         self.value_kind
+    }
+
+    /// Return the resolved value schema used to validate sampled values.
+    pub const fn value_type(&self) -> &StyleValueType {
+        &self.value_type
     }
 
     /// Return the invalidation class used by the owning style catalog.
@@ -1621,6 +1628,7 @@ impl<'a> MotionCompiler<'a> {
             name: entry.name().to_owned(),
             mode,
             value_kind: entry.value_type().kind(),
+            value_type: entry.value_type().clone(),
             invalidation: entry.invalidation(),
         })
     }

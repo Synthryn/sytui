@@ -25,6 +25,7 @@ mod layout;
 mod layout_mapping;
 mod line_layout;
 mod motion;
+mod motion_interpolation;
 mod node;
 mod paint;
 mod pixel_geometry;
@@ -39,6 +40,7 @@ mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
 mod screen;
+mod style_cache;
 mod style_cascade;
 mod style_catalog;
 mod style_class_cascade;
@@ -197,6 +199,13 @@ pub use motion::{
     MotionValueDeclaration, TransitionDeclaration, compile_keyframes, compile_motion,
     compile_transition,
 };
+pub use motion_interpolation::{
+    MOTION_PROGRESS_MAX, MotionInterpolationError, MotionInterpolationErrorKind, MotionSample,
+    MotionSampleKind, MotionSampledValue, MotionTimelinePhase, MotionTimingSample,
+    ease_motion_progress, interpolate_paint_transform, interpolate_paint_transform_with_bounds,
+    interpolate_style_value, sample_compiled_keyframes, sample_compiled_keyframes_at,
+    sample_compiled_values, sample_motion_timing,
+};
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{
     CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
@@ -280,6 +289,11 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph,
+};
+pub use style_cache::{
+    DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCache, StyleCacheContext,
+    StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity,
+    StyleCacheStats,
 };
 pub use style_cascade::{
     ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
