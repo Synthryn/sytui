@@ -24,6 +24,7 @@ mod invalidation;
 mod layout;
 mod layout_mapping;
 mod line_layout;
+mod motion;
 mod node;
 mod paint;
 mod pixel_geometry;
@@ -34,13 +35,16 @@ mod raster_solid;
 mod render;
 mod render_cache;
 mod renderer_backend;
+mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
 mod screen;
 mod style_cascade;
 mod style_catalog;
 mod style_class_cascade;
+mod style_environment;
 mod style_ir;
+mod style_local_variants;
 mod style_program;
 mod style_registry;
 mod style_theme;
@@ -180,6 +184,18 @@ pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, WrappedLine, hard_bound,
     truncate_text, truncate_to_cells, wrap_line_breaks, wrap_text, wrap_text_at,
 };
+pub use motion::{
+    AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
+    CompiledMotionProperty, CompiledMotionTimeline, CompiledMotionValue, CompiledTransition,
+    KeyframeSet, MAX_MOTION_DELAY_MS, MAX_MOTION_DURATION_MS, MAX_MOTION_KEYFRAME_DECLARATIONS,
+    MAX_MOTION_KEYFRAMES, MAX_MOTION_NAME_BYTES, MAX_MOTION_OFFSET, MAX_MOTION_PROPERTIES,
+    MAX_MOTION_REPEAT, MAX_MOTION_TIMELINES, MotionCompileError, MotionCompileErrorKind,
+    MotionCompiler, MotionDeclarations, MotionDiagnostic, MotionDiagnosticCode, MotionDirection,
+    MotionEasing, MotionFill, MotionKeyframe, MotionLimits, MotionPlayState, MotionPolicy,
+    MotionPropertyMode, MotionPropertyRef, MotionRepeat, MotionStatus, MotionTiming,
+    MotionValueDeclaration, TransitionDeclaration, compile_keyframes, compile_motion,
+    compile_transition,
+};
 pub use node::{NodeKind, NodeSnapshot};
 pub use paint::{
     CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
@@ -245,6 +261,12 @@ pub use renderer_backend::{
     RendererPlacementCommand, RendererResourceClass, RendererResourceRequest, RendererSelection,
     RendererUnsupportedReason, plan_renderer_backend,
 };
+pub use responsive_variant::{
+    ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS, ResponsiveRange,
+    ResponsiveVariant, ResponsiveVariantContext, ResponsiveVariantError,
+    ResponsiveVariantErrorKind, ResponsiveVariantEvaluation, ResponsiveVariantProgram,
+    compile_responsive_variants,
+};
 pub use rgba_surface::{
     MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
     MAX_RGBA_SURFACE_PIXELS, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
@@ -280,6 +302,20 @@ pub use style_class_cascade::{
     StyleClassCascadeCompiler, StyleClassCascadeError, StyleClassCascadeErrorKind,
     StyleClassCascadeResult, StyleClassCascadeValue, compile_style_class_cascade,
     compile_style_class_source,
+};
+pub use style_environment::{
+    StyleAppearanceDecision, StyleCapabilityEvidence, StyleCapabilityReasonCode,
+    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
+    StyleEnvironmentInvalidation, StyleMotionEvidence, StyleMotionKind, StyleMotionPreference,
+    StyleMotionReasonCode, StyleRouteEvidence, StyleRouteKind, StyleRouteReasonCode,
+    StyleVariantDecision, StyleVariantReasonCode,
+};
+pub use style_local_variants::{
+    MAX_STYLE_DATA_STATE_ENTRIES, MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES,
+    StyleLocalStateKey, StyleLocalVariantCompiler, StyleLocalVariantContext,
+    StyleLocalVariantDependencies, StyleLocalVariantDependency, StyleLocalVariantError,
+    StyleLocalVariantErrorKind, StyleLocalVariantInvalidation, StyleLocalVariantPredicate,
+    StyleLocalVariantResult, compile_style_local_variant_source, compile_style_local_variants,
 };
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, compile_style_program,
