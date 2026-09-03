@@ -32,6 +32,8 @@ pub enum StyleLocalStateKey {
     Focus,
     /// Focus reached through a keyboard-visible interaction path.
     FocusVisible,
+    /// Whether a descendant currently owns focus.
+    FocusWithin,
     /// Pointer/button activation state.
     Active,
     /// Disabled interaction state.
@@ -46,10 +48,11 @@ pub enum StyleLocalStateKey {
 
 impl StyleLocalStateKey {
     /// Every local interaction key in stable catalog order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Hover,
         Self::Focus,
         Self::FocusVisible,
+        Self::FocusWithin,
         Self::Active,
         Self::Disabled,
         Self::Selected,
@@ -63,6 +66,7 @@ impl StyleLocalStateKey {
             Self::Hover => "hover",
             Self::Focus => "focus",
             Self::FocusVisible => "focus-visible",
+            Self::FocusWithin => "focus-within",
             Self::Active => "active",
             Self::Disabled => "disabled",
             Self::Selected => "selected",
@@ -117,6 +121,8 @@ pub struct StyleLocalVariantContext {
     pub focus: Option<bool>,
     /// Committed keyboard-visible focus evidence.
     pub focus_visible: Option<bool>,
+    /// Committed descendant-focus evidence.
+    pub focus_within: Option<bool>,
     /// Committed activation evidence.
     pub active: Option<bool>,
     /// Committed disabled evidence.
@@ -139,6 +145,7 @@ impl StyleLocalVariantContext {
             hover: None,
             focus: None,
             focus_visible: None,
+            focus_within: None,
             active: None,
             disabled: None,
             selected: None,
@@ -177,6 +184,12 @@ impl StyleLocalVariantContext {
     #[must_use]
     pub fn with_focus_visible(self, value: bool) -> Self {
         self.with_state(StyleLocalStateKey::FocusVisible, value)
+    }
+
+    /// Set descendant-focus evidence.
+    #[must_use]
+    pub fn with_focus_within(self, value: bool) -> Self {
+        self.with_state(StyleLocalStateKey::FocusWithin, value)
     }
 
     /// Set activation evidence.
@@ -222,6 +235,7 @@ impl StyleLocalVariantContext {
             StyleLocalStateKey::Hover => self.hover,
             StyleLocalStateKey::Focus => self.focus,
             StyleLocalStateKey::FocusVisible => self.focus_visible,
+            StyleLocalStateKey::FocusWithin => self.focus_within,
             StyleLocalStateKey::Active => self.active,
             StyleLocalStateKey::Disabled => self.disabled,
             StyleLocalStateKey::Selected => self.selected,
@@ -286,6 +300,7 @@ impl StyleLocalVariantContext {
             StyleLocalStateKey::Hover => &mut self.hover,
             StyleLocalStateKey::Focus => &mut self.focus,
             StyleLocalStateKey::FocusVisible => &mut self.focus_visible,
+            StyleLocalStateKey::FocusWithin => &mut self.focus_within,
             StyleLocalStateKey::Active => &mut self.active,
             StyleLocalStateKey::Disabled => &mut self.disabled,
             StyleLocalStateKey::Selected => &mut self.selected,
@@ -450,9 +465,6 @@ impl StyleLocalVariantResult {
         &self.active_tokens
     }
 }
-
-/// Alias used by callers that describe the result as a state compilation.
-pub type StyleStateVariantResult = StyleLocalVariantResult;
 
 /// Stable classification for local variant admission failures.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -944,6 +956,28 @@ mod tests {
         let hover =
             compiler().compile_class_source("hover:bg-red", &context).expect("unknown hover");
         assert_eq!(hover.token_is_active(0), Some(false));
+    }
+
+    #[test]
+    fn focus_within_uses_committed_evidence_and_fails_closed_when_unknown() {
+        let active_context = StyleLocalVariantContext::new().with_focus_within(true);
+        let active = compiler()
+            .compile_class_source("focus-within:bg-red", &active_context)
+            .expect("focus-within");
+        assert_eq!(active.token_is_active(0), Some(true));
+        assert_eq!(
+            active
+                .dependencies()
+                .iter()
+                .next()
+                .and_then(|dependency| dependency.predicate().state()),
+            Some(StyleLocalStateKey::FocusWithin)
+        );
+
+        let unknown = compiler()
+            .compile_class_source("focus-within:bg-red", &StyleLocalVariantContext::new())
+            .expect("unknown focus-within");
+        assert_eq!(unknown.token_is_active(0), Some(false));
     }
 
     #[test]
