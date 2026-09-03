@@ -44,6 +44,7 @@ mod style_cache;
 mod style_cascade;
 mod style_catalog;
 mod style_class_cascade;
+mod style_dynamic;
 mod style_environment;
 mod style_ir;
 mod style_local_variants;
@@ -318,6 +319,7 @@ pub use style_class_cascade::{
     StyleClassCascadeResult, StyleClassCascadeValue, compile_style_class_cascade,
     compile_style_class_source,
 };
+pub use style_dynamic::StyleDynamicClassCompiler;
 pub use style_environment::{
     StyleAppearanceDecision, StyleCapabilityEvidence, StyleCapabilityReasonCode,
     StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
