@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+
+import { TextInputController, type ControllerInput } from "../src/index.ts";
+
+type KeyModifier = "alt" | "control" | "meta" | "shift";
+
+function dispatch(controller: TextInputController, input: ControllerInput): void {
+  const result = controller.dispatch(input);
+  if (!result.ok) throw new Error(result.error.operation);
+}
+
+function command(controller: TextInputController, commandId: string, text?: string): void {
+  dispatch(controller, {
+    kind: "command",
+    commandId,
+    ...(text === undefined ? {} : { text }),
+  });
+}
+
+function key(
+  controller: TextInputController,
+  keyValue: string,
+  modifiers: readonly KeyModifier[] = [],
+): void {
+  dispatch(controller, {
+    kind: "keyboard",
+    key: keyValue,
+    modifiers,
+  });
+}
+
+describe("TextInputController multiline wrapping", () => {
+  it("keeps hard newlines in the source while moving through soft rows", () => {
+    const value = "abcdef\nxy";
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width: 3, height: 2 },
+    });
+
+    command(controller, "input.document-home");
+    key(controller, "ArrowDown");
+    expect(controller.snapshot).toMatchObject({ cursor: 3, caret: { line: 0, column: 3 } });
+    key(controller, "ArrowDown");
+    expect(controller.snapshot).toMatchObject({ cursor: 7, caret: { line: 2, column: 0 } });
+    expect(controller.snapshot.value).toBe(value);
+  });
+
+  it("keeps a preferred cell column and extends selection across wrapped rows", () => {
+    const controller = new TextInputController({
+      value: "abcdef\n12345",
+      multiline: true,
+      viewport: { width: 4, height: 3 },
+    });
+
+    command(controller, "input.document-home");
+    key(controller, "ArrowRight");
+    key(controller, "ArrowRight");
+    key(controller, "ArrowDown", ["shift"]);
+    key(controller, "ArrowDown", ["shift"]);
+
+    expect(controller.snapshot.selectedText).toBe("cdef\n12");
+    expect(controller.snapshot.value).toBe("abcdef\n12345");
+    expect(controller.snapshot.selectionStart).toBe(2);
+    expect(controller.snapshot.selectionEnd).toBe(9);
+  });
+
+  it("reflows and reveals the same source cursor after a resize", () => {
+    const controller = new TextInputController({
+      value: "abcdefgh",
+      multiline: true,
+      viewport: { width: 4, height: 2 },
+    });
+
+    command(controller, "input.document-home");
+    command(controller, "input.document-end");
+    expect(controller.snapshot).toMatchObject({ cursor: 8, caret: { line: 1, column: 4 } });
+    expect(controller.resizeViewport(2, 2)).toMatchObject({ ok: true });
+    expect(controller.snapshot).toMatchObject({
+      value: "abcdefgh",
+      cursor: 8,
+      caret: { line: 3, column: 2 },
+      viewport: { topLine: 2, leftColumn: 0, width: 2, height: 2 },
+    });
+  });
+
+  it("maps pointer rows onto wrapped source ranges without mutating content", () => {
+    const value = "abcdef\nxy";
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width: 3, height: 2 },
+    });
+
+    dispatch(controller, {
+      kind: "pointer",
+      gesture: "activate",
+      phase: "press",
+      row: 1,
+      column: 1,
+    });
+    expect(controller.snapshot.cursor).toBe(8);
+    expect(controller.snapshot.value).toBe(value);
+  });
+
+  it("inserts a newline as source text through the keyboard path", () => {
+    const controller = new TextInputController({ multiline: true });
+
+    key(controller, "Enter");
+    key(controller, "x");
+    expect(controller.snapshot.value).toBe("\nx");
+    expect(controller.snapshot.selectedText).toBe("");
+  });
+});

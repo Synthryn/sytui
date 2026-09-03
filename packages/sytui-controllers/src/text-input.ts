@@ -22,7 +22,9 @@ import {
   findWordForward,
   lineIndexAt,
   moveVertically,
+  moveVerticallyVisual,
   TextInputNavigationCache,
+  visualLineIndexAt,
   type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
 import {
@@ -35,26 +37,27 @@ import {
   type TextCommand,
 } from "./text-input-commands.ts";
 import {
-  sameComposition,
   snapshotComposition,
   TEXT_INPUT_CAPABILITIES,
   type TextInputCapabilities,
   type TextInputComposition,
 } from "./text-input-composition.ts";
 import {
-  clampTextInputViewport,
   DEFAULT_TEXT_INPUT_VIEWPORT,
   MAX_TEXT_INPUT_VIEWPORT_DIMENSION,
   revealTextInputCaret,
   isValidTextInputViewportSize,
-  sameTextInputCaret,
-  sameTextInputViewport,
-  textInputCaret,
-  textInputViewport,
   type TextInputCaret,
   type TextInputViewport,
   type TextInputViewportSize,
 } from "./text-input-viewport.ts";
+import { textInputCaretFor, textInputVisualLines } from "./text-input-layout.ts";
+import { sameTextInputState } from "./text-input-state.ts";
+import {
+  initialTextInputViewport,
+  resizeTextInputViewport,
+  scrollTextInputViewport,
+} from "./text-input-viewport-operations.ts";
 import {
   TextInputHistory,
   textHistoryState,
@@ -99,6 +102,8 @@ export interface TextInputSnapshot extends ControllerSnapshot {
   readonly focused: boolean;
   readonly disabled: boolean;
   readonly readOnly: boolean;
+  /** Whether logical lines are soft-wrapped to the viewport width. */
+  readonly wrap: boolean;
   readonly maxLength: number;
   readonly wordPolicy: TextInputWordPolicy;
   readonly caret: TextInputCaret;
@@ -113,6 +118,10 @@ export interface TextInputControllerOptions {
   readonly value?: string;
   readonly disabled?: boolean;
   readonly readOnly?: boolean;
+  /** Opt into multiline surface metadata; defaults to single-line. */
+  readonly multiline?: boolean;
+  /** Soft-wrap logical lines; defaults to `multiline`. */
+  readonly wrap?: boolean;
   readonly maxLength?: number;
   readonly viewport?: TextInputViewportSize;
   readonly maxHistory?: number;
@@ -169,6 +178,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #preferredColumn: number | undefined;
   #history: TextInputHistory;
   #viewport: TextInputViewport;
+  readonly #wrap: boolean;
   #composition: ActiveTextInputComposition | null = null;
   #pointerAnchor: number | undefined;
   #pointerDragging = false;
@@ -204,6 +214,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const value = options.value ?? "";
     const disabled = textInputBooleanOption(options.disabled, "disabled");
     const readOnly = textInputBooleanOption(options.readOnly, "readOnly");
+    const multiline = textInputBooleanOption(options.multiline, "multiline");
+    const wrap =
+      options.wrap === undefined ? multiline : textInputBooleanOption(options.wrap, "wrap");
     if (typeof value !== "string") throw new ControllerInputError("initial text must be a string");
     if (value.length > maxLength) throw new ControllerInputError("initial text exceeds maxLength");
     if (!isWellFormedUtf16(value)) {
@@ -213,16 +226,16 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const metricsCache = new TextInputMetricsCache();
     const metrics = metricsCache.get(value);
     const navigation = new TextInputNavigationCache();
-    const lines = navigation.lines(value);
-    const caret = textInputCaret(value, metrics.boundaries, cursor, lines);
-    const viewport = revealTextInputCaret(
-      textInputViewport(viewportSize),
-      caret,
-      lines.length,
+    const initial = initialTextInputViewport(
       value,
-      metrics,
-      lines,
+      viewportSize.width,
+      viewportSize.height,
+      metrics.boundaries,
+      metrics.widths,
+      wrap,
+      navigation,
     );
+    const { caret, viewport } = initial;
     super(
       Object.freeze({
         kind: "text-input" as const,
@@ -236,6 +249,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         focused: false,
         disabled,
         readOnly,
+        wrap,
         maxLength,
         wordPolicy,
         caret,
@@ -251,6 +265,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     this.#viewport = viewport;
     this.#history = history;
     this.#metrics = metricsCache;
+    this.#wrap = wrap;
     this.#anchor = cursor;
   }
   setValue(value: string): ControllerResult<TextInputSnapshot> {
@@ -340,70 +355,14 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     );
   }
   resizeViewport(width: number, height: number): ControllerResult<TextInputSnapshot> {
-    const active = this.active("input.resize-viewport");
-    if (!active.ok) return active;
-    const size = { width, height } satisfies TextInputViewportSize;
-    if (!isValidTextInputViewportSize(size)) {
-      return failure(
-        invalidInput(
-          "input.resize-viewport",
-          `${width},${height}`,
-          `positive dimensions no larger than ${MAX_TEXT_INPUT_VIEWPORT_DIMENSION}`,
-        ),
-      );
-    }
-    this.#viewport = revealTextInputCaret(
-      Object.freeze({ ...this.#viewport, width, height }),
-      this.snapshot.caret,
-      this.#navigation.lines(this.snapshot.value).length,
-      this.snapshot.value,
-      this.#metrics.get(this.snapshot.value),
-      this.#navigation.lines(this.snapshot.value),
-    );
-    return this.commitState(
-      Object.freeze({
-        ...this.snapshot,
-        revision: this.nextRevision(),
-        viewport: this.#viewport,
-      }),
-    );
+    return resizeTextInputViewport(this.viewportContext(), width, height);
   }
 
   scrollViewport(
     topLine: number,
     leftColumn = this.snapshot.viewport.leftColumn,
   ): ControllerResult<TextInputSnapshot> {
-    const active = this.active("input.scroll-viewport");
-    if (!active.ok) return active;
-    if (
-      !isFiniteInteger(topLine) ||
-      topLine < 0 ||
-      topLine > MAX_TEXT_INPUT_VIEWPORT_DIMENSION ||
-      !isFiniteInteger(leftColumn) ||
-      leftColumn < 0 ||
-      leftColumn > MAX_TEXT_INPUT_VIEWPORT_DIMENSION
-    ) {
-      return failure(
-        invalidInput(
-          "input.scroll-viewport",
-          `${topLine},${leftColumn}`,
-          "non-negative integer viewport offsets",
-        ),
-      );
-    }
-    this.#viewport = clampTextInputViewport(
-      this.#viewport,
-      this.#navigation.lines(this.snapshot.value).length,
-      topLine,
-      leftColumn,
-    );
-    return this.commitState(
-      Object.freeze({
-        ...this.snapshot,
-        revision: this.nextRevision(),
-        viewport: this.#viewport,
-      }),
-    );
+    return scrollTextInputViewport(this.viewportContext(), topLine, leftColumn);
   }
 
   dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
@@ -416,6 +375,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
           disabled: this.snapshot.disabled,
           navigation: this.#navigation,
           metrics: this.#metrics,
+          lines: this.layoutLines(this.snapshot.value),
           wordPolicy: this.#wordPolicy,
           anchor: this.#anchor,
           pointerAnchor: this.#pointerAnchor,
@@ -583,8 +543,21 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     else if (kind === "word-right")
       target = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
     else if (kind === "home" || kind === "end") {
-      const lines = this.#navigation.lines(value);
-      const line = lines[lineIndexAt(lines, cursor)];
+      const lines = this.layoutLines(value);
+      const line =
+        lines[
+          this.#wrap
+            ? visualLineIndexAt(
+                textInputVisualLines(
+                  value,
+                  this.#metrics.get(value).boundaries,
+                  this.#metrics.get(value).widths,
+                  this.#viewport.width,
+                ),
+                cursor,
+              )
+            : lineIndexAt(lines, cursor)
+        ];
       if (line !== undefined) {
         target = kind === "home" ? line.start : floorGraphemeBoundary(boundaries, line.end);
       }
@@ -596,14 +569,22 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       target = value.length;
       this.#preferredColumn = undefined;
     } else {
-      const lines = this.#navigation.lines(value);
-      const vertical = moveVertically(
-        lines,
-        boundaries,
-        cursor,
-        kind === "up" ? -1 : 1,
-        this.#preferredColumn,
-      );
+      const lines = this.layoutLines(value);
+      const vertical = this.#wrap
+        ? moveVerticallyVisual(
+            textInputVisualLines(
+              value,
+              this.#metrics.get(value).boundaries,
+              this.#metrics.get(value).widths,
+              this.#viewport.width,
+            ),
+            boundaries,
+            this.#metrics.get(value).widths,
+            cursor,
+            kind === "up" ? -1 : 1,
+            this.#preferredColumn,
+          )
+        : moveVertically(lines, boundaries, cursor, kind === "up" ? -1 : 1, this.#preferredColumn);
       target = vertical.cursor;
       this.#preferredColumn = vertical.column;
     }
@@ -778,18 +759,36 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const normalizedAnchor = cursorBoundary(boundaries, anchor);
     const selectionStart = Math.min(normalizedAnchor, normalizedCursor);
     const selectionEnd = Math.max(normalizedAnchor, normalizedCursor);
-    const lines = this.#navigation.lines(value);
-    const caret = textInputCaret(value, boundaries, normalizedCursor, lines);
     const metrics = this.#metrics.get(value);
+    const lines = this.layoutLines(value, metrics);
+    const caret = textInputCaretFor(
+      value,
+      boundaries,
+      metrics.widths,
+      normalizedCursor,
+      lines,
+      this.#wrap,
+      this.#viewport.width,
+      this.#wrap
+        ? textInputVisualLines(value, metrics.boundaries, metrics.widths, this.#viewport.width)
+        : undefined,
+    );
     if (revealCaret) {
-      this.#viewport = revealTextInputCaret(
-        this.#viewport,
+      const revealed = revealTextInputCaret(
+        Object.freeze({
+          ...this.#viewport,
+          leftColumn: this.#wrap ? 0 : this.#viewport.leftColumn,
+        }),
         caret,
         lines.length,
         value,
         metrics,
         lines,
       );
+      this.#viewport = Object.freeze({
+        ...revealed,
+        leftColumn: this.#wrap ? 0 : revealed.leftColumn,
+      });
     }
     this.#anchor = normalizedAnchor;
     this.#metrics.set(value, { boundaries, widths: metrics.widths });
@@ -811,23 +810,26 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     });
   }
 
+  private layoutLines = (value: string, metrics = this.#metrics.get(value)) =>
+    this.#wrap
+      ? textInputVisualLines(value, metrics.boundaries, metrics.widths, this.#viewport.width)
+      : this.#navigation.lines(value);
+
+  private viewportContext() {
+    return {
+      snapshot: this.snapshot,
+      viewport: this.#viewport,
+      wrap: this.#wrap,
+      navigation: this.#navigation,
+      metrics: this.#metrics,
+      active: (operation: string) => this.active(operation),
+      setViewport: (viewport: TextInputViewport) => (this.#viewport = viewport),
+      commitState: (next: TextInputSnapshot) => this.commitState(next),
+    };
+  }
+
   private commitState(next: TextInputSnapshot): ControllerResult<TextInputSnapshot> {
-    if (
-      this.snapshot.value === next.value &&
-      this.snapshot.cursor === next.cursor &&
-      this.snapshot.selectionStart === next.selectionStart &&
-      this.snapshot.selectionEnd === next.selectionEnd &&
-      this.snapshot.focused === next.focused &&
-      sameTextInputCaret(this.snapshot.caret, next.caret) &&
-      sameTextInputViewport(this.snapshot.viewport, next.viewport) &&
-      this.snapshot.canUndo === next.canUndo &&
-      this.snapshot.canRedo === next.canRedo &&
-      this.snapshot.disabled === next.disabled &&
-      this.snapshot.readOnly === next.readOnly &&
-      sameComposition(this.snapshot.composition, next.composition)
-    ) {
-      return success(this.snapshot);
-    }
+    if (sameTextInputState(this.snapshot, next)) return success(this.snapshot);
     return this.commit(next);
   }
 }

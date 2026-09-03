@@ -27,6 +27,8 @@ export interface TextInputPointerContext {
   readonly disabled: boolean;
   readonly navigation: TextInputNavigationCache;
   readonly metrics: TextInputMetricsCache;
+  /** Visual rows supplied by a wrapping textarea; logical rows otherwise. */
+  readonly lines?: readonly TextLineRange[];
   readonly wordPolicy: TextInputWordPolicy;
   readonly anchor: number;
   readonly pointerAnchor: number | undefined;
@@ -196,7 +198,7 @@ function pointerOffset(
   return textInputOffsetAt(
     { column, row },
     context.snapshot.viewport,
-    context.navigation.lines(value),
+    context.lines ?? context.navigation.lines(value),
     metrics.boundaries,
     metrics.widths,
   );

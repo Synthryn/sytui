@@ -3,6 +3,16 @@ export interface TextLineRange {
   readonly end: number;
 }
 
+/** A grapheme-safe visual row derived from one logical line. */
+export interface TextVisualLineRange extends TextLineRange {
+  /** Logical line containing this visual row. */
+  readonly logicalLine: number;
+  /** Terminal cells occupied by the row before clipping. */
+  readonly width: number;
+  /** True when the row ends because of the soft-wrap width. */
+  readonly softWrap: boolean;
+}
+
 export interface TextWordSegment {
   readonly index: number;
   readonly segment: string;
@@ -126,6 +136,21 @@ export function lineColumn(
   return Math.max(0, Math.min(current - first, last - first));
 }
 
+/** Return the terminal-cell column for a grapheme-safe cursor. */
+export function lineCellColumn(
+  boundaries: readonly number[],
+  widths: readonly number[],
+  line: TextLineRange,
+  cursor: number,
+): number {
+  const first = lowerBound(boundaries, line.start);
+  const last = Math.max(first, lowerBound(boundaries, line.end));
+  const current = Math.max(first, Math.min(lowerBound(boundaries, cursor), last));
+  let column = 0;
+  for (let index = first; index < current; index += 1) column += Math.max(1, widths[index] ?? 1);
+  return column;
+}
+
 export function cursorAtColumn(
   boundaries: readonly number[],
   line: TextLineRange,
@@ -135,6 +160,147 @@ export function cursorAtColumn(
   const last = upperBound(boundaries, line.end) - 1;
   const target = Math.max(first, Math.min(first + Math.max(0, column), last));
   return boundaries[target] ?? line.end;
+}
+
+/** Resolve a terminal-cell column without placing a cursor inside a grapheme. */
+export function cursorAtCellColumn(
+  boundaries: readonly number[],
+  widths: readonly number[],
+  line: TextLineRange,
+  column: number,
+): number {
+  const first = lowerBound(boundaries, line.start);
+  const last = Math.max(first, lowerBound(boundaries, line.end));
+  const target = Math.max(0, column);
+  let current = 0;
+  for (let index = first; index < last; index += 1) {
+    const width = Math.max(1, widths[index] ?? 1);
+    if (target <= current) return boundaries[index] ?? line.start;
+    if (target < current + width) {
+      return boundaries[index + (target - current >= Math.ceil(width / 2) ? 1 : 0)] ?? line.end;
+    }
+    current += width;
+  }
+  return boundaries[last] ?? line.end;
+}
+
+/** Build visual rows while retaining hard-newline and source-offset semantics. */
+export function visualLineRanges(
+  value: string,
+  boundaries: readonly number[],
+  widths: readonly number[],
+  columns: number,
+): readonly TextVisualLineRange[] {
+  const widthLimit = Math.max(1, Math.trunc(columns));
+  const visual: TextVisualLineRange[] = [];
+  for (const [logicalLine, line] of lineRanges(value).entries()) {
+    const first = lowerBound(boundaries, line.start);
+    const last = Math.max(first, lowerBound(boundaries, line.end));
+    if (first >= last) {
+      visual.push(
+        Object.freeze({
+          start: line.start,
+          end: line.end,
+          logicalLine,
+          width: 0,
+          softWrap: false,
+        }),
+      );
+      continue;
+    }
+    let start = first;
+    while (start < last) {
+      let cursor = start;
+      let occupied = 0;
+      let allowedBreak = -1;
+      let allowedWidth = 0;
+      while (cursor < last) {
+        const clusterStart = boundaries[cursor] ?? line.start;
+        const clusterEnd = boundaries[cursor + 1] ?? line.end;
+        const clusterWidth = Math.max(1, widths[cursor] ?? 1);
+        if (occupied + clusterWidth > widthLimit && cursor > start) break;
+        occupied += clusterWidth;
+        cursor += 1;
+        if (isSoftBreak(value.slice(clusterStart, clusterEnd))) {
+          allowedBreak = cursor;
+          allowedWidth = occupied;
+        }
+      }
+      let end = cursor;
+      let rowWidth = occupied;
+      if (cursor < last && allowedBreak > start) {
+        end = allowedBreak;
+        rowWidth = allowedWidth;
+      }
+      if (end <= start) {
+        end = Math.min(last, start + 1);
+        rowWidth = Math.max(1, widths[start] ?? 1);
+      }
+      const rowStart = boundaries[start] ?? line.start;
+      const rowEnd = boundaries[end] ?? line.end;
+      visual.push(
+        Object.freeze({
+          start: rowStart,
+          end: rowEnd,
+          logicalLine,
+          width: rowWidth,
+          softWrap: rowEnd < line.end,
+        }),
+      );
+      start = end;
+    }
+  }
+  return Object.freeze(visual);
+}
+
+/** Find a visual row, keeping a wrap boundary attached to the preceding row. */
+export function visualLineIndexAt(lines: readonly TextVisualLineRange[], cursor: number): number {
+  if (lines.length === 0) return 0;
+  let index = lineIndexAt(lines, cursor);
+  while (
+    index > 0 &&
+    lines[index - 1]?.end === cursor &&
+    lines[index - 1]?.logicalLine === lines[index]?.logicalLine
+  ) {
+    index -= 1;
+  }
+  return index;
+}
+
+/** Move between visual rows while preserving a terminal-cell preferred column. */
+export function moveVerticallyVisual(
+  lines: readonly TextVisualLineRange[],
+  boundaries: readonly number[],
+  widths: readonly number[],
+  cursor: number,
+  direction: -1 | 1,
+  preferredColumn: number | undefined,
+): VerticalCursor {
+  let currentLine = visualLineIndexAt(lines, cursor);
+  const wrappedBoundary =
+    direction === 1 &&
+    lines[currentLine + 1]?.start === cursor &&
+    lines[currentLine + 1]?.logicalLine === lines[currentLine]?.logicalLine;
+  if (wrappedBoundary) currentLine += 1;
+  const current = lines[currentLine];
+  if (current === undefined) return { cursor, column: preferredColumn ?? 0 };
+  const currentColumn = lineCellColumn(
+    boundaries,
+    widths,
+    wrappedBoundary ? (lines[currentLine - 1] ?? current) : current,
+    cursor,
+  );
+  const column = preferredColumn ?? currentColumn;
+  const targetLine = lines[currentLine + direction];
+  if (targetLine === undefined) return { cursor, column };
+  return {
+    cursor: cursorAtCellColumn(boundaries, widths, targetLine, column),
+    column,
+  };
+}
+
+function isSoftBreak(value: string): boolean {
+  return value.length > 0 && /[\t ]/u.test(value);
 }
 
 export function moveVertically(

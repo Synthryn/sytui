@@ -17,7 +17,7 @@ export const DEFAULT_TEXT_INPUT_VIEWPORT = Object.freeze({
 });
 
 export interface TextInputViewport {
-  /** First logical line visible in the editor. */
+  /** First visual line visible in the editor (logical when wrapping is off). */
   readonly topLine: number;
   /** First grapheme column visible on each logical line. */
   readonly leftColumn: number;
@@ -33,9 +33,9 @@ export interface TextInputViewportSize {
 }
 
 export interface TextInputCaret {
-  /** Zero-based logical line containing the caret. */
+  /** Zero-based visual line containing the caret (logical when wrapping is off). */
   readonly line: number;
-  /** Grapheme column within the logical line. */
+  /** Grapheme column, or terminal-cell column for a wrapped visual line. */
   readonly column: number;
 }
 

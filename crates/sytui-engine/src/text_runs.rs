@@ -847,19 +847,51 @@ impl TextRunBuffer {
 
     /// Materialize an input's explicit logical line and grapheme viewport.
     ///
-    /// Unlike ordinary text layout, an input viewport never wraps a logical
-    /// line.  The host supplies the first line and grapheme column, while the
-    /// native engine retains width, selection, and cursor decisions.
+    /// The host supplies the first visual line and grapheme column. Wrapped
+    /// input rows are sliced from the ordinary cell layout, so selection and
+    /// cursor source mapping remain native and grapheme-safe.
     pub(crate) fn layout_with_input_viewport(
         &self,
         columns: usize,
         rows: usize,
         top_line: usize,
         left_column: usize,
+        wrap: bool,
         options: TextLayoutOptions,
     ) -> Result<TextFrame, TextRunError> {
         validate_layout_options(columns, options, self.source_length)?;
         validate_dimensions(columns, rows)?;
+        if wrap {
+            let row_limit = top_line.saturating_add(rows).min(MAX_TEXT_ROWS);
+            let laid_out = self.layout_with_row_limit(columns, options, row_limit.max(rows))?;
+            let top_line = top_line.min(laid_out.rows().saturating_sub(rows));
+            let visible_end = top_line.saturating_add(rows);
+            let spans: Vec<CellSpan> = laid_out
+                .spans
+                .iter()
+                .filter(|span| span.row >= top_line && span.row < visible_end)
+                .map(|span| {
+                    let mut translated = span.clone();
+                    translated.row -= top_line;
+                    translated
+                })
+                .collect();
+            let mut grid = CellGrid::new(columns, rows)?;
+            for span in &spans {
+                grid.write_span(span)?;
+            }
+            let cursor = laid_out.cursor.and_then(|cursor| {
+                (cursor.row >= top_line && cursor.row < visible_end)
+                    .then(|| cursor.translated(cursor.row - top_line, cursor.column))
+            });
+            return Ok(TextFrame {
+                columns,
+                rows,
+                spans: Arc::new(spans),
+                grid: Arc::new(grid),
+                cursor,
+            });
+        }
         let line_count = self
             .atoms
             .iter()
@@ -1928,11 +1960,34 @@ mod tests {
     }
 
     #[test]
+    fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
+        let buffer =
+            TextRunBuffer::new(&[run("abcdef\nxy", 1)], default_unicode_profile()).expect("buffer");
+        let options = TextLayoutOptions {
+            selection: Some(TextSelection::new(3, 8).expect("selection")),
+            cursor: Some(TextCursor::new(7, CursorShape::Bar, true)),
+        };
+        let frame = buffer
+            .layout_with_input_viewport(3, 2, 1, 0, true, options)
+            .expect("wrapped input layout");
+
+        assert_eq!(frame.rows(), 2);
+        assert_eq!(
+            frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(),
+            ["d", "e", "f", "x", "y"]
+        );
+        assert!(frame.spans().iter().any(CellSpan::selected));
+        let cursor = frame.cursor().expect("visible cursor");
+        assert_eq!(cursor.row(), 1);
+        assert_eq!(cursor.column(), 0);
+    }
+
+    #[test]
     fn input_viewport_continues_with_later_rows_after_over_width_line() {
         let buffer =
             TextRunBuffer::new(&[run("界a\nb", 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer
-            .layout_with_input_viewport(1, 2, 0, 0, TextLayoutOptions::default())
+            .layout_with_input_viewport(1, 2, 0, 0, false, TextLayoutOptions::default())
             .expect("input layout");
 
         assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
@@ -1944,7 +1999,7 @@ mod tests {
         let buffer =
             TextRunBuffer::new(&[run("a\nb\nc", 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer
-            .layout_with_input_viewport(1, 1, 1, 0, TextLayoutOptions::default())
+            .layout_with_input_viewport(1, 1, 1, 0, false, TextLayoutOptions::default())
             .expect("input layout");
 
         assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b"]);
@@ -1957,7 +2012,7 @@ mod tests {
         let buffer =
             TextRunBuffer::new(&[run("abc", 1)], default_unicode_profile()).expect("buffer");
         let frame = buffer
-            .layout_with_input_viewport(2, 1, 0, 1, TextLayoutOptions::default())
+            .layout_with_input_viewport(2, 1, 0, 1, false, TextLayoutOptions::default())
             .expect("input layout");
 
         assert_eq!(frame.spans().iter().map(CellSpan::text).collect::<Vec<_>>(), ["b", "c"]);
@@ -1975,7 +2030,8 @@ mod tests {
             cursor: Some(TextCursor::new(2, CursorShape::Underline, true)),
             ..TextLayoutOptions::default()
         };
-        let frame = buffer.layout_with_input_viewport(2, 1, 0, 1, options).expect("input layout");
+        let frame =
+            buffer.layout_with_input_viewport(2, 1, 0, 1, false, options).expect("input layout");
 
         let cursor = frame.cursor().expect("visible cursor");
         assert_eq!(cursor.row(), 0);
