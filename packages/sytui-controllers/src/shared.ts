@@ -27,6 +27,7 @@ export interface ControllerItem {
   readonly id: string;
   readonly label: string;
   readonly disabled?: boolean;
+  readonly selected?: boolean;
 }
 
 export type ControllerInput =
@@ -182,12 +183,26 @@ export function isFiniteInteger(value: number): boolean {
 }
 
 export function validateItems(items: readonly ControllerItem[]): readonly ControllerItem[] {
+  const raw: unknown = items;
+  if (!Array.isArray(raw)) {
+    throw new ControllerInputError("items must be an array");
+  }
   if (items.length > MAX_CONTROLLER_ITEMS) {
     throw new ControllerInputError(`at most ${MAX_CONTROLLER_ITEMS} items are supported`);
   }
   const normalized: ControllerItem[] = [];
   for (const item of items) {
-    if (item.id.length === 0 || item.id.length > 256 || item.label.length > 4096) {
+    if (
+      item === null ||
+      typeof item !== "object" ||
+      typeof item.id !== "string" ||
+      typeof item.label !== "string" ||
+      item.id.length === 0 ||
+      item.id.length > 256 ||
+      item.label.length > 4096 ||
+      (item.disabled !== undefined && typeof item.disabled !== "boolean") ||
+      (item.selected !== undefined && typeof item.selected !== "boolean")
+    ) {
       throw new ControllerInputError("item IDs and labels must be bounded");
     }
     if (normalized.some((candidate) => candidate.id === item.id)) {
