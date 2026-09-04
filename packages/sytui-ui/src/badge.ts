@@ -246,10 +246,10 @@ function badgeInteraction(options: {
   const removable = options.removable || options.removeCommandId !== undefined;
   const action = options.actionCommandId !== undefined || options.bindings !== undefined;
   return {
-    focusable: (options.focusable || options.focused || action || removable) && !unavailable,
+    focusable: (options.focusable || options.focused || action) && !unavailable,
     removable,
     removeId: suffixedId(options.id, "remove"),
-    rootRole: options.actionCommandId === undefined ? "status" : "button",
+    rootRole: action ? "button" : "status",
     unavailable,
   };
 }

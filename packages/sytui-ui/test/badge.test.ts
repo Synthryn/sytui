@@ -82,6 +82,28 @@ describe("Badge", () => {
     expect(scene.nodes.some((node) => node.semantics?.name === "remove running")).toBe(true);
   });
 
+  it("keeps a removable-only root passive while honoring caller root bindings", () => {
+    const removable = Badge({ id: "tag", label: "tag", removable: true });
+    const bound = Badge({
+      label: "inspectable",
+      bindings: [{ commandId: "badge.inspect" }],
+    });
+
+    expect(removable.props).toMatchObject({
+      semantics: { role: "status" },
+      style: { interaction: { focusable: false } },
+    });
+    expect(removable.children.at(-1)?.props).toMatchObject({
+      semantics: { role: "button" },
+      style: { interaction: { focusable: true } },
+    });
+    expect(bound.props).toMatchObject({
+      semantics: { role: "button", name: "inspectable" },
+      style: { interaction: { focusable: true } },
+      bindings: [{ commandId: "badge.inspect" }],
+    });
+  });
+
   it("retains non-colour cues and caller-owned part styles", () => {
     const badge = Badge({
       label: "attention",
