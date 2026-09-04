@@ -6,10 +6,13 @@ import {
   type PointerOutcome,
   type PointerRouter,
 } from "@sytui/core";
-import type {
-  InputInteractionArtifactSnapshot,
-  InputInteractionArtifacts,
+import {
+  isCompleteArtifactSnapshot,
+  type InputInteractionArtifactPreparation,
+  type InputInteractionArtifactSnapshot,
+  type InputInteractionArtifacts,
 } from "./interaction-artifacts.ts";
+import type { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
@@ -22,6 +25,37 @@ interface PointerPublicationOptions {
   readonly hitTester: HitTester;
   readonly artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot;
   readonly cancel: () => InteractionResult<PointerOutcome>;
+}
+
+type PointerPublicationCanceller = (
+  artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
+) => InteractionResult<boolean>;
+
+export function commitPointerArtifacts(
+  publication: InputInteractionPublicationState,
+  preparation: InputInteractionArtifactPreparation,
+  cancel: PointerPublicationCanceller,
+): InteractionResult<boolean> {
+  const cancellation = cancel(preparation.artifacts);
+  if (!cancellation.ok) return cancellation;
+  return publication.commitArtifacts(preparation);
+}
+
+export function replacePointerArtifacts(
+  publication: InputInteractionPublicationState,
+  artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
+  cancel: PointerPublicationCanceller,
+): InteractionResult<boolean> {
+  if (isCompleteArtifactSnapshot(artifacts)) {
+    const preparation = publication.prepareArtifacts(artifacts);
+    if (!preparation.ok) return preparation;
+    const cancellation = cancel(preparation.value.artifacts);
+    if (!cancellation.ok) return cancellation;
+    return publication.commitArtifacts(preparation.value);
+  }
+  const cancellation = cancel(artifacts);
+  if (!cancellation.ok) return cancellation;
+  return publication.replaceArtifacts(artifacts);
 }
 
 export function cancelPointerBeforePublication(
@@ -38,20 +72,20 @@ export function cancelPointerBeforePublication(
       !pointerTargetEnabled(owner) ||
       !publicationAllowsPointer(options, artifacts, active)
     ) {
-      return cancelled(cancel);
+      return finishCancellation(cancel);
     }
   }
 
   const candidate = new HitTester({ maxRegions: options.hitTester.limits.maxRegions });
   if (!candidate.replace(artifacts.hitRegions).ok) return success(true);
-  if (!candidate.isCaptureEligible(active.targetId)) return cancelled(cancel);
+  if (!candidate.isCaptureEligible(active.targetId)) return finishCancellation(cancel);
   const hit = candidate.hitTest(active.column, active.row);
   if (
     hit.ok &&
     hit.value !== null &&
     (hit.value.targetId !== active.targetId || hit.value.ownerId !== active.ownerId)
   ) {
-    return cancelled(cancel);
+    return finishCancellation(cancel);
   }
   return success(true);
 }
@@ -84,7 +118,9 @@ function publicationAllowsPointer(
   });
 }
 
-function cancelled(cancel: () => InteractionResult<PointerOutcome>): InteractionResult<boolean> {
+function finishCancellation(
+  cancel: () => InteractionResult<PointerOutcome>,
+): InteractionResult<boolean> {
   const result = cancel();
   return result.ok ? success(true) : Object.freeze({ ok: false as const, error: result.error });
 }
