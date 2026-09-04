@@ -9,9 +9,9 @@ extern "C" {
 
 #define SYTUI_C_ABI_MAJOR UINT16_C(0)
 #define SYTUI_C_ABI_MIN_MINOR UINT16_C(1)
-#define SYTUI_C_ABI_MINOR UINT16_C(1)
+#define SYTUI_C_ABI_MINOR UINT16_C(2)
 #define SYTUI_MAX_BATCH_BYTES UINT64_C(1048576)
-#define SYTUI_C_ABI_MANIFEST_DIGEST "de3ca40247e2f6c1ba88d8f8292253f6be78c8913615dad1c56c7b30bb0d5e94"
+#define SYTUI_C_ABI_MANIFEST_DIGEST "b5e8aceed87f0b1a90fb083503df545ed64d05e910559d26017eb359afd58a06"
 
 typedef uint32_t SytuiStatus;
 
@@ -125,6 +125,28 @@ SytuiStatus sytui_session_submit(
     const uint8_t *batch,
     uint64_t batch_len,
     SytuiCommitReceipt *out,
+    SytuiError *error
+);
+
+/* `frame` is borrowed for the duration of this synchronous call. The
+ * bounded SYTC frame header is: magic[4], revision major/minor (u16 LE),
+ * transaction (u64 LE), scene revision (u64 LE), columns/rows (u16 LE),
+ * cursor present (u8), cursor column/row (u16 LE), cursor visible (u8),
+ * cursor shape (u8), reserved (u8), and row-major cell count (u32 LE).
+ * Cell records contain kind/width (u8; empty=0, head=1, continuation=2),
+ * foreground/background/attributes (u64 LE), text length (u32 LE), and UTF-8
+ * text. Rust queues complete panel frames but does not interpret tcell widget
+ * semantics. */
+SytuiStatus sytui_session_submit_cell_frame(
+    SytuiSession *session,
+    const uint8_t *frame,
+    uint64_t frame_len,
+    SytuiCommitReceipt *out,
+    SytuiError *error
+);
+SytuiStatus sytui_session_drain_cell_frame(
+    SytuiSession *session,
+    SytuiOutput *out,
     SytuiError *error
 );
 

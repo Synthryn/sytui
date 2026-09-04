@@ -143,7 +143,7 @@ export type {
   UIPartStyle,
   UIPartStyles,
 } from "./component-types.ts";
-export type { RadioProps, SwitchProps } from "./controls.ts";
+export type { RadioProps, SwitchPartStyles, SwitchProps } from "./controls.ts";
 export type { RadioGroupItem, RadioGroupPartStyles, RadioGroupProps } from "./radio-group.ts";
 export type {
   RichTextModel,

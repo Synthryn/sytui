@@ -85,6 +85,12 @@ export type { DialogProps } from "./dialog.ts";
 export type * from "./data-grid.ts";
 export * from "./data-grid-columns.ts";
 export {
+  applyDataGridState,
+  createDataGridState,
+  normalizeDataGridState,
+  reconcileDataGridState,
+} from "./data-grid-state.ts";
+export {
   createDataGridDataSource,
   createDataGridSource,
   MAX_DATA_GRID_QUERY_ROWS,
@@ -99,6 +105,8 @@ export type {
   DataGridQueryReader,
   DataGridQueryRequest,
   DataGridQueryResult,
+  DataGridQueryFilterDescriptor,
+  DataGridQuerySortDescriptor,
   DataGridSortDirection,
   DataGridSource,
   DataGridSourceOptions,
@@ -371,6 +379,7 @@ export type {
   ToastProps,
   ToastStackPartStyles,
   ToastStackProps,
+  SwitchPartStyles,
   SwitchProps,
   FeedbackTone,
   SecretInputProps,

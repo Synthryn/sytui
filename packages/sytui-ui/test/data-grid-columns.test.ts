@@ -137,6 +137,23 @@ describe("DataGrid column state", () => {
     expect(model.state.widths).toEqual({ name: 12 });
   });
 
+  it("uses the effective resize step and restores an active pointer resize on Escape", () => {
+    const model = createDataGridColumnModel({
+      columns: [{ id: "name", label: "Name", width: 8, resizable: true }],
+      resizeStep: 3,
+    });
+
+    model.resize("name", { inputRoute: "keyboard", key: "ArrowRight" });
+    expect(model.state.widths).toEqual({ name: 11 });
+
+    model.resize("name", { inputRoute: "pointer", phase: "press" });
+    model.resize("name", { inputRoute: "pointer", phase: "move", delta: 4 });
+    expect(model.state.widths).toEqual({ name: 15 });
+
+    model.resize("name", { inputRoute: "keyboard", key: "Escape" });
+    expect(model.state.widths).toEqual({ name: 11 });
+  });
+
   it("keeps resize handles actionable while stacking a forced-cell header", () => {
     const layout = resolveDataGridColumns(
       [{ id: "name", label: "Name", width: 8, resizable: true }],

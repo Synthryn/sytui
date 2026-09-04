@@ -28,3 +28,28 @@ state in Go and callback tokens route through `CallbackRegistry`. Use
 `NewReconcilerForSession` to submit a batch through cgo. Layout, style,
 semantics, and custom-paint rendering remain native-owned; `ForcedCell` only
 retains the typed custom-paint declaration's cell fallback subtree.
+
+`TcellScreenAdapter` captures one complete tcell `Screen` snapshot, including
+cell styles, wide-cell continuations, cursor state, and resize dimensions. A
+`Commit` serializes that snapshot into one `SYTC` buffer and submits it through
+the narrow C ABI. Input is mapped to the shared `Event` model with
+`MapTcellEvent`/`MapEvent`; tcell remains responsible for widgets, layout, and
+application state. External panel cells are not native SyTUI style targets;
+only content explicitly converted into native nodes can receive native style
+semantics. Cursor state must be changed through the adapter's synchronized
+`ShowCursor`, `HideCursor`, or `SetCursor` methods; stateless tcell mouse
+events are rejected until a stable press/drag/release identity contract exists.
+Session-bound reconcilers and tcell adapters share one session transaction
+authority. Tcell allocation and native admission are atomic; a prepared
+reconciliation that is overtaken by another writer is rebased at admission so
+interleaving commits cannot become stale.
+
+The adapter pins `github.com/gdamore/tcell/v2` at `v2.8.1`, the newest
+documented v2 line compatible with this module's Go 1.22 directive; newer v2
+releases require a newer toolchain. The pin uses the stable `Screen`,
+`GetContent`, `EventKey`, and `EventResize` APIs.
+
+`SemanticConformanceFixtures` and `SemanticRolePolicies` are generated from
+the Rust-owned `accessibility:0.4` contract. They expose framework role,
+name, state, live-region, and retained text metadata only; they do not imply
+UIAutomation, AT-SPI, AccessKit, or screen-reader support from a terminal.

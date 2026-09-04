@@ -153,6 +153,85 @@ describe("@sytui/ui DataGrid", () => {
     });
   });
 
+  it("composes column state and resizing with compound sort and filter state", () => {
+    const columns: readonly DataGridColumnDefinition[] = [
+      { id: "name", label: "Name", width: 6, resizable: true, resizeStep: 2 },
+      { id: "state", label: "State", width: 6 },
+      { id: "score", label: "Score", width: 6, resizable: true },
+    ];
+    const rows: readonly DataGridRow[] = [
+      { id: "alpha-low", cells: ["alpha", "ready", 1] },
+      { id: "beta-high", cells: ["beta", "ready", 2] },
+      { id: "alpha-high", cells: ["alpha", "ready", 2] },
+      { id: "alpha-busy", cells: ["alpha", "busy", 3] },
+    ];
+    const model = createDataGridColumnModel({
+      columns,
+      rows,
+      initialState: {
+        order: ["score", "state", "name"],
+        visibility: { state: false },
+        widths: { name: 9 },
+        pinning: { name: "left", score: "right" },
+      },
+    });
+    const element = DataGrid({
+      id: "combined-grid",
+      label: "combined",
+      columns,
+      rows,
+      columnModel: model,
+      columnResizeStep: 3,
+      state: {
+        filters: [
+          { query: "ready", columnIds: ["state"] },
+          { query: "a", columnIds: ["name"] },
+        ],
+        sorts: [
+          { columnId: "score", direction: "descending" },
+          { columnId: "name", direction: "ascending" },
+        ],
+      },
+      maxMaterializedRows: 8,
+      viewportColumns: 80,
+    });
+
+    expect(model.state).toMatchObject({
+      order: ["score", "state", "name"],
+      visibility: { state: false },
+      widths: { name: 9 },
+      pinning: { name: "left", score: "right" },
+    });
+    expect(element.children.slice(1).map((row) => row.props.label)).toEqual([
+      "row alpha-high",
+      "row beta-high",
+      "row alpha-low",
+    ]);
+
+    const header = childAt(element, 0);
+    const nameHeader = childAt(childAt(header, 0), 0);
+    expect(nameHeader.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 9 } },
+    });
+    expect(childAt(childAt(nameHeader, 0), 0).props.text).toBe("Name [ascending]");
+    const scoreHeader = childAt(childAt(header, 1), 0);
+    expect(scoreHeader.props.semantics).toMatchObject({ value: "sorted descending" });
+    expect(childAt(childAt(scoreHeader, 0), 0).props.text).toBe("Score [descending]");
+    expect(childAt(childAt(childAt(element, 1), 0), 0).props.text).toBe("alpha");
+    expect(childAt(childAt(childAt(element, 1), 1), 0).props.text).toBe("2");
+    expect(projectUi(element).nodes.some((node) => node.semantics?.role === "separator")).toBe(
+      true,
+    );
+
+    model.resize("score", { inputRoute: "keyboard", key: "ArrowRight" });
+    model.resize("name", { inputRoute: "keyboard", key: "ArrowRight" });
+    expect(model.state.widths).toEqual({ name: 11, score: 9 });
+    model.resize("name", { inputRoute: "pointer", phase: "press" });
+    model.resize("name", { inputRoute: "pointer", phase: "move", delta: 4 });
+    model.resize("name", { inputRoute: "keyboard", key: "Escape" });
+    expect(model.state.widths).toEqual({ name: 11, score: 9 });
+  });
+
   it("keeps resizable columns usable in the forced-cell projection", () => {
     const element = grid({
       viewportColumns: 20,

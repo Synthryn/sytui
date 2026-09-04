@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 
 import { createElement, jsx } from "../src/elements.ts";
+import { retainElementUnmount } from "../src/element-lifecycle.ts";
 import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
 import { SLICE_MAX_RECORDS } from "../src/mutation-slice.ts";
 import type { UIElement } from "../src/types.ts";
@@ -55,6 +56,33 @@ const Second = (_props: Readonly<object>): UIElement => createElement("text", { 
 function errorMessage(error: unknown): string {
   if (!(error instanceof Error)) throw new Error("expected an Error lifecycle failure");
   return error.message;
+}
+
+function cleanupAttempt(attempts: { value: number }): void {
+  attempts.value += 1;
+  if (attempts.value === 1) throw new Error("cleanup failed");
+}
+
+function reenterOnSecondError(
+  count: { value: number },
+  attempted: { value: boolean },
+  failures: unknown[],
+  action: () => void,
+): void {
+  count.value += 1;
+  if (count.value !== 2 || attempted.value) return;
+  attempted.value = true;
+  try {
+    action();
+  } catch (cause: unknown) {
+    failures.push(cause);
+  }
+}
+
+function failThenDispose(attempts: { value: number }, dispose: () => void): void {
+  attempts.value += 1;
+  if (attempts.value === 1) throw new Error("cleanup failed");
+  dispose();
 }
 
 describe("host identity reconciliation", () => {
@@ -551,5 +579,164 @@ describe("host identity reconciliation", () => {
     expect(nestedDisposal).toEqual(disposed.encoded);
     expect(failures).toEqual(["mount failed", "update failed", "unmount failed"]);
     expect(reconciler.disposed).toBe(true);
+  });
+
+  it("reports a retained cleanup failure and retries it on the next reconcile", () => {
+    const attempts = { value: 0 };
+    const failures: string[] = [];
+    const child = retainElementUnmount(keyedText("child", "C"), () => {
+      cleanupAttempt(attempts);
+    });
+    const reconciler = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => failures.push(errorMessage(event.error)) },
+    });
+
+    reconciler.reconcile(rootWith([child]));
+    const removed = reconciler.reconcile(rootWith([]));
+    expect(removed.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "delete" })]),
+    );
+    expect(attempts.value).toBe(1);
+    expect(failures).toEqual(["cleanup failed"]);
+
+    const synchronized = reconciler.reconcile(rootWith([]));
+    expect(synchronized.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "commit" })]),
+    );
+    expect(attempts.value).toBe(2);
+    expect(failures).toEqual(["cleanup failed"]);
+  });
+
+  it("reports disposal cleanup failures and retries them on repeated dispose", () => {
+    const attempts = { value: 0 };
+    const failures: string[] = [];
+    const child = retainElementUnmount(keyedText("child", "C"), () => {
+      cleanupAttempt(attempts);
+    });
+    const reconciler = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => failures.push(errorMessage(event.error)) },
+    });
+
+    reconciler.reconcile(rootWith([child]));
+    const first = reconciler.dispose();
+    expect(attempts.value).toBe(1);
+    expect(failures).toEqual(["cleanup failed"]);
+
+    const second = reconciler.dispose();
+    expect(second).toBe(first);
+    expect(attempts.value).toBe(2);
+    expect(failures).toEqual(["cleanup failed"]);
+  });
+
+  it("keeps retained cleanup retries isolated between reconcilers", () => {
+    const firstAttempts = { value: 0 };
+    const firstFailures: string[] = [];
+    const firstChild = retainElementUnmount(keyedText("first", "A"), () => {
+      cleanupAttempt(firstAttempts);
+    });
+    const first = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => firstFailures.push(errorMessage(event.error)) },
+    });
+    first.reconcile(rootWith([firstChild]));
+    first.reconcile(rootWith([]));
+
+    const secondFailures: string[] = [];
+    const second = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => secondFailures.push(errorMessage(event.error)) },
+    });
+    second.reconcile(rootWith([]));
+    expect(firstAttempts.value).toBe(1);
+    expect(firstFailures).toEqual(["cleanup failed"]);
+    expect(secondFailures).toEqual([]);
+
+    first.reconcile(rootWith([]));
+    expect(firstAttempts.value).toBe(2);
+    expect(firstFailures).toEqual(["cleanup failed"]);
+  });
+
+  it("rejects disposal from a pending cleanup before continuing reconciliation", () => {
+    const attempts = { value: 0 };
+    const failures: unknown[] = [];
+    let reconciler: HostIdentityReconciler;
+    const child = retainElementUnmount(keyedText("child", "C"), () => {
+      failThenDispose(attempts, () => reconciler.dispose());
+    });
+    reconciler = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => failures.push(event.error) },
+    });
+
+    reconciler.reconcile(rootWith([child]));
+    reconciler.reconcile(rootWith([]));
+    const synchronized = reconciler.reconcile(rootWith([]));
+
+    expect(synchronized.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "commit" })]),
+    );
+    expect(reconciler.disposed).toBe(false);
+    expect(reconciler.snapshot().size).toBe(1);
+    expect(attempts.value).toBe(2);
+    expect(failures).toHaveLength(2);
+    expect(failures[1]).toMatchObject({ code: "host-identity-invalid" });
+  });
+
+  it("guards onError reentry while retrying retained cleanup", () => {
+    const attempts = { value: 0 };
+    const errorCount = { value: 0 };
+    const attempted = { value: false };
+    const reentryFailures: unknown[] = [];
+    let reconciler: HostIdentityReconciler;
+    const child = retainElementUnmount(keyedText("child", "C"), () => {
+      attempts.value += 1;
+      throw new Error("cleanup failed");
+    });
+    reconciler = new HostIdentityReconciler({
+      lifecycle: {
+        onError: () =>
+          reenterOnSecondError(errorCount, attempted, reentryFailures, () =>
+            reconciler.reconcile(rootWith([])),
+          ),
+      },
+    });
+
+    reconciler.reconcile(rootWith([child]));
+    reconciler.reconcile(rootWith([]));
+    const retry = reconciler.reconcile(rootWith([]));
+
+    expect(retry.batch.operations).toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "commit" })]),
+    );
+    expect(attempts.value).toBe(2);
+    expect(errorCount.value).toBe(2);
+    expect(reentryFailures).toHaveLength(1);
+    expect(reentryFailures[0]).toMatchObject({ code: "host-identity-invalid" });
+    expect(reconciler.disposed).toBe(false);
+  });
+
+  it("cleans nested retained records child before parent on removal and disposal", () => {
+    const removedOrder: string[] = [];
+    const removedChild = retainElementUnmount(keyedText("child", "C"), () =>
+      removedOrder.push("child"),
+    );
+    const removedParent = retainElementUnmount(
+      createElement("view", {}, [removedChild], "parent"),
+      () => removedOrder.push("parent"),
+    );
+    const removedReconciler = new HostIdentityReconciler();
+    removedReconciler.reconcile(rootWith([removedParent]));
+    removedReconciler.reconcile(rootWith([]));
+    expect(removedOrder).toEqual(["child", "parent"]);
+
+    const disposedOrder: string[] = [];
+    const disposedChild = retainElementUnmount(keyedText("child", "C"), () =>
+      disposedOrder.push("child"),
+    );
+    const disposedParent = retainElementUnmount(
+      createElement("view", {}, [disposedChild], "parent"),
+      () => disposedOrder.push("parent"),
+    );
+    const disposedReconciler = new HostIdentityReconciler();
+    disposedReconciler.reconcile(rootWith([disposedParent]));
+    disposedReconciler.dispose();
+    expect(disposedOrder).toEqual(["child", "parent"]);
   });
 });

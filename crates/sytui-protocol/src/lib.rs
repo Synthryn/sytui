@@ -17,6 +17,7 @@ mod error;
 mod event;
 mod mutation;
 mod revision;
+mod semantic;
 mod style_parameter;
 mod value;
 
@@ -55,6 +56,10 @@ pub use mutation::{
 };
 pub use revision::{
     CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, ProtocolRevision, Revision, SpecRevision,
+};
+pub use semantic::{
+    ACCESSIBILITY_CONTRACT_REVISION, SemanticLive, SemanticRole, SemanticRolePolicy,
+    SemanticStateKey, SemanticStateSupport,
 };
 pub use style_parameter::{
     MAX_STYLE_PARAMETER_DIMENSION, MAX_STYLE_PARAMETER_FLEX_WEIGHT,

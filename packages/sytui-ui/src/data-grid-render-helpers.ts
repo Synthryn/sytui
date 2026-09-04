@@ -1,7 +1,8 @@
-import type { UIKey } from "@sytui/jsx";
+import type { UIChild, UIElement, UIKey } from "@sytui/jsx";
 
 import { sameKey } from "./component-utils.ts";
 import type { matchingSelectionSnapshot } from "./controllers.ts";
+import { boundedSortDirection } from "./data-grid-helpers.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
 import {
   resolveDataGridColumns,
@@ -12,6 +13,13 @@ import {
   type DataGridColumnStateInput,
 } from "./data-grid-columns.ts";
 import type { DataGridRow } from "./data-grid-types.ts";
+import {
+  normalizeDataGridState,
+  type DataGridFilterRenderer,
+  type DataGridState,
+  type DataGridStateInput,
+} from "./data-grid-state.ts";
+import { FailureState, LoadingState } from "./states.ts";
 
 export function activeDataGridQuery(
   snapshot: DataGridQuerySnapshot | undefined,
@@ -21,6 +29,85 @@ export function activeDataGridQuery(
     return snapshot.retainedQuery ?? snapshot.query;
   }
   return snapshot.query;
+}
+
+export function dataGridStateFromProps(
+  props: DataGridStateInput & { readonly state?: DataGridState | DataGridStateInput },
+  columns: readonly DataGridColumnDefinition[],
+): DataGridState {
+  return normalizeDataGridState(
+    props.state ?? {
+      filter: props.filter,
+      filterColumnIds: props.filterColumnIds,
+      filterQuery: props.filterQuery,
+      filters: props.filters,
+      activeId: props.activeId,
+      activeRowId: props.activeRowId,
+      selectedId: props.selectedId,
+      sort: props.sort,
+      sortColumnId: props.sortColumnId,
+      sortDirection: props.sortDirection,
+      sorts: props.sorts,
+    },
+    columns,
+  );
+}
+
+export function dataGridDescriptorValues(state: DataGridState): {
+  readonly filterIds: readonly string[] | undefined;
+  readonly filterQuery: string | undefined;
+  readonly sortColumn: string | undefined;
+  readonly sortDirection: "ascending" | "descending" | undefined;
+} {
+  return {
+    filterIds: state.filter?.columnIds,
+    filterQuery: state.filter?.query,
+    sortColumn: state.sort?.columnId,
+    sortDirection: boundedSortDirection(state.sort?.direction),
+  };
+}
+
+export function dataGridFilterPresentation(
+  filterContent: UIChild | undefined,
+  renderFilter: DataGridFilterRenderer | undefined,
+  state: DataGridState,
+  matchingRowCount: number,
+  totalRowCount: number,
+): readonly UIChild[] {
+  const presentation: UIChild[] = [];
+  if (filterContent !== undefined) presentation.push(filterContent);
+  if (renderFilter !== undefined) {
+    presentation.push(
+      renderFilter({
+        columnIds: state.filter?.columnIds ?? [],
+        filters: state.filters,
+        matchingRowCount,
+        query: state.filter?.query,
+        state,
+        totalRowCount,
+      }),
+    );
+  }
+  return Object.freeze(presentation);
+}
+
+export function dataGridLifecycleState(
+  snapshot: DataGridQuerySnapshot | undefined,
+  label: string,
+  loadingLabel: string,
+  errorLabel: string,
+): UIElement | undefined {
+  if (snapshot?.kind === "loading") {
+    return LoadingState({ label: `${label} status`, message: loadingLabel });
+  }
+  if (snapshot?.kind === "error") {
+    return FailureState({
+      label: `${label} status`,
+      message: errorLabel,
+      description: snapshot.error,
+    });
+  }
+  return undefined;
 }
 
 export function resolveDataGridRenderColumns(

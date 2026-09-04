@@ -42,6 +42,14 @@ components or invoke application callbacks. `@sytui/host-node` supplies the
 Node process adapter and the single physical output writer; native terminal
 behavior and native frame production remain Rust responsibilities.
 
+Semantic role, name, state, and disclosure policy follows the same boundary:
+`sytui-protocol` is the Rust authority for the closed `accessibility:0.4`
+vocabulary, while `@sytui/spec` publishes generated TypeScript, Python, and Go
+projections. A frontend may author a semantic value, but it must not invent a
+second role or state policy. The projection describes framework metadata and a
+textual view; it does not imply UIAutomation, AT-SPI, AccessKit, or
+screen-reader parity on a terminal route.
+
 ## Ownership map
 
 The path in each row is the first place to inspect when changing that

@@ -632,6 +632,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
                 commandId: closeCommandId,
                 title: `close ${label}`,
                 keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
+                pointerRoutes: Object.freeze([]),
               }),
             ]
           : []),
@@ -655,7 +656,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
             createActionBinding({
               commandId: closeCommandId,
               title: `close ${label}`,
-              keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
+              keyboardRoutes: Object.freeze([]),
               pointerRoutes: Object.freeze([
                 Object.freeze({ gesture: "context", button: "secondary" }),
               ]),

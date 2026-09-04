@@ -434,7 +434,8 @@ describe("agent console consumer", () => {
     expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
     await renderer.user.idle();
     expect(model.controllers.paletteQuery.snapshot.focused).toBe(false);
-    expect(model.controllers.editor.snapshot.focused).toBe(true);
+    expect(model.controllers.editor.snapshot.focused).toBe(false);
+    expect(renderer.accessibility.focusedNodeId).toBe("5");
 
     const buttonRegion = renderer.output.interaction.hitRegions.find(
       (region) => region.targetId === 6n,

@@ -172,9 +172,9 @@ describe("StatusBar", () => {
         { id: "right", label: "sync", value: "ok", region: "right", commandId: "sync" },
       ],
       partStyles: {
-        left: { className: "left-part" },
-        center: { className: "center-part" },
-        right: { className: "right-part" },
+        left: { className: "fg-accent" },
+        center: { className: "bold" },
+        right: { className: "underline" },
       },
     });
 
@@ -185,9 +185,9 @@ describe("StatusBar", () => {
       "status right",
     ]);
     expect(status.children.map((child) => child.props.className)).toEqual([
-      "left-part",
-      "center-part",
-      "right-part",
+      "fg-accent",
+      "bold",
+      "underline",
     ]);
     expect(textContent(status)).toContain("[x] state: failed");
     expect(textContent(status)).toContain("insert");

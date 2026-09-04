@@ -108,24 +108,24 @@ describe("@sytui/ui feedback catalogue", () => {
       title: "done",
       description: "ready",
       partStyles: {
-        root: { className: "toast-root", style: { layout: { padding: 2 } } },
-        title: { className: "toast-title" },
-        message: { className: "toast-message" },
-        description: { className: "toast-description" },
-        dismiss: { className: "toast-dismiss" },
+        root: { className: "bg-surface", style: { layout: { padding: 2 } } },
+        title: { className: "bold" },
+        message: { className: "fg-accent" },
+        description: { className: "fg-muted" },
+        dismiss: { className: "underline" },
       },
     });
 
-    expect(toast.props.className).toContain("toast-root");
+    expect(toast.props.className).toContain("bg-surface");
     expect(toast.props.style).toMatchObject({ layout: { padding: 2 } });
-    expect(toast.children[0]?.props.className).toContain("toast-title");
-    expect(toast.children[1]?.props.className).toContain("toast-message");
-    expect(toast.children[2]?.props.className).toContain("toast-description");
+    expect(toast.children[0]?.props.className).toContain("bold");
+    expect(toast.children[1]?.props.className).toContain("fg-accent");
+    expect(toast.children[2]?.props.className).toContain("fg-muted");
     expect(toast.children.at(-1)?.props).toMatchObject({
       id: "saved:dismiss",
       bindings: [{ commandId: "toast.dismiss" }],
     });
-    expect(toast.children.at(-1)?.props.className).toContain("toast-dismiss");
+    expect(toast.children.at(-1)?.props.className).toContain("underline");
   });
 
   it("keeps live announcements when reduced motion only changes presentation", () => {

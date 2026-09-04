@@ -62,6 +62,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     controller,
     selectCommandId = "menu.select",
     closeCommandId = "menu.close",
+    dismissible: sourceDismissible,
     submenuCommandId = "menu.submenu.open",
     submenuCloseCommandId = "menu.submenu.close",
     typeahead = false,
@@ -73,6 +74,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     partStyles,
     ...rest
   } = props;
+  const dismissible = menuDismissible(sourceDismissible);
   // Keep scheduling outside rendering while normalizing it for deterministic hosts.
   const openDelay = boundedDelay(submenuDelay);
   const closeDelay = boundedDelay(submenuCloseDelay);
@@ -99,6 +101,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     activeItemId,
     actionIndexOffset: 0,
     closeCommandId,
+    dismissible,
     controller,
     disabled: surfaceDisabled,
     itemKeys,
@@ -172,6 +175,7 @@ interface RenderEntriesOptions {
   readonly activeItemId: MenuItem["id"] | undefined;
   readonly actionIndexOffset: number;
   readonly closeCommandId: string;
+  readonly dismissible: boolean;
   readonly controller: SelectionController | undefined;
   readonly disabled: boolean;
   readonly itemKeys: readonly (MenuItem["id"] | undefined)[];
@@ -254,13 +258,22 @@ function renderItem(
         { disabled, focusable: active },
       ),
       semantics: withRole(
-        menuItemSemantics(item, selected, disabled, hasSubmenu, submenuOpen, itemNodeId),
+        menuItemSemantics(
+          item,
+          selected,
+          disabled,
+          hasSubmenu,
+          submenuOpen,
+          itemNodeId,
+          options.ownerId,
+        ),
         options.role === "listbox" ? "option" : "menuitem",
         label,
       ),
       bindings: menuItemBindings(item, {
         active,
         closeCommandId: options.closeCommandId,
+        dismissible: options.dismissible,
         disabled,
         hasSubmenu,
         navigation: options.navigation,
@@ -501,6 +514,7 @@ function renderSeparator(item: MenuItem, index: number, options: RenderEntriesOp
 interface MenuItemBindingOptions {
   readonly active: boolean;
   readonly closeCommandId: string;
+  readonly dismissible: boolean;
   readonly disabled: boolean;
   readonly hasSubmenu: boolean;
   readonly navigation: boolean;
@@ -533,7 +547,9 @@ function menuItemBindings(item: MenuItem, options: MenuItemBindingOptions) {
       ? selectionNavigationBindings(options.label, options.disabled)
       : []),
     ...(options.active && options.typeahead ? [typeaheadBinding(options.disabled)] : []),
-    ...(options.active ? dismissBindings(options.closeCommandId, `close ${options.label}`) : []),
+    ...(options.active && options.dismissible
+      ? dismissBindings(options.closeCommandId, `close ${options.label}`)
+      : []),
   ];
   if (options.hasSubmenu && options.active) {
     bindings.push(
@@ -547,6 +563,10 @@ function menuItemBindings(item: MenuItem, options: MenuItemBindingOptions) {
     );
   }
   return bindings;
+}
+
+function menuDismissible(value: boolean | undefined): boolean {
+  return value !== false;
 }
 
 function typeaheadBinding(disabled: boolean) {
@@ -625,11 +645,16 @@ function menuItemSemantics(
   hasSubmenu: boolean,
   submenuOpen: boolean,
   itemNodeId: MenuProps["id"],
+  ownerId: MenuProps["id"],
 ) {
+  const relationships = [
+    ...(ownerId === undefined ? [] : [ownerId]),
+    ...(hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : []),
+  ];
   const selectedSemantics = withSelection(
     withRelationships(
       item.description === undefined ? undefined : { description: item.description },
-      hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : [],
+      relationships,
     ),
     selected,
     disabled,

@@ -83,32 +83,32 @@ describe("@sytui/ui split pane", () => {
       columns: 80,
       splitRatio: 0.25,
       panes: paneChildren(),
-      className: "root-source",
+      className: "row",
       partStyles: {
-        root: { className: "root-part", style: { paint: { background: "surface" } } },
-        primary: { className: "primary-part", style: { paint: { foreground: "accent" } } },
-        divider: { className: "divider-part", style: { paint: { foreground: "warning" } } },
-        secondary: { className: "secondary-part", style: { paint: { background: "canvas" } } },
+        root: { className: "bg-surface", style: { paint: { background: "surface" } } },
+        primary: { className: "fg-accent", style: { paint: { foreground: "accent" } } },
+        divider: { className: "fg-warning", style: { paint: { foreground: "warning" } } },
+        secondary: { className: "underline", style: { paint: { background: "canvas" } } },
       },
     });
     const primary = childAt(split, 0);
     const divider = childAt(split, 1);
     const secondary = childAt(split, 2);
 
-    expect(split.props.className).toContain("root-source root-part");
+    expect(split.props.className).toContain("row bg-surface");
     expect(split.props).toMatchObject({
       style: { paint: { background: "surface" }, layout: { direction: "row" } },
     });
     expect(primary.props).toMatchObject({
-      className: "primary-part",
+      className: "fg-accent",
       style: { paint: { foreground: "accent" }, layout: { width: { kind: "cells", value: 20 } } },
     });
     expect(divider.props).toMatchObject({
-      className: "divider-part",
+      className: "fg-warning",
       style: { paint: { foreground: "warning" }, interaction: { focusable: true } },
     });
     expect(secondary.props).toMatchObject({
-      className: "secondary-part",
+      className: "underline",
       style: { paint: { background: "canvas" }, layout: { width: { kind: "cells", value: 59 } } },
     });
     expect(propArrayItem(divider, "bindings", 3)).toMatchObject({

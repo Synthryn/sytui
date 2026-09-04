@@ -168,7 +168,10 @@ function sheetBackdrop(
   partStyle: DialogPartStyles["backdrop"] | undefined,
 ): UIElement {
   const name = sourceLabel ?? `close ${label}`;
-  const size = direction === "row" ? { width: fraction(1) } : { height: fraction(1) };
+  const size =
+    direction === "row"
+      ? { width: fraction(1), height: { kind: "percent" as const, basisPoints: 10_000 } }
+      : { height: fraction(1), width: { kind: "percent" as const, basisPoints: 10_000 } };
   return NativeView(
     cleanProps({
       label: name,

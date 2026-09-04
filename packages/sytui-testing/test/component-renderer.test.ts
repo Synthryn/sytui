@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createElement, Text, View, type AppSource, type UIElement } from "@sytui/jsx";
 
 import { ComponentTestRendererException, renderComponent } from "../src/index.ts";
@@ -201,8 +201,7 @@ describe("component test renderer", () => {
       settled = true;
       return result;
     });
-    await Promise.resolve();
-    expect(calls).toBe(2);
+    await vi.waitFor(() => expect(calls).toBe(2));
     expect(settled).toBe(false);
 
     resolveResize?.();

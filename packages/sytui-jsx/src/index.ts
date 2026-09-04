@@ -46,6 +46,7 @@ export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
 export type { CustomSurfaceHitBinding, CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
 export { mountCellSurface } from "./cell-surface.ts";
+export { retainElementUnmount } from "./element-lifecycle.ts";
 export type {
   CellSurface,
   CellSurfaceBounds,

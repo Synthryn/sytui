@@ -15,6 +15,14 @@ from .reconciler import (
     text,
     view,
 )
+from .semantic import (
+    SEMANTIC_CONFORMANCE_ARTIFACT,
+    SEMANTIC_CONFORMANCE_FIXTURES,
+    SEMANTIC_CONTRACT_REVISION,
+    SEMANTIC_ROLE_POLICIES,
+    SEMANTIC_ROLE_VALUES,
+    is_semantic_role,
+)
 
 __all__ = [
     "Element",
@@ -32,6 +40,12 @@ __all__ = [
     "STYLE_CLASSES",
     "key_event_batch",
     "small_scene",
+    "SEMANTIC_CONFORMANCE_ARTIFACT",
+    "SEMANTIC_CONFORMANCE_FIXTURES",
+    "SEMANTIC_CONTRACT_REVISION",
+    "SEMANTIC_ROLE_POLICIES",
+    "SEMANTIC_ROLE_VALUES",
+    "is_semantic_role",
     "text",
     "view",
 ]

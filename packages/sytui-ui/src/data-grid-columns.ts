@@ -119,6 +119,7 @@ export interface DataGridColumnModelOptions extends DataGridColumnLayoutOptions 
   readonly columns: readonly DataGridColumnDefinition[];
   readonly state?: DataGridColumnState | DataGridColumnStateInput;
   readonly initialState?: DataGridColumnStateInput;
+  readonly resizeStep?: number;
   readonly onChange?: (state: DataGridColumnState, change: DataGridColumnStateChange) => void;
 }
 
@@ -131,6 +132,7 @@ export interface DataGridColumnModel {
   update(
     columns: readonly DataGridColumnDefinition[],
     rows?: readonly DataGridRow[],
+    resizeStep?: number,
   ): DataGridColumnState;
   /** Supply the next controlled snapshot or replace the uncontrolled snapshot. */
   setState(state: DataGridColumnState | DataGridColumnStateInput): DataGridColumnState;
@@ -244,6 +246,7 @@ export function resizeDataGridColumn(
   columnId: string,
   input: DataGridColumnResizeInput,
   rows: readonly DataGridRow[] = [],
+  resizeStep = 1,
 ): DataGridColumnState {
   const entry = uniqueColumns(columns).find((candidate) => candidate.column.id === columnId);
   const column = entry?.column;
@@ -259,6 +262,7 @@ export function resizeDataGridColumn(
     maximum,
     rows,
     entry.sourceIndex,
+    resizeStep,
   );
   if (normalized === undefined || normalized === current) return state;
   return freezeColumnState({
@@ -284,6 +288,7 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   #columns: readonly DataGridColumnDefinition[];
   #rows: readonly DataGridRow[];
   #viewportColumns: number | undefined;
+  #resizeStep: number;
   #state: DataGridColumnState;
   #drag: { readonly columnId: string; readonly width: number; readonly x?: number } | undefined;
   readonly #onChange: DataGridColumnModelOptions["onChange"];
@@ -293,6 +298,7 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     this.#columns = uniqueColumns(options.columns).map(({ column }) => column);
     this.#rows = options.rows ?? [];
     this.#viewportColumns = options.viewportColumns;
+    this.#resizeStep = boundedStep(options.resizeStep ?? 1);
     this.#onChange = options.onChange;
     const initial = options.state ?? options.initialState ?? {};
     this.#state = normalizeDataGridColumnState(initial, this.#columns);
@@ -317,12 +323,16 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   update(
     columns: readonly DataGridColumnDefinition[],
     rows: readonly DataGridRow[] = this.#rows,
+    resizeStep = this.#resizeStep,
   ): DataGridColumnState {
     const nextColumns = uniqueColumns(columns).map(({ column }) => column);
     const columnsChanged =
       nextColumns.length !== this.#columns.length ||
       nextColumns.some((column, index) => column !== this.#columns[index]);
-    if (!columnsChanged && rows === this.#rows) return this.#state;
+    const nextResizeStep = boundedStep(resizeStep);
+    if (!columnsChanged && rows === this.#rows && nextResizeStep === this.#resizeStep)
+      return this.#state;
+    this.#resizeStep = nextResizeStep;
     if (!columnsChanged) {
       this.#rows = rows;
       return this.#state;
@@ -344,6 +354,7 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     const context = resizeContext(input);
     const column = this.#columns.find((entry) => entry.id === columnId);
     if (column === undefined) return this.#state;
+    if (context.key === "Escape") return this.cancelResize(columnId);
     if (context.inputRoute === "pointer" || context.pointer !== undefined)
       return this.resizePointer(columnId, column, context);
     return this.applyResize(
@@ -355,6 +366,12 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     );
   }
 
+  private cancelResize(columnId: string): DataGridColumnState {
+    const restored = this.#drag?.columnId === columnId ? this.#drag.width : undefined;
+    this.#drag = undefined;
+    return restored === undefined ? this.#state : this.applyWidth(columnId, restored, "pointer");
+  }
+
   private resizePointer(
     columnId: string,
     column: DataGridColumnDefinition,
@@ -362,11 +379,7 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   ): DataGridColumnState {
     const pointer = context.pointer;
     const phase = pointer?.phase ?? context.phase;
-    if (phase === "cancel") {
-      const restored = this.#drag?.columnId === columnId ? this.#drag.width : undefined;
-      this.#drag = undefined;
-      return restored === undefined ? this.#state : this.applyWidth(columnId, restored, "pointer");
-    }
+    if (phase === "cancel") return this.cancelResize(columnId);
     if (phase === "press") {
       const current = this.currentWidth(column);
       this.#drag = {
@@ -420,7 +433,14 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   ): DataGridColumnState {
     const column = this.#columns.find((entry) => entry.id === columnId);
     if (column === undefined) return this.#state;
-    const next = resizeDataGridColumn(this.#state, this.#columns, columnId, input, this.#rows);
+    const next = resizeDataGridColumn(
+      this.#state,
+      this.#columns,
+      columnId,
+      input,
+      this.#rows,
+      this.#resizeStep,
+    );
     return this.commit(next, { kind: "resize", columnId, inputRoute });
   }
 
@@ -430,7 +450,14 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     inputRoute: "pointer" | "programmatic",
   ): DataGridColumnState {
     return this.commit(
-      resizeDataGridColumn(this.#state, this.#columns, columnId, width, this.#rows),
+      resizeDataGridColumn(
+        this.#state,
+        this.#columns,
+        columnId,
+        width,
+        this.#rows,
+        this.#resizeStep,
+      ),
       { kind: "resize", columnId, inputRoute },
     );
   }
@@ -690,6 +717,7 @@ function resizeIntent(
   maximum: number,
   rows: readonly DataGridRow[],
   sourceIndex: number,
+  resizeStep: number,
 ): number | undefined {
   if (typeof input === "number") return clampWidth(input, minimum, maximum);
   const context = resizeContext(input);
@@ -698,7 +726,7 @@ function resizeIntent(
   if (key === "Home") {
     return clampWidth(sourceColumnWidth(column, rows, minimum, sourceIndex), minimum, maximum);
   }
-  const step = boundedStep(column.resizeStep ?? 1);
+  const step = boundedStep(column.resizeStep ?? resizeStep);
   if (key === "ArrowLeft") return clampWidth(current - step, minimum, maximum);
   if (key === "ArrowRight") return clampWidth(current + step, minimum, maximum);
   if (context.delta !== undefined) return clampWidth(current + context.delta, minimum, maximum);

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -173,9 +174,11 @@ func NewSession(runtimeOwner *Runtime, dimensions ...uint16) (*Session, error) {
 
 // Session owns one Rust retained scene and its Go callback registry.
 type Session struct {
-	mu        sync.Mutex
-	ptr       *C.SytuiSession
-	callbacks *CallbackRegistry
+	mu                      sync.Mutex
+	ptr                     *C.SytuiSession
+	callbacks               *CallbackRegistry
+	transactions            atomic.Uint64
+	lastAdmittedTransaction uint64
 }
 
 func (s *Session) finalize() {
@@ -256,6 +259,47 @@ func bytesPointer(bytes []byte) *C.uint8_t {
 	return (*C.uint8_t)(unsafe.Pointer(&bytes[0]))
 }
 
+func (s *Session) allocateTransaction() (uint64, error) {
+	if s == nil {
+		return 0, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.active(); err != nil {
+		return 0, err
+	}
+	return s.nextTransactionLocked()
+}
+
+func (s *Session) nextTransactionLocked() (uint64, error) {
+	current := s.transactions.Load()
+	if current == ^uint64(0) {
+		return 0, ErrTransactionExhausted
+	}
+	next := current + 1
+	s.transactions.Store(next)
+	return next, nil
+}
+
+func (s *Session) observeTransactionLocked(transaction uint64) {
+	s.reserveTransactionLocked(transaction)
+	if transaction > s.lastAdmittedTransaction {
+		s.lastAdmittedTransaction = transaction
+	}
+}
+
+func (s *Session) reserveTransactionLocked(transaction uint64) {
+	if transaction == 0 {
+		return
+	}
+	for {
+		current := s.transactions.Load()
+		if transaction <= current || s.transactions.CompareAndSwap(current, transaction) {
+			return
+		}
+	}
+}
+
 // Submit submits one complete encoded semantic mutation batch. The byte slice
 // is borrowed only for the duration of this call.
 func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
@@ -267,29 +311,98 @@ func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.submitLocked(batch, false)
+}
+
+// submitLocked crosses the C ABI while the session lock is held. Callers must
+// hold s.mu so transaction allocation and native admission stay one ordered
+// operation.
+func (s *Session) submitLocked(bytes []byte, cellFrame bool) (CommitReceipt, error) {
 	ptr, err := s.active()
 	if err != nil {
 		return CommitReceipt{}, err
 	}
 	var receipt C.SytuiCommitReceipt
 	var value C.SytuiError
-	status := C.sytui_session_submit(
-		ptr,
-		bytesPointer(batch),
-		C.uint64_t(len(batch)),
-		&receipt,
-		&value,
-	)
-	runtime.KeepAlive(batch)
+	var status C.SytuiStatus
+	if cellFrame {
+		status = C.sytui_session_submit_cell_frame(
+			ptr,
+			bytesPointer(bytes),
+			C.uint64_t(len(bytes)),
+			&receipt,
+			&value,
+		)
+	} else {
+		status = C.sytui_session_submit(
+			ptr,
+			bytesPointer(bytes),
+			C.uint64_t(len(bytes)),
+			&receipt,
+			&value,
+		)
+	}
+	runtime.KeepAlive(bytes)
 	if err := statusError(status, value); err != nil {
 		return CommitReceipt{}, err
 	}
+	s.observeTransactionLocked(uint64(receipt.transaction))
 	return CommitReceipt{
 		Accepted:    receipt.accepted != 0,
 		Woke:        receipt.woke != 0,
 		Queued:      uint32(receipt.queued),
 		Transaction: uint64(receipt.transaction),
 	}, nil
+}
+
+// submitBuilt admits a transaction built under the session lock. A non-zero
+// reserved identity is reused only when it is still the session baseline;
+// otherwise the prepared payload is rebased to the next identity before the
+// native call. The builder must not call back into this session.
+func (s *Session) submitBuilt(reserved uint64, cellFrame bool, build func(uint64) ([]byte, error)) (CommitReceipt, error) {
+	if s == nil {
+		return CommitReceipt{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.active(); err != nil {
+		return CommitReceipt{}, err
+	}
+	transaction := reserved
+	if transaction == 0 || transaction != s.transactions.Load() || transaction <= s.lastAdmittedTransaction {
+		var err error
+		transaction, err = s.nextTransactionLocked()
+		if err != nil {
+			return CommitReceipt{}, err
+		}
+	}
+	bytes, err := build(transaction)
+	if err != nil {
+		return CommitReceipt{}, err
+	}
+	maximum := MaxBatchBytes
+	if cellFrame {
+		maximum = MaxCellFrameBytes
+	}
+	if uint64(len(bytes)) > maximum {
+		return CommitReceipt{}, invalidLimit(uint64(len(bytes)), maximum)
+	}
+	return s.submitLocked(bytes, cellFrame)
+}
+
+// SubmitCellFrame submits one complete external cell-frame snapshot. The
+// frame bytes are borrowed only for the duration of this call and cross cgo
+// once as one coarse buffer.
+func (s *Session) SubmitCellFrame(frame []byte) (CommitReceipt, error) {
+	if uint64(len(frame)) > MaxCellFrameBytes {
+		return CommitReceipt{}, invalidLimit(uint64(len(frame)), MaxCellFrameBytes)
+	}
+	if s == nil {
+		return CommitReceipt{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.submitLocked(frame, true)
 }
 
 // SubmitBatch is an explicit alias for Submit.
@@ -382,6 +495,35 @@ func (s *Session) DrainOutput(maximum ...uint64) (Output, error) {
 	var output C.SytuiOutput
 	var value C.SytuiError
 	status := C.sytui_session_drain_output(ptr, C.uint64_t(max), &output, &value)
+	if err := statusError(status, value); err != nil {
+		return Output{}, err
+	}
+	result, copyErr := copyOutput(output)
+	releaseErr := releaseOutput(&output)
+	if copyErr != nil {
+		return Output{}, copyErr
+	}
+	if releaseErr != nil {
+		return Output{}, releaseErr
+	}
+	return result, nil
+}
+
+// DrainCellFrame copies the latest retained external cell frame and releases
+// its Rust-owned storage before returning.
+func (s *Session) DrainCellFrame() (Output, error) {
+	if s == nil {
+		return Output{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ptr, err := s.active()
+	if err != nil {
+		return Output{}, err
+	}
+	var output C.SytuiOutput
+	var value C.SytuiError
+	status := C.sytui_session_drain_cell_frame(ptr, &output, &value)
 	if err := statusError(status, value); err != nil {
 		return Output{}, err
 	}

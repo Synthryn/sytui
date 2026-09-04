@@ -279,7 +279,7 @@ func TestPreparedBatchUsesPrivateBytesAndRejectsCallerMutation(t *testing.T) {
 		t.Fatalf("prepare tree: %v", err)
 	}
 	prepared.Encoded[0] ^= 0xff
-	if _, err := reconciler.SubmitPrepared(prepared); !errors.Is(err, ErrPreparedStale) {
+	if _, _, err := reconciler.SubmitPrepared(prepared); !errors.Is(err, ErrPreparedStale) {
 		t.Fatalf("mutated prepared bytes error = %v", err)
 	}
 	if len(reconciler.records) != 0 || reconciler.pending == nil {
@@ -289,9 +289,9 @@ func TestPreparedBatchUsesPrivateBytesAndRejectsCallerMutation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reprepare tree: %v", err)
 	}
-	receipt, err := reconciler.SubmitPrepared(valid)
-	if err != nil || !receipt.Accepted || receipt.Transaction != 1 {
-		t.Fatalf("submit private prepared bytes = %+v, %v", receipt, err)
+	receipt, admitted, err := reconciler.SubmitPrepared(valid)
+	if err != nil || !receipt.Accepted || receipt.Transaction != 1 || admitted.Transaction != 1 {
+		t.Fatalf("submit private prepared bytes = receipt=%+v admitted=%+v err=%v", receipt, admitted, err)
 	}
 	if err := session.Close(); err != nil {
 		t.Fatalf("close session: %v", err)
