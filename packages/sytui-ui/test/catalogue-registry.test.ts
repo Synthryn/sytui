@@ -178,6 +178,16 @@ describe("versioned component catalogue", () => {
       parts: ["root", "tablist", "tab", "tabpanel"],
       semantics: ["region", "tablist", "tab", "tabpanel"],
     });
+    expect(getCatalogueContract("CommandPalette")?.semantics).toEqual([
+      "dialog",
+      "listbox",
+      "option",
+      "status",
+      "textbox",
+      "list",
+      "listitem",
+      "region",
+    ]);
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
       props: [
