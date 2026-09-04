@@ -1,0 +1,114 @@
+{
+  "contractId": "sytui.c-abi",
+  "revision": "0.1",
+  "hashAlgorithm": "sha256",
+  "digestScope": "canonical-json-with-manifestDigest-omitted",
+  "manifestDigest": "de3ca40247e2f6c1ba88d8f8292253f6be78c8913615dad1c56c7b30bb0d5e94",
+  "abi": {
+    "major": 0,
+    "minimumMinor": 1,
+    "minor": 1
+  },
+  "limits": {
+    "maxBatchBytes": 1048576
+  },
+  "statusCodes": {
+    "ok": 0,
+    "invalidArgument": 1,
+    "invalidHandle": 2,
+    "incompatibleVersion": 3,
+    "invalidBuffer": 4,
+    "protocolError": 5,
+    "runtimeError": 6,
+    "queueFull": 7,
+    "allocationFailed": 8,
+    "internalError": 9,
+    "panic": 10
+  },
+  "layouts": {
+    "version": {
+      "size": 4,
+      "fields": {
+        "major": 0,
+        "minor": 2
+      }
+    },
+    "error": {
+      "size": 32,
+      "fields": {
+        "code": 0,
+        "reserved": 4,
+        "detail": 8,
+        "expected": 16,
+        "actual": 24
+      }
+    },
+    "commitReceipt": {
+      "size": 16,
+      "fields": {
+        "accepted": 0,
+        "woke": 1,
+        "reserved": 2,
+        "queued": 4,
+        "transaction": 8
+      }
+    },
+    "event": {
+      "size": 40,
+      "fields": {
+        "transaction": 0,
+        "nodeCount": 8,
+        "revision": 16,
+        "columns": 24,
+        "rows": 26,
+        "noop": 28,
+        "reserved": 29,
+        "outputBytes": 32
+      }
+    },
+    "eventDrain": {
+      "pointerFields": true,
+      "fields": {
+        "events": 0,
+        "len": 8
+      }
+    },
+    "output": {
+      "size": 40,
+      "fields": {
+        "bytes": 0,
+        "len": 8,
+        "transaction": 16,
+        "offset": 24,
+        "total": 32
+      }
+    }
+  },
+  "ownership": {
+    "runtime": "caller-owned-release-sytui_runtime_release",
+    "session": "caller-owned-release-sytui_session_release",
+    "batch": "borrowed-for-submit-call",
+    "events": "rust-owned-release-sytui_event_drain_release",
+    "output": "rust-owned-release-sytui_output_release",
+    "error": "caller-owned-cleared-by-sytui_error_clear"
+  },
+  "exports": [
+    "sytui_abi_version",
+    "sytui_abi_negotiate",
+    "sytui_status_message",
+    "sytui_status_message_bytes",
+    "sytui_runtime_create",
+    "sytui_runtime_release",
+    "sytui_runtime_open_session",
+    "sytui_runtime_open_session_with_size",
+    "sytui_session_id",
+    "sytui_session_close",
+    "sytui_session_release",
+    "sytui_session_submit",
+    "sytui_session_drain_events",
+    "sytui_event_drain_release",
+    "sytui_session_drain_output",
+    "sytui_output_release",
+    "sytui_error_clear"
+  ]
+}

@@ -11,7 +11,12 @@ must be released with their matching release function before their descriptor
 is reused. Release functions clear their descriptors and are idempotent for a
 null slot.
 
-The ABI uses only fixed-width integer fields, explicit byte lengths, and a
-major/minor handshake. Every exported operation returns a status and catches
-Rust panics before returning to C; no callback or per-node operation crosses
-this boundary.
+The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
+using a runtime. The current 0.x range is exact `0.1`; `0.0`, future minors,
+and other majors are rejected. The runtime-created session ID is returned by
+`sytui_session_id` for encoding protocol handles. Batch lengths are capped at
+`SYTUI_MAX_BATCH_BYTES`.
+
+The ABI uses only fixed-width integer fields and explicit byte lengths. Every
+exported operation returns a status and catches Rust panics before returning to
+C; no callback or per-node operation crosses this boundary.

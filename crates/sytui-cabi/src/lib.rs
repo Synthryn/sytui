@@ -17,11 +17,18 @@ use sytui_engine::{Runtime, RuntimeError, RuntimeEvent, RuntimeSessionOptions, S
 
 /// Current major revision of the C ABI.
 pub const SYTUI_C_ABI_MAJOR: u16 = 0;
+/// Oldest minor revision accepted by the C ABI handshake.
+pub const SYTUI_C_ABI_MIN_MINOR: u16 = 1;
 /// Current minor revision of the C ABI.
 pub const SYTUI_C_ABI_MINOR: u16 = 1;
 /// Current C ABI revision advertised during handshake.
 pub const SYTUI_C_ABI_VERSION: SytuiVersion =
     SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: SYTUI_C_ABI_MINOR };
+/// Maximum encoded mutation batch accepted by the C boundary.
+pub const SYTUI_MAX_BATCH_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
+/// SHA-256 digest of the canonical C ABI contract manifest.
+pub const SYTUI_C_ABI_MANIFEST_DIGEST: &str =
+    "de3ca40247e2f6c1ba88d8f8292253f6be78c8913615dad1c56c7b30bb0d5e94";
 
 /// Status returned by every fallible C ABI operation.
 pub type SytuiStatus = u32;
@@ -135,7 +142,7 @@ pub struct SytuiSession {
     closed: AtomicBool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Failure {
     status: SytuiStatus,
     detail: u64,
@@ -236,6 +243,16 @@ fn checked_usize(value: u64) -> Result<usize, Failure> {
 }
 
 fn input_bytes(pointer: *const u8, length: u64) -> Result<&'static [u8], Failure> {
+    if length > SYTUI_MAX_BATCH_BYTES {
+        return Err(Failure::with_values(
+            SYTUI_STATUS_INVALID_BUFFER,
+            SYTUI_MAX_BATCH_BYTES,
+            length,
+        ));
+    }
+    if length > isize::MAX as u64 {
+        return Err(Failure::with_values(SYTUI_STATUS_INVALID_BUFFER, isize::MAX as u64, length));
+    }
     let length = checked_usize(length)?;
     if length == 0 {
         return Ok(&[]);
@@ -270,7 +287,8 @@ fn map_runtime_error(error: &RuntimeError) -> Failure {
 }
 
 fn compatible(requested: SytuiVersion) -> bool {
-    requested.major == SYTUI_C_ABI_MAJOR && requested.minor <= SYTUI_C_ABI_MINOR
+    requested.major == SYTUI_C_ABI_MAJOR
+        && (SYTUI_C_ABI_MIN_MINOR..=SYTUI_C_ABI_MINOR).contains(&requested.minor)
 }
 
 fn packed_version(version: SytuiVersion) -> u64 {
@@ -332,8 +350,16 @@ fn status_text(status: SytuiStatus) -> &'static [u8] {
 }
 
 /// Return the current ABI revision without allocating.
+///
+/// # Safety
+/// `out`, when non-null, must point to writable storage for one
+/// [`SytuiVersion`]. `error`, when non-null, must point to writable storage for
+/// one [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_abi_version(out: *mut SytuiVersion, error: *mut SytuiError) -> SytuiStatus {
+pub unsafe extern "C" fn sytui_abi_version(
+    out: *mut SytuiVersion,
+    error: *mut SytuiError,
+) -> SytuiStatus {
     ffi(error, || {
         *output_slot(out)? = SYTUI_C_ABI_VERSION;
         Ok(())
@@ -341,8 +367,13 @@ pub extern "C" fn sytui_abi_version(out: *mut SytuiVersion, error: *mut SytuiErr
 }
 
 /// Check whether a requested ABI revision can be consumed.
+///
+/// # Safety
+/// `out`, when non-null, must point to writable storage for one
+/// [`SytuiVersion`]. `error`, when non-null, must point to writable storage for
+/// one [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_abi_negotiate(
+pub unsafe extern "C" fn sytui_abi_negotiate(
     requested: SytuiVersion,
     out: *mut SytuiVersion,
     error: *mut SytuiError,
@@ -355,23 +386,28 @@ pub extern "C" fn sytui_abi_negotiate(
 }
 
 /// Return a static, null-terminated description for a status code.
+///
+/// # Safety
+/// The returned pointer refers to immutable process-static storage. The
+/// caller must not write through it or retain it after unloading the library.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_status_message(status: SytuiStatus) -> *const std::ffi::c_char {
+pub unsafe extern "C" fn sytui_status_message(status: SytuiStatus) -> *const std::ffi::c_char {
     status_text(status).as_ptr().cast()
 }
 
-/// Create one runtime owner using the current ABI revision.
+/// Create one runtime owner after validating the caller's ABI revision.
+///
+/// The 0.x contract accepts only revisions in the inclusive range
+/// `SYTUI_C_ABI_MIN_MINOR..=SYTUI_C_ABI_MINOR`; future minors and 0.0 are
+/// rejected so the caller cannot skip an explicit compatibility decision.
+///
+/// # Safety
+/// `out` must point to writable storage for a null or previously released
+/// [`SytuiRuntime`] pointer. `error`, when non-null, must point to writable
+/// storage for one [`SytuiError`]. Both pointers must remain valid for this
+/// call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_runtime_create(
-    out: *mut *mut SytuiRuntime,
-    error: *mut SytuiError,
-) -> SytuiStatus {
-    sytui_runtime_create_with_version(SYTUI_C_ABI_VERSION, out, error)
-}
-
-/// Create one runtime owner after validating a requested ABI revision.
-#[unsafe(no_mangle)]
-pub extern "C" fn sytui_runtime_create_with_version(
+pub unsafe extern "C" fn sytui_runtime_create(
     requested: SytuiVersion,
     out: *mut *mut SytuiRuntime,
     error: *mut SytuiError,
@@ -389,8 +425,14 @@ pub extern "C" fn sytui_runtime_create_with_version(
 }
 
 /// Release a runtime owner and set the caller's slot to null.
+///
+/// # Safety
+/// `runtime` must point to writable storage containing either null or a
+/// [`SytuiRuntime`] pointer previously returned by this crate. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. Both
+/// pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_runtime_release(
+pub unsafe extern "C" fn sytui_runtime_release(
     runtime: *mut *mut SytuiRuntime,
     error: *mut SytuiError,
 ) -> SytuiStatus {
@@ -409,18 +451,32 @@ pub extern "C" fn sytui_runtime_release(
 }
 
 /// Open one default-sized session owner.
+///
+/// # Safety
+/// `runtime` must be a live pointer returned by this crate. `out` must point to
+/// writable storage for a null or previously released [`SytuiSession`]
+/// pointer. `error`, when non-null, must point to writable storage for one
+/// [`SytuiError`]. All non-null pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_runtime_open_session(
+pub unsafe extern "C" fn sytui_runtime_open_session(
     runtime: *mut SytuiRuntime,
     out: *mut *mut SytuiSession,
     error: *mut SytuiError,
 ) -> SytuiStatus {
-    sytui_runtime_open_session_with_size(runtime, 80, 24, out, error)
+    // SAFETY: This wrapper forwards the same caller-provided pointers and
+    // runtime preconditions to the sized entry point.
+    unsafe { sytui_runtime_open_session_with_size(runtime, 80, 24, out, error) }
 }
 
 /// Open one session owner with a fixed-width cell viewport.
+///
+/// # Safety
+/// `runtime` must be a live pointer returned by this crate. `out` must point to
+/// writable storage for a null or previously released [`SytuiSession`]
+/// pointer. `error`, when non-null, must point to writable storage for one
+/// [`SytuiError`]. All non-null pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_runtime_open_session_with_size(
+pub unsafe extern "C" fn sytui_runtime_open_session_with_size(
     runtime: *mut SytuiRuntime,
     columns: u16,
     rows: u16,
@@ -458,9 +514,43 @@ pub extern "C" fn sytui_runtime_open_session_with_size(
     })
 }
 
-/// Close a session while retaining its owner for a later release call.
+/// Return the fixed-width protocol session ID created for one session.
+///
+/// The ID is required when the caller encodes protocol handles into a batch;
+/// it remains stable until the session is closed.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `out` must point
+/// to writable `u64` storage. `error`, when non-null, must point to writable
+/// storage for one [`SytuiError`]. All non-null pointers must remain valid for
+/// this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_session_close(
+pub unsafe extern "C" fn sytui_session_id(
+    session: *mut SytuiSession,
+    out: *mut u64,
+    error: *mut SytuiError,
+) -> SytuiStatus {
+    ffi(error, || {
+        let out = output_slot(out)?;
+        let session = session_ref(session)?;
+        if session.closed.load(Ordering::Acquire) {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
+        }
+        let runtime = lock_runtime(&session.runtime)?;
+        let id = runtime.session_id(session.handle).map_err(|error| map_runtime_error(&error))?;
+        *out = id.get();
+        Ok(())
+    })
+}
+
+/// Close a session while retaining its owner for a later release call.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. Both
+/// pointers must remain valid for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sytui_session_close(
     session: *mut SytuiSession,
     error: *mut SytuiError,
 ) -> SytuiStatus {
@@ -468,8 +558,14 @@ pub extern "C" fn sytui_session_close(
 }
 
 /// Release a session owner and set the caller's slot to null.
+///
+/// # Safety
+/// `session` must point to writable storage containing either null or a
+/// [`SytuiSession`] pointer previously returned by this crate. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. Both
+/// pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_session_release(
+pub unsafe extern "C" fn sytui_session_release(
     session: *mut *mut SytuiSession,
     error: *mut SytuiError,
 ) -> SytuiStatus {
@@ -488,8 +584,17 @@ pub extern "C" fn sytui_session_release(
 }
 
 /// Submit one encoded protocol mutation batch synchronously.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `batch` must be
+/// null only when `batch_len` is zero, otherwise it must point to at least
+/// `batch_len` readable bytes that remain valid for this synchronous call.
+/// `out`, when non-null, must point to writable storage for one
+/// [`SytuiCommitReceipt`], and `error`, when non-null, must point to writable
+/// storage for one [`SytuiError`]. All non-null pointers must remain valid for
+/// this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_session_submit(
+pub unsafe extern "C" fn sytui_session_submit(
     session: *mut SytuiSession,
     batch: *const u8,
     batch_len: u64,
@@ -498,7 +603,6 @@ pub extern "C" fn sytui_session_submit(
 ) -> SytuiStatus {
     ffi(error, || {
         let out = output_slot(out)?;
-        *out = SytuiCommitReceipt::default();
         let session = session_ref(session)?;
         if session.closed.load(Ordering::Acquire) {
             return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
@@ -521,8 +625,14 @@ pub extern "C" fn sytui_session_submit(
 }
 
 /// Drain up to `maximum` completed events in submission order.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `out` must point
+/// to writable storage for one [`SytuiEventDrain`] descriptor. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. All
+/// non-null pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_session_drain_events(
+pub unsafe extern "C" fn sytui_session_drain_events(
     session: *mut SytuiSession,
     maximum: u32,
     out: *mut SytuiEventDrain,
@@ -565,8 +675,14 @@ pub extern "C" fn sytui_session_drain_events(
 }
 
 /// Release one event drain allocation and clear its descriptor.
+///
+/// # Safety
+/// `drain` must point to writable storage for a descriptor previously written
+/// by this crate, and its event pointer must not have been released already.
+/// `error`, when non-null, must point to writable storage for one
+/// [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_event_drain_release(
+pub unsafe extern "C" fn sytui_event_drain_release(
     drain: *mut SytuiEventDrain,
     error: *mut SytuiError,
 ) -> SytuiStatus {
@@ -589,8 +705,14 @@ pub extern "C" fn sytui_event_drain_release(
 }
 
 /// Drain up to `maximum` output bytes while retaining transaction provenance.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `out` must point
+/// to writable storage for one [`SytuiOutput`] descriptor. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. All
+/// non-null pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_session_drain_output(
+pub unsafe extern "C" fn sytui_session_drain_output(
     session: *mut SytuiSession,
     maximum: u64,
     out: *mut SytuiOutput,
@@ -627,8 +749,14 @@ pub extern "C" fn sytui_session_drain_output(
 }
 
 /// Release one output allocation and clear its descriptor.
+///
+/// # Safety
+/// `output` must point to writable storage for a descriptor previously written
+/// by this crate, and its byte pointer must not have been released already.
+/// `error`, when non-null, must point to writable storage for one
+/// [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_output_release(
+pub unsafe extern "C" fn sytui_output_release(
     output: *mut SytuiOutput,
     error: *mut SytuiError,
 ) -> SytuiStatus {
@@ -654,8 +782,12 @@ pub extern "C" fn sytui_output_release(
 }
 
 /// Reset an error descriptor to its success value.
+///
+/// # Safety
+/// `error` must point to writable storage for one [`SytuiError`] and remain
+/// valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_error_clear(error: *mut SytuiError) -> SytuiStatus {
+pub unsafe extern "C" fn sytui_error_clear(error: *mut SytuiError) -> SytuiStatus {
     if error.is_null() {
         return SYTUI_STATUS_INVALID_ARGUMENT;
     }
@@ -664,8 +796,15 @@ pub extern "C" fn sytui_error_clear(error: *mut SytuiError) -> SytuiStatus {
 }
 
 /// Return the static status message for a status code.
+///
+/// # Safety
+/// `length`, when non-null, must point to writable `u32` storage and remain
+/// valid for this call.
 #[unsafe(no_mangle)]
-pub extern "C" fn sytui_status_message_bytes(status: SytuiStatus, length: *mut u32) -> *const u8 {
+pub unsafe extern "C" fn sytui_status_message_bytes(
+    status: SytuiStatus,
+    length: *mut u32,
+) -> *const u8 {
     if length.is_null() {
         return ptr::null();
     }
@@ -677,6 +816,11 @@ pub extern "C" fn sytui_status_message_bytes(status: SytuiStatus, length: *mut u
 
 #[cfg(test)]
 mod tests {
+    #![allow(
+        clippy::undocumented_unsafe_blocks,
+        reason = "Tests call unsafe C exports with validated local storage and live owners."
+    )]
+
     use super::*;
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -743,8 +887,10 @@ mod tests {
     fn version_handshake_fails_closed() {
         let mut version = SytuiVersion::default();
         let mut error = SytuiError::default();
-        let status =
-            sytui_abi_negotiate(SytuiVersion { major: 1, minor: 0 }, &mut version, &mut error);
+        // SAFETY: The output and error pointers reference live local storage.
+        let status = unsafe {
+            sytui_abi_negotiate(SytuiVersion { major: 1, minor: 0 }, &mut version, &mut error)
+        };
         assert_eq!(status, SYTUI_STATUS_INCOMPATIBLE_VERSION);
         assert_eq!(error.code, SYTUI_STATUS_INCOMPATIBLE_VERSION);
         assert_eq!(version, SytuiVersion::default());
@@ -754,21 +900,97 @@ mod tests {
     fn invalid_buffer_and_handle_are_structured() {
         let mut runtime = ptr::null_mut();
         let mut error = SytuiError::default();
-        assert_eq!(sytui_runtime_create(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        // SAFETY: All pointers below refer to local storage or live owners
+        // returned by this crate, and the byte pointer is null with a
+        // non-zero length only for the validation case under test.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
         let mut session = ptr::null_mut();
-        assert_eq!(sytui_runtime_open_session(runtime, &mut session, &mut error), SYTUI_STATUS_OK);
+        // SAFETY: `runtime` is a live owner and the output/error pointers are
+        // writable local storage.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_open_session(runtime, &mut session, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
 
         let mut receipt = SytuiCommitReceipt::default();
-        let status = sytui_session_submit(session, ptr::null(), 1, &mut receipt, &mut error);
+        // SAFETY: `session` is live; receipt and error are local storage.
+        let status =
+            unsafe { sytui_session_submit(session, ptr::null(), 1, &mut receipt, &mut error) };
         assert_eq!(status, SYTUI_STATUS_INVALID_BUFFER);
         assert_eq!(error.code, SYTUI_STATUS_INVALID_BUFFER);
-        assert_eq!(sytui_session_close(session, &mut error), SYTUI_STATUS_OK);
+        let sentinel = SytuiCommitReceipt {
+            accepted: 0xa5,
+            woke: 0x5a,
+            reserved: 0x1234,
+            queued: 0xfeed_beef,
+            transaction: 0x0123_4567_89ab_cdef,
+        };
+        receipt = sentinel;
+        let byte = [0_u8; 1];
+        // SAFETY: `session` is live; `byte` has one readable byte, while the
+        // oversized length is rejected before any slice is constructed.
+        let status = unsafe {
+            sytui_session_submit(
+                session,
+                byte.as_ptr(),
+                SYTUI_MAX_BATCH_BYTES + 1,
+                &mut receipt,
+                &mut error,
+            )
+        };
+        assert_eq!(status, SYTUI_STATUS_INVALID_BUFFER);
+        assert_eq!(error.code, SYTUI_STATUS_INVALID_BUFFER);
+        assert_eq!(error.expected, SYTUI_MAX_BATCH_BYTES);
+        assert_eq!(error.actual, SYTUI_MAX_BATCH_BYTES + 1);
+        assert_eq!(receipt, sentinel);
+        // SAFETY: `session` is a live owner and `error` is writable storage.
+        assert_eq!(unsafe { sytui_session_close(session, &mut error) }, SYTUI_STATUS_OK);
         assert_eq!(
-            sytui_session_submit(session, ptr::null(), 0, &mut receipt, &mut error),
+            // SAFETY: `session` remains allocated but is closed; the output
+            // and error pointers are writable local storage.
+            unsafe { sytui_session_submit(session, ptr::null(), 0, &mut receipt, &mut error) },
             SYTUI_STATUS_INVALID_HANDLE
         );
-        assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
-        assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        // SAFETY: Both slots contain owners returned by this crate.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
+    }
+
+    #[test]
+    fn oversized_slice_lengths_are_rejected_before_pointer_use() {
+        let byte = [0xa5_u8];
+        let result = input_bytes(byte.as_ptr(), SYTUI_MAX_BATCH_BYTES + 1);
+        assert_eq!(
+            result,
+            Err(Failure::with_values(
+                SYTUI_STATUS_INVALID_BUFFER,
+                SYTUI_MAX_BATCH_BYTES,
+                SYTUI_MAX_BATCH_BYTES + 1,
+            ))
+        );
+        #[cfg(any(target_pointer_width = "32", target_pointer_width = "64"))]
+        {
+            let too_large = (isize::MAX as u64).saturating_add(1);
+            let result = input_bytes(byte.as_ptr(), too_large);
+            assert_eq!(
+                result,
+                Err(Failure::with_values(
+                    SYTUI_STATUS_INVALID_BUFFER,
+                    SYTUI_MAX_BATCH_BYTES,
+                    too_large,
+                ))
+            );
+        }
+        assert_eq!(byte, [0xa5]);
     }
 
     #[test]
@@ -776,41 +998,71 @@ mod tests {
         let mut runtime = ptr::null_mut();
         let mut session = ptr::null_mut();
         let mut error = SytuiError::default();
-        assert_eq!(sytui_runtime_create(&mut runtime, &mut error), SYTUI_STATUS_OK);
-        assert_eq!(sytui_runtime_open_session(runtime, &mut session, &mut error), SYTUI_STATUS_OK);
-        // SAFETY: The session pointer was returned by sytui_runtime_open_session
-        // and remains live until the release call at the end of this test.
-        let session_id = unsafe { (*session).handle.session_id() };
-        let mut receipt = SytuiCommitReceipt::default();
+        // SAFETY: All output/error pointers reference local storage and owner
+        // pointers are used only while live.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+            assert_eq!(
+                sytui_runtime_open_session(runtime, &mut session, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
+        let mut session_id = 0_u64;
+        // SAFETY: The session pointer was returned by
+        // sytui_runtime_open_session and remains live until the release call
+        // at the end of this test; ID storage is a writable local.
         assert_eq!(
-            sytui_session_submit(
-                session,
-                batch(session_id).as_ptr(),
-                u64::try_from(batch(session_id).len()).unwrap_or(0),
-                &mut receipt,
-                &mut error,
-            ),
+            unsafe { sytui_session_id(session, &mut session_id, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        let session_id = SessionId::new(session_id).unwrap_or_else(|_| unreachable!());
+        let mut receipt = SytuiCommitReceipt::default();
+        let batch = batch(session_id);
+        // SAFETY: `session` is live; the encoded batch remains alive for the
+        // synchronous call; receipt and error are writable locals.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit(
+                    session,
+                    batch.as_ptr(),
+                    u64::try_from(batch.len()).unwrap_or(0),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
             SYTUI_STATUS_OK
         );
         assert_eq!(receipt.accepted, 1);
         let mut events = SytuiEventDrain::default();
+        // SAFETY: `session` is live and descriptors/errors are local storage.
         assert_eq!(
-            sytui_session_drain_events(session, 8, &mut events, &mut error),
+            unsafe { sytui_session_drain_events(session, 8, &mut events, &mut error) },
             SYTUI_STATUS_OK
         );
         assert_eq!(events.len, 1);
-        assert_eq!(sytui_event_drain_release(&mut events, &mut error), SYTUI_STATUS_OK);
+        // SAFETY: The descriptor was returned by the preceding drain and is
+        // released exactly once.
+        assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
         assert!(events.events.is_null());
         let mut output = SytuiOutput::default();
+        // SAFETY: `session` is live and descriptors/errors are local storage.
         assert_eq!(
-            sytui_session_drain_output(session, u64::MAX, &mut output, &mut error),
+            unsafe { sytui_session_drain_output(session, u64::MAX, &mut output, &mut error) },
             SYTUI_STATUS_OK
         );
         assert!(output.len > 0);
-        assert_eq!(sytui_output_release(&mut output, &mut error), SYTUI_STATUS_OK);
+        // SAFETY: The descriptor was returned by the preceding drain and is
+        // released exactly once.
+        assert_eq!(unsafe { sytui_output_release(&mut output, &mut error) }, SYTUI_STATUS_OK);
         assert!(output.bytes.is_null());
-        assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
-        assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        // SAFETY: Both slots contain owners returned by this crate.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
     }
 
     #[test]

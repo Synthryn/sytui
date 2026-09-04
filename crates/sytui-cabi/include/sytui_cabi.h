@@ -8,7 +8,10 @@ extern "C" {
 #endif
 
 #define SYTUI_C_ABI_MAJOR UINT16_C(0)
+#define SYTUI_C_ABI_MIN_MINOR UINT16_C(1)
 #define SYTUI_C_ABI_MINOR UINT16_C(1)
+#define SYTUI_MAX_BATCH_BYTES UINT64_C(1048576)
+#define SYTUI_C_ABI_MANIFEST_DIGEST "de3ca40247e2f6c1ba88d8f8292253f6be78c8913615dad1c56c7b30bb0d5e94"
 
 typedef uint32_t SytuiStatus;
 
@@ -72,6 +75,11 @@ typedef struct SytuiOutput {
 typedef struct SytuiRuntime SytuiRuntime;
 typedef struct SytuiSession SytuiSession;
 
+/* Non-null pointers passed to the API must reference storage of the declared
+ * type and remain valid for the duration of the call. The Rust declarations
+ * are unsafe for Rust callers for this reason; C callers must uphold the same
+ * preconditions. */
+
 /* The error pointer is optional. A non-null pointer is overwritten on every
  * call and contains only fixed-width fields. */
 SytuiStatus sytui_abi_version(SytuiVersion *out, SytuiError *error);
@@ -83,8 +91,7 @@ SytuiStatus sytui_abi_negotiate(
 const char *sytui_status_message(SytuiStatus status);
 const uint8_t *sytui_status_message_bytes(SytuiStatus status, uint32_t *length);
 
-SytuiStatus sytui_runtime_create(SytuiRuntime **out, SytuiError *error);
-SytuiStatus sytui_runtime_create_with_version(
+SytuiStatus sytui_runtime_create(
     SytuiVersion requested,
     SytuiRuntime **out,
     SytuiError *error
@@ -101,6 +108,12 @@ SytuiStatus sytui_runtime_open_session_with_size(
     uint16_t columns,
     uint16_t rows,
     SytuiSession **out,
+    SytuiError *error
+);
+/* Returns the runtime-created protocol session ID used in batch handles. */
+SytuiStatus sytui_session_id(
+    SytuiSession *session,
+    uint64_t *out,
     SytuiError *error
 );
 SytuiStatus sytui_session_close(SytuiSession *session, SytuiError *error);
