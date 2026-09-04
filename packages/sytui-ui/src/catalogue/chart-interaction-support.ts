@@ -331,8 +331,8 @@ export function anchorForDatum(
 ): ChartHitRect | undefined {
   if (datum === undefined || datum === null) return undefined;
   return (
-    targets.find((target) => target.datumId === datum.id)?.bounds ??
     pointRect(datum.position) ??
+    targets.find((target) => target.datumId === datum.id)?.bounds ??
     undefined
   );
 }
@@ -407,7 +407,7 @@ export function tooltipBounds(
   );
   const height = 1;
   const left = Math.min(Math.max(viewport.left, anchor.left), viewport.right - width + 1);
-  const below = anchor.bottom + offset;
+  const below = anchor.bottom + offset + 1;
   const above = anchor.top - offset - height;
   const preferredTop =
     below + height - 1 <= viewport.bottom ? below : above >= viewport.top ? above : below;

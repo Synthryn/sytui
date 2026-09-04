@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { renderNative, requireRender } from "./helpers.ts";
 import { Chart } from "../src/catalogue/chart.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { Stack } from "../src/layout.ts";
@@ -377,24 +378,27 @@ describe("chart interaction", () => {
     });
     controller.select("two");
     controller.openTooltip();
-
-    expect(anchoredSurfaceAction(Chart({ id: "legacy", interaction: controller }), false)).toBe(
-      undefined,
+    const tooltipBounds = requireDefined(
+      controller.snapshot.tooltip.bounds,
+      "missing tooltip bounds",
     );
+
+    const legacy = Chart({ id: "legacy", interaction: controller });
+    expect(anchoredSurfaceAction(legacy, false)).toBeUndefined();
+    expect(chartTooltipRect(legacy)).toMatchObject(tooltipBounds);
+    const cell = Chart({ id: "cell", forceCell: true, interaction: controller });
     const surfaceAction = requireDefined(
-      anchoredSurfaceAction(Chart({ id: "cell", forceCell: true, interaction: controller }), true),
+      anchoredSurfaceAction(cell, true),
       "missing cell pointer action",
     );
-    expect(
-      anchoredSurfaceAction(
-        Chart({
-          id: "paint",
-          customPaint: CustomPaint({ node: customPaintNode() }),
-          interaction: controller,
-        }),
-        true,
-      ),
-    ).toBeDefined();
+    expect(chartTooltipRect(cell)).toMatchObject(tooltipBounds);
+    const paint = Chart({
+      id: "paint",
+      customPaint: CustomPaint({ node: customPaintNode() }),
+      interaction: controller,
+    });
+    expect(anchoredSurfaceAction(paint, true)).toBeDefined();
+    expect(chartTooltipRect(paint)).toMatchObject(tooltipBounds);
 
     const second = datumAt(controller.snapshot.model, "two");
     const position = requireDefined(second.position, "missing projected datum position");
@@ -419,11 +423,11 @@ describe("chart interaction", () => {
     expect(
       createChartTooltipState(datum, { anchor: chartAnchor(0, 0), bounds, maxWidth: 4, open: true })
         .bounds,
-    ).toMatchObject({ left: 0, top: 1 });
+    ).toMatchObject({ left: 0, top: 2 });
     expect(
       createChartTooltipState(datum, { anchor: chartAnchor(9, 0), bounds, maxWidth: 4, open: true })
         .bounds,
-    ).toMatchObject({ left: 6, top: 1 });
+    ).toMatchObject({ left: 6, top: 2 });
     expect(
       createChartTooltipState(datum, { anchor: chartAnchor(0, 3), bounds, maxWidth: 4, open: true })
         .bounds,
@@ -528,6 +532,33 @@ function anchoredSurfaceAction(
 
 function chartAnchor(x: number, y: number) {
   return { bottom: y, height: 1, left: x, right: x, top: y, width: 1 };
+}
+
+function chartTooltipRect(chart: UIElement) {
+  const rendered = requireRender(
+    renderNative(chart, {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 8 },
+    }),
+  );
+  const tooltip = requireDefined(
+    rendered.scene.nodes.find((node) => node.semantics?.name === "two tooltip"),
+    "missing chart tooltip",
+  );
+  const rect = requireDefined(
+    rendered.result.layout.placements.find((placement) => placement.id === tooltip.id)?.rect,
+    "missing chart tooltip placement",
+  );
+  return {
+    bottom: rect.y + rect.height - 1,
+    height: rect.height,
+    left: rect.x,
+    right: rect.x + rect.width - 1,
+    top: rect.y,
+    width: rect.width,
+  };
 }
 
 function customPaintNode(): CustomPaintNode {
