@@ -2,12 +2,20 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertPackedRemoval } from "./check-removal.mjs";
 
-const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const CLOSURE_SCHEMA_VERSION = "0.1";
 const MANIFEST_NAME = "manifest.json";
@@ -22,6 +30,73 @@ const ARCHIVE_TEXT_FILE =
   /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function windowsPathChain(path) {
+  const chain = [];
+  let current = path;
+  while (true) {
+    chain.push(current);
+    const parent = win32.dirname(current);
+    if (parent === current) return chain.toReversed();
+    current = parent;
+  }
+}
+
+function comparableWindowsPath(path) {
+  if (typeof path !== "string") return null;
+  const normalized = win32.normalize(path);
+  return (normalized.length > 3 ? normalized.replace(/[\\/]$/u, "") : normalized).toLowerCase();
+}
+
+function isTrustedWindowsNpmCli(path, lstat, realpath) {
+  for (const entry of windowsPathChain(path)) {
+    let metadata;
+    try {
+      metadata = lstat(entry);
+    } catch {
+      return false;
+    }
+    if (metadata.isSymbolicLink()) return false;
+    let canonical;
+    try {
+      canonical = realpath(entry);
+    } catch {
+      return false;
+    }
+    if (comparableWindowsPath(canonical) !== comparableWindowsPath(entry)) return false;
+    if (entry === path ? !metadata.isFile() : !metadata.isDirectory()) return false;
+  }
+  return true;
+}
+
+export function resolveNpmInvocation({
+  platform = process.platform,
+  execPath = process.execPath,
+  lstat = lstatSync,
+  realpath = realpathSync,
+} = {}) {
+  if (platform !== "win32") return Object.freeze({ command: "npm", args: [] });
+  try {
+    if (typeof execPath !== "string" || !win32.isAbsolute(execPath)) throw new Error();
+    const canonicalExecPath = realpath(execPath);
+    if (typeof canonicalExecPath !== "string" || !win32.isAbsolute(canonicalExecPath)) {
+      throw new Error();
+    }
+    const bundledCli = win32.resolve(
+      win32.dirname(canonicalExecPath),
+      "node_modules",
+      "npm",
+      "bin",
+      "npm-cli.js",
+    );
+    if (!win32.isAbsolute(bundledCli) || !isTrustedWindowsNpmCli(bundledCli, lstat, realpath)) {
+      throw new Error();
+    }
+    return Object.freeze({ command: canonicalExecPath, args: [bundledCli] });
+  } catch (error) {
+    throw new Error("packaged closure npm CLI is unavailable", { cause: error });
+  }
+}
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -186,9 +261,18 @@ function parseNpmPackOutput(output, entry) {
 }
 
 function packEntry(entry, destination, environment) {
+  const npm = resolveNpmInvocation({ environment });
   const output = run(
-    NPM_COMMAND,
-    ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
+    npm.command,
+    [
+      ...npm.args,
+      "pack",
+      "--ignore-scripts",
+      "--pack-destination",
+      destination,
+      "--json",
+      "--loglevel=error",
+    ],
     { cwd: entry.directory, env: environment },
   );
   const filename = parseNpmPackOutput(output, entry);
