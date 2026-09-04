@@ -56,5 +56,4 @@ const (
 	NativeWireManifestDigest      = "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809"
 )
 
-// NativeProtocolVersion is the version emitted by the mutation encoder.
 var NativeProtocolVersion = Version{Major: ProtocolMajor, Minor: ProtocolMinor}
