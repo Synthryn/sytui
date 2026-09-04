@@ -1,7 +1,10 @@
 import {
   createMediaSource,
+  MAX_MEDIA_ALT_LENGTH,
   MAX_MEDIA_DECODE_PIXELS,
   MAX_MEDIA_DIMENSION,
+  MAX_MEDIA_RESOURCE_DIMENSION,
+  MAX_MEDIA_RESOURCE_PIXELS,
   MAX_MEDIA_PAYLOAD_BYTES,
   MAX_MEDIA_RELEASE_ATTEMPTS,
   MAX_MEDIA_SURFACE_CELLS,
@@ -22,14 +25,6 @@ import type {
   MediaRequest,
   MediaSource,
 } from "./media.ts";
-
-const MAX_MEDIA_ENCODED_LENGTH = Math.ceil((MAX_MEDIA_PAYLOAD_BYTES * 4) / 3) + 4;
-const MEDIA_MIME_TYPES = Object.freeze([
-  "image/gif",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-] as const);
 
 interface MediaCancellation {
   readonly signal: AbortSignal;
@@ -196,6 +191,7 @@ export function createMediaCapabilityHandoff(
       callerSignal?: AbortSignal,
     ): MediaLease | null {
       if (disposed || !capabilities.images) return null;
+      if (capabilities.profile === "cell") return null;
       if (!isValidGeneration(generation)) return null;
       return acquireMediaLease({
         acquireHostLease,
@@ -562,11 +558,21 @@ function createMediaRequest(
       "resize or compress the image before handing it to the host",
     );
   }
+  const pixels = mediaSourcePixels(normalizedSource);
+  if (pixels !== undefined && pixels > maxPixels) {
+    throw new MediaInputError(
+      "media-payload-too-large",
+      `at most ${String(maxPixels)} decoded pixels`,
+      "host capability pixel limit exceeded",
+      "resize the image before handing it to the host",
+    );
+  }
   return Object.freeze({
     bounds: safeBounds,
     generation,
     limits: Object.freeze({ maxPayloadBytes, maxPixels }),
     protocol: MEDIA_SURFACE_PROTOCOL,
+    ...(capabilities.profile === undefined ? {} : { profile: capabilities.profile }),
     signal,
     source: normalizedSource,
   });
@@ -584,10 +590,12 @@ function normalizeCapabilities(input: unknown): MediaCapabilities {
   let images: unknown;
   let maxPayloadInput: unknown;
   let maxPixelsInput: unknown;
+  let profileInput: unknown;
   try {
     images = readProperty(input, "images");
     maxPayloadInput = readProperty(input, "maxPayloadBytes");
     maxPixelsInput = readProperty(input, "maxPixels");
+    profileInput = readProperty(input, "profile");
   } catch {
     throw new MediaInputError(
       "invalid-media-capabilities",
@@ -599,7 +607,8 @@ function normalizeCapabilities(input: unknown): MediaCapabilities {
   if (
     typeof images !== "boolean" ||
     !isBoundedCapabilityLimit(maxPayloadInput, MAX_MEDIA_PAYLOAD_BYTES) ||
-    !isBoundedCapabilityLimit(maxPixelsInput, MAX_MEDIA_DECODE_PIXELS)
+    !isBoundedCapabilityLimit(maxPixelsInput, MAX_MEDIA_DECODE_PIXELS) ||
+    (profileInput !== undefined && !isValidMediaProfile(profileInput))
   ) {
     throw new MediaInputError(
       "invalid-media-capabilities",
@@ -610,9 +619,11 @@ function normalizeCapabilities(input: unknown): MediaCapabilities {
   }
   let maxPayloadBytes: number;
   let maxPixels: number;
+  let profile: MediaCapabilities["profile"];
   try {
     maxPayloadBytes = boundedLimit(maxPayloadInput, MAX_MEDIA_PAYLOAD_BYTES, "max payload bytes");
     maxPixels = boundedLimit(maxPixelsInput, MAX_MEDIA_DECODE_PIXELS, "max pixels");
+    profile = profileInput === undefined ? undefined : profileInput;
   } catch (cause: unknown) {
     if (cause instanceof MediaInputError) throw cause;
     throw new MediaInputError(
@@ -626,6 +637,7 @@ function normalizeCapabilities(input: unknown): MediaCapabilities {
     images,
     maxPayloadBytes,
     maxPixels,
+    ...(profile === undefined ? {} : { profile }),
   });
 }
 
@@ -668,7 +680,7 @@ function requireBounds(bounds: MediaBounds): MediaBounds {
 }
 
 export function safeMediaSource(source: MediaSource | undefined): MediaSource | undefined {
-  if (source === undefined || !isValidMediaSource(source)) return undefined;
+  if (source === undefined) return undefined;
   try {
     return createMediaSource(source);
   } catch {
@@ -676,36 +688,34 @@ export function safeMediaSource(source: MediaSource | undefined): MediaSource | 
   }
 }
 
-function isValidMediaSource(source: MediaSource): boolean {
-  try {
-    return (
-      source !== null &&
-      typeof source === "object" &&
-      isMediaMimeType(source.mimeType) &&
-      typeof source.data === "string" &&
-      source.data.length > 0 &&
-      source.data.length <= MAX_MEDIA_ENCODED_LENGTH &&
-      isCanonicalBase64(source.data) &&
-      decodedByteLength(source.data) <= MAX_MEDIA_PAYLOAD_BYTES
-    );
-  } catch {
-    return false;
-  }
-}
-
 export function withinCapabilities(
   source: MediaSource,
   capabilities: MediaCapabilities | undefined,
 ): boolean {
-  if (capabilities === undefined || !capabilities.images) return false;
-  const maxPayloadBytes = capabilities.maxPayloadBytes;
-  return (
-    maxPayloadBytes === undefined ||
-    (Number.isSafeInteger(maxPayloadBytes) &&
-      maxPayloadBytes >= 1 &&
-      maxPayloadBytes <= MAX_MEDIA_PAYLOAD_BYTES &&
-      decodedByteLength(source.data) <= maxPayloadBytes)
-  );
+  if (capabilities === undefined || !capabilities.images || capabilities.profile === "cell") {
+    return false;
+  }
+  try {
+    const normalized = createMediaSource(source);
+    const maxPayloadBytes = capabilities.maxPayloadBytes;
+    const payloadWithinLimit =
+      maxPayloadBytes === undefined ||
+      (Number.isSafeInteger(maxPayloadBytes) &&
+        maxPayloadBytes >= 1 &&
+        maxPayloadBytes <= MAX_MEDIA_PAYLOAD_BYTES &&
+        decodedByteLength(normalized.data) <= maxPayloadBytes);
+    const maxPixels = capabilities.maxPixels;
+    const pixels = mediaSourcePixels(normalized);
+    const pixelsWithinLimit =
+      maxPixels === undefined ||
+      (Number.isSafeInteger(maxPixels) &&
+        maxPixels >= 1 &&
+        maxPixels <= MAX_MEDIA_DECODE_PIXELS &&
+        (pixels === undefined || pixels <= maxPixels));
+    return payloadWithinLimit && pixelsWithinLimit;
+  } catch {
+    return false;
+  }
 }
 
 export function isMatchingMediaLease(
@@ -721,6 +731,8 @@ export function isMatchingMediaLease(
     binding.generation === generation &&
     binding.source.mimeType === source.mimeType &&
     binding.source.data === source.data &&
+    binding.source.width === source.width &&
+    binding.source.height === source.height &&
     binding.bounds.columns === bounds.columns &&
     binding.bounds.rows === bounds.rows
   );
@@ -752,44 +764,25 @@ function isValidGeneration(value: unknown): value is string {
   return typeof value === "string" && /^(?:0|[1-9][0-9]{0,19})$/u.test(value);
 }
 
-function isCanonicalBase64(value: string): boolean {
-  if (value.length === 0 || value.length % 4 !== 0) return false;
-  let padding = 0;
-  for (let index = value.length - 1; index >= 0 && value[index] === "="; index -= 1) {
-    padding += 1;
-  }
-  if (padding > 2) return false;
-  const contentLength = value.length - padding;
-  for (let index = 0; index < contentLength; index += 1) {
-    const code = value.charCodeAt(index);
-    const valid =
-      (code >= 0x30 && code <= 0x39) ||
-      (code >= 0x41 && code <= 0x5a) ||
-      (code >= 0x61 && code <= 0x7a) ||
-      code === 0x2b ||
-      code === 0x2f;
-    if (!valid) return false;
-  }
-  if (padding > 0) {
-    const last = base64Value(value.charCodeAt(contentLength - 1));
-    if (last === -1) return false;
-    const unusedBits = padding === 2 ? 4 : 2;
-    if ((last & ((1 << unusedBits) - 1)) !== 0) return false;
-  }
-  return true;
+function isValidMediaProfile(value: unknown): value is MediaCapabilities["profile"] {
+  return value === "cell" || value === "media";
 }
 
-function base64Value(code: number): number {
-  if (code >= 0x41 && code <= 0x5a) return code - 0x41;
-  if (code >= 0x61 && code <= 0x7a) return code - 0x61 + 26;
-  if (code >= 0x30 && code <= 0x39) return code - 0x30 + 52;
-  if (code === 0x2b) return 62;
-  if (code === 0x2f) return 63;
-  return -1;
-}
-
-function isMediaMimeType(value: unknown): value is MediaSource["mimeType"] {
-  return typeof value === "string" && (MEDIA_MIME_TYPES as readonly string[]).includes(value);
+function mediaSourcePixels(source: MediaSource): number | undefined {
+  const { width, height } = source;
+  if (width === undefined || height === undefined) return undefined;
+  if (
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > MAX_MEDIA_RESOURCE_DIMENSION ||
+    height > MAX_MEDIA_RESOURCE_DIMENSION
+  ) {
+    return Number.POSITIVE_INFINITY;
+  }
+  const pixels = width * height;
+  return pixels <= MAX_MEDIA_RESOURCE_PIXELS ? pixels : Number.POSITIVE_INFINITY;
 }
 
 function decodedByteLength(data: string): number {
@@ -798,10 +791,10 @@ function decodedByteLength(data: string): number {
 }
 
 export function boundedAlt(value: string): string {
-  if (typeof value !== "string" || value.length === 0) return "image";
+  if (typeof value !== "string" || value.length === 0 || value.trim().length === 0) return "image";
   let clipped = value;
-  if (clipped.length > 16_384) {
-    clipped = clipped.slice(0, 16_381);
+  if (clipped.length > MAX_MEDIA_ALT_LENGTH) {
+    clipped = clipped.slice(0, MAX_MEDIA_ALT_LENGTH - 3);
     const last = clipped.charCodeAt(clipped.length - 1);
     if (last >= 0xd800 && last <= 0xdbff) clipped = clipped.slice(0, -1);
     clipped += "...";
