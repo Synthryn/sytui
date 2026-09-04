@@ -1,8 +1,8 @@
 import {
-  NATIVE_WIRE_CORE_REVISION,
   NATIVE_WIRE_LIMITS,
   NATIVE_WIRE_PROTOCOL_REVISION,
   NATIVE_WIRE_REVISION,
+  NATIVE_WIRE_SPEC_REVISION,
   normalizeJsonValue,
   serializeCanonicalJson,
   sha256Text,
@@ -11,13 +11,13 @@ import {
 } from "@sytui/spec";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
+import { validateNativeFrameShape } from "./cross-language-frame-validation.ts";
 import {
   CROSS_LANGUAGE_CORPUS_REVISION,
   CROSS_LANGUAGE_FIELDS,
   MAX_CROSS_LANGUAGE_FIXTURES,
   defaultAuthority,
   type CrossLanguageAdapter,
-  type CrossLanguageAdapterOutput,
   type CrossLanguageAuthority,
   type CrossLanguageCorpus,
   type CrossLanguageExpected,
@@ -35,6 +35,8 @@ interface CanonicalOutput {
 const MAX_JSON_NODES = 65_536;
 const MAX_JSON_UTF8_BYTES = 4 * 1_048_576;
 const MAX_JSON_STRING_BYTES = 1_048_576;
+const MAX_U16 = 65_535;
+const MAX_U64_DECIMAL = "18446744073709551615";
 
 export function validateCrossLanguageCorpus(
   value: unknown,
@@ -116,9 +118,7 @@ export function validateCrossLanguageCorpus(
   );
 }
 
-export function canonicalOutput(
-  value: CrossLanguageAdapterOutput | CrossLanguageExpected,
-): ScenarioRunnerResult<CanonicalOutput> {
+export function canonicalOutput(value: unknown): ScenarioRunnerResult<CanonicalOutput> {
   if (!isRecord(value)) return malformedCorpus("adapter output must be an object");
   if (!boundedJson(value)) return malformedCorpus("adapter output exceeds bounds");
   if (!hasExactKeys(value, CROSS_LANGUAGE_FIELDS)) {
@@ -168,13 +168,13 @@ function canonicalValue(
   const shapeError = validateArtifactShape(normalized.value, field);
   if (shapeError !== null) return malformedCorpus(shapeError);
   if (field === "semanticSnapshot") {
-    const validation = validateContractValue("SemanticSnapshot", normalized.value);
+    const validation = validateContractValue("AccessibilitySnapshot", normalized.value);
     if (!validation.ok)
-      return malformedCorpus(`adapter artifact ${field} is not a SemanticSnapshot`);
+      return malformedCorpus(`adapter artifact ${field} is not an AccessibilitySnapshot`);
   }
   if (field === "cellFrame") {
-    const validation = validateContractValue("CellFrame", normalized.value);
-    if (!validation.ok) return malformedCorpus(`adapter artifact ${field} is not a CellFrame`);
+    const validationError = validateNativeFrameShape(normalized.value);
+    if (validationError !== null) return malformedCorpus(validationError);
   }
   return scenarioSuccess(sha256Text(serializeCanonicalJson(normalized.value)));
 }
@@ -362,12 +362,7 @@ function validateStimulusSceneShape(value: JsonValue): string | null {
 }
 
 function validRevisionRequest(value: JsonValue): boolean {
-  return (
-    isRecord(value) &&
-    exactRecord(value, ["major", "minor"]) &&
-    isNonNegativeInteger(value.major) &&
-    isNonNegativeInteger(value.minor)
-  );
+  return isRevision(value);
 }
 
 function validLimitRequest(value: JsonValue): boolean {
@@ -575,11 +570,9 @@ function validateEventsShape(value: JsonValue): string | null {
 function validateVersionShape(value: JsonValue): string | null {
   if (
     !isRecord(value) ||
-    !exactRecord(value, ["cellFrame", "core", "events", "nativeWire", "protocol"]) ||
-    typeof value.cellFrame !== "string" ||
-    typeof value.core !== "string" ||
-    typeof value.events !== "string" ||
+    !exactRecord(value, ["nativeWire", "protocol", "specRevision"]) ||
     typeof value.nativeWire !== "string" ||
+    typeof value.specRevision !== "string" ||
     !isRevision(value.protocol)
   ) {
     return "wire version artifact is malformed";
@@ -652,10 +645,9 @@ function mergeExpected(
 function matchesWireMetadata(version: JsonValue, limits: JsonValue): boolean {
   if (!isRecord(version) || !isRecord(limits)) return false;
   if (
-    version.cellFrame !== "0.2" ||
-    version.core !== NATIVE_WIRE_CORE_REVISION ||
-    version.events !== "0.4" ||
+    !exactRecord(version, ["nativeWire", "protocol", "specRevision"]) ||
     version.nativeWire !== NATIVE_WIRE_REVISION ||
+    version.specRevision !== NATIVE_WIRE_SPEC_REVISION ||
     !sameRevision(version.protocol, NATIVE_WIRE_PROTOCOL_REVISION)
   ) {
     return false;
@@ -681,13 +673,24 @@ function exactRecord(
 }
 
 function isUint64(value: unknown): value is string {
-  return typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/u.test(value);
+  return (
+    typeof value === "string" &&
+    /^(0|[1-9][0-9]{0,19})$/u.test(value) &&
+    (value.length < MAX_U64_DECIMAL.length || value <= MAX_U64_DECIMAL)
+  );
 }
 
 function isRevision(
   value: unknown,
 ): value is Readonly<{ readonly major: number; readonly minor: number }> {
-  return isRecord(value) && isNonNegativeInteger(value.major) && isNonNegativeInteger(value.minor);
+  return (
+    isRecord(value) &&
+    exactRecord(value, ["major", "minor"]) &&
+    isNonNegativeInteger(value.major) &&
+    value.major <= MAX_U16 &&
+    isNonNegativeInteger(value.minor) &&
+    value.minor <= MAX_U16
+  );
 }
 
 function isNonNegativeInteger(value: unknown): value is number {
@@ -771,7 +774,7 @@ function sameRevision(
   left: unknown,
   right: Readonly<{ readonly major: number; readonly minor: number }>,
 ): boolean {
-  return isRecord(left) && left.major === right.major && left.minor === right.minor;
+  return isRevision(left) && left.major === right.major && left.minor === right.minor;
 }
 function malformedCorpus(message: string): ScenarioRunnerResult<never> {
   return scenarioFailure(

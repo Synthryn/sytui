@@ -6,6 +6,14 @@ import {
   decodeSliceMutationBatch,
   IncrementalComponentReconciler,
 } from "@sytui/jsx";
+import {
+  NATIVE_WIRE_LIMITS,
+  NATIVE_WIRE_PROTOCOL_REVISION,
+  NATIVE_WIRE_REVISION,
+  NATIVE_WIRE_SPEC_REVISION,
+  SEMANTIC_CONFORMANCE_FIXTURES,
+  SEMANTIC_CONTRACT_REVISION,
+} from "@sytui/spec";
 
 const corpusPath = process.env.SYTUI_CONFORMANCE_CORPUS;
 if (corpusPath === undefined) {
@@ -17,21 +25,16 @@ const outputs = [];
 
 for (const fixture of corpus.fixtures) {
   const stimulus = { ...stimulusDefaults, ...fixture.stimulus };
-  const lifecycle = [];
   const reconciler = new IncrementalComponentReconciler({
-    lifecycle: {
-      onMount: (event) => lifecycle.push("mount:" + event.identity),
-      onUpdate: (event) => lifecycle.push("update:" + event.identity),
-      onUnmount: (event) => lifecycle.push("unmount:" + event.identity),
-      onReplace: (event) => lifecycle.push("replace:" + event.identity),
-    },
-    styleRuntime: "typescript",
+    styleRuntime: "rust",
     session: 1n,
   });
   let result = reconciler.reconcile(scene(stimulus, stimulus.text));
+  const reconciliations = [result];
   const mutationHexes = [bytesToHex(result.encoded)];
   if (stimulus.nextText !== null) {
     result = reconciler.reconcile(scene(stimulus, stimulus.nextText));
+    reconciliations.push(result);
     mutationHexes.push(bytesToHex(result.encoded));
   }
   const transaction = result.batch.operations.at(-1)?.transaction;
@@ -48,9 +51,9 @@ for (const fixture of corpus.fixtures) {
   outputs.push({
     fixtureId: fixture.fixtureId,
     wire: { mutationHexes },
-    scene: sceneSnapshot(stimulus, stimulus.nextText ?? stimulus.text, handles),
+    scene: sceneSnapshot(result.root, handles),
     mutation: { accepted: true, transaction: transaction.toString() },
-    style: styleSnapshot(stimulus),
+    style: styleSnapshot(reconciliations),
     unsupported: {
       events: "semantic event dispatch is owned by Rust; Node exposes no event API",
       focus: "focus routing is owned by Rust; Node exposes no focus API",
@@ -59,7 +62,9 @@ for (const fixture of corpus.fixtures) {
       close: "close observation is owned by Rust; Node exposes no session API",
     },
     error: errorSnapshot(stimulus),
-    lifecycle,
+    semanticSnapshot: semanticSnapshot(),
+    version: wireVersion(),
+    limits: { ...NATIVE_WIRE_LIMITS },
   });
 }
 
@@ -77,25 +82,69 @@ function scene(stimulus, textValue) {
   );
 }
 
-function sceneSnapshot(stimulus, textValue, handles) {
+function sceneSnapshot(root, handles) {
+  const child = root.children[0];
+  if (root.kind !== "view" || child?.kind !== "text" || typeof child.props.text !== "string") {
+    fail("Node reconciler returned an unexpected retained root");
+  }
   const rootId = handles.root ?? "1";
   const statusId = handles["root/key:status"] ?? "2";
   return {
     rootId,
     nodes: [
       { children: [statusId], id: rootId, kind: "view" },
-      { children: [], id: statusId, kind: "text", text: textValue },
+      { children: [], id: statusId, kind: "text", text: child.props.text },
     ],
   };
 }
 
-function styleSnapshot(stimulus) {
-  const child = stimulus.scene.children[0];
+function styleSnapshot(reconciliations) {
   return {
-    classes: [
-      ...String(stimulus.scene.className).split(" "),
-      ...String(child.className).split(" "),
+    classes: reconciliations.flatMap((result) =>
+      result.batch.operations.flatMap((operation) =>
+        operation.kind === "set-style-classes"
+          ? operation.source.split(/\s+/u).filter(Boolean)
+          : [],
+      ),
+    ),
+  };
+}
+
+function semanticSnapshot() {
+  const fixture = SEMANTIC_CONFORMANCE_FIXTURES[0];
+  if (fixture === undefined) fail("semantic conformance contract has no fixtures");
+  return {
+    spec: { contractId: "accessibility", revision: SEMANTIC_CONTRACT_REVISION },
+    sessionGeneration: "1",
+    revision: "1",
+    focusedNodeId: "1",
+    nodes: [
+      {
+        id: "1",
+        parentId: null,
+        role: fixture.semantic.role,
+        name: fixture.semantic.name,
+        description: fixture.semantic.description,
+        value: fixture.semantic.value,
+        state: fixture.semantic.state,
+        relationships: [],
+        actions: [],
+        textRange: null,
+        bounds: null,
+        redacted: fixture.semantic.sensitive,
+      },
     ],
+    textualProjection: [{ nodeId: "1", order: 0, text: fixture.disclosure.semanticText }],
+    liveUpdates: [],
+    fullResync: true,
+  };
+}
+
+function wireVersion() {
+  return {
+    nativeWire: NATIVE_WIRE_REVISION,
+    specRevision: NATIVE_WIRE_SPEC_REVISION,
+    protocol: { ...NATIVE_WIRE_PROTOCOL_REVISION },
   };
 }
 

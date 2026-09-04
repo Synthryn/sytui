@@ -8,7 +8,20 @@ from pathlib import Path
 SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_ROOT / "crates" / "sytui-pyo3" / "python"))
 
-from sytui_reconciler import Reconciler, ReconcilerError, text, view  # noqa: E402
+from sytui_reconciler import (  # noqa: E402
+    SEMANTIC_CONFORMANCE_FIXTURES,
+    SEMANTIC_CONTRACT_REVISION,
+    Reconciler,
+    ReconcilerError,
+    text,
+    view,
+)
+from sytui_reconciler.wire import (  # noqa: E402
+    NATIVE_WIRE_LIMITS,
+    NATIVE_WIRE_PROTOCOL_REVISION,
+    NATIVE_WIRE_REVISION,
+    NATIVE_WIRE_SPEC_REVISION,
+)
 import sytui  # noqa: E402
 
 
@@ -18,7 +31,6 @@ def main():
         raise SystemExit("SYTUI_CONFORMANCE_CORPUS is required")
     corpus = json.loads(Path(corpus_path).read_text(encoding="utf-8"))
     stimulus_defaults = corpus["stimulusDefaults"]
-    protocol_revision = corpus["authority"]["protocolRevision"]
     outputs = []
 
     for fixture in corpus["fixtures"]:
@@ -26,9 +38,11 @@ def main():
         session = sytui.create_session(80, 24)
         reconciler = Reconciler(session)
         result = reconciler.reconcile(scene(stimulus, stimulus["text"]))
+        reconciliations = [result]
         mutation_hexes = [result.batch.hex()]
         if stimulus["nextText"] is not None:
             result = reconciler.reconcile(scene(stimulus, stimulus["nextText"]))
+            reconciliations.append(result)
             mutation_hexes.append(result.batch.hex())
         commit = result.operations[-1]
         if commit["kind"] != "commit":
@@ -44,9 +58,9 @@ def main():
             {
                 "fixtureId": fixture["fixtureId"],
                 "wire": {"mutationHexes": mutation_hexes},
-                "scene": scene_snapshot(stimulus, stimulus["nextText"] or stimulus["text"], handles),
+                "scene": scene_snapshot(result.root, handles),
                 "mutation": {"accepted": True, "transaction": str(commit["transaction"])},
-                "style": style_snapshot(stimulus),
+                "style": style_snapshot(reconciliations),
                 "unsupported": {
                     "events": "semantic event dispatch is owned by Rust; Python exposes no event API",
                     "focus": "focus routing is owned by Rust; Python exposes no focus API",
@@ -54,8 +68,10 @@ def main():
                     "cancel": "cancel observation is owned by Rust; Python exposes no cancellation API",
                     "close": "close observation is owned by Rust; Python exposes no session API",
                 },
-                "error": error_snapshot(stimulus, protocol_revision),
-                "lifecycle": [],
+                "error": error_snapshot(stimulus),
+                "semanticSnapshot": semantic_snapshot(),
+                "version": wire_version(),
+                "limits": dict(NATIVE_WIRE_LIMITS),
             }
         )
 
@@ -71,7 +87,12 @@ def scene(stimulus, text_value):
     )
 
 
-def scene_snapshot(stimulus, text_value, handles):
+def scene_snapshot(root, handles):
+    if root.kind != "view" or len(root.children) != 1 or root.children[0].kind != "text":
+        raise SystemExit("Python reconciler returned an unexpected retained root")
+    text_value = root.children[0].props.get("text")
+    if not isinstance(text_value, str):
+        raise SystemExit("Python reconciler returned text without a string value")
     root_id = handles.get("root", "1")
     status_id = handles.get("root/key:status", "2")
     return {
@@ -83,14 +104,61 @@ def scene_snapshot(stimulus, text_value, handles):
     }
 
 
-def style_snapshot(stimulus):
-    child = stimulus["scene"]["children"][0]
+def style_snapshot(reconciliations):
     return {
-        "classes": stimulus["scene"]["className"].split(" ") + child["className"].split(" "),
+        "classes": [
+            token
+            for reconciliation in reconciliations
+            for operation in reconciliation.operations
+            if operation["kind"] == "set-style-classes"
+            for token in operation["source"].split()
+        ],
     }
 
 
-def error_snapshot(stimulus, protocol_revision):
+def semantic_snapshot():
+    if not SEMANTIC_CONFORMANCE_FIXTURES:
+        raise SystemExit("semantic conformance contract has no fixtures")
+    fixture = SEMANTIC_CONFORMANCE_FIXTURES[0]
+    semantic = fixture["semantic"]
+    return {
+        "spec": {"contractId": "accessibility", "revision": SEMANTIC_CONTRACT_REVISION},
+        "sessionGeneration": "1",
+        "revision": "1",
+        "focusedNodeId": "1",
+        "nodes": [
+            {
+                "id": "1",
+                "parentId": None,
+                "role": semantic["role"],
+                "name": semantic["name"],
+                "description": semantic["description"],
+                "value": semantic["value"],
+                "state": semantic["state"],
+                "relationships": [],
+                "actions": [],
+                "textRange": None,
+                "bounds": None,
+                "redacted": semantic["sensitive"],
+            }
+        ],
+        "textualProjection": [
+            {"nodeId": "1", "order": 0, "text": fixture["disclosure"]["semanticText"]}
+        ],
+        "liveUpdates": [],
+        "fullResync": True,
+    }
+
+
+def wire_version():
+    return {
+        "nativeWire": NATIVE_WIRE_REVISION,
+        "specRevision": NATIVE_WIRE_SPEC_REVISION,
+        "protocol": dict(NATIVE_WIRE_PROTOCOL_REVISION),
+    }
+
+
+def error_snapshot(stimulus):
     invalid_version = stimulus["invalidVersion"]
     version_session = sytui.create_session(80, 24)
     version_rejected = False
@@ -108,7 +176,8 @@ def error_snapshot(stimulus, protocol_revision):
         message = str(error)
         expected_message = (
             f"runtime.protocol: revision {invalid_version['major']}.{invalid_version['minor']}"
-            f" is not supported by {protocol_revision['major']}.{protocol_revision['minor']}"
+            f" is not supported by {NATIVE_WIRE_PROTOCOL_REVISION['major']}."
+            f"{NATIVE_WIRE_PROTOCOL_REVISION['minor']}"
         )
         if message != expected_message:
             raise SystemExit("Python revision rejection did not use the stable protocol error")

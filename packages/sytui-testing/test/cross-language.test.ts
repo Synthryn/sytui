@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import type { JsonObject, JsonValue } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -7,6 +8,7 @@ import {
   runCrossLanguageConformance,
   validateCrossLanguageCorpus,
   type CrossLanguageAdapter,
+  type CrossLanguageAdapterOutput,
   type CrossLanguageAvailableAdapter,
   type CrossLanguageCorpus,
   type CrossLanguageExpected,
@@ -18,7 +20,7 @@ const corpusUrl = new URL("../../../spec/sytui/cross-language-corpus.json", impo
 describe("cross-language conformance corpus", () => {
   it("loads bounded fixtures against the generated Rust wire authority", () => {
     const corpus = readCorpus();
-    expect(corpus.revision).toBe("0.1");
+    expect(corpus.revision).toBe("0.2");
     expect(corpus.authority).toEqual(defaultAuthority());
     expect(corpus.fixtures.map((fixture) => fixture.fixtureId)).toEqual([
       "scene-mount",
@@ -60,7 +62,7 @@ describe("cross-language conformance corpus", () => {
   it("reports a divergence with Rust as the named authority", () => {
     const corpus = readCorpus();
     const mismatch = adapter("python", "python", (fixture) => ({
-      ...fixture.expected,
+      ...expectedOutput(fixture.expected),
       limits: {
         maxBatchBytes: 1048576,
         maxDiagnosticBytes: 16384,
@@ -79,6 +81,52 @@ describe("cross-language conformance corpus", () => {
     expect(requireReport(result).fixtures[0]?.differences).toEqual([
       expect.objectContaining({ adapterId: "python", field: "limits", authority: "rust" }),
     ]);
+  });
+
+  it.each(["style", "semanticSnapshot", "cellFrame"] as const)(
+    "does not pass a divergent %s observation",
+    (field) => {
+      const corpus = readCorpus();
+      const result = runCrossLanguageConformance(
+        [adapter("rust", "rust"), adapter("node", "node", (fixture) => diverge(fixture, field))],
+        corpus.fixtures,
+        { authority: corpus.authority },
+      );
+      const report = requireReport(result);
+
+      expect(report.equal).toBe(false);
+      expect(report.fixtures[0]?.differences).toContainEqual(
+        expect.objectContaining({ adapterId: "node", field, authority: "rust" }),
+      );
+    },
+  );
+
+  it("keeps an available mismatch visible when another adapter is unavailable", () => {
+    const corpus = readCorpus();
+    const unavailable: CrossLanguageAdapter = {
+      adapterId: "python",
+      language: "python",
+      available: false,
+      reason: "python executable is not installed",
+    };
+    const result = runCrossLanguageConformance(
+      [
+        adapter("rust", "rust"),
+        adapter("node", "node", (fixture) => diverge(fixture, "style")),
+        unavailable,
+      ],
+      corpus.fixtures,
+      { authority: corpus.authority },
+    );
+    const report = requireReport(result);
+
+    expect(report.equal).toBe(false);
+    expect(report.fixtures[0]?.adapters).toContainEqual(
+      expect.objectContaining({ adapterId: "node", status: "mismatch" }),
+    );
+    expect(report.fixtures[0]?.differences).toContainEqual(
+      expect.objectContaining({ adapterId: "node", field: "style" }),
+    );
   });
 
   it("keeps unavailable toolchains visible and never calls their runner", () => {
@@ -148,7 +196,121 @@ describe("cross-language conformance corpus", () => {
       error: { code: "SYTUI_SCENARIO_INVALID" },
     });
   });
+
+  it("accepts u64::MAX and rejects the next decimal value", () => {
+    const corpus = readCorpus();
+    expect(
+      canonicalOutput({
+        ...corpus.defaults,
+        mutation: { accepted: true, transaction: "18446744073709551615" },
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      canonicalOutput({
+        ...corpus.defaults,
+        mutation: { accepted: true, transaction: "18446744073709551616" },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_SCENARIO_INVALID" } });
+  });
+
+  it("rejects missing semantic, style, and frame observations", () => {
+    const corpus = readCorpus();
+    const { semanticSnapshot: _semanticSnapshot, ...withoutSemantic } = corpus.defaults;
+    const { style: _style, ...withoutStyle } = corpus.defaults;
+    const { cellFrame: _cellFrame, ...withoutFrame } = corpus.defaults;
+
+    expect(canonicalOutput(withoutSemantic)).toMatchObject({ ok: false });
+    expect(canonicalOutput(withoutStyle)).toMatchObject({ ok: false });
+    expect(canonicalOutput(withoutFrame)).toMatchObject({ ok: false });
+  });
+
+  it("requires exact bounded wire revision objects", () => {
+    const corpus = readCorpus();
+    const version = requireRecord(corpus.defaults.version);
+    const protocol = requireRecord(version.protocol);
+
+    expect(
+      canonicalOutput({
+        ...corpus.defaults,
+        version: { ...version, protocol: { ...protocol, extra: 0 } },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_SCENARIO_INVALID" } });
+    expect(
+      canonicalOutput({
+        ...corpus.defaults,
+        version: { ...version, protocol: { major: 65_536, minor: 0 } },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_SCENARIO_INVALID" } });
+    expect(
+      validateCrossLanguageCorpus({
+        ...corpus,
+        authority: {
+          ...corpus.authority,
+          protocolRevision: { ...corpus.authority.protocolRevision, extra: 0 },
+        },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_SCENARIO_INVALID" } });
+    expect(
+      validateCrossLanguageCorpus({
+        ...corpus,
+        stimulusDefaults: {
+          ...corpus.stimulusDefaults,
+          invalidVersion: { major: 0, minor: 65_536 },
+        },
+      }),
+    ).toMatchObject({ ok: false, error: { code: "SYTUI_SCENARIO_INVALID" } });
+  });
 });
+
+function diverge(
+  fixture: CrossLanguageCorpus["fixtures"][number],
+  field: "style" | "semanticSnapshot" | "cellFrame",
+): CrossLanguageAdapterOutput {
+  const source = fixture.expected;
+  const expected = expectedOutput(source);
+  if (field === "style") {
+    const style = requireRecord(source.style);
+    const classes = isStringArray(style.classes) ? style.classes : [];
+    return { ...expected, style: { classes: [...classes, "divergent"] } };
+  }
+  if (field === "semanticSnapshot") {
+    const semanticSnapshot = requireRecord(source.semanticSnapshot);
+    return { ...expected, semanticSnapshot: { ...semanticSnapshot, revision: "2" } };
+  }
+  const cellFrame = requireRecord(source.cellFrame);
+  return { ...expected, cellFrame: { ...cellFrame, rows: 25 } };
+}
+
+function expectedOutput(expected: CrossLanguageExpected): CrossLanguageAdapterOutput {
+  return {
+    scene: expected.scene,
+    mutation: expected.mutation,
+    style: expected.style,
+    focus: expected.focus,
+    input: expected.input,
+    error: expected.error,
+    cancel: expected.cancel,
+    close: expected.close,
+    semanticSnapshot: expected.semanticSnapshot,
+    events: expected.events,
+    cellFrame: expected.cellFrame,
+    version: expected.version,
+    limits: expected.limits,
+  };
+}
+
+function isStringArray(value: JsonValue): value is readonly string[] {
+  return Array.isArray(value) && value.every((entry: unknown) => typeof entry === "string");
+}
+
+function requireRecord(value: JsonValue): JsonObject {
+  if (!isJsonObject(value)) throw new Error("expected a fixture object");
+  return value;
+}
+
+function isJsonObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function readCorpus(): CrossLanguageCorpus {
   const parsed = JSON.parse(readFileSync(corpusUrl, "utf8")) as unknown;
@@ -167,8 +329,9 @@ function requireReport(
 function adapter(
   adapterId: string,
   language: CrossLanguageAvailableAdapter["language"],
-  run: (fixture: CrossLanguageCorpus["fixtures"][number]) => CrossLanguageExpected = (fixture) =>
-    fixture.expected,
+  run: (fixture: CrossLanguageCorpus["fixtures"][number]) => CrossLanguageAdapterOutput = (
+    fixture,
+  ) => expectedOutput(fixture.expected),
 ): CrossLanguageAvailableAdapter {
   return { adapterId, language, available: true, run };
 }

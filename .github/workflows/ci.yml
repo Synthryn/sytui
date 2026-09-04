@@ -106,6 +106,9 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-cargo-
       - name: Install JavaScript dependencies
         run: npm ci
+      - name: Install Go dependencies
+        working-directory: bindings/go
+        run: go mod download
       - name: Install network sandbox
         run: |
           sudo apt-get update
@@ -128,6 +131,8 @@ jobs:
           "$RUNNER_TEMP/sytui-conformance-venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "maturin==1.9.4"
           "$RUNNER_TEMP/sytui-conformance-venv/bin/maturin" develop --manifest-path crates/sytui-pyo3/Cargo.toml --release
           echo "$RUNNER_TEMP/sytui-conformance-venv/bin" >> "$GITHUB_PATH"
+      - name: Check conformance exit policy
+        run: node --test scripts/cross-language-exit-status.test.mjs
       - name: Run hermetic conformance corpus
         run: node scripts/cross-language-conformance.mjs --strict
       - name: Reject a real divergent adapter

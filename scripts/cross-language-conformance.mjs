@@ -14,6 +14,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { crossLanguageExitCode } from "./cross-language-exit-status.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CORPUS_PATH = join(ROOT, "spec", "sytui", "cross-language-corpus.json");
 const TESTING_DIST_PATH = join(ROOT, "packages", "sytui-testing", "dist", "index.js");
@@ -23,6 +25,7 @@ const NODE_MAJOR = 22;
 const COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_CORPUS_BYTES = 4 * 1024 * 1024;
 const MAX_ADAPTER_OUTPUT_BYTES = 8 * 1024 * 1024;
+const compareText = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 const strict = process.argv.includes("--strict");
 const injectedDivergence = process.argv
   .find((argument) => argument.startsWith("--inject-divergence="))
@@ -64,22 +67,10 @@ try {
     }
   });
 
-  const effectiveFixtures = loaded.value.fixtures.map((fixture) => {
-    const artifact = rustArtifacts.get(fixture.fixtureId);
-    if (artifact === undefined) fail("Rust authority omitted " + fixture.fixtureId);
-    return Object.freeze({
-      ...fixture,
-      expected: Object.freeze({
-        ...fixture.expected,
-        mutation: artifact.mutation,
-        cellFrame: artifact.cellFrame,
-      }),
-    });
-  });
   const adapters = probes.map((probe) =>
-    adapterForProbe(probe, effectiveFixtures, adapterArtifacts, injectedDivergence),
+    adapterForProbe(probe, loaded.value.fixtures, adapterArtifacts, injectedDivergence, authority),
   );
-  const conformance = testing.runCrossLanguageConformance(adapters, effectiveFixtures, {
+  const conformance = testing.runCrossLanguageConformance(adapters, loaded.value.fixtures, {
     authority: loaded.value.authority,
   });
   if (!conformance.ok) fail("conformance runner rejected inputs: " + conformance.error.code);
@@ -90,24 +81,20 @@ try {
     authority: loaded.value.authority,
     networkSandbox,
     corpus: {
-      fixtureCount: effectiveFixtures.length,
-      fixtureIds: effectiveFixtures.map(({ fixtureId }) => fixtureId),
+      fixtureCount: loaded.value.fixtures.length,
+      fixtureIds: loaded.value.fixtures.map(({ fixtureId }) => fixtureId),
     },
     toolchains: probes.map(publicProbe),
     conformance: conformance.value,
   };
   process.stdout.write(JSON.stringify(output, null, 2) + "\n");
 
-  const failed = probes.some((probe) => probe.status === "failed");
-  const unavailable = probes.some((probe) => probe.status === "unavailable");
-  const divergenceDetected = conformance.value.fixtures.some((fixture) =>
-    fixture.differences.some((difference) => difference.adapterId === injectedDivergence),
-  );
-  if (injectedDivergence !== undefined) {
-    if (failed || unavailable || !divergenceDetected) process.exitCode = 1;
-  } else if (failed || (strict && unavailable) || (!unavailable && !conformance.value.equal)) {
-    process.exitCode = 1;
-  }
+  process.exitCode = crossLanguageExitCode({
+    probes,
+    report: conformance.value,
+    strict,
+    injectedDivergence,
+  });
 } finally {
   rmSync(home, { force: true, recursive: true });
 }
@@ -178,10 +165,12 @@ function probePython(isolatedHome, sandbox) {
 }
 
 function probeGo(isolatedHome, sandbox) {
+  const command = findCommand(["go"], ["version"]);
+  const moduleCache = command === null ? null : commandEnvironment(command, "GOMODCACHE");
   return runProbe({
     adapterId: "go",
     language: "go",
-    command: findCommand(["go"], ["version"]),
+    command,
     versionArgs: ["version"],
     versionCheck: (version) => goVersion(version) >= 1.22,
     args: ["run", "./cmd/cross-language"],
@@ -191,6 +180,7 @@ function probeGo(isolatedHome, sandbox) {
     requireSandbox: true,
     extraEnv: {
       CGO_ENABLED: "1",
+      ...(moduleCache === null ? {} : { GOMODCACHE: moduleCache }),
       SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
     },
     parseAdapterOutput: true,
@@ -278,7 +268,7 @@ function validateProbeOutput(probe, fixtures) {
   }
 }
 
-function adapterForProbe(probe, fixtures, artifacts, divergence) {
+function adapterForProbe(probe, fixtures, artifacts, divergence, packages) {
   if (probe.status === "unavailable") {
     return {
       adapterId: probe.adapterId,
@@ -315,11 +305,11 @@ function adapterForProbe(probe, fixtures, artifacts, divergence) {
           error: unsupportedArtifact("Rust authority exposes no error snapshot API"),
           cancel: unsupportedArtifact("Rust authority exposes no cancellation snapshot API"),
           close: unsupportedArtifact("Rust authority exposes no close snapshot API"),
-          semanticSnapshot: fixture.expected.semanticSnapshot,
+          semanticSnapshot: semanticSnapshot(packages.spec),
           events: unsupportedArtifact("Rust authority exposes no semantic event snapshot API"),
           cellFrame: value.cellFrame,
-          version: fixture.expected.version,
-          limits: fixture.expected.limits,
+          version: wireVersion(packages.spec),
+          limits: { ...packages.spec.NATIVE_WIRE_LIMITS },
         };
       },
     };
@@ -338,35 +328,77 @@ function adapterForProbe(probe, fixtures, artifacts, divergence) {
       if (child === undefined || native === undefined) {
         throw new Error("adapter omitted " + fixture.fixtureId);
       }
-      return completeOutput(child, native, fixture, divergence === probe.language);
+      return completeOutput(child, native, divergence === probe.language);
     },
   };
 }
 
-function completeOutput(child, native, fixture, diverged) {
-  const style = diverged
-    ? { ...child.style, classes: [...child.style.classes, "divergent"] }
-    : child.style;
+function completeOutput(child, native, diverged) {
   const unsupported = child.unsupported;
   return {
     scene: child.scene,
     mutation: native.mutation,
-    style,
+    style: child.style,
     focus: unsupportedArtifact(unsupported.focus),
     input: unsupportedArtifact(unsupported.input),
     error: child.error,
     cancel: unsupportedArtifact(unsupported.cancel),
     close: unsupportedArtifact(unsupported.close),
-    semanticSnapshot: fixture.expected.semanticSnapshot,
+    semanticSnapshot: child.semanticSnapshot,
     events: unsupportedArtifact(unsupported.events),
-    cellFrame: native.cellFrame,
-    version: fixture.expected.version,
-    limits: fixture.expected.limits,
+    cellFrame: diverged
+      ? {
+          ...native.cellFrame,
+          spans: native.cellFrame.spans.map((span, index) =>
+            index === 0 ? { ...span, text: span.text + "!" } : span,
+          ),
+        }
+      : native.cellFrame,
+    version: child.version,
+    limits: child.limits,
   };
 }
 
 function unsupportedArtifact(reason) {
   return { unsupported: true, reason };
+}
+
+function semanticSnapshot(spec) {
+  const fixture = spec.SEMANTIC_CONFORMANCE_FIXTURES[0];
+  if (fixture === undefined) throw new Error("semantic conformance contract has no fixtures");
+  return {
+    spec: { contractId: "accessibility", revision: spec.SEMANTIC_CONTRACT_REVISION },
+    sessionGeneration: "1",
+    revision: "1",
+    focusedNodeId: "1",
+    nodes: [
+      {
+        id: "1",
+        parentId: null,
+        role: fixture.semantic.role,
+        name: fixture.semantic.name,
+        description: fixture.semantic.description,
+        value: fixture.semantic.value,
+        state: fixture.semantic.state,
+        relationships: [],
+        actions: [],
+        textRange: null,
+        bounds: null,
+        redacted: fixture.semantic.sensitive,
+      },
+    ],
+    textualProjection: [{ nodeId: "1", order: 0, text: fixture.disclosure.semanticText }],
+    liveUpdates: [],
+    fullResync: true,
+  };
+}
+
+function wireVersion(spec) {
+  return {
+    nativeWire: spec.NATIVE_WIRE_REVISION,
+    specRevision: spec.NATIVE_WIRE_SPEC_REVISION,
+    protocol: { ...spec.NATIVE_WIRE_PROTOCOL_REVISION },
+  };
 }
 
 function captureRustAuthority(fixtures, packages) {
@@ -432,51 +464,29 @@ function captureRustSequence(batches, packages) {
         accepted: acknowledgement.accepted,
         transaction: acknowledgement.transaction,
       },
-      cellFrame: cellFrameFromNative(nativeFrame, acknowledgement.transaction, packages.spec),
+      cellFrame: cellFrameFromNative(nativeFrame),
     };
   } finally {
     session.dispose();
   }
 }
 
-function cellFrameFromNative(native, transaction, spec) {
-  const payload = {
-    spec: { contractId: "CellFrame", revision: "0.2" },
-    frameId: native.frameHash,
-    sceneRevision: transaction,
+function cellFrameFromNative(native) {
+  return {
     columns: native.columns,
     rows: native.rows,
-    unicodeProfileHash: "0".repeat(64),
-    themeProfileHash: "1".repeat(64),
     cursor: native.cursor,
-    styles: [{ id: "0", foreground: "default", background: "default", attributes: [] }],
-    links: [],
     spans: native.spans.map((span) => ({
       id: span.id,
       row: span.row,
-      startColumn: span.column,
+      column: span.column,
       width: span.width,
       text: span.text,
-      styleId: "0",
-      linkId: null,
-      semanticOwner: span.sourceNode ?? "0",
-      hitOwner: null,
       sourceStart: span.sourceStart,
       sourceEnd: span.sourceEnd,
+      sourceNode: span.sourceNode,
     })),
-    cells: native.cells.map((cell) => {
-      if (cell.kind === "empty") return { kind: "empty", styleId: "0", linkId: null };
-      if (cell.kind === "head") return { kind: "head", spanId: cell.spanId };
-      return { kind: "continuation", spanId: cell.spanId, headOffset: cell.headOffset };
-    }),
   };
-  const frame = {
-    ...payload,
-    frameHash: spec.sha256Text(spec.serializeCanonicalJson(payload)),
-  };
-  const validation = spec.validateContractValue("CellFrame", frame);
-  if (!validation.ok) throw new Error("Rust CellFrame failed schema validation");
-  return frame;
 }
 
 function canonicalMutationSequences(stimulus, spec) {
@@ -548,6 +558,7 @@ function u64(value) {
 function validateAdapterPayload(value, fixtures, adapterId, language) {
   if (
     !isRecord(value) ||
+    !hasExactKeys(value, ["adapterId", "fixtures", "language"]) ||
     value.adapterId !== adapterId ||
     value.language !== language ||
     !Array.isArray(value.fixtures) ||
@@ -560,10 +571,23 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
   for (const fixture of value.fixtures) {
     if (
       !isRecord(fixture) ||
+      !hasExactKeys(fixture, [
+        "error",
+        "fixtureId",
+        "limits",
+        "mutation",
+        "scene",
+        "semanticSnapshot",
+        "style",
+        "unsupported",
+        "version",
+        "wire",
+      ]) ||
       typeof fixture.fixtureId !== "string" ||
       seen.has(fixture.fixtureId) ||
       !expectedIds.has(fixture.fixtureId) ||
       !isRecord(fixture.wire) ||
+      !hasExactKeys(fixture.wire, ["mutationHexes"]) ||
       !Array.isArray(fixture.wire.mutationHexes) ||
       fixture.wire.mutationHexes.length === 0 ||
       fixture.wire.mutationHexes.length > 4
@@ -603,7 +627,15 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
         throw new Error("adapter fixture unsupported observable is malformed");
       }
     }
-    for (const field of ["scene", "mutation", "style", "error"]) {
+    for (const field of [
+      "scene",
+      "mutation",
+      "style",
+      "error",
+      "semanticSnapshot",
+      "version",
+      "limits",
+    ]) {
       if (!(field in fixture)) throw new Error("adapter fixture omitted " + field);
     }
     assertBoundedJson(fixture, 16, 4096, 65_536);
@@ -861,6 +893,17 @@ function findExecutable(candidates, versionArgs = ["--version"]) {
   return null;
 }
 
+function commandEnvironment(command, name) {
+  const result = spawnSync(command, ["env", name], {
+    encoding: "utf8",
+    timeout: 10_000,
+    windowsHide: true,
+  });
+  if (result.error !== undefined || result.status !== 0) return null;
+  const value = firstLine(result.stdout ?? "");
+  return value.length === 0 ? null : value;
+}
+
 function readJsonBounded(path, maximum) {
   let metadata;
   try {
@@ -916,6 +959,12 @@ function errorName(error) {
 
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasExactKeys(value, expected) {
+  const actual = Object.keys(value).toSorted(compareText);
+  const wanted = [...expected].toSorted(compareText);
+  return actual.length === wanted.length && actual.every((key, index) => key === wanted[index]);
 }
 
 function fail(message) {

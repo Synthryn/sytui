@@ -22,7 +22,7 @@ import {
 export { validateCrossLanguageCorpus } from "./cross-language-validation.ts";
 
 /** Revision of the language-neutral cross-language corpus format. */
-export const CROSS_LANGUAGE_CORPUS_REVISION = "0.1" as const;
+export const CROSS_LANGUAGE_CORPUS_REVISION = "0.2" as const;
 
 /** Maximum number of frontends and fixtures accepted by one bounded run. */
 export const MAX_CROSS_LANGUAGE_ADAPTERS = 16;

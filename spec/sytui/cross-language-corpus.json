@@ -17,68 +17,61 @@
       "state": "cancelled"
     },
     "cellFrame": {
-      "cells": [
-        {
-          "kind": "head",
-          "spanId": "1"
-        },
-        {
-          "headOffset": 1,
-          "kind": "continuation",
-          "spanId": "1"
-        },
-        {
-          "headOffset": 2,
-          "kind": "continuation",
-          "spanId": "1"
-        },
-        {
-          "headOffset": 3,
-          "kind": "continuation",
-          "spanId": "1"
-        },
-        {
-          "headOffset": 4,
-          "kind": "continuation",
-          "spanId": "1"
-        }
-      ],
-      "columns": 5,
+      "columns": 80,
       "cursor": null,
-      "frameHash": "0000000000000000000000000000000000000000000000000000000000000000",
-      "frameId": "1",
-      "links": [],
-      "rows": 1,
-      "sceneRevision": "1",
+      "rows": 24,
       "spans": [
         {
-          "hitOwner": null,
-          "id": "1",
-          "linkId": null,
+          "column": 0,
+          "id": "0",
           "row": 0,
-          "semanticOwner": "2",
-          "sourceEnd": null,
-          "sourceStart": null,
-          "startColumn": 0,
-          "styleId": "0",
-          "text": "ready",
-          "width": 5
-        }
-      ],
-      "spec": {
-        "contractId": "CellFrame",
-        "revision": "0.2"
-      },
-      "styles": [
+          "sourceEnd": 1,
+          "sourceNode": "2",
+          "sourceStart": 0,
+          "text": "r",
+          "width": 1
+        },
         {
-          "attributes": [],
-          "background": "default",
-          "foreground": "default",
-          "id": "0"
+          "column": 1,
+          "id": "1",
+          "row": 0,
+          "sourceEnd": 2,
+          "sourceNode": "2",
+          "sourceStart": 1,
+          "text": "e",
+          "width": 1
+        },
+        {
+          "column": 2,
+          "id": "2",
+          "row": 0,
+          "sourceEnd": 3,
+          "sourceNode": "2",
+          "sourceStart": 2,
+          "text": "a",
+          "width": 1
+        },
+        {
+          "column": 3,
+          "id": "3",
+          "row": 0,
+          "sourceEnd": 4,
+          "sourceNode": "2",
+          "sourceStart": 3,
+          "text": "d",
+          "width": 1
+        },
+        {
+          "column": 4,
+          "id": "4",
+          "row": 0,
+          "sourceEnd": 5,
+          "sourceNode": "2",
+          "sourceStart": 4,
+          "text": "y",
+          "width": 1
         }
-      ],
-      "themeProfileHash": "1111111111111111111111111111111111111111111111111111111111111111",
-      "unicodeProfileHash": "0000000000000000000000000000000000000000000000000000000000000000"
+      ]
     },
     "close": {
       "idempotent": true,
@@ -151,78 +144,41 @@
       "rootId": "1"
     },
     "semanticSnapshot": {
-      "focusedNodeId": "2",
+      "focusedNodeId": "1",
+      "fullResync": true,
+      "liveUpdates": [],
       "nodes": [
         {
-          "actionIds": ["1"],
+          "actions": [],
+          "bounds": null,
+          "description": null,
           "id": "1",
+          "name": "Save",
           "parentId": null,
-          "semantics": {
-            "description": null,
-            "live": "off",
-            "name": "app",
-            "relationships": [],
-            "role": "application",
-            "sensitive": false,
-            "state": {
-              "checked": null,
-              "disabled": false,
-              "expanded": null,
-              "selected": false
-            },
-            "value": null
-          }
-        },
-        {
-          "actionIds": ["1"],
-          "id": "2",
-          "parentId": "1",
-          "semantics": {
-            "description": null,
-            "live": "off",
-            "name": "ready",
-            "relationships": [],
-            "role": "button",
-            "sensitive": false,
-            "state": {
-              "checked": null,
-              "disabled": false,
-              "expanded": null,
-              "selected": false
-            },
-            "value": "ready"
-          }
+          "redacted": false,
+          "relationships": [],
+          "role": "button",
+          "state": {
+            "checked": null,
+            "disabled": false,
+            "expanded": null,
+            "selected": false
+          },
+          "textRange": null,
+          "value": null
         }
       ],
       "revision": "1",
-      "selectedNodeIds": [],
       "sessionGeneration": "1",
       "spec": {
-        "contractId": "events",
+        "contractId": "accessibility",
         "revision": "0.4"
       },
-      "trace": [
+      "textualProjection": [
         {
-          "key": "Enter",
-          "kind": "keyboard",
-          "modifiers": [],
-          "sequence": "0",
-          "targetId": "2"
-        },
-        {
-          "actionId": "1",
-          "commandId": "shell.activate",
-          "inputRoute": "keyboard",
-          "kind": "action",
-          "outcome": "completed",
-          "sequence": "1",
-          "targetId": "2"
-        },
-        {
-          "kind": "lifecycle",
-          "outcome": "completed",
-          "sequence": "2",
-          "state": "active"
+          "nodeId": "1",
+          "order": 0,
+          "text": "Save"
         }
       ]
     },
@@ -230,14 +186,12 @@
       "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
     },
     "version": {
-      "cellFrame": "0.2",
-      "core": "0.10",
-      "events": "0.4",
       "nativeWire": "0.5",
       "protocol": {
         "major": 0,
         "minor": 4
-      }
+      },
+      "specRevision": "0.10"
     }
   },
   "fixtures": [
@@ -275,79 +229,80 @@
           "accepted": true,
           "transaction": "2"
         },
-        "semanticSnapshot": {
-          "focusedNodeId": "2",
-          "nodes": [
+        "cellFrame": {
+          "columns": 80,
+          "cursor": null,
+          "rows": 24,
+          "spans": [
             {
-              "actionIds": ["1"],
+              "column": 0,
+              "id": "0",
+              "row": 0,
+              "sourceEnd": 1,
+              "sourceNode": "2",
+              "sourceStart": 0,
+              "text": "u",
+              "width": 1
+            },
+            {
+              "column": 1,
               "id": "1",
-              "parentId": null,
-              "semantics": {
-                "description": null,
-                "live": "off",
-                "name": "app",
-                "relationships": [],
-                "role": "application",
-                "sensitive": false,
-                "state": {
-                  "checked": null,
-                  "disabled": false,
-                  "expanded": null,
-                  "selected": false
-                },
-                "value": null
-              }
+              "row": 0,
+              "sourceEnd": 2,
+              "sourceNode": "2",
+              "sourceStart": 1,
+              "text": "p",
+              "width": 1
             },
             {
-              "actionIds": ["1"],
+              "column": 2,
               "id": "2",
-              "parentId": "1",
-              "semantics": {
-                "description": null,
-                "live": "off",
-                "name": "updated",
-                "relationships": [],
-                "role": "button",
-                "sensitive": false,
-                "state": {
-                  "checked": null,
-                  "disabled": false,
-                  "expanded": null,
-                  "selected": false
-                },
-                "value": "updated"
-              }
-            }
-          ],
-          "revision": "2",
-          "selectedNodeIds": [],
-          "sessionGeneration": "1",
-          "spec": {
-            "contractId": "events",
-            "revision": "0.4"
-          },
-          "trace": [
-            {
-              "key": "Enter",
-              "kind": "keyboard",
-              "modifiers": [],
-              "sequence": "0",
-              "targetId": "2"
+              "row": 0,
+              "sourceEnd": 3,
+              "sourceNode": "2",
+              "sourceStart": 2,
+              "text": "d",
+              "width": 1
             },
             {
-              "actionId": "1",
-              "commandId": "shell.activate",
-              "inputRoute": "keyboard",
-              "kind": "action",
-              "outcome": "completed",
-              "sequence": "1",
-              "targetId": "2"
+              "column": 3,
+              "id": "3",
+              "row": 0,
+              "sourceEnd": 4,
+              "sourceNode": "2",
+              "sourceStart": 3,
+              "text": "a",
+              "width": 1
             },
             {
-              "kind": "lifecycle",
-              "outcome": "completed",
-              "sequence": "2",
-              "state": "active"
+              "column": 4,
+              "id": "4",
+              "row": 0,
+              "sourceEnd": 5,
+              "sourceNode": "2",
+              "sourceStart": 4,
+              "text": "t",
+              "width": 1
+            },
+            {
+              "column": 5,
+              "id": "5",
+              "row": 0,
+              "sourceEnd": 6,
+              "sourceNode": "2",
+              "sourceStart": 5,
+              "text": "e",
+              "width": 1
+            },
+            {
+              "column": 6,
+              "id": "6",
+              "row": 0,
+              "sourceEnd": 7,
+              "sourceNode": "2",
+              "sourceStart": 6,
+              "text": "d",
+              "width": 1
             }
           ]
         }
@@ -432,7 +387,7 @@
       "stimulus": {}
     }
   ],
-  "revision": "0.1",
+  "revision": "0.2",
   "stimulusDefaults": {
     "scene": {
       "kind": "view",

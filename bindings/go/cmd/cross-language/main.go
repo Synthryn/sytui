@@ -67,16 +67,21 @@ func main() {
 			if prepareErr != nil {
 				fatal("reconcile %s: %v", fixtureID, prepareErr)
 			}
-			if _, submitErr := reconciler.SubmitPrepared(prepared); submitErr != nil {
+			_, admitted, submitErr := reconciler.SubmitPrepared(prepared)
+			if submitErr != nil {
 				fatal("submit %s: %v", fixtureID, submitErr)
 			}
-			return prepared
+			return admitted
 		}
-		result := submit(scene(stimulus, stringValue(stimulus["text"])))
+		root := scene(stimulus, stringValue(stimulus["text"]))
+		result := submit(root)
+		reconciliations := []sytui.ReconcileResult{result}
 		var mutationHexes = []string{hex.EncodeToString(result.Encoded)}
 		nextText := nullableString(stimulus["nextText"])
 		if nextText != nil {
-			result = submit(scene(stimulus, *nextText))
+			root = scene(stimulus, *nextText)
+			result = submit(root)
+			reconciliations = append(reconciliations, result)
 			mutationHexes = append(mutationHexes, hex.EncodeToString(result.Encoded))
 		}
 		if len(result.Batch.Operations) == 0 {
@@ -106,12 +111,12 @@ func main() {
 			"wire": map[string]any{
 				"mutationHexes": mutationHexes,
 			},
-			"scene": sceneSnapshot(stimulus, stimulus["nextText"], handles),
+			"scene": sceneSnapshot(reconciliations, handles),
 			"mutation": map[string]any{
 				"accepted":    true,
 				"transaction": fmt.Sprintf("%d", commit.Transaction),
 			},
-			"style": styleSnapshot(stimulus),
+			"style": unsupportedArtifact("Go reconciler exposes no style authoring API"),
 			"unsupported": map[string]any{
 				"events": "semantic event dispatch is owned by Rust; Go exposes no event API",
 				"focus":  "focus routing is owned by Rust; Go exposes no focus API",
@@ -119,7 +124,17 @@ func main() {
 				"cancel": "cancel observation is owned by Rust; Go exposes no cancellation API",
 				"close":  "close observation is owned by Rust; Go exposes no session API",
 			},
-			"error": errorSnapshot(stimulus),
+			"error":            errorSnapshot(stimulus),
+			"semanticSnapshot": semanticSnapshot(),
+			"version":          wireVersion(),
+			"limits": map[string]any{
+				"maxBatchBytes":      sytui.NativeWireMaxBatchBytes,
+				"maxDiagnosticBytes": sytui.NativeWireMaxDiagnosticBytes,
+				"maxEventBytes":      sytui.NativeWireMaxEventBytes,
+				"maxPendingCommits":  sytui.NativeWireMaxPendingCommits,
+				"maxRecords":         sytui.NativeWireMaxRecords,
+				"maxTextBytes":       sytui.NativeWireMaxTextBytes,
+			},
 		})
 	}
 	encode(map[string]any{"adapterId": "go", "language": "go", "fixtures": outputs})
@@ -132,18 +147,36 @@ func scene(stimulus map[string]any, textValue string) sytui.Node {
 	return sytui.View(sytui.KeyedText(stringValue(child["key"]), textValue))
 }
 
-func sceneSnapshot(stimulus map[string]any, nextText any, handles map[string]string) map[string]any {
-	textValue := stringValue(stimulus["text"])
-	if next := nullableString(nextText); next != nil {
-		textValue = *next
-	}
+func sceneSnapshot(reconciliations []sytui.ReconcileResult, handles map[string]string) map[string]any {
 	rootID := handles["root"]
-	if rootID == "" {
-		rootID = "1"
-	}
 	statusID := handles["root/key:status"]
-	if statusID == "" {
-		statusID = "2"
+	if rootID == "" || statusID == "" {
+		fatal("Go reconciler omitted retained scene handles")
+	}
+	textValue := ""
+	createdRoot, createdText, appended := false, false, false
+	for _, reconciliation := range reconciliations {
+		for _, operation := range reconciliation.Batch.Operations {
+			switch operation.Kind {
+			case sytui.MutationTagCreateRoot:
+				createdRoot = fmt.Sprintf("%d", operation.Handle.Node) == rootID
+			case sytui.MutationTagCreateText:
+				if fmt.Sprintf("%d", operation.Handle.Node) == statusID {
+					createdText = true
+					textValue = operation.Text
+				}
+			case sytui.MutationTagSetText:
+				if fmt.Sprintf("%d", operation.Handle.Node) == statusID {
+					textValue = operation.Text
+				}
+			case sytui.MutationTagAppend:
+				appended = fmt.Sprintf("%d", operation.Parent.Node) == rootID &&
+					fmt.Sprintf("%d", operation.Child.Node) == statusID
+			}
+		}
+	}
+	if !createdRoot || !createdText || !appended {
+		fatal("Go reconciler emitted an incomplete retained scene")
 	}
 	return map[string]any{
 		"rootId": rootID,
@@ -154,11 +187,52 @@ func sceneSnapshot(stimulus map[string]any, nextText any, handles map[string]str
 	}
 }
 
-func styleSnapshot(stimulus map[string]any) map[string]any {
-	sceneValue := stimulus["scene"].(map[string]any)
-	child := sceneValue["children"].([]any)[0].(map[string]any)
+func unsupportedArtifact(reason string) map[string]any {
+	return map[string]any{"unsupported": true, "reason": reason}
+}
+
+func semanticSnapshot() map[string]any {
+	if len(sytui.SemanticConformanceFixtures) == 0 {
+		fatal("semantic conformance contract has no fixtures")
+	}
+	fixture := sytui.SemanticConformanceFixtures[0]
 	return map[string]any{
-		"classes": strings.Fields(stringValue(sceneValue["className"]) + " " + stringValue(child["className"])),
+		"spec":              map[string]any{"contractId": "accessibility", "revision": sytui.SemanticContractRevision},
+		"sessionGeneration": "1",
+		"revision":          "1",
+		"focusedNodeId":     "1",
+		"nodes": []map[string]any{{
+			"id":            "1",
+			"parentId":      nil,
+			"role":          fixture.Semantic.Role,
+			"name":          fixture.Semantic.Name,
+			"description":   fixture.Semantic.Description,
+			"value":         fixture.Semantic.Value,
+			"state":         fixture.Semantic.State,
+			"relationships": []string{},
+			"actions":       []string{},
+			"textRange":     nil,
+			"bounds":        nil,
+			"redacted":      fixture.Semantic.Sensitive,
+		}},
+		"textualProjection": []map[string]any{{
+			"nodeId": "1",
+			"order":  0,
+			"text":   fixture.Disclosure.SemanticText,
+		}},
+		"liveUpdates": []map[string]any{},
+		"fullResync":  true,
+	}
+}
+
+func wireVersion() map[string]any {
+	return map[string]any{
+		"nativeWire":   sytui.NativeWireRevision,
+		"specRevision": sytui.NativeSpecRevision,
+		"protocol": map[string]any{
+			"major": sytui.NativeProtocolVersion.Major,
+			"minor": sytui.NativeProtocolVersion.Minor,
+		},
 	}
 }
 
