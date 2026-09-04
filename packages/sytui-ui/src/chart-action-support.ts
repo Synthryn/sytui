@@ -1,7 +1,7 @@
 import type { ControllerSnapshot } from "@sytui/controllers";
 import type { UIKey } from "@sytui/jsx";
 
-import { collectionActionIdForNode } from "./component-utils.ts";
+import { collectionActionMatches } from "./collection-action-matching.ts";
 
 interface ChartDatumActionTarget {
   readonly id: string;
@@ -23,8 +23,7 @@ export function chartInteractionIndexForAction(
   const candidate = String(actionId);
   return snapshot.datums.find((datum) => {
     if (datum.id === candidate || canonicalIdentifier(datum.id) === candidate) return true;
-    const scoped = collectionActionIdForNode(nodeId, "chart-point", datum.id, datum.index);
-    return matchesActionId(candidate, scoped);
+    return collectionActionMatches(candidate, nodeId, "chart-point", datum.id, datum.index);
   })?.index;
 }
 
@@ -60,8 +59,4 @@ function canonicalIdentifier(value: string): string {
     hash = (hash * 1_099_511_628_211n) & 18_446_744_073_709_551_615n;
   }
   return String(hash === 0n || hash === 1n ? 2n : hash);
-}
-
-function matchesActionId(received: string, raw: string): boolean {
-  return received === raw || received === canonicalIdentifier(raw);
 }
