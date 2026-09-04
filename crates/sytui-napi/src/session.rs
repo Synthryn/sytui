@@ -588,6 +588,7 @@ struct PendingCommit {
     viewport: ViewportSnapshot,
     transaction: u64,
     recovery_for: Option<u64>,
+    pixel_authority_epoch: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -599,6 +600,7 @@ struct PendingInput {
     admission_id: u64,
     transaction: u64,
     context: CommitContext,
+    pixel_authority_epoch: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -966,6 +968,7 @@ struct WorkerRuntime {
     engine: Engine,
     terminal: NativeTerminal,
     pixel_surfaces: PixelSurfaceLedger,
+    pixel_authority_epoch: u64,
     frame_columns: u16,
     frame_rows: u16,
     #[cfg(test)]
@@ -1032,10 +1035,11 @@ impl WorkerRuntime {
         .map_err(|error| {
             BindingError::internal(format!("native engine limits are invalid: {error}"))
         })?;
-        let runtime = Self {
+        let mut runtime = Self {
             engine: Engine::with_limits(engine_limits),
             terminal,
             pixel_surfaces,
+            pixel_authority_epoch: 0,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             #[cfg(test)]
@@ -1043,16 +1047,16 @@ impl WorkerRuntime {
             #[cfg(test)]
             output_failure_hook,
         };
-        runtime.refresh_pixel_surface_authority()?;
+        runtime.refresh_pixel_surface_authority(0)?;
         Ok(runtime)
     }
 
-    fn suspend_pixel_surface_authority(&self) -> BindingResult<()> {
-        self.pixel_surfaces.suspend_authority()
-    }
-
-    fn refresh_pixel_surface_authority(&self) -> BindingResult<()> {
-        self.pixel_surfaces.update_authority(self.terminal.trusted_pixel_surface_geometry())
+    fn refresh_pixel_surface_authority(&mut self, epoch: u64) -> BindingResult<()> {
+        let _ = self
+            .pixel_surfaces
+            .publish_authority(epoch, self.terminal.trusted_pixel_surface_geometry())?;
+        self.pixel_authority_epoch = epoch;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -1370,7 +1374,7 @@ fn worker_loop(
                     guard = next_guard;
                     if wait_result.timed_out() {
                         drop(guard);
-                        if let Err(error) = runtime.suspend_pixel_surface_authority() {
+                        if let Err(error) = runtime.pixel_surfaces.clear_authority() {
                             publish_worker_outcome(
                                 state,
                                 signal,
@@ -1388,7 +1392,9 @@ fn worker_loop(
                             );
                             return;
                         }
-                        if let Err(error) = runtime.refresh_pixel_surface_authority() {
+                        if let Err(error) =
+                            runtime.refresh_pixel_surface_authority(runtime.pixel_authority_epoch)
+                        {
                             publish_worker_outcome(
                                 state,
                                 signal,
@@ -1411,13 +1417,15 @@ fn worker_loop(
             }
         };
 
-        let refresh_pixel_authority =
-            matches!(&work, PendingWork::Input(_) | PendingWork::Resize { .. });
-        if refresh_pixel_authority {
-            if let Err(error) = runtime.suspend_pixel_surface_authority() {
-                publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
-                return;
+        let pixel_authority_epoch = match &work {
+            PendingWork::Commit(pending) => pending.pixel_authority_epoch,
+            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                pending.pixel_authority_epoch
             }
+        };
+        if let Err(error) = runtime.pixel_surfaces.clear_authority() {
+            publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+            return;
         }
 
         match work {
@@ -1431,11 +1439,9 @@ fn worker_loop(
                 execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
             }
         }
-        if refresh_pixel_authority {
-            if let Err(error) = runtime.refresh_pixel_surface_authority() {
-                publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
-                return;
-            }
+        if let Err(error) = runtime.refresh_pixel_surface_authority(pixel_authority_epoch) {
+            publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+            return;
         }
     }
 }
@@ -2394,6 +2400,24 @@ impl NativeSession {
         )
     }
 
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_trusted_graphics_and_render_hook(
+        event_limit: usize,
+        render_delay_hook: Arc<RenderDelayHook>,
+    ) -> Self {
+        Self::with_event_limit_and_hook(
+            NativeTerminalMode::Headless,
+            event_limit,
+            None,
+            Some(render_delay_hook),
+            None,
+            None,
+            None,
+            None,
+            true,
+        )
+    }
+
     fn with_event_limit_and_mode(event_limit: usize, terminal_mode: NativeTerminalMode) -> Self {
         Self::with_event_limit_and_hook(
             terminal_mode,
@@ -2892,6 +2916,7 @@ impl NativeSession {
             }
             let was_empty = !state.has_pending_work();
             let viewport = context.viewport();
+            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             if recovery {
                 state.full_frame_pending = true;
             }
@@ -2901,6 +2926,7 @@ impl NativeSession {
                 viewport,
                 transaction,
                 recovery_for: recovery_transaction.filter(|_| recovery),
+                pixel_authority_epoch,
             }));
             // A recovery commit is the only work that can run while output is
             // desynchronized. It must publish a fresh wake edge even though
@@ -3077,6 +3103,11 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(events.len()) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let first_pixel_authority_epoch = if event_count == 0 {
+                None
+            } else {
+                Some(self.pixel_surfaces.invalidate_authority(event_count)?)
+            };
             let admission_id = if events.is_empty() {
                 None
             } else {
@@ -3092,7 +3123,10 @@ impl NativeSession {
             state.next_input_timestamp = next_timestamp;
             let applied = state.applied_commit();
             if let Some(admission_id) = admission_id {
-                state.work.extend(events.into_iter().map(|event| {
+                let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
+                    BindingError::internal("native input authority epoch was missing")
+                })?;
+                state.work.extend(events.into_iter().zip(first_epoch..).map(|(event, epoch)| {
                     PendingWork::Input(PendingInput {
                         protocol_event: event.protocol_event,
                         record: event.record,
@@ -3101,14 +3135,12 @@ impl NativeSession {
                         admission_id,
                         transaction: applied.transaction,
                         context: applied.context.clone(),
+                        pixel_authority_epoch: epoch,
                     })
                 }));
             }
             (event_count, was_empty && event_count > 0, admission_id)
         };
-        if event_count > 0 {
-            self.pixel_surfaces.suspend_authority()?;
-        }
         self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -3175,6 +3207,7 @@ impl NativeSession {
                 }
             };
             let was_empty = !state.has_pending_work();
+            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             state.frame_columns = columns;
             state.frame_rows = rows;
             state.input_parser = parser;
@@ -3196,11 +3229,11 @@ impl NativeSession {
                     admission_id,
                     transaction: applied.transaction,
                     context: applied.context,
+                    pixel_authority_epoch,
                 },
             });
             (was_empty, sequence)
         };
-        self.pixel_surfaces.suspend_authority()?;
         self.worker.notify();
         if should_wake.0 {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -3292,6 +3325,11 @@ impl NativeSession {
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
+            let first_pixel_authority_epoch = if event_count == 0 {
+                None
+            } else {
+                Some(self.pixel_surfaces.invalidate_authority(event_count)?)
+            };
             let admission_id = if events.is_empty() {
                 None
             } else {
@@ -3307,7 +3345,10 @@ impl NativeSession {
             state.next_input_timestamp = next_timestamp;
             let applied = state.applied_commit();
             if let Some(admission_id) = admission_id {
-                state.work.extend(events.into_iter().map(|event| {
+                let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
+                    BindingError::internal("native input authority epoch was missing")
+                })?;
+                state.work.extend(events.into_iter().zip(first_epoch..).map(|(event, epoch)| {
                     PendingWork::Input(PendingInput {
                         protocol_event: event.protocol_event,
                         record: event.record,
@@ -3316,14 +3357,12 @@ impl NativeSession {
                         admission_id,
                         transaction: applied.transaction,
                         context: applied.context.clone(),
+                        pixel_authority_epoch: epoch,
                     })
                 }));
             }
             (event_count, was_empty && event_count > 0, admission_id)
         };
-        if event_count > 0 {
-            self.pixel_surfaces.suspend_authority()?;
-        }
         self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -4114,7 +4153,7 @@ fn abort_wake_handler(wake_handler: WakeHandler) -> Result<(), WakeHandlerAbortE
 mod viewport_tests {
     use std::sync::{Arc, Barrier, atomic::AtomicBool};
 
-    use super::{NativeSession, RenderDelayHook};
+    use super::{NativeSession, PendingWork, RenderDelayHook};
     use crate::terminal::NativeTerminalMode;
     use crate::{
         NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
@@ -4785,6 +4824,60 @@ mod viewport_tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn queued_commit_resize_and_input_epochs_only_allow_the_latest_publication() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(
+            8,
+            Arc::clone(&hook),
+        );
+        assert!(session.pixel_surface_capability_handle().is_ok());
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        assert_eq!(session.pixel_surfaces.authority_epoch_for_test().expect("commit epoch"), 1);
+        assert!(session.pixel_surface_capability_handle().is_err());
+        session.resize_handle(40, 10).expect("first resize");
+        assert_eq!(session.feed_input_handle(b"x").expect("first input"), 1);
+        session.resize_handle(50, 12).expect("second resize");
+        assert_eq!(session.feed_input_handle(b"y").expect("second input"), 1);
+
+        let epochs = session
+            .state
+            .lock()
+            .expect("session state")
+            .work
+            .iter()
+            .map(|work| match work {
+                PendingWork::Commit(pending) => pending.pixel_authority_epoch,
+                PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
+                    pending.pixel_authority_epoch
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(epochs, vec![2, 3, 4, 5]);
+        assert_eq!(session.pixel_surfaces.authority_epoch_for_test().expect("latest epoch"), 5);
+
+        hook.release.wait();
+        for _ in 0..100_000 {
+            if session.pending_ready_input_events_handle().expect("ready input query") >= 4 {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            session
+                .drain_input_events_with_provenance_handle(4)
+                .expect("input completions")
+                .admissions
+                .len(),
+            4
+        );
+        let capability = session.pixel_surface_capability_handle().expect("latest capability");
+        assert_eq!((capability.columns, capability.rows), (50, 12));
+        assert_eq!(session.pixel_surfaces.authority_epoch_for_test().expect("final epoch"), 5);
     }
 
     #[test]
