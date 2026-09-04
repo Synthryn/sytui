@@ -41,10 +41,17 @@ import {
   responsiveMode,
   suffixedId,
 } from "./catalogue/shell-policy.ts";
-import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
-import { boundedTableOffset, tableBody, tableSeparators, tableState } from "./table-structure.ts";
+import {
+  boundedTableOffset,
+  fixedCellHeight,
+  selectedTableRowLabel,
+  tableActiveScrollOffset,
+  tableBody,
+  tableSeparators,
+  tableState,
+} from "./table-structure.ts";
 import {
   resolveTableColumns,
   normalizeTableProps,
@@ -77,17 +84,28 @@ type TableRenderProps = TableProps;
 /** A responsive table; caller bindings follow its single active row. */
 export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElement => {
   const ownerId = tableOwnerId(props);
+  const localViewportRows = props.viewportRows ?? fixedCellHeight(props.style);
   const fallback = renderTable(
-    { ...props, viewportColumns: props.viewportColumns ?? boundedColumns(undefined) },
+    {
+      ...props,
+      viewportColumns: props.viewportColumns ?? boundedColumns(undefined),
+      viewportRows: props.viewportRows ?? DEFAULT_ROWS,
+    },
     ownerId,
-    DEFAULT_ROWS,
+    props.viewportRows ?? DEFAULT_ROWS,
+    localViewportRows,
   );
   return createViewportElement(
     ({ viewport }) =>
       renderTable(
-        { ...props, viewportColumns: props.viewportColumns ?? viewport.columns },
+        {
+          ...props,
+          viewportColumns: props.viewportColumns ?? viewport.columns,
+          viewportRows: props.viewportRows ?? viewport.rows,
+        },
         ownerId,
-        viewport.rows,
+        props.viewportRows ?? viewport.rows,
+        localViewportRows,
       ),
     undefined,
     fallback.key,
@@ -95,14 +113,20 @@ export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElem
   );
 };
 
-function renderTable(props: TableRenderProps, ownerId: UIKey, viewportRows: number): UIElement {
-  return renderTableInput(normalizeTableProps(props), ownerId, viewportRows);
+function renderTable(
+  props: TableRenderProps,
+  ownerId: UIKey,
+  viewportRows: number,
+  localViewportRows: number | undefined,
+): UIElement {
+  return renderTableInput(normalizeTableProps(props), ownerId, viewportRows, localViewportRows);
 }
 
 function renderTableInput(
   input: NormalizedTableProps,
   ownerId: UIKey,
   viewportRows: number,
+  localViewportRows: number | undefined,
 ): UIElement {
   // A repeated row key would make the row and its cells collide during scene
   // admission. Keep the first occurrence so every action target is unique.
@@ -192,7 +216,7 @@ function renderTableInput(
       (selection !== undefined && input.maxVisibleItems === undefined ? 0 : undefined),
     stickyHeader: input.stickyHeader,
     separatorWidth: tableTrackLength(stickyRegions.totalWidth, viewportWidth),
-    viewportRows,
+    viewportRows: localViewportRows ?? viewportRows,
   });
   const { body, bodyId, scrollOffset } = bodyState;
   const selectedRowLabel = selectedTableRowLabel(uniqueRows, selection, input.selectedId);
@@ -216,6 +240,7 @@ function renderTableInput(
     surfaceDisabled,
     stickyHeader: input.stickyHeader,
     stickyRegions,
+    localViewportRows,
   });
 }
 
@@ -370,6 +395,7 @@ interface TableSurfaceOptions {
   readonly surfaceDisabled: boolean;
   readonly stickyHeader: boolean;
   readonly stickyRegions: TableStickyRegions;
+  readonly localViewportRows: number | undefined;
 }
 
 function renderTableSurface(options: TableSurfaceOptions): UIElement {
@@ -393,6 +419,7 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
     surfaceDisabled,
     stickyHeader,
     stickyRegions,
+    localViewportRows,
   } = options;
   const shared = cleanProps({
     ...rest,
@@ -404,6 +431,9 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
         mergeLayout(rest.style, {
           direction: "column",
           width: rest.style?.layout?.width ?? fraction(1),
+          ...(localViewportRows === undefined
+            ? {}
+            : { height: cells(boundedRows(localViewportRows)) }),
           ...(stickyHeader ? { height: fraction(1) } : {}),
           overflow: stickyHeader ? "clip" : "scroll",
         }),
@@ -768,50 +798,4 @@ function tableNeedsStacking(
 function boundedStickyColumnCount(value: number | undefined, columnCount: number): number {
   if (value === undefined || !Number.isFinite(value)) return 0;
   return Math.min(columnCount, Math.max(0, Math.floor(value)));
-}
-
-function tableActiveScrollOffset(
-  totalRows: number,
-  start: number,
-  end: number,
-  activeIndex: number,
-  compact: boolean,
-  columnCount: number,
-  revealWhenAllMaterialized: boolean,
-  stickyHeader = false,
-  viewportRows = DEFAULT_ROWS,
-): number {
-  const rowHeight = compact ? Math.max(1, columnCount) : 1;
-  const leadingRows = stickyHeader ? 0 : compact ? Math.max(1, columnCount) : 1;
-  const activeTop = boundedCompositeActiveOffset(
-    totalRows,
-    start,
-    end,
-    activeIndex,
-    rowHeight,
-    leadingRows,
-    true,
-  );
-  if (revealWhenAllMaterialized || start !== 0 || end !== totalRows) return activeTop;
-  if (activeTop + rowHeight <= boundedRows(viewportRows)) return 0;
-  return Math.max(0, activeTop + rowHeight - boundedRows(viewportRows));
-}
-
-function selectedTableRowLabel(
-  rows: TableProps["rows"],
-  selection: TableSelectionSnapshot | undefined,
-  selectedId: TableProps["selectedId"],
-): string | undefined {
-  const index =
-    selection?.activeIndex ??
-    (selectedId === undefined ? rows.findIndex((row) => row.selected === true) : -1);
-  if (index >= 0) {
-    const row = rows[index];
-    if (row !== undefined && row.disabled !== true) return String(row.id);
-  }
-  if (selectedId !== undefined) {
-    const row = rows.find((candidate) => sameKey(candidate.id, selectedId));
-    return row?.disabled === true ? undefined : row === undefined ? undefined : String(row.id);
-  }
-  return undefined;
 }

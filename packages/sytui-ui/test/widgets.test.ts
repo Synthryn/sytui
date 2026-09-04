@@ -239,6 +239,44 @@ describe("@sytui/ui data widgets", () => {
     ).toBe(true);
   });
 
+  it("keeps a late tab visible inside a narrower clipped container", () => {
+    const tabs = Tabs({
+      columns: 10,
+      activeId: "late",
+      items: [
+        { id: "first", label: "first" },
+        { id: "middle", label: "middle" },
+        { id: "late", label: "late" },
+      ],
+    });
+    const rendered = requireRender(
+      renderNative(
+        Stack({
+          style: {
+            layout: {
+              width: { kind: "cells", value: 10 },
+              height: { kind: "cells", value: 4 },
+              overflow: "clip",
+            },
+          },
+          children: tabs,
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 80, rows: 20 },
+        },
+      ),
+    );
+    const activeTab = rendered.scene.nodes.find(isSelectedTab);
+    expect(activeTab).toBeDefined();
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === activeTab?.id)
+        ?.visible,
+    ).toBe(true);
+  });
+
   it("reconciles an invalid or disabled active tab to the first enabled tab", () => {
     const controller = new TabsController({
       items: [

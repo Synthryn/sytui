@@ -8,7 +8,7 @@ import {
   type UIElement,
 } from "@sytui/jsx";
 import { TableController } from "../../sytui-controllers/src/selection.ts";
-import { List, Table, Text } from "../src/index.ts";
+import { List, Stack, Table, Text } from "../src/index.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { tableControllerInput } from "../src/table-controller-target.ts";
 
@@ -345,6 +345,38 @@ describe("@sytui/ui responsive table", () => {
       selectedId: "active",
     });
     const rendered = renderAt(table, 20, 8);
+    const active = rendered.scene.nodes.find((node) => node.semantics?.name === "row active");
+    expect(active).toBeDefined();
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === active?.id)?.visible,
+    ).toBe(true);
+  });
+
+  it("uses an explicit local height when nested in a clipped parent", () => {
+    const table = Table({
+      viewportColumns: 20,
+      viewportRows: 4,
+      columns: ["name", "status", "owner"].map((id) => ({ id, label: id })),
+      rows: [
+        { id: "first", cells: ["sytui", "ready", "platform"] },
+        { id: "active", cells: ["sytui", "ready", "platform"] },
+      ],
+      selectedId: "active",
+    });
+    const rendered = renderAt(
+      Stack({
+        style: {
+          layout: {
+            width: { kind: "cells", value: 20 },
+            height: { kind: "cells", value: 4 },
+            overflow: "clip",
+          },
+        },
+        children: table,
+      }),
+      80,
+      20,
+    );
     const active = rendered.scene.nodes.find((node) => node.semantics?.name === "row active");
     expect(active).toBeDefined();
     expect(

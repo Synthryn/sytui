@@ -367,6 +367,8 @@ export interface TableProps extends UICommonProps {
   readonly rows: readonly TableRow[];
   /** Terminal width used to choose the structural table variant. */
   readonly viewportColumns?: number;
+  /** Local height constraint used when the table is nested in a clipped surface. */
+  readonly viewportRows?: number;
   /** Horizontal content offset for fixed-width wide tables. */
   readonly offsetColumn?: number;
   /** Caller-owned vertical content offset; selection may provide a fallback. */
