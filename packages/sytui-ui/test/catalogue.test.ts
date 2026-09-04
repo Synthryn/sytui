@@ -363,6 +363,34 @@ describe("@sytui/ui component catalogue", () => {
     expect(projected?.semantics?.value).toBe(value);
   });
 
+  it("bounds authored chart descriptions before generated disclosures", () => {
+    const paint = CustomPaint({ node: chartTextPaintNode() });
+    const chart = Chart({
+      columns: 20,
+      customPaint: paint,
+      points: Array.from({ length: 512 }, (_, index) => ({
+        id: index,
+        label: "😀".repeat(128),
+        value: index,
+      })),
+      semantics: {
+        description: "👨‍👩‍👧‍👦".repeat(2_000),
+        role: "chart",
+      },
+    });
+    const description = requireText(
+      semanticRecord(chart).description,
+      "chart disclosure is missing",
+    );
+
+    expect(description.length).toBeLessThanOrEqual(16_384);
+    expect(description.split(CHART_PAINT_TEXT_DISCLOSURE)).toHaveLength(2);
+    expect(description.split(CHART_SEMANTIC_TRUNCATION_DISCLOSURE)).toHaveLength(2);
+    const authoredEnd = description.indexOf(`; ${CHART_PAINT_TEXT_DISCLOSURE}`);
+    expect(authoredEnd).toBeGreaterThan(0);
+    expect(description.slice(0, authoredEnd)).not.toMatch(/(?:\u200d|\p{Mark})$/u);
+  });
+
   it("appends and deduplicates the raster text disclosure", () => {
     const paint = CustomPaint({ node: chartTextPaintNode() });
     const described = Chart({

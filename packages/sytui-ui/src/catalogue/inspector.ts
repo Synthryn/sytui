@@ -1,4 +1,5 @@
 import type { CatalogueComponent } from "../component-types.ts";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   View as NativeView,
   type UICommonProps,
@@ -334,13 +335,12 @@ function itemSemantics(
   hidden: boolean,
 ): UISemantics {
   const disclosure = hidden ? SENSITIVE_VALUE_DISCLOSURE : undefined;
+  const semanticDescription = boundedDescription(description, disclosure);
   return {
     role: "listitem",
     name: label,
     value,
-    ...(description === undefined && disclosure === undefined
-      ? {}
-      : { description: [description, disclosure].filter(isText).join("; ") }),
+    ...(semanticDescription === undefined ? {} : { description: semanticDescription }),
     ...(item.sensitive === true ? { sensitive: true } : {}),
   };
 }
@@ -380,14 +380,13 @@ function inspectorSemantics(
     MAX_VALUE_LENGTH,
     empty ? "no properties" : `${String(itemCount)} properties`,
   );
-  const sourceDescription = safeSemanticText(source?.description, MAX_DESCRIPTION_LENGTH, "");
-  const description = [sourceDescription, disclosure].filter(isText).join("; ");
+  const description = boundedDescription(source?.description, disclosure);
   return {
     ...source,
     role: "list",
     name: sourceName,
     value: sourceValue,
-    ...(description.length === 0 ? {} : { description }),
+    ...(description === undefined ? {} : { description }),
   };
 }
 
@@ -409,6 +408,30 @@ function safeSemanticText(value: unknown, maximum: number, fallback: string): st
   return typeof value === "string" ? boundText(value, maximum) || fallback : fallback;
 }
 
+function boundedDescription(value: unknown, disclosure: string | undefined): string | undefined {
+  const authored = descriptionParts(boundText(value, MAX_DESCRIPTION_LENGTH));
+  const generated = descriptionParts(disclosure);
+  const generatedSet = new Set(generated);
+  const authoredText = authored.filter((part) => !generatedSet.has(part)).join("; ");
+  const generatedText = generated.join("; ");
+  if (generatedText.length === 0) {
+    const bounded = boundedGraphemePrefix(authoredText, MAX_DESCRIPTION_LENGTH);
+    return bounded.length === 0 ? undefined : bounded;
+  }
+  const available =
+    MAX_DESCRIPTION_LENGTH - generatedText.length - (authoredText.length === 0 ? 0 : 2);
+  const boundedAuthored = available > 0 ? boundedGraphemePrefix(authoredText, available) : "";
+  return boundedAuthored.length === 0 ? generatedText : `${boundedAuthored}; ${generatedText}`;
+}
+
+function descriptionParts(value: string | undefined): string[] {
+  if (value === undefined) return [];
+  return value
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
 function boundText(value: unknown, maximum: number): string {
   if (typeof value !== "string") return "";
   const characters: string[] = [];
@@ -422,9 +445,9 @@ function boundText(value: unknown, maximum: number): string {
     characters.push(character);
   }
   const normalized = characters.join("");
-  if (!truncated) return normalized;
-  if (maximum <= 1) return normalized.slice(0, maximum);
-  return `${normalized.slice(0, maximum - 1)}…`;
+  if (!truncated && normalized.length <= maximum) return normalized;
+  if (maximum <= 1) return boundedGraphemePrefix(normalized, maximum);
+  return `${boundedGraphemePrefix(normalized, maximum - 1)}…`;
 }
 
 function isControlCharacter(value: string): boolean {
@@ -438,10 +461,6 @@ function isControlCharacter(value: string): boolean {
     (codePoint >= 0x202a && codePoint <= 0x202e) ||
     (codePoint >= 0x2066 && codePoint <= 0x2069)
   );
-}
-
-function isText(value: string | undefined): value is string {
-  return value !== undefined && value.length > 0;
 }
 
 function childrenToElement(value: UIChild): UIElement {

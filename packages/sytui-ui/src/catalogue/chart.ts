@@ -69,6 +69,7 @@ export type { ChartPartStyles } from "./chart-renderer.ts";
 export const MAX_CHART_SEMANTIC_VALUE_LENGTH = 65_536;
 /** Disclosure retained when a chart summary exceeds the semantic bound. */
 export const CHART_SEMANTIC_TRUNCATION_DISCLOSURE = "chart semantic summary truncated";
+const MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH = 16_384;
 
 export interface ChartPoint {
   readonly id: UIKey;
@@ -547,10 +548,7 @@ function chartSemantics(
 ): UISemantics {
   const name = boundedChartSemanticText(source?.name, 256, label);
   const value = boundedChartSemanticText(source?.value, MAX_CHART_SEMANTIC_VALUE_LENGTH, summary);
-  const description = chartDisclosures(
-    boundedChartSemanticText(source?.description, 16_384, ""),
-    disclosure,
-  );
+  const description = boundedChartDescription(source?.description, disclosure);
   return {
     ...source,
     role: "chart",
@@ -581,17 +579,46 @@ function boundedChartSemanticSummary(
 
 function boundedChartSemanticText(value: unknown, maximum: number, fallback: string): string {
   if (typeof value !== "string") return fallback;
-  const sanitized = sanitizeChartText(value, maximum, fallback);
+  const sanitized = sanitizeChartText(value, Math.max(maximum, value.length), fallback);
   return boundedGraphemePrefix(sanitized, maximum);
+}
+
+function boundedChartDescription(
+  value: unknown,
+  disclosure: string | undefined,
+): string | undefined {
+  const authored = chartDescriptionParts(
+    boundedChartSemanticText(value, MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH, ""),
+  );
+  const generated = chartDescriptionParts(disclosure);
+  const generatedSet = new Set(generated);
+  const authoredText = authored.filter((part) => !generatedSet.has(part)).join("; ");
+  const generatedText = generated.join("; ");
+  if (generatedText.length === 0) {
+    const bounded = boundedGraphemePrefix(authoredText, MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH);
+    return bounded.length === 0 ? undefined : bounded;
+  }
+  const available =
+    MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH -
+    generatedText.length -
+    (authoredText.length === 0 ? 0 : 2);
+  const boundedAuthored = available > 0 ? boundedGraphemePrefix(authoredText, available) : "";
+  return boundedAuthored.length === 0 ? generatedText : `${boundedAuthored}; ${generatedText}`;
+}
+
+function chartDescriptionParts(value: string | undefined): string[] {
+  if (value === undefined) return [];
+  return value
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
 }
 
 function chartDisclosures(...values: readonly (string | undefined)[]): string | undefined {
   const parts: string[] = [];
   for (const value of values) {
-    if (value === undefined) continue;
-    for (const part of value.split(";")) {
-      const normalized = part.trim();
-      if (normalized.length > 0 && !parts.includes(normalized)) parts.push(normalized);
+    for (const part of chartDescriptionParts(value)) {
+      if (!parts.includes(part)) parts.push(part);
     }
   }
   return parts.length === 0 ? undefined : parts.join("; ");

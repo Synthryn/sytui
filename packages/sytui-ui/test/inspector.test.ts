@@ -160,6 +160,44 @@ describe("@sytui/ui Inspector", () => {
     );
   });
 
+  it("bounds authored descriptions before the hidden-value disclosure", () => {
+    const rootDisclosure = "1 sensitive value hidden by policy";
+    const inspector = Inspector({
+      items: [
+        {
+          id: "token",
+          label: "token",
+          value: "secret",
+          sensitive: true,
+          description: "👨‍👩‍👧‍👦".repeat(1_000),
+        },
+      ],
+      semantics: {
+        description: `${rootDisclosure};${"👨‍👩‍👧‍👦".repeat(1_000)}`,
+        role: "list",
+      },
+    });
+    const rootDescription = requireText(
+      semanticRecord(inspector).description,
+      "inspector disclosure is missing",
+    );
+    const itemDescription = requireText(
+      semanticRecord(childAt(inspector, 0)).description,
+      "item disclosure is missing",
+    );
+
+    for (const [description, disclosure] of [
+      [rootDescription, rootDisclosure],
+      [itemDescription, INSPECTOR_SENSITIVE_VALUE_DISCLOSURE],
+    ]) {
+      expect(description.length).toBeLessThanOrEqual(MAX_INSPECTOR_DESCRIPTION_LENGTH);
+      expect(description.split(disclosure)).toHaveLength(2);
+      const authoredEnd = description.lastIndexOf(`; ${disclosure}`);
+      expect(authoredEnd).toBeGreaterThan(0);
+      expect(description.slice(0, authoredEnd)).not.toMatch(/(?:\u200d|\p{Mark})$/u);
+    }
+  });
+
   it("bounds nested sections and keeps essential items in the bounded projection", () => {
     const sections: InspectorSection[] = [];
     let nested: InspectorSection = { id: "deep", label: "deep", items: [] };
@@ -252,6 +290,11 @@ function semanticRecord(element: UIElement): Readonly<Record<string, UIPropValue
     throw new Error("missing semantic metadata");
   }
   return semantics;
+}
+
+function requireText(value: unknown, message: string): string {
+  if (typeof value !== "string") throw new Error(message);
+  return value;
 }
 
 function isPropRecord(
