@@ -21,3 +21,10 @@ command tokens to Go callbacks. `Enqueue` is non-blocking and reports dropped
 work when its queue is full. Use `Start(ctx)` for a dedicated Go callback
 goroutine, or `Dispatch(ctx)` to drain synchronously. Cancelling a callback
 handle removes its queued work; closing the registry drops all registrations.
+
+`Reconciler` is a deliberately small keyed-tree proof: `View`, `Text`, and
+`Input` nodes produce coarse Rust mutation batches, while `Component` renders
+state in Go and callback tokens route through `CallbackRegistry`. Use
+`NewReconcilerForSession` to submit a batch through cgo. Layout, style,
+semantics, and custom-paint rendering remain native-owned; `ForcedCell` only
+retains the typed custom-paint declaration's cell fallback subtree.
