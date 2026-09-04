@@ -9,6 +9,7 @@ use std::{
 use pyo3::{
     exceptions::{PyKeyError, PyTypeError, PyValueError},
     prelude::*,
+    pyclass::{PyTraverseError, PyVisit},
     types::{PyAnyMethods, PyDict, PyDictMethods},
 };
 use sytui_protocol::{
@@ -380,6 +381,18 @@ struct CallbackWork {
     event: SemanticEvent,
 }
 
+struct DispatchGuard {
+    state: SharedCallbackState,
+}
+
+impl Drop for DispatchGuard {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.dispatching = false;
+        }
+    }
+}
+
 pub(crate) struct CallbackState {
     owner: ThreadId,
     entries: BTreeMap<u64, CallbackEntry>,
@@ -389,6 +402,7 @@ pub(crate) struct CallbackState {
     max_pending: usize,
     max_per_dispatch: usize,
     closed: bool,
+    dispatching: bool,
     last_error: Option<String>,
 }
 
@@ -409,6 +423,7 @@ impl CallbackState {
             max_pending,
             max_per_dispatch,
             closed: false,
+            dispatching: false,
             last_error: None,
         }))
     }
@@ -416,6 +431,34 @@ impl CallbackState {
 
 fn lock_state(state: &SharedCallbackState) -> PyResult<MutexGuard<'_, CallbackState>> {
     state.lock().map_err(|_| SytuiError::new_err("callback registry lock is poisoned"))
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "PyO3's __traverse__ protocol passes PyVisit by value."
+)]
+pub(crate) fn traverse_state(
+    state: &SharedCallbackState,
+    visit: PyVisit<'_>,
+) -> Result<(), PyTraverseError> {
+    let Ok(state) = state.lock() else { return Ok(()) };
+    for entry in state.entries.values() {
+        visit.call(&entry.callback)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn clear_state(state: &SharedCallbackState) {
+    let entries = if let Ok(mut state) = state.lock() {
+        state.closed = true;
+        state.queue.clear();
+        state.dispatching = false;
+        state.last_error = None;
+        std::mem::take(&mut state.entries)
+    } else {
+        BTreeMap::new()
+    };
+    drop(entries);
 }
 
 fn ensure_owner(state: &CallbackState) -> PyResult<()> {
@@ -518,12 +561,7 @@ impl CallbackRegistry {
     }
 
     pub(crate) fn close_state(state: &SharedCallbackState) {
-        if let Ok(mut state) = state.lock() {
-            state.closed = true;
-            state.queue.clear();
-            state.entries.clear();
-            state.last_error = None;
-        }
+        clear_state(state);
     }
 
     fn register_inner(
@@ -535,6 +573,7 @@ impl CallbackRegistry {
         if !callback.is_callable() {
             return Err(PyTypeError::new_err("callback handler must be callable"));
         }
+        ensure_sync_callback(callback)?;
         let target = target.map(EventTarget::from_tuple).transpose()?;
         let mut state = lock_state(&self.state)?;
         ensure_owner(&state)?;
@@ -554,8 +593,11 @@ impl CallbackRegistry {
                 state.max_callbacks
             )));
         }
+        if state.entries.contains_key(&token) {
+            return Err(PyValueError::new_err("callback token is already registered"));
+        }
         state.entries.insert(token, CallbackEntry { callback: callback.clone().unbind(), target });
-        state.queue.retain(|work| work.token != token);
+        drop(state);
         Ok(CallbackHandle { token, state: Arc::downgrade(&self.state) })
     }
 
@@ -592,11 +634,16 @@ impl CallbackRegistry {
 
     fn dispatch_inner(&self, py: Python<'_>, maximum: Option<usize>) -> PyResult<DispatchReport> {
         let limit = {
-            let state = lock_state(&self.state)?;
+            let mut state = lock_state(&self.state)?;
             ensure_owner(&state)?;
             ensure_open(&state)?;
+            if state.dispatching {
+                return Err(SytuiError::new_err("callback dispatch is already active"));
+            }
+            state.dispatching = true;
             maximum.unwrap_or(state.max_per_dispatch).min(state.max_per_dispatch)
         };
+        let _dispatch_guard = DispatchGuard { state: Arc::clone(&self.state) };
         let mut ignored = 0;
         let mut dispatched = 0;
         let mut errors = 0;
@@ -623,9 +670,27 @@ impl CallbackRegistry {
                 }
             };
             dispatched += 1;
-            if let Err(error) = work.0.call1(py, (event,)) {
-                errors += 1;
-                remember_error(&self.state, error.to_string());
+            match work.0.call1(py, (event,)) {
+                Ok(result) => match close_awaitable(py, result.bind(py)) {
+                    Ok(true) => {
+                        errors += 1;
+                        remember_error(
+                            &self.state,
+                            String::from(
+                                "callback returned an awaitable; async callbacks are unsupported",
+                            ),
+                        );
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        errors += 1;
+                        remember_error(&self.state, error.to_string());
+                    }
+                },
+                Err(error) => {
+                    errors += 1;
+                    remember_error(&self.state, error.to_string());
+                }
             }
         }
         let state = lock_state(&self.state)?;
@@ -850,6 +915,14 @@ impl CallbackRegistry {
         lock_state(&self.state)?.last_error = None;
         Ok(())
     }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        traverse_state(&self.state, visit)
+    }
+
+    fn __clear__(&mut self) {
+        clear_state(&self.state);
+    }
 }
 
 /// Opaque registration handle. Dropping it unregisters its callback.
@@ -920,11 +993,18 @@ fn allocate_token(state: &mut CallbackState) -> PyResult<u64> {
 }
 
 fn unregister_token(state: &SharedCallbackState, token: u64) -> bool {
-    let Ok(mut state) = state.lock() else { return false };
-    if state.entries.remove(&token).is_none() {
+    let removed = {
+        let Ok(mut state) = state.lock() else { return false };
+        let removed = state.entries.remove(&token);
+        if removed.is_some() {
+            state.queue.retain(|work| work.token != token);
+        }
+        removed
+    };
+    if removed.is_none() {
         return false;
     }
-    state.queue.retain(|work| work.token != token);
+    drop(removed);
     true
 }
 
@@ -948,6 +1028,30 @@ fn remember_error(state: &SharedCallbackState, error: String) {
     }
 }
 
+fn ensure_sync_callback(callback: &Bound<'_, PyAny>) -> PyResult<()> {
+    let py = callback.py();
+    let inspect = py.import("inspect")?;
+    let is_coroutine = inspect.getattr("iscoroutinefunction")?.call1((callback,))?.is_truthy()?;
+    if is_coroutine {
+        return Err(PyTypeError::new_err(
+            "async callbacks are unsupported; register a synchronous callable",
+        ));
+    }
+    Ok(())
+}
+
+fn close_awaitable(py: Python<'_>, result: &Bound<'_, PyAny>) -> PyResult<bool> {
+    let inspect = py.import("inspect")?;
+    if !inspect.getattr("isawaitable")?.call1((result,))?.is_truthy()? {
+        return Ok(false);
+    }
+    result
+        .getattr("close")
+        .map_err(|_| PyTypeError::new_err("callback returned an awaitable without close()"))?
+        .call0()?;
+    Ok(true)
+}
+
 fn event_error(error: ProtocolError) -> PyErr {
     SytuiError::new_err(format!("event.protocol: {error}"))
 }
@@ -955,7 +1059,7 @@ fn event_error(error: ProtocolError) -> PyErr {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pyo3::types::PyBytes;
+    use pyo3::types::{PyBytes, PyDict};
     use sytui_protocol::{BoundedText, CURRENT_PROTOCOL_REVISION, EventBatch};
 
     fn event_batch(events: Vec<SemanticEvent>) -> Vec<u8> {
@@ -1030,6 +1134,145 @@ mod tests {
             assert_eq!(event.sequence, 3);
             let value = event.__getitem__("key", py).expect("key");
             assert_eq!(value.extract::<String>(py).expect("text"), "Enter");
+        });
+    }
+
+    #[test]
+    fn callback_finalizers_reenter_after_registry_unlock_and_duplicate_tokens_fail() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(c"events = []\nclass Finalizer:\n    def __call__(self, event):\n        pass\n    def __del__(self):\n        events.append(registry.unregister(token))", Some(&locals), None)
+                .expect("finalizer class");
+            let callback = py.eval(c"Finalizer()", Some(&locals), None).expect("callback");
+            let handle =
+                registry.register_with_token(9, &callback, None).expect("explicit registration");
+            assert!(registry.register_with_token(9, &callback, None).is_err());
+            locals.set_item("token", handle.token()).expect("token local");
+            drop(callback);
+            assert!(registry.unregister(handle.token()));
+
+            let callback = py.eval(c"Finalizer()", Some(&locals), None).expect("callback");
+            let handle =
+                registry.register_with_token(10, &callback, None).expect("second registration");
+            locals.set_item("token", handle.token()).expect("token local");
+            drop(callback);
+            registry.close();
+
+            let events = locals
+                .get_item("events")
+                .expect("events lookup")
+                .expect("events value")
+                .extract::<Vec<bool>>()
+                .expect("events");
+            assert_eq!(events, vec![false, false]);
+        });
+    }
+
+    #[test]
+    fn nested_dispatch_is_rejected_without_resetting_the_outer_budget() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 1).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(c"calls = []\ndef callback(event):\n    try:\n        registry.dispatch()\n    except Exception as error:\n        calls.append(type(error).__name__)", Some(&locals), None)
+                .expect("nested callback");
+            let callback = py.eval(c"callback", Some(&locals), None).expect("callback");
+            let handle = registry.register(&callback, None).expect("register");
+            let bytes = event_batch(vec![key(1, handle.token()), key(2, handle.token())]);
+            registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
+            let report = registry.dispatch(None, py).expect("dispatch");
+            assert_eq!(report.dispatched, 1);
+            assert_eq!(registry.pending().expect("pending"), 1);
+            let calls = locals
+                .get_item("calls")
+                .expect("calls lookup")
+                .expect("calls value")
+                .extract::<Vec<String>>()
+                .expect("calls");
+            assert_eq!(calls, vec!["SytuiError"]);
+        });
+    }
+
+    #[test]
+    fn coroutine_callbacks_are_rejected_or_closed_without_asyncio() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            py.run(c"async def async_function(event):\n    return None\nclass AsyncCallable:\n    async def __call__(self, event):\n        return None\nclosed = []\nclass Awaitable:\n    def __await__(self):\n        yield None\n    def close(self):\n        closed.append(True)\nclass ReturnsAwaitable:\n    def __call__(self, event):\n        return Awaitable()", None, None)
+                .expect("async definitions");
+            let async_function = py.eval(c"async_function", None, None).expect("async function");
+            assert!(registry.register(&async_function, None).is_err());
+
+            let callback = py.eval(c"AsyncCallable()", None, None).expect("async callable");
+            let handle = registry.register(&callback, None).expect("async callable registration");
+            let bytes = event_batch(vec![key(1, handle.token())]);
+            registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
+            let report = registry.dispatch(None, py).expect("dispatch");
+            assert_eq!(report.errors, 1);
+
+            let callback = py.eval(c"ReturnsAwaitable()", None, None).expect("awaitable callback");
+            let handle = registry.register(&callback, None).expect("awaitable registration");
+            let bytes = event_batch(vec![key(2, handle.token())]);
+            registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
+            let report = registry.dispatch(None, py).expect("dispatch");
+            assert_eq!(report.errors, 1);
+            let closed = py
+                .eval(c"closed", None, None)
+                .expect("closed value")
+                .extract::<Vec<bool>>()
+                .expect("closed");
+            assert_eq!(closed, vec![true]);
+        });
+    }
+
+    #[test]
+    fn session_and_registry_callback_cycles_are_collectable() {
+        Python::initialize();
+        Python::attach(|py| {
+            let session = Py::new(py, crate::Session::create(80, 24).expect("session"))
+                .expect("session object");
+            let locals = PyDict::new(py);
+            locals.set_item("session", &session).expect("session local");
+            py.run(c"import gc, weakref\ndef make_callback(owner):\n    def callback(event):\n        return owner\n    return callback\ncallback = make_callback(session)\ncallback_ref = weakref.ref(callback)\nhandle = session.register_callback(callback)\ndel callback", Some(&locals), None)
+                .expect("session cycle");
+            drop(session);
+            py.run(c"del session\ndel handle\ngc.collect()\nsession_callback_collected = callback_ref() is None", Some(&locals), None)
+                .expect("collect session cycle");
+            assert!(
+                locals
+                    .get_item("session_callback_collected")
+                    .expect("session cycle result")
+                    .expect("session cycle value")
+                    .extract::<bool>()
+                    .expect("session cycle bool")
+            );
+
+            let registry = Py::new(py, CallbackRegistry::new(4, 4, 4).expect("registry"))
+                .expect("registry object");
+            locals.set_item("registry", &registry).expect("registry local");
+            py.run(c"callback = make_callback(registry)\ncallback_ref = weakref.ref(callback)\nhandle = registry.register(callback)\ndel callback", Some(&locals), None)
+                .expect("registry cycle");
+            drop(registry);
+            py.run(c"del registry\ndel handle\ngc.collect()\nregistry_callback_collected = callback_ref() is None", Some(&locals), None)
+                .expect("collect registry cycle");
+            assert!(
+                locals
+                    .get_item("registry_callback_collected")
+                    .expect("registry cycle result")
+                    .expect("registry cycle value")
+                    .extract::<bool>()
+                    .expect("registry cycle bool")
+            );
         });
     }
 }

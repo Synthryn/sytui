@@ -11,6 +11,7 @@ use pyo3::{
     create_exception,
     exceptions::{PyRuntimeError, PyTypeError},
     prelude::*,
+    pyclass::{PyTraverseError, PyVisit},
     types::{PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes, PyBytesMethods, PyMemoryView},
     wrap_pyfunction,
 };
@@ -367,6 +368,14 @@ impl Session {
     fn pending_output(&mut self) -> PyResult<usize> {
         let (runtime, session) = self.active()?;
         runtime.pending_output(session).map_err(runtime_error)
+    }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        callbacks::traverse_state(&self.callbacks, visit)
+    }
+
+    fn __clear__(&mut self) {
+        let _ = self.close_inner();
     }
 }
 
