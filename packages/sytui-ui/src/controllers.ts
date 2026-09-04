@@ -400,6 +400,7 @@ export function selectionIndexForAction(
   if (index >= 0) return index;
   const itemKeys = collectionItemKeys(snapshot.items.map((item) => item.id));
   const collections = ["list-item", "table-row", "tab", "menu-item", "data-grid-row", "segment"];
+  collections.push("radio");
   for (let itemIndex = 0; itemIndex < snapshot.items.length; itemIndex += 1) {
     const item = snapshot.items[itemIndex];
     if (item === undefined) continue;

@@ -1,8 +1,8 @@
 import { dispatchPair, projectUi, propArrayItem, renderNative, requireRender } from "./helpers.ts";
-import { createActionRegistry, type UIElement } from "@sytui/jsx";
+import { createActionRegistry, type UIActionContext, type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
-import { RadioGroup } from "../src/index.ts";
+import { RadioGroup, SelectionController, selectionIndexForAction } from "../src/index.ts";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
@@ -144,6 +144,55 @@ describe("@sytui/ui radio group", () => {
     );
   });
 
+  it("keeps projected keyboard and pointer activation IDs controller-addressable", async () => {
+    const group = RadioGroup({
+      id: "transport-actions",
+      selectedId: "ssh",
+      items: [
+        { id: "local", label: "local" },
+        { id: "ssh", label: "ssh" },
+        { id: "proxy", label: "proxy" },
+      ],
+    });
+    const scene = projectUi(group);
+    const radios = scene.nodes.filter((node) => node.semantics?.role === "radio");
+    const target = requiredSceneNode(radios, 1);
+    const binding = requiredRadioBinding(target);
+    const controller = new SelectionController({
+      items: [
+        { id: "local", label: "local" },
+        { id: "ssh", label: "ssh" },
+        { id: "proxy", label: "proxy" },
+      ],
+    });
+    const contexts: UIActionContext[] = [];
+    const registry = createActionRegistry();
+    expect(
+      registry.register("radio-group.select", (context) => {
+        contexts.push(context);
+      }),
+    ).toMatchObject({ ok: true });
+
+    await expect(
+      registry.dispatch(scene, target.id, { kind: "keyboard", key: "Enter" }),
+    ).resolves.toMatchObject({ ok: true, value: { inputRoute: "keyboard" } });
+    await expect(
+      registry.dispatch(scene, target.id, {
+        kind: "pointer",
+        gesture: "activate",
+        button: "primary",
+      }),
+    ).resolves.toMatchObject({ ok: true, value: { inputRoute: "pointer" } });
+
+    expect(binding.actionId).toBeDefined();
+    expect(contexts).toHaveLength(2);
+    expect(
+      contexts.map((context) =>
+        selectionIndexForAction(controller.snapshot, context.actionId, context.nodeId),
+      ),
+    ).toEqual([1, 1]);
+  });
+
   it("makes loading and invalid groups inert without hiding their semantic state", () => {
     const group = RadioGroup({
       id: "profile",
@@ -253,6 +302,20 @@ function requiredChild(children: readonly UIElement[], index: number): UIElement
   const child = children[index];
   if (child === undefined) throw new Error(`missing child ${String(index)}`);
   return child;
+}
+
+type SceneNode = ReturnType<typeof projectUi>["nodes"][number];
+
+function requiredSceneNode(nodes: readonly SceneNode[], index: number): SceneNode {
+  const node = nodes[index];
+  if (node === undefined) throw new Error(`missing scene node ${String(index)}`);
+  return node;
+}
+
+function requiredRadioBinding(node: SceneNode): SceneNode["bindings"][number] {
+  const binding = node.bindings.find((candidate) => candidate.commandId === "radio-group.select");
+  if (binding === undefined) throw new Error("missing radio activation binding");
+  return binding;
 }
 
 function clippedPlacementRect(placement: {
