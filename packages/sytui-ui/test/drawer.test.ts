@@ -19,6 +19,14 @@ function required<Value>(value: Value | undefined): Value {
   return value;
 }
 
+function semanticNode(
+  scene: ReturnType<typeof renderNative>["value"]["scene"],
+  role: string,
+  name: string,
+) {
+  return scene.nodes.find((node) => node.semantics?.name === name && node.semantics.role === role);
+}
+
 describe("@sytui/ui drawer interaction", () => {
   it("renders a full-width modal with a non-focusable primary-click backdrop", () => {
     const drawer = Drawer({
@@ -96,9 +104,7 @@ describe("@sytui/ui drawer interaction", () => {
       rendered.scene.nodes.find((node) => node.semantics?.name === "open sidebar"),
     );
     expect(modal.nodeIds).not.toContain(BigInt(backgroundButton.id));
-    const backdropNode = required(
-      rendered.scene.nodes.find((node) => node.semantics?.name === "close sidebar"),
-    );
+    const backdropNode = required(semanticNode(rendered.scene, "region", "close sidebar"));
     expect(backdropNode?.style.interaction.focusable).toBe(false);
     expect(backdropNode?.bindings).toMatchObject([
       {

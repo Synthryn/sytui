@@ -254,7 +254,15 @@ function renderItem(
         { disabled, focusable: active },
       ),
       semantics: withRole(
-        menuItemSemantics(item, selected, disabled, hasSubmenu, submenuOpen, itemNodeId),
+        menuItemSemantics(
+          item,
+          selected,
+          disabled,
+          hasSubmenu,
+          submenuOpen,
+          itemNodeId,
+          options.ownerId,
+        ),
         options.role === "listbox" ? "option" : "menuitem",
         label,
       ),
@@ -625,11 +633,16 @@ function menuItemSemantics(
   hasSubmenu: boolean,
   submenuOpen: boolean,
   itemNodeId: MenuProps["id"],
+  ownerId: MenuProps["id"],
 ) {
+  const relationships = [
+    ...(ownerId === undefined ? [] : [ownerId]),
+    ...(hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : []),
+  ];
   const selectedSemantics = withSelection(
     withRelationships(
       item.description === undefined ? undefined : { description: item.description },
-      hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : [],
+      relationships,
     ),
     selected,
     disabled,
