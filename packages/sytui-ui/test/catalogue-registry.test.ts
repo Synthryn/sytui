@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.10" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.11" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -178,6 +178,16 @@ describe("versioned component catalogue", () => {
       parts: ["root", "tablist", "tab", "tabpanel"],
       semantics: ["region", "tablist", "tab", "tabpanel"],
     });
+    expect(getCatalogueContract("CommandPalette")?.semantics).toEqual([
+      "dialog",
+      "listbox",
+      "option",
+      "status",
+      "textbox",
+      "list",
+      "listitem",
+      "region",
+    ]);
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
       props: [

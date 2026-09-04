@@ -271,6 +271,132 @@ describe("@sytui/ui command palette", () => {
     expect(results.children).toHaveLength(1);
   });
 
+  it("groups rich entries through the menu path and keeps shortcut styling local", () => {
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      items: [
+        { id: "save", label: "Save", group: "File", shortcut: "Ctrl+S" },
+        { id: "close", label: "Close", group: "File", shortcut: "Ctrl+W", disabled: true },
+      ],
+      partStyles: {
+        group: { className: "fg-accent" },
+        shortcut: { className: "fg-muted" },
+      },
+    });
+    const results = childAt(childAt(palette, 0), 1);
+    const group = childAt(results, 0);
+    const save = childAt(group, 1);
+    const close = childAt(group, 2);
+
+    expect(results.props).toMatchObject({ semantics: { role: "listbox" } });
+    expect(group.props).toMatchObject({ semantics: { role: "region", name: "File" } });
+    expect(childAt(group, 0).props).toMatchObject({ className: "fg-accent" });
+    expect(save.props).toMatchObject({ semantics: { role: "option", name: "Save" } });
+    expect(childAt(save, 1).props.className).toBeUndefined();
+    expect(save.children[2]?.props).toMatchObject({ className: "fg-muted" });
+    expect(close.props).toMatchObject({
+      semantics: { role: "option", name: "Close", state: { disabled: true } },
+    });
+  });
+
+  it("keeps grouped result activation on the caller's command registry", async () => {
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      items: [{ id: "save", label: "Save", group: "File", commandId: "file.save" }],
+    });
+    const actions = createActionRegistry();
+    expect(actions.register("file.save", () => undefined)).toMatchObject({ ok: true });
+    const scene = projectUi(palette);
+    const node = nodeForCommand(scene, "file.save");
+
+    await expect(
+      actions.dispatch(scene, node.id, { kind: "keyboard", key: "Enter" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "file.save" } });
+  });
+
+  it("keeps ranked order and controller identity across interleaved groups", () => {
+    const controller = new ListController({
+      items: [
+        { id: "one", label: "One" },
+        { id: "two", label: "Two" },
+        { id: "three", label: "Three" },
+      ],
+      selectedIndex: 1,
+    });
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      controller,
+      items: [
+        { id: "one", label: "One", group: "first", shortcut: "1" },
+        { id: "two", label: "Two", group: "second", shortcut: "2" },
+        { id: "three", label: "Three", group: "first", shortcut: "3" },
+      ],
+    });
+    const results = childAt(childAt(palette, 0), 1);
+    expect(results.children.map((child) => child.props.semantics)).toEqual([
+      expect.objectContaining({ name: "first" }),
+      expect.objectContaining({ name: "second" }),
+      expect.objectContaining({ name: "first" }),
+    ]);
+    const secondGroup = childAt(results, 1);
+    expect(childAt(secondGroup, 1).props).toMatchObject({
+      semantics: { name: "Two", state: { selected: true } },
+    });
+    expect(controller.snapshot.items.map((item) => item.id)).toEqual(["one", "two", "three"]);
+  });
+
+  it("anchors rich results around the active item without materializing the full match set", () => {
+    const manyRichItems = Array.from({ length: 100 }, (_, index) => ({
+      id: `command-${index}`,
+      label: `Command ${index}`,
+      group: "commands",
+      shortcut: `Alt+${index}`,
+    }));
+    const controller = new ListController({
+      items: manyRichItems.map(({ id, label }) => ({ id, label })),
+      selectedIndex: manyRichItems.length - 1,
+    });
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      items: manyRichItems,
+      controller,
+    });
+    const scene = projectUi(palette);
+    const optionNodes = scene.nodes.filter((node) => node.semantics?.role === "option");
+
+    expect(optionNodes.length).toBeLessThanOrEqual(16);
+    expect(optionNodes.some((node) => node.semantics?.name === "Command 99")).toBe(true);
+    expect(
+      optionNodes.find((node) => node.semantics?.name === "Command 99")?.semantics,
+    ).toMatchObject({
+      state: { selected: true },
+    });
+  });
+
+  it("uses the palette close command for rich active-item Escape dismissal", () => {
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      closeCommandId: "palette.dismiss",
+      items: [{ id: "save", label: "Save", shortcut: "Ctrl+S" }],
+    });
+    const result = childAt(childAt(palette, 0), 1);
+    const save = childAt(result, 0);
+
+    expect(save.props.bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          commandId: "palette.dismiss",
+          keyboardRoutes: [{ keys: ["Escape"] }],
+        }),
+      ]),
+    );
+  });
+
   it("keeps a long query controller value bounded in display and filtering", () => {
     const queryController = new TextInputController({
       value: `${"x".repeat(MAX_COMMAND_PALETTE_QUERY_LENGTH)}branch`,

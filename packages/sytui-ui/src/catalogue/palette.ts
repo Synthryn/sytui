@@ -6,17 +6,30 @@ import {
   type CommandConflictDiagnostic,
   type CommandRegistry,
 } from "@sytui/core";
-import type { UICommonProps, UIElement, UIKey } from "@sytui/jsx";
-import type { CatalogueComponent } from "../component-types.ts";
+import {
+  createElement,
+  type UICommonProps,
+  type UIElement,
+  type UIKey,
+  type UIPropValue,
+} from "@sytui/jsx";
+import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
 import type { ListController, TextInputController } from "@sytui/controllers";
 import { Input } from "../controls.ts";
 import { EmptyState, FailureState, LoadingState } from "../states.ts";
 import { Stack } from "../layout.ts";
 import { List, type ListProps } from "../list.ts";
+import { Menu, type MenuItem } from "../menu.ts";
 import { Popover } from "../overlays.ts";
-import { withRelationships, withRole } from "../component-helpers.ts";
-import { sameKey } from "../component-utils.ts";
+import { boundedCompositeCount, compositeWindowRange } from "../composite-window.ts";
+import { mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
+import { applyPartStyle, sameKey } from "../component-utils.ts";
 import { suffixedId } from "./shell-policy.ts";
+
+/** Named styling hooks for the palette's query, result, and state cells. */
+export type CommandPalettePartStyles = UIPartStyles<
+  "root" | "query" | "list" | "group" | "item" | "shortcut" | "empty"
+>;
 
 /** Hard limits keep filtering work proportional to the caller's visible data. */
 export const MAX_COMMAND_PALETTE_ITEMS = 4_096;
@@ -31,6 +44,10 @@ export interface CommandPaletteItem {
   readonly id: UIKey;
   readonly label: string;
   readonly description?: string;
+  /** Optional explicit group heading; ungrouped items keep the flat list path. */
+  readonly group?: string;
+  /** A compact shortcut shown in a trailing result cell. */
+  readonly shortcut?: string;
   readonly keywords?: readonly string[];
   /** The inspectable keymap layer that owns this command. */
   readonly layer?: string;
@@ -76,8 +93,11 @@ export interface CommandPaletteProps extends UICommonProps {
   readonly errorLabel?: string;
   readonly status?: CommandPaletteStatus;
   readonly maxResults?: number;
+  /** Maximum rich result rows materialized around the active command. */
+  readonly maxVisibleItems?: number;
   readonly closeCommandId?: string;
   readonly dismissible?: boolean;
+  readonly partStyles?: CommandPalettePartStyles;
 }
 
 /**
@@ -263,6 +283,40 @@ function mergeStrings(
   return merged;
 }
 
+function inspectedPaletteItems(
+  inspection: CommandPaletteInspection | undefined,
+): readonly CommandPaletteItem[] {
+  return inspection === undefined ? [] : commandPaletteItemsFromInspection(inspection);
+}
+
+function paletteResultId(
+  status: CommandPaletteStatus,
+  items: readonly CommandPaletteItem[],
+  id: UIKey | undefined,
+): UIKey | undefined {
+  return status === "ready" && items.length > 0 ? suffixedId(id, "results") : undefined;
+}
+
+function queryControllerForRender(
+  controller: TextInputController | undefined,
+  sourceValue: string | undefined,
+  boundedValue: string,
+): TextInputController | undefined {
+  return sourceValue === undefined || sourceValue === boundedValue ? controller : undefined;
+}
+
+function inputPartStyles(
+  styles: CommandPalettePartStyles | undefined,
+): { readonly root: CommandPalettePartStyles["query"] } | undefined {
+  return styles === undefined ? undefined : { root: styles.query };
+}
+
+function popoverPartStyles(
+  styles: CommandPalettePartStyles | undefined,
+): { readonly root: CommandPalettePartStyles["root"] } | undefined {
+  return styles === undefined ? undefined : { root: styles.root };
+}
+
 /** A controlled palette with built-in bounded search and explicit async states. */
 export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   props: CommandPaletteProps,
@@ -288,8 +342,10 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     errorLabel = "unable to load commands",
     status = "ready",
     maxResults,
+    maxVisibleItems,
     closeCommandId = "command-palette.close",
     dismissible = true,
+    partStyles,
     id,
     ...rest
   } = props;
@@ -297,8 +353,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   // inspect() separately for items, labels, or conflicts: predicates and
   // revisions must describe one render.
   const commandInspection = inspection ?? commandRegistry?.inspect(commandContext);
-  const sourceItems =
-    commandInspection === undefined ? [] : commandPaletteItemsFromInspection(commandInspection);
+  const sourceItems = inspectedPaletteItems(commandInspection);
   const paletteItems = mergeCommandPaletteItems(items, sourceItems);
   const queryControllerValue = queryController?.snapshot.value;
   const effectiveQuery = queryControllerValue ?? query;
@@ -307,7 +362,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   const listItems: ListProps["items"] = visibleItems.map((item) => ({
     id: item.id,
     label: item.label,
-    description: item.description,
+    description: itemDescription(item),
     disabled: item.disabled,
     selected: item.selected,
     commandId: item.commandId ?? "command-palette.execute",
@@ -317,18 +372,18 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   }
   const activeId = selectedId ?? controllerActiveId(controller, visibleItems);
   const queryId = suffixedId(id, "query");
-  const resultId =
-    status === "ready" && visibleItems.length > 0 ? suffixedId(id, "results") : undefined;
+  const resultId = paletteResultId(status, visibleItems, id);
   const search = Input({
     id: queryId,
     label: queryLabel,
     value: boundedQuery,
     placeholder,
-    controller:
-      queryControllerValue === undefined || queryControllerValue === boundedQuery
-        ? queryController
-        : undefined,
-    style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+    controller: queryControllerForRender(queryController, queryControllerValue, boundedQuery),
+    partStyles: inputPartStyles(partStyles),
+    style: mergeUIStyle(
+      { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+      partStyles?.query?.style,
+    ),
     semantics: withRole(
       withRelationships(undefined, [resultId].filter(isDefined)),
       "textbox",
@@ -347,6 +402,9 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     emptyLabel,
     loadingLabel,
     errorLabel,
+    closeCommandId,
+    maxVisibleItems,
+    partStyles,
   });
   const content = Stack({
     direction: "column",
@@ -362,6 +420,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     transparent,
     dismissible,
     closeCommandId,
+    partStyles: popoverPartStyles(partStyles),
     role: "dialog",
     layer: "modal",
     semantics: withRole(
@@ -385,6 +444,9 @@ function paletteResult(options: {
   readonly emptyLabel: string;
   readonly loadingLabel: string;
   readonly errorLabel: string;
+  readonly closeCommandId: string;
+  readonly maxVisibleItems: number | undefined;
+  readonly partStyles: CommandPalettePartStyles | undefined;
 }): UIElement {
   const statusLabel = `${options.label} status`;
   switch (options.status) {
@@ -394,17 +456,36 @@ function paletteResult(options: {
       return FailureState({ label: statusLabel, message: options.errorLabel });
     case "ready":
       if (options.visibleItems.length === 0) {
-        return EmptyState({ label: statusLabel, message: options.emptyLabel });
+        return EmptyState({
+          label: statusLabel,
+          message: options.emptyLabel,
+          partStyles:
+            options.partStyles?.empty === undefined
+              ? undefined
+              : { root: options.partStyles.empty },
+        });
       }
+      if (needsRichResults(options.visibleItems)) return richPaletteResults(options);
       return List({
         id: options.resultId,
         label: `${options.label} results`,
         items: options.listItems,
         selectedId: options.selectedId,
         controller: options.listController,
+        maxVisibleItems: options.maxVisibleItems,
         scrollCommandId: "selection.scroll",
         emptyLabel: options.emptyLabel,
-        style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+        partStyles:
+          options.partStyles === undefined
+            ? undefined
+            : {
+                root: options.partStyles.list,
+                item: options.partStyles.item,
+              },
+        style: mergeUIStyle(
+          { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+          options.partStyles?.list?.style,
+        ),
         semantics: withRole(
           withRelationships(undefined, [options.queryId].filter(isDefined)),
           "list",
@@ -412,6 +493,155 @@ function paletteResult(options: {
         ),
       });
   }
+}
+
+function needsRichResults(items: readonly CommandPaletteItem[]): boolean {
+  return items.some((item) => item.group !== undefined || item.shortcut !== undefined);
+}
+
+function richPaletteResults(options: {
+  readonly visibleItems: readonly CommandPaletteItem[];
+  readonly listItems: ListProps["items"];
+  readonly listController: ListController | undefined;
+  readonly selectedId: UIKey | undefined;
+  readonly resultId: UIKey | undefined;
+  readonly queryId: UIKey | undefined;
+  readonly label: string;
+  readonly closeCommandId: string;
+  readonly maxVisibleItems: number | undefined;
+  readonly partStyles: CommandPalettePartStyles | undefined;
+}): UIElement {
+  const activeIndex = richActiveIndex(options);
+  const range = compositeWindowRange(
+    options.visibleItems.length,
+    activeIndex,
+    boundedCompositeCount(options.maxVisibleItems),
+  );
+  const renderedItems = options.visibleItems.slice(range.start, range.end);
+  const menu = Menu({
+    id: options.resultId,
+    label: `${options.label} results`,
+    items: paletteMenuItems(renderedItems),
+    selectedId: options.selectedId,
+    closeCommandId: options.closeCommandId,
+    role: "listbox",
+    partStyles:
+      options.partStyles === undefined
+        ? undefined
+        : {
+            root: options.partStyles.list,
+            item: options.partStyles.item,
+            shortcut: options.partStyles.shortcut,
+          },
+    style: mergeUIStyle(
+      { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+      options.partStyles?.list?.style,
+    ),
+    semantics: withRole(
+      withRelationships(undefined, [options.queryId].filter(isDefined)),
+      "list",
+      `${options.label} results`,
+    ),
+  });
+  return applyGroupHeadingStyle(menu, options.partStyles?.group);
+}
+
+function richActiveIndex(options: {
+  readonly visibleItems: readonly CommandPaletteItem[];
+  readonly listController: ListController | undefined;
+  readonly selectedId: UIKey | undefined;
+}): number {
+  const selectedId = options.selectedId;
+  if (selectedId !== undefined) {
+    return options.visibleItems.findIndex((item) => sameKey(item.id, selectedId));
+  }
+  return options.listController?.snapshot.activeIndex ?? -1;
+}
+
+function paletteMenuItems(items: readonly CommandPaletteItem[]): readonly MenuItem[] {
+  const result: MenuItem[] = [];
+  let groupLabel: string | undefined;
+  let groupItems: MenuItem[] | undefined;
+  for (const item of items) {
+    const menuItem: MenuItem = {
+      id: item.id,
+      label: item.label,
+      description: itemDescription(item),
+      disabled: item.disabled,
+      selected: item.selected,
+      commandId: item.commandId ?? "command-palette.execute",
+      ...(item.shortcut === undefined
+        ? {}
+        : { shortcut: boundedText(item.shortcut, MAX_COMMAND_PALETTE_TEXT_LENGTH, "") }),
+    };
+    const group = boundedGroup(item.group);
+    if (group === undefined) {
+      groupLabel = undefined;
+      groupItems = undefined;
+      result.push(menuItem);
+      continue;
+    }
+    if (group !== groupLabel || groupItems === undefined) {
+      groupItems = [];
+      result.push({ id: `group:${group}`, label: group, kind: "group", items: groupItems });
+      groupLabel = group;
+    }
+    groupItems.push(menuItem);
+  }
+  return result;
+}
+
+function boundedGroup(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const normalized = boundedText(value, MAX_COMMAND_PALETTE_TEXT_LENGTH, "").trim();
+  return normalized.length === 0 ? undefined : normalized;
+}
+
+function applyGroupHeadingStyle(
+  menu: UIElement,
+  part: CommandPalettePartStyles["group"],
+): UIElement {
+  if (part === undefined) return menu;
+  let changed = false;
+  const children = menu.children.map((child) => {
+    if (!isGroupElement(child) || child.children.length === 0) return child;
+    const heading = child.children[0];
+    if (heading === undefined) return child;
+    changed = true;
+    return createElement(
+      child.kind,
+      child.props,
+      [applyPartStyle(heading, part), ...child.children.slice(1)],
+      child.key,
+    );
+  });
+  return changed ? createElement(menu.kind, menu.props, children, menu.key) : menu;
+}
+
+function isGroupElement(element: UIElement): boolean {
+  const semantics = element.props.semantics;
+  return isPropRecord(semantics) && semantics.role === "region";
+}
+
+function isPropRecord(
+  value: UIPropValue | undefined,
+): value is Readonly<Record<string, UIPropValue>> {
+  return (
+    value !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)
+  );
+}
+
+function itemDescription(item: CommandPaletteItem): string | undefined {
+  const description = item.description?.trim() ?? "";
+  const conflicts = item.conflicts
+    ?.slice(0, MAX_COMMAND_PALETTE_CONFLICTS)
+    .map((value) => boundedText(value, MAX_COMMAND_PALETTE_TEXT_LENGTH, "conflict"))
+    .filter((value) => value.length > 0)
+    .join("; ");
+  if (description.length === 0) return conflicts === "" ? undefined : conflicts;
+  return conflicts === undefined || conflicts.length === 0
+    ? item.description
+    : `${item.description}; ${conflicts}`;
 }
 
 function controllerActiveId(
