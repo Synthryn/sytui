@@ -332,6 +332,25 @@ fn event_value(event: &RuntimeEvent) -> Result<SytuiEvent, Failure> {
     })
 }
 
+fn prepare_event_drain(out: &SytuiEventDrain) -> Result<(), Failure> {
+    if out.events.is_null() && out.len == 0 {
+        return Ok(());
+    }
+    Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))
+}
+
+fn prepare_output(out: &SytuiOutput) -> Result<(), Failure> {
+    if out.bytes.is_null()
+        && out.len == 0
+        && out.transaction == 0
+        && out.offset == 0
+        && out.total == 0
+    {
+        return Ok(());
+    }
+    Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))
+}
+
 fn status_text(status: SytuiStatus) -> &'static [u8] {
     match status {
         SYTUI_STATUS_OK => b"ok\0",
@@ -628,9 +647,10 @@ pub unsafe extern "C" fn sytui_session_submit(
 ///
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `out` must point
-/// to writable storage for one [`SytuiEventDrain`] descriptor. `error`, when
-/// non-null, must point to writable storage for one [`SytuiError`]. All
-/// non-null pointers must remain valid for this call.
+/// to writable storage for one zeroed [`SytuiEventDrain`] descriptor or one
+/// that was cleared by [`sytui_event_drain_release`]. `error`, when non-null,
+/// must point to writable storage for one [`SytuiError`]. All non-null
+/// pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sytui_session_drain_events(
     session: *mut SytuiSession,
@@ -640,6 +660,7 @@ pub unsafe extern "C" fn sytui_session_drain_events(
 ) -> SytuiStatus {
     ffi(error, || {
         let out = output_slot(out)?;
+        prepare_event_drain(out)?;
         *out = SytuiEventDrain::default();
         let session = session_ref(session)?;
         if session.closed.load(Ordering::Acquire) {
@@ -690,6 +711,9 @@ pub unsafe extern "C" fn sytui_event_drain_release(
         let drain = output_slot(drain)?;
         let pointer = drain.events;
         let length = checked_usize(u64::from(drain.len))?;
+        if pointer.is_null() != (length == 0) {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+        }
         drain.events = ptr::null_mut();
         drain.len = 0;
         if pointer.is_null() {
@@ -708,9 +732,10 @@ pub unsafe extern "C" fn sytui_event_drain_release(
 ///
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `out` must point
-/// to writable storage for one [`SytuiOutput`] descriptor. `error`, when
-/// non-null, must point to writable storage for one [`SytuiError`]. All
-/// non-null pointers must remain valid for this call.
+/// to writable storage for one zeroed [`SytuiOutput`] descriptor or one that
+/// was cleared by [`sytui_output_release`]. `error`, when non-null, must point
+/// to writable storage for one [`SytuiError`]. All non-null pointers must
+/// remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sytui_session_drain_output(
     session: *mut SytuiSession,
@@ -720,6 +745,7 @@ pub unsafe extern "C" fn sytui_session_drain_output(
 ) -> SytuiStatus {
     ffi(error, || {
         let out = output_slot(out)?;
+        prepare_output(out)?;
         *out = SytuiOutput::default();
         let session = session_ref(session)?;
         if session.closed.load(Ordering::Acquire) {
@@ -764,6 +790,13 @@ pub unsafe extern "C" fn sytui_output_release(
         let output = output_slot(output)?;
         let pointer = output.bytes;
         let length = checked_usize(output.len)?;
+        if pointer.is_null() {
+            if length != 0 || output.transaction != 0 || output.offset != 0 || output.total != 0 {
+                return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+            }
+        } else if length == 0 {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+        }
         output.bytes = ptr::null_mut();
         output.len = 0;
         output.transaction = 0;
@@ -1043,6 +1076,14 @@ mod tests {
             SYTUI_STATUS_OK
         );
         assert_eq!(events.len, 1);
+        let event_pointer = events.events;
+        // A live allocation must not be overwritten by another drain.
+        assert_eq!(
+            unsafe { sytui_session_drain_events(session, 8, &mut events, &mut error) },
+            SYTUI_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(events.events, event_pointer);
+        assert_eq!(events.len, 1);
         // SAFETY: The descriptor was returned by the preceding drain and is
         // released exactly once.
         assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
@@ -1053,6 +1094,14 @@ mod tests {
             unsafe { sytui_session_drain_output(session, u64::MAX, &mut output, &mut error) },
             SYTUI_STATUS_OK
         );
+        assert!(output.len > 0);
+        let output_pointer = output.bytes;
+        // A live allocation must not be overwritten by another drain.
+        assert_eq!(
+            unsafe { sytui_session_drain_output(session, u64::MAX, &mut output, &mut error) },
+            SYTUI_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(output.bytes, output_pointer);
         assert!(output.len > 0);
         // SAFETY: The descriptor was returned by the preceding drain and is
         // released exactly once.
@@ -1071,5 +1120,71 @@ mod tests {
         let status = ffi(&mut error, || std::panic::panic_any("test panic"));
         assert_eq!(status, SYTUI_STATUS_PANIC);
         assert_eq!(error.code, SYTUI_STATUS_PANIC);
+    }
+
+    #[test]
+    fn concurrent_close_is_idempotent_and_stales_the_session() {
+        use std::sync::atomic::AtomicPtr;
+        use std::sync::{Arc, Barrier};
+
+        let mut runtime = ptr::null_mut();
+        let mut session = ptr::null_mut();
+        let mut error = SytuiError::default();
+        // SAFETY: Output and error pointers refer to local storage, and the
+        // runtime/session pointers remain allocated until all workers finish.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+            assert_eq!(
+                sytui_runtime_open_session(runtime, &mut session, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
+
+        let shared_session = Arc::new(AtomicPtr::new(session));
+        let barrier = Arc::new(Barrier::new(9));
+        let statuses = std::thread::scope(|scope| {
+            #[expect(
+                clippy::needless_collect,
+                reason = "Workers must be retained until the main thread releases the start barrier."
+            )]
+            let workers = (0..8)
+                .map(|_| {
+                    let barrier = Arc::clone(&barrier);
+                    let shared_session = Arc::clone(&shared_session);
+                    scope.spawn(move || {
+                        barrier.wait();
+                        let mut error = SytuiError::default();
+                        // SAFETY: The session owner remains allocated until
+                        // this worker and every sibling have returned. The
+                        // close operation is designed to be idempotent.
+                        unsafe {
+                            sytui_session_close(shared_session.load(Ordering::Acquire), &mut error)
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+            barrier.wait();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().unwrap_or_else(|_| unreachable!()))
+                .collect::<Vec<_>>()
+        });
+        assert!(statuses.iter().all(|status| *status == SYTUI_STATUS_OK));
+
+        let mut session_id = 0_u64;
+        // SAFETY: The session owner is still allocated, but close has made its
+        // runtime handle stale.
+        assert_eq!(
+            unsafe { sytui_session_id(session, &mut session_id, &mut error) },
+            SYTUI_STATUS_INVALID_HANDLE
+        );
+        // SAFETY: The slot contains the owner returned by the open call.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
     }
 }

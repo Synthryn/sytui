@@ -128,7 +128,8 @@ SytuiStatus sytui_session_submit(
     SytuiError *error
 );
 
-/* The returned event array is Rust-owned until sytui_event_drain_release. */
+/* `out` must be zero-initialized or cleared by sytui_event_drain_release. The
+ * returned event array is Rust-owned until sytui_event_drain_release. */
 SytuiStatus sytui_session_drain_events(
     SytuiSession *session,
     uint32_t maximum,
@@ -137,7 +138,8 @@ SytuiStatus sytui_session_drain_events(
 );
 SytuiStatus sytui_event_drain_release(SytuiEventDrain *drain, SytuiError *error);
 
-/* The returned output bytes are Rust-owned until sytui_output_release. */
+/* `out` must be zero-initialized or cleared by sytui_output_release. The
+ * returned output bytes are Rust-owned until sytui_output_release. */
 SytuiStatus sytui_session_drain_output(
     SytuiSession *session,
     uint64_t maximum,

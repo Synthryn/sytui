@@ -11,6 +11,9 @@ must be released with their matching release function before their descriptor
 is reused. Release functions clear their descriptors and are idempotent for a
 null slot.
 
+Drain descriptors must be zero-initialized before their first use; a non-empty
+descriptor is rejected so a forgotten release cannot leak an allocation.
+
 The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
 using a runtime. The current 0.x range is exact `0.1`; `0.0`, future minors,
 and other majors are rejected. The runtime-created session ID is returned by
