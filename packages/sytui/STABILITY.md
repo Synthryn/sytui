@@ -73,17 +73,20 @@ identity never prove that optional control sequences are safe.
 | Route                         | Implemented behavior                                                                                                                                                                        | Current claim                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Direct POSIX TTY              | Uses a validated platform and `TERM`, raw mode, and a terminfo-named encoder profile. Direct mode can own alternate screen, bracketed paste, cursor, and mouse when the route permits them. | Supported for controlled use; a complete physical OS/emulator matrix is still pending.     |
-| Windows ConPTY                | Uses ANSI VT through a validated ConPTY build (currently build `17763` or newer); missing or unsupported build evidence falls back to plain output.                                         | Physically verified packed Node/Bun path on Windows; ANSI/cell-only; no Kitty graphics.    |
+| Windows ConPTY                | Uses ANSI VT through a validated ConPTY build (currently build `17763` or newer); missing or unsupported build evidence falls back to plain output.                                         | Physically verified packed Node/Bun path; ANSI/cell-only; no Kitty graphics.               |
 | Pipe, redirected, or non-TTY  | Uses the plain profile, emits control-free visible output, and does not enter raw mode or interactive terminal modes.                                                                       | Supported fallback; it is not an interactive TUI route.                                    |
 | `TERM=dumb`                   | Uses the plain profile even when stream flags are otherwise optimistic.                                                                                                                     | Supported fallback.                                                                        |
 | `tmux`, `zellij`, or `screen` | Uses a conservative peer floor. Optional mouse and bracketed-paste modes remain disabled unless route-scoped evidence enables them.                                                         | Supported degraded route; test the actual multiplexer before relying on optional features. |
 | SSH route                     | Uses the same conservative peer floor as other non-transparent routes. Delayed or stale bytes are quarantined by route generation.                                                          | Supported degraded route; no claim about every SSH proxy or terminal emulator.             |
 | Unknown or malformed evidence | Fails closed to the plain profile rather than guessing an ANSI route.                                                                                                                       | Supported safety behavior.                                                                 |
 
-The Windows ConPTY evidence covers packed Node and Bun consumers at `80x24` to
-`40x8`, Enter/q input, and exact console-mode restoration. ConPTY is a cell
-frontend, not a graphics renderer: unsupported APC/image output is consumed by
-the bounded fallback path, and ConPTY alone does not enable Kitty graphics.
+The route admission policy accepts declared Windows ConPTY builds at or above
+`10.0.17763`; that policy is broader than the tested physical matrix cell. The
+physical evidence covers packed Node and Bun consumers only on Windows build
+`10.0.26200`, at `80x24` to `40x8`, with Enter/q input and exact console-mode
+restoration. ConPTY is a cell frontend, not a graphics renderer: unsupported
+APC/image output is consumed by the bounded fallback path, and ConPTY alone
+does not enable Kitty graphics.
 
 Kitty, iTerm2, WezTerm, Ghostty, and other emulators may work through the
 direct POSIX route when their injected platform and terminal evidence is
