@@ -123,13 +123,7 @@ function inheritNativePaint(
     background === "default" && inheritedBackground !== undefined
       ? inheritedBackground
       : background;
-  const nextEmphasis =
-    emphasis !== undefined &&
-    emphasis.length === 0 &&
-    inheritedEmphasis !== undefined &&
-    inheritedEmphasis.length > 0
-      ? inheritedEmphasis
-      : emphasis;
+  const nextEmphasis = mergeNativeEmphasis(inheritedEmphasis, emphasis);
   if (nextForeground === foreground && nextBackground === background && nextEmphasis === emphasis)
     return props;
   if (style === null || paint === null) return props;
@@ -140,6 +134,17 @@ function inheritNativePaint(
     ...(nextEmphasis === undefined ? {} : { emphasis: nextEmphasis }),
   });
   return Object.freeze({ ...props, style: Object.freeze({ ...style, paint: nextPaint }) });
+}
+
+function mergeNativeEmphasis(
+  inherited: readonly UIPropValue[] | undefined,
+  own: readonly UIPropValue[] | undefined,
+): readonly UIPropValue[] | undefined {
+  if (inherited === undefined || inherited.length === 0) return own;
+  if (own === undefined || own.length === 0) return inherited;
+  const merged = [...inherited];
+  for (const value of own) if (!merged.includes(value)) merged.push(value);
+  return Object.freeze(merged);
 }
 
 interface SemanticNativePresentation {
