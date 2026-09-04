@@ -77,6 +77,8 @@ export interface LogViewerProps extends UICommonProps {
   readonly selectedId?: UIKey | null;
   readonly selectedIds?: readonly UIKey[];
   readonly selectionAnchorId?: UIKey | null;
+  /** Keep rendered log text in the native terminal selection path. */
+  readonly selectable?: boolean;
   /** Bounded substring filter applied before the materialized window. */
   readonly search?: string;
   /** Alias for callers that name the filter query explicitly. */
@@ -89,6 +91,8 @@ export interface LogViewerProps extends UICommonProps {
   readonly emptyLabel?: string;
   readonly loadingLabel?: string;
   readonly errorLabel?: string;
+  /** Keep textual level cues when colour output is unavailable. */
+  readonly noColor?: boolean;
   /** Adds keyboard and wheel routes for a caller-controlled scroll offset. */
   readonly navigation?: boolean;
 }
@@ -119,6 +123,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
     selectedId,
     selectedIds,
     selectionAnchorId,
+    selectable = true,
     search,
     query,
     caseSensitive = false,
@@ -127,6 +132,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
     emptyLabel = "no log entries",
     loadingLabel = "loading log...",
     errorLabel = "log unavailable",
+    noColor = false,
     navigation = true,
     bindings,
     ...rest
@@ -166,7 +172,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
     selectionAnchorId,
   });
   const rowChildren = window.map((line, index) =>
-    logRow(line, mode, rest.id, index, resolvedSelection),
+    logRow(line, mode, rest.id, index, resolvedSelection, selectable, noColor),
   );
   const receipt = overflowed ? truncationReceipt(bounded.omitted) : undefined;
   const unavailable = isLogUnavailable(
@@ -294,6 +300,8 @@ function logRow(
   ownerId: UICommonProps["id"],
   index: number,
   selection: LogViewerSelection | undefined,
+  selectable: boolean,
+  noColor: boolean,
 ): UIElement {
   const text = mode === "wide" ? formatWideLine(line) : line.text;
   const label = boundedText(line.text, MAX_LOG_VIEWER_SEMANTIC_PREVIEW_LENGTH, "log entry");
@@ -312,7 +320,8 @@ function logRow(
       String(selection.selectionAnchorId) === String(line.recordId));
   const textProps: TextProps = {
     text,
-    tone: levelTone(line.level),
+    selectable,
+    tone: noColor ? "default" : levelTone(line.level),
   };
   return scopedView(
     {
