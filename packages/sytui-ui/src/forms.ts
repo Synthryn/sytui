@@ -17,7 +17,7 @@ import {
   mergeLayout,
   mergeUIStyle,
 } from "./component-helpers.ts";
-import { applyPartStyle, cleanProps } from "./component-utils.ts";
+import { applyPartStyle, boundedComponentId, cleanProps } from "./component-utils.ts";
 import { mergeUIClassName } from "./theme.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
 
@@ -156,6 +156,7 @@ export const FormField: CatalogueComponent<FormFieldProps> = (props: FormFieldPr
     success: boundedOptional(success, MAX_FORM_ERROR_LENGTH),
     pending: pendingMessage(pending),
   };
+  const ownerId = rest.id ?? implicitOwnerId(label, children);
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const disabledState =
     disabled ||
@@ -175,7 +176,7 @@ export const FormField: CatalogueComponent<FormFieldProps> = (props: FormFieldPr
     disabled: disabledState,
     help: helpText,
     label,
-    ownerId: rest.id,
+    ownerId,
     partStyles,
     required,
     status,
@@ -183,6 +184,7 @@ export const FormField: CatalogueComponent<FormFieldProps> = (props: FormFieldPr
   return NativeView(
     cleanProps({
       ...rest,
+      ...(ownerId === undefined ? {} : { id: ownerId }),
       children: presentation.children,
       label,
       className: mergeUIClassName(className, partStyles?.root?.className),
@@ -348,6 +350,19 @@ function childElements(children: UIChild | undefined): readonly UIElement[] {
   return isUIElement(children) ? [children] : [];
 }
 
+function implicitOwnerId(label: string, children: UIChild | undefined): string | undefined {
+  const identities = childElements(children)
+    .map((child, index) => ({
+      identity: `${String(idOf(child) ?? child.key ?? "")}:${String(index)}`,
+      stable: idOf(child) !== undefined || child.key !== null,
+    }))
+    .filter((entry) => entry.stable)
+    .map((entry) => entry.identity);
+  return identities.length === 0
+    ? undefined
+    : boundedComponentId(`sytui:form-field:${label}:${identities.join("|")}`);
+}
+
 function enhanceControl(
   child: UIElement,
   ownerId: UIKey | undefined,
@@ -375,23 +390,30 @@ function enhanceControl(
     ...(nextRelationships.length > 0 ? { relationships: nextRelationships } : {}),
     ...(disabled ? { state: { ...semantics.state, disabled: true } } : {}),
   };
-  const sourceStyle = styleOf(child);
-  const nextStyle = disabled
-    ? mergeInteraction(sourceStyle, { disabled: true, focusable: false })
-    : sourceStyle;
   const next = createElement(
     child.kind,
     cleanProps({
       ...child.props,
       ...(id === undefined ? {} : { id }),
       semantics: nextSemantics,
-      style: nextStyle,
+      style: styleOf(child),
       bindings: disabled ? disableBindings(bindingsOf(child)) : bindingsOf(child),
     }),
     child.children,
     child.key,
   );
-  return applyPartStyle(next, part);
+  const styled = applyPartStyle(next, part);
+  if (!disabled) return styled;
+  return createElement(
+    styled.kind,
+    cleanProps({
+      ...styled.props,
+      style: mergeInteraction(styleOf(styled), { disabled: true, focusable: false }),
+      bindings: disableBindings(bindingsOf(styled)),
+    }),
+    styled.children,
+    styled.key,
+  );
 }
 
 function messageIds(

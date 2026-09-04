@@ -9,7 +9,7 @@ import {
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { createActionRegistry, Input, Text } from "../src/index.ts";
+import { createActionRegistry, Input, Stack, Text } from "../src/index.ts";
 import { Form, FormField } from "../src/forms.ts";
 import { type UIElement } from "@sytui/jsx";
 
@@ -28,6 +28,12 @@ function renderAt(element: UIElement, columns: number): NativeRendered {
 
 function clippedRect(placement: NativeRendered["result"]["layout"]["placements"][number]) {
   return placement.clippedRect ?? { x: 0, y: 0, width: 0, height: 0 };
+}
+
+function stringId(element: UIElement): string {
+  const id = element.props.id;
+  if (typeof id !== "string") throw new Error("expected a generated string id");
+  return id;
 }
 
 describe("@sytui/ui forms", () => {
@@ -221,6 +227,67 @@ describe("@sytui/ui forms", () => {
 
     expect(field.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 }, overflow: "clip" },
+    });
+  });
+
+  it("scopes omitted-id fields from stable control identities without collisions", () => {
+    const first = FormField({
+      label: "Name",
+      help: "Shown publicly",
+      error: "Name is required",
+      pending: true,
+      children: [
+        Input({ id: "first-name", label: "Name" }),
+        Input({ id: "alias", label: "Alias" }),
+      ],
+    });
+    const second = FormField({
+      label: "Name",
+      help: "Shown publicly",
+      error: "Alias is required",
+      children: [
+        Input({ id: "last-name", label: "Name" }),
+        Input({ id: "nickname", label: "Alias" }),
+      ],
+    });
+
+    const firstId = stringId(first);
+    const secondId = stringId(second);
+    expect(firstId).not.toBe(secondId);
+    expect(first.props.semantics).toMatchObject({
+      relationships: [
+        `${firstId}:label`,
+        `${firstId}:help`,
+        `${firstId}:pending`,
+        `${firstId}:error`,
+        "first-name",
+        "alias",
+      ],
+    });
+    expect(first.children[2]?.props.semantics).toMatchObject({
+      relationships: [
+        firstId,
+        `${firstId}:label`,
+        `${firstId}:help`,
+        `${firstId}:pending`,
+        `${firstId}:error`,
+      ],
+    });
+    projectUi(Stack({ children: [first, second] }));
+  });
+
+  it("keeps controls inert when a control part style requests focus", () => {
+    const field = FormField({
+      label: "Name",
+      disabled: true,
+      partStyles: {
+        control: { style: { interaction: { disabled: false, focusable: true } } },
+      },
+      children: Input({ label: "Name" }),
+    });
+
+    expect(field.children[1]?.props.style).toMatchObject({
+      interaction: { disabled: true, focusable: false },
     });
   });
 
