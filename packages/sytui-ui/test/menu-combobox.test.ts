@@ -3,12 +3,13 @@ import {
   ComboboxController,
   ContextMenuController,
   MenuController,
+  TextInputController,
   type ControllerItem,
 } from "@sytui/controllers";
 import type { UIActionContext, UIPointerActionMetadata } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
-import { Combobox } from "../src/combobox.ts";
+import { Combobox, type ComboboxProps } from "../src/combobox.ts";
 import { ContextMenu } from "../src/context-menu.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { Menu } from "../src/menu.ts";
@@ -24,6 +25,11 @@ function controllerItems(): readonly ControllerItem[] {
     if (item.id === "disabled") return { id: item.id, label: item.label, disabled: true };
     return { id: item.id, label: item.label };
   });
+}
+
+function withEnhancement(props: ComboboxProps, key: string, value: unknown): ComboboxProps {
+  Object.defineProperty(props, key, { configurable: true, enumerable: true, value });
+  return props;
 }
 
 function pointerContext(
@@ -230,6 +236,72 @@ describe("navigation catalogue", () => {
     expect(childAt(menu, 0).props).toMatchObject({
       semantics: { role: "option", name: "Rename" },
     });
+  });
+
+  it("keeps the query semantic value separate from the selected option", () => {
+    const combobox = Combobox({ id: "command", items, query: "re", open: true });
+    const input = childAt(combobox, 0);
+
+    expect(combobox.props.semantics).toMatchObject({ value: "re" });
+    expect(input.props).toMatchObject({ value: "re", semantics: { value: "re" } });
+  });
+
+  it("retains active and selected identities through a filtered async refresh", () => {
+    const controller = new ComboboxController({
+      items: controllerItems(),
+      activeId: "rename",
+      selectedId: "open",
+      open: true,
+    });
+    const refreshed = Combobox({
+      id: "command",
+      items: [
+        { id: "rename", label: "Rename updated" },
+        { id: "open", label: "Open updated" },
+      ],
+      controller,
+    });
+    const menu = childAt(childAt(childAt(refreshed, 1), 0), 0);
+
+    expect(childAt(menu, 0).props).toMatchObject({
+      semantics: { name: "Rename updated", state: { selected: false } },
+      style: { interaction: { focusable: true } },
+    });
+    expect(childAt(menu, 1).props).toMatchObject({
+      semantics: { name: "Open updated", state: { selected: true } },
+    });
+  });
+
+  it("attaches an editable query controller without replacing input semantics", () => {
+    const queryController = new TextInputController({ value: "re" });
+    const combobox = Combobox(
+      withEnhancement({ id: "command", items, open: true }, "queryController", queryController),
+    );
+    const input = childAt(combobox, 0);
+
+    expect(input).toMatchObject({
+      kind: "input",
+      props: {
+        value: "re",
+        semantics: { role: "textbox", value: "re" },
+      },
+    });
+  });
+
+  it("supports inline autocomplete and an explicit closed free-form policy", () => {
+    const completed = Combobox(
+      withEnhancement({ id: "command", items, query: "re", open: true }, "autocomplete", "inline"),
+    );
+    expect(childAt(completed, 0).props).toMatchObject({
+      value: "Rename",
+      selectionStart: 2,
+      selectionEnd: 6,
+    });
+
+    const constrained = Combobox(
+      withEnhancement({ id: "command", items, query: "custom value" }, "freeForm", false),
+    );
+    expect(childAt(constrained, 0).props.value).toBe("");
   });
 
   it("projects a context trigger and secondary-click close surface safely", () => {
