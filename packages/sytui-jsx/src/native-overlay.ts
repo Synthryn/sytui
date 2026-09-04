@@ -5,6 +5,7 @@ import type { UIElement, UIPropValue } from "./types.ts";
 
 const MAX_NATIVE_OVERLAYS = 65_536;
 const NATIVE_SYNTHETIC_ROOT = (1n << 64n) - 1n;
+const OVERLAY_GAP = 1;
 
 /** Host-neutral explicit overlay placement admitted with a native commit. */
 export interface NativeOverlayDescriptor {
@@ -399,11 +400,25 @@ function overlayOrigin(
   rows: number,
 ): Readonly<{ readonly x: number; readonly y: number }> {
   const x = anchor?.rect.column ?? 0;
-  const y = anchor === undefined ? 0 : anchor.rect.row + anchor.rect.height + 1;
+  const below = anchor === undefined ? 0 : anchor.rect.row + anchor.rect.height + OVERLAY_GAP;
+  const above = anchor === undefined ? 0 : anchor.rect.row - height - OVERLAY_GAP;
+  const preferredY =
+    anchor === undefined
+      ? below
+      : fitsOverlayCoordinate(below, height, rows)
+        ? below
+        : fitsOverlayCoordinate(above, height, rows)
+          ? above
+          : below; // Oversized surfaces clamp to the nearest visible origin.
   return Object.freeze({
     x: clampOverlayCoordinate(x, width, columns),
-    y: clampOverlayCoordinate(y, height, rows),
+    y: clampOverlayCoordinate(preferredY, height, rows),
   });
+}
+
+/** Prefer the side below the anchor, then flip above before clamping. */
+function fitsOverlayCoordinate(origin: number, size: number, viewport: number): boolean {
+  return origin >= 0 && size >= 0 && viewport >= size && origin <= viewport - size;
 }
 
 function clampOverlayCoordinate(origin: number, size: number, viewport: number): number {

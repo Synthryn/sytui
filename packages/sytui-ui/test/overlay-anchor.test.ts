@@ -44,6 +44,7 @@ describe("Popover placement admission", () => {
     expect(outer?.semantics?.relationships).toEqual([description?.id]);
     expect(panel?.semantics?.relationships).toEqual([]);
     expect(panel?.anchorId).toBe(anchor?.id);
+    expect(outer?.anchorId).toBe(anchor?.id);
     expect(
       rendered.result.layout.placements.find((placement) => placement.id === panel?.id)?.rect,
     ).toEqual({
@@ -53,5 +54,60 @@ describe("Popover placement admission", () => {
       y: 2,
     });
     expect(rendered.result.frame.spans.map((span) => span.text).join("")).toContain("MENU");
+  });
+
+  it("flips an anchored surface above the trigger when the preferred side collides", () => {
+    const root = View({
+      children: [
+        View({
+          id: "anchor",
+          semantics: { role: "button", name: "anchor" },
+          style: {
+            layout: {
+              width: { kind: "cells", value: 4 },
+              height: { kind: "cells", value: 1 },
+            },
+          },
+        }),
+        Popover({
+          id: "popover",
+          anchorId: "anchor",
+          open: true,
+          style: {
+            layout: {
+              width: { kind: "cells", value: 8 },
+              height: { kind: "cells", value: 3 },
+            },
+          },
+          children: Text({ text: "MENU" }),
+        }),
+      ],
+    });
+    const rendered = requireRender(
+      renderNative(root, {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 10 },
+      }),
+    );
+    const popover = rendered.scene.nodes.find((node) => node.semantics?.name === "popover");
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === popover?.id),
+    ).toMatchObject({ rect: { x: 12, y: 4, width: 8, height: 3 }, isOverlay: true });
+  });
+
+  it("keeps root focus policy configurable without adding a second focus stop", () => {
+    const popover = Popover({
+      anchorId: "anchor",
+      open: true,
+      style: { interaction: { focusable: false } },
+      children: Text({ text: "MENU" }),
+    });
+
+    expect(popover.props.style).toMatchObject({ interaction: { focusable: false } });
+    expect(popover.children[0]?.props.style).toMatchObject({
+      interaction: { focusable: false },
+    });
   });
 });

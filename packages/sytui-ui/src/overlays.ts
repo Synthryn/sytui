@@ -58,6 +58,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     partStyles,
     ...rest
   } = props;
+  const effectiveAnchorId = popoverAnchorId(anchorId);
   if (!(controller?.snapshot.open ?? open)) {
     return NativeView(
       cleanProps({
@@ -78,8 +79,9 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children: popoverChildren(children, anchorId, label, layer, partStyles),
+      children: popoverChildren(children, effectiveAnchorId, label, layer, partStyles),
       layer,
+      anchorId: effectiveAnchorId,
       className: popoverClassName(rootStyle, sourceClassName, transparent, partStyles),
       style: popoverStyle(rest.style, rootStyle, partStyles),
       semantics: withRole(sourceSemantics, role, label),
@@ -88,6 +90,12 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     }),
   );
 };
+
+function popoverAnchorId(value: UIPropValue | undefined): UIKey | undefined {
+  if (value === undefined || !isUIKeyValue(value)) return undefined;
+  if (typeof value === "string" && (value.length === 0 || value.length > 128)) return undefined;
+  return value;
+}
 
 function popoverChildren(
   children: UIChild | undefined,
@@ -131,7 +139,7 @@ function popoverStyle(
       }),
       partStyles?.root?.style,
     ),
-    { disabled: false, focusable: true },
+    { disabled: false, focusable: rootStyle?.interaction?.focusable ?? true },
   );
 }
 
@@ -150,7 +158,7 @@ function anchoredPopoverChildren(
       children,
       style: mergeInteraction(mergeLayout(undefined, { direction: "column", overflow: "clip" }), {
         disabled: false,
-        focusable: true,
+        focusable: false,
       }),
       semantics: withRole({}, "region", `${label} surface`),
       anchorId,
@@ -181,18 +189,13 @@ function addAnchorToOverlayElement(children: UIElement, anchorId: UIKey): UIElem
   // replacing it would silently change placement while leaving semantics
   // apparently unchanged.
   const ownAnchor = children.kind === "overlay" ? children.props.anchorId : undefined;
-  if (ownAnchor !== undefined && ownAnchor !== null && !isUIKeyValue(ownAnchor)) return children;
-  const childAnchor =
-    ownAnchor === undefined || ownAnchor === null
-      ? anchorId
-      : isUIKeyValue(ownAnchor)
-        ? ownAnchor
-        : anchorId;
+  const explicitAnchor = popoverAnchorId(ownAnchor);
+  const childAnchor = explicitAnchor ?? anchorId;
   const anchoredChildren = children.children.map((child) =>
     addAnchorToOverlayElement(child, childAnchor),
   );
   const anchoredProps =
-    children.kind === "overlay" && (ownAnchor === undefined || ownAnchor === null)
+    children.kind === "overlay" && explicitAnchor === undefined
       ? Object.freeze({ ...children.props, anchorId })
       : children.props;
   if (
