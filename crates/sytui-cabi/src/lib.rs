@@ -1366,8 +1366,24 @@ mod tests {
             );
         }
 
-        let frame = cell_frame(1);
         let mut receipt = SytuiCommitReceipt::default();
+        let zero_frame = cell_frame(0);
+        // SAFETY: The zero-ID frame is borrowed only for this call; out/error
+        // are writable local storage and the session is live.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    zero_frame.as_ptr(),
+                    u64::try_from(zero_frame.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_PROTOCOL_ERROR
+        );
+
+        let frame = cell_frame(1);
         // SAFETY: `frame` remains alive for the synchronous call; out/error are
         // writable local storage and session is a live owner.
         assert_eq!(

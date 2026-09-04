@@ -36,7 +36,9 @@ the narrow C ABI. Input is mapped to the shared `Event` model with
 `MapTcellEvent`/`MapEvent`; tcell remains responsible for widgets, layout, and
 application state. External panel cells are not native SyTUI style targets;
 only content explicitly converted into native nodes can receive native style
-semantics.
+semantics. Cursor state must be changed through the adapter's synchronized
+`ShowCursor`, `HideCursor`, or `SetCursor` methods; stateless tcell mouse
+events are rejected until a stable press/drag/release identity contract exists.
 
 The adapter pins `github.com/gdamore/tcell/v2` at `v2.8.1`, the newest
 documented v2 line compatible with this module's Go 1.22 directive; newer v2

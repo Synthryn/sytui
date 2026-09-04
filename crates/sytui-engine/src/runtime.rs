@@ -522,7 +522,7 @@ struct SessionState {
     output_bytes: usize,
     cell_frames: VecDeque<QueuedCellFrame>,
     cell_frame_bytes: usize,
-    last_cell_frame_transaction: Option<TransactionId>,
+    last_transaction: Option<TransactionId>,
 }
 
 impl SessionState {
@@ -537,7 +537,7 @@ impl SessionState {
             output_bytes: 0,
             cell_frames: VecDeque::new(),
             cell_frame_bytes: 0,
-            last_cell_frame_transaction: None,
+            last_transaction: None,
         }
     }
 }
@@ -754,6 +754,9 @@ impl Runtime {
         batch.encode_with_limits(state.options.limits).map_err(RuntimeError::Protocol)?;
         validate_batch_session(batch, state.session_id)?;
         let transaction = batch_transaction(batch)?;
+        if state.last_transaction.is_some_and(|last| last >= transaction) {
+            return Err(RuntimeError::InvalidInput("commit transaction must increase"));
+        }
         let maximum_events = usize::from(state.options.limits.max_pending_commits());
         if state.events.len() >= maximum_events {
             return Err(RuntimeError::EventQueueFull { maximum: maximum_events });
@@ -803,6 +806,7 @@ impl Runtime {
         let woke = state.events.is_empty();
         let node_count = candidate.node_count();
         state.engine = candidate;
+        state.last_transaction = Some(transaction);
         state.events.push_back(RuntimeEvent { transaction, node_count, frame });
         state.last_frame = Some(frame);
         if !bytes.is_empty() {
@@ -860,8 +864,8 @@ impl Runtime {
             ));
         }
         let state = self.session_mut(session)?;
-        if state.last_cell_frame_transaction.is_some_and(|last| last >= transaction) {
-            return Err(RuntimeError::InvalidInput("cell frame transaction must increase"));
+        if state.last_transaction.is_some_and(|last| last >= transaction) {
+            return Err(RuntimeError::InvalidInput("commit transaction must increase"));
         }
         let maximum_events = usize::from(state.options.limits.max_pending_commits());
         if state.events.len() >= maximum_events {
@@ -879,7 +883,7 @@ impl Runtime {
         let frame = RuntimeFrame { revision, columns, rows, output_bytes: 0, noop: false };
         state.cell_frame_bytes = actual;
         state.cell_frames.push_back(QueuedCellFrame { bytes: frame_bytes, transaction });
-        state.last_cell_frame_transaction = Some(transaction);
+        state.last_transaction = Some(transaction);
         state.events.push_back(RuntimeEvent {
             transaction,
             node_count: state.engine.node_count(),
@@ -1022,7 +1026,7 @@ impl Runtime {
     ///
     /// Returns [`RuntimeError::InvalidSession`] for a stale or unknown handle.
     pub fn last_transaction(&self, session: SessionHandle) -> RuntimeResult<Option<TransactionId>> {
-        Ok(self.session(session)?.engine.last_transaction())
+        Ok(self.session(session)?.last_transaction)
     }
 
     /// Return the retained engine through a read-only reference.
@@ -1173,6 +1177,14 @@ mod tests {
         .expect("test batch")
     }
 
+    fn commit_only(transaction: u64) -> MutationBatch {
+        MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::Commit { transaction: TransactionId::new(transaction).expect("tx") }],
+        )
+        .expect("commit-only batch")
+    }
+
     #[test]
     fn submit_and_drain_preserve_one_engine_frame_and_output_order() {
         let mut runtime = Runtime::new();
@@ -1242,5 +1254,72 @@ mod tests {
         assert_eq!(first.total(), runtime.pending_output(session).expect("remaining") + 1);
         let remainder = runtime.drain_output(session, usize::MAX).expect("remainder");
         assert_eq!(first.bytes().len() + remainder.len(), first.total());
+    }
+
+    #[test]
+    fn semantic_and_external_frames_share_one_transaction_authority() {
+        let mut runtime = Runtime::new();
+        let domain = runtime.create_domain().expect("domain");
+        let session = runtime.create_session(domain).expect("session");
+        runtime
+            .submit_batch(session, &batch(session.session_id(), 1, "semantic"))
+            .expect("semantic transaction");
+        runtime
+            .submit_cell_frame(
+                session,
+                TransactionId::new(2).expect("frame transaction"),
+                9,
+                2,
+                1,
+                &[0x01, 0x02],
+            )
+            .expect("external transaction");
+
+        assert_eq!(
+            runtime.submit_batch(session, &commit_only(2)).expect_err("semantic duplicate"),
+            RuntimeError::InvalidInput("commit transaction must increase")
+        );
+        assert_eq!(
+            runtime
+                .submit_cell_frame(
+                    session,
+                    TransactionId::new(1).expect("old frame transaction"),
+                    9,
+                    2,
+                    1,
+                    &[0x03, 0x04],
+                )
+                .expect_err("external regression"),
+            RuntimeError::InvalidInput("commit transaction must increase")
+        );
+        runtime
+            .submit_batch(session, &commit_only(3))
+            .expect("semantic transaction after external frame");
+        runtime
+            .submit_cell_frame(
+                session,
+                TransactionId::new(4).expect("frame transaction"),
+                9,
+                2,
+                1,
+                &[0x05, 0x06],
+            )
+            .expect("second external transaction");
+        assert_eq!(
+            runtime.last_transaction(session).expect("last transaction").map(|id| id.get()),
+            Some(4)
+        );
+
+        let events = runtime.drain_events(session, 4).expect("event drain");
+        assert_eq!(
+            events.iter().map(|event| event.transaction().get()).collect::<Vec<_>>(),
+            [1, 2, 3, 4]
+        );
+        let first_frame =
+            runtime.drain_cell_frame(session).expect("first frame").expect("first frame record");
+        assert_eq!(first_frame.transaction().get(), 2);
+        let second_frame =
+            runtime.drain_cell_frame(session).expect("second frame").expect("second frame record");
+        assert_eq!(second_frame.transaction().get(), 4);
     }
 }

@@ -20,6 +20,15 @@ const (
 	cellFrameCellHeaderBytes        = 30
 )
 
+// SyTUI modifier bits, shared by key and pointer events.
+const (
+	ModifierShift   uint16 = 1 << 0
+	ModifierAlt     uint16 = 1 << 1
+	ModifierControl uint16 = 1 << 2
+	ModifierCtrl           = ModifierControl
+	ModifierMeta    uint16 = 1 << 3
+)
+
 var (
 	// ErrInvalidCellFrame identifies a malformed or unrepresentable snapshot.
 	ErrInvalidCellFrame = errors.New("sytui: invalid cell frame")
@@ -95,6 +104,9 @@ type CellFrameCursor = TcellCursor
 // Validate checks dimensions, complete row-major coverage, wide-cell
 // continuations, cursor bounds, and bounded UTF-8 text.
 func (frame TcellFrame) Validate() error {
+	if frame.FrameID == 0 {
+		return cellFrameError("frame ID must be positive")
+	}
 	columns, rows := int(frame.Columns), int(frame.Rows)
 	if columns == 0 || rows == 0 {
 		return cellFrameError("dimensions must be positive")
@@ -319,6 +331,10 @@ func DecodeCellFrame(bytes []byte) (TcellFrame, error) {
 	if frame.Columns == 0 || frame.Rows == 0 || uint32(frame.Columns)*uint32(frame.Rows) != cellCount {
 		return TcellFrame{}, cellFrameError("cell count does not match dimensions")
 	}
+	minimumCellBytes := uint64(cellCount) * cellFrameCellHeaderBytes
+	if uint64(reader.remaining()) < minimumCellBytes {
+		return TcellFrame{}, cellFrameError("frame does not contain all cell records")
+	}
 	frame.Cells = make([]TcellFrameCell, int(cellCount))
 	for index := range frame.Cells {
 		kind, kindErr := reader.u8()
@@ -460,7 +476,10 @@ func cursorShapeValue(tag byte) TcellCursorShape {
 // TcellScreenAdapter captures a tcell Screen as one complete panel frame and
 // optionally submits the encoded frame through Session.SubmitCellFrame. It
 // does not implement tcell.Screen: tcell remains the owner of widgets,
-// layout, application state, and event-loop semantics.
+// layout, application state, and event-loop semantics. Cursor state is an
+// explicit synchronized contract: callers use ShowCursor, HideCursor, or
+// SetCursor on this adapter before Capture/Commit; direct cursor mutations on
+// the underlying screen are not observed.
 type TcellScreenAdapter struct {
 	mu            sync.Mutex
 	screen        tcell.Screen
@@ -624,7 +643,11 @@ func (adapter *TcellScreenAdapter) Capture() (TcellFrame, error) {
 	}
 	adapter.mu.Lock()
 	defer adapter.mu.Unlock()
-	return adapter.captureLocked(adapter.frameID)
+	frameID := adapter.frameID
+	if frameID == 0 {
+		frameID = 1
+	}
+	return adapter.captureLocked(frameID)
 }
 
 // Commit captures a complete frame, serializes it once, and submits that
@@ -678,7 +701,7 @@ func (adapter *TcellScreenAdapter) captureLocked(frameID uint64) (TcellFrame, er
 		SceneRevision: adapter.sceneRevision,
 		Columns:       uint16(columns),
 		Rows:          uint16(rows),
-		Cursor:        adapter.cursorLocked(columns, rows),
+		Cursor:        adapter.cursorLocked(),
 		Cells:         make([]TcellFrameCell, int(cellCount)),
 	}
 	wide := false
@@ -735,18 +758,11 @@ func (adapter *TcellScreenAdapter) captureLocked(frameID uint64) (TcellFrame, er
 	return frame, nil
 }
 
-func (adapter *TcellScreenAdapter) cursorLocked(columns, rows int) *TcellCursor {
+func (adapter *TcellScreenAdapter) cursorLocked() *TcellCursor {
 	if adapter.cursor != nil {
 		copyCursor := *adapter.cursor
 		copyCursor.Shape = adapter.cursorShape
 		return &copyCursor
-	}
-	if provider, ok := adapter.screen.(interface{ GetCursor() (int, int, bool) }); ok {
-		column, row, visible := provider.GetCursor()
-		if column >= 0 && row >= 0 && column < columns && row < rows {
-			return &TcellCursor{Column: uint16(column), Row: uint16(row), Visible: visible, Shape: adapter.cursorShape}
-		}
-		return &TcellCursor{Shape: adapter.cursorShape}
 	}
 	return nil
 }
@@ -816,59 +832,32 @@ func mapTcellEvent(input tcell.Event, sequence uint64) (Event, error) {
 		}
 		return Event{Kind: EventFocus, Sequence: sequence, Focused: input.Focused}, nil
 	case *tcell.EventMouse:
-		if input == nil {
-			return Event{}, ErrUnsupportedTcellEvent
-		}
-		return mapTcellMouse(input, sequence)
+		// tcell v2 exposes button masks but does not identify release versus
+		// motion in one event. Rejecting this stateless mapping avoids assigning
+		// a new pointer identity to every sample.
+		return Event{}, ErrUnsupportedTcellEvent
 	default:
 		return Event{}, ErrUnsupportedTcellEvent
 	}
 }
 
 func tcellModifiers(modifiers tcell.ModMask) (uint16, error) {
-	if modifiers < 0 || uint16(modifiers)&^uint16(0x0f) != 0 {
+	known := tcell.ModShift | tcell.ModCtrl | tcell.ModAlt | tcell.ModMeta
+	if modifiers < 0 || modifiers&^known != 0 {
 		return 0, cellFrameError("tcell modifier is not representable")
 	}
-	return uint16(modifiers), nil
-}
-
-func mapTcellMouse(input *tcell.EventMouse, sequence uint64) (Event, error) {
-	column, row := input.Position()
-	if column < 0 || row < 0 || column > MaxPointerCoordinate || row > MaxPointerCoordinate {
-		return Event{}, cellFrameError("mouse coordinate is outside the event range")
+	var result uint16
+	if modifiers&tcell.ModShift != 0 {
+		result |= ModifierShift
 	}
-	modifiers, err := tcellModifiers(input.Modifiers())
-	if err != nil {
-		return Event{}, err
+	if modifiers&tcell.ModAlt != 0 {
+		result |= ModifierAlt
 	}
-	event := Event{
-		Kind:         EventPointer,
-		Sequence:     sequence,
-		Pointer:      sequence,
-		PointerPhase: PointerMove,
-		Button:       ButtonNone,
-		Column:       int32(column),
-		Row:          int32(row),
-		Modifiers:    modifiers,
+	if modifiers&tcell.ModCtrl != 0 {
+		result |= ModifierControl
 	}
-	switch input.Buttons() {
-	case tcell.Button1:
-		event.PointerPhase, event.Button = PointerPress, ButtonPrimary
-	case tcell.Button2:
-		event.PointerPhase, event.Button = PointerPress, ButtonSecondary
-	case tcell.Button3:
-		event.PointerPhase, event.Button = PointerPress, ButtonMiddle
-	case tcell.WheelUp:
-		event.PointerPhase, event.DeltaRow = PointerWheel, -1
-	case tcell.WheelDown:
-		event.PointerPhase, event.DeltaRow = PointerWheel, 1
-	case tcell.WheelLeft:
-		event.PointerPhase, event.DeltaColumn = PointerWheel, -1
-	case tcell.WheelRight:
-		event.PointerPhase, event.DeltaColumn = PointerWheel, 1
-	case tcell.ButtonNone:
-	default:
-		return Event{}, cellFrameError("tcell mouse button is not representable")
+	if modifiers&tcell.ModMeta != 0 {
+		result |= ModifierMeta
 	}
-	return event, nil
+	return result, nil
 }

@@ -23,11 +23,13 @@ func TestTcellScreenAdapterCapturesCompleteWideFrame(t *testing.T) {
 	style := tcell.StyleDefault.Foreground(tcell.ColorRed).Bold(true)
 	screen.SetContent(0, 0, 'H', nil, style)
 	screen.SetContent(1, 0, '界', nil, style)
-	screen.ShowCursor(4, 1)
 
 	adapter, err := NewTcellScreenAdapter(screen, nil)
 	if err != nil {
 		t.Fatalf("new adapter: %v", err)
+	}
+	if err := adapter.ShowCursor(4, 1); err != nil {
+		t.Fatalf("show cursor: %v", err)
 	}
 	frame, err := adapter.Capture()
 	if err != nil {
@@ -58,7 +60,7 @@ func TestTcellScreenAdapterCapturesCompleteWideFrame(t *testing.T) {
 	if err := frame.Validate(); err != nil {
 		t.Fatalf("validate captured frame: %v", err)
 	}
-	encoded, err := EncodeCellFrame(frameWithID(frame, 1))
+	encoded, err := EncodeCellFrame(frame)
 	if err != nil {
 		t.Fatalf("encode frame: %v", err)
 	}
@@ -71,9 +73,17 @@ func TestTcellScreenAdapterCapturesCompleteWideFrame(t *testing.T) {
 	}
 }
 
-func frameWithID(frame TcellFrame, id uint64) TcellFrame {
-	frame.FrameID = id
-	return frame
+func oneCellFrame(id uint64) TcellFrame {
+	return TcellFrame{
+		FrameID: id,
+		Columns: 1,
+		Rows:    1,
+		Cells: []TcellFrameCell{{
+			Kind:  TcellFrameCellEmpty,
+			Width: 1,
+			Text:  " ",
+		}},
+	}
 }
 
 func TestTcellScreenAdapterMapsInputAndResize(t *testing.T) {
@@ -86,8 +96,12 @@ func TestTcellScreenAdapterMapsInputAndResize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("map key: %v", err)
 	}
-	if key.Kind != EventKey || key.Sequence != 1 || key.Key == "" || key.Text != "x" || key.Modifiers != 2 || !key.HasText {
+	if key.Kind != EventKey || key.Sequence != 1 || key.Key == "" || key.Text != "x" || key.Modifiers != ModifierControl || !key.HasText {
 		t.Fatalf("unexpected key event: %+v", key)
+	}
+	modified, err := MapTcellEvent(tcell.NewEventKey(tcell.KeyRune, 'x', tcell.ModShift|tcell.ModCtrl|tcell.ModAlt|tcell.ModMeta))
+	if err != nil || modified.Modifiers != ModifierShift|ModifierControl|ModifierAlt|ModifierMeta {
+		t.Fatalf("named modifier mapping = %+v, %v", modified, err)
 	}
 	screen.SetSize(7, 3)
 	resize, err := adapter.MapEvent(tcell.NewEventResize(7, 3))
@@ -104,12 +118,100 @@ func TestTcellScreenAdapterMapsInputAndResize(t *testing.T) {
 	if _, err := MapTcellEvent(nil); !errors.Is(err, ErrUnsupportedTcellEvent) {
 		t.Fatalf("nil event error = %v", err)
 	}
+	if _, err := MapTcellEvent(tcell.NewEventMouse(1, 1, tcell.Button1, tcell.ModNone)); !errors.Is(err, ErrUnsupportedTcellEvent) {
+		t.Fatalf("stateless mouse error = %v", err)
+	}
+}
+
+func TestCellFrameRejectsZeroIDBeforeAndAtCABI(t *testing.T) {
+	if _, err := EncodeCellFrame(oneCellFrame(0)); !errors.Is(err, ErrInvalidCellFrame) {
+		t.Fatalf("zero frame ID encode error = %v", err)
+	}
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = runtimeOwner.Close() })
+	session, err := runtimeOwner.OpenSession(1, 1)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	encoded, err := EncodeCellFrame(oneCellFrame(1))
+	if err != nil {
+		t.Fatalf("encode frame: %v", err)
+	}
+	putNativeU64(encoded[8:], 0)
+	if _, err := session.SubmitCellFrame(encoded); err == nil {
+		t.Fatal("C ABI accepted zero frame ID")
+	}
+}
+
+func TestCellFrameAndSemanticCommitsShareTransactionAuthority(t *testing.T) {
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = runtimeOwner.Close() })
+	session, err := runtimeOwner.OpenSession(4, 2)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	frameOne, err := EncodeCellFrame(oneCellFrame(1))
+	if err != nil {
+		t.Fatalf("encode first frame: %v", err)
+	}
+	if receipt, err := session.SubmitCellFrame(frameOne); err != nil || !receipt.Accepted || receipt.Transaction != 1 {
+		t.Fatalf("submit first frame: %+v, %v", receipt, err)
+	}
+	sessionID, err := session.SessionID()
+	if err != nil {
+		t.Fatalf("session ID: %v", err)
+	}
+	if _, err := session.Submit(sceneBatchWithTransaction(sessionID, 1)); err == nil {
+		t.Fatal("semantic duplicate transaction was accepted")
+	}
+	if receipt, err := session.Submit(sceneBatchWithTransaction(sessionID, 2)); err != nil || !receipt.Accepted || receipt.Transaction != 2 {
+		t.Fatalf("submit semantic transaction: %+v, %v", receipt, err)
+	}
+	frameTwo, err := EncodeCellFrame(oneCellFrame(2))
+	if err != nil {
+		t.Fatalf("encode duplicate frame: %v", err)
+	}
+	if _, err := session.SubmitCellFrame(frameTwo); err == nil {
+		t.Fatal("external duplicate transaction was accepted")
+	}
+	frameThree, err := EncodeCellFrame(oneCellFrame(3))
+	if err != nil {
+		t.Fatalf("encode third frame: %v", err)
+	}
+	if receipt, err := session.SubmitCellFrame(frameThree); err != nil || !receipt.Accepted || receipt.Transaction != 3 {
+		t.Fatalf("submit third frame: %+v, %v", receipt, err)
+	}
+	events, err := session.DrainEvents(3)
+	if err != nil || len(events) != 3 || events[0].Transaction != 1 || events[1].Transaction != 2 || events[2].Transaction != 3 {
+		t.Fatalf("interleaved events: %+v, %v", events, err)
+	}
+	first, err := session.DrainCellFrame()
+	if err != nil || first.Transaction != 1 {
+		t.Fatalf("first frame drain: %+v, %v", first, err)
+	}
+	third, err := session.DrainCellFrame()
+	if err != nil || third.Transaction != 3 {
+		t.Fatalf("third frame drain: %+v, %v", third, err)
+	}
+}
+
+func sceneBatchWithTransaction(sessionID, transaction uint64) []byte {
+	batch := sceneBatch(sessionID)
+	putNativeU64(batch[143:], transaction)
+	return batch
 }
 
 func TestTcellScreenAdapterCommitsOneCoarseFrameThroughCABI(t *testing.T) {
 	screen := simulationScreen(t, 4, 2)
 	screen.SetContent(0, 0, 'o', nil, tcell.StyleDefault)
-	screen.ShowCursor(1, 0)
 	runtimeOwner, err := NewRuntime()
 	if err != nil {
 		t.Fatalf("new runtime: %v", err)
@@ -123,6 +225,9 @@ func TestTcellScreenAdapterCommitsOneCoarseFrameThroughCABI(t *testing.T) {
 	adapter, err := NewTcellScreenAdapter(screen, session)
 	if err != nil {
 		t.Fatalf("new adapter: %v", err)
+	}
+	if err := adapter.ShowCursor(1, 0); err != nil {
+		t.Fatalf("show cursor: %v", err)
 	}
 	adapter.SetSceneRevision(9)
 	receipt, frame, err := adapter.Commit()
