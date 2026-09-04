@@ -127,3 +127,19 @@ export const SPARKLINE_PROPS = [
   "forceCell",
   "partStyles",
 ] as const;
+export const CHART_PROPS = [
+  "points",
+  "series",
+  "model",
+  "label",
+  "columns",
+  "width",
+  "maxValue",
+  "valueSuffix",
+  "emptyLabel",
+  "invalidLabel",
+  "filteredLabel",
+  "maxInputPoints",
+  "maxOutputPoints",
+  "showValues",
+] as const;

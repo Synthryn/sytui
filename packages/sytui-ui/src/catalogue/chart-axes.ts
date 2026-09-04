@@ -2,6 +2,7 @@ import { graphemeMetrics } from "@sytui/controllers";
 import {
   invertChartValue,
   type ChartIdentity,
+  type ChartDataState,
   type ChartModel,
   type ChartNumericDomain,
   type ChartScale,
@@ -152,7 +153,7 @@ export interface ChartLegendEntry {
 
 export interface ChartLegend {
   readonly entries: readonly ChartLegendEntry[];
-  readonly status: "ready" | "empty";
+  readonly status: ChartDataState;
   readonly truncated: boolean;
   readonly hiddenCount: number;
   readonly emptyCount: number;
