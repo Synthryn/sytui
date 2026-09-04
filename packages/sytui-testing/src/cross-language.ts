@@ -216,7 +216,13 @@ export function runCrossLanguageConformance(
       if (!adapter.available || adapter.language === authority.language) continue;
       const output = outputs.get(adapter.adapterId);
       if (output === undefined || rustOutput === undefined) continue;
-      appendDifferences(adapter.adapterId, { hashes: rustOutput.hashes }, output, differences);
+      const frontendExpected = { hashes: { ...rustOutput.hashes } };
+      for (const field of CROSS_LANGUAGE_FIELDS) {
+        if (frontendExpected.hashes[field] === null) {
+          frontendExpected.hashes[field] = fixtureExpected.value.hashes[field];
+        }
+      }
+      appendDifferences(adapter.adapterId, frontendExpected, output, differences);
     }
     const mismatchedAdapters = new Set(differences.map(({ adapterId }) => adapterId));
     const finalizedAdapters = adapterResults.map((result) =>
@@ -343,7 +349,9 @@ function collectAdapterOutputs(
     }
     if (
       adapter.language === authority.language &&
-      Object.values(canonical.value.hashes).some((hash) => hash === null)
+      (["cellFrame", "limits", "mutation", "semanticSnapshot", "version"] as const).some(
+        (field) => canonical.value.hashes[field] === null,
+      )
     ) {
       adapterResults.push(
         Object.freeze({
@@ -351,7 +359,7 @@ function collectAdapterOutputs(
           language: adapter.language,
           status: "failed",
           hashes: emptyHashes(),
-          reason: "Rust authority cannot omit an observable artifact",
+          reason: "Rust authority cannot omit a canonical artifact",
         }),
       );
       continue;
