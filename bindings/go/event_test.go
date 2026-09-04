@@ -1,0 +1,208 @@
+package sytui
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func putEventU16(bytes []byte, value uint16) []byte {
+	var encoded [2]byte
+	binary.LittleEndian.PutUint16(encoded[:], value)
+	return append(bytes, encoded[:]...)
+}
+
+func putEventU64(bytes []byte, value uint64) []byte {
+	var encoded [8]byte
+	binary.LittleEndian.PutUint64(encoded[:], value)
+	return append(bytes, encoded[:]...)
+}
+
+func putEventText(bytes []byte, value string) []byte {
+	var encoded [4]byte
+	binary.LittleEndian.PutUint32(encoded[:], uint32(len(value)))
+	bytes = append(bytes, encoded[:]...)
+	return append(bytes, value...)
+}
+
+func keyEventBatch(sequence, token uint64) []byte {
+	bytes := []byte{'S', 'Y', 'T', 'E', 0, 0, 4, 0, 1, 0}
+	bytes = append(bytes, 1)
+	bytes = putEventU64(bytes, sequence)
+	bytes = append(bytes, 0, 1)
+	bytes = putEventU64(bytes, token)
+	bytes = putEventText(bytes, "Enter")
+	bytes = append(bytes, 0)
+	bytes = putEventU16(bytes, 0)
+	return append(bytes, 0)
+}
+
+func targetedKeyEventBatch(sequence, token uint64, target Target) []byte {
+	bytes := []byte{'S', 'Y', 'T', 'E', 0, 0, 4, 0, 1, 0}
+	bytes = append(bytes, 1)
+	bytes = putEventU64(bytes, sequence)
+	bytes = append(bytes, 1)
+	bytes = putEventU64(bytes, target.Session)
+	bytes = putEventU64(bytes, target.Node)
+	bytes = putEventU64(bytes, target.Generation)
+	bytes = append(bytes, 1)
+	bytes = putEventU64(bytes, token)
+	bytes = putEventText(bytes, "Enter")
+	bytes = append(bytes, 0)
+	bytes = putEventU16(bytes, 0)
+	return append(bytes, 0)
+}
+
+func TestDecodeEventBatchAndRejectsMalformedInput(t *testing.T) {
+	batch, err := DecodeEventBatch(keyEventBatch(7, 11))
+	if err != nil {
+		t.Fatalf("decode event batch: %v", err)
+	}
+	if batch.Revision != (Version{Major: 0, Minor: 4}) || len(batch.Events) != 1 {
+		t.Fatalf("unexpected batch metadata: %+v", batch)
+	}
+	event := batch.Events[0]
+	if event.Kind != EventKey || event.Sequence != 7 || event.Key != "Enter" || event.Token != 11 || !event.HasToken {
+		t.Fatalf("unexpected event: %+v", event)
+	}
+	if token, ok := event.CallbackToken(); !ok || token != 11 {
+		t.Fatalf("callback token = %d, %t", token, ok)
+	}
+	for _, malformed := range [][]byte{
+		{},
+		[]byte("not an event"),
+		append(append([]byte(nil), keyEventBatch(7, 11)...), 0),
+	} {
+		if _, err := DecodeEventBatch(malformed); err == nil {
+			t.Fatalf("malformed event batch was accepted: %x", malformed)
+		}
+	}
+}
+
+func TestCallbackCancellationDropsQueuedEvents(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPending: 1, MaxPerDispatch: 1})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	var calls atomic.Int32
+	handle, err := registry.RegisterWithToken(11, func(Event) { calls.Add(1) })
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	first, err := registry.Enqueue(keyEventBatch(1, handle.Token()))
+	if err != nil || first.Accepted != 1 {
+		t.Fatalf("first enqueue = %+v, %v", first, err)
+	}
+	second, err := registry.Enqueue(keyEventBatch(2, handle.Token()))
+	if err != nil || second.Dropped != 1 {
+		t.Fatalf("second enqueue = %+v, %v", second, err)
+	}
+	if !handle.Cancel() || registry.Pending() != 0 || !handle.Disposed() {
+		t.Fatalf("cancel did not remove queued callback")
+	}
+	if report, err := registry.Dispatch(context.Background()); err != nil || report.Dispatched != 0 || calls.Load() != 0 {
+		t.Fatalf("dispatch after cancellation = %+v, %v, calls=%d", report, err, calls.Load())
+	}
+	if report, err := registry.Enqueue(keyEventBatch(3, handle.Token())); err != nil || report.Ignored != 1 {
+		t.Fatalf("enqueue after cancellation = %+v, %v", report, err)
+	}
+}
+
+func TestCallbackHandleDoesNotCancelReplacement(t *testing.T) {
+	registry, err := NewCallbackRegistry()
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	var oldCalls, newCalls atomic.Int32
+	old, err := registry.RegisterWithToken(21, func(Event) { oldCalls.Add(1) })
+	if err != nil {
+		t.Fatalf("register old callback: %v", err)
+	}
+	if !old.Cancel() {
+		t.Fatal("cancel old callback")
+	}
+	current, err := registry.RegisterWithToken(21, func(Event) { newCalls.Add(1) })
+	if err != nil {
+		t.Fatalf("register replacement: %v", err)
+	}
+	if old.Cancel() || current.Disposed() {
+		t.Fatal("stale handle changed replacement")
+	}
+	if _, err := registry.Enqueue(keyEventBatch(1, current.Token())); err != nil {
+		t.Fatalf("enqueue replacement: %v", err)
+	}
+	if _, err := registry.Dispatch(context.Background()); err != nil {
+		t.Fatalf("dispatch replacement: %v", err)
+	}
+	if oldCalls.Load() != 0 || newCalls.Load() != 1 {
+		t.Fatalf("old/new calls = %d/%d", oldCalls.Load(), newCalls.Load())
+	}
+}
+
+func TestCallbackTargetFiltersOnlyWhenRegistered(t *testing.T) {
+	registry, err := NewCallbackRegistry()
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	var wildcard, targeted atomic.Int32
+	wildcardHandle, err := registry.RegisterWithToken(41, func(Event) { wildcard.Add(1) })
+	if err != nil {
+		t.Fatalf("register wildcard callback: %v", err)
+	}
+	target := &Target{Session: 1, Node: 2, Generation: 1}
+	targetedHandle, err := registry.RegisterWithToken(42, func(Event) { targeted.Add(1) }, target)
+	if err != nil {
+		t.Fatalf("register targeted callback: %v", err)
+	}
+	batch := targetedKeyEventBatch(1, wildcardHandle.Token(), *target)
+	if _, err := registry.Enqueue(batch); err != nil {
+		t.Fatalf("enqueue wildcard target: %v", err)
+	}
+	second := targetedKeyEventBatch(2, targetedHandle.Token(), *target)
+	if _, err := registry.Enqueue(second); err != nil {
+		t.Fatalf("enqueue targeted event: %v", err)
+	}
+	if _, err := registry.Dispatch(context.Background()); err != nil {
+		t.Fatalf("dispatch targeted events: %v", err)
+	}
+	if wildcard.Load() != 1 || targeted.Load() != 1 {
+		t.Fatalf("wildcard/targeted calls = %d/%d", wildcard.Load(), targeted.Load())
+	}
+}
+
+func TestCallbackWorkerRunsOnGoGoroutineAndCloses(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPerDispatch: 1})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := registry.Start(ctx); err != nil {
+		t.Fatalf("start worker: %v", err)
+	}
+	delivered := make(chan struct{}, 1)
+	handle, err := registry.RegisterWithToken(31, func(Event) { delivered <- struct{}{} })
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(1, handle.Token())); err != nil {
+		t.Fatalf("enqueue worker event: %v", err)
+	}
+	select {
+	case <-delivered:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not dispatch callback")
+	}
+	if err := registry.Close(); err != nil {
+		t.Fatalf("close registry: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(2, handle.Token())); !errors.Is(err, ErrCallbackClosed) {
+		t.Fatalf("enqueue after close = %v", err)
+	}
+	if !registry.Closed() {
+		t.Fatal("registry is not closed")
+	}
+}
