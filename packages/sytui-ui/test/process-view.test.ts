@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
-import type { ProcessSessionOutputChunk, ProcessSessionSnapshot } from "@sytui/controllers";
+import { describe, expect, it, vi } from "vitest";
+import {
+  ProcessSession,
+  type ProcessSessionOutputChunk,
+  type ProcessSessionSnapshot,
+} from "@sytui/controllers";
 import { lowerSemanticTree, type UIElement } from "@sytui/jsx";
 
 import { ProcessView, PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER } from "../src/process-view.ts";
+import { LogViewer, LogViewerController } from "../src/log-viewer.ts";
 import { renderNative, semanticRole } from "./helpers.ts";
 
 function snapshot(
@@ -121,6 +126,24 @@ describe("ProcessView", () => {
     ]);
   });
 
+  it("keeps process and retained-log controllers observational across double renders", () => {
+    const process = new ProcessSession({
+      spawn: () => {
+        throw new Error("the presentation must not spawn a process");
+      },
+    });
+    const drain = vi.spyOn(process, "drainOutput");
+    const logs = new LogViewerController({ entries: [{ id: "ready", message: "ready" }] });
+    const before = logs.snapshot;
+    const first = ProcessView({ controller: process, logController: logs, columns: 20 });
+    const second = ProcessView({ controller: process, logController: logs, columns: 20 });
+
+    expect(drain).not.toHaveBeenCalled();
+    expect(logs.snapshot.revision).toBe(before.revision);
+    expect(logs.snapshot.entries).toEqual(before.entries);
+    expect(textOf(first)).toBe(textOf(second));
+  });
+
   it("keeps output native, selectable, searchable, and bounded", () => {
     const output: ProcessSessionOutputChunk[] = [
       { generation: 2n, stream: "stdout", bytes: new TextEncoder().encode("ignored\n") },
@@ -143,6 +166,49 @@ describe("ProcessView", () => {
     expect(textOf(outputView)).not.toContain("ignored");
     const row = outputView.children.find((child) => semanticRole(child) === "listitem");
     expect(row?.children[0]?.props.selectable).toBe(true);
+  });
+
+  it("preserves mixed output order and decoder state per generation and stream", () => {
+    const output: Array<ProcessSessionOutputChunk | string> = [
+      { generation: 1n, stream: "stdout", bytes: new Uint8Array([0xf0]) },
+      "middle",
+      { generation: 1n, stream: "stderr", bytes: new TextEncoder().encode("error") },
+      { generation: 1n, stream: "stdout", bytes: new Uint8Array([0x9f, 0x98, 0x80]) },
+    ];
+    const view = ProcessView({ output, columns: 20, maxMaterialized: 8 });
+    const outputView = childAt(view, 2);
+    const text = textOf(outputView);
+
+    expect(text.indexOf("middle")).toBeGreaterThanOrEqual(0);
+    expect(text.indexOf("middle")).toBeLessThan(text.indexOf("error"));
+    expect(text.indexOf("error")).toBeLessThan(text.indexOf("😀"));
+    expect(text).not.toContain("�");
+  });
+
+  it("keeps the omission receipt before retained output", () => {
+    const chunks = Array.from({ length: 8_193 }, (_, index) => ({
+      generation: 1n,
+      stream: "stdout" as const,
+      bytes: new TextEncoder().encode(String(index)),
+    }));
+    const view = ProcessView({ outputChunks: chunks, columns: 20, maxMaterialized: 8_192 });
+    const markerIndex = view.children.findIndex(
+      (child) => textOf(child) === PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
+    );
+    const outputIndex = view.children.findIndex((child) => semanticRole(child) === "log");
+
+    expect(markerIndex).toBeGreaterThanOrEqual(0);
+    expect(outputIndex).toBeGreaterThan(markerIndex);
+    expect(textOf(childAt(view, outputIndex))).toContain("0");
+  });
+
+  it("adds a bounded stream cue to narrow no-color logs", () => {
+    const view = LogViewer({
+      entries: [{ id: "stderr", message: "failed", level: "error", stream: "stderr" }],
+      columns: 20,
+      noColor: true,
+    });
+    expect(textOf(view)).toContain("[stderr] failed");
   });
 
   it("shows explicit empty and failure output states without colour-only meaning", () => {

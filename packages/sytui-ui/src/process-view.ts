@@ -64,7 +64,7 @@ export interface ProcessViewProps extends UICommonProps {
   readonly status?: ProcessViewStatus;
   /** Alias for status-oriented callers. */
   readonly state?: ProcessViewStatus;
-  /** Already-drained process output or log records. */
+  /** Already-drained process output or log records; rendering never drains a session. */
   readonly output?: readonly ProcessViewOutput[];
   /** Alias for callers that keep process chunks separate from log records. */
   readonly outputChunks?: readonly ProcessSessionOutputChunk[];
@@ -119,6 +119,7 @@ interface ProcessViewRenderModel {
   readonly label: string;
   readonly outputCount: number;
   readonly outputEntries: readonly LogViewerEntry[] | undefined;
+  readonly outputTruncated: boolean;
   readonly outputStatus: "error" | "loading" | "ready";
   readonly processStatus: ProcessViewStatus;
   readonly snapshot: ProcessSessionSnapshot | undefined;
@@ -133,22 +134,14 @@ function resolveProcessView(
   props: ProcessViewProps & { readonly columns: number },
 ): ProcessViewRenderModel {
   const label = boundedText(props.label ?? "process", MAX_PROCESS_VIEW_LABEL_LENGTH, "process");
-  let outputEntries = resolveOutputEntries({
+  const normalizedOutput = resolveOutputEntries({
     output: props.output,
     outputChunks: props.outputChunks,
     entries: props.entries,
     lines: props.lines,
   });
-  if (
-    outputEntries === undefined &&
-    props.lines === undefined &&
-    props.snapshot === undefined &&
-    props.controller !== undefined
-  ) {
-    const drained = normalizeChunks(props.controller.drainOutput());
-    if (props.logController === undefined) outputEntries = drained;
-    else appendOutput(props.logController, drained);
-  }
+  const outputTruncated = hasOutputTruncation(normalizedOutput);
+  const outputEntries = outputTruncated ? normalizedOutput?.slice(1) : normalizedOutput;
   const snapshot = props.snapshot ?? props.controller?.snapshot;
   const processStatus = resolveProcessStatus(snapshot, props.status ?? props.state);
   const outputCount = outputCountFor(outputEntries, props.lines, props.logController);
@@ -156,6 +149,7 @@ function resolveProcessView(
     label,
     outputCount,
     outputEntries,
+    outputTruncated,
     outputStatus: resolveOutputStatus(processStatus, outputCount),
     processStatus,
     snapshot,
@@ -261,6 +255,7 @@ function processContent(
       }),
     );
   }
+  if (model.outputTruncated) content.push(outputTruncationReceipt());
   content.push(
     outputView({
       activeId,
@@ -301,17 +296,29 @@ function processContent(
   return content;
 }
 
+function hasOutputTruncation(entries: readonly LogViewerEntry[] | undefined): boolean {
+  return entries?.[0]?.id === "process-output-truncation";
+}
+
+function outputTruncationReceipt(): UIElement {
+  return Text({
+    text: PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
+    tone: "muted",
+    semantics: {
+      role: "status",
+      name: "process output truncation",
+      value: PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
+      live: "polite",
+    },
+  });
+}
+
 function outputCountFor(
   entries: readonly LogViewerEntry[] | undefined,
   lines: readonly string[] | undefined,
   controller: LogViewerController | undefined,
 ): number {
   return controller?.snapshot.entries.length ?? entries?.length ?? lines?.length ?? 0;
-}
-
-function appendOutput(controller: LogViewerController, entries: readonly LogViewerEntry[]): void {
-  if (entries.length === 0) return;
-  controller.appendMany(entries.map(({ id: _id, ...entry }) => entry));
 }
 
 function outputView(options: {
@@ -526,32 +533,58 @@ function resolveOutputEntries(options: {
 }
 
 function normalizeOutput(output: readonly ProcessViewOutput[]): readonly LogViewerEntry[] {
-  const chunks: ProcessSessionOutputChunk[] = [];
-  const entries: LogViewerEntry[] = [];
-  let hasChunk = false;
+  const items: ProcessOutputItem[] = [];
   for (let index = 0; index < output.length; index += 1) {
     const value = output[index];
     if (typeof value === "string") {
-      entries.push({ id: `process-output-${String(index)}`, message: value, level: "info" });
+      items.push({
+        index,
+        entry: { id: `process-output-${String(index)}`, message: value, level: "info" },
+      });
     } else if (isOutputChunk(value)) {
-      hasChunk = true;
-      chunks.push(value);
+      items.push({ chunk: value, index });
     } else if (value !== undefined) {
-      entries.push(value);
+      items.push({ entry: value, index });
     }
   }
-  if (!hasChunk) return Object.freeze(entries);
-  return Object.freeze([...entries, ...normalizeChunks(chunks)]);
+  return normalizeOutputItems(items);
 }
 
 function normalizeChunks(chunks: readonly ProcessSessionOutputChunk[]): readonly LogViewerEntry[] {
-  const retained: Array<{ readonly chunk: ProcessSessionOutputChunk; readonly bytes: Uint8Array }> =
-    [];
+  return normalizeOutputItems(chunks.map((chunk, index) => ({ chunk, index })));
+}
+
+interface ProcessOutputItem {
+  readonly chunk?: ProcessSessionOutputChunk;
+  readonly entry?: LogViewerEntry;
+  readonly index: number;
+}
+
+interface RetainedProcessOutputItem {
+  readonly bytes?: Uint8Array;
+  readonly item: ProcessOutputItem;
+}
+
+function normalizeOutputItems(items: readonly ProcessOutputItem[]): readonly LogViewerEntry[] {
+  const retained: RetainedProcessOutputItem[] = [];
   let bytes = 0;
   let omitted = false;
-  for (let index = chunks.length - 1; index >= 0; index -= 1) {
-    const chunk = chunks[index];
-    if (chunk === undefined || !isOutputChunk(chunk)) {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item === undefined) {
+      omitted = true;
+      continue;
+    }
+    const chunk = item.chunk;
+    if (chunk === undefined) {
+      if (retained.length >= MAX_PROCESS_VIEW_OUTPUT_CHUNKS) {
+        omitted = true;
+        continue;
+      }
+      retained.push({ item });
+      continue;
+    }
+    if (!isOutputChunk(chunk)) {
       omitted = true;
       continue;
     }
@@ -567,29 +600,64 @@ function normalizeChunks(chunks: readonly ProcessSessionOutputChunk[]): readonly
     const remaining = MAX_PROCESS_VIEW_OUTPUT_BYTES - bytes;
     const bounded = available > remaining ? chunk.bytes.slice(available - remaining) : chunk.bytes;
     if (bounded.byteLength < available) omitted = true;
-    retained.push({ chunk, bytes: bounded });
+    retained.push({ bytes: bounded, item });
     bytes += bounded.byteLength;
   }
+  if (omitted && retained.length >= MAX_PROCESS_VIEW_OUTPUT_CHUNKS) retained.pop();
   retained.reverse();
-  const decoder = new TextDecoder();
-  const entries: LogViewerEntry[] = [];
-  for (let index = 0; index < retained.length; index += 1) {
-    const item = retained[index];
-    if (item === undefined) continue;
-    const text = decoder.decode(item.bytes, { stream: index < retained.length - 1 });
+  const entries: LogViewerEntry[] = omitted
+    ? [
+        {
+          id: "process-output-truncation",
+          message: PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
+          level: "warn",
+        },
+      ]
+    : [];
+  const decoders = new Map<string, TextDecoder>();
+  const lastEntryByStream = new Map<string, number>();
+  const lastChunkByStream = new Map<string, ProcessSessionOutputChunk>();
+  for (const item of retained) {
+    const entry = item.item.entry;
+    if (entry !== undefined) {
+      entries.push(entry);
+      continue;
+    }
+    const chunk = item.item.chunk;
+    if (chunk === undefined || item.bytes === undefined) continue;
+    const streamKey = `${chunk.generation.toString(10)}:${chunk.stream}`;
+    const decoder = decoders.get(streamKey) ?? new TextDecoder();
+    decoders.set(streamKey, decoder);
+    lastChunkByStream.set(streamKey, chunk);
+    const text = decoder.decode(item.bytes, { stream: true });
     if (text.length === 0) continue;
     entries.push({
-      id: outputChunkId(item.chunk, index),
+      id: outputChunkId(chunk, item.item.index),
       message: text,
-      level: item.chunk.stream === "stderr" ? "error" : "info",
+      level: chunk.stream === "stderr" ? "error" : "info",
+      stream: chunk.stream,
     });
+    lastEntryByStream.set(streamKey, entries.length - 1);
   }
-  if (omitted) {
-    entries.push({
-      id: "process-output-truncation",
-      message: PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
-      level: "warn",
-    });
+  for (const [streamKey, decoder] of decoders) {
+    const tail = decoder.decode();
+    if (tail.length === 0) continue;
+    const index = lastEntryByStream.get(streamKey);
+    if (index !== undefined) {
+      const entry = entries[index];
+      if (entry !== undefined)
+        entries[index] = { ...entry, message: `${entry.message ?? ""}${tail}` };
+      continue;
+    }
+    const chunk = lastChunkByStream.get(streamKey);
+    if (chunk !== undefined) {
+      entries.push({
+        id: outputChunkId(chunk, 0),
+        message: tail,
+        level: chunk.stream === "stderr" ? "error" : "info",
+        stream: chunk.stream,
+      });
+    }
   }
   return Object.freeze(entries);
 }

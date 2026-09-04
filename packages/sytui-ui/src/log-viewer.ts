@@ -43,6 +43,7 @@ export const LOG_VIEWER_SEARCH_TRUNCATION_MARKER = "log: search query truncated"
 const MAX_RENDERED_LOG_LINES = 512;
 
 export type LogViewerLevel = "debug" | "info" | "warn" | "error";
+export type LogViewerStream = "stdout" | "stderr";
 
 /** A single log record; message, text, and content are accepted aliases. */
 export interface LogViewerEntry {
@@ -52,6 +53,7 @@ export interface LogViewerEntry {
   readonly content?: string;
   readonly timestamp?: string;
   readonly level?: LogViewerLevel;
+  readonly stream?: LogViewerStream;
 }
 
 export type LogViewerStatus = "error" | "loading" | "ready";
@@ -224,6 +226,7 @@ interface PhysicalLogLine {
   readonly text: string;
   readonly timestamp?: string;
   readonly level?: LogViewerLevel;
+  readonly stream?: LogViewerStream;
 }
 
 interface BoundedRecords {
@@ -303,7 +306,7 @@ function logRow(
   selectable: boolean,
   noColor: boolean,
 ): UIElement {
-  const text = mode === "wide" ? formatWideLine(line) : line.text;
+  const text = formatLogLine(line, mode, noColor);
   const label = boundedText(line.text, MAX_LOG_VIEWER_SEMANTIC_PREVIEW_LENGTH, "log entry");
   const selected = isLogSelected(line, selection);
   const focused =
@@ -393,8 +396,16 @@ function logContent(
 
 function formatWideLine(line: PhysicalLogLine): string {
   const timestamp = line.timestamp === undefined ? "" : `[${line.timestamp}] `;
+  const stream = line.stream === undefined ? "" : `[${line.stream}] `;
   const level = line.level === undefined ? "" : `${line.level.toUpperCase()} `;
-  return `${timestamp}${level}${line.text}`;
+  return `${timestamp}${stream}${level}${line.text}`;
+}
+
+function formatLogLine(line: PhysicalLogLine, mode: "wide" | "narrow", noColor: boolean): string {
+  if (mode === "wide") return formatWideLine(line);
+  if (!noColor) return line.text;
+  const cue = line.stream ?? line.level;
+  return cue === undefined ? line.text : `[${cue}] ${line.text}`;
 }
 
 function levelTone(level: LogViewerLevel | undefined): TextProps["tone"] {
@@ -465,6 +476,7 @@ function flattenRecords(
           ? {}
           : { timestamp: boundedText(record.timestamp, 128, "") }),
         ...(record.level === undefined ? {} : { level: record.level }),
+        ...(record.stream === undefined ? {} : { stream: record.stream }),
       });
       if (flattened.length >= MAX_LOG_VIEWER_ENTRIES) {
         omitted ||= index < records.length - 1 || lineIndex < lines.length - 1;
@@ -488,7 +500,9 @@ function normalizeSearch(value: string | undefined, caseSensitive: boolean): Log
 function matchesSearch(value: string, search: LogSearchSpec, record?: LogViewerEntry): boolean {
   if (search.value.length === 0) return true;
   const metadata =
-    record === undefined ? value : `${value} ${record.timestamp ?? ""} ${record.level ?? ""}`;
+    record === undefined
+      ? value
+      : `${value} ${record.timestamp ?? ""} ${record.level ?? ""} ${record.stream ?? ""}`;
   return (search.caseSensitive ? metadata : metadata.toLowerCase()).includes(search.folded);
 }
 
