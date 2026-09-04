@@ -107,6 +107,7 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
     "backdrop",
   ],
   RadioGroup: ["root", "group", "item", "indicator", "label"],
+  Switch: ["root", "track", "thumb", "label"],
   Select: [
     "root",
     "trigger",
@@ -182,6 +183,7 @@ const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> =
   Avatar: ["update"],
   Combobox: ["open", "close", "focus", "blur", "input", "change", "select"],
   RadioGroup: ["activate", "focus", "blur", "select", "change"],
+  Switch: ["activate", "focus", "blur", "change"],
   Select: ["open", "close", "focus", "blur", "select", "change"],
   Image: ["update"],
   Transcript: ["focus", "blur", "select", "scroll", "update"],

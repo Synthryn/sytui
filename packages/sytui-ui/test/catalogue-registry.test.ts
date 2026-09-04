@@ -105,6 +105,11 @@ describe("versioned component catalogue", () => {
       semantics: ["region", "radio"],
       events: ["activate", "focus", "blur", "select", "change"],
     });
+    expect(getCatalogueComponent("Switch")?.contract).toMatchObject({
+      parts: ["root", "track", "thumb", "label"],
+      semantics: ["switch"],
+      events: ["activate", "focus", "blur", "change"],
+    });
   });
 
   it("publishes the exact rich-content input names", () => {

@@ -370,6 +370,7 @@ export type {
   ToastProps,
   ToastStackPartStyles,
   ToastStackProps,
+  SwitchPartStyles,
   SwitchProps,
   FeedbackTone,
   SecretInputProps,
