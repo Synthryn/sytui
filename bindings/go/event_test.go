@@ -328,12 +328,15 @@ func TestCallbackWorkerRearmsAfterContentionAndContextExit(t *testing.T) {
 			t.Fatalf("worker did not deliver sequence %d", expected)
 		}
 	}
-	cancel()
 	done := registry.Done()
+	cancel()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("worker did not stop after context cancellation")
+	}
+	if registry.Done() != nil {
+		t.Fatal("inactive worker retained a completion channel")
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
@@ -350,5 +353,74 @@ func TestCallbackWorkerRearmsAfterContentionAndContextExit(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("restarted worker did not deliver callback")
+	}
+}
+
+func TestCallbackWorkerRestartsWithPendingWorkAfterCancellation(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPending: 4, MaxPerDispatch: 1})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	defer registry.Close()
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	delivered := make(chan uint64, 2)
+	var calls atomic.Int32
+	handle, err := registry.RegisterWithToken(71, func(event Event) {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		delivered <- event.Sequence
+	})
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := registry.Start(ctx); err != nil {
+		t.Fatalf("start worker: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(1, handle.Token())); err != nil {
+		t.Fatalf("enqueue first event: %v", err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not enter first callback")
+	}
+	if _, err := registry.Enqueue(keyEventBatch(2, handle.Token())); err != nil {
+		t.Fatalf("enqueue pending event: %v", err)
+	}
+	done := registry.Done()
+	cancel()
+	close(release)
+	select {
+	case sequence := <-delivered:
+		if sequence != 1 {
+			t.Fatalf("first delivered sequence = %d", sequence)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled worker did not finish in-flight callback")
+	}
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("canceled worker did not exit")
+	}
+	if registry.Done() != nil || registry.Pending() != 1 {
+		t.Fatalf("worker lifecycle after cancellation: done=%v pending=%d", registry.Done(), registry.Pending())
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	if err := registry.Start(ctx); err != nil {
+		t.Fatalf("restart worker with pending event: %v", err)
+	}
+	select {
+	case sequence := <-delivered:
+		if sequence != 2 {
+			t.Fatalf("restarted worker delivered sequence = %d", sequence)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("restarted worker did not drain pending event")
 	}
 }

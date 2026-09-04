@@ -437,15 +437,24 @@ func (r *CallbackRegistry) Start(ctx context.Context) error {
 	r.workerCancel = cancel
 	r.workerDone = make(chan struct{})
 	done := r.workerDone
+	pending := len(r.queue) != 0
 	r.mu.Unlock()
+	if pending {
+		r.signal()
+	}
 	go func() {
 		defer func() {
 			r.mu.Lock()
+			pending := len(r.queue) != 0 && !r.closed
 			if r.workerDone == done {
 				r.workerStarted = false
 				r.workerCancel = nil
+				r.workerDone = nil
 			}
 			r.mu.Unlock()
+			if pending {
+				r.signal()
+			}
 			close(done)
 		}()
 		for {
