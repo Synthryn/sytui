@@ -52,6 +52,7 @@ export const LOG_VIEWER_PROPS = [
   "errorLabel",
   "navigation",
 ] as const;
+export const LOG_VIEWER_EXAMPLE = Object.freeze({ entries: [], columns: 80 });
 export const MEDIA_PROPS = [
   "source",
   "alt",
@@ -110,6 +111,7 @@ export const RICH_TEXT_BLOCK_PROPS = [
   "noColor",
   "partStyles",
 ] as const;
+export const RICH_TEXT_BLOCK_EXAMPLE = Object.freeze({ blocks: [], columns: 80 });
 export const SPARKLINE_PROPS = [
   "series",
   "values",
@@ -127,6 +129,7 @@ export const SPARKLINE_PROPS = [
   "forceCell",
   "partStyles",
 ] as const;
+export const SPARKLINE_EXAMPLE = Object.freeze({ values: [0, 1], columns: 80 });
 export const CHART_PROPS = [
   "points",
   "series",

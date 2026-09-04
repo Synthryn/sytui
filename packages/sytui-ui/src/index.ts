@@ -552,6 +552,7 @@ export * from "./prompt-tools.ts";
 export * from "./theme-picker.ts";
 export * from "./which-key.ts";
 export * from "./tooltip.ts";
+export * from "./keymap.ts";
 
 export type { DrawerProps, SheetMotion, SheetProps, SheetSide } from "./drawer.ts";
 
