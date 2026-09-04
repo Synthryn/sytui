@@ -5,9 +5,10 @@
 
 use sytui_engine::{
     Engine, GraphicsEvictionManager, GraphicsEvictionPolicy, GraphicsFramePlacement,
-    GraphicsFramePlan, GraphicsFrameResource, LayoutViewport, PaintRect, PaintResourceRef,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, Runtime, RuntimeSessionOptions,
+    GraphicsFramePlan, GraphicsFrameResource, LayoutViewport, LayoutWorkStats, PaintRect,
+    PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PixelGeometryGeneration, PixelGeometryWitness, RenderCacheStats, Runtime,
+    RuntimeSessionOptions,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -16,17 +17,24 @@ use sytui_protocol::{
 
 const VIEWPORT_COLUMNS: u32 = 24;
 const VIEWPORT_ROWS: u32 = 8;
-const LOGICAL_ROWS: usize = 48;
+const LOGICAL_ROWS: u32 = 48;
+const OFFSCREEN_LOGICAL_ROWS: u32 = 4_800;
 const VISIBLE_ROWS: usize = 8;
 const RESOURCE_WINDOW: usize = 4;
 const RESOURCE_GRACE: usize = 2;
 const MAX_IDLE_OUTPUT_BYTES: usize = 0;
 const MAX_LOCALIZED_DIFF_OPERATIONS: usize = 4;
 const MAX_LOCALIZED_DAMAGE_REGIONS: usize = 2;
-const MAX_CACHED_MOVEMENT_SOLVED_NODES: usize = LOGICAL_ROWS + 16;
+const MAX_CACHED_MOVEMENT_SOLVED_NODES: usize = VISIBLE_ROWS + 16;
 const MAX_RESIDENT_RESOURCES: usize = RESOURCE_WINDOW + RESOURCE_GRACE;
 const MAX_VISIBLE_LIST_WORK: usize = VISIBLE_ROWS;
 const MAX_STARTUP_OUTPUT_BYTES: usize = 16 * 1024;
+
+struct SceneWork {
+    cache: RenderCacheStats,
+    layout: LayoutWorkStats,
+    materialized_rows: usize,
+}
 
 fn handle(session: SessionId, node: u64) -> HostHandle {
     HostHandle::new(
@@ -49,7 +57,7 @@ fn resource_budget() -> sytui_engine::GraphicsBudget {
         .expect("resource budget")
 }
 
-fn scene_batch(session: SessionId, transaction: u64) -> MutationBatch {
+fn scene_batch(session: SessionId, logical_rows: u32, transaction: u64) -> MutationBatch {
     let root = handle(session, 1);
     let list = handle(session, 2);
     let mut operations = vec![
@@ -63,10 +71,10 @@ fn scene_batch(session: SessionId, transaction: u64) -> MutationBatch {
         style(root, "opacity", PropertyValue::Integer(128)),
         style(list, "direction", PropertyValue::Text(text("column"))),
         style(list, "width", PropertyValue::Integer(i64::from(VIEWPORT_COLUMNS))),
-        style(list, "height", PropertyValue::Integer(i64::from(VIEWPORT_ROWS))),
+        style(list, "height", PropertyValue::Integer(i64::from(logical_rows))),
         style(list, "overflow", PropertyValue::Text(text("scroll"))),
     ];
-    for index in 0..LOGICAL_ROWS {
+    for index in 0..VISIBLE_ROWS {
         let node = handle(session, 3 + u64::try_from(index).expect("row handle"));
         operations.push(Mutation::CreateText {
             handle: node,
@@ -78,6 +86,30 @@ fn scene_batch(session: SessionId, transaction: u64) -> MutationBatch {
         transaction: TransactionId::new(transaction).expect("transaction"),
     });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("scene batch")
+}
+
+fn materialized_scene_work(logical_rows: u32) -> SceneWork {
+    let session = SessionId::new(1).expect("session");
+    let mut engine = Engine::new();
+    engine.apply_batch(&scene_batch(session, logical_rows, 1)).expect("materialized scene");
+    let viewport = LayoutViewport { columns: VIEWPORT_COLUMNS, rows: VIEWPORT_ROWS };
+    let layout = engine.layout(viewport).expect("materialized layout");
+    let materialized_rows = layout
+        .placements
+        .iter()
+        .filter(|placement| placement.visible && placement.owner_id == Some(2))
+        .count();
+    engine
+        .commit_frame(u16::try_from(VIEWPORT_COLUMNS).expect("columns"))
+        .expect("materialized frame");
+    engine
+        .commit_frame(u16::try_from(VIEWPORT_COLUMNS).expect("columns"))
+        .expect("cached materialized frame");
+    SceneWork {
+        cache: engine.render_cache_stats(),
+        layout: engine.layout_work_stats(),
+        materialized_rows,
+    }
 }
 
 fn resource_plan(offset: usize, revision: u64) -> GraphicsFramePlan {
@@ -138,11 +170,36 @@ fn geometry(layout: &sytui_engine::LayoutResult) -> PixelGeometry {
         .expect("observed geometry")
 }
 
+fn assert_startup_output(logical_rows: u32) {
+    let mut runtime = Runtime::new();
+    let domain = runtime.create_domain().expect("runtime domain");
+    let session = runtime
+        .create_session_with_options(
+            domain,
+            RuntimeSessionOptions::new(u16::try_from(VIEWPORT_COLUMNS).expect("columns"))
+                .with_rows(u16::try_from(VIEWPORT_ROWS).expect("rows")),
+        )
+        .expect("runtime session");
+    let session_id = runtime.session_id(session).expect("runtime session ID");
+    let startup = runtime
+        .submit_batch(session, &scene_batch(session_id, logical_rows, 1))
+        .expect("startup scene");
+    let event = runtime
+        .drain_events(session, 1)
+        .expect("startup event drain")
+        .pop()
+        .expect("startup event");
+    let startup_output = runtime.drain_output(session, usize::MAX).expect("startup output drain");
+    assert!(startup.accepted);
+    assert_eq!(event.frame().output_bytes(), startup_output.len());
+    assert!(startup_output.len() <= MAX_STARTUP_OUTPUT_BYTES);
+}
+
 #[test]
 fn representative_scene_has_bounded_output_and_resources() {
     let mut engine = Engine::new();
     let engine_session = SessionId::new(1).expect("session");
-    engine.apply_batch(&scene_batch(engine_session, 1)).expect("initial scene");
+    engine.apply_batch(&scene_batch(engine_session, LOGICAL_ROWS, 1)).expect("initial scene");
     let viewport = LayoutViewport { columns: VIEWPORT_COLUMNS, rows: VIEWPORT_ROWS };
     let layout = engine.layout(viewport).expect("initial layout");
     let first = engine
@@ -201,7 +258,7 @@ fn representative_scene_has_bounded_output_and_resources() {
     assert_eq!(after_cached_layout.visited_nodes, before_cached_layout.visited_nodes);
 
     assert!(after_cached_layout.partial_solves > 0);
-    assert!(after_cached_layout.reused_nodes >= LOGICAL_ROWS - 1);
+    assert!(after_cached_layout.reused_nodes >= VISIBLE_ROWS - 1);
     assert!(after_cached_layout.solved_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
 
     let policy = GraphicsEvictionPolicy::new(RESOURCE_GRACE as u64).expect("eviction policy");
@@ -217,33 +274,23 @@ fn representative_scene_has_bounded_output_and_resources() {
     }
     assert!(max_resident <= MAX_RESIDENT_RESOURCES);
 
-    let visible_rows = updated_layout
-        .placements
-        .iter()
-        .filter(|placement| placement.visible && placement.owner_id == Some(2))
-        .count();
-    assert!(updated_layout.placements.len() > visible_rows);
-    assert!(visible_rows <= MAX_VISIBLE_LIST_WORK);
+    let small_scene = materialized_scene_work(LOGICAL_ROWS);
+    let large_scene = materialized_scene_work(OFFSCREEN_LOGICAL_ROWS);
+    assert_eq!(small_scene.materialized_rows, MAX_VISIBLE_LIST_WORK);
+    assert_eq!(large_scene.materialized_rows, MAX_VISIBLE_LIST_WORK);
+    assert_eq!(small_scene.materialized_rows, large_scene.materialized_rows);
+    assert_eq!(small_scene.layout.visited_nodes, large_scene.layout.visited_nodes);
+    assert_eq!(small_scene.layout.solved_nodes, large_scene.layout.solved_nodes);
+    assert_eq!(small_scene.layout.snapshot_nodes, large_scene.layout.snapshot_nodes);
+    assert_eq!(small_scene.layout.mapped_nodes, large_scene.layout.mapped_nodes);
+    assert_eq!(small_scene.cache, large_scene.cache);
+    assert!(small_scene.layout.visited_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert!(small_scene.layout.solved_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert!(small_scene.layout.snapshot_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert!(small_scene.layout.result_copy_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
+    assert_eq!(small_scene.cache.entries, 1);
+    assert!(small_scene.cache.hits <= 1);
+    assert!(small_scene.cache.misses <= 1);
 
-    let mut runtime = Runtime::new();
-    let domain = runtime.create_domain().expect("runtime domain");
-    let session = runtime
-        .create_session_with_options(
-            domain,
-            RuntimeSessionOptions::new(u16::try_from(VIEWPORT_COLUMNS).expect("columns"))
-                .with_rows(u16::try_from(VIEWPORT_ROWS).expect("rows")),
-        )
-        .expect("runtime session");
-    let session_id = runtime.session_id(session).expect("runtime session ID");
-    let startup =
-        runtime.submit_batch(session, &scene_batch(session_id, 1)).expect("startup scene");
-    let event = runtime
-        .drain_events(session, 1)
-        .expect("startup event drain")
-        .pop()
-        .expect("startup event");
-    let startup_output = runtime.drain_output(session, usize::MAX).expect("startup output drain");
-    assert!(startup.accepted);
-    assert_eq!(event.frame().output_bytes(), startup_output.len());
-    assert!(startup_output.len() <= MAX_STARTUP_OUTPUT_BYTES);
+    assert_startup_output(LOGICAL_ROWS);
 }
