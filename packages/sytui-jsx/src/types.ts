@@ -345,6 +345,7 @@ export interface UIActionBinding {
 }
 
 export type UIElementKind =
+  | "custom-paint"
   | "custom-surface"
   | "fragment"
   | "input"

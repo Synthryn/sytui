@@ -7,6 +7,7 @@ import {
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
+import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
@@ -648,6 +649,7 @@ export class HostIdentityReconciler {
         }
         emitPropertyMap(next.handle, next.properties, new Map(), "property", operations);
         emitPropertyMap(next.handle, next.styles, new Map(), "style", operations);
+        appendCustomPaintMutation(operations, next.handle, null, next.element);
         continue;
       }
       stats.updatedNodes += 1;
@@ -666,6 +668,7 @@ export class HostIdentityReconciler {
       );
       emitPropertyMap(next.handle, next.properties, previous.properties, "property", operations);
       emitPropertyMap(next.handle, next.styles, previous.styles, "style", operations);
+      appendCustomPaintMutation(operations, next.handle, previous.element, next.element);
     }
   }
 
