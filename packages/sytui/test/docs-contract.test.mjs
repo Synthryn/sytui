@@ -176,6 +176,13 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(api, /@jsxImportSource sytui/u);
   assert.match(stability, /jsxImportSource: "sytui"/u);
   assert.doesNotMatch(stability, /jsxImportSource: "@sytui\/jsx"/u);
+  assert.match(stability, /packed Node and Bun consumers only on Windows build\s+`10\.0\.26200`/u);
+  assert.match(
+    stability,
+    /route admission policy accepts declared Windows ConPTY builds at or above/u,
+  );
+  assert.match(stability, /`10\.0\.17763`/u);
+  assert.match(stability, /ConPTY alone\s+does not enable Kitty graphics/u);
   assert.match(stability, /`@sytui\/primitives`\s+\| Deferred\s+\|/u);
   assert.equal(
     stability.includes(`current core contract is \`sytui.core:${specManifest.revision}\``),
