@@ -35,6 +35,8 @@ import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts
 import { QuestionQueue } from "../question-queue.ts";
 import { RadioGroup } from "../radio-group.ts";
 import { RichText } from "../rich-text.ts";
+import { RichTextBlocks } from "../rich-text-blocks.ts";
+import { Sparkline } from "./sparkline.ts";
 import { ScrollArea } from "../scroll-area.ts";
 import { ScrollBar } from "../scrollbar.ts";
 import { SecretInput } from "../secret-input.ts";
@@ -68,7 +70,9 @@ import {
   LOG_VIEWER_PROPS,
   MEDIA_PROPS,
   PROGRESS_PROPS,
+  RICH_TEXT_BLOCK_PROPS,
   RICH_TEXT_PROPS,
+  SPARKLINE_PROPS,
 } from "./rich-content-props.ts";
 import { COMMAND_PALETTE_PROPS } from "./navigation-props.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
@@ -281,6 +285,14 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     contentStates,
     { entries: [] },
   ),
+  component(RichTextBlocks, "RichTextBlocks", "content", RICH_TEXT_BLOCK_PROPS, contentStates, {
+    blocks: [],
+    columns: 80,
+  }),
+  component(Sparkline, "Sparkline", "content", SPARKLINE_PROPS, contentStates, {
+    values: [0, 1],
+    columns: 80,
+  }),
   component(LogViewer, "LogViewer", "content", LOG_VIEWER_PROPS, contentStates, {
     entries: [],
     columns: 80,

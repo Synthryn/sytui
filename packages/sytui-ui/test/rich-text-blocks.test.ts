@@ -105,8 +105,8 @@ describe("RichText block flow", () => {
   it("bounds tiny and pathological block input before projection", () => {
     const tiny = RichTextBlocks({ columns: 1, blocks: [{ kind: "list", items: [{ text: "x" }] }] });
     expect(tiny.props.style).toMatchObject({ layout: { overflowX: "clip" } });
-    expect(() => createRichTextBlocksModel([{ kind: "list", items: "bad" as never }])).toThrow(
-      /items must be an array/u,
-    );
+    expect(() => {
+      Reflect.apply(createRichTextBlocksModel, undefined, [[{ kind: "list", items: "bad" }]]);
+    }).toThrow(/items must be an array/u);
   });
 });
