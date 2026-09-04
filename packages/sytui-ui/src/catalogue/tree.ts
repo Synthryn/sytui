@@ -1,6 +1,8 @@
-import type { CatalogueComponent } from "../component-types.ts";
+import type { CatalogueComponent, TreePartStyles } from "../component-types.ts";
 import {
   ScrollArea as NativeScrollArea,
+  View as NativeView,
+  type UIChild,
   type UICommonProps,
   type UIElement,
   type UIKey,
@@ -19,9 +21,12 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withRelationships,
 } from "../component-helpers.ts";
 import {
+  applyPartStyle,
+  applyPartStyleToChild,
   cleanProps,
   collectionActionId,
   collectionItemKeys,
@@ -32,21 +37,31 @@ import {
 import { boundedCompositeCount, compositeWindowRange } from "../composite-window.ts";
 import { Text } from "../controls.ts";
 import { boundedCompositeActiveOffset } from "../scroll-area.ts";
+import { mergeUIClassName } from "../theme.ts";
+
+export type { TreePartStyles } from "../component-types.ts";
 
 const MAX_TREE_SCAN = 65_536;
 const MAX_TREE_DEPTH = 64;
 const MAX_TREE_INDENT_COLUMNS = 16;
+const TREE_TYPEAHEAD_KEYS = Object.freeze(
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("").map((key) => ({
+    keys: [key],
+  })),
+);
 
 export interface TreeItem {
   readonly id: UIKey;
   readonly label: string;
   readonly description?: string;
+  /** Optional cell-safe content placed between disclosure and label. */
+  readonly icon?: UIChild;
   readonly children?: readonly TreeItem[];
   readonly hasChildren?: boolean;
   readonly expanded?: boolean;
   readonly selected?: boolean;
   readonly disabled?: boolean;
-  readonly state?: TreeLoadState;
+  readonly state?: TreeItemState;
   readonly loadState?: TreeLoadState;
   readonly loading?: boolean;
   readonly error?: string;
@@ -55,6 +70,13 @@ export interface TreeItem {
   readonly expandCommandId?: string;
   readonly collapseCommandId?: string;
 }
+
+export type TreeItemState =
+  | TreeLoadState
+  | Readonly<{
+      readonly kind: TreeLoadState;
+      readonly message?: string;
+    }>;
 
 export interface TreeProps extends UICommonProps {
   readonly items: readonly TreeItem[];
@@ -65,6 +87,7 @@ export interface TreeProps extends UICommonProps {
   readonly selectCommandId?: string;
   readonly toggleCommandId?: string;
   readonly maxVisibleItems?: number;
+  readonly partStyles?: TreePartStyles;
   /** Optional headless tree state used when the nested item identity matches. */
   readonly controller?: TreeController | OutlineController;
 }
@@ -81,6 +104,8 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
     selectCommandId = "tree.select",
     toggleCommandId = "tree.toggle",
     maxVisibleItems,
+    className: sourceClassName,
+    partStyles,
     controller,
     bindings,
     ...rest
@@ -95,14 +120,15 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
       ? windowUncontrolledTree(items, selectedId, selectedIds, maximum)
       : flattenControlledTree(items, controlled, maximum);
   const activeId = controlled?.activeId ?? defaultActiveId(visible);
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const surfaceDisabled =
-    rest.style?.interaction?.disabled === true ||
+    rootStyle?.interaction?.disabled === true ||
     visible.every((entry) => entry.item.disabled === true);
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
   const itemKeys = collectionItemKeys(visible.map((entry) => entry.item.id));
   const rows =
     visible.length === 0
-      ? [Text({ text: emptyLabel, tone: "muted" })]
+      ? [applyPartStyle(Text({ text: emptyLabel, tone: "muted" }), partStyles?.empty)]
       : visible.map((entry, index) =>
           treeItem(
             entry,
@@ -111,6 +137,7 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
             itemKeys[index],
             selectCommandId,
             toggleCommandId,
+            partStyles,
             activeId === String(entry.item.id),
             controlled !== undefined && activeId === String(entry.item.id),
             activeId === String(entry.item.id),
@@ -128,11 +155,15 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
   return NativeScrollArea(
     cleanProps({
       ...rest,
+      className: mergeUIClassName(sourceClassName, partStyles?.root?.className),
       children: children === undefined ? rows : [...rows, children],
       label,
       offsetRow: scrollOffset,
       style: mergeInteraction(
-        mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+        mergeUIStyle(
+          mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+          partStyles?.root?.style,
+        ),
         { disabled: surfaceDisabled, focusable: false },
       ),
       semantics: treeSemantics(rest.semantics, rest.id, label, visible, surfaceDisabled),
@@ -199,7 +230,7 @@ function flattenTreeWindow(
       hasChildren,
       expanded,
       state: itemState(item, hasChildren),
-      error: item.error ?? null,
+      error: itemError(item),
     };
 
     if (firstWindow.length < maximum) firstWindow.push(entry);
@@ -279,7 +310,7 @@ function flattenFlatTreeWindow(
     hasChildren: item.hasChildren === true,
     expanded: false,
     state: itemState(item, item.hasChildren === true),
-    error: item.error ?? null,
+    error: itemError(item),
   }));
 }
 
@@ -319,6 +350,7 @@ function treeItem(
   itemKey: UIKey | undefined,
   selectCommandId: string,
   defaultToggleCommandId: string,
+  partStyles: TreePartStyles | undefined,
   focusable: boolean,
   structuralNavigation: boolean,
   linearNavigation: boolean,
@@ -369,26 +401,25 @@ function treeItem(
         ? treeLinearNavigationBindings(disabled)
         : []),
   ];
+  const nodeStyle = mergeUIStyle(
+    mergeLayout(undefined, {
+      direction: "column",
+      height: cells(entry.item.description === undefined ? 1 : 2),
+      overflow: "clip",
+    }),
+    partStyles?.node?.style,
+  );
   return scopedView(
     cleanProps({
       label: item.label,
-      children: [
-        Text({ text: `${prefix}${item.label}` }),
-        ...(item.description === undefined
-          ? []
-          : [Text({ text: item.description, tone: "muted" })]),
-      ],
-      style: mergeInteraction(
-        mergeLayout(undefined, {
-          direction: "column",
-          height: cells(entry.item.description === undefined ? 1 : 2),
-          overflow: "clip",
-        }),
-        {
-          disabled,
-          focusable: focusable && !disabled,
-        },
-      ),
+      ...(partStyles?.node?.className === undefined
+        ? {}
+        : { className: partStyles.node.className }),
+      children: treeItemChildren(item, prefix, marker, depth, partStyles),
+      style: mergeInteraction(nodeStyle, {
+        disabled,
+        focusable: focusable && !disabled,
+      }),
       semantics: {
         ...withRelationships(undefined, treeId === undefined ? [] : [treeId]),
         role: "treeitem",
@@ -407,6 +438,48 @@ function treeItem(
     itemKey,
     index,
   );
+}
+
+function treeItemChildren(
+  item: TreeItem,
+  prefix: string,
+  marker: string,
+  depth: number,
+  partStyles: TreePartStyles | undefined,
+): readonly UIChild[] {
+  if (partStyles === undefined && item.icon === undefined) {
+    return [
+      Text({ text: `${prefix}${item.label}` }),
+      ...(item.description === undefined ? [] : [Text({ text: item.description, tone: "muted" })]),
+    ];
+  }
+  const indent = applyPartStyle(
+    Text({ text: "  ".repeat(Math.min(depth, Math.floor(MAX_TREE_INDENT_COLUMNS / 2))) }),
+    partStyles?.indent,
+  );
+  const disclosure = applyPartStyle(Text({ text: marker }), partStyles?.disclosure);
+  const icon =
+    item.icon === undefined
+      ? partStyles?.icon === undefined
+        ? undefined
+        : applyPartStyle(Text({ text: "" }), partStyles.icon)
+      : applyPartStyleToChild(item.icon, partStyles?.icon);
+  const label = applyPartStyle(Text({ text: item.label }), partStyles?.label);
+  return [
+    NativeView(
+      cleanProps({
+        children: [
+          indent,
+          disclosure,
+          Text({ text: " " }),
+          ...(icon === undefined ? [] : [icon]),
+          label,
+        ],
+        style: mergeLayout(undefined, { direction: "row", height: cells(1), overflow: "clip" }),
+      }),
+    ),
+    ...(item.description === undefined ? [] : [Text({ text: item.description, tone: "muted" })]),
+  ];
 }
 
 function treeExpansionBindings(
@@ -462,6 +535,13 @@ function treeLinearNavigationBindings(
   disabled: boolean,
 ): readonly ReturnType<typeof createActionBinding>[] {
   return [
+    createActionBinding({
+      commandId: "tree.typeahead",
+      title: "find tree item",
+      disabled,
+      keyboardRoutes: TREE_TYPEAHEAD_KEYS,
+      pointerRoutes: [],
+    }),
     createActionBinding({
       commandId: "tree.scroll",
       title: "scroll tree",
@@ -613,10 +693,19 @@ function isSelected(
 
 function itemState(item: TreeItem, hasChildren: boolean): TreeLoadState {
   if (item.loading === true) return "loading";
-  if (item.state !== undefined) return item.state;
+  if (item.state !== undefined)
+    return typeof item.state === "string" ? item.state : item.state.kind;
   if (item.loadState !== undefined) return item.loadState;
   if (item.error !== undefined) return "error";
   return hasChildren && item.children === undefined ? "unloaded" : "ready";
+}
+
+function itemError(item: TreeItem): string | null {
+  if (item.error !== undefined) return item.error;
+  if (item.state !== undefined && typeof item.state !== "string" && item.state.kind === "error") {
+    return item.state.message ?? "unable to load tree item";
+  }
+  return item.loadState === "error" ? "unable to load tree item" : null;
 }
 
 function sameTreeShape(

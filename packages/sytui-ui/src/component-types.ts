@@ -53,6 +53,9 @@ export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
 export type PopoverPartStyles = DialogPartStyles;
 export type StatusBarPartStyles = UIPartStyles<"root" | "item" | "value">;
 export type StatusStatePartStyles = UIPartStyles<"root" | "message" | "description">;
+export type TreePartStyles = UIPartStyles<
+  "root" | "node" | "disclosure" | "indent" | "icon" | "label" | "empty"
+>;
 
 export interface StackProps extends UICommonProps {
   /** Accessible name for the stack boundary when it is exposed as a region. */

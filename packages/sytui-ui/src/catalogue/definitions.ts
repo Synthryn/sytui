@@ -387,7 +387,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     Tree,
     "Tree",
     "navigation",
-    ["items", "selectedId", "maxVisibleItems"],
+    ["items", "selectedId", "selectedIds", "maxVisibleItems", "controller", "partStyles"],
     collectionStates,
     { items: [] },
   ),
