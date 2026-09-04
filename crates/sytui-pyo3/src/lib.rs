@@ -3,13 +3,81 @@
 //! Python owns only an opaque session object and bounded byte/metadata values.
 //! Scene semantics stay in `sytui-engine` and `sytui-protocol`.
 
-use pyo3::{create_exception, exceptions::PyRuntimeError, prelude::*, wrap_pyfunction};
+use pyo3::{
+    create_exception,
+    exceptions::{PyRuntimeError, PyTypeError},
+    prelude::*,
+    types::{PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes, PyBytesMethods, PyMemoryView},
+    wrap_pyfunction,
+};
 use sytui_engine::{
     DomainHandle, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeEvent, RuntimeSessionOptions,
     SessionHandle,
 };
 
 create_exception!(sytui, SytuiError, PyRuntimeError, "A SyTUI native runtime error.");
+
+const MAX_BATCH_BYTES: usize = sytui_engine::MAX_RUNTIME_OUTPUT_BYTES;
+
+enum BatchBytes<'py> {
+    Borrowed(&'py [u8]),
+    Owned(Vec<u8>),
+    Python(Bound<'py, PyBytes>),
+}
+
+impl AsRef<[u8]> for BatchBytes<'_> {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(bytes) => bytes,
+            Self::Owned(bytes) => bytes,
+            Self::Python(bytes) => bytes.as_bytes(),
+        }
+    }
+}
+
+fn oversized_batch(actual: usize) -> PyErr {
+    SytuiError::new_err(format!(
+        "runtime.protocol: mutation batch exceeds {MAX_BATCH_BYTES}-byte limit (got {actual})"
+    ))
+}
+
+fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py>> {
+    if let Ok(bytes) = object.cast::<PyBytes>() {
+        let value = bytes.as_bytes();
+        return if value.len() > MAX_BATCH_BYTES {
+            Err(oversized_batch(value.len()))
+        } else {
+            Ok(BatchBytes::Borrowed(value))
+        };
+    }
+
+    if let Ok(bytearray) = object.cast::<PyByteArray>() {
+        let length = bytearray.len();
+        return if length > MAX_BATCH_BYTES {
+            Err(oversized_batch(length))
+        } else {
+            Ok(BatchBytes::Owned(bytearray.to_vec()))
+        };
+    }
+
+    if let Ok(view) = PyMemoryView::from(object) {
+        let length: usize = view.getattr("nbytes")?.extract()?;
+        if length > MAX_BATCH_BYTES {
+            return Err(oversized_batch(length));
+        }
+        let bytes = view.call_method0("tobytes")?.cast_into::<PyBytes>()?;
+        return Ok(BatchBytes::Python(bytes));
+    }
+
+    // Do this only after the buffer protocol has been rejected. A hostile
+    // sequence can report a huge length; checking it before Vec allocation
+    // prevents an abort in PyO3's generic sequence extractor.
+    let reported = object.len()?;
+    if reported > MAX_BATCH_BYTES {
+        return Err(oversized_batch(reported));
+    }
+    Err(PyTypeError::new_err("mutation batch must be bytes or a buffer"))
+}
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -124,9 +192,10 @@ impl Session {
         Ok(())
     }
 
-    fn submit_bytes(&mut self, bytes: &[u8]) -> PyResult<CommitReceipt> {
+    fn submit_object<'py>(&mut self, object: &'py Bound<'py, PyAny>) -> PyResult<CommitReceipt> {
+        let bytes = extract_batch(object)?;
         let (runtime, session) = self.active()?;
-        runtime.submit_bytes(session, bytes).map(Into::into).map_err(runtime_error)
+        runtime.submit_bytes(session, bytes.as_ref()).map(Into::into).map_err(runtime_error)
     }
 }
 
@@ -163,21 +232,13 @@ impl Session {
     }
 
     /// Submit one complete encoded semantic mutation batch.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "PyO3 owns the extracted mutation buffer at the Python boundary."
-    )]
-    fn submit(&mut self, bytes: Vec<u8>) -> PyResult<CommitReceipt> {
-        self.submit_bytes(&bytes)
+    fn submit(&mut self, bytes: &Bound<'_, PyAny>) -> PyResult<CommitReceipt> {
+        self.submit_object(bytes)
     }
 
     /// Alias for `submit` for hosts that name the operation explicitly.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "PyO3 owns the extracted mutation buffer at the Python boundary."
-    )]
-    fn submit_batch(&mut self, bytes: Vec<u8>) -> PyResult<CommitReceipt> {
-        self.submit_bytes(&bytes)
+    fn submit_batch(&mut self, bytes: &Bound<'_, PyAny>) -> PyResult<CommitReceipt> {
+        self.submit_object(bytes)
     }
 
     /// Drain completed commit metadata in submission order.
@@ -268,22 +329,54 @@ mod tests {
 
     #[test]
     fn session_accepts_scene_batch_and_releases_resources() {
-        let mut session = Session::create(80, 24).expect("session");
-        let session_handle = session.session.expect("handle");
-        let receipt = session.submit_bytes(&scene_batch(session_handle)).expect("submit");
-        assert!(receipt.accepted);
-        assert_eq!(receipt.transaction, 1);
-        assert_eq!(session.pending_events().expect("events"), 1);
-        assert!(session.pending_output().expect("output") > 0);
-        session.close().expect("close");
-        assert!(session.closed());
-        assert!(session.submit_bytes(&[]).is_err());
+        Python::initialize();
+        Python::attach(|py| {
+            let mut session = Session::create(80, 24).expect("session");
+            let session_handle = session.session.expect("handle");
+            let bytes = scene_batch(session_handle);
+            let object = PyBytes::new(py, &bytes).into_any();
+            let receipt = session.submit(&object).expect("submit");
+            assert!(receipt.accepted);
+            assert_eq!(receipt.transaction, 1);
+            assert_eq!(session.pending_events().expect("events"), 1);
+            assert!(session.pending_output().expect("output") > 0);
+            session.close().expect("close");
+            assert!(session.closed());
+            let empty = PyBytes::new(py, b"").into_any();
+            assert!(session.submit(&empty).is_err());
+        });
     }
 
     #[test]
     fn malformed_batch_is_reported_without_panicking() {
-        let mut session = Session::create(80, 24).expect("session");
-        assert!(session.submit_bytes(b"not a batch").is_err());
-        assert!(!session.closed());
+        Python::initialize();
+        Python::attach(|py| {
+            let mut session = Session::create(80, 24).expect("session");
+            let result = session.submit(&PyBytes::new(py, b"not a batch").into_any());
+            assert!(result.is_err());
+            assert!(!session.closed());
+        });
+    }
+
+    #[test]
+    fn python_sequence_length_is_checked_before_allocation() {
+        Python::initialize();
+        let result = Python::attach(|py| -> PyResult<()> {
+            py.run(
+                c"class HugeSequence:\n    def __len__(self): return 1 << 60\n    def __getitem__(self, index): return 0\n    def __iter__(self): raise AssertionError('iteration must not run')",
+                None,
+                None,
+            )?;
+            let object = py.eval(c"HugeSequence()", None, None)?;
+            let mut session = Session::create(80, 24).map_err(runtime_error)?;
+            let error = match session.submit(&object) {
+                Ok(_) => return Err(PyRuntimeError::new_err("huge sequence was accepted")),
+                Err(error) => error,
+            };
+            assert!(error.is_instance_of::<SytuiError>(py));
+            assert!(error.to_string().contains("exceeds"));
+            Ok(())
+        });
+        assert!(result.is_ok());
     }
 }
