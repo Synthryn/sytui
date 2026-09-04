@@ -23,7 +23,6 @@ import {
   uiThemeClassName,
   withUIThemeGlyphs,
   type UIThemeRecipeInspection,
-  type UIThemeRecipeName,
   type UIThemeVisualState,
 } from "../src/index.ts";
 import { mergeUIClassName } from "../src/theme.ts";
@@ -221,16 +220,19 @@ describe("@sytui/ui semantic theme glyphs", () => {
     const tokens: Record<string, string> = {};
     for (const name of Object.keys(DEFAULT_THEME.tokens)) tokens[name] = "truecolor:000000";
     tokens.text = "truecolor:ffffff";
-    const recipes = Object.fromEntries(
-      UI_THEME_RECIPE_NAMES.map((name) => [
-        name,
-        {
-          base: {
-            paint: { foreground: "override-text", background: "override-surface" },
+    const recipes: Readonly<Record<string, StyleRecipe>> = {
+      ...UI_THEME_PRESETS.dark.recipes,
+      ...Object.fromEntries(
+        UI_THEME_RECIPE_NAMES.map((name) => [
+          name,
+          {
+            base: {
+              paint: { foreground: "override-text", background: "override-surface" },
+            },
           },
-        },
-      ]),
-    ) satisfies Record<UIThemeRecipeName, StyleRecipe>;
+        ]),
+      ),
+    };
     const theme = withUIThemeGlyphs({
       ...UI_THEME_PRESETS.dark,
       id: "caller-overrides",

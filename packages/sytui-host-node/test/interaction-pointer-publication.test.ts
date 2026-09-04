@@ -97,7 +97,9 @@ function fixture(calls: Parameters<InputInteractionCommandHandler>[0][]): InputI
     dispatcher: new EventDispatcher(),
     focus: new FocusManager(),
     hitTester: new HitTester(),
-    onCommand: (invocation) => calls.push(invocation),
+    onCommand: (invocation) => {
+      calls.push(invocation);
+    },
   });
   expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
   return host;

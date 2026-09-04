@@ -112,19 +112,19 @@ describe("@sytui/ui KeyHint", () => {
       noColor: true,
       routes: [route, route],
       partStyles: {
-        root: { className: "hint-root", style: { paint: { background: "canvas" } } },
-        key: { className: "hint-key" },
-        separator: { className: "hint-separator" },
+        root: { className: "bg-surface", style: { paint: { background: "canvas" } } },
+        key: { className: "bold" },
+        separator: { className: "underline" },
       },
     });
-    expect(hint.props.className).toBe("hint-root");
+    expect(hint.props.className).toBe("bg-surface");
     expect(hint.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 }, height: { kind: "cells", value: 1 } },
       paint: { background: "canvas" },
     });
     expect(textContent(hint)).toBe("Ctrl+K P …");
     expect(hint.props.semantics).toMatchObject({ value: "Ctrl+K P …" });
-    expect(hint.children[0]?.props.className).toBe("hint-key");
+    expect(hint.children[0]?.props.className).toBe("bold");
     expect(hint.children.every((child) => child.props.style === undefined)).toBe(true);
 
     expect(KeyHint({ columns: 1, route }).props.style).toMatchObject({

@@ -47,6 +47,12 @@ export function semanticRole(element: UIElement): string | null {
   return typeof role === "string" ? role : null;
 }
 
+export function semanticName(element: UIElement): string | null {
+  const semantics = propRecord(element.props.semantics);
+  const name = semantics?.name;
+  return typeof name === "string" ? name : null;
+}
+
 export function semanticValue(element: UIElement): string | null {
   const semantics = propRecord(element.props.semantics);
   const value = semantics?.value;

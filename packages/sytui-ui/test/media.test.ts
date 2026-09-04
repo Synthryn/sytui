@@ -205,17 +205,17 @@ describe("media surfaces", () => {
       generation: "14",
       lease,
       partStyles: {
-        content: { className: "image-content" },
-        root: { className: "image-root" },
+        content: { className: "fg-accent" },
+        root: { className: "bg-surface" },
       },
       source,
     });
 
-    expect(image.props.className).toBe("image-root");
+    expect(image.props.className).toBe("bg-surface");
     expect(childAt(image, 0)).toMatchObject({
       kind: "custom-surface",
       props: {
-        className: "image-content",
+        className: "fg-accent",
         crop: { height: 20, width: 30, x: 10, y: 5 },
         fit: "cover",
       },
@@ -230,11 +230,11 @@ describe("media surfaces", () => {
       bounds: BOUNDS,
       loading: true,
       loadingLabel: "fetching preview",
-      partStyles: { placeholder: { className: "image-placeholder" } },
+      partStyles: { placeholder: { className: "fg-muted" } },
     });
     expect(childAt(loading, 0)).toMatchObject({
       kind: "text",
-      props: { className: "image-placeholder", text: "fetching preview" },
+      props: { className: "fg-muted", text: "fetching preview" },
     });
     expect(loading.props.semantics).toMatchObject({
       description: "image loading",

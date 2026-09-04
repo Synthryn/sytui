@@ -124,7 +124,7 @@ describe("@sytui/ui Keymap", () => {
 
     expect(keymap.props.semantics).toMatchObject({ role: "region", name: "keymap help" });
     expect(list?.props.semantics).toMatchObject({ role: "list", name: "keymap help shortcuts" });
-    expect(list?.children.every((child) => child.props.semantics?.role === "region")).toBe(true);
+    expect(list?.children.every((child) => semanticRole(child) === "region")).toBe(true);
     expect(
       projectUi(keymap).nodes.filter((node) => node.semantics?.role === "listitem"),
     ).toHaveLength(3);
@@ -164,7 +164,6 @@ describe("@sytui/ui Keymap", () => {
       multiStroke: false,
     };
     const inspection: KeymapInspection = {
-      revision: 1,
       truncated: false,
       legend: [
         {
@@ -218,7 +217,7 @@ describe("@sytui/ui Keymap", () => {
 
     expect(row?.semantics?.description?.length).toBeLessThanOrEqual(MAX_KEYMAP_TEXT_LENGTH);
     expect(filterKeymapItems([hostile], "conflict")).toHaveLength(1);
-    expect(keymap.children.every((child) => child.props.semantics?.role !== "listitem")).toBe(true);
+    expect(keymap.children.every((child) => semanticRole(child) !== "listitem")).toBe(true);
   });
 
   it("exposes semantic empty and truncation statuses", () => {

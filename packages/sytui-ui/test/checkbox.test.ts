@@ -154,17 +154,17 @@ describe("@sytui/ui checkbox", () => {
       noColor: true,
       columns: 20,
       partStyles: {
-        root: { className: "checkbox-root", style: { layout: { gap: 2 } } },
-        content: { className: "checkbox-content" },
+        root: { className: "bg-surface", style: { layout: { gap: 2 } } },
+        content: { className: "bold" },
       },
     });
 
-    expect(checkbox.props.className).toContain("checkbox-root");
+    expect(checkbox.props.className).toContain("bg-surface");
     expect(checkbox.props.className).not.toContain("fg-text");
     expect(checkbox.props.style).toMatchObject({ layout: { direction: "row", gap: 2 } });
     expect(checkbox.children[0]?.props).toMatchObject({
       text: "[ ] save",
-      className: "checkbox-content",
+      className: "bold",
     });
   });
 

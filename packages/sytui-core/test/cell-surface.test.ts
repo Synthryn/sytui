@@ -132,7 +132,10 @@ describe("CellSurface facade", () => {
       ok: false,
     });
 
-    const cursor = { ...frame("界"), cursor: { column: 0, row: 0, shape: "bar", visible: true } };
+    const cursor = {
+      ...frame("界"),
+      cursor: { column: 0, row: 0, shape: "bar" as const, visible: true },
+    };
     expect(
       createCellSurface({ alt: "cursor", frame: cursor, protocol: "demo.cursor" }),
     ).toMatchObject({

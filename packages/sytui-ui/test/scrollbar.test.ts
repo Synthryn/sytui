@@ -8,7 +8,7 @@ import {
   createScrollBarModel,
   createScrollBarPointerState,
 } from "../src/index.ts";
-import { childAt, projectUi } from "./helpers.ts";
+import { childAt, projectUi, semanticName } from "./helpers.ts";
 
 function byId(element: UIElement, id: string): UIElement {
   const queue = [...element.children];
@@ -26,15 +26,7 @@ function byName(element: UIElement, name: string): UIElement {
   while (queue.length > 0) {
     const current = queue.shift();
     if (current === undefined) continue;
-    const semantics = current.props.semantics;
-    if (
-      semantics !== null &&
-      typeof semantics === "object" &&
-      !Array.isArray(semantics) &&
-      semantics.name === name
-    ) {
-      return current;
-    }
+    if (semanticName(current) === name) return current;
     queue.push(...current.children);
   }
   throw new Error(`missing ${name}`);

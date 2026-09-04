@@ -110,22 +110,22 @@ describe("Badge", () => {
       status: "danger",
       noColor: true,
       partStyles: {
-        root: { className: "badge-root", style: { paint: { background: "canvas" } } },
-        icon: { className: "badge-icon" },
-        label: { className: "badge-label" },
-        count: { className: "badge-count" },
-        remove: { className: "badge-remove" },
+        root: { className: "bg-surface", style: { paint: { background: "canvas" } } },
+        icon: { className: "fg-accent" },
+        label: { className: "bold" },
+        count: { className: "underline" },
+        remove: { className: "fg-danger" },
       },
       count: 2,
     });
 
     expect(textContent(badge)).toBe("[x] attention (2)");
-    expect(badge.props.className).toContain("badge-root");
+    expect(badge.props.className).toContain("bg-surface");
     expect(badge.props.className).not.toContain("fg-danger");
     expect(badge.props).toMatchObject({ style: { paint: { background: "canvas" } } });
-    expect(badge.children[0]?.props.className).toBe("badge-icon");
-    expect(badge.children[1]?.props.className).toBe("badge-label");
-    expect(badge.children[2]?.props.className).toBe("badge-count");
+    expect(badge.children[0]?.props.className).toBe("fg-accent");
+    expect(badge.children[1]?.props.className).toBe("bold");
+    expect(badge.children[2]?.props.className).toBe("underline");
   });
 
   it("reserves a one-cell row for tiny and forced-cell layouts", () => {
