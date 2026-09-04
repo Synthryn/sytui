@@ -11,6 +11,7 @@ import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   appendEmphasis,
   disableBindings,
+  fraction,
   mergeInteraction,
   mergeLayout,
   mergePaint,
@@ -46,6 +47,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     partStyles,
     ...rest
   } = props;
+  const safeLabel = boundedText(label, MAX_CONTROL_LABEL_LENGTH, "button");
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const unavailable = disabledByAuthoring(disabled, rootStyle, rest.semantics);
   const visualClassName = mergeUIClassName(
@@ -60,12 +62,19 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
         mergeUIClassName(visualClassName, sourceClassName),
         partStyles?.root?.className,
       ),
-      label,
-      style: mergeInteraction(rootStyle, { disabled: unavailable, focusable: true }),
-      semantics: withRole(withDisabled(rest.semantics, unavailable), role, label),
+      label: safeLabel,
+      style: mergeInteraction(
+        mergeLayout(rootStyle, {
+          direction: rootStyle?.layout?.direction ?? "row",
+          width: rootStyle?.layout?.width ?? fraction(1),
+          overflow: rootStyle?.layout?.overflow ?? "clip",
+        }),
+        { disabled: unavailable, focusable: true },
+      ),
+      semantics: withRole(withDisabled(rest.semantics, unavailable), role, safeLabel),
       bindings:
         bindings === undefined
-          ? actionBindings(commandId, label, unavailable, ["Enter", " "])
+          ? actionBindings(commandId, safeLabel, unavailable, ["Enter", " "])
           : unavailable
             ? disableBindings(bindings)
             : bindings,
