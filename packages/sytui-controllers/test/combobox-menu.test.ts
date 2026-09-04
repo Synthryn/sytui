@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { ComboboxController, ContextMenuController, type ControllerResult } from "../src/index.ts";
+import {
+  ComboboxController,
+  ContextMenuController,
+  MenuController,
+  type ControllerResult,
+} from "../src/index.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(`unexpected controller failure: ${result.error.code}`);
@@ -14,6 +19,27 @@ const items = [
 ] as const;
 
 describe("combobox and context-menu controllers", () => {
+  it("uses one bounded focus state for printable menu typeahead", () => {
+    const controller = new MenuController({
+      items: [
+        { id: "alpha", label: "Alpha" },
+        { id: "bravo", label: "Bravo" },
+        { id: "blocked", label: "Blocked", disabled: true },
+      ],
+    });
+
+    expect(value(controller.dispatch({ kind: "keyboard", key: "b" }))).toMatchObject({
+      commandId: "menu.typeahead",
+      snapshot: { activeId: "bravo", activeIndex: 1 },
+    });
+    expect(
+      value(controller.dispatch({ kind: "command", commandId: "menu.typeahead", text: "al" })),
+    ).toMatchObject({
+      commandId: "menu.typeahead",
+      snapshot: { activeId: "alpha", activeIndex: 0 },
+    });
+  });
+
   it("keeps query, open state, and selection on one bounded dispatch path", () => {
     const controller = new ComboboxController({ items, open: false });
 

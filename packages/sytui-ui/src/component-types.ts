@@ -12,7 +12,7 @@ import type {
   ContextMenuController,
   DialogController,
   ListController,
-  MenuController,
+  SelectionController,
   TableController,
   TabsController,
   TextInputController,
@@ -49,6 +49,9 @@ export type InputPartStyles = UIPartStyles<"root" | "input">;
 export type LayoutPartStyles = UIPartStyles<"root" | "content">;
 export type TabsPartStyles = UIPartStyles<"root" | "tablist" | "tab" | "tabpanel">;
 export type ListPartStyles = UIPartStyles<"root" | "item">;
+export type MenuPartStyles = UIPartStyles<
+  "root" | "content" | "item" | "submenu" | "indicator" | "shortcut"
+>;
 export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
 export type PopoverPartStyles = DialogPartStyles;
 export type StatusBarPartStyles = UIPartStyles<"root" | "item" | "value">;
@@ -183,7 +186,43 @@ export interface ListProps extends UICommonProps {
 }
 
 /** A menu item uses stable identity so action dispatch can avoid index plumbing. */
-export type MenuItem = ListItem;
+export interface MenuItem {
+  readonly id: UIKey;
+  readonly label?: string;
+  readonly description?: string;
+  readonly disabled?: boolean;
+  readonly selected?: boolean;
+  readonly commandId?: string;
+  readonly submenuCommandId?: string;
+  readonly submenuCloseCommandId?: string;
+  /** A caller-owned content replacement that remains cell-safe. */
+  readonly content?: UIChild;
+  /** A nested menu opened from this item. */
+  readonly submenu?: readonly MenuItem[];
+  /** Alias accepted for callers that model menus as child trees. */
+  readonly children?: readonly MenuItem[];
+  /** Optional menu item classification; omitted values are regular items. */
+  readonly kind?: "item" | "separator" | "group" | "checkbox" | "radio";
+  readonly type?: "item" | "separator" | "group" | "checkbox" | "radio";
+  readonly separator?: boolean;
+  /** Render a checked marker and expose checked semantic state. */
+  readonly checked?: boolean;
+  /** Render a radio marker; checked controls its selected state. */
+  readonly radio?: boolean;
+  readonly checkbox?: boolean;
+  readonly radioGroup?: string;
+  readonly group?: string;
+  /** Keyboard shortcut shown in the trailing shortcut part. */
+  readonly shortcut?: string;
+  /** Controlled visibility for a nested submenu. */
+  readonly submenuOpen?: boolean;
+  readonly open?: boolean;
+  readonly expanded?: boolean;
+  readonly submenuDelay?: number;
+  readonly submenuCloseDelay?: number;
+  /** Labelled group children (for kind/type = group). */
+  readonly items?: readonly MenuItem[];
+}
 
 export interface MenuProps extends UICommonProps {
   readonly label?: string;
@@ -195,9 +234,17 @@ export interface MenuProps extends UICommonProps {
   /** Adds arrow/Home/End routes to the active menu item. */
   readonly navigation?: boolean;
   /** Optional headless menu selection state. */
-  readonly controller?: MenuController;
+  readonly controller?: SelectionController;
   readonly selectCommandId?: string;
   readonly closeCommandId?: string;
+  readonly submenuCommandId?: string;
+  readonly submenuCloseCommandId?: string;
+  /** Advertise printable-key routes on the active item. */
+  readonly typeahead?: boolean;
+  /** Bounded, deterministic delay metadata for pointer submenu opens. */
+  readonly submenuDelay?: number;
+  readonly submenuCloseDelay?: number;
+  readonly partStyles?: MenuPartStyles;
   /** Semantic surface role; listboxes expose options instead of menuitems. */
   readonly role?: "menu" | "listbox";
 }

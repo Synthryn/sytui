@@ -35,6 +35,7 @@ import {
   validAnchor,
   validateOptionalTargetId,
 } from "./selection-model.ts";
+import { dispatchMenuInput } from "./menu-controller.ts";
 
 export type SelectionMode = "single" | "multiple";
 
@@ -828,5 +829,19 @@ function nextEnabledIndex(
 }
 
 export class ListController extends SelectionController {}
-export class MenuController extends SelectionController {}
+
+/** Selection state with bounded printable-key navigation for menu surfaces. */
+export class MenuController extends SelectionController {
+  #typeahead = "";
+
+  override dispatch(input: ControllerInput): ControllerResult<SelectionDispatch> {
+    const dispatched = dispatchMenuInput(this, input, this.#typeahead, () => {
+      this.#typeahead = "";
+      return super.dispatch(input);
+    });
+    this.#typeahead = dispatched.query;
+    return dispatched.result;
+  }
+}
+
 export class TableController extends SelectionController {}

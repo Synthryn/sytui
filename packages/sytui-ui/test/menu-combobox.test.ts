@@ -25,6 +25,64 @@ function controllerItems(): readonly ControllerItem[] {
 }
 
 describe("navigation catalogue", () => {
+  it("projects grouped, checkable, and nested entries with cell-safe parts", () => {
+    const menu = Menu({
+      id: "file-menu",
+      typeahead: true,
+      partStyles: {
+        content: { className: "fg-accent" },
+        indicator: { className: "bold" },
+        shortcut: { className: "fg-muted" },
+        submenu: { className: "bg-raised" },
+      },
+      items: [
+        {
+          id: "file-group",
+          kind: "group",
+          label: "File",
+          items: [
+            { id: "new", label: "New", shortcut: "Ctrl+N" },
+            {
+              id: "recent",
+              label: "Recent",
+              submenuOpen: true,
+              submenu: [{ id: "one", label: "One" }],
+            },
+          ],
+        },
+        { id: "divider", kind: "separator" },
+        { id: "autosave", label: "Autosave", kind: "checkbox", checked: true },
+        { id: "mode", label: "Mode", kind: "radio", checked: false },
+      ],
+    });
+    expect(menu.props).toMatchObject({
+      semantics: {
+        role: "menu",
+        relationships: [
+          "file-menu:menu-group:key-file-group",
+          "file-menu:menu-separator:key-divider",
+          "file-menu:menu-item:key-autosave",
+          "file-menu:menu-item:key-mode",
+        ],
+      },
+    });
+    const group = childAt(menu, 0);
+    const groupEntry = childAt(group, 2);
+    const submenu = childAt(group, 3);
+    expect(group.props.semantics).toMatchObject({ role: "region" });
+    expect(groupEntry.props.semantics).toMatchObject({
+      role: "menuitem",
+      state: { expanded: true },
+    });
+    expect(submenu).toMatchObject({
+      kind: "overlay",
+      props: { anchorId: "file-menu:menu-item:key-recent" },
+    });
+    expect(childAt(menu, 1).props.semantics).toMatchObject({ role: "separator" });
+    expect(childAt(menu, 2).props.semantics).toMatchObject({ state: { checked: true } });
+    expect(childAt(menu, 3).props.semantics).toMatchObject({ state: { checked: false } });
+  });
+
   it("renders menu items as semantic menuitems with roving keyboard and pointer routes", () => {
     const controller = new MenuController({
       items: controllerItems(),
