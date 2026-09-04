@@ -16,7 +16,7 @@ import {
 } from "./text-input-commands.ts";
 import {
   documentInputBoundary,
-  editHistory,
+  prepareEditHistory,
   documentInputLineBoundary,
   documentInputValidateCompositionCursor,
   documentInputValidateCompositionSelection,
@@ -611,27 +611,25 @@ export class DocumentEditorInputController {
     anchorBefore: number,
     compositionCursor = text.length,
   ): DocumentResult<DocumentEditorInputSnapshot> {
-    const before = this.#editor.readText(range);
-    if (!before.ok) return before;
+    const prepared = prepareEditHistory(this.#editor, range, text, compositionCursor);
+    if (!prepared.ok) return prepared;
     if (this.#historyInvalidated) {
       this.#undoStack = [];
       this.#redoStack = [];
       this.#historyInvalidated = false;
     }
-    const result = this.replace(range, text);
+    const result = this.replace(range, text, prepared.value.revision);
     if (!result.ok) return result;
     if (result.value.revision === this.#snapshot.revision) return success(this.#snapshot);
-    const history = editHistory(this.#editor, range, text, before.value, compositionCursor);
-    if (!history.ok) return history;
     this.pushHistory({
-      ...history.value,
+      ...prepared.value.history,
       cursorBefore,
       anchorBefore,
-      cursorAfter: history.value.cursor,
-      anchorAfter: history.value.cursor,
+      cursorAfter: prepared.value.history.cursor,
+      anchorAfter: prepared.value.history.cursor,
       revisionAfter: result.value.revision,
     });
-    this.#cursor = this.#anchor = history.value.cursor;
+    this.#cursor = this.#anchor = prepared.value.history.cursor;
     this.#preferredColumn = undefined;
     return this.commitInteraction();
   }

@@ -620,6 +620,26 @@ describe("DocumentEditorInputController", () => {
     }
   });
 
+  it("prepares bounded paste history before mutating the document", () => {
+    const editor = new DocumentEditorController(
+      DocumentSource.fromString("ab", { maxWindowLength: 2 }),
+    );
+    const input = new DocumentEditorInputController({ editor, cursor: 1 });
+
+    expect(
+      input.dispatch({ kind: "command", commandId: "input.paste", text: "XYZ" }),
+    ).toMatchObject({
+      ok: true,
+      value: { snapshot: { revision: 1n, length: 5, cursor: 4, canUndo: true } },
+    });
+    expect(editor.snapshot).toMatchObject({ revision: 1n, length: 5 });
+    expect(input.undo()).toMatchObject({
+      ok: true,
+      value: { revision: 2n, length: 2, cursor: 1, canUndo: false, canRedo: true },
+    });
+    expect(editor.readText({ start: 0, end: 2 })).toMatchObject({ ok: true, value: "ab" });
+  });
+
   it("keeps navigation bounded for a very large virtual line", () => {
     const editor = new DocumentEditorController({
       length: MAX_DOCUMENT_WINDOW_LENGTH * 2,

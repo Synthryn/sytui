@@ -220,7 +220,7 @@ export function documentInputValidateOffset(
 
 /** Snap a post-edit caret to the next complete grapheme boundary. */
 export function documentInputCeilingBoundary(
-  editor: DocumentEditorController,
+  editor: DocumentInputReader,
   offset: number,
   operation: string,
 ): DocumentResult<number> {
@@ -246,7 +246,7 @@ export function documentInputCeilingBoundary(
 
 /** Snap a post-edit range start to the previous complete grapheme boundary. */
 export function documentInputFloorBoundary(
-  editor: DocumentEditorController,
+  editor: DocumentInputReader,
   offset: number,
   operation: string,
 ): DocumentResult<number> {
@@ -281,23 +281,49 @@ export interface DocumentInputEditHistory {
   readonly cursor: number;
 }
 
-export function editHistory(
+export interface PreparedDocumentInputEdit {
+  readonly revision: bigint;
+  readonly history: DocumentInputEditHistory;
+}
+
+interface DocumentInputReader {
+  readonly snapshot: Readonly<{ readonly length: number }>;
+  readonly source: Readonly<{ readonly maxWindowLength: number }>;
+  readText(range: DocumentRange): DocumentResult<string>;
+}
+
+export function prepareEditHistory(
   editor: DocumentEditorController,
   range: DocumentRange,
   text: string,
-  beforeText: string,
   compositionCursor: number,
-): DocumentResult<DocumentInputEditHistory> {
-  const afterStart = documentInputFloorBoundary(editor, range.start, "editor-input.insert");
+): DocumentResult<PreparedDocumentInputEdit> {
+  const revision = editor.snapshot.revision;
+  const before = editor.readText(range, revision);
+  if (!before.ok) return before;
+  if (before.value === text) {
+    return success({
+      revision,
+      history: {
+        beforeRange: range,
+        beforeText: before.value,
+        afterRange: { start: range.start, end: range.start + text.length },
+        afterText: text,
+        cursor: range.start + compositionCursor,
+      },
+    });
+  }
+  const preview = editPreview(editor, range, text, revision);
+  const afterStart = documentInputFloorBoundary(preview, range.start, "editor-input.insert");
   if (!afterStart.ok) return afterStart;
   const afterEnd = documentInputCeilingBoundary(
-    editor,
+    preview,
     range.start + text.length,
     "editor-input.insert",
   );
   if (!afterEnd.ok) return afterEnd;
   const afterRange = { start: afterStart.value, end: afterEnd.value };
-  const after = editor.readText(afterRange);
+  const after = preview.readText(afterRange);
   if (!after.ok) return after;
   const insertedOffset = range.start - afterRange.start;
   const beforeRange = {
@@ -305,23 +331,66 @@ export function editHistory(
     end: afterRange.end - (text.length - (range.end - range.start)),
   };
   const cursor = documentInputCeilingBoundary(
-    editor,
+    preview,
     range.start + compositionCursor,
     "editor-input.insert",
   );
   if (!cursor.ok) return cursor;
-  return success(
-    Object.freeze({
+  return success({
+    revision,
+    history: Object.freeze({
       beforeRange,
       beforeText:
         after.value.slice(0, insertedOffset) +
-        beforeText +
+        before.value +
         after.value.slice(insertedOffset + text.length),
       afterRange,
       afterText: after.value,
       cursor: cursor.value,
     }),
-  );
+  });
+}
+
+function editPreview(
+  editor: DocumentEditorController,
+  range: DocumentRange,
+  text: string,
+  expectedRevision: bigint,
+): DocumentInputReader {
+  const insertedEnd = range.start + text.length;
+  const length = editor.snapshot.length + text.length - (range.end - range.start);
+  return {
+    snapshot: { length },
+    source: editor.source,
+    readText(requested) {
+      let value = "";
+      const prefixEnd = Math.min(requested.end, range.start);
+      if (requested.start < prefixEnd) {
+        const prefix = editor.readText(
+          { start: requested.start, end: prefixEnd },
+          expectedRevision,
+        );
+        if (!prefix.ok) return prefix;
+        value += prefix.value;
+      }
+      const textStart = Math.max(requested.start, range.start);
+      const textEnd = Math.min(requested.end, insertedEnd);
+      if (textStart < textEnd) value += text.slice(textStart - range.start, textEnd - range.start);
+      if (requested.end > insertedEnd) {
+        const suffixStart = Math.max(requested.start, insertedEnd);
+        const suffix = editor.readText(
+          {
+            start: range.end + suffixStart - insertedEnd,
+            end: range.end + requested.end - insertedEnd,
+          },
+          expectedRevision,
+        );
+        if (!suffix.ok) return suffix;
+        value += suffix.value;
+      }
+      return success(value);
+    },
+  };
 }
 
 export function documentInputValidateCompositionCursor(
@@ -396,7 +465,7 @@ export function documentInputValidateCompositionSelection(
 }
 
 function documentInputGraphemeWindow(
-  editor: DocumentEditorController,
+  editor: DocumentInputReader,
   offset: number,
   operation: string,
 ): DocumentResult<{
