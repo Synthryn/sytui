@@ -15,6 +15,7 @@ const CUSTOM_PAINT_REGISTRY_REGISTRATIONS = new WeakMap<
   object,
   Map<string, CustomPaintRegistration>
 >();
+const CUSTOM_PAINT_NODES = new WeakSet<object>();
 
 /** Stable identity for the typed custom PaintIR contract. */
 export const CUSTOM_PAINT_CONTRACT_ID = "sytui.custom-paint" as const;
@@ -542,7 +543,7 @@ function nativeNode(
   ) {
     throw new TypeError("native custom paint node disagreed with its request");
   }
-  return FREEZE({
+  const node = FREEZE({
     bounds,
     clip,
     contractId: CUSTOM_PAINT_CONTRACT_ID,
@@ -564,6 +565,13 @@ function nativeNode(
       "visibleBounds",
     ),
   });
+  CUSTOM_PAINT_NODES.add(node);
+  return node;
+}
+
+/** Return true only for nodes issued by a core custom PaintIR registry. */
+export function isRegisteredCustomPaintNode(value: unknown): value is CustomPaintNode {
+  return value !== null && typeof value === "object" && CUSTOM_PAINT_NODES.has(value);
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

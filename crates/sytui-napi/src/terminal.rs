@@ -16,14 +16,14 @@ use std::time::{Duration, Instant};
 
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    GeometryProbe, GeometryProbeKind, InputEvent, InputReplyKind, KittyFrameBridge,
-    KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
-    KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe, MAX_KITTY_IN_FLIGHT_UPLOADS,
-    PhysicalTerminal, PhysicalTerminalPlatform, PlatformError, ProbeEventSink, ProbeGeneration,
-    ProbeStart, ProbeSubmission, SessionError, TerminalCapabilities, TerminalInputEvent,
-    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WritePolicy,
-    WriteReceipt,
+    CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, InputEvent,
+    InputReplyKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement,
+    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe,
+    MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform, PlatformError,
+    ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
+    TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
+    TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferMedia, TransferRoute,
+    TransferRouteEvidence, WritePolicy, WriteReceipt,
 };
 
 use crate::{BindingError, BindingResult};
@@ -1267,6 +1267,26 @@ impl NativeTerminal {
         })
     }
 
+    /// Return the stricter evidence required by a retained RGBA placement.
+    pub(super) fn trusted_pixel_surface_geometry(&self) -> Option<KittyFrameGeometry> {
+        let evidence = self.trusted_graphics_evidence()?;
+        if !evidence.graphics.encoding.supports_encoding(GraphicsEncoding::RawRgba)
+            || !evidence.graphics.transfer.supports(TransferMedia::Direct)
+            || !evidence.graphics.composition.supports(CompositionFeature::StaticComposition)
+        {
+            return None;
+        }
+        #[cfg(test)]
+        if self.is_headless() && !self.test_graphics {
+            return None;
+        }
+        #[cfg(not(test))]
+        if self.is_headless() {
+            return None;
+        }
+        self.trusted_graphics_geometry()
+    }
+
     #[cfg(test)]
     #[expect(
         clippy::too_many_arguments,
@@ -1384,6 +1404,8 @@ impl NativeTerminal {
             geometry,
             graphics: {
                 let mut graphics = graphics;
+                graphics.encoding =
+                    sytui_terminal::GraphicsCapabilityProfile::partial(generation.session());
                 graphics.composition =
                     sytui_terminal::CompositionCapabilities::supported(generation.session());
                 graphics
@@ -2337,6 +2359,8 @@ mod tests {
     };
     use sytui_terminal::{InputEvent, InputReplyKind, TerminalIoError};
 
+    use crate::pixel_surface::PixelSurfaceLedger;
+
     use super::{
         CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, NativeTerminalBackend,
         OutputDelayHook, RUNTIME_KITTY_REPLY_DEADLINE_MS, TerminalSize,
@@ -2665,6 +2689,57 @@ mod tests {
     }
 
     #[test]
+    fn commit_time_kitty_timeout_revokes_pixel_surface_authority() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal.test_graphics = true;
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("trusted test evidence");
+        let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
+        evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(7);
+        evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(7);
+
+        let ledger = PixelSurfaceLedger::new(1);
+        ledger
+            .update_authority(terminal.trusted_pixel_surface_geometry())
+            .expect("initial authority");
+        assert!(ledger.capability().is_ok());
+        let commit_epoch = ledger.invalidate_authority(1).expect("commit invalidation");
+        terminal
+            .write_committed_graphics_frame(
+                b"",
+                Some(&committed_graphics_fixture(0)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("graphics frame");
+        let _ = terminal.take_output(usize::MAX).expect("initial output");
+        assert!(
+            ledger
+                .complete_authority_operation(
+                    commit_epoch,
+                    terminal.trusted_pixel_surface_geometry(),
+                )
+                .expect("commit publication")
+        );
+        assert!(ledger.capability().is_ok());
+
+        let timeout_epoch = ledger.invalidate_authority(1).expect("timeout invalidation");
+        terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
+        terminal.poll_runtime_kitty_replies_now().expect("required reply timeout poll");
+        assert!(
+            ledger
+                .complete_authority_operation(
+                    timeout_epoch,
+                    terminal.trusted_pixel_surface_geometry(),
+                )
+                .expect("timeout publication")
+        );
+        assert!(ledger.capability().is_err());
+    }
+
+    #[test]
     fn earlier_runtime_kitty_failure_cleans_later_frame_candidates() {
         let mut terminal =
             NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
@@ -2972,6 +3047,21 @@ mod tests {
 
         assert_eq!(terminal.resize(100, 30).expect("resize"), TerminalSize::new(100, 30));
         assert_eq!(terminal.resize(120, 40).expect("second resize"), TerminalSize::new(120, 40));
+    }
+
+    #[test]
+    fn pixel_surface_authority_requires_more_than_media_only_evidence() {
+        let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
+        terminal.test_graphics = true;
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 80, 24, 8, 16, 640, 384)
+            .expect("trusted test evidence");
+        assert!(terminal.trusted_pixel_surface_geometry().is_none());
+
+        let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
+        evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(7);
+        evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(7);
+        assert!(terminal.trusted_pixel_surface_geometry().is_some());
     }
 
     #[test]
