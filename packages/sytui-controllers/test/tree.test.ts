@@ -175,6 +175,58 @@ describe("TreeController", () => {
     ).toMatchObject({ commandId: "tree.parent", snapshot: { activeId: "root" } });
   });
 
+  it("moves to the next enabled label for keyboard and explicit typeahead", () => {
+    const controller = new TreeController({
+      items: [
+        { id: "alpha", label: "Alpha" },
+        { id: "branch", label: "Branch" },
+        { id: "disabled", label: "Branch copy", disabled: true },
+        { id: "beta", label: "Beta" },
+      ],
+    });
+
+    expect(requireSuccess(controller.dispatch({ kind: "keyboard", key: "b" }))).toMatchObject({
+      commandId: "tree.typeahead",
+      snapshot: { activeId: "branch" },
+    });
+    expect(
+      requireSuccess(
+        controller.dispatch({ kind: "command", commandId: "tree.typeahead", text: "be" }),
+      ),
+    ).toMatchObject({ commandId: "tree.typeahead", snapshot: { activeId: "beta" } });
+    expect(requireSuccess(controller.dispatch({ kind: "keyboard", key: "b" }))).toMatchObject({
+      commandId: "tree.typeahead",
+      snapshot: { activeId: "branch" },
+    });
+    expect(controller.dispatch({ kind: "command", commandId: "tree.typeahead" })).toMatchObject({
+      ok: false,
+      error: { code: "controller-invalid-input" },
+    });
+  });
+
+  it("keeps lazy state visible while loading and hides stale children on error", () => {
+    const controller = new TreeController({
+      items: [{ id: "root", label: "Root", hasChildren: true, expanded: true }],
+    });
+    expect(controller.snapshot.visibleItems).toEqual([
+      expect.objectContaining({ id: "root", state: "unloaded", expanded: true }),
+    ]);
+    expect(requireSuccess(controller.setLoading("root"))).toMatchObject({
+      visibleItems: [expect.objectContaining({ id: "root", state: "loading", error: null })],
+    });
+    expect(
+      requireSuccess(controller.setChildren("root", [{ id: "child", label: "Child" }])),
+    ).toMatchObject({
+      visibleItems: [
+        expect.objectContaining({ id: "root", state: "ready", expanded: true }),
+        expect.objectContaining({ id: "child", parentId: "root" }),
+      ],
+    });
+    expect(requireSuccess(controller.setError("root", "offline"))).toMatchObject({
+      visibleItems: [expect.objectContaining({ id: "root", state: "error", error: "offline" })],
+    });
+  });
+
   it("commits disabled and label changes during a bounded resize replacement", () => {
     const controller = new TreeController({
       items: [

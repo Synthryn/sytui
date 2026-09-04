@@ -46,6 +46,7 @@ const SEMANTICS: Readonly<
   Switch: ["switch"],
   Tabs: ["region", "tablist", "tab", "tabpanel"],
   List: ["list", "listitem"],
+  Tree: ["tree", "treeitem"],
   Table: ["grid", "row", "cell"],
   Dialog: ["dialog"],
   Popover: ["dialog", "region"],
@@ -53,6 +54,7 @@ const SEMANTICS: Readonly<
   StatusBar: ["status", "button"],
   StatusState: ["status"],
   ResizableRegion: ["region", "separator"],
+  ScrollBar: ["region", "separator"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -60,6 +62,7 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   Input: ["root", "input"],
   Tabs: ["root", "tablist", "tab", "tabpanel"],
   List: ["root", "item"],
+  Tree: ["root", "node", "disclosure", "indent", "icon", "label", "empty"],
   SplitPane: ["root", "primary", "divider", "secondary"],
   Table: ["root", "header", "body", "row", "cell", "separator", "empty", "loading"],
   VirtualizedList: ["root", "viewport", "item", "placeholder"],
@@ -69,6 +72,7 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   StatusBar: ["root", "item", "value"],
   StatusState: ["root", "message", "description"],
   ResizableRegion: ["root", "content", "handle"],
+  ScrollBar: ["root", "track", "thumb", "corner"],
 });
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
@@ -76,6 +80,7 @@ const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> =
   Input: ["focus", "blur", "input", "change"],
   Tabs: ["focus", "blur", "select", "change"],
   List: ["focus", "blur", "select", "scroll"],
+  Tree: ["focus", "blur", "select", "scroll", "change"],
   SplitPane: ["focus", "blur", "change"],
   Dialog: ["open", "close", "focus"],
   Popover: ["open", "close", "focus"],
@@ -83,6 +88,7 @@ const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> =
   StatusBar: ["update", "activate"],
   StatusState: ["update"],
   ResizableRegion: ["focus", "blur", "change"],
+  ScrollBar: ["focus", "blur", "change", "scroll"],
 });
 
 export function registerCatalogueComponents(components: Readonly<Record<string, unknown>>): void {

@@ -21,6 +21,7 @@ import {
   selectedIdsFromItems,
   targetIndex,
   treeCommand,
+  typeaheadIndex,
   updateExpanded,
   updateTreeItem,
   validateTreeItems,
@@ -434,6 +435,10 @@ export class TreeController extends ControllerBase<TreeSnapshot> {
     if (command.kind === "move") {
       const nextIndex = adjacentEnabled(current.visibleItems, activeIndex, command.delta);
       return this.moveTo(nextIndex, command.extend);
+    }
+    if (command.kind === "typeahead") {
+      const nextIndex = typeaheadIndex(current.visibleItems, activeIndex, command.text);
+      return nextIndex < 0 ? this.noop(activeId) : this.moveTo(nextIndex, false);
     }
     if (command.kind === "parent") {
       if (target.hasChildren && target.expanded)

@@ -28,7 +28,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.4" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.5" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -104,6 +104,35 @@ describe("versioned component catalogue", () => {
     expect(getCatalogueContract("Tabs")).toMatchObject({
       parts: ["root", "tablist", "tab", "tabpanel"],
       semantics: ["region", "tablist", "tab", "tabpanel"],
+    });
+    expect(getCatalogueComponent("ScrollBar")).toMatchObject({
+      name: "ScrollBar",
+      props: [
+        "label",
+        "model",
+        "scrollbar",
+        "controller",
+        "contentSize",
+        "viewportSize",
+        "offset",
+        "trackSize",
+        "columns",
+        "rows",
+        "orientation",
+        "visibility",
+        "disabled",
+        "scrollCommandId",
+        "trackCommandId",
+        "dragCommandId",
+        "showCorner",
+        "partStyles",
+      ],
+      states: ["default", "focused", "dragging", "disabled"],
+    });
+    expect(getCatalogueContract("ScrollBar")).toMatchObject({
+      parts: ["root", "track", "thumb", "corner"],
+      events: ["focus", "blur", "change", "scroll"],
+      semantics: ["region", "separator"],
     });
     expect(getCatalogueContract("DocumentEditorView")).toBe(getCatalogueContract("DocumentEditor"));
   });

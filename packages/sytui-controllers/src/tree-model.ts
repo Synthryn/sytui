@@ -35,6 +35,11 @@ export type TreeCommand =
       readonly commandId: string;
     }>
   | Readonly<{
+      readonly kind: "typeahead";
+      readonly text: string;
+      readonly commandId: string;
+    }>
+  | Readonly<{
       readonly kind: "select";
       readonly toggle: boolean;
       readonly extend: boolean;
@@ -57,7 +62,7 @@ export function treeCommand(input: ControllerInput): ControllerResult<TreeComman
     return failure(invalidInput("tree.dispatch", "invalid", "a tree controller input"));
   }
   if (input.kind === "command") {
-    return treeCommandInput(input.commandId, input.amount, input.modifiers);
+    return treeCommandInput(input.commandId, input.amount, input.modifiers, input.text);
   }
   if (input.kind === "keyboard") return treeKeyboardCommand(input.key, input.modifiers);
   return treePointerCommand(input.gesture, input.delta, input.modifiers);
@@ -67,6 +72,7 @@ export function treeCommandInput(
   commandId: string,
   amount?: number,
   modifiers?: readonly ("alt" | "control" | "meta" | "shift")[],
+  text?: string,
 ): ControllerResult<TreeCommand> {
   const toggle = modifiers?.includes("control") === true || modifiers?.includes("meta") === true;
   const extend = modifiers?.includes("shift") === true;
@@ -89,6 +95,8 @@ export function treeCommandInput(
       return success({ kind: "expand", commandId });
     case "tree.collapse":
       return success({ kind: "collapse", commandId });
+    case "tree.typeahead":
+      return typeaheadCommand(text, commandId);
     case "tree.select":
       return success({ kind: "select", toggle, extend, commandId });
     case "tree.toggle-select":
@@ -142,10 +150,47 @@ function treeKeyboardCommand(
     case "A":
       return toggle
         ? success({ kind: "select-all", commandId: "tree.select-all" })
-        : failure(invalidInput("tree.keyboard", key, "a supported tree key"));
+        : typeaheadKey(key, modifiers);
     default:
-      return failure(invalidInput("tree.keyboard", key, "a supported tree key"));
+      return typeaheadKey(key, modifiers);
   }
+}
+
+function typeaheadCommand(
+  text: string | undefined,
+  commandId: string,
+): ControllerResult<TreeCommand> {
+  if (!isPrintableText(text)) {
+    return failure(invalidInput("tree.typeahead", "invalid", "bounded printable typeahead text"));
+  }
+  return success({ kind: "typeahead", text, commandId });
+}
+
+function typeaheadKey(
+  key: string,
+  modifiers: readonly ("alt" | "control" | "meta" | "shift")[] | undefined,
+): ControllerResult<TreeCommand> {
+  if (modifiers?.includes("control") || modifiers?.includes("meta") || modifiers?.includes("alt")) {
+    return failure(invalidInput("tree.keyboard", key, "a supported tree key"));
+  }
+  return typeaheadCommand(key, "tree.typeahead");
+}
+
+function isPrintableText(value: string | undefined): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 65_536) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
+      if (index + 1 >= value.length) return false;
+      const next = value.charCodeAt(index + 1);
+      if (next < 0xdc00 || next > 0xdfff) return false;
+      index += 1;
+      continue;
+    }
+    if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) return false;
+    if (codeUnit < 0x20 || (codeUnit >= 0x7f && codeUnit <= 0x9f)) return false;
+  }
+  return true;
 }
 
 function treePointerCommand(
@@ -375,6 +420,26 @@ export function firstChildIndex(
     if (candidate === undefined || candidate.depth <= activeDepth) break;
     if (candidate.depth === activeDepth + 1 && candidate.parentId === parentId) {
       if (!candidate.disabled) return index;
+    }
+  }
+  return -1;
+}
+
+/** Find the next visible enabled label beginning with a bounded query. */
+export function typeaheadIndex(
+  visible: readonly TreeVisibleItem[],
+  currentIndex: number,
+  text: string,
+): number {
+  if (visible.length === 0 || text.length === 0 || text.length > 65_536) return -1;
+  const query = text.toLowerCase();
+  const start =
+    currentIndex < 0 ? visible.length - 1 : currentIndex >= visible.length ? 0 : currentIndex;
+  for (let offset = 1; offset <= visible.length; offset += 1) {
+    const index = (start + offset) % visible.length;
+    const item = visible[index];
+    if (item !== undefined && !item.disabled && item.label.toLowerCase().startsWith(query)) {
+      return index;
     }
   }
   return -1;

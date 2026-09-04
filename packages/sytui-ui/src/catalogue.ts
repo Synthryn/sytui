@@ -17,7 +17,7 @@ export { StatusBar } from "./catalogue/status.ts";
 export type { CatalogueTone, StatusBarItem, StatusBarProps } from "./catalogue/status.ts";
 
 export { Tree } from "./catalogue/tree.ts";
-export type { TreeItem, TreeProps } from "./catalogue/tree.ts";
+export type { TreeItem, TreeItemState, TreePartStyles, TreeProps } from "./catalogue/tree.ts";
 
 export {
   Inspector,
