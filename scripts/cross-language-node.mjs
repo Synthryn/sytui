@@ -107,7 +107,10 @@ function errorSnapshot(stimulus) {
   let limitRejected = false;
   try {
     new IncrementalComponentReconciler().reconcile(scene(stimulus, "x".repeat(65537)));
-  } catch {
+  } catch (error) {
+    if (!hasCode(error, "batch-limit")) {
+      fail("Node limit probe raised an unexpected error");
+    }
     limitRejected = true;
   }
   let versionRejected = false;
@@ -128,13 +131,20 @@ function errorSnapshot(stimulus) {
         7,
       ]),
     );
-  } catch {
+  } catch (error) {
+    if (!hasCode(error, "invalid-revision")) {
+      fail("Node revision probe raised an unexpected error");
+    }
     versionRejected = true;
   }
   return {
     invalidVersion: { rejected: versionRejected },
     limit: { rejected: limitRejected },
   };
+}
+
+function hasCode(error, code) {
+  return error !== null && typeof error === "object" && error.code === code;
 }
 
 function readJson(path) {
