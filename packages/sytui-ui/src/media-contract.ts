@@ -15,6 +15,12 @@ export const MEDIA_SURFACE_PROTOCOL = "sytui.media/0.1";
 
 /** Maximum decoded pixel count a host decoder may be asked to materialize. */
 export const MAX_MEDIA_DECODE_PIXELS = 4 * 1024 * 1024;
+/** Maximum intrinsic width or height retained in a media resource descriptor. */
+export const MAX_MEDIA_RESOURCE_DIMENSION = 4_096;
+/** Maximum intrinsic pixel area retained in a media resource descriptor. */
+export const MAX_MEDIA_RESOURCE_PIXELS = MAX_MEDIA_DECODE_PIXELS;
+/** Maximum UTF-16 code units retained for media alternative text. */
+export const MAX_MEDIA_ALT_LENGTH = 16_384;
 /** Maximum terminal-cell bound for one media surface edge. */
 export const MAX_MEDIA_DIMENSION = 512;
 /** Maximum terminal-cell area for one media surface. */
@@ -29,6 +35,10 @@ export interface MediaSource {
   readonly mimeType: MediaMimeType;
   /** Standard base64 without whitespace or data-URI prefixes. */
   readonly data: string;
+  /** Optional intrinsic width in pixels, bounded before host decoding. */
+  readonly width?: number;
+  /** Optional intrinsic height in pixels, bounded before host decoding. */
+  readonly height?: number;
 }
 
 /** Cleanup failure retaining the host leases that still need recovery. */
@@ -49,6 +59,7 @@ export class MediaInputError extends Error {
     | "invalid-media-bounds"
     | "invalid-media-capabilities"
     | "invalid-media-cancellation"
+    | "invalid-media-dimensions"
     | "invalid-media-lease"
     | "invalid-media-mime"
     | "invalid-media-payload"
@@ -72,9 +83,13 @@ export class MediaInputError extends Error {
 export function createMediaSource(input: MediaSource): MediaSource {
   let mimeType: unknown;
   let data: unknown;
+  let width: unknown;
+  let height: unknown;
   try {
     mimeType = input?.mimeType;
     data = input?.data;
+    width = input?.width;
+    height = input?.height;
   } catch {
     throw new MediaInputError(
       "invalid-media-payload",
@@ -113,7 +128,43 @@ export function createMediaSource(input: MediaSource): MediaSource {
       "resize or compress the image before passing it to SyTUI",
     );
   }
-  return Object.freeze({ data, mimeType });
+  if (!validResourceDimensions(width, height)) {
+    throw new MediaInputError(
+      "invalid-media-dimensions",
+      `positive intrinsic dimensions up to ${String(MAX_MEDIA_RESOURCE_DIMENSION)} pixels per edge and ${String(MAX_MEDIA_RESOURCE_PIXELS)} pixels total`,
+      "invalid intrinsic media dimensions",
+      "provide bounded width and height metadata or omit both fields",
+    );
+  }
+  const normalizedWidth = typeof width === "number" ? width : undefined;
+  const normalizedHeight = typeof height === "number" ? height : undefined;
+  if (normalizedWidth !== undefined && normalizedHeight !== undefined) {
+    return Object.freeze({ data, height: normalizedHeight, mimeType, width: normalizedWidth });
+  }
+  return Object.freeze({
+    data,
+    mimeType,
+  });
+}
+
+/** Compatibility spelling for callers that name the payload a resource. */
+export type MediaResourceDescriptor = MediaSource;
+
+function validResourceDimensions(width: unknown, height: unknown): boolean {
+  if (width === undefined && height === undefined) return true;
+  if (
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > MAX_MEDIA_RESOURCE_DIMENSION ||
+    height > MAX_MEDIA_RESOURCE_DIMENSION
+  ) {
+    return false;
+  }
+  return width * height <= MAX_MEDIA_RESOURCE_PIXELS;
 }
 
 function isCanonicalBase64(value: string): boolean {

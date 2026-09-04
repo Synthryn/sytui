@@ -8,8 +8,13 @@ import {
 import { cells, mergeLayout, withRole } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
-import { MEDIA_SURFACE_PROTOCOL, type MediaSource } from "./media-contract.ts";
 import {
+  MEDIA_SURFACE_PROTOCOL,
+  type MediaResourceDescriptor,
+  type MediaSource,
+} from "./media-contract.ts";
+import {
+  boundedAlt,
   hasValidBounds,
   isMatchingMediaLease,
   normalizedBounds,
@@ -24,18 +29,34 @@ export {
   MAX_MEDIA_DECODE_PIXELS,
   MAX_MEDIA_DIMENSION,
   MAX_MEDIA_PAYLOAD_BYTES,
+  MAX_MEDIA_ALT_LENGTH,
+  MAX_MEDIA_RESOURCE_DIMENSION,
+  MAX_MEDIA_RESOURCE_PIXELS,
   MAX_MEDIA_RELEASE_ATTEMPTS,
   MAX_MEDIA_SURFACE_CELLS,
   MediaCleanupError,
   MediaInputError,
 } from "./media-contract.ts";
-export type { MediaMimeType, MediaSource } from "./media-contract.ts";
+export type { MediaMimeType, MediaResourceDescriptor, MediaSource } from "./media-contract.ts";
 
 /** Explicit terminal-cell bounds reserved for a media surface. */
 export interface MediaBounds {
   readonly columns: number;
   readonly rows: number;
 }
+
+/** Generic backend-neutral intent shared by media and image aliases. */
+export interface MediaIntent {
+  readonly alt: string;
+  readonly bounds: MediaBounds;
+  readonly fallback?: string;
+  readonly forceCell?: boolean;
+  readonly profile?: MediaProfile;
+  readonly source?: MediaResourceDescriptor;
+}
+
+/** Output profile requested at the media boundary. */
+export type MediaProfile = "cell" | "media";
 
 /** Host decoder limits handed off with every media request. */
 export interface MediaDecodeLimits {
@@ -60,6 +81,8 @@ export interface MediaCapabilities {
   readonly images: boolean;
   readonly maxPayloadBytes?: number;
   readonly maxPixels?: number;
+  /** A cell profile is an explicit host choice, even when images are known. */
+  readonly profile?: MediaProfile;
 }
 
 /** Request passed to a host-owned decoder without exposing its wire protocol. */
@@ -69,6 +92,8 @@ export interface MediaRequest {
   readonly limits: MediaDecodeLimits;
   readonly generation: string;
   readonly protocol: typeof MEDIA_SURFACE_PROTOCOL;
+  /** Host profile selected for this request when one was declared. */
+  readonly profile?: MediaProfile;
   /** Aborts decoding when the caller releases or cancels this lease. */
   readonly signal: AbortSignal;
 }
@@ -130,18 +155,50 @@ export interface MediaCapabilityHandoff {
   dispose(): void;
 }
 
-export interface MediaProps extends UICommonProps {
-  /** Accessible alternative text; it is also the no-media visual fallback. */
-  readonly alt: string;
-  readonly source?: MediaSource;
-  /** Bounds are mandatory in the type contract and checked again at runtime. */
-  readonly bounds: MediaBounds;
+export interface MediaProps extends UICommonProps, MediaIntent {
   readonly capabilities?: MediaCapabilities;
   /** Session generation used to validate the host-issued lease. */
   readonly generation?: string;
   /** Optional host lease. Inactive leases always render the text fallback. */
   readonly lease?: MediaLease;
-  readonly fallback?: string;
+}
+
+export interface MediaSelectionOptions {
+  readonly capabilities?: MediaCapabilities;
+  readonly generation?: string;
+  readonly lease?: MediaLease;
+}
+
+/** The only two visual outcomes allowed by the backend-neutral media policy. */
+export type MediaSelection = "cell" | "media";
+
+/** Select rich media only when every current capability and identity gate passes. */
+export function selectMedia(
+  intent: MediaIntent,
+  options: MediaSelectionOptions = {},
+): MediaSelection {
+  const normalizedSource = safeMediaSource(intent.source);
+  const normalizedCapabilities = safeCapabilities(options.capabilities);
+  const safeBounds = normalizedBounds(intent.bounds);
+  const profile = validProfile(intent.profile) ? intent.profile : undefined;
+  const generation = isValidGeneration(options.generation) ? options.generation : undefined;
+  const validProfileInput = intent.profile === undefined || profile !== undefined;
+  const validForceCellInput =
+    intent.forceCell === undefined || typeof intent.forceCell === "boolean";
+  return validProfileInput &&
+    validForceCellInput &&
+    intent.forceCell !== true &&
+    profile !== "cell" &&
+    hasValidBounds(intent.bounds) &&
+    normalizedSource !== undefined &&
+    withinCapabilities(normalizedSource, normalizedCapabilities) &&
+    normalizedCapabilities?.images === true &&
+    normalizedCapabilities.profile !== "cell" &&
+    generation !== undefined &&
+    options.lease !== undefined &&
+    isMatchingMediaLease(options.lease, normalizedSource, safeBounds, generation)
+    ? "media"
+    : "cell";
 }
 
 /** Alias kept for callers that name the visual surface by its image role. */
@@ -160,39 +217,41 @@ export const Media = (props: MediaProps): UIElement => {
     generation: requestedGeneration,
     lease,
     fallback = alt,
+    forceCell,
+    profile: requestedProfile,
     ...rest
   } = props;
   const safeAlt = boundedAlt(alt);
+  const fallbackText = boundedFallback(fallback, safeAlt);
   const safeBounds = normalizedBounds(bounds);
-  const validBounds = hasValidBounds(bounds);
-  const normalizedSource = safeMediaSource(source);
-  const validSource = normalizedSource !== undefined;
-  const normalizedCapabilities = safeCapabilities(capabilities);
-  const generation = isValidGeneration(requestedGeneration) ? requestedGeneration : undefined;
   const canRenderMedia =
-    validBounds &&
-    validSource &&
-    normalizedSource !== undefined &&
-    withinCapabilities(normalizedSource, normalizedCapabilities) &&
-    normalizedCapabilities?.images === true &&
-    generation !== undefined &&
-    lease !== undefined &&
-    isMatchingMediaLease(lease, normalizedSource, safeBounds, generation);
+    selectMedia(
+      {
+        alt,
+        bounds,
+        forceCell,
+        profile: requestedProfile,
+        source,
+      },
+      { capabilities, generation: requestedGeneration, lease },
+    ) === "media";
   const child = canRenderMedia
     ? NativeCustomSurface({
         ...(lease === undefined ? {} : { id: lease.id }),
         protocol: MEDIA_SURFACE_PROTOCOL,
         alt: safeAlt,
       })
-    : Text({ text: boundedAlt(fallback), tone: "muted" });
-  const description =
-    rest.semantics?.description ?? (canRenderMedia ? "image" : "image unavailable");
+    : Text({ text: fallbackText, tone: "muted" });
+  const description = boundedSemantic(
+    rest.semantics?.description,
+    canRenderMedia ? "image" : "image unavailable",
+  );
   const semantics = withRole(
     {
       ...rest.semantics,
-      name: boundedAlt(rest.semantics?.name ?? safeAlt),
-      description: boundedAlt(description),
-      value: boundedAlt(rest.semantics?.value ?? safeAlt),
+      name: boundedSemantic(rest.semantics?.name, safeAlt),
+      description,
+      value: boundedSemantic(rest.semantics?.value, safeAlt),
     },
     "region",
     safeAlt,
@@ -222,15 +281,16 @@ function isValidGeneration(value: unknown): value is string {
   return typeof value === "string" && /^(?:0|[1-9][0-9]{0,19})$/u.test(value);
 }
 
-function boundedAlt(value: string): string {
-  if (typeof value !== "string" || value.length === 0) return "image";
-  let clipped = value;
-  if (clipped.length > 16_384) {
-    clipped = clipped.slice(0, 16_381);
-    const last = clipped.charCodeAt(clipped.length - 1);
-    if (last >= 0xd800 && last <= 0xdbff) clipped = clipped.slice(0, -1);
-    clipped += "...";
-  }
-  const safe = clipped.replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
-  return safe.length === 0 ? "image" : safe;
+function boundedFallback(value: string, alt: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) return alt;
+  return boundedAlt(value);
+}
+
+function boundedSemantic(value: string | undefined, fallback: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) return fallback;
+  return boundedAlt(value);
+}
+
+function validProfile(value: unknown): value is MediaProfile {
+  return value === "cell" || value === "media";
 }

@@ -8,7 +8,12 @@ import {
   type UIElement,
   type RichTextRun,
 } from "../src/index.ts";
-import { MAX_RICH_TEXT_SEMANTIC_VALUE } from "../src/rich-text.ts";
+import {
+  copyRichText,
+  createRichTextModel,
+  findRichTextMatches,
+  MAX_RICH_TEXT_SEMANTIC_VALUE,
+} from "../src/rich-text.ts";
 
 function textOf(element: UIElement): string {
   const own = element.props.text;
@@ -66,5 +71,77 @@ describe("RichText", () => {
     const rendered = renderAt(element);
     expect(rendered.cellFrame.columns).toBe(40);
     expect(rendered.scene.nodes.some((node) => node.semantics?.role === "document")).toBe(true);
+  });
+
+  it("normalizes immutable source ranges without splitting graphemes", () => {
+    const model = createRichTextModel([
+      { text: "😀", kind: "emphasis" },
+      { text: " docs", sourceRange: { start: 4, end: 9 } },
+    ]);
+
+    expect(
+      model.spans.map(({ text, sourceStart, sourceEnd }) => ({ text, sourceStart, sourceEnd })),
+    ).toEqual([
+      { text: "😀", sourceStart: 0, sourceEnd: 2 },
+      { text: " docs", sourceStart: 4, sourceEnd: 9 },
+    ]);
+    expect(Object.isFrozen(model)).toBe(true);
+    expect(Object.isFrozen(model.spans)).toBe(true);
+    expect(Object.isFrozen(model.spans[0])).toBe(true);
+    expect(() => createRichTextModel([{ text: "e" }, { text: "\u0301" }])).toThrow(
+      /splits a grapheme/u,
+    );
+  });
+
+  it("keeps link/code semantics and copy/search metadata on native spans", () => {
+    const model = createRichTextModel([
+      { text: "docs", kind: "link", href: "https://example.test/docs" },
+      { text: " secret", kind: "code", copyText: " value", searchable: false },
+    ]);
+    const element = RichText({
+      spans: model.spans,
+      selection: { start: 0, end: 4 },
+      search: "docs",
+      style: { paint: { foreground: "success" } },
+    });
+
+    expect(element.children.map((child) => child.props)).toMatchObject([
+      {
+        kind: "link",
+        selectable: true,
+        sourceStart: 0,
+        sourceEnd: 4,
+        selected: true,
+        searchMatch: true,
+        semantics: { role: "link", value: "https://example.test/docs" },
+      },
+      {
+        kind: "code",
+        selectable: true,
+        searchable: false,
+        copyText: " value",
+      },
+    ]);
+    expect(element.children[1]?.props.style).toMatchObject({ paint: { emphasis: ["dim"] } });
+    expect(copyRichText(model, { start: 0, end: 4 })).toBe("docs");
+    expect(findRichTextMatches(model, "secret").matches).toEqual([]);
+    expect(findRichTextMatches(model, "DOCS").matches).toEqual([
+      { start: 0, end: 4, spanIndex: 0 },
+    ]);
+  });
+
+  it("keeps source-key identity stable across equivalent resize renders", () => {
+    const spans = [
+      { text: "one", sourceRange: { start: 0, end: 3 } },
+      { text: " two", sourceRange: { start: 3, end: 7 } },
+    ] as const;
+    const narrow = RichText({ spans, style: { layout: { width: { kind: "cells", value: 4 } } } });
+    const wide = RichText({ spans, style: { layout: { width: { kind: "cells", value: 40 } } } });
+
+    expect(narrow.children.map((child) => child.key)).toEqual(
+      wide.children.map((child) => child.key),
+    );
+    expect(narrow.children.map((child) => child.props.sourceStart)).toEqual([0, 3]);
+    expect(wide.children.map((child) => child.props.sourceEnd)).toEqual([3, 7]);
   });
 });

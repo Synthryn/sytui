@@ -12,6 +12,12 @@ import {
   createMediaSource,
   type MediaLease,
 } from "../src/index.ts";
+import {
+  MAX_MEDIA_ALT_LENGTH,
+  MAX_MEDIA_RESOURCE_DIMENSION,
+  MAX_MEDIA_RESOURCE_PIXELS,
+} from "../src/media-contract.ts";
+import { selectMedia } from "../src/media.ts";
 import { childAt } from "./helpers.ts";
 
 const SOURCE = Object.freeze({ mimeType: "image/png" as const, data: "iVBORw0KGgo=" });
@@ -43,6 +49,124 @@ describe("media surfaces", () => {
       kind: "text",
       props: { text: "architecture[31m diagram" },
     });
+  });
+
+  it("selects one deterministic rich or cell outcome and honors forced cell policy", () => {
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire: () => ({ id: "media/selection", release() {} }),
+    });
+    const lease = requireLease(handoff.acquire(SOURCE, BOUNDS, "11"));
+    const intent = { alt: "preview", bounds: BOUNDS, source: SOURCE } as const;
+
+    expect(
+      selectMedia(intent, {
+        capabilities: handoff.capabilities,
+        generation: "11",
+        lease,
+      }),
+    ).toBe("media");
+    expect(
+      selectMedia(
+        { ...intent, forceCell: true },
+        { capabilities: handoff.capabilities, generation: "11", lease },
+      ),
+    ).toBe("cell");
+    expect(
+      selectMedia(
+        { ...intent, profile: "cell" },
+        { capabilities: handoff.capabilities, generation: "11", lease },
+      ),
+    ).toBe("cell");
+
+    const forced = Media({
+      ...intent,
+      capabilities: handoff.capabilities,
+      forceCell: true,
+      generation: "11",
+      lease,
+    });
+    expect(childAt(forced, 0)).toMatchObject({ kind: "text", props: { text: "preview" } });
+    lease.release();
+    handoff.dispose();
+  });
+
+  it("keeps a cell-profile host from acquiring or emitting rich output", () => {
+    let acquisitions = 0;
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true, profile: "cell" },
+      acquire: () => {
+        acquisitions += 1;
+        return { id: "media/forced-cell", release() {} };
+      },
+    });
+
+    expect(handoff.acquire(SOURCE, BOUNDS, "12")).toBeNull();
+    expect(acquisitions).toBe(0);
+    expect(
+      childAt(
+        Media({
+          alt: "cell fallback",
+          bounds: BOUNDS,
+          capabilities: handoff.capabilities,
+          profile: "media",
+          source: SOURCE,
+        }),
+        0,
+      ),
+    ).toMatchObject({ kind: "text", props: { text: "cell fallback" } });
+    handoff.dispose();
+  });
+
+  it("bounds intrinsic resource metadata and host pixel limits", () => {
+    const sized = createMediaSource({
+      data: SOURCE.data,
+      height: 3,
+      mimeType: SOURCE.mimeType,
+      width: 2,
+    });
+    expect(sized).toMatchObject({ width: 2, height: 3 });
+    expect(() =>
+      createMediaSource({
+        data: SOURCE.data,
+        height: MAX_MEDIA_RESOURCE_DIMENSION,
+        mimeType: SOURCE.mimeType,
+        width: MAX_MEDIA_RESOURCE_DIMENSION + 1,
+      }),
+    ).toThrow(MediaInputError);
+    expect(() =>
+      createMediaSource({
+        data: SOURCE.data,
+        height: MAX_MEDIA_RESOURCE_PIXELS,
+        mimeType: SOURCE.mimeType,
+        width: 2,
+      }),
+    ).toThrow(MediaInputError);
+
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true, maxPixels: 5 },
+      acquire: () => ({ id: "media/pixels", release() {} }),
+    });
+    expect(() => handoff.acquire(sized, BOUNDS, "13")).toThrow(MediaInputError);
+    handoff.dispose();
+  });
+
+  it("uses bounded readable alt and fallback text in a tiny cell surface", () => {
+    const media = Media({
+      alt: " ",
+      bounds: { columns: 1, rows: 1 },
+      fallback: " ",
+    });
+
+    expect(media.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 }, height: { kind: "cells", value: 1 } },
+    });
+    expect(childAt(media, 0)).toMatchObject({ kind: "text", props: { text: "image" } });
+    expect(media.props.semantics).toMatchObject({
+      name: "image",
+      value: "image",
+    });
+    expect(MAX_MEDIA_ALT_LENGTH).toBe(16_384);
   });
 
   it("keeps a capabilities-only surface readable without a host lease", () => {

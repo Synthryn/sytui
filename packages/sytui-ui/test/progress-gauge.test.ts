@@ -1,0 +1,113 @@
+import { describe, expect, it } from "vitest";
+
+import { Gauge } from "../src/gauge.ts";
+import { Progress, normalizeValueRange } from "../src/progress.ts";
+import type { UIElement } from "@sytui/jsx";
+
+function textContent(element: UIElement): string {
+  const ownText = typeof element.props.text === "string" ? element.props.text : "";
+  return `${ownText}${element.children.map(textContent).join("")}`;
+}
+
+describe("Progress and Gauge primitives", () => {
+  it("normalizes invalid ranges and clamps values", () => {
+    expect(normalizeValueRange(Number.POSITIVE_INFINITY, 10, 5)).toEqual({
+      min: 10,
+      max: 11,
+      value: 10,
+      ratio: 0,
+    });
+    expect(
+      Progress({ value: Number.POSITIVE_INFINITY, min: 10, max: 20, columns: 20 }).props,
+    ).toMatchObject({
+      semantics: { role: "progressbar", value: "0%", description: "10 of 20" },
+    });
+  });
+
+  it("keeps indeterminate output understandable without motion", () => {
+    const animated = Progress({ indeterminate: true, animated: true, frame: 2, width: 6 });
+    const staticFrame = Progress({
+      indeterminate: true,
+      animated: true,
+      frame: 2,
+      reducedMotion: true,
+      width: 6,
+    });
+
+    expect(textContent(animated)).toContain("..>...");
+    expect(textContent(staticFrame)).toContain("?.....");
+    expect(staticFrame.props).toMatchObject({
+      semantics: { value: "indeterminate", live: "off" },
+    });
+  });
+
+  it("announces gauge ranges and thresholds while retaining a cell fallback", () => {
+    const gauge = Gauge({
+      value: [20, 80],
+      min: 0,
+      max: 100,
+      thresholds: [
+        { value: 60, tone: "warning" },
+        { value: 75, tone: "danger" },
+      ],
+      noColor: true,
+      columns: 80,
+      label: "memory",
+    });
+
+    expect(textContent(gauge)).toMatch(/#+/u);
+    expect(textContent(gauge)).toContain("[danger]");
+    expect(JSON.stringify(gauge.props.className)).not.toContain("fg-danger");
+    expect(gauge.props).toMatchObject({
+      semantics: {
+        role: "progressbar",
+        name: "memory",
+        value: "20–80",
+        description: "20–80 of 0–100; thresholds: warning at 60, danger at 75",
+      },
+    });
+  });
+
+  it("fills a scalar gauge from the range origin", () => {
+    const gauge = Gauge({ value: 50, min: 0, max: 100, width: 10, columns: 80 });
+    expect(textContent(gauge)).toBe("#####..... 50");
+  });
+
+  it("omits wide suffixes and markers from compact cell tracks", () => {
+    const gauge = Gauge({
+      value: 50,
+      max: 100,
+      width: 20,
+      columns: 20,
+      noColor: true,
+      tone: "danger",
+    });
+    const progress = Progress({ value: 50, width: 20, columns: 20 });
+
+    expect(textContent(gauge)).toHaveLength(20);
+    expect(textContent(progress)).toHaveLength(20);
+  });
+
+  it("uses vertical cell dimensions and remains bounded at tiny widths", () => {
+    const gauge = Gauge({
+      value: 5,
+      max: 10,
+      orientation: "vertical",
+      width: 1000,
+      columns: 1,
+      showValue: false,
+    });
+
+    expect(gauge.children).toHaveLength(1);
+    expect(gauge.props).toMatchObject({
+      style: {
+        layout: {
+          direction: "column",
+          width: { kind: "cells", value: 1 },
+          height: { kind: "cells", value: 1 },
+          overflow: "clip",
+        },
+      },
+    });
+  });
+});

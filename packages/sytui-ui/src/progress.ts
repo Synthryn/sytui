@@ -5,11 +5,12 @@ import {
   type UIElement,
   type UISemantics,
 } from "@sytui/jsx";
-import { fraction, mergeLayout } from "./component-helpers.ts";
+import { cells, fraction, mergeLayout } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { boundedText, clamp, formatNumber } from "./catalogue-phase2-shared.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
 export const DEFAULT_PROGRESS_WIDTH = 32;
@@ -17,17 +18,64 @@ export const MAX_PROGRESS_WIDTH = 128;
 export const MAX_PROGRESS_LABEL_LENGTH = 4_096;
 export const MAX_PROGRESS_DESCRIPTION_LENGTH = 4_096;
 
+export type ProgressOrientation = "horizontal" | "vertical";
+
+/** A bounded range shared by Progress and Gauge presentations. */
+export interface NormalizedValueRange {
+  readonly min: number;
+  readonly max: number;
+  readonly value: number;
+  readonly ratio: number;
+}
+
+/**
+ * Normalize a scalar into a usable range. Invalid values fail closed to the
+ * nearest meaningful endpoint instead of producing NaN layout or semantics.
+ */
+export function normalizeValueRange(
+  value: number | undefined,
+  min = 0,
+  max = 100,
+): NormalizedValueRange {
+  const safeMin = finiteNumber(min);
+  const requestedMax = finiteNumber(max);
+  const safeMax = requestedMax > safeMin ? requestedMax : safeMin + 1;
+  const safeValue = clamp(finiteNumber(value, safeMin), safeMin, safeMax);
+  return {
+    min: safeMin,
+    max: safeMax,
+    value: safeValue,
+    ratio: safeMax === safeMin ? 0 : (safeValue - safeMin) / (safeMax - safeMin),
+  };
+}
+
 export interface ProgressProps extends UICommonProps {
   /** Current amount completed. Values outside the range are clamped. */
-  readonly value: number;
+  readonly value?: number;
   /** Total amount represented by the track. Defaults to one hundred. */
   readonly max?: number;
+  /** Lower bound for callers that use a non-zero progress origin. */
+  readonly min?: number;
+  /** Render a pending operation without requiring a numeric value. */
+  readonly indeterminate?: boolean;
   readonly label?: string;
+  readonly description?: string;
+  readonly orientation?: ProgressOrientation;
   /** Terminal width used to choose the compact track variant. */
   readonly columns?: number;
   /** Maximum cells used by the track before the percentage suffix. */
   readonly width?: number;
   readonly showValue?: boolean;
+  /** Optional frame for host-driven indeterminate decoration. */
+  readonly frame?: number;
+  /** Opt into a moving indeterminate marker; hosts own the render cadence. */
+  readonly animated?: boolean;
+  /** Disable moving decoration and live announcements. */
+  readonly reducedMotion?: boolean;
+  /** Alias for hosts that expose a no-motion preference. */
+  readonly noMotion?: boolean;
+  /** Use text/cell cues instead of colour-only state. */
+  readonly noColor?: boolean;
 }
 
 /** A bounded text-first progress surface with a progressbar semantic role. */
@@ -39,53 +87,171 @@ export const Progress: CatalogueComponent<ProgressProps> = (props: ProgressProps
     children,
     className: sourceClassName,
     value,
+    min = 0,
     max = 100,
+    indeterminate = false,
     label: sourceLabel = "progress",
+    description: sourceDescription,
+    orientation: sourceOrientation = "horizontal",
     columns,
     width = DEFAULT_PROGRESS_WIDTH,
     showValue = true,
+    frame = 0,
+    animated = false,
+    reducedMotion = false,
+    noMotion = false,
+    noColor = false,
     ...rest
   } = props;
   const label = boundedText(sourceLabel, MAX_PROGRESS_LABEL_LENGTH, "progress");
-  const safeMax = positiveNumber(max);
-  const safeValue = clamp(finiteNumber(value), 0, safeMax);
-  const ratio = safeValue / safeMax;
-  const percentage = Math.round(ratio * 100);
+  const description = boundedOptional(sourceDescription, MAX_PROGRESS_DESCRIPTION_LENGTH);
+  const orientation = safeOrientation(sourceOrientation);
+  const range = normalizeValueRange(value, min, max);
   const safeColumns = boundedColumns(columns);
   const compact = responsiveMode(safeColumns) === "narrow";
-  const barWidth = trackWidth(safeColumns, width, compact, showValue);
-  const valueLabel = `${String(percentage)}%`;
-  const track = renderTrack(ratio, barWidth, compact, showValue, valueLabel);
+  const trackWidthValue = trackWidth(safeColumns, width, compact, showValue);
+  const valueLabel = indeterminate ? "indeterminate" : `${String(Math.round(range.ratio * 100))}%`;
+  const track = progressTrack({
+    animated: animated && !reducedMotion && !noMotion,
+    compact,
+    frame,
+    indeterminate,
+    orientation,
+    ratio: range.ratio,
+    showValue,
+    valueLabel,
+    width: trackWidthValue,
+  });
+  const content = progressContent(track, orientation, children);
+  const semanticDescription = progressDescription(description, indeterminate, label, range);
+  const motionReduced = reducedMotion || noMotion;
   return NativeView(
     cleanProps({
       ...rest,
-      children: children === undefined ? Text({ text: track }) : [Text({ text: track }), children],
-      className: mergeUIClassName(
-        rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-status"] : undefined,
-        sourceClassName,
-      ),
+      children: content,
+      className: progressClassName(sourceClassName, rest.style, noColor),
       label,
-      style: mergeLayout(rest.style, {
-        direction: "column",
-        width: fraction(1),
-        overflow: rest.style?.layout?.overflow ?? "clip",
+      style: mergeLayout(
+        rest.style,
+        orientation === "vertical"
+          ? {
+              direction: "column",
+              width: cells(1),
+              height: cells(track.length),
+              overflow: "clip",
+            }
+          : {
+              direction: "column",
+              width: fraction(1),
+              overflow: rest.style?.layout?.overflow ?? "clip",
+            },
+      ),
+      semantics: progressSemantics({
+        description: semanticDescription,
+        indeterminate,
+        label,
+        motionReduced,
+        source: rest.semantics,
+        valueLabel,
+        range,
       }),
-      semantics: progressSemantics(rest.semantics, label, valueLabel, safeValue, safeMax),
     }),
   );
 };
 
-function renderTrack(
-  ratio: number,
-  width: number,
-  compact: boolean,
-  showValue: boolean,
-  valueLabel: string,
+function progressContent(
+  track: readonly string[],
+  orientation: ProgressOrientation,
+  children: UICommonProps["children"],
+): UICommonProps["children"] {
+  const trackChildren = track.map((line) => Text({ text: line }));
+  if (children === undefined) return orientation === "vertical" ? trackChildren : trackChildren[0];
+  return orientation === "vertical" ? [...trackChildren, children] : [trackChildren[0], children];
+}
+
+function progressTrack(options: {
+  readonly animated: boolean;
+  readonly compact: boolean;
+  readonly frame: number;
+  readonly indeterminate: boolean;
+  readonly orientation: ProgressOrientation;
+  readonly ratio: number;
+  readonly showValue: boolean;
+  readonly valueLabel: string;
+  readonly width: number;
+}): readonly string[] {
+  if (options.indeterminate) {
+    const track = indeterminateTrack(options.width, options.frame, options.animated);
+    const value = options.showValue && !options.compact ? ` ${options.valueLabel}` : "";
+    return options.orientation === "vertical"
+      ? Array.from(track).concat(options.showValue ? [options.valueLabel] : [])
+      : [`${track}${value}`];
+  }
+  const filled = Math.round(options.ratio * options.width);
+  const lines = Array.from({ length: options.width }, (_, index) => (index < filled ? "#" : "."));
+  if (options.orientation === "vertical") return lines.toReversed();
+  const track = lines.join("");
+  return [`${track}${options.showValue && !options.compact ? ` ${options.valueLabel}` : ""}`];
+}
+
+function indeterminateTrack(width: number, frame: number, animated: boolean): string {
+  if (width <= 1) return animated ? ">" : "?";
+  const marker = animated ? ">" : "?";
+  const index = animated && Number.isSafeInteger(frame) ? Math.abs(frame) % width : 0;
+  return Array.from({ length: width }, (_, offset) => (offset === index ? marker : ".")).join("");
+}
+
+function progressDescription(
+  source: string | undefined,
+  indeterminate: boolean,
+  label: string,
+  range: NormalizedValueRange,
 ): string {
-  const filled = Math.round(ratio * width);
-  const track = "#".repeat(filled).padEnd(width, ".");
-  if (compact || !showValue) return track;
-  return `${track} ${valueLabel}`;
+  const base =
+    source ??
+    (indeterminate
+      ? `${label} is in progress`
+      : `${formatNumber(range.value)} of ${formatNumber(range.max)}`);
+  return base;
+}
+
+function progressSemantics(options: {
+  readonly description: string;
+  readonly indeterminate: boolean;
+  readonly label: string;
+  readonly motionReduced: boolean;
+  readonly source: UISemantics | undefined;
+  readonly valueLabel: string;
+  readonly range: NormalizedValueRange;
+}): UISemantics {
+  return {
+    ...options.source,
+    role: "progressbar",
+    name: boundedText(options.source?.name, MAX_PROGRESS_LABEL_LENGTH, options.label),
+    value: boundedText(options.source?.value, MAX_PROGRESS_LABEL_LENGTH, options.valueLabel),
+    description: boundedText(
+      options.description,
+      MAX_PROGRESS_DESCRIPTION_LENGTH,
+      `${formatNumber(options.range.value)} of ${formatNumber(options.range.max)}`,
+    ),
+    ...(options.indeterminate && options.source?.live === undefined
+      ? { live: options.motionReduced ? ("off" as const) : ("polite" as const) }
+      : {}),
+  };
+}
+
+function progressClassName(
+  source: UICommonProps["className"],
+  style: UICommonProps["style"] | undefined,
+  noColor: boolean,
+): string | undefined {
+  if (style?.recipe !== undefined) return source;
+  if (noColor) return mergeUIClassName("col gap-1 p-1 bold", source);
+  return mergeUIClassName(UI_THEME_CLASS_NAMES["ui-status"], source);
+}
+
+function safeOrientation(value: ProgressOrientation | undefined): ProgressOrientation {
+  return value === "vertical" ? "vertical" : "horizontal";
 }
 
 function trackWidth(
@@ -99,58 +265,15 @@ function trackWidth(
   return Math.max(1, Math.min(safeRequested, columns));
 }
 
-function progressSemantics(
-  source: UISemantics | undefined,
-  label: string,
-  valueLabel: string,
-  value: number,
-  max: number,
-): UISemantics {
-  return {
-    ...source,
-    role: "progressbar",
-    name: boundedText(source?.name, MAX_PROGRESS_LABEL_LENGTH, label),
-    value: boundedText(source?.value, MAX_PROGRESS_LABEL_LENGTH, valueLabel),
-    description: boundedText(
-      source?.description,
-      MAX_PROGRESS_DESCRIPTION_LENGTH,
-      `${formatNumber(value)} of ${formatNumber(max)}`,
-    ),
-  };
-}
-
 function boundedWidth(value: number): number {
   if (!Number.isSafeInteger(value)) return DEFAULT_PROGRESS_WIDTH;
   return Math.max(1, Math.min(MAX_PROGRESS_WIDTH, value));
 }
 
-function finiteNumber(value: number): number {
-  return Number.isFinite(value) ? value : 0;
+function finiteNumber(value: number | undefined, fallback = 0): number {
+  return value !== undefined && Number.isFinite(value) ? value : fallback;
 }
 
-function positiveNumber(value: number): number {
-  const safe = finiteNumber(value);
-  return safe > 0 ? safe : 1;
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.max(minimum, Math.min(maximum, value));
-}
-
-function formatNumber(value: number): string {
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(3)));
-}
-
-function boundedText(value: string | undefined, maximum: number, fallback: string): string {
-  const source = value === undefined || value.trim().length === 0 ? fallback : value;
-  if (source.length <= maximum) return source;
-  const bounded = source.slice(0, maximum);
-  return isLeadingSurrogate(bounded.charCodeAt(bounded.length - 1))
-    ? bounded.slice(0, -1)
-    : bounded;
-}
-
-function isLeadingSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
+function boundedOptional(value: string | undefined, maximum: number): string | undefined {
+  return value === undefined ? undefined : boundedText(value, maximum, "");
 }

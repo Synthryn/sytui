@@ -139,4 +139,11 @@ export type {
 } from "./component-types.ts";
 export type { RadioProps, SwitchProps } from "./controls.ts";
 export type { RadioGroupItem, RadioGroupProps } from "./radio-group.ts";
-export type { RichTextProps, RichTextRun } from "./rich-text.ts";
+export type {
+  RichTextModel,
+  RichTextModelSpan,
+  RichTextProps,
+  RichTextRun,
+  RichTextSourceRange,
+  RichTextSpan,
+} from "./rich-text.ts";

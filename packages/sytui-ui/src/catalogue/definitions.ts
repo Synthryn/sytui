@@ -30,6 +30,7 @@ import { Markdown } from "../markdown.ts";
 import { Media, Image, type MediaBounds, type MediaProps } from "../media.ts";
 import { Menu } from "../menu.ts";
 import { Progress } from "../progress.ts";
+import { Gauge } from "../gauge.ts";
 import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts";
 import { QuestionQueue } from "../question-queue.ts";
 import { RadioGroup } from "../radio-group.ts";
@@ -61,6 +62,14 @@ import {
   Tooltip,
 } from "../catalogue-phase2.ts";
 import { component, deferredComponent } from "./registry-support.ts";
+import {
+  CODE_BLOCK_PROPS,
+  GAUGE_PROPS,
+  LOG_VIEWER_PROPS,
+  MEDIA_PROPS,
+  PROGRESS_PROPS,
+  RICH_TEXT_PROPS,
+} from "./rich-content-props.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -251,13 +260,13 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     { columns: 80, children: sampleText },
   ),
   component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
-  component(RichText, "RichText", "content", ["runs", "label", "children"], contentStates, {
+  component(RichText, "RichText", "content", RICH_TEXT_PROPS, contentStates, {
     runs: [{ text: "Example" }],
   }),
   component(Markdown, "Markdown", "content", ["source", "chunks", "streaming"], contentStates, {
     source: "# Example",
   }),
-  component(CodeBlock, "CodeBlock", "content", ["code", "language", "truncated"], contentStates, {
+  component(CodeBlock, "CodeBlock", "content", CODE_BLOCK_PROPS, contentStates, {
     code: "const value = 1;",
   }),
   component(Diff, "Diff", "content", ["source", "label", "maxLines"], contentStates, {
@@ -271,7 +280,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     contentStates,
     { entries: [] },
   ),
-  component(LogViewer, "LogViewer", "content", ["entries", "status", "followTail"], contentStates, {
+  component(LogViewer, "LogViewer", "content", LOG_VIEWER_PROPS, contentStates, {
     entries: [],
     columns: 80,
   }),
@@ -303,11 +312,11 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
     },
   ),
-  component(mediaImplementation, "Media", "content", ["source", "alt", "bounds"], contentStates, {
+  component(mediaImplementation, "Media", "content", MEDIA_PROPS, contentStates, {
     alt: "Preview",
     bounds: { columns: 4, rows: 2 },
   }),
-  component(imageImplementation, "Image", "content", ["source", "alt", "bounds"], contentStates, {
+  component(imageImplementation, "Image", "content", MEDIA_PROPS, contentStates, {
     alt: "Preview",
     bounds: { columns: 4, rows: 2 },
   }),
@@ -536,10 +545,11 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     feedbackStates,
     { items: [], columns: 80 },
   ),
-  component(Progress, "Progress", "feedback", ["value", "max", "columns"], feedbackStates, {
+  component(Progress, "Progress", "feedback", PROGRESS_PROPS, feedbackStates, {
     value: 50,
     columns: 80,
   }),
+  component(Gauge, "Gauge", "feedback", GAUGE_PROPS, feedbackStates, { value: 50, columns: 80 }),
   component(
     StatusBar,
     "StatusBar",

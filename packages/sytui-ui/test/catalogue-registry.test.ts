@@ -15,6 +15,12 @@ import {
   verifyCatalogueHash,
 } from "../src/index.ts";
 
+function catalogueProps(name: string): readonly string[] {
+  const entry = getCatalogueComponent(name);
+  if (entry === undefined) throw new Error(`missing catalogue component ${name}`);
+  return entry.props;
+}
+
 describe("versioned component catalogue", () => {
   it("keeps a deterministic revision and canonical integrity hash", () => {
     expect(CATALOGUE_REVISION).toMatch(/^\d+\.\d+$/u);
@@ -28,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.7" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.8" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -69,6 +75,73 @@ describe("versioned component catalogue", () => {
     expect(getCatalogueComponent("Image")?.name).toBe("Image");
     expect(getCatalogueComponent("DocumentEditorView")?.name).toBe("DocumentEditor");
     expect(getCatalogueComponent("does-not-exist")).toBeUndefined();
+  });
+
+  it("publishes the exact rich-content input names", () => {
+    expect(catalogueProps("RichText")).toEqual([
+      "runs",
+      "spans",
+      "label",
+      "children",
+      "selectable",
+      "selection",
+      "search",
+    ]);
+    expect(catalogueProps("CodeBlock")).toEqual([
+      "code",
+      "language",
+      "label",
+      "maxLines",
+      "columns",
+      "wrap",
+      "lineNumberStart",
+      "showLineNumbers",
+      "selectable",
+      "focusCommandId",
+      "offsetColumn",
+      "offsetRow",
+      "copyCommandId",
+      "partStyles",
+      "truncated",
+      "highlighter",
+      "noColor",
+    ]);
+    expect(catalogueProps("Progress")).toEqual([
+      "value",
+      "min",
+      "max",
+      "indeterminate",
+      "label",
+      "description",
+      "orientation",
+      "columns",
+      "width",
+      "showValue",
+      "frame",
+      "animated",
+      "reducedMotion",
+      "noMotion",
+      "noColor",
+    ]);
+    expect(catalogueProps("Gauge")).toEqual([
+      "value",
+      "min",
+      "max",
+      "range",
+      "label",
+      "description",
+      "orientation",
+      "columns",
+      "width",
+      "showValue",
+      "tone",
+      "thresholds",
+      "threshold",
+      "noColor",
+      "reducedMotion",
+      "noMotion",
+    ]);
+    expect(catalogueProps("Image")).toEqual(catalogueProps("Media"));
   });
 
   it("publishes stable parts, state attributes, events, semantics, and recipe precedence", () => {
