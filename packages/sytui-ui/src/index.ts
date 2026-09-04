@@ -42,6 +42,7 @@ import {
   Tree,
 } from "./components.ts";
 import { Checkbox } from "./checkbox.ts";
+import { Avatar } from "./avatar.ts";
 import { createVirtualizedList, VirtualizedList } from "./virtualized-list.ts";
 import { ScrollArea } from "./scroll-area.ts";
 import { ScrollBar, ScrollBarCorner } from "./scrollbar.ts";
@@ -235,6 +236,7 @@ export type * from "./controllers.ts";
 export {
   AppShell,
   Alert,
+  Avatar,
   Box,
   Breadcrumb,
   Button,
@@ -400,9 +402,10 @@ export type {
 export { MAX_TOAST_STACK_ITEMS } from "./toast-stack.ts";
 export type { ToastQueueItem, ToastQueueTone } from "@sytui/controllers";
 export type { CheckboxPartStyles, CheckboxProps } from "./checkbox.ts";
+export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from "./avatar.ts";
 export * from "./media.ts";
 export type { RadioProps } from "./controls.ts";
-export type { RadioGroupItem, RadioGroupProps } from "./radio-group.ts";
+export type { RadioGroupItem, RadioGroupPartStyles, RadioGroupProps } from "./radio-group.ts";
 export * from "./rich-text.ts";
 export * from "./rich-text-blocks.ts";
 export * from "./rich-text-block-model.ts";
@@ -422,6 +425,7 @@ export type { SelectItem, SelectOption, SelectPartStyles, SelectProps } from "./
 export * from "./transcript-model.ts";
 export type {
   CatalogueComponent,
+  ComboboxPartStyles,
   ComboboxProps,
   ContextMenuProps,
   MenuItem,

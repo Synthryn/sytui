@@ -254,6 +254,20 @@ export interface MenuProps extends UICommonProps {
 }
 
 /** A query-driven single-choice menu surface. Items may be pre-filtered by the caller. */
+export type ComboboxPartStyles = UIPartStyles<
+  | "root"
+  | "query"
+  | "input"
+  | "content"
+  | "item"
+  | "empty"
+  | "loading"
+  | "error"
+  | "popover"
+  | "panel"
+  | "backdrop"
+>;
+
 export interface ComboboxProps extends UICommonProps {
   readonly label?: string;
   readonly items: readonly MenuItem[];
@@ -268,9 +282,16 @@ export interface ComboboxProps extends UICommonProps {
   readonly error?: string;
   readonly disabled?: boolean;
   readonly controller?: ComboboxController;
+  readonly queryController?: TextInputController;
+  readonly maxVisibleItems?: number;
+  readonly freeForm?: boolean;
+  readonly allowFreeForm?: boolean;
+  readonly autocomplete?: boolean | "none" | "list" | "inline" | "both";
+  readonly autoComplete?: boolean | "none" | "list" | "inline" | "both";
   readonly openCommandId?: string;
   readonly closeCommandId?: string;
   readonly selectCommandId?: string;
+  readonly partStyles?: ComboboxPartStyles;
 }
 
 /** A controlled context-triggered menu with a semantic menu popover. */

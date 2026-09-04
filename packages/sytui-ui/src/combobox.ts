@@ -32,41 +32,14 @@ import { FailureState } from "./states.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
 import type {
   CatalogueComponent,
+  ComboboxPartStyles,
   ComboboxProps,
   MenuItem,
   UIPartStyle,
-  UIPartStyles,
 } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
 
 const MAX_COMBOBOX_TEXT_LENGTH = 4_096;
-
-/** Named hooks stay local until the catalogue contract publishes them. */
-export type ComboboxPartStyles = UIPartStyles<
-  | "root"
-  | "query"
-  | "input"
-  | "content"
-  | "item"
-  | "empty"
-  | "loading"
-  | "error"
-  | "popover"
-  | "panel"
-  | "backdrop"
->;
-
-interface ComboboxEnhancements {
-  readonly partStyles?: ComboboxPartStyles;
-  readonly queryController?: TextInputController;
-  readonly maxVisibleItems?: number;
-  readonly freeForm?: boolean;
-  readonly allowFreeForm?: boolean;
-  readonly autocomplete?: boolean | "none" | "list" | "inline" | "both";
-  readonly autoComplete?: boolean | "none" | "list" | "inline" | "both";
-}
-
-type ComboboxInput = ComboboxProps & ComboboxEnhancements;
 
 /** A controlled query input paired with a keyboard- and pointer-safe menu. */
 export const Combobox: CatalogueComponent<ComboboxProps> = (props: ComboboxProps): UIElement => {
@@ -100,7 +73,7 @@ interface ComboboxModel {
   readonly visibleItems: readonly MenuItem[];
 }
 
-function renderCombobox(props: ComboboxInput): UIElement {
+function renderCombobox(props: ComboboxProps): UIElement {
   const model = comboboxModel(props);
   const input = renderInput({
     className: model.className,
@@ -183,7 +156,7 @@ function renderCombobox(props: ComboboxInput): UIElement {
   );
 }
 
-function comboboxModel(props: ComboboxInput): ComboboxModel {
+function comboboxModel(props: ComboboxProps): ComboboxModel {
   const enhancedProps = props;
   const {
     children,
@@ -268,7 +241,7 @@ function comboboxModel(props: ComboboxInput): ComboboxModel {
   };
 }
 
-export type { ComboboxProps };
+export type { ComboboxPartStyles, ComboboxProps };
 
 function renderInput(options: {
   readonly className: StyleClassName | undefined;
@@ -527,7 +500,7 @@ function normalizeItems(items: readonly MenuItem[]): readonly MenuItem[] {
 function inlineCompletion(
   items: readonly MenuItem[],
   query: string,
-  mode: ComboboxEnhancements["autocomplete"] | undefined,
+  mode: ComboboxProps["autocomplete"],
 ): string | undefined {
   if (
     query.length === 0 ||
