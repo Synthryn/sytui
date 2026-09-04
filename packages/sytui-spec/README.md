@@ -37,13 +37,16 @@ checked-in manifest is verified with `verifyNativeSliceManifest`, which rejects
 unknown fields, protocol or vector drift, digest tampering, and untrusted
 revision content before callers use its limits or wire tags.
 
-`spec/sytui/native-slice-manifest.json` is the single source of truth for the
-native slice's wire identity: revisions, magic values, operation/event tags,
-limits, vectors, and fuzz seeds. Rust exports and the TypeScript native ledger
-are checked mirrors, not independent authorities. Run
-`npm run protocol:check --workspace=@sytui/spec` to regenerate into a temporary
-directory, verify the TypeScript mirror, and execute the Rust manifest check;
-the command must stay clean without exposing Rust memory layout as an ABI.
+`crates/sytui-protocol` remains the executable authority for the native slice's
+wire values. `spec/sytui/native-slice-manifest.json` records its accepted wire
+identity: revisions, magic values, operation/event tags, limits, vectors, and
+fuzz seeds. The generated JSON and TypeScript projections are checked mirrors.
+Run
+`npm run protocol:check --workspace=@sytui/spec` to verify the generated
+language-neutral metadata and TypeScript declarations, then execute the Rust
+manifest check; the command must stay clean without exposing Rust memory layout
+as an ABI. `npm run wire:update --workspace=@sytui/spec` refreshes those
+generated projections after an accepted manifest change.
 
 ## Public entrypoint
 

@@ -7,17 +7,28 @@ import {
 } from "./errors.ts";
 import { normalizeJsonValue, serializeCanonicalJson, type JsonValue } from "./json.ts";
 import { isSha256Digest, sha256Text } from "./manifest.ts";
+import {
+  NATIVE_WIRE_COMPATIBILITY_VECTORS,
+  NATIVE_WIRE_CONTRACT_ID,
+  NATIVE_WIRE_EVENT_TAGS,
+  NATIVE_WIRE_FUZZ_SEEDS,
+  NATIVE_WIRE_LIMITS,
+  NATIVE_WIRE_MANIFEST_DIGEST,
+  NATIVE_WIRE_EVENT_MAGIC_HEX,
+  NATIVE_WIRE_MUTATION_TAGS,
+  NATIVE_WIRE_MUTATION_MAGIC_HEX,
+  NATIVE_WIRE_PROTOCOL_REVISION,
+  NATIVE_WIRE_REVISION,
+  NATIVE_WIRE_SPEC_REVISION,
+} from "./generated/native-wire.ts";
 
 /** The native mutation/event boundary has its own revision identity. */
-export const SYTUI_NATIVE_SLICE_CONTRACT_ID = "sytui.native.slice" as const;
-export const SYTUI_NATIVE_SLICE_REVISION = "0.5" as const;
-export const SYTUI_NATIVE_SLICE_SPEC_REVISION = "0.10" as const;
+export const SYTUI_NATIVE_SLICE_CONTRACT_ID = NATIVE_WIRE_CONTRACT_ID;
+export const SYTUI_NATIVE_SLICE_REVISION = NATIVE_WIRE_REVISION;
+export const SYTUI_NATIVE_SLICE_SPEC_REVISION = NATIVE_WIRE_SPEC_REVISION;
 export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10";
-export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = Object.freeze({
-  major: 0,
-  minor: 4,
-});
+export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
 export interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
   readonly major: 0;
@@ -209,68 +220,11 @@ const LIMIT_KEYS = Object.freeze([
   "maxPendingCommits",
 ]);
 const VECTOR_KEYS = Object.freeze(["id", "hex"]);
-const EXPECTED_MUTATION_TAGS: NativeSliceMutationTags = Object.freeze({
-  createRoot: 1,
-  createView: 2,
-  createText: 3,
-  setText: 4,
-  append: 5,
-  callbackToken: 6,
-  commit: 7,
-  remove: 8,
-  delete: 9,
-  insertBefore: 10,
-  setProperty: 11,
-  removeProperty: 12,
-  setStyle: 13,
-  removeStyle: 14,
-  insertText: 15,
-  deleteText: 16,
-  setStyleParameter: 17,
-  setStyleClasses: 18,
-  setCustomPaint: 19,
-});
-const EXPECTED_EVENT_TAGS: NativeSliceEventTags = Object.freeze({
-  key: 1,
-  pointer: 2,
-  resize: 3,
-  focus: 4,
-  command: 5,
-  diagnostic: 6,
-  lifecycle: 7,
-});
-const EXPECTED_LIMITS: NativeSliceLimits = Object.freeze({
-  maxBatchBytes: 1_048_576,
-  maxRecords: 4_096,
-  maxTextBytes: 65_536,
-  maxEventBytes: 262_144,
-  maxDiagnosticBytes: 16_384,
-  maxPendingCommits: 256,
-});
-const EXPECTED_VECTORS: readonly NativeSliceVector[] = Object.freeze([
-  Object.freeze({ id: "mutation-commit", hex: "5359544d000004000100070100000000000000" }),
-  Object.freeze({ id: "event-resize", hex: "5359544500000400010003010000000000000050001800" }),
-  Object.freeze({
-    id: "mutation-style-parameter",
-    hex: "5359544d0000040002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
-  }),
-  Object.freeze({
-    id: "mutation-style-classes",
-    hex: "5359544d0000040002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000",
-  }),
-  Object.freeze({
-    id: "mutation-custom-paint",
-    hex: "5359544d0000040002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
-  }),
-]);
-const EXPECTED_FUZZ_SEEDS: NativeSliceManifest["fuzzSeeds"] = Object.freeze([
-  "mutation-commit",
-  "event-resize",
-  "operation-sequence-0",
-  "wake-close-0",
-  "style-parameter-update",
-  "custom-paint-update",
-]);
+const EXPECTED_MUTATION_TAGS: NativeSliceMutationTags = NATIVE_WIRE_MUTATION_TAGS;
+const EXPECTED_EVENT_TAGS: NativeSliceEventTags = NATIVE_WIRE_EVENT_TAGS;
+const EXPECTED_LIMITS: NativeSliceLimits = NATIVE_WIRE_LIMITS;
+const EXPECTED_VECTORS: readonly NativeSliceVector[] = NATIVE_WIRE_COMPATIBILITY_VECTORS;
+const EXPECTED_FUZZ_SEEDS: NativeSliceManifest["fuzzSeeds"] = NATIVE_WIRE_FUZZ_SEEDS;
 
 /** Verify the checked-in native boundary manifest against its trusted revision. */
 export function verifyNativeSliceManifest(value: unknown): ContractResult<NativeSliceManifest> {
@@ -287,8 +241,8 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     candidate.revision !== SYTUI_NATIVE_SLICE_REVISION ||
     candidate.hashAlgorithm !== "sha256" ||
     candidate.specRevision !== SYTUI_NATIVE_SLICE_SPEC_REVISION ||
-    candidate.mutationMagic !== "5359544d" ||
-    candidate.eventMagic !== "53595445" ||
+    candidate.mutationMagic !== NATIVE_WIRE_MUTATION_MAGIC_HEX ||
+    candidate.eventMagic !== NATIVE_WIRE_EVENT_MAGIC_HEX ||
     !isSha256Digest(candidate.manifestDigest)
   ) {
     return malformedNativeManifest(
@@ -321,8 +275,8 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     hashAlgorithm: "sha256",
     specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
     protocolRevision,
-    mutationMagic: "5359544d",
-    eventMagic: "53595445",
+    mutationMagic: NATIVE_WIRE_MUTATION_MAGIC_HEX,
+    eventMagic: NATIVE_WIRE_EVENT_MAGIC_HEX,
     mutationTags,
     eventTags,
     limits,
@@ -351,7 +305,8 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     baseline.specRevision !== manifest.specRevision ||
     baseline.protocolRevision.major !== manifest.protocolRevision.major ||
     baseline.protocolRevision.minor !== manifest.protocolRevision.minor ||
-    baseline.manifestDigest !== manifest.manifestDigest
+    baseline.manifestDigest !== manifest.manifestDigest ||
+    NATIVE_WIRE_MANIFEST_DIGEST !== manifest.manifestDigest
   ) {
     return contractFailure({
       code: "SYTUI_HASH_MISMATCH",
@@ -371,8 +326,8 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
 function parseProtocolRevision(value: JsonValue): NativeSliceProtocolRevision | null {
   return isJsonObject(value) &&
     hasExactKeys(value, PROTOCOL_REVISION_KEYS) &&
-    value.major === 0 &&
-    value.minor === 4
+    value.major === SYTUI_NATIVE_SLICE_PROTOCOL_REVISION.major &&
+    value.minor === SYTUI_NATIVE_SLICE_PROTOCOL_REVISION.minor
     ? SYTUI_NATIVE_SLICE_PROTOCOL_REVISION
     : null;
 }

@@ -1,11 +1,12 @@
 import { SliceMutationError } from "./mutation-slice-error.ts";
+import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
 
 export const SLICE_MAX_CUSTOM_PAINT_ID_BYTES = 128;
 export const SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES = 4_096;
 export const SLICE_MAX_CUSTOM_PAINT_PATH_COMMANDS = 4_096;
 export const SLICE_MAX_CUSTOM_PAINT_SEMANTIC_BYTES = 16_384;
 export const SLICE_MAX_CUSTOM_PAINT_DIMENSION = 32_768;
-const SLICE_MAX_TEXT_BYTES = 65_536;
+const SLICE_MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const textEncoder = new TextEncoder();
 
 export type SliceRevision = Readonly<{ readonly major: number; readonly minor: number }>;

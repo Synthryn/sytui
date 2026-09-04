@@ -10,9 +10,13 @@ import {
 import { TRUSTED_REVISION_LEDGER } from "./ledger.ts";
 import { normalizeJsonValue } from "./json.ts";
 import { isContractIdentifier, isExactV0Revision } from "./revision.ts";
+import {
+  NATIVE_WIRE_CORE_CONTRACT_ID,
+  NATIVE_WIRE_CORE_REVISION,
+} from "./generated/native-wire.ts";
 
-export const SYTUI_CORE_CONTRACT_ID = "sytui.core";
-export const SYTUI_CORE_REVISION = "0.10";
+export const SYTUI_CORE_CONTRACT_ID = NATIVE_WIRE_CORE_CONTRACT_ID;
+export const SYTUI_CORE_REVISION = NATIVE_WIRE_CORE_REVISION;
 export const EVENTS_REVISION = "0.4";
 export const ACCESSIBILITY_REVISION = "0.4";
 export const SUPPORTED_SYTUI_CORE_REVISIONS = Object.freeze([SYTUI_CORE_REVISION] as const);
