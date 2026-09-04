@@ -199,7 +199,23 @@ describe("ProcessView", () => {
 
     expect(markerIndex).toBeGreaterThanOrEqual(0);
     expect(outputIndex).toBeGreaterThan(markerIndex);
+    expect(childAt(view, outputIndex).props.semantics).toMatchObject({
+      value: "8192 entries",
+    });
+    expect(childAt(view, outputIndex).children).toHaveLength(512);
     expect(textOf(childAt(view, outputIndex))).toContain("0");
+  });
+
+  it("keeps a legitimate caller entry whose ID resembles the omission receipt", () => {
+    const view = ProcessView({
+      entries: [{ id: "process-output-truncation", message: "legitimate output" }],
+      columns: 20,
+    });
+
+    expect(
+      view.children.some((child) => textOf(child) === PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER),
+    ).toBe(false);
+    expect(textOf(view)).toContain("legitimate output");
   });
 
   it("adds a bounded stream cue to narrow no-color logs", () => {

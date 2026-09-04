@@ -140,8 +140,8 @@ function resolveProcessView(
     entries: props.entries,
     lines: props.lines,
   });
-  const outputTruncated = hasOutputTruncation(normalizedOutput);
-  const outputEntries = outputTruncated ? normalizedOutput?.slice(1) : normalizedOutput;
+  const outputTruncated = normalizedOutput?.omitted ?? false;
+  const outputEntries = normalizedOutput?.entries;
   const snapshot = props.snapshot ?? props.controller?.snapshot;
   const processStatus = resolveProcessStatus(snapshot, props.status ?? props.state);
   const outputCount = outputCountFor(outputEntries, props.lines, props.logController);
@@ -294,10 +294,6 @@ function processContent(
   );
   if (children !== undefined) content.push(children);
   return content;
-}
-
-function hasOutputTruncation(entries: readonly LogViewerEntry[] | undefined): boolean {
-  return entries?.[0]?.id === "process-output-truncation";
 }
 
 function outputTruncationReceipt(): UIElement {
@@ -524,15 +520,20 @@ function resolveOutputEntries(options: {
   readonly lines: readonly string[] | undefined;
   readonly output: readonly ProcessViewOutput[] | undefined;
   readonly outputChunks: readonly ProcessSessionOutputChunk[] | undefined;
-}): readonly LogViewerEntry[] | undefined {
-  if (options.entries !== undefined) return options.entries;
+}): NormalizedProcessOutput | undefined {
+  if (options.entries !== undefined) return { entries: options.entries, omitted: false };
   if (options.output !== undefined) return normalizeOutput(options.output);
   if (options.outputChunks !== undefined) return normalizeChunks(options.outputChunks);
   if (options.lines !== undefined) return undefined;
   return undefined;
 }
 
-function normalizeOutput(output: readonly ProcessViewOutput[]): readonly LogViewerEntry[] {
+interface NormalizedProcessOutput {
+  readonly entries: readonly LogViewerEntry[];
+  readonly omitted: boolean;
+}
+
+function normalizeOutput(output: readonly ProcessViewOutput[]): NormalizedProcessOutput {
   const items: ProcessOutputItem[] = [];
   for (let index = 0; index < output.length; index += 1) {
     const value = output[index];
@@ -550,7 +551,7 @@ function normalizeOutput(output: readonly ProcessViewOutput[]): readonly LogView
   return normalizeOutputItems(items);
 }
 
-function normalizeChunks(chunks: readonly ProcessSessionOutputChunk[]): readonly LogViewerEntry[] {
+function normalizeChunks(chunks: readonly ProcessSessionOutputChunk[]): NormalizedProcessOutput {
   return normalizeOutputItems(chunks.map((chunk, index) => ({ chunk, index })));
 }
 
@@ -565,7 +566,7 @@ interface RetainedProcessOutputItem {
   readonly item: ProcessOutputItem;
 }
 
-function normalizeOutputItems(items: readonly ProcessOutputItem[]): readonly LogViewerEntry[] {
+function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedProcessOutput {
   const retained: RetainedProcessOutputItem[] = [];
   let bytes = 0;
   let omitted = false;
@@ -603,17 +604,8 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): readonly Log
     retained.push({ bytes: bounded, item });
     bytes += bounded.byteLength;
   }
-  if (omitted && retained.length >= MAX_PROCESS_VIEW_OUTPUT_CHUNKS) retained.pop();
   retained.reverse();
-  const entries: LogViewerEntry[] = omitted
-    ? [
-        {
-          id: "process-output-truncation",
-          message: PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
-          level: "warn",
-        },
-      ]
-    : [];
+  const entries: LogViewerEntry[] = [];
   const decoders = new Map<string, TextDecoder>();
   const lastEntryByStream = new Map<string, number>();
   const lastChunkByStream = new Map<string, ProcessSessionOutputChunk>();
@@ -659,7 +651,7 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): readonly Log
       });
     }
   }
-  return Object.freeze(entries);
+  return Object.freeze({ entries: Object.freeze(entries), omitted });
 }
 
 function isOutputChunk(value: ProcessViewOutput): value is ProcessSessionOutputChunk {
