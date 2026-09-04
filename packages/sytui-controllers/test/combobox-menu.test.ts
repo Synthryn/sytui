@@ -162,4 +162,50 @@ describe("combobox and context-menu controllers", () => {
       snapshot: { activeIndex: 1, open: false },
     });
   });
+
+  it("retains the invoker and bounded pointer invocation without changing menu selection", () => {
+    const controller = new ContextMenuController({
+      items,
+      selectedIndex: 1,
+      invokerId: "file-row",
+    });
+
+    expect(
+      value(
+        controller.dispatch({
+          kind: "pointer",
+          gesture: "context",
+          column: 7,
+          row: 3,
+          index: 0,
+          sourceId: "file-row",
+        }),
+      ),
+    ).toMatchObject({
+      snapshot: {
+        open: true,
+        activeId: "two",
+        selectedIds: ["two"],
+        invokerId: "file-row",
+        invocation: { column: 7, row: 3 },
+      },
+    });
+
+    expect(value(controller.dispatch({ kind: "keyboard", key: "Escape" }))).toMatchObject({
+      snapshot: {
+        open: false,
+        activeId: "two",
+        selectedIds: ["two"],
+        invokerId: "file-row",
+        invocation: { column: 7, row: 3 },
+      },
+    });
+  });
+
+  it("falls back to an unpositioned invocation for malformed pointer cells", () => {
+    const controller = new ContextMenuController({ items });
+    expect(
+      controller.dispatch({ kind: "pointer", gesture: "context", column: -1, row: 2 }),
+    ).toMatchObject({ ok: true, value: { snapshot: { open: true, invocation: null } } });
+  });
 });

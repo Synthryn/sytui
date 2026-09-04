@@ -36,6 +36,7 @@ export {
 export {
   ContextMenuController,
   type ContextMenuControllerOptions,
+  type ContextMenuInvocation,
   type ContextMenuSnapshot,
 } from "./menu.ts";
 export {

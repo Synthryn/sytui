@@ -83,7 +83,8 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     emptyLabel,
     closeCommandId,
   });
-  const panelAnchorId = anchorId ?? suffixedId(id, "trigger");
+  const panelAnchorId =
+    boundedAnchorId(anchorId) ?? (trigger === undefined ? undefined : suffixedId(id, "trigger"));
   const panel = contextMenuPanel({
     anchorId: panelAnchorId,
     disabled: !expanded,
@@ -108,6 +109,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     anchorId: panelAnchorId,
     role: "menu",
     layer: "popover",
+    semantics: contextMenuSemantics(panelAnchorId, semantics),
     style: {
       layout: {
         direction: "row",
@@ -141,6 +143,28 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
 };
 
 export type { ContextMenuProps };
+
+function contextMenuSemantics(anchorId: UIKey | undefined, source: ContextMenuProps["semantics"]) {
+  const relationships = [...(source?.relationships ?? [])];
+  if (
+    anchorId !== undefined &&
+    !relationships.some((relationship) => String(relationship) === String(anchorId))
+  ) {
+    relationships.push(anchorId);
+  }
+  return {
+    ...source,
+    role: "menu" as const,
+    ...(source?.relationships === undefined && relationships.length === 0 ? {} : { relationships }),
+    state: { ...source?.state, expanded: true },
+  };
+}
+
+function boundedAnchorId(value: UIKey | undefined): UIKey | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" && (value.length === 0 || value.length > 128)) return undefined;
+  return value;
+}
 
 function contextMenuPanel(options: {
   readonly anchorId: UIKey | undefined;
