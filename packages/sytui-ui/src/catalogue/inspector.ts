@@ -85,8 +85,8 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
     redactedLabel = DEFAULT_REDACTED_LABEL,
     ...rest
   } = props;
-  const safeLabel = boundText(label, MAX_LABEL_LENGTH);
-  const safeEmptyLabel = boundText(emptyLabel, MAX_VALUE_LENGTH);
+  const safeLabel = boundText(label, MAX_LABEL_LENGTH) || "inspector";
+  const safeEmptyLabel = boundText(emptyLabel, MAX_VALUE_LENGTH) || "no properties";
   const limits = {
     items: boundedCount(maxItems, MAX_ITEMS),
     sections: boundedCount(maxSections, MAX_SECTIONS),
@@ -100,7 +100,7 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
     columns: safeColumns,
     limits,
     sensitiveValuePolicy,
-    redactedLabel: boundText(redactedLabel, MAX_VALUE_LENGTH),
+    redactedLabel: boundText(redactedLabel, MAX_VALUE_LENGTH) || DEFAULT_REDACTED_LABEL,
     ownerId: rest.id,
   };
   const renderedItems = renderItems(items, renderOptions, budget, rest.id);
@@ -214,7 +214,7 @@ function renderSection(
   ownerId: UIKey | undefined,
   index: number,
 ): UIElement {
-  const sectionLabel = boundText(section.label, MAX_LABEL_LENGTH);
+  const sectionLabel = boundText(section.label, MAX_LABEL_LENGTH) || "section";
   const sectionId = scopedNodeId(ownerId, "inspector-section", section.id, index);
   const sectionChildren: UIElement[] = [
     Text({ text: sectionLabel, tone: "accent" }),
@@ -266,12 +266,12 @@ function renderItem(
   ownerId: UIKey | undefined,
   index: number,
 ): UIElement {
-  const label = boundText(item.label, MAX_LABEL_LENGTH);
+  const label = boundText(item.label, MAX_LABEL_LENGTH) || "property";
   const value = displayValue(item, options);
   const description =
     item.description === undefined
       ? undefined
-      : boundText(item.description, MAX_DESCRIPTION_LENGTH);
+      : boundText(item.description, MAX_DESCRIPTION_LENGTH) || undefined;
   const visualLabel = `${"  ".repeat(Math.min(depth, MAX_DEPTH))}${label}`;
   const labelText = Text({ text: boundText(visualLabel, MAX_LABEL_LENGTH) });
   const valueText = Text({
@@ -374,12 +374,19 @@ function inspectorSemantics(
     hiddenValues === 0
       ? undefined
       : `${String(hiddenValues)} ${hiddenValues === 1 ? "sensitive value" : "sensitive values"} hidden by policy`;
-  const description = [source?.description, disclosure].filter(isText).join("; ");
+  const sourceName = safeSemanticText(source?.name, MAX_LABEL_LENGTH, label);
+  const sourceValue = safeSemanticText(
+    source?.value,
+    MAX_VALUE_LENGTH,
+    empty ? "no properties" : `${String(itemCount)} properties`,
+  );
+  const sourceDescription = safeSemanticText(source?.description, MAX_DESCRIPTION_LENGTH, "");
+  const description = [sourceDescription, disclosure].filter(isText).join("; ");
   return {
     ...source,
     role: "list",
-    name: source?.name ?? label,
-    value: source?.value ?? (empty ? "no properties" : `${String(itemCount)} properties`),
+    name: sourceName,
+    value: sourceValue,
     ...(description.length === 0 ? {} : { description }),
   };
 }
@@ -398,7 +405,12 @@ function boundedCount(value: number, maximum: number): number {
   return Number.isSafeInteger(value) ? Math.min(maximum, Math.max(1, value)) : 1;
 }
 
-function boundText(value: string, maximum: number): string {
+function safeSemanticText(value: unknown, maximum: number, fallback: string): string {
+  return typeof value === "string" ? boundText(value, maximum) || fallback : fallback;
+}
+
+function boundText(value: unknown, maximum: number): string {
+  if (typeof value !== "string") return "";
   const characters: string[] = [];
   let truncated = false;
   for (const character of value) {

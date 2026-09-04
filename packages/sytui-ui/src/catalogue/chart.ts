@@ -1,4 +1,5 @@
 import type { CatalogueComponent } from "../component-types.ts";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   View as NativeView,
   customPaintValueFor,
@@ -63,6 +64,11 @@ export type {
   ChartUnicodeProfile,
 } from "./chart-renderer.ts";
 export type { ChartPartStyles } from "./chart-renderer.ts";
+
+/** Maximum semantic chart summary admitted by the accessibility contract. */
+export const MAX_CHART_SEMANTIC_VALUE_LENGTH = 65_536;
+/** Disclosure retained when a chart summary exceeds the semantic bound. */
+export const CHART_SEMANTIC_TRUNCATION_DISCLOSURE = "chart semantic summary truncated";
 
 export interface ChartPoint {
   readonly id: UIKey;
@@ -299,7 +305,6 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
   );
   const cellOnly = input.forceCell || input.profile === "cell";
   const acceptedPaint = cellOnly ? [] : acceptedCustomPaint(input.customPaint);
-  const disclosure = customPaintTextDisclosure(acceptedPaint);
   const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
   const cellHeight = input.height ?? chartFallbackHeight(input.boundedModel, input.maxRows);
   const cellFrame =
@@ -366,19 +371,38 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
                 ]
               : []),
           ];
-  const summary =
-    statusRows !== undefined
-      ? chartStatusText(state, input.emptyLabel, input.invalidLabel)
-      : input.normalized
-          .map((point) => `${point.label}: ${chartPointRenderText(point, input.valueSuffix)}`)
-          .concat(state === "filtered" ? [input.filteredLabel] : [])
-          .join(", ");
+  const summary = chartSemanticSummary(input, state, statusRows);
+  const disclosure = chartVisualDisclosure(acceptedPaint, summary.truncated);
   return {
     disclosure,
     pointRelationships: acceptedPaint.length === 0 && cellFrame === undefined,
     rows,
-    summary,
+    summary: summary.value,
   };
+}
+
+function chartSemanticSummary(
+  input: ChartVisualInput,
+  state: ChartDataState,
+  statusRows: readonly UIElement[] | undefined,
+): Readonly<{ value: string; truncated: boolean }> {
+  const parts =
+    statusRows !== undefined
+      ? [chartStatusText(state, input.emptyLabel, input.invalidLabel)]
+      : input.normalized
+          .map((point) => `${point.label}: ${chartPointRenderText(point, input.valueSuffix)}`)
+          .concat(state === "filtered" ? [input.filteredLabel] : []);
+  return boundedChartSemanticSummary(parts);
+}
+
+function chartVisualDisclosure(
+  acceptedPaint: readonly UIElement[],
+  summaryTruncated: boolean,
+): string | undefined {
+  return chartDisclosures(
+    customPaintTextDisclosure(acceptedPaint),
+    summaryTruncated ? CHART_SEMANTIC_TRUNCATION_DISCLOSURE : undefined,
+  );
 }
 
 function customPaintTextDisclosure(value: readonly UIElement[]): string | undefined {
@@ -521,16 +545,56 @@ function chartSemantics(
   disclosure: string | undefined,
   pointIds: readonly UIKey[],
 ): UISemantics {
+  const name = boundedChartSemanticText(source?.name, 256, label);
+  const value = boundedChartSemanticText(source?.value, MAX_CHART_SEMANTIC_VALUE_LENGTH, summary);
+  const description = chartDisclosures(
+    boundedChartSemanticText(source?.description, 16_384, ""),
+    disclosure,
+  );
   return {
     ...source,
     role: "chart",
-    name: source?.name ?? label,
-    value: source?.value ?? summary,
-    ...(source?.description === undefined && disclosure === undefined
-      ? {}
-      : { description: source?.description ?? disclosure }),
+    name,
+    value,
+    ...(description === undefined ? {} : { description }),
     relationships: appendRelationships(source?.relationships, pointIds),
   };
+}
+
+function boundedChartSemanticSummary(
+  parts: readonly string[],
+): Readonly<{ value: string; truncated: boolean }> {
+  let value = "";
+  for (const part of parts) {
+    const separator = value.length === 0 ? "" : ", ";
+    const available = MAX_CHART_SEMANTIC_VALUE_LENGTH - value.length - separator.length;
+    if (available <= 0) return Object.freeze({ truncated: true, value });
+    const bounded = boundedGraphemePrefix(part, available);
+    if (bounded.length === 0 && part.length > 0) {
+      return Object.freeze({ truncated: true, value });
+    }
+    value += separator + bounded;
+    if (bounded.length < part.length) return Object.freeze({ truncated: true, value });
+  }
+  return Object.freeze({ truncated: false, value });
+}
+
+function boundedChartSemanticText(value: unknown, maximum: number, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const sanitized = sanitizeChartText(value, maximum, fallback);
+  return boundedGraphemePrefix(sanitized, maximum);
+}
+
+function chartDisclosures(...values: readonly (string | undefined)[]): string | undefined {
+  const parts: string[] = [];
+  for (const value of values) {
+    if (value === undefined) continue;
+    for (const part of value.split(";")) {
+      const normalized = part.trim();
+      if (normalized.length > 0 && !parts.includes(normalized)) parts.push(normalized);
+    }
+  }
+  return parts.length === 0 ? undefined : parts.join("; ");
 }
 
 function appendRelationships(

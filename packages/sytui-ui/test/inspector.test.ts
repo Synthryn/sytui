@@ -1,11 +1,15 @@
 import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
+import type { UIElement, UIPropValue } from "@sytui/jsx";
 
 import {
   Inspector,
   INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
+  MAX_INSPECTOR_DESCRIPTION_LENGTH,
   MAX_INSPECTOR_DEPTH,
   MAX_INSPECTOR_ITEMS,
+  MAX_INSPECTOR_LABEL_LENGTH,
+  MAX_INSPECTOR_VALUE_LENGTH,
   type InspectorSection,
 } from "../src/index.ts";
 
@@ -136,6 +140,26 @@ describe("@sytui/ui Inspector", () => {
     expect(JSON.stringify(inspector)).toContain("value");
   });
 
+  it("sanitizes and bounds caller-provided inspector semantics", () => {
+    const inspector = Inspector({
+      items: [{ id: "safe", label: "safe", value: "ready" }],
+      semantics: {
+        role: "list",
+        name: `name\u009d${"x".repeat(MAX_INSPECTOR_LABEL_LENGTH + 10)}\u202E`,
+        value: `value\u0085${"y".repeat(MAX_INSPECTOR_VALUE_LENGTH + 10)}\u2066`,
+        description: `description\u009d${"z".repeat(MAX_INSPECTOR_DESCRIPTION_LENGTH + 10)}\u202E`,
+      },
+    });
+    const semantics = semanticRecord(inspector);
+
+    expect(semantics.name).toHaveLength(MAX_INSPECTOR_LABEL_LENGTH);
+    expect(semantics.value).toHaveLength(MAX_INSPECTOR_VALUE_LENGTH);
+    expect(semantics.description).toHaveLength(MAX_INSPECTOR_DESCRIPTION_LENGTH);
+    expect(JSON.stringify(semantics)).not.toMatch(
+      /[\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u,
+    );
+  });
+
   it("bounds nested sections and keeps essential items in the bounded projection", () => {
     const sections: InspectorSection[] = [];
     let nested: InspectorSection = { id: "deep", label: "deep", items: [] };
@@ -221,3 +245,17 @@ describe("@sytui/ui Inspector", () => {
     }
   });
 });
+
+function semanticRecord(element: UIElement): Readonly<Record<string, UIPropValue>> {
+  const semantics = element.props.semantics;
+  if (semantics === undefined || !isPropRecord(semantics)) {
+    throw new Error("missing semantic metadata");
+  }
+  return semantics;
+}
+
+function isPropRecord(
+  value: UIPropValue | undefined,
+): value is Readonly<Record<string, UIPropValue>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

@@ -4,7 +4,11 @@ export type { AppShellProps } from "./catalogue/shell.ts";
 export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
 
-export { Chart } from "./catalogue/chart.ts";
+export {
+  Chart,
+  CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+  MAX_CHART_SEMANTIC_VALUE_LENGTH,
+} from "./catalogue/chart.ts";
 export type { ChartPartStyles, ChartPoint, ChartProps } from "./catalogue/chart.ts";
 export * from "./catalogue/chart-renderer.ts";
 
