@@ -86,15 +86,23 @@ export class LogViewerController {
   }
 
   appendMany(entries: readonly LogViewerEntry[]): LogViewerSnapshot {
+    const used = new Set(this.#entries.map(requiredEntryId));
+    for (const entry of entries) {
+      if (entry.id !== undefined) used.add(String(entry.id));
+    }
     const candidates = entries.map((entry) => {
-      const id = entry.id ?? `log-${String(this.#nextId++)}`;
+      if (entry.id !== undefined) return normalizeEntry(entry, entry.id);
+      let id = `log-${String(this.#nextId++)}`;
+      while (used.has(id)) id = `log-${String(this.#nextId++)}`;
+      used.add(id);
       return normalizeEntry(entry, id);
     });
     const existing = new Set(this.#entries.map(requiredEntryId));
+    const batch = new Set<string>();
     for (const entry of candidates) {
       const id = requiredEntryId(entry);
-      if (existing.has(id)) throw new Error("duplicate log entry ID");
-      existing.add(id);
+      if (existing.has(id) || batch.has(id)) throw new Error("duplicate log entry ID");
+      batch.add(id);
     }
     const next = this.#entries.concat(candidates);
     const retained = retainEntries(next, this.#maxEntries);

@@ -10,7 +10,7 @@ import {
 } from "@sytui/jsx";
 import { createActionBinding } from "./actions.ts";
 import { disableBindings, fraction, mergeInteraction, mergeLayout } from "./component-helpers.ts";
-import { cleanProps, scopedView } from "./component-utils.ts";
+import { boundedComponentId, cleanProps, scopedView } from "./component-utils.ts";
 import { Text, type TextProps } from "./controls.ts";
 import { EmptyState, FailureState, LoadingState } from "./states.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
@@ -442,14 +442,14 @@ function flattenRecords(
     const lineWindow = splitLines(text);
     const lines = lineWindow.lines;
     omitted ||= lineWindow.truncated;
-    const recordId = boundedText(String(record.id ?? sourceOffset + index), 96, String(index));
+    const recordId = boundedComponentId(String(record.id ?? sourceOffset + index));
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const line = lines[lineIndex];
       if (line === undefined) continue;
       if (!matchesSearch(line, search, record)) continue;
       matchedCount += 1;
       flattened.push({
-        id: `${recordId}:${String(lineIndex)}`,
+        id: boundedComponentId(`${recordId}:${String(lineIndex)}`),
         recordId: record.id ?? sourceOffset + index,
         text: line,
         ...(record.timestamp === undefined

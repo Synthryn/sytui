@@ -78,4 +78,42 @@ describe("LogViewer", () => {
     expect(replacement.children.at(-1)?.key).toBe(first.children.at(-1)?.key);
     expect(textOf(replacement)).toContain("updated");
   });
+
+  it("keeps long IDs distinct after bounded identity hashing", () => {
+    const prefix = "x".repeat(96);
+    const first = LogViewer({
+      entries: [
+        { id: `${prefix}-a`, message: "first" },
+        { id: `${prefix}-b`, message: "second" },
+      ],
+      maxMaterialized: 2,
+      columns: 1,
+    });
+    const second = LogViewer({
+      entries: [
+        { id: `${prefix}-a`, message: "updated first" },
+        { id: `${prefix}-b`, message: "updated second" },
+      ],
+      maxMaterialized: 2,
+      columns: 1,
+    });
+
+    expect(first.children[0]?.key).not.toBe(first.children[1]?.key);
+    expect(second.children[0]?.key).toBe(first.children[0]?.key);
+    expect(second.children[1]?.key).toBe(first.children[1]?.key);
+  });
+
+  it("skips generated IDs already used by retained and mixed batch records", () => {
+    const controller = new LogViewerController({
+      entries: [{ id: "log-0", message: "retained" }],
+      maxEntries: 10,
+    });
+
+    controller.appendMany([{ message: "generated" }, { id: "log-1", message: "explicit" }]);
+    expect(controller.snapshot.entries.map((entry) => entry.id)).toEqual([
+      "log-0",
+      "log-2",
+      "log-1",
+    ]);
+  });
 });
