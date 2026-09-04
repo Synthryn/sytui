@@ -1,15 +1,26 @@
-import type { CatalogueComponent } from "./component-types.ts";
-import { graphemeSegments } from "@sytui/controllers";
+import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import {
+  ScrollArea as NativeScrollArea,
   Text as NativeText,
-  View as NativeView,
+  type UIActionBinding,
   type StyleClassName,
   type UICommonProps,
   type UIElement,
+  type UIKey,
 } from "@sytui/jsx";
 
-import { cells, fraction, mergeLayout } from "./component-helpers.ts";
-import { cleanProps } from "./component-utils.ts";
+import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
+import {
+  cells,
+  disableBindings,
+  fraction,
+  mergeInteraction,
+  mergeLayout,
+  mergeUIStyle,
+} from "./component-helpers.ts";
+import { actionBindings, applyPartStyle, cleanProps, scopedView } from "./component-utils.ts";
+import { withResponsiveColumns } from "./responsive.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 /** Text retained by one code surface before it is projected into rows. */
 export const MAX_CODE_BLOCK_SOURCE_LENGTH = 1_000_000;
@@ -67,11 +78,30 @@ class CodeHighlighterLimitError extends RangeError {
   }
 }
 
+export type CodeBlockPartStyles = UIPartStyles<"root" | "line" | "lineNumber" | "token">;
+
 export interface CodeBlockProps extends UICommonProps {
   readonly code: string;
   readonly language?: string;
   readonly label?: string;
   readonly maxLines?: number;
+  /** Terminal width used by wrapping; omitted values follow live viewport resize. */
+  readonly columns?: number;
+  /** Wrap long rows instead of exposing horizontal scroll. */
+  readonly wrap?: boolean;
+  /** First displayed source line number. */
+  readonly lineNumberStart?: number;
+  readonly showLineNumbers?: boolean;
+  /** Keep source text selectable through the native text path. */
+  readonly selectable?: boolean;
+  /** Command used by the standard keyboard/pointer focus action. */
+  readonly focusCommandId?: string;
+  /** Command used by the standard keyboard/pointer copy action. */
+  readonly copyCommandId?: string;
+  /** Horizontal and vertical offsets owned by the caller's scroll state. */
+  readonly offsetColumn?: number;
+  readonly offsetRow?: number;
+  readonly partStyles?: CodeBlockPartStyles;
   /** The caller already discarded source that cannot be retained. */
   readonly truncated?: boolean;
   /** Optional bounded line highlighter; the built-in lexer is used by default. */
@@ -86,35 +116,98 @@ export interface CodeBlockProps extends UICommonProps {
  * an unbounded tree or smuggle terminal control sequences through a token.
  */
 export const CodeBlock: CatalogueComponent<CodeBlockProps> = (props: CodeBlockProps): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => CodeBlock(resolvedProps));
+  }
+  return renderCodeBlock({ ...props, columns: boundedColumns(props.columns) });
+};
+
+function renderCodeBlock(props: CodeBlockProps & { readonly columns: number }): UIElement {
+  const model = prepareCodeBlock(props);
+  return NativeScrollArea(
+    cleanProps({
+      ...model.rest,
+      className: model.rootClassName,
+      children:
+        model.children === undefined ? model.lineChildren : [...model.lineChildren, model.children],
+      label: model.label,
+      offsetColumn: model.offsetColumn,
+      offsetRow: model.offsetRow,
+      bindings: model.bindings,
+      style: mergeInteraction(
+        mergeLayout(model.rootStyle, {
+          direction: "column",
+          width: fraction(1),
+          overflow: model.rootStyle?.layout?.overflow ?? "scroll",
+          overflowX: model.rootStyle?.layout?.overflowX ?? (model.wrap ? "clip" : "scroll"),
+          overflowY: model.rootStyle?.layout?.overflowY ?? "scroll",
+        }),
+        { disabled: model.disabled, focusable: model.rootStyle?.interaction?.focusable ?? true },
+      ),
+      semantics: model.semantics,
+    }),
+  );
+}
+
+interface PreparedCodeBlock {
+  readonly bindings: readonly UIActionBinding[];
+  readonly children: UICommonProps["children"];
+  readonly disabled: boolean;
+  readonly label: string;
+  readonly lineChildren: readonly UIElement[];
+  readonly offsetColumn: number;
+  readonly offsetRow: number;
+  readonly rootClassName: StyleClassName | undefined;
+  readonly rootStyle: UICommonProps["style"];
+  readonly rest: Readonly<Record<string, unknown>>;
+  readonly semantics: UICommonProps["semantics"];
+  readonly wrap: boolean;
+}
+
+function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }): PreparedCodeBlock {
   const {
     children,
     code,
     language,
     label: sourceLabel,
     maxLines,
+    columns,
+    wrap = false,
+    lineNumberStart = 1,
+    showLineNumbers = false,
+    selectable = true,
+    focusCommandId = "code-block.focus",
+    copyCommandId = "code-block.copy",
+    offsetColumn = 0,
+    offsetRow = 0,
+    partStyles,
     truncated = false,
     highlighter,
     noColor = false,
+    bindings: sourceBindings,
     ...rest
   } = props;
   const normalizedLanguage = boundedLabel(language ?? "");
-  const label = boundedLabel(
-    sourceLabel ?? (normalizedLanguage.length === 0 ? "code block" : `${normalizedLanguage} code`),
-    "code block",
-  );
+  const label = codeLabel(sourceLabel, normalizedLanguage);
   const source = boundedSource(code);
   const sourceTruncated = truncated || source.length < code.length;
   const limit = boundedLineLimit(maxLines);
   const lineWindow = splitCodeLines(source, limit);
   const lines = lineWindow.lines;
   const linesTruncated = lineWindow.truncated;
-  const visible = lines.slice(
-    0,
-    linesTruncated || sourceTruncated ? Math.max(0, limit - 1) : limit,
-  );
-  if (visible.length === 0 && !sourceTruncated && !linesTruncated) visible.push("");
+  const visible = visibleCodeLines(lines, limit, sourceTruncated, linesTruncated);
 
-  const projection = materializeCodeLines(visible, normalizedLanguage, highlighter, noColor);
+  const projection = materializeCodeLines(visible, normalizedLanguage, highlighter, noColor, {
+    columns,
+    lineNumberStart: boundedLineNumberStart(lineNumberStart),
+    lineCount: lines.length,
+    maxLines: limit,
+    ownerId: rest.id,
+    partStyles,
+    selectable,
+    showLineNumbers,
+    wrap,
+  });
   const lineChildren = [...projection.children];
   if (sourceTruncated || linesTruncated || projection.truncated) {
     lineChildren.push(
@@ -130,32 +223,40 @@ export const CodeBlock: CatalogueComponent<CodeBlockProps> = (props: CodeBlockPr
     );
   }
   const semanticValue = boundedText(source, 65_536);
-  const description =
-    normalizedLanguage.length === 0
-      ? sourceTruncated || linesTruncated
-        ? CODE_TRUNCATION_MARKER
-        : undefined
-      : normalizedLanguage;
-  return NativeView(
-    cleanProps({
-      ...rest,
-      children: children === undefined ? lineChildren : [...lineChildren, children],
-      label,
-      style: mergeLayout(rest.style, {
-        direction: "column",
-        width: fraction(1),
-        overflow: rest.style?.layout?.overflow ?? "scroll",
-      }),
-      semantics: {
-        ...rest.semantics,
-        role: "region",
-        name: rest.semantics?.name ?? label,
-        ...(description === undefined ? {} : { description }),
-        value: rest.semantics?.value ?? semanticValue,
-      },
-    }),
+  const description = codeDescription(normalizedLanguage, sourceTruncated || linesTruncated);
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const disabled =
+    rootStyle?.interaction?.disabled === true || rest.semantics?.state?.disabled === true;
+  const ownBindings = [
+    ...actionBindings(focusCommandId, `focus ${label}`, disabled, ["Enter"]),
+    ...copyBinding(copyCommandId, label, disabled),
+  ];
+  const bindings = mergeCodeBindings(
+    disabled ? disableBindings(sourceBindings) : sourceBindings,
+    ownBindings,
   );
-};
+  const rootClassName = mergeUIClassName(rest.className, partStyles?.root?.className);
+  return {
+    bindings,
+    children,
+    disabled,
+    label,
+    lineChildren: Object.freeze(lineChildren),
+    offsetColumn: boundedOffset(offsetColumn),
+    offsetRow: boundedOffset(offsetRow),
+    rootClassName,
+    rootStyle,
+    rest,
+    semantics: {
+      ...rest.semantics,
+      role: "region",
+      name: rest.semantics?.name ?? label,
+      ...(description === undefined ? {} : { description }),
+      value: rest.semantics?.value ?? semanticValue,
+    },
+    wrap,
+  };
+}
 
 /** Default syntax pass intentionally recognizes only bounded lexical forms. */
 export const defaultCodeHighlighter: CodeHighlighter = (line, context) => {
@@ -201,11 +302,24 @@ interface CodeLineProjection {
   readonly truncated: boolean;
 }
 
+interface CodeLineOptions {
+  readonly columns: number;
+  readonly lineCount: number;
+  readonly lineNumberStart: number;
+  readonly maxLines: number;
+  readonly ownerId: UIKey | undefined;
+  readonly partStyles: CodeBlockPartStyles | undefined;
+  readonly selectable: boolean;
+  readonly showLineNumbers: boolean;
+  readonly wrap: boolean;
+}
+
 function materializeCodeLines(
   lines: readonly string[],
   language: string,
   highlighter: CodeHighlighter | undefined,
   noColor: boolean,
+  options: CodeLineOptions,
 ): CodeLineProjection {
   const lineChildren: UIElement[] = [];
   let remainingTokens = MAX_CODE_BLOCK_TOKENS;
@@ -217,13 +331,52 @@ function materializeCodeLines(
     try {
       const tokens = highlightCodeLine(line, language, highlighter, lineIndex, remainingTokens);
       remainingTokens -= tokens.length;
-      lineChildren.push(codeLine(tokens, lineIndex, noColor));
+      const wrapped = options.wrap
+        ? wrapCodeTokens(tokens, codeWidth(options, lines.length))
+        : [tokens];
+      for (let chunkIndex = 0; chunkIndex < wrapped.length; chunkIndex += 1) {
+        if (lineChildren.length >= options.maxLines) {
+          return { children: Object.freeze(lineChildren), truncated: true };
+        }
+        const chunk = wrapped[chunkIndex];
+        if (chunk === undefined) continue;
+        lineChildren.push(
+          codeLine(
+            chunk,
+            lineIndex,
+            options.lineNumberStart + lineIndex,
+            chunkIndex > 0,
+            chunkIndex,
+            noColor,
+            options,
+          ),
+        );
+      }
     } catch (cause: unknown) {
       if (!isCodeHighlighterLimitError(cause)) throw cause;
       // A provider can exhaust the aggregate budget before its line is
       // admitted. Keep the source visible, but retain the same per-token bound
       // as the normal admission path instead of leaking one oversized child.
-      lineChildren.push(codeLine(plainCodeTokens(line), lineIndex, noColor));
+      const wrapped = options.wrap
+        ? wrapCodeTokens(plainCodeTokens(line), codeWidth(options, lines.length))
+        : [plainCodeTokens(line)];
+      for (let chunkIndex = 0; chunkIndex < wrapped.length; chunkIndex += 1) {
+        if (lineChildren.length >= options.maxLines) break;
+        const chunk = wrapped[chunkIndex];
+        if (chunk !== undefined) {
+          lineChildren.push(
+            codeLine(
+              chunk,
+              lineIndex,
+              options.lineNumberStart + lineIndex,
+              chunkIndex > 0,
+              chunkIndex,
+              noColor,
+              options,
+            ),
+          );
+        }
+      }
       return { children: Object.freeze(lineChildren), truncated: true };
     }
   }
@@ -248,18 +401,51 @@ function highlightCodeLine(
     : invokeHighlighter(highlighter, line, context);
 }
 
-function codeLine(tokens: readonly CodeToken[], lineIndex: number, noColor: boolean): UIElement {
-  return NativeView(
-    cleanProps({
-      children: tokens.map((token) => {
-        if (noColor) return NativeText({ text: token.text });
-        const className = effectiveTokenClassName(token);
-        return NativeText({ text: token.text, className });
-      }),
-      label: `line ${String(lineIndex + 1)}`,
-      style: codeLineStyle(),
+function codeLine(
+  tokens: readonly CodeToken[],
+  lineIndex: number,
+  lineNumber: number,
+  continuation: boolean,
+  chunkIndex: number,
+  noColor: boolean,
+  options: CodeLineOptions,
+): UIElement {
+  const lineNumberText =
+    lineNumberGutter(options) > 0
+      ? `${String(lineNumber).padStart(lineNumberWidth(options, lineIndex), " ")} `
+      : undefined;
+  const children: UIElement[] = [];
+  if (lineNumberText !== undefined) {
+    const lineNumberElement = NativeText({
+      text: lineNumberText,
+      selectable: false,
+      ...(noColor ? {} : { className: "fg-muted" as const }),
+    });
+    children.push(applyPartStyle(lineNumberElement, options.partStyles?.lineNumber));
+  }
+  children.push(
+    ...tokens.map((token) => {
+      const tokenElement = NativeText({
+        text: token.text,
+        selectable: options.selectable,
+        ...(noColor ? {} : { className: effectiveTokenClassName(token) }),
+      });
+      return applyPartStyle(tokenElement, options.partStyles?.token);
     }),
   );
+  const line = scopedView(
+    cleanProps({
+      children,
+      label: continuation ? `line ${String(lineNumber)} continued` : `line ${String(lineNumber)}`,
+      style: mergeUIStyle(codeLineStyle(options.wrap), options.partStyles?.line?.style),
+      className: options.partStyles?.line?.className,
+    }),
+    options.ownerId,
+    "code-line",
+    `${String(lineIndex)}:${String(chunkIndex)}`,
+    lineIndex,
+  );
+  return line;
 }
 
 function plainCodeTokens(line: string): readonly CodeToken[] {
@@ -520,6 +706,30 @@ function boundedSource(value: string): string {
   return boundedText(value, MAX_CODE_BLOCK_SOURCE_LENGTH);
 }
 
+function codeLabel(sourceLabel: string | undefined, language: string): string {
+  if (sourceLabel !== undefined) return boundedLabel(sourceLabel);
+  return boundedLabel(language.length === 0 ? "code block" : `${language} code`, "code block");
+}
+
+function visibleCodeLines(
+  lines: readonly string[],
+  limit: number,
+  sourceTruncated: boolean,
+  linesTruncated: boolean,
+): string[] {
+  const visible = lines.slice(
+    0,
+    sourceTruncated || linesTruncated ? Math.max(0, limit - 1) : limit,
+  );
+  if (visible.length === 0 && !sourceTruncated && !linesTruncated) visible.push("");
+  return visible;
+}
+
+function codeDescription(language: string, truncated: boolean): string | undefined {
+  if (language.length > 0) return language;
+  return truncated ? CODE_TRUNCATION_MARKER : undefined;
+}
+
 interface CodeLineWindow {
   readonly lines: readonly string[];
   readonly truncated: boolean;
@@ -579,8 +789,101 @@ function boundedLineLimit(value: number | undefined): number {
   return Math.max(1, Math.min(MAX_CODE_BLOCK_LINES, Math.floor(value)));
 }
 
-function codeLineStyle() {
+function boundedLineNumberStart(value: number): number {
+  if (!Number.isSafeInteger(value)) return 1;
+  return Math.max(1, Math.min(1_000_000_000, value));
+}
+
+function boundedColumns(value: number): number {
+  if (!Number.isFinite(value)) return 80;
+  return Math.max(1, Math.min(32_768, Math.floor(value)));
+}
+
+function boundedOffset(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(MAX_CODE_BLOCK_SOURCE_LENGTH, Math.floor(value)));
+}
+
+function lineNumberWidth(options: CodeLineOptions, lineIndex: number): number {
+  return String(options.lineNumberStart + lineIndex).length;
+}
+
+function lineNumberGutter(options: CodeLineOptions): number {
+  if (!options.showLineNumbers) return 0;
+  const width = lineNumberWidth(options, Math.max(0, options.lineCount - 1));
+  return boundedColumns(options.columns) > width + 1 ? width + 1 : 0;
+}
+
+function codeWidth(options: CodeLineOptions, lineCount: number): number {
+  const columns = boundedColumns(options.columns);
+  const gutter = lineNumberGutter({ ...options, lineCount });
+  return Math.max(1, columns - gutter);
+}
+
+function wrapCodeTokens(
+  tokens: readonly CodeToken[],
+  width: number,
+): readonly (readonly CodeToken[])[] {
+  const rows: CodeToken[][] = [[]];
+  let rowWidth = 0;
+  for (const token of tokens) {
+    if (token.text.length === 0) continue;
+    const metrics = graphemeMetrics(token.text);
+    for (let index = 0; index < metrics.widths.length; index += 1) {
+      const start = metrics.boundaries[index] ?? token.text.length;
+      const end = metrics.boundaries[index + 1] ?? token.text.length;
+      const text = token.text.slice(start, end);
+      const clusterWidth = metrics.widths[index] ?? 1;
+      if (rows.at(-1)?.length !== 0 && rowWidth + clusterWidth > width) {
+        rows.push([]);
+        rowWidth = 0;
+      }
+      const row = rows.at(-1);
+      if (row === undefined) continue;
+      appendToken(row, { ...token, text }, MAX_CODE_BLOCK_TOKENS);
+      rowWidth += clusterWidth;
+    }
+  }
+  if (rows.length === 1 && rows[0]?.length === 0) return Object.freeze([Object.freeze([])]);
+  return Object.freeze(rows.map((row) => Object.freeze(row)));
+}
+
+function copyBinding(
+  commandId: string,
+  label: string,
+  disabled: boolean,
+): readonly UIActionBinding[] {
+  return [
+    Object.freeze({
+      commandId,
+      title: `copy ${label}`,
+      disabled,
+      keyboardRoutes: Object.freeze([{ keys: Object.freeze(["Control+C"]) }]),
+      pointerRoutes: Object.freeze([{ gesture: "context" as const, button: "secondary" as const }]),
+    }),
+  ];
+}
+
+function mergeCodeBindings(
+  source: readonly UIActionBinding[] | undefined,
+  defaults: readonly UIActionBinding[],
+): readonly UIActionBinding[] {
+  const bindings = [...(source ?? [])];
+  for (const binding of defaults) {
+    if (!bindings.some((candidate) => candidate.commandId === binding.commandId)) {
+      bindings.push(binding);
+    }
+  }
+  return Object.freeze(bindings);
+}
+
+function codeLineStyle(wrap: boolean) {
   return {
-    layout: { width: fraction(1), height: cells(1), overflow: "scroll" as const },
+    layout: {
+      width: fraction(1),
+      height: cells(1),
+      overflow: wrap ? ("clip" as const) : ("scroll" as const),
+      overflowX: wrap ? ("clip" as const) : ("scroll" as const),
+    },
   };
 }

@@ -236,4 +236,72 @@ describe("SyTUI CodeBlock surface", () => {
       surface.children[0]?.children.every((child) => child.props.className === undefined),
     ).toBe(true);
   });
+
+  it("keeps selectable source separate from line-number chrome and exposes copy/focus actions", () => {
+    const surface = CodeBlock({
+      code: "const value = 1;\nreturn value;",
+      columns: 32,
+      lineNumberStart: 7,
+      noColor: true,
+      selectable: false,
+      showLineNumbers: true,
+    });
+    const bindings = surface.props.bindings;
+
+    expect(bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: "code-block.focus" }),
+        expect.objectContaining({ commandId: "code-block.copy" }),
+      ]),
+    );
+    expect(textOf(surface)).toContain("7 const value = 1;");
+    expect(textOf(surface)).toContain("8 return value;");
+    expect(surface.children[0]?.children[0]?.props.selectable).toBe(false);
+    expect(surface.children[0]?.children[1]?.props.selectable).toBe(false);
+  });
+
+  it("wraps at the live width without splitting graphemes and scrolls otherwise", () => {
+    const wrapped = CodeBlock({ code: "ab😀cd", columns: 4, wrap: true });
+    const scrolled = CodeBlock({ code: "ab😀cd", columns: 4 });
+    const tiny = CodeBlock({ code: "x", columns: 1, showLineNumbers: true });
+
+    expect(wrapped.props.style).toMatchObject({ layout: { overflowX: "clip" } });
+    expect(wrapped.children.length).toBeGreaterThan(1);
+    expect(textOf(wrapped)).toBe("ab😀cd");
+    expect(scrolled.props.style).toMatchObject({ layout: { overflowX: "scroll" } });
+    expect(scrolled.props.offsetColumn).toBe(0);
+    expect(textOf(tiny)).toBe("x");
+  });
+
+  it("keeps line identities stable and resolves omitted widths through resize", () => {
+    const first = CodeBlock({ code: "one\ntwo", columns: 40 });
+    const second = CodeBlock({ code: "one\ntwo", columns: 40 });
+    const responsive = CodeBlock({ code: "one", wrap: true });
+
+    expect(first.children.map((child) => child.key)).toEqual(
+      second.children.map((child) => child.key),
+    );
+    expect(new Set(first.children.map((child) => child.key)).size).toBe(first.children.length);
+    expect(responsive.props.style).toMatchObject({ conditions: ["wide"] });
+  });
+
+  it("applies named parts without reintroducing token colour", () => {
+    const surface = CodeBlock({
+      code: "const value = 1",
+      columns: 40,
+      noColor: true,
+      partStyles: {
+        root: { className: "bg-surface" },
+        line: { className: "border-border" },
+        lineNumber: { className: "fg-warning" },
+        token: { className: "underline" },
+      },
+      showLineNumbers: true,
+    });
+
+    expect(surface.props.className).toBe("bg-surface");
+    expect(surface.children[0]?.props.className).toBe("border-border");
+    expect(surface.children[0]?.children[0]?.props.className).toBe("fg-warning");
+    expect(surface.children[0]?.children[1]?.props.className).toBe("underline");
+  });
 });
