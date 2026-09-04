@@ -1,4 +1,5 @@
 import { validateContractValue } from "@sytui/spec";
+import type { CellSurface } from "@sytui/core";
 import { DEFAULT_COLUMNS, DEFAULT_ROWS } from "./catalogue/shell-policy.ts";
 
 import {
@@ -41,6 +42,7 @@ export class TerminalSurfaceController {
   readonly #onCleanup: (() => void) | undefined;
   readonly #maxInputBytes: number;
   #state: TerminalSurfaceState;
+  #surface: CellSurface | undefined;
   #frame: TerminalSurfaceFrame | null;
   #scrollback: readonly string[];
   #viewport: TerminalSurfaceViewport;
@@ -50,7 +52,8 @@ export class TerminalSurfaceController {
   #cleaned = false;
 
   constructor(options: TerminalSurfaceControllerOptions = {}) {
-    this.#frame = normalizeFrame(options.frame ?? null);
+    this.#surface = options.surface;
+    this.#frame = normalizeFrame(options.surface?.frame ?? options.frame ?? null);
     this.#state = normalizeState(options.state ?? options.status ?? defaultState(this.#frame));
     this.#scrollback = normalizeScrollback(options.scrollback);
     this.#viewport = viewport(
@@ -75,12 +78,15 @@ export class TerminalSurfaceController {
       state: this.#state,
       status: this.#state,
       frame: this.#frame,
+      surface: this.#surface,
       cursor: this.#frame?.cursor ?? null,
       scrollback: this.#scrollback,
       viewport: this.#viewport,
       selection: this.#selection,
       focused: this.#focused,
       capturedPointerIds: Object.freeze([...this.#capturedPointerIds]),
+      inputSupported: this.#onInput !== undefined,
+      resizeSupported: this.#onResize !== undefined,
     });
   }
 
@@ -90,7 +96,15 @@ export class TerminalSurfaceController {
     if (this.#state !== "running" && this.#state !== "loading") {
       throw new Error("terminal surface frame replacement requires a live child");
     }
-    this.#frame = normalizeFrame(frame);
+    if (this.#surface !== undefined) {
+      const replaced = frame === null ? null : this.#surface.replace(frame);
+      if (replaced === null || !replaced.ok) {
+        throw new Error("terminal surface frame is not accepted by the canonical CellSurface");
+      }
+      this.#frame = this.#surface.frame;
+    } else {
+      this.#frame = normalizeFrame(frame);
+    }
     if (this.#state === "loading" && this.#frame !== null) this.#state = "running";
     this.#selection = normalizeSelection(this.#selection, this.#frame, this.#scrollback);
     this.#viewport = viewport(
@@ -180,7 +194,10 @@ export class TerminalSurfaceController {
     if (bytes.byteLength > this.#maxInputBytes) {
       throw new RangeError("terminal surface input exceeds its bounded handoff");
     }
-    this.#onInput?.(bytes.slice());
+    if (this.#onInput === undefined) {
+      throw new Error("terminal surface input is unsupported without an authoritative callback");
+    }
+    this.#onInput(bytes.slice());
     return bytes.byteLength;
   }
 
@@ -190,8 +207,11 @@ export class TerminalSurfaceController {
     if (this.#state !== "running") {
       throw new Error("terminal surface resize requires a running child");
     }
+    if (this.#onResize === undefined) {
+      throw new Error("terminal surface resize is unsupported without an authoritative callback");
+    }
     const size = normalizedSize(columns, rows);
-    this.#onResize?.(size);
+    this.#onResize(size);
     this.#viewport = viewport(
       size.columns,
       size.rows,
@@ -259,7 +279,13 @@ export class TerminalSurfaceController {
     this.#capturedPointerIds.clear();
     if (!this.#cleaned) {
       this.#cleaned = true;
-      this.#onCleanup?.();
+      const surface = this.#surface;
+      this.#surface = undefined;
+      try {
+        surface?.dispose();
+      } finally {
+        this.#onCleanup?.();
+      }
     }
     return this.snapshot;
   }
@@ -309,7 +335,24 @@ export function normalizeFrame(frame: TerminalSurfaceFrame | null): TerminalSurf
   if (frame.columns > MAX_TERMINAL_SURFACE_COLUMNS || frame.rows > MAX_TERMINAL_SURFACE_ROWS) {
     throw new RangeError("terminal surface frame dimensions exceed the child bound");
   }
-  return frame;
+  return freezeFrame(structuredClone(frame));
+}
+
+function freezeFrame(frame: TerminalSurfaceFrame): TerminalSurfaceFrame {
+  Object.freeze(frame.spec);
+  for (const style of frame.styles) {
+    Object.freeze(style.attributes);
+    Object.freeze(style);
+  }
+  Object.freeze(frame.styles);
+  for (const link of frame.links) Object.freeze(link);
+  Object.freeze(frame.links);
+  for (const span of frame.spans) Object.freeze(span);
+  Object.freeze(frame.spans);
+  for (const cell of frame.cells) Object.freeze(cell);
+  Object.freeze(frame.cells);
+  if (frame.cursor !== null) Object.freeze(frame.cursor);
+  return Object.freeze(frame);
 }
 
 export function normalizeSelection(

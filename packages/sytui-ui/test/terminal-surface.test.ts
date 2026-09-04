@@ -1,5 +1,15 @@
 import { SelectionController } from "@sytui/controllers";
-import { lowerSemanticTree, type UIElement } from "@sytui/jsx";
+import { createCellSurface, type CellSurface } from "@sytui/core";
+import { contractErrorContext, contractFailure } from "@sytui/spec";
+import {
+  createElement,
+  HostIdentityReconciler,
+  jsx,
+  lowerSemanticTree,
+  projectNativeTree,
+  resolveViewportElement,
+  type UIElement,
+} from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -43,7 +53,7 @@ function frame(): TerminalSurfaceFrame {
         styleId: "1",
         text: "A",
         width: 1,
-        hitOwner: null,
+        hitOwner: "9",
       },
       {
         id: "11",
@@ -92,6 +102,20 @@ function frame(): TerminalSurfaceFrame {
   };
 }
 
+function admittedFrame(): TerminalSurfaceFrame {
+  return { ...frame(), cursor: null };
+}
+
+function requiredSurface(value: TerminalSurfaceFrame): CellSurface {
+  const result = createCellSurface({
+    alt: "child",
+    frame: value,
+    protocol: "sytui.child-vt/0.1",
+  });
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 function textOf(element: UIElement): string {
   const own = typeof element.props.text === "string" ? element.props.text : "";
   return own + element.children.map(textOf).join("");
@@ -100,6 +124,12 @@ function textOf(element: UIElement): string {
 function requireRoot(element: UIElement) {
   if (element.kind !== "scroll-area") throw new Error("expected a scroll surface");
   return element;
+}
+
+function requireChild(element: UIElement, index: number): UIElement {
+  const child = element.children[index];
+  if (child === undefined) throw new Error(`missing child ${String(index)}`);
+  return child;
 }
 
 function requireScene(result: ReturnType<typeof lowerSemanticTree>) {
@@ -116,10 +146,25 @@ function stringProperty(value: unknown, key: string): string {
   throw new Error(`missing string property: ${key}`);
 }
 
+function readProperty(value: unknown, key: string): unknown {
+  if (value !== null && typeof value === "object" && key in value) {
+    for (const [propertyKey, property] of Object.entries(value)) {
+      if (propertyKey === key) return property;
+    }
+  }
+  throw new Error(`missing property: ${key}`);
+}
+
 function firstInput(inputs: readonly Uint8Array[]): Uint8Array {
   const input = inputs.at(0);
   if (input === undefined) throw new Error("missing child input");
   return input;
+}
+
+function firstStyle(value: TerminalSurfaceFrame): TerminalSurfaceFrame["styles"][number] {
+  const style = value.styles.at(0);
+  if (style === undefined) throw new Error("missing child style");
+  return style;
 }
 
 describe("TerminalSurfaceController", () => {
@@ -127,8 +172,9 @@ describe("TerminalSurfaceController", () => {
     const inputs: Uint8Array[] = [];
     const sizes: { readonly columns: number; readonly rows: number }[] = [];
     let cleanups = 0;
+    const sourceFrame = frame();
     const controller = new TerminalSurfaceController({
-      frame: frame(),
+      frame: sourceFrame,
       scrollback: ["old"],
       columns: 2,
       rows: 2,
@@ -142,6 +188,10 @@ describe("TerminalSurfaceController", () => {
     });
 
     expect(controller.snapshot.cursor).toMatchObject({ column: 1, row: 1, visible: true });
+    expect(Object.isFrozen(controller.snapshot.frame)).toBe(true);
+    expect(Object.isFrozen(controller.snapshot.frame?.styles)).toBe(true);
+    Reflect.set(firstStyle(sourceFrame), "foreground", "red");
+    expect(controller.snapshot.frame?.styles[0]?.foreground).toBe("cyan");
     expect(controller.scrollTo(99, 99).viewport).toMatchObject({
       offsetColumn: 2,
       offsetRow: 1,
@@ -167,12 +217,20 @@ describe("TerminalSurfaceController", () => {
     expect(controller.unmount().state).toBe("closed");
     expect(controller.snapshot).toMatchObject({
       frame: null,
+      surface: undefined,
       scrollback: [],
       focused: false,
       capturedPointerIds: [],
     });
     expect(cleanups).toBe(1);
     expect(() => controller.input("late")).toThrow(/closed/u);
+  });
+
+  it("fails closed for input and resize without authoritative child callbacks", () => {
+    const controller = new TerminalSurfaceController({ frame: frame(), focused: true });
+    expect(controller.snapshot).toMatchObject({ inputSupported: false, resizeSupported: false });
+    expect(() => controller.input("x")).toThrow(/unsupported/u);
+    expect(() => controller.resize(4, 2)).toThrow(/unsupported/u);
   });
 
   it("releases every pointer capture on route changes and enforces the capture bound", () => {
@@ -198,21 +256,47 @@ describe("TerminalSurface", () => {
       ],
       selectedIds: ["row-1"],
     });
+    const descriptors: unknown[] = [];
     const surface = requireRoot(
       TerminalSurface({
-        frame: frame(),
+        frame: admittedFrame(),
         scrollback: ["old"],
         columns: 2,
         rows: 2,
         focused: true,
         selection,
+        profile: "sytui-unicode-17-cjk-wide-v1",
+        nativeAdmission: (descriptor) => {
+          descriptors.push(descriptor);
+          return contractFailure({
+            class: "invalid-input",
+            code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+            context: contractErrorContext(),
+            expected: ["a test native snapshot"],
+            operation: "boundary.parse",
+            received: ["test"],
+            remedy: "use the test fallback",
+          });
+        },
       }),
     );
-    expect(surface.children).toHaveLength(3);
-    expect(textOf(surface)).toContain("oldAB  CD");
-    expect(surface.children[1]?.children[0]?.props.style).toMatchObject({
-      paint: { foreground: "cyan", background: "default", emphasis: ["bold"] },
+    expect(surface.children).toHaveLength(2);
+    expect(textOf(surface)).toContain("old");
+    const mounted = resolveViewportElement(requireChild(surface, 1), {
+      viewport: { columns: 2, rows: 2 },
     });
+    expect(mounted.kind).toBe("custom-surface");
+    expect(descriptors).toHaveLength(1);
+    expect(descriptors[0]).toMatchObject({
+      context: {
+        profile: "sytui-unicode-17-cjk-wide-v1",
+        viewport: { columns: 4, rows: 2 },
+      },
+    });
+    const content = readProperty(descriptors[0], "content");
+    expect(readProperty(content, "cells")).toEqual(
+      expect.arrayContaining([expect.objectContaining({ hitOwner: "9", text: "A" })]),
+    );
     expect(stringProperty(surface.props.semantics, "role")).toBe("region");
     expect(stringProperty(surface.props.semantics, "description")).toContain(
       TERMINAL_SURFACE_DISCLOSURE,
@@ -261,14 +345,53 @@ describe("TerminalSurface", () => {
 
   it("keeps an exited frame readable and remains useful in a forced one-cell viewport", () => {
     const exited = requireRoot(
-      TerminalSurface({ state: "exited", frame: frame(), columns: 1, rows: 1 }),
+      TerminalSurface({
+        state: "exited",
+        surface: requiredSurface(admittedFrame()),
+        columns: 1,
+        rows: 1,
+      }),
     );
-    expect(textOf(exited)).toContain("AB  CD");
+    expect(exited.children).toHaveLength(1);
     expect(exited.props.style).toMatchObject({ interaction: { disabled: false, focusable: true } });
     const forced = requireRoot(
-      TerminalSurface({ frame: frame(), columns: 1, rows: 1, forceCell: true }),
+      TerminalSurface({
+        surface: requiredSurface(admittedFrame()),
+        columns: 1,
+        rows: 1,
+        forceCell: true,
+      }),
     );
     expect(forced.children.length).toBeGreaterThan(0);
     expect(forced.props.style).toMatchObject({ layout: { height: { kind: "cells", value: 1 } } });
+  });
+
+  it("lets the host reconciler clean a rendered removal exactly once", () => {
+    let cleanups = 0;
+    const childSurface = requiredSurface(admittedFrame());
+    const controller = new TerminalSurfaceController({
+      surface: childSurface,
+      onCleanup: () => {
+        cleanups += 1;
+      },
+    });
+    const authored = jsx(TerminalSurface, { controller, columns: 2, rows: 2 }, "terminal");
+    const native = projectNativeTree(authored);
+    const reconciler = new HostIdentityReconciler();
+    reconciler.reconcile(native);
+    reconciler.reconcile(createElement("view", {}));
+    expect(cleanups).toBe(1);
+    expect(controller.snapshot).toMatchObject({ state: "closed", frame: null, surface: undefined });
+    expect(childSurface.disposed).toBe(true);
+    reconciler.dispose();
+    expect(cleanups).toBe(1);
+  });
+
+  it("fails closed instead of reconstructing a cursor-bearing frame in TypeScript", () => {
+    const unsupported = requireRoot(TerminalSurface({ frame: frame(), columns: 1, rows: 1 }));
+    expect(textOf(unsupported)).toContain("unsupported by the canonical cell-surface boundary");
+    expect(unsupported.props.style).toMatchObject({
+      interaction: { disabled: true, focusable: false },
+    });
   });
 });

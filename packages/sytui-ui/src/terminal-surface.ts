@@ -1,12 +1,14 @@
+import { createCellSurface, type CellSurface, type UnicodeProfileId } from "@sytui/core";
 import {
-  createElement,
   createViewportElement,
+  mountCellSurface,
+  retainElementUnmount,
   Text as NativeText,
   View as NativeView,
+  type CustomSurfaceMountOptions,
   type UICommonProps,
   type UIElement,
   type UISemantics,
-  type UIStyle,
 } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
@@ -21,6 +23,7 @@ import {
 import {
   MAX_TERMINAL_SURFACE_COLUMNS,
   MAX_TERMINAL_SURFACE_ROWS,
+  TERMINAL_SURFACE_PROTOCOL,
   type TerminalSurfaceControllerLike,
   type TerminalSurfaceFrame,
   type TerminalSurfaceProps,
@@ -53,6 +56,7 @@ export {
 } from "./terminal-surface-types.ts";
 export type {
   TerminalSurfaceControllerOptions,
+  TerminalSurfaceControllerLike,
   TerminalSurfaceFrame,
   TerminalSurfacePoint,
   TerminalSurfaceSelection,
@@ -61,37 +65,22 @@ export type {
   TerminalSurfaceState,
   TerminalSurfaceViewport,
   TerminalSurfaceProps,
-  TerminalSurfaceControllerLike,
 } from "./terminal-surface-types.ts";
 export { TerminalSurfaceController } from "./terminal-surface-controller.ts";
 
-/** Presents a caller-owned child terminal frame through the normal cell scene. */
+/** Presents a caller-owned child terminal frame through the canonical cell path. */
 export const TerminalSurface: CatalogueComponent<TerminalSurfaceProps> = (
   props: TerminalSurfaceProps,
 ): UIElement => {
-  if (needsViewport(props)) {
-    const fallback = renderTerminalSurface({
-      ...props,
-      columns: explicitDimension(props.columns, DEFAULT_COLUMNS),
-      rows: explicitDimension(props.rows, DEFAULT_ROWS),
-    });
-    return createViewportElement(
-      ({ viewport: liveViewport }) =>
-        renderTerminalSurface({
-          ...props,
-          columns: explicitDimension(props.columns, liveViewport.columns),
-          rows: explicitDimension(props.rows, liveViewport.rows),
-        }),
-      undefined,
-      fallback.key,
-      fallback,
-    );
-  }
-  return renderTerminalSurface({
-    ...props,
-    columns: explicitDimension(props.columns, DEFAULT_COLUMNS),
-    rows: explicitDimension(props.rows, DEFAULT_ROWS),
-  });
+  if (!needsViewport(props)) return renderTerminalSurface(withDimensions(props));
+  const fallback = renderTerminalSurface(withDimensions(props, DEFAULT_COLUMNS, DEFAULT_ROWS));
+  return createViewportElement(
+    ({ viewport: liveViewport }) =>
+      renderTerminalSurface(withDimensions(props, liveViewport.columns, liveViewport.rows)),
+    undefined,
+    fallback.key,
+    fallback,
+  );
 };
 
 function renderTerminalSurface(
@@ -106,7 +95,7 @@ function renderTerminalSurface(
     visibility: "auto",
   });
   const bindings = Object.freeze([...(options.bindings ?? []), ...surfaceBindings(options)]);
-  return ScrollArea({
+  const root = ScrollArea({
     ...options.rest,
     children: options.children === undefined ? content : [...content, options.children],
     label: options.label,
@@ -127,12 +116,17 @@ function renderTerminalSurface(
     ),
     semantics: surfaceSemantics(options, surfaceValue(options, scrollbar.offset)),
   });
+  return options.cleanup === undefined ? root : retainElementUnmount(root, options.cleanup);
 }
 
 interface SurfaceOptions {
   readonly children: TerminalSurfaceProps["children"];
   readonly bindings: TerminalSurfaceProps["bindings"];
   readonly frame: TerminalSurfaceFrame | null;
+  readonly surface: CellSurface | undefined;
+  readonly surfaceFailure: string | undefined;
+  readonly nativeAdmission: CustomSurfaceMountOptions["nativeAdmission"];
+  readonly profile: UnicodeProfileId | undefined;
   readonly scrollback: readonly string[];
   readonly state: TerminalSurfaceState;
   readonly error: string | undefined;
@@ -157,6 +151,9 @@ interface SurfaceOptions {
   readonly interactive: boolean;
   readonly contentRows: number;
   readonly maxOffsetColumn: number;
+  readonly cleanup: (() => void) | undefined;
+  readonly inputSupported: boolean;
+  readonly resizeSupported: boolean;
   readonly rest: UICommonProps;
 }
 
@@ -165,30 +162,38 @@ function surfaceOptions(
 ): SurfaceOptions {
   const input = surfaceInputs(props);
   const snapshot = input.controller?.snapshot;
-  const frame = normalizeFrame(snapshot === undefined ? (input.frame ?? null) : snapshot.frame);
+  const sourceFrame = snapshot === undefined ? (input.frame ?? null) : snapshot.frame;
+  const frame = normalizeFrame(sourceFrame);
   const scrollback = normalizeScrollback(
     snapshot === undefined ? input.scrollback : snapshot.scrollback,
   );
+  const label = boundedText(input.label, "terminal");
+  const resolution = resolveCellSurface(snapshot?.surface ?? input.surface, frame, label);
   const state = normalizeState(
     input.state ?? input.status ?? snapshot?.state ?? defaultState(frame),
   );
+  const effectiveState = resolution.failure === undefined ? state : "unsupported";
   const safeColumns = boundedChildDimension(input.columns, MAX_TERMINAL_SURFACE_COLUMNS);
   const safeRows = boundedChildDimension(input.rows, MAX_TERMINAL_SURFACE_ROWS);
   const offsetColumn = snapshot?.viewport.offsetColumn ?? input.offsetColumn;
   const offsetRow = snapshot?.viewport.offsetRow ?? input.offsetRow;
   const selection = resolveSelection(input.selection ?? snapshot?.selection, frame, scrollback);
   const focused = input.focused ?? snapshot?.focused ?? false;
-  const interactive = isInteractive(state, frame);
-  const contentRows = Math.max(1, scrollback.length + (frame?.rows ?? 0));
-  const contentColumns = Math.max(1, frame?.columns ?? safeColumns);
+  const interactive = isInteractive(effectiveState, resolution.frame, resolution.surface);
+  const contentRows = Math.max(1, scrollback.length + (resolution.frame?.rows ?? 0));
+  const contentColumns = Math.max(1, resolution.frame?.columns ?? safeColumns);
   return {
     children: input.children,
     bindings: input.bindings,
-    frame,
+    frame: resolution.frame,
+    surface: resolution.surface,
+    surfaceFailure: resolution.failure,
+    nativeAdmission: input.nativeAdmission,
+    profile: input.profile,
     scrollback,
-    state,
+    state: effectiveState,
     error: input.error,
-    label: boundedText(input.label, "terminal"),
+    label,
     loadingLabel: boundedText(input.loadingLabel, "loading terminal..."),
     exitedLabel: boundedText(input.exitedLabel, "terminal exited"),
     errorLabel: boundedText(input.errorLabel, "terminal unavailable"),
@@ -209,6 +214,9 @@ function surfaceOptions(
     interactive,
     contentRows,
     maxOffsetColumn: Math.max(0, contentColumns - safeColumns),
+    cleanup: cleanupFor(input.controller, resolution.surface),
+    inputSupported: snapshot?.inputSupported ?? false,
+    resizeSupported: snapshot?.resizeSupported ?? false,
     rest: input.rest,
   };
 }
@@ -218,6 +226,7 @@ interface SurfaceInputs {
   readonly controller: TerminalSurfaceControllerLike | undefined;
   readonly bindings: TerminalSurfaceProps["bindings"];
   readonly frame: TerminalSurfaceFrame | null | undefined;
+  readonly surface: CellSurface | undefined;
   readonly scrollback: readonly string[] | undefined;
   readonly state: TerminalSurfaceState | undefined;
   readonly status: TerminalSurfaceState | undefined;
@@ -235,6 +244,8 @@ interface SurfaceInputs {
   readonly offsetRow: number;
   readonly selection: TerminalSurfaceProps["selection"];
   readonly focused: boolean | undefined;
+  readonly profile: UnicodeProfileId | undefined;
+  readonly nativeAdmission: CustomSurfaceMountOptions["nativeAdmission"];
   readonly focusCommandId: string;
   readonly copyCommandId: string;
   readonly captureCommandId: string;
@@ -248,7 +259,9 @@ function surfaceInputs(
   const {
     children,
     controller,
+    bindings,
     frame,
+    surface,
     scrollback,
     state,
     status,
@@ -266,12 +279,13 @@ function surfaceInputs(
     offsetRow = 0,
     selection,
     focused,
+    profile,
+    nativeAdmission,
     forceCell: _forceCell,
     focusCommandId = "terminal-surface.focus",
     copyCommandId = "terminal-surface.copy",
     captureCommandId = "terminal-surface.capture",
     scrollCommandId = "terminal-surface.scroll",
-    bindings,
     ...rest
   } = props;
   return {
@@ -279,6 +293,7 @@ function surfaceInputs(
     controller,
     bindings,
     frame,
+    surface,
     scrollback,
     state,
     status,
@@ -296,6 +311,8 @@ function surfaceInputs(
     offsetRow,
     selection,
     focused,
+    profile,
+    nativeAdmission,
     focusCommandId,
     copyCommandId,
     captureCommandId,
@@ -304,159 +321,69 @@ function surfaceInputs(
   };
 }
 
+function resolveCellSurface(
+  supplied: CellSurface | undefined,
+  frame: TerminalSurfaceFrame | null,
+  label: string,
+): {
+  readonly frame: TerminalSurfaceFrame | null;
+  readonly surface: CellSurface | undefined;
+  readonly failure: string | undefined;
+} {
+  if (supplied !== undefined) {
+    return supplied.disposed
+      ? {
+          frame: supplied.frame,
+          surface: undefined,
+          failure: "the child CellSurface is disposed",
+        }
+      : { frame: supplied.frame, surface: supplied, failure: undefined };
+  }
+  if (frame === null) return { frame: null, surface: undefined, failure: undefined };
+  const result = createCellSurface({
+    alt: label,
+    frame,
+    protocol: TERMINAL_SURFACE_PROTOCOL,
+  });
+  return result.ok
+    ? { frame: result.value.frame, surface: result.value, failure: undefined }
+    : {
+        frame,
+        surface: undefined,
+        failure: "the child CellFrame is unsupported by the canonical cell-surface boundary",
+      };
+}
+
+function cleanupFor(
+  controller: TerminalSurfaceControllerLike | undefined,
+  surface: CellSurface | undefined,
+): (() => void) | undefined {
+  if (controller?.unmount !== undefined) return () => void controller.unmount?.();
+  if (surface === undefined) return undefined;
+  return () => void surface.dispose();
+}
+
 function surfaceContent(options: SurfaceOptions): readonly UIElement[] {
-  if (!options.interactive || options.frame === null) {
+  if (!options.interactive || options.surface === undefined) {
     const state = statusChild(options);
     return state === undefined ? [] : [state];
   }
-  return frameRows(options.frame, options.scrollback, options.selection);
-}
-
-function frameRows(
-  frame: TerminalSurfaceFrame,
-  scrollback: readonly string[],
-  selection: TerminalSurfaceSelection | null,
-): readonly UIElement[] {
-  const styles = new Map(frame.styles.map((style) => [style.id, style] as const));
-  const spansByRow = new Map<number, TerminalSurfaceFrame["spans"][number][]>();
-  for (const span of frame.spans)
-    (spansByRow.get(span.row) ?? setRow(spansByRow, span.row)).push(span);
-  const rows: UIElement[] = [];
-  for (let row = 0; row < scrollback.length; row += 1) {
-    rows.push(textRow(scrollback[row] ?? "", row, selection));
-  }
-  for (let row = 0; row < frame.rows; row += 1) {
-    const spans = [...(spansByRow.get(row) ?? [])].toSorted(
-      (left, right) => left.startColumn - right.startColumn,
-    );
-    rows.push(frameRow(frame, row, spans, styles, scrollback.length, selection));
-  }
-  return Object.freeze(rows);
-}
-
-function setRow(
-  rows: Map<number, TerminalSurfaceFrame["spans"][number][]>,
-  row: number,
-): TerminalSurfaceFrame["spans"][number][] {
-  const entries: TerminalSurfaceFrame["spans"][number][] = [];
-  rows.set(row, entries);
-  return entries;
-}
-
-function frameRow(
-  frame: TerminalSurfaceFrame,
-  row: number,
-  spans: readonly TerminalSurfaceFrame["spans"][number][],
-  styles: ReadonlyMap<string, TerminalSurfaceFrame["styles"][number]>,
-  rowOffset: number,
-  selection: TerminalSurfaceSelection | null,
-): UIElement {
-  const content: UIElement[] = [];
-  const entries = frameEntries(frame, row, spans, styles);
-  let column = 0;
-  for (const [index, entry] of entries.entries()) {
-    if (entry.startColumn > column)
-      content.push(NativeText({ text: " ".repeat(entry.startColumn - column) }));
-    const selected = selectedSpan(selection, rowOffset + row, entry.startColumn, entry.width);
-    content.push(
-      createElement(
-        "text",
-        cleanProps({
-          text: entry.text,
-          style: entry.style,
-          ...(entry.semanticOwner === undefined
-            ? {}
-            : {
-                semantics: {
-                  role: "cell",
-                  name: entry.semanticOwner,
-                  value: entry.text,
-                  state: { selected },
-                },
-              }),
-        }),
-        undefined,
-        `terminal-span-${String(rowOffset + row)}-${String(entry.startColumn)}-${String(index)}`,
-      ),
-    );
-    column = Math.max(column, entry.startColumn + entry.width);
-  }
-  if (content.length === 0) content.push(NativeText({ text: " " }));
-  const rowNumber = rowOffset + row;
-  return NativeView(
-    cleanProps({
-      children: content,
-      label: `terminal row ${String(rowNumber + 1)}`,
-      style: {
-        layout: {
-          direction: "row",
-          width: cells(Math.max(1, frame.columns)),
-          height: cells(1),
-          overflow: "clip",
-        },
-      },
-      semantics: {
-        role: "row",
-        name: `terminal row ${String(rowNumber + 1)}`,
-        value: rowText(frame, row),
-        state: { selected: selectedSpan(selection, rowNumber, 0, frame.columns) },
-      },
+  const rows = options.scrollback.map((text, row) => textRow(text, row, options.selection));
+  rows.push(
+    mountCellSurface(options.surface, {
+      nativeAdmission: options.nativeAdmission,
+      profile: options.profile,
+      fallback: NativeText({ text: options.label }),
     }),
   );
-}
-
-interface FrameEntry {
-  readonly startColumn: number;
-  readonly width: number;
-  readonly text: string;
-  readonly style: UIStyle | undefined;
-  readonly semanticOwner: string | undefined;
-}
-
-function frameEntries(
-  frame: TerminalSurfaceFrame,
-  row: number,
-  spans: readonly TerminalSurfaceFrame["spans"][number][],
-  styles: ReadonlyMap<string, TerminalSurfaceFrame["styles"][number]>,
-): readonly FrameEntry[] {
-  const entries: FrameEntry[] = spans.map((span) => ({
-    startColumn: span.startColumn,
-    width: Math.max(1, span.width),
-    text: span.text,
-    style: frameStyle(styles.get(span.styleId)),
-    semanticOwner: span.semanticOwner,
-  }));
-  const start = row * frame.columns;
-  const end = start + frame.columns;
-  for (let index = start; index < end; index += 1) {
-    const cell = frame.cells[index];
-    if (cell?.kind !== "empty") continue;
-    const style = styles.get(cell.styleId);
-    if (style === undefined || isDefaultStyle(style)) continue;
-    entries.push({
-      startColumn: index - start,
-      width: 1,
-      text: " ",
-      style: frameStyle(style),
-      semanticOwner: undefined,
-    });
-  }
-  return entries.toSorted((left, right) => left.startColumn - right.startColumn);
-}
-
-function isDefaultStyle(style: TerminalSurfaceFrame["styles"][number]): boolean {
-  return (
-    style.foreground === "default" &&
-    style.background === "default" &&
-    style.attributes.length === 0
-  );
+  return Object.freeze(rows);
 }
 
 function textRow(text: string, row: number, selection: TerminalSurfaceSelection | null): UIElement {
   return NativeView(
     cleanProps({
       children: NativeText({ text }),
-      label: `terminal row ${String(row + 1)}`,
+      label: `terminal scrollback row ${String(row + 1)}`,
       style: {
         layout: {
           direction: "row",
@@ -467,34 +394,29 @@ function textRow(text: string, row: number, selection: TerminalSurfaceSelection 
       },
       semantics: {
         role: "row",
-        name: `terminal row ${String(row + 1)}`,
+        name: `terminal scrollback row ${String(row + 1)}`,
         value: text,
-        state: { selected: selectedSpan(selection, row, 0, Math.max(1, text.length)) },
+        state: { selected: selectedRow(selection, row) },
       },
     }),
   );
 }
 
-function frameStyle(
-  style: TerminalSurfaceFrame["styles"][number] | undefined,
-): UIStyle | undefined {
-  return style === undefined
-    ? undefined
-    : {
-        paint: {
-          foreground: style.foreground,
-          background: style.background,
-          emphasis: style.attributes,
-        },
-      };
+function selectedRow(selection: TerminalSurfaceSelection | null, row: number): boolean {
+  if (selection === null) return false;
+  const start = Math.min(selection.anchor.row, selection.extent.row);
+  const end = Math.max(selection.anchor.row, selection.extent.row);
+  return row >= start && row <= end;
 }
 
 function statusChild(options: SurfaceOptions): UIElement | undefined {
-  if (options.state === "running" && options.frame === null)
+  if (options.state === "running" && options.frame === null) {
     return LoadingState({ message: options.loadingLabel });
+  }
   if (options.state === "loading") return LoadingState({ message: options.loadingLabel });
   if (options.state === "failed")
     return FailureState({ message: options.error ?? options.errorLabel });
+  if (options.surfaceFailure !== undefined) return NativeText({ text: options.surfaceFailure });
   if (options.state === "exited") return NativeText({ text: options.exitedLabel });
   if (options.state === "unsupported") return NativeText({ text: options.unsupportedLabel });
   if (options.state === "closed") return NativeText({ text: options.closedLabel });
@@ -545,14 +467,20 @@ function surfaceSemantics(options: SurfaceOptions, value: string): UISemantics {
     cursor === null || cursor === undefined
       ? "cursor unavailable"
       : `cursor ${String(cursor.column)},${String(cursor.row)}${cursor.visible ? " visible" : " hidden"}`;
-  const status = `${options.state}; ${options.frame?.columns ?? 0}x${options.frame?.rows ?? 0}; ${String(options.scrollback.length)} scrollback rows; ${cursorText}${options.focused ? "; focused" : ""}`;
+  const status = `${options.state}; ${options.frame?.columns ?? 0}x${options.frame?.rows ?? 0}; ${String(options.scrollback.length)} scrollback rows; ${cursorText}${options.focused ? "; focused" : ""}${options.surfaceFailure === undefined ? "" : `; ${options.surfaceFailure}`}`;
+  const capabilities = `input ${options.inputSupported ? "available" : "unsupported"}; resize ${options.resizeSupported ? "available" : "unsupported"}`;
   return withRole(
     {
       ...options.rest.semantics,
       name: options.rest.semantics?.name ?? options.label,
       value: options.rest.semantics?.value ?? value,
-      description: options.rest.semantics?.description ?? `${options.disclosure}; ${status}`,
-      state: { ...options.rest.semantics?.state, disabled: options.unavailable },
+      description:
+        options.rest.semantics?.description ?? `${options.disclosure}; ${status}; ${capabilities}`,
+      state: {
+        ...options.rest.semantics?.state,
+        disabled: options.unavailable,
+        selected: options.selection !== null,
+      },
       live: options.rest.semantics?.live ?? (options.state === "failed" ? "assertive" : "off"),
     },
     "region",
@@ -564,50 +492,6 @@ function surfaceValue(options: SurfaceOptions, offsetRow: number): string {
   return `${options.state} ${options.frame?.columns ?? 0}x${options.frame?.rows ?? 0} at row ${String(offsetRow)}${options.scrollback.length > 0 ? ` with ${String(options.scrollback.length)} scrollback rows` : ""}${options.focused ? " focused" : ""}`;
 }
 
-function selectedSpan(
-  selection: TerminalSurfaceSelection | null,
-  row: number,
-  column: number,
-  width: number,
-): boolean {
-  if (selection === null || width < 1) return false;
-  const start = orderedPoint(selection.anchor, selection.extent);
-  const end = endingPoint(selection.anchor, selection.extent);
-  if (row < start.row || row > end.row) return false;
-  const left = row === start.row ? start.column : 0;
-  const right = row === end.row ? end.column : MAX_TERMINAL_SURFACE_COLUMNS - 1;
-  return column <= right && column + width - 1 >= left;
-}
-
-function rowText(frame: TerminalSurfaceFrame, row: number): string {
-  let text = "";
-  let column = 0;
-  for (const span of frame.spans
-    .filter((candidate) => candidate.row === row)
-    .toSorted((left, right) => left.startColumn - right.startColumn)) {
-    if (span.startColumn > column) text += " ".repeat(span.startColumn - column);
-    text += span.text;
-    column = Math.max(column, span.startColumn + span.width);
-  }
-  return text;
-}
-
-function orderedPoint(
-  left: TerminalSurfaceSelection["anchor"],
-  right: TerminalSurfaceSelection["extent"],
-): TerminalSurfaceSelection["anchor"] {
-  return left.row < right.row || (left.row === right.row && left.column <= right.column)
-    ? left
-    : right;
-}
-
-function endingPoint(
-  left: TerminalSurfaceSelection["anchor"],
-  right: TerminalSurfaceSelection["extent"],
-): TerminalSurfaceSelection["anchor"] {
-  return orderedPoint(left, right) === left ? right : left;
-}
-
 function needsViewport(props: TerminalSurfaceProps): boolean {
   return (
     props.columns === undefined ||
@@ -615,6 +499,18 @@ function needsViewport(props: TerminalSurfaceProps): boolean {
     props.rows === undefined ||
     props.rows === "auto"
   );
+}
+
+function withDimensions(
+  props: TerminalSurfaceProps,
+  columns: number = DEFAULT_COLUMNS,
+  rows: number = DEFAULT_ROWS,
+): TerminalSurfaceProps & { readonly columns: number; readonly rows: number } {
+  return {
+    ...props,
+    columns: explicitDimension(props.columns, columns),
+    rows: explicitDimension(props.rows, rows),
+  };
 }
 
 function explicitDimension(value: number | "auto" | undefined, fallback: number): number {
@@ -625,8 +521,12 @@ function defaultState(frame: TerminalSurfaceFrame | null): TerminalSurfaceState 
   return frame === null ? "loading" : "running";
 }
 
-function isInteractive(state: TerminalSurfaceState, frame: TerminalSurfaceFrame | null): boolean {
-  return frame !== null && (state === "running" || state === "exited");
+function isInteractive(
+  state: TerminalSurfaceState,
+  frame: TerminalSurfaceFrame | null,
+  surface: CellSurface | undefined,
+): boolean {
+  return surface !== undefined && frame !== null && (state === "running" || state === "exited");
 }
 
 function boundedText(value: string, fallback: string): string {

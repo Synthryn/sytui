@@ -1,6 +1,6 @@
-import type { CellSurfaceFrame } from "@sytui/core";
+import type { CellSurface, CellSurfaceFrame, UnicodeProfileId } from "@sytui/core";
 import type { SelectionController } from "@sytui/controllers";
-import type { UICommonProps } from "@sytui/jsx";
+import type { CustomSurfaceMountOptions, UICommonProps } from "@sytui/jsx";
 
 /** Child content is retained as a cell surface; it is not SyTUI migration. */
 export const TERMINAL_SURFACE_DISCLOSURE =
@@ -52,16 +52,21 @@ export interface TerminalSurfaceSnapshot {
   /** Alias for callers that use status terminology. */
   readonly status: TerminalSurfaceState;
   readonly frame: TerminalSurfaceFrame | null;
+  readonly surface: CellSurface | undefined;
   readonly cursor: TerminalSurfaceFrame["cursor"];
   readonly scrollback: readonly string[];
   readonly viewport: TerminalSurfaceViewport;
   readonly selection: TerminalSurfaceSelection | null;
   readonly focused: boolean;
   readonly capturedPointerIds: readonly number[];
+  readonly inputSupported: boolean;
+  readonly resizeSupported: boolean;
 }
 
 export interface TerminalSurfaceControllerOptions {
   readonly frame?: TerminalSurfaceFrame | null;
+  /** An already-admitted canonical cell surface. */
+  readonly surface?: CellSurface;
   readonly state?: TerminalSurfaceState;
   /** Alias for state. */
   readonly status?: TerminalSurfaceState;
@@ -85,6 +90,8 @@ export interface TerminalSurfaceControllerOptions {
 
 export interface TerminalSurfaceProps extends UICommonProps {
   readonly frame?: TerminalSurfaceFrame | null;
+  /** Prefer a canonical CellSurface to keep frame data on the native path. */
+  readonly surface?: CellSurface;
   readonly scrollback?: readonly string[];
   readonly controller?: TerminalSurfaceControllerLike;
   readonly state?: TerminalSurfaceState;
@@ -104,6 +111,9 @@ export interface TerminalSurfaceProps extends UICommonProps {
   readonly offsetRow?: number;
   readonly selection?: TerminalSurfaceSelection | SelectionController | null;
   readonly focused?: boolean;
+  readonly profile?: UnicodeProfileId;
+  /** Host-owned native cell admission; omitted values render the surface fallback. */
+  readonly nativeAdmission?: CustomSurfaceMountOptions["nativeAdmission"];
   /** Keep this adapter cell-rendered even when a richer host path exists. */
   readonly forceCell?: boolean;
   readonly focusCommandId?: string;
@@ -115,4 +125,5 @@ export interface TerminalSurfaceProps extends UICommonProps {
 /** Structural controller seam keeps the view independent of process ownership. */
 export interface TerminalSurfaceControllerLike {
   readonly snapshot: TerminalSurfaceSnapshot;
+  readonly unmount?: () => TerminalSurfaceSnapshot;
 }

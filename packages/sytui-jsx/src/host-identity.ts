@@ -7,6 +7,7 @@ import {
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
+import { unmountRecords, unmountReplacedElements } from "./element-lifecycle.ts";
 import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
@@ -457,17 +458,13 @@ export class HostIdentityReconciler {
     nextRecords: ReadonlyMap<string, HostRecord>,
   ): void {
     const lifecycle = this.#lifecycle;
-    if (lifecycle === undefined) return;
-
     this.#lifecyclePublishing = true;
     try {
-      for (const [identity, previous] of [...previousRecords].toReversed()) {
-        if (previous.component === null) continue;
-        const next = nextRecords.get(identity);
-        if (next === undefined || next.handle !== previous.handle) {
-          this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
-        }
-      }
+      unmountReplacedElements(previousRecords, nextRecords, (identity, previous) => {
+        if (lifecycle === undefined || previous.component === null) return;
+        this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
+      });
+      if (lifecycle === undefined) return;
       for (const [identity, next] of nextRecords) {
         if (next.component === null) continue;
         const previous = previousRecords.get(identity);
@@ -496,15 +493,17 @@ export class HostIdentityReconciler {
 
   #publishDisposalLifecycle(previousRecords: ReadonlyMap<string, HostRecord>): void {
     const lifecycle = this.#lifecycle;
-    if (lifecycle?.onUnmount === undefined) return;
+    if (lifecycle?.onUnmount === undefined) {
+      unmountRecords(previousRecords.values());
+      return;
+    }
 
     this.#lifecyclePublishing = true;
     try {
-      for (const [, previous] of [...previousRecords].toReversed()) {
-        if (previous.component !== null) {
+      unmountRecords(previousRecords.values(), (previous) => {
+        if (previous.component !== null)
           this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
-        }
-      }
+      });
     } finally {
       this.#lifecyclePublishing = false;
     }
