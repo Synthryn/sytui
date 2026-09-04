@@ -88,6 +88,65 @@ describe("combobox and context-menu controllers", () => {
     expect(pendingTimer?.cancelled).toBe(true);
   });
 
+  it("collapses submenu timing for reduced-motion and remote sessions", () => {
+    const delays: number[] = [];
+    const scheduler: MenuScheduler = {
+      schedule(callback, delayMs) {
+        delays.push(delayMs);
+        return { cancel: () => undefined };
+      },
+    };
+
+    for (const policy of [{ reducedMotion: true }, { remoteSession: true }] as const) {
+      const controller = new MenuController({
+        ...policy,
+        scheduler,
+        items: [{ id: "file", label: "File" }],
+      });
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    }
+
+    expect(delays).toEqual([0, 0]);
+  });
+
+  it("does not retain a timer when a deterministic scheduler fires synchronously", () => {
+    let cancelled = false;
+    const controller = new MenuController({
+      scheduler: {
+        schedule(callback) {
+          callback();
+          return { cancel: () => (cancelled = true) };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: "file" } } });
+    controller.dispose();
+    expect(cancelled).toBe(true);
+  });
+
+  it("does not schedule submenu work after disposal", () => {
+    let schedules = 0;
+    const controller = new MenuController({
+      scheduler: {
+        schedule() {
+          schedules += 1;
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+    controller.dispose();
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ ok: false, error: { code: "controller-disposed" } });
+    expect(schedules).toBe(0);
+  });
+
   it("uses one bounded focus state for printable menu typeahead", () => {
     const controller = new MenuController({
       items: [

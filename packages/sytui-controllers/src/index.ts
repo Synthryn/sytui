@@ -29,6 +29,13 @@ export {
   type MenuSchedulerTimer,
 } from "./menu-controller.ts";
 export {
+  defaultInteractionScheduler,
+  interactionDelay,
+  type InteractionScheduler,
+  type InteractionTimer,
+  type InteractionTimingPolicy,
+} from "./timing.ts";
+export {
   ComboboxController,
   type ComboboxControllerOptions,
   type ComboboxSnapshot,

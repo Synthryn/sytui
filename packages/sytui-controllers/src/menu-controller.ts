@@ -14,24 +14,20 @@ import type {
   SelectionDispatch,
   SelectionSnapshot,
 } from "./selection.ts";
+import {
+  defaultInteractionScheduler,
+  interactionDelay,
+  type InteractionScheduler,
+  type InteractionTimer,
+} from "./timing.ts";
 
 export const MAX_MENU_SUBMENU_DELAY_MS = 60_000;
 export const DEFAULT_MENU_SUBMENU_DELAY_MS = 150;
 
-export interface MenuSchedulerTimer {
-  cancel(): void;
-}
+export type MenuSchedulerTimer = InteractionTimer;
+export type MenuScheduler = InteractionScheduler;
 
-export interface MenuScheduler {
-  schedule(callback: () => void, delayMs: number): MenuSchedulerTimer;
-}
-
-export const defaultMenuScheduler: MenuScheduler = Object.freeze({
-  schedule(callback: () => void, delayMs: number): MenuSchedulerTimer {
-    const handle = setTimeout(callback, delayMs);
-    return { cancel: () => clearTimeout(handle) };
-  },
-});
+export const defaultMenuScheduler: MenuScheduler = defaultInteractionScheduler;
 
 export function menuDelay(value: number | undefined, fallback: number): number {
   if (value === undefined) return fallback;
@@ -74,6 +70,10 @@ export interface MenuControllerOptions extends SelectionControllerOptions {
   readonly scheduler?: MenuScheduler;
   readonly submenuDelay?: number;
   readonly submenuCloseDelay?: number;
+  /** Collapse decorative submenu delay for reduced-motion users. */
+  readonly reducedMotion?: boolean;
+  /** Collapse decorative submenu delay on constrained remote sessions. */
+  readonly remoteSession?: boolean;
 }
 
 export interface MenuControllerInstance extends SelectionController {
@@ -88,13 +88,16 @@ export function createMenuControllerClass(
     readonly #scheduler: MenuScheduler;
     readonly #submenuDelay: number;
     readonly #submenuCloseDelay: number;
+    readonly #immediate: boolean;
     #submenuOpenId: string | null = null;
     #pendingSubmenuId: string | null = null;
     #submenuTimer: MenuSchedulerTimer | null = null;
+    #submenuToken: object | null = null;
 
     constructor(options: MenuControllerOptions) {
       super(options);
       this.#scheduler = options.scheduler ?? defaultMenuScheduler;
+      this.#immediate = options.reducedMotion === true || options.remoteSession === true;
       try {
         this.#submenuDelay = menuDelay(options.submenuDelay, DEFAULT_MENU_SUBMENU_DELAY_MS);
         this.#submenuCloseDelay = menuDelay(options.submenuCloseDelay, this.#submenuDelay);
@@ -115,7 +118,22 @@ export function createMenuControllerClass(
 
     override dispatch(input: ControllerInput): ControllerResult<SelectionDispatch> {
       const submenuCommand = menuSubmenuCommand(input);
-      if (submenuCommand !== undefined) return this.dispatchSubmenu(input, submenuCommand);
+      if (submenuCommand !== undefined) {
+        const active = this.active("menu.submenu.dispatch");
+        if (!active.ok) return failure(active.error);
+        return dispatchSubmenu(
+          input,
+          submenuCommand,
+          super.snapshot,
+          () => this.snapshot,
+          this.#submenuOpenId,
+          this.#pendingSubmenuId,
+          this.#submenuDelay,
+          this.#submenuCloseDelay,
+          this.#immediate,
+          (id, delay) => this.scheduleSubmenu(id, delay),
+        );
+      }
       const dispatched = dispatchMenuInput(this, input, this.#typeahead, () => {
         this.#typeahead = "";
         return super.dispatch(input);
@@ -129,58 +147,30 @@ export function createMenuControllerClass(
       return super.dispose();
     }
 
-    private dispatchSubmenu(
-      input: ControllerInput,
-      command: "open" | "close",
-    ): ControllerResult<SelectionDispatch> {
-      const target = menuTargetId(super.snapshot, input);
-      if (command === "close") {
-        const item = super.snapshot.items.find(
-          (candidate) => candidate.id === (this.#submenuOpenId ?? this.#pendingSubmenuId),
-        );
-        const scheduled = this.scheduleSubmenu(
-          null,
-          item?.submenuCloseDelay ?? this.#submenuCloseDelay,
-        );
-        if (!scheduled.ok) return failure(scheduled.error);
-        return menuDispatch(this.snapshot, "menu.submenu.close", false);
-      }
-      if (target === undefined) {
-        return failure(invalidInput("menu.submenu.open", "missing", "an existing submenu item"));
-      }
-      const item = super.snapshot.items.find((candidate) => candidate.id === target);
-      if (item === undefined || item.disabled === true) {
-        return failure(invalidInput("menu.submenu.open", target, "an enabled submenu item"));
-      }
-      const delay = item.submenuDelay ?? this.#submenuDelay;
-      if (
-        !Number.isFinite(delay) ||
-        delay < 0 ||
-        delay > MAX_MENU_SUBMENU_DELAY_MS ||
-        !Number.isInteger(delay)
-      ) {
-        return failure(invalidInput("menu.submenu.open", String(delay), "a bounded submenu delay"));
-      }
-      const scheduled = this.scheduleSubmenu(target, delay);
-      if (!scheduled.ok) return failure(scheduled.error);
-      return menuDispatch(this.snapshot, "menu.submenu.open", false);
-    }
-
     private scheduleSubmenu(id: string | null, delay: number): ControllerResult<null> {
       this.cancelSubmenuTimer();
       this.#pendingSubmenuId = id;
-      const token = id;
+      const token = {};
+      this.#submenuToken = token;
       try {
-        const timer = this.#scheduler.schedule(() => {
-          if (this.#pendingSubmenuId !== token) return;
-          this.#submenuTimer = null;
-          this.#pendingSubmenuId = null;
-          this.#submenuOpenId = token;
-          this.commitMenuSnapshot();
-        }, delay);
-        this.#submenuTimer = timer;
+        const timer = scheduleMenuTimer(
+          this.#scheduler,
+          () => {
+            if (this.#submenuToken !== token) return;
+            this.#submenuToken = null;
+            this.#submenuTimer = null;
+            this.#pendingSubmenuId = null;
+            this.#submenuOpenId = id;
+            this.commitMenuSnapshot();
+          },
+          delay,
+        );
+        if (this.#submenuToken === token) this.#submenuTimer = timer;
+        else timer.cancel();
         return success(null);
       } catch (cause: unknown) {
+        this.#submenuToken = null;
+        this.#submenuTimer = null;
         this.#pendingSubmenuId = null;
         return failure(
           invalidInput(
@@ -195,6 +185,7 @@ export function createMenuControllerClass(
     private cancelSubmenuTimer(): void {
       this.#submenuTimer?.cancel();
       this.#submenuTimer = null;
+      this.#submenuToken = null;
       this.#pendingSubmenuId = null;
     }
 
@@ -202,6 +193,60 @@ export function createMenuControllerClass(
       this.commit(Object.freeze({ ...super.snapshot, revision: this.nextRevision() }));
     }
   };
+}
+
+function dispatchSubmenu(
+  input: ControllerInput,
+  command: "open" | "close",
+  selection: SelectionSnapshot,
+  snapshot: () => MenuSnapshot,
+  openId: string | null,
+  pendingId: string | null,
+  openDelay: number,
+  closeDelay: number,
+  immediate: boolean,
+  schedule: (id: string | null, delay: number) => ControllerResult<null>,
+): ControllerResult<SelectionDispatch> {
+  if (command === "close") {
+    const item = selection.items.find((candidate) => candidate.id === (openId ?? pendingId));
+    const scheduled = schedule(
+      null,
+      interactionDelay(item?.submenuCloseDelay ?? closeDelay, { reducedMotion: immediate }),
+    );
+    if (!scheduled.ok) return failure(scheduled.error);
+    return menuDispatch(snapshot(), "menu.submenu.close", false);
+  }
+  const target = menuTargetId(selection, input);
+  if (target === undefined) {
+    return failure(invalidInput("menu.submenu.open", "missing", "an existing submenu item"));
+  }
+  const item = selection.items.find((candidate) => candidate.id === target);
+  if (item === undefined || item.disabled === true) {
+    return failure(invalidInput("menu.submenu.open", target, "an enabled submenu item"));
+  }
+  const delay = item.submenuDelay ?? openDelay;
+  if (
+    !Number.isFinite(delay) ||
+    delay < 0 ||
+    delay > MAX_MENU_SUBMENU_DELAY_MS ||
+    !Number.isInteger(delay)
+  ) {
+    return failure(invalidInput("menu.submenu.open", String(delay), "a bounded submenu delay"));
+  }
+  const scheduled = schedule(target, interactionDelay(delay, { reducedMotion: immediate }));
+  if (!scheduled.ok) return failure(scheduled.error);
+  return menuDispatch(snapshot(), "menu.submenu.open", false);
+}
+
+function scheduleMenuTimer(
+  scheduler: MenuScheduler,
+  callback: () => void,
+  delay: number,
+): MenuSchedulerTimer {
+  let timer: MenuSchedulerTimer | undefined;
+  const pending = { cancel: (): void => timer?.cancel() };
+  timer = scheduler.schedule(callback, delay);
+  return pending;
 }
 
 function menuDispatch(
