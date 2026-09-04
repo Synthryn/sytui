@@ -457,4 +457,50 @@ describe("SyTUI Diff surface", () => {
     expect(textOf(surface)).not.toContain("line 0");
     expect(textOf(surface)).toContain("diff truncated");
   });
+
+  it("counts explicit old and new side content in the semantic summary", () => {
+    const surface = Diff({
+      lines: [{ id: "change", oldContent: "old", newContent: "new" }],
+      intraline: false,
+    });
+
+    expect(surface.props.semantics).toMatchObject({
+      value: "1 additions, 1 deletions, 1 lines",
+    });
+  });
+
+  it.each([1, 2, 3] as const)(
+    "keeps a logical row in a middle window with a %i-row limit",
+    (maxLines) => {
+      const lines = Array.from({ length: 20 }, (_, index) => ({
+        id: `row-${String(index)}`,
+        kind: "context" as const,
+        content: `line ${String(index)}`,
+      }));
+      const surface = Diff({ lines, maxLines, offsetRow: 10, intraline: false });
+
+      expect(surface.children.length).toBeLessThanOrEqual(maxLines);
+      expect(surface.children.some((row) => textOf(row).includes("line 10"))).toBe(true);
+    },
+  );
+
+  it("namespaces synthetic window rows away from caller identities", () => {
+    const surface = Diff({
+      id: "changes",
+      lines: [
+        { id: "before", kind: "context", content: "first" },
+        { id: "after", kind: "context", content: "second" },
+        { id: "tail", kind: "context", content: "third" },
+      ],
+      maxLines: 2,
+      offsetRow: 1,
+      intraline: false,
+    });
+
+    const ids = surface.children.map((row) => row.props.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids[0]).toContain("truncation");
+    expect(ids[1]).toContain("key-after");
+  });
 });

@@ -588,16 +588,25 @@ function materializeRows(
 ): readonly NormalizedDiffLine[] {
   const start = boundedOffset(offset);
   if (rows.length <= limit && start === 0) return rows;
-  if (limit === 1) return Object.freeze([truncationRow(start, rows.length - start)]);
   const visibleStart = Math.min(start, Math.max(0, rows.length - 1));
-  const prefix = visibleStart > 0 ? 1 : 0;
-  const suffix = visibleStart + limit - prefix < rows.length ? 1 : 0;
-  const contentLimit = Math.max(0, limit - prefix - suffix);
+  if (limit === 1) return Object.freeze([rows[visibleStart] ?? truncationRow("empty")]);
+  let prefix = visibleStart > 0 ? 1 : 0;
+  let suffix = visibleStart + 1 < rows.length ? 1 : 0;
+  if (prefix + suffix >= limit) suffix = 0;
+  if (prefix + suffix >= limit) prefix = 0;
+  const contentLimit = Math.max(1, limit - prefix - suffix);
   const visible = rows.slice(visibleStart, visibleStart + contentLimit);
   return Object.freeze([
-    ...(prefix === 0 ? [] : [truncationRow("before", visibleStart)]),
+    ...(prefix === 0 ? [] : [truncationRow(syntheticRowId("before", visibleStart), visibleStart)]),
     ...visible,
-    ...(suffix === 0 ? [] : [truncationRow("after", rows.length - visibleStart - visible.length)]),
+    ...(suffix === 0
+      ? []
+      : [
+          truncationRow(
+            syntheticRowId("after", visibleStart + visible.length),
+            rows.length - visibleStart - visible.length,
+          ),
+        ]),
   ]);
 }
 
@@ -622,7 +631,10 @@ function countRows(rows: readonly NormalizedDiffLine[]): DiffCounts {
   let removed = 0;
   let context = 0;
   for (const row of rows) {
-    if (row.kind === "added") added += 1;
+    if (row.oldContent !== undefined || row.newContent !== undefined) {
+      if (row.oldContent !== undefined) removed += 1;
+      if (row.newContent !== undefined) added += 1;
+    } else if (row.kind === "added") added += 1;
     else if (row.kind === "removed") removed += 1;
     else if (row.kind === "context") context += 1;
   }
@@ -668,6 +680,10 @@ export function boundedText(value: string, maximum: number, fallback?: string): 
 function truncationRow(id: UIKey, remaining = 0): NormalizedDiffLine {
   const suffix = remaining > 0 ? ` (${String(remaining)} more)` : "";
   return { id, kind: "meta", content: `... diff truncated${suffix}` };
+}
+
+function syntheticRowId(kind: "before" | "after", offset: number): string {
+  return `__sytui_diff_truncation__:${kind}:${String(offset)}`;
 }
 
 function copyBinding(
