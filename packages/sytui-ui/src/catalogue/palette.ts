@@ -6,7 +6,13 @@ import {
   type CommandConflictDiagnostic,
   type CommandRegistry,
 } from "@sytui/core";
-import type { UICommonProps, UIElement, UIKey } from "@sytui/jsx";
+import {
+  createElement,
+  type UICommonProps,
+  type UIElement,
+  type UIKey,
+  type UIPropValue,
+} from "@sytui/jsx";
 import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
 import type { ListController, TextInputController } from "@sytui/controllers";
 import { Input } from "../controls.ts";
@@ -15,8 +21,9 @@ import { Stack } from "../layout.ts";
 import { List, type ListProps } from "../list.ts";
 import { Menu, type MenuItem } from "../menu.ts";
 import { Popover } from "../overlays.ts";
+import { boundedCompositeCount, compositeWindowRange } from "../composite-window.ts";
 import { mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
-import { sameKey } from "../component-utils.ts";
+import { applyPartStyle, sameKey } from "../component-utils.ts";
 import { suffixedId } from "./shell-policy.ts";
 
 /** Named styling hooks for the palette's query, result, and state cells. */
@@ -86,6 +93,8 @@ export interface CommandPaletteProps extends UICommonProps {
   readonly errorLabel?: string;
   readonly status?: CommandPaletteStatus;
   readonly maxResults?: number;
+  /** Maximum rich result rows materialized around the active command. */
+  readonly maxVisibleItems?: number;
   readonly closeCommandId?: string;
   readonly dismissible?: boolean;
   readonly partStyles?: CommandPalettePartStyles;
@@ -333,6 +342,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     errorLabel = "unable to load commands",
     status = "ready",
     maxResults,
+    maxVisibleItems,
     closeCommandId = "command-palette.close",
     dismissible = true,
     partStyles,
@@ -392,6 +402,8 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     emptyLabel,
     loadingLabel,
     errorLabel,
+    closeCommandId,
+    maxVisibleItems,
     partStyles,
   });
   const content = Stack({
@@ -432,6 +444,8 @@ function paletteResult(options: {
   readonly emptyLabel: string;
   readonly loadingLabel: string;
   readonly errorLabel: string;
+  readonly closeCommandId: string;
+  readonly maxVisibleItems: number | undefined;
   readonly partStyles: CommandPalettePartStyles | undefined;
 }): UIElement {
   const statusLabel = `${options.label} status`;
@@ -458,6 +472,7 @@ function paletteResult(options: {
         items: options.listItems,
         selectedId: options.selectedId,
         controller: options.listController,
+        maxVisibleItems: options.maxVisibleItems,
         scrollCommandId: "selection.scroll",
         emptyLabel: options.emptyLabel,
         partStyles:
@@ -492,16 +507,23 @@ function richPaletteResults(options: {
   readonly resultId: UIKey | undefined;
   readonly queryId: UIKey | undefined;
   readonly label: string;
+  readonly closeCommandId: string;
+  readonly maxVisibleItems: number | undefined;
   readonly partStyles: CommandPalettePartStyles | undefined;
 }): UIElement {
-  const menuItems = paletteMenuItems(options.visibleItems);
-  const hasGroups = options.visibleItems.some((item) => boundedGroup(item.group) !== undefined);
-  return Menu({
+  const activeIndex = richActiveIndex(options);
+  const range = compositeWindowRange(
+    options.visibleItems.length,
+    activeIndex,
+    boundedCompositeCount(options.maxVisibleItems),
+  );
+  const renderedItems = options.visibleItems.slice(range.start, range.end);
+  const menu = Menu({
     id: options.resultId,
     label: `${options.label} results`,
-    items: menuItems,
+    items: paletteMenuItems(renderedItems),
     selectedId: options.selectedId,
-    controller: options.listController,
+    closeCommandId: options.closeCommandId,
     role: "listbox",
     partStyles:
       options.partStyles === undefined
@@ -509,7 +531,6 @@ function richPaletteResults(options: {
         : {
             root: options.partStyles.list,
             item: options.partStyles.item,
-            ...(hasGroups ? { content: options.partStyles.group } : {}),
             shortcut: options.partStyles.shortcut,
           },
     style: mergeUIStyle(
@@ -522,11 +543,25 @@ function richPaletteResults(options: {
       `${options.label} results`,
     ),
   });
+  return applyGroupHeadingStyle(menu, options.partStyles?.group);
+}
+
+function richActiveIndex(options: {
+  readonly visibleItems: readonly CommandPaletteItem[];
+  readonly listController: ListController | undefined;
+  readonly selectedId: UIKey | undefined;
+}): number {
+  const selectedId = options.selectedId;
+  if (selectedId !== undefined) {
+    return options.visibleItems.findIndex((item) => sameKey(item.id, selectedId));
+  }
+  return options.listController?.snapshot.activeIndex ?? -1;
 }
 
 function paletteMenuItems(items: readonly CommandPaletteItem[]): readonly MenuItem[] {
   const result: MenuItem[] = [];
-  const groups = new Map<string, MenuItem[]>();
+  let groupLabel: string | undefined;
+  let groupItems: MenuItem[] | undefined;
   for (const item of items) {
     const menuItem: MenuItem = {
       id: item.id,
@@ -541,14 +576,15 @@ function paletteMenuItems(items: readonly CommandPaletteItem[]): readonly MenuIt
     };
     const group = boundedGroup(item.group);
     if (group === undefined) {
+      groupLabel = undefined;
+      groupItems = undefined;
       result.push(menuItem);
       continue;
     }
-    let groupItems = groups.get(group);
-    if (groupItems === undefined) {
+    if (group !== groupLabel || groupItems === undefined) {
       groupItems = [];
-      groups.set(group, groupItems);
       result.push({ id: `group:${group}`, label: group, kind: "group", items: groupItems });
+      groupLabel = group;
     }
     groupItems.push(menuItem);
   }
@@ -559,6 +595,40 @@ function boundedGroup(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const normalized = boundedText(value, MAX_COMMAND_PALETTE_TEXT_LENGTH, "").trim();
   return normalized.length === 0 ? undefined : normalized;
+}
+
+function applyGroupHeadingStyle(
+  menu: UIElement,
+  part: CommandPalettePartStyles["group"],
+): UIElement {
+  if (part === undefined) return menu;
+  let changed = false;
+  const children = menu.children.map((child) => {
+    if (!isGroupElement(child) || child.children.length === 0) return child;
+    const heading = child.children[0];
+    if (heading === undefined) return child;
+    changed = true;
+    return createElement(
+      child.kind,
+      child.props,
+      [applyPartStyle(heading, part), ...child.children.slice(1)],
+      child.key,
+    );
+  });
+  return changed ? createElement(menu.kind, menu.props, children, menu.key) : menu;
+}
+
+function isGroupElement(element: UIElement): boolean {
+  const semantics = element.props.semantics;
+  return isPropRecord(semantics) && semantics.role === "region";
+}
+
+function isPropRecord(
+  value: UIPropValue | undefined,
+): value is Readonly<Record<string, UIPropValue>> {
+  return (
+    value !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)
+  );
 }
 
 function itemDescription(item: CommandPaletteItem): string | undefined {
