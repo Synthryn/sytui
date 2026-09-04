@@ -19,6 +19,7 @@ import { createActionBinding } from "../actions.ts";
 import {
   cells,
   disableBindings,
+  fraction,
   mergeInteraction,
   mergeLayout,
   mergeUIStyle,
@@ -162,7 +163,11 @@ export const Tree: CatalogueComponent<TreeProps> = (props: TreeProps): UIElement
       offsetRow: scrollOffset,
       style: mergeInteraction(
         mergeUIStyle(
-          mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+          mergeLayout(rest.style, {
+            direction: "column",
+            width: rest.style?.layout?.width ?? fraction(1),
+            overflow: "scroll",
+          }),
           partStyles?.root?.style,
         ),
         { disabled: surfaceDisabled, focusable: false },
