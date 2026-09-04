@@ -188,6 +188,24 @@ export type {
   CustomPaintSemanticRole,
   CustomPaintUsage,
 } from "./custom-paint.ts";
+export {
+  createCanvasPainter,
+  createCustomPainter,
+  createCustomPaintPainter,
+  createCustomPaintPainterExtension,
+  MAX_CUSTOM_PAINT_PAINTER_CLIP_DEPTH,
+  MAX_CUSTOM_PAINT_PAINTER_COMMANDS,
+  MAX_CUSTOM_PAINT_PAINTER_INVALIDATIONS,
+  MAX_CUSTOM_PAINT_PAINTER_OPERATIONS,
+} from "./custom-painter.ts";
+export type {
+  CustomPaintPainter,
+  CustomPaintPainterInvalidation,
+  CustomPaintPainterInvalidationReason,
+  CustomPaintPainterNode,
+  CustomPaintPainterOptions,
+  CustomPaintPainterProvenance,
+} from "./custom-painter.ts";
 export type {
   CustomSurface,
   CustomSurfaceCell,
