@@ -6,8 +6,22 @@ import {
   type CustomPaintNodeInput,
   type CustomPaintRegistrationInput,
 } from "@sytui/core";
-import { renderChartCells, renderChartPaint } from "../src/catalogue/chart-renderer.ts";
-import { normalizeChart, type ChartModel } from "../src/catalogue/chart-model.ts";
+import { graphemeMetrics } from "@sytui/controllers";
+import { Chart } from "../src/catalogue/chart.ts";
+import {
+  boundChartModel,
+  createChartRenderer,
+  padChartText,
+  renderChartCells,
+  renderChartPaint,
+  truncateChartText,
+} from "../src/catalogue/chart-renderer.ts";
+import {
+  MAX_CHART_SERIES,
+  normalizeChart,
+  type ChartModel,
+  type ChartSeries,
+} from "../src/catalogue/chart-model.ts";
 
 describe("chart renderer", () => {
   it("keeps a deterministic bounded cell golden for block and braille modes", () => {
@@ -21,10 +35,10 @@ describe("chart renderer", () => {
     const braille = renderChartCells(model, { height: 3, mode: "braille", width: 8 });
 
     expect(blocks.rows).toEqual([
-      "line  bars•     ",
-      "  +    ••█ •••  ",
-      "  +  ••  █    ••",
-      "  █••    █      ",
+      "line  bars  area",
+      "  +    ••█ •░░░░",
+      "  +  •░░░░░░  ••",
+      "  ░░░░   █     ░",
       "  █--+---█--+--+",
       "                ",
     ]);
@@ -55,6 +69,7 @@ describe("chart renderer", () => {
       "tick-labels",
       "line",
       "bar",
+      "area",
       "legend",
     ]);
     expect(result.parts.filter(({ node }) => node !== null).length).toBeGreaterThan(0);
@@ -77,7 +92,92 @@ describe("chart renderer", () => {
     expect(forced.fallback).toContain(":");
     expect(forced.cells.rows).toHaveLength(4);
   });
+
+  it("rejects the complete PaintIR aggregate instead of leaking partial nodes", () => {
+    const rejecting = createCustomPaintRegistry({
+      instantiate: () => {
+        throw new Error("chart node rejected");
+      },
+      node: () => {
+        throw new Error("chart node rejected");
+      },
+      register: (request) => ({
+        contractId: CUSTOM_PAINT_CONTRACT_ID,
+        fallback: request.fallback,
+        id: request.id,
+        payload: request.payload,
+        revision: request.revision,
+      }),
+    });
+    const result = renderChartPaint(chartModel(), {
+      height: 6,
+      id: "charts.rejected",
+      registry: rejecting,
+      width: 16,
+    });
+
+    expect(result.mode).toBe("cell");
+    expect(result.nodes).toEqual([]);
+    expect(result.parts).toEqual([]);
+    expect(result.cells.mode).toBe("table");
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the no-override base cache separate from effective-option overrides", () => {
+    const model = chartModel();
+    const renderer = createChartRenderer({
+      height: 6,
+      id: "charts.cache",
+      registry: registry(),
+      width: 16,
+    });
+    const base = renderer.render(model);
+    const override = renderer.render(model, { showLegend: true });
+    const restored = renderer.render(model);
+
+    expect(override).not.toBe(base);
+    expect(restored).toBe(base);
+  });
+
+  it("preserves profiles and truncates/pads fallback text at grapheme cell boundaries", () => {
+    const profile = "sytui-unicode-17-cjk-wide-v1" as const;
+    const frame = renderChartCells(
+      normalizeChart([{ id: "wide", kind: "line", points: [{ label: "界😀", value: 1 }] }]),
+      { height: 2, mode: "table", profile, width: 6 },
+    );
+
+    expect(frame.profile).toBe(profile);
+    expect(truncateChartText("界😀x", 3, profile)).toBe("界");
+    expect(padChartText("界", 3, profile)).toBe("界 ");
+    for (const row of frame.rows) {
+      expect(
+        graphemeMetrics(row).widths.reduce((sum, width) => sum + width, 0),
+      ).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("bounds many short series before cell geometry and keeps point relationships real", () => {
+    const base = chartModel();
+    const sourceSeries = requiredSeries(base);
+    const expanded: ChartModel = {
+      ...base,
+      series: Array.from({ length: MAX_CHART_SERIES + 8 }, () => sourceSeries),
+    };
+    const bounded = boundChartModel(expanded);
+    const frame = renderChartCells(expanded, { height: 4, mode: "blocks", width: 12 });
+    const chart = Chart({ id: "cell-chart", columns: 12, mode: "blocks", model: base });
+
+    expect(bounded.series.length).toBe(MAX_CHART_SERIES);
+    expect(frame.legend.entries.length).toBeLessThanOrEqual(MAX_CHART_SERIES);
+    expect(chart.props).toMatchObject({ semantics: { relationships: [] } });
+  });
 });
+
+function requiredSeries(model: ChartModel): ChartSeries {
+  const series = model.series[0];
+  if (series === undefined) throw new Error("chart fixture has no series");
+  return series;
+}
 
 function chartModel(): ChartModel {
   return normalizeChart([
@@ -96,6 +196,14 @@ function chartModel(): ChartModel {
       points: [
         { x: 0, value: 1 },
         { x: 1, value: 3 },
+      ],
+    },
+    {
+      id: "area",
+      kind: "area",
+      points: [
+        { x: 0, value: 1 },
+        { x: 2, value: 3 },
       ],
     },
   ]);

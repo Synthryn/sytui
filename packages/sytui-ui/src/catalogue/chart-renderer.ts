@@ -26,13 +26,22 @@ import {
   chartTabularFallback,
   decimateChartModel,
   DEFAULT_CHART_DECIMATION_OUTPUT_POINTS,
-  scaleChartValue,
   type ChartModel,
-  type ChartPoint,
-  type ChartSeries,
 } from "./chart-model.ts";
 import {
+  areaCommands,
+  axisCommands,
+  barCommands,
+  chartPointSequence,
+  lineCommands,
+  seriesBounds,
+  tickCommands,
+  tickLabels,
+} from "./chart-paint-geometry.ts";
+import {
+  boundChartModel,
   renderChartCells,
+  truncateChartText,
   type ChartCellFrame,
   type ChartCellMode,
   type ChartCellRenderOptions,
@@ -89,7 +98,12 @@ export type {
   ChartUnicodeProfile,
 } from "./chart-cell-renderer.ts";
 
-export { renderChartCells } from "./chart-cell-renderer.ts";
+export {
+  boundChartModel,
+  padChartText,
+  renderChartCells,
+  truncateChartText,
+} from "./chart-cell-renderer.ts";
 export const renderChart = renderChartCells;
 export const renderChartCellFallback = chartTabularFallback;
 
@@ -177,9 +191,10 @@ export function renderChartPaint(
     DEFAULT_CHART_DECIMATION_OUTPUT_POINTS,
     Math.floor(MAX_CUSTOM_PAINT_PAINTER_COMMANDS / 5),
   );
-  const modelForPaint = model.series.some((series) => series.points.length > paintPointLimit)
-    ? decimateChartModel(model, { maxOutputPoints: paintPointLimit })
-    : model;
+  const boundedModel = boundChartModel(model);
+  const modelForPaint = boundedModel.series.some((series) => series.points.length > paintPointLimit)
+    ? decimateChartModel(boundedModel, { maxOutputPoints: paintPointLimit })
+    : boundedModel;
   const bounds = chartBounds(options);
   const geometry = createChartGeometry(modelForPaint, {
     ...options,
@@ -190,10 +205,11 @@ export function renderChartPaint(
     ...options,
     height: bounds.height,
     mode: options.profile === "ascii" || options.profile === "cell" ? "text" : "blocks",
-    profile: options.profile === "ascii" ? "ascii" : undefined,
+    profile: cellProfile(options.profile),
     width: bounds.width,
   };
   const cells = renderChartCells(modelForPaint, cellOptions);
+  const fallbackCells = renderChartCells(modelForPaint, { ...cellOptions, mode: "table" });
   const legend = createChartLegend(modelForPaint, {
     hiddenSeries: options.hiddenSeries,
     maxEntries: options.legendMaxEntries,
@@ -206,9 +222,9 @@ export function renderChartPaint(
     !hasRenderableData
   ) {
     return FREEZE({
-      cells,
+      cells: fallbackCells,
       errors: FREEZE([]),
-      fallback: cells.fallback,
+      fallback: fallbackCells.fallback,
       geometry,
       kind: "chart-paint-render",
       legend,
@@ -220,6 +236,20 @@ export function renderChartPaint(
   }
   const built = buildChartPaintParts(modelForPaint, geometry, legend, bounds, options);
   const nodes = built.parts.flatMap((part) => (part.node === null ? [] : [part.node]));
+  if (built.errors.length > 0 || nodes.length === 0) {
+    return FREEZE({
+      cells: fallbackCells,
+      errors: FREEZE(built.errors),
+      fallback: fallbackCells.fallback,
+      geometry,
+      kind: "chart-paint-render",
+      legend,
+      mode: "cell",
+      model: modelForPaint,
+      nodes: FREEZE([]),
+      parts: FREEZE([]),
+    });
+  }
   return FREEZE({
     cells,
     errors: FREEZE(built.errors),
@@ -245,9 +275,8 @@ export function renderChartPaintNodes(
 
 /** Keep chart output retained across repeated renders of one model snapshot. */
 export function createChartRenderer(options: ChartPaintRendererOptions = {}): ChartRenderer {
-  let previousModel: ChartModel | null = null;
-  let previousResult: ChartPaintRenderResult | null = null;
-  let previousDamageKey: string | null = null;
+  let baseModel: ChartModel | null = null;
+  let baseResult: ChartPaintRenderResult | null = null;
   return FREEZE({
     cells: (model: ChartModel, cellOptions: ChartCellRenderOptions = {}): ChartCellFrame =>
       renderChartCells(model, {
@@ -261,18 +290,13 @@ export function createChartRenderer(options: ChartPaintRendererOptions = {}): Ch
       renderOptions: Partial<ChartPaintRendererOptions> = {},
     ): ChartPaintRenderResult => {
       const effective = { ...options, ...renderOptions };
-      const damageKey = JSON.stringify(effective.damage ?? null);
-      if (
-        Object.keys(renderOptions).length === 0 &&
-        previousModel === model &&
-        previousResult !== null &&
-        damageKey === previousDamageKey
-      )
-        return previousResult;
+      const base = Object.keys(renderOptions).length === 0;
+      if (base && baseModel === model && baseResult !== null) return baseResult;
       const result = renderChartPaint(model, effective);
-      previousModel = model;
-      previousResult = result;
-      previousDamageKey = damageKey;
+      if (base) {
+        baseModel = model;
+        baseResult = result;
+      }
       return result;
     },
   });
@@ -364,7 +388,7 @@ class ChartPaintBuilder {
         "legend",
         this.#bounds,
         text,
-        textFallback(text, this.#palette.legend),
+        textFallback(text, this.#palette.legend, cellProfile(this.#options.profile)),
       );
     }
     return { errors: FREEZE(this.#errors), parts: FREEZE(this.#parts) };
@@ -477,16 +501,17 @@ class ChartPaintBuilder {
     suffix: string,
     bounds: CustomPaintRect,
     text: string,
-    fallback: CustomPaintFallback = textFallback(text, this.#palette.text),
+    fallback?: CustomPaintFallback,
   ): void {
-    const boundedText = text.slice(0, 4_096);
+    const profile = cellProfile(this.#options.profile);
+    const boundedText = truncateChartText(text, 4_096, profile);
     if (boundedText.length === 0) return;
     const damage = damageFor(bounds, this.#requestedDamage);
     const id = boundedPaintId(`${this.#root}:${suffix}`);
     const result = paintText({
       bounds,
       damage,
-      fallback,
+      fallback: fallback ?? textFallback(boundedText, this.#palette.text, profile),
       id,
       label: `${this.#options.id ?? DEFAULT_CHART_ID} ${part}`,
       registry: this.#options.registry,
@@ -498,7 +523,7 @@ class ChartPaintBuilder {
       FREEZE({
         bounds,
         damage,
-        fallback,
+        fallback: fallback ?? textFallback(boundedText, this.#palette.text, profile),
         id,
         node: result.node,
         part,
@@ -510,7 +535,8 @@ class ChartPaintBuilder {
   private partStyle(part: ChartPaintPart): UIPartStyle | undefined {
     const styles = this.#options.partStyles;
     if (styles === undefined) return undefined;
-    if (part === "tick-labels") return undefined;
+    if (part === "tick-labels") return styles.ticks ?? styles.tick;
+    if (part === "axes") return styles.axes ?? styles.axis;
     return (
       styles[part] ??
       (part === "line" || part === "bar" || part === "area" ? styles.series : undefined)
@@ -657,195 +683,21 @@ function damageFor(bounds: CustomPaintRect, damage: CustomPaintRect): CustomPain
     : { height: bottom - top, width: right - left, x: left, y: top };
 }
 
-function chartPointSequence(
-  series: ChartSeries,
-  model: ChartModel,
-  geometry: ChartGeometry,
-  origin: { readonly x: number; readonly y: number },
-): readonly (Point | null)[] {
-  return series.points.map((point) => chartPoint(point, model, geometry, origin));
-}
-
-interface Point {
-  readonly x: number;
-  readonly y: number;
-  readonly value: number;
-}
-
-function chartPoint(
-  point: ChartPoint,
-  model: ChartModel,
-  geometry: ChartGeometry,
-  origin: { readonly x: number; readonly y: number },
-): Point | null {
-  if (point.state !== "valid" || point.x === null || point.value === null) return null;
-  const xRatio = scaleChartValue(point.x, model.scales.x);
-  const yRatio = scaleChartValue(point.value, model.scales.y);
-  if (xRatio === null || yRatio === null) return null;
-  return {
-    value: point.value,
-    x: origin.x + geometry.plot.left + Math.round(xRatio * (geometry.plot.width - 1)),
-    y: origin.y + geometry.plot.top + Math.round((1 - yRatio) * (geometry.plot.height - 1)),
-  };
-}
-
-function seriesBounds(points: readonly Point[], plot: CustomPaintRect): CustomPaintRect {
-  if (points.length === 0) return plot;
-  const left = Math.max(plot.x, Math.min(...points.map((point) => point.x)));
-  const right = Math.min(plot.x + plot.width - 1, Math.max(...points.map((point) => point.x)));
-  const top = Math.max(plot.y, Math.min(...points.map((point) => point.y)));
-  const bottom = Math.min(plot.y + plot.height - 1, Math.max(...points.map((point) => point.y)));
-  return {
-    height: Math.max(1, bottom - top + 1),
-    width: Math.max(1, right - left + 1),
-    x: left,
-    y: top,
-  };
-}
-
-function axisCommands(plot: CustomPaintRect): readonly CustomPaintPathCommand[] {
-  return [
-    { kind: "move-to", point: { x: plot.x, y: plot.y + plot.height - 1 } },
-    { kind: "line-to", point: { x: plot.x + plot.width - 1, y: plot.y + plot.height - 1 } },
-    { kind: "move-to", point: { x: plot.x, y: plot.y } },
-    { kind: "line-to", point: { x: plot.x, y: plot.y + plot.height - 1 } },
-  ];
-}
-
-function tickCommands(
-  geometry: ChartGeometry,
-  origin: { readonly x: number; readonly y: number },
-): readonly CustomPaintPathCommand[] {
-  const plot = offsetRect(geometry.plot, origin);
-  const commands: CustomPaintPathCommand[] = [];
-  for (const tick of geometry.xAxis.ticks) {
-    if (!tick.visible) continue;
-    const x = plot.x + tick.position;
-    commands.push(
-      { kind: "move-to", point: { x, y: plot.y + plot.height - 1 } },
-      { kind: "line-to", point: { x, y: Math.max(plot.y, plot.y + plot.height - 2) } },
-    );
-  }
-  for (const tick of geometry.yAxis.ticks) {
-    if (!tick.visible) continue;
-    const y = plot.y + tick.position;
-    commands.push(
-      { kind: "move-to", point: { x: plot.x, y } },
-      { kind: "line-to", point: { x: Math.min(plot.x + plot.width - 1, plot.x + 1), y } },
-    );
-  }
-  return commands;
-}
-
-function lineCommands(points: readonly (Point | null)[]): readonly CustomPaintPathCommand[] {
-  const commands: CustomPaintPathCommand[] = [];
-  let connected = false;
-  for (const point of points) {
-    if (point === null) {
-      connected = false;
-      continue;
-    }
-    commands.push(connected ? { kind: "line-to", point } : { kind: "move-to", point });
-    connected = true;
-  }
-  if (commands.some((command) => command.kind === "line-to")) return commands;
-  return points.flatMap((point) =>
-    point === null
-      ? []
-      : [
-          { kind: "move-to", point },
-          { kind: "line-to", point },
-        ],
-  );
-}
-
-function areaCommands(
-  points: readonly (Point | null)[],
-  plot: CustomPaintRect,
-): readonly CustomPaintPathCommand[] {
-  const commands: CustomPaintPathCommand[] = [];
-  let segment: Point[] = [];
-  const flush = (): void => {
-    if (segment.length < 2) {
-      segment = [];
-      return;
-    }
-    const first = segment[0];
-    const last = segment.at(-1);
-    if (first === undefined || last === undefined) {
-      segment = [];
-      return;
-    }
-    commands.push(
-      { kind: "move-to", point: first },
-      ...segment
-        .slice(1)
-        .map((point) => ({ kind: "line-to", point }) satisfies CustomPaintPathCommand),
-      { kind: "line-to", point: { x: last.x, y: plot.y + plot.height - 1 } },
-      { kind: "line-to", point: { x: first.x, y: plot.y + plot.height - 1 } },
-      { kind: "close" },
-    );
-    segment = [];
-  };
-  for (const point of points) {
-    if (point === null) flush();
-    else segment.push(point);
-  }
-  flush();
-  return commands;
-}
-
-/* Missing samples stay as segment breaks; the public model never invents data. */
-function barCommands(
-  points: readonly Point[],
-  plot: CustomPaintRect,
-  model: ChartModel,
-): readonly CustomPaintPathCommand[] {
-  if (points.length === 0) return [];
-  const baseline = scaleChartValue(0, model.scales.y);
-  const baselineY =
-    baseline === null
-      ? plot.y + plot.height - 1
-      : plot.y + Math.round((1 - baseline) * (plot.height - 1));
-  const width = Math.max(1, Math.floor(plot.width / Math.max(1, points.length * 2)));
-  const commands: CustomPaintPathCommand[] = [];
-  for (const point of points) {
-    const left = Math.max(plot.x, point.x - Math.floor(width / 2));
-    const right = Math.min(plot.x + plot.width - 1, left + width - 1);
-    const top = Math.min(point.y, baselineY);
-    const bottom = Math.max(point.y, baselineY);
-    commands.push(
-      { kind: "move-to", point: { x: left, y: top } },
-      { kind: "line-to", point: { x: right, y: top } },
-      { kind: "line-to", point: { x: right, y: bottom } },
-      { kind: "line-to", point: { x: left, y: bottom } },
-      { kind: "close" },
-    );
-  }
-  return commands;
-}
-
-function tickLabels(
-  ticks: readonly { readonly label: string; readonly visible: boolean }[],
-): string {
-  return ticks
-    .filter((tick) => tick.visible)
-    .map((tick) => tick.label)
-    .join(" ")
-    .slice(0, 4_096);
-}
-
 function solidFallback(color: CustomPaintColor): CustomPaintFallback {
   return FREEZE({ cell: FREEZE({ color: FREEZE({ ...color }), kind: "solid" }), kind: "cell" });
 }
 
-function textFallback(text: string, color: CustomPaintColor): CustomPaintFallback {
+function textFallback(
+  text: string,
+  color: CustomPaintColor,
+  profile?: ChartUnicodeProfile,
+): CustomPaintFallback {
   return FREEZE({
     cell: FREEZE({
       background: FREEZE({ alpha: 255, blue: 0, green: 0, red: 0 }),
       foreground: FREEZE({ ...color }),
       kind: "text",
-      text: text.slice(0, 4_096),
+      text: truncateChartText(text, 4_096, profile),
     }),
     kind: "cell",
   });

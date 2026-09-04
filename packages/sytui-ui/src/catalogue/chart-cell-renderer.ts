@@ -1,4 +1,5 @@
-import type { UnicodeProfileId } from "@sytui/core";
+import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "@sytui/core";
+import { graphemeMetrics } from "@sytui/controllers";
 import {
   createChartGeometry,
   createChartLegend,
@@ -10,6 +11,10 @@ import {
 import {
   chartTabularFallback,
   chartTabularRows,
+  decimateChartModel,
+  MAX_CHART_POINTS,
+  MAX_CHART_POINTS_PER_SERIES,
+  MAX_CHART_SERIES,
   scaleChartValue,
   type ChartModel,
 } from "./chart-model.ts";
@@ -46,6 +51,33 @@ export interface ChartCellFrame {
   readonly fallback: string;
   readonly geometry: ChartGeometry;
   readonly legend: ReturnType<typeof createChartLegend>;
+}
+
+/** Bound an already-normalized model before geometry or glyph work begins. */
+export function boundChartModel(model: ChartModel): ChartModel {
+  if (model.series.length > MAX_CHART_SERIES) {
+    return decimateChartModel(model, {
+      maxInputPoints: MAX_CHART_POINTS_PER_SERIES,
+      maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
+    });
+  }
+  let total = 0;
+  for (const series of model.series) {
+    if (series.points.length > MAX_CHART_POINTS_PER_SERIES) {
+      return decimateChartModel(model, {
+        maxInputPoints: MAX_CHART_POINTS_PER_SERIES,
+        maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
+      });
+    }
+    total += series.points.length;
+    if (total > MAX_CHART_POINTS) {
+      return decimateChartModel(model, {
+        maxInputPoints: MAX_CHART_POINTS_PER_SERIES,
+        maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
+      });
+    }
+  }
+  return model;
 }
 
 const BRAILLE_DOTS = FREEZE([
@@ -91,34 +123,43 @@ function boundedDimension(value: number | undefined): number {
     : 1;
 }
 
+function normalizeProfile(value: ChartUnicodeProfile | undefined): ChartUnicodeProfile {
+  return value === "ascii" ||
+    value === "unicode" ||
+    value === "sytui-unicode-17-narrow-v1" ||
+    value === "sytui-unicode-17-cjk-wide-v1"
+    ? value
+    : DEFAULT_UNICODE_PROFILE;
+}
+
 /** Render a normalized chart to deterministic terminal cells. */
 export function renderChartCells(
   model: ChartModel,
   options: ChartCellRenderOptions = {},
 ): ChartCellFrame {
+  const boundedModel = boundChartModel(model);
   const width = boundedDimension(options.width ?? options.columns ?? DEFAULT_CHART_WIDTH);
   const height = boundedDimension(options.height ?? options.rows ?? DEFAULT_CHART_HEIGHT);
   const requestedProfile = options.profile ?? options.unicodeProfile;
-  const profile: ChartUnicodeProfile = requestedProfile === "ascii" ? "ascii" : "unicode";
+  const profile = normalizeProfile(requestedProfile);
+  const ascii = profile === "ascii";
   const requestedMode = options.mode ?? "blocks";
   const mode: ChartCellMode =
-    profile === "ascii" && (requestedMode === "blocks" || requestedMode === "braille")
-      ? "text"
-      : requestedMode;
-  const geometry = createChartGeometry(model, { ...options, height, width });
-  const legend = createChartLegend(model, {
+    ascii && (requestedMode === "blocks" || requestedMode === "braille") ? "text" : requestedMode;
+  const geometry = createChartGeometry(boundedModel, { ...options, height, width });
+  const legend = createChartLegend(boundedModel, {
     hiddenSeries: options.hiddenSeries,
     maxEntries: options.legendMaxEntries,
   });
-  const fallback = chartTabularFallback(model, {
+  const fallback = chartTabularFallback(boundedModel, {
     emptyLabel: options.emptyLabel,
     filteredLabel: options.filteredLabel,
     invalidLabel: options.invalidLabel,
     maxRows: options.maxRows ?? height,
     valueSuffix: options.valueSuffix,
   });
-  if (mode === "table" || !model.series.some((series) => series.validPointCount > 0)) {
-    const rows = chartTabularRows(model, {
+  if (mode === "table" || !boundedModel.series.some((series) => series.validPointCount > 0)) {
+    const rows = chartTabularRows(boundedModel, {
       emptyLabel: options.emptyLabel,
       filteredLabel: options.filteredLabel,
       invalidLabel: options.invalidLabel,
@@ -133,15 +174,15 @@ export function renderChartCells(
       legend,
       mode,
       profile,
-      rows: FREEZE(padRows(rows, width, height)),
-      text: padRows(rows, width, height).join("\n"),
+      rows: FREEZE(padRows(rows, width, height, profile)),
+      text: padRows(rows, width, height, profile).join("\n"),
       width,
     });
   }
   const rows =
     mode === "braille"
       ? renderBraille(
-          model,
+          boundedModel,
           geometry,
           width,
           height,
@@ -149,21 +190,21 @@ export function renderChartCells(
           options.showTicks !== false,
         )
       : renderBlocks(
-          model,
+          boundedModel,
           geometry,
           width,
           height,
           options.showAxes !== false,
           options.showTicks !== false,
-          profile === "ascii" || mode === "text",
+          ascii || mode === "text",
         );
   if (options.showLegend === true && legend.entries.length > 0) {
     const legendText = legend.entries
       .map((entry) => `${entry.hidden ? "~" : ""}${entry.label}`)
       .join("  ");
-    rows[0] = placeText(rows[0] ?? "", legendText, 0, width);
+    rows[0] = placeText(rows[0] ?? "", legendText, 0, width, profile);
   }
-  const padded = padRows(rows, width, height);
+  const padded = padRows(rows, width, height, profile);
   return FREEZE({
     fallback,
     geometry,
@@ -181,6 +222,46 @@ export function renderChartCells(
 /** Short alias matching the other catalogue render helpers. */
 export const renderChart = renderChartCells;
 export const renderChartCellFallback = chartTabularFallback;
+
+/** Truncate a string at a complete grapheme and terminal-cell boundary. */
+export function truncateChartText(
+  value: string,
+  maximum: number,
+  profile: ChartUnicodeProfile = DEFAULT_UNICODE_PROFILE,
+): string {
+  void profile;
+  if (!Number.isSafeInteger(maximum) || maximum <= 0 || value.length === 0) return "";
+  try {
+    const metrics = graphemeMetrics(value);
+    let width = 0;
+    let end = 0;
+    for (let index = 0; index < metrics.widths.length; index += 1) {
+      const clusterWidth = metrics.widths[index] ?? 1;
+      if (width + clusterWidth > maximum) break;
+      width += clusterWidth;
+      end = metrics.boundaries[index + 1] ?? end;
+    }
+    return value.slice(0, end);
+  } catch {
+    return value.slice(0, maximum);
+  }
+}
+
+/** Pad a bounded string by terminal cells, never UTF-16 code units. */
+export function padChartText(
+  value: string,
+  width: number,
+  profile: ChartUnicodeProfile = DEFAULT_UNICODE_PROFILE,
+): string {
+  const text = truncateChartText(value, width, profile);
+  let used = 0;
+  try {
+    used = graphemeMetrics(text).widths.reduce((sum, current) => sum + current, 0);
+  } catch {
+    used = text.length;
+  }
+  return `${text}${" ".repeat(Math.max(0, width - used))}`;
+}
 
 function renderBlocks(
   model: ChartModel,
@@ -433,16 +514,29 @@ function drawPixelBars(
   }
 }
 
-function padRows(rows: readonly string[], width: number, height: number): string[] {
+function padRows(
+  rows: readonly string[],
+  width: number,
+  height: number,
+  profile: ChartUnicodeProfile,
+): string[] {
   return Array.from({ length: height }, (_row, index) =>
-    (rows[index] ?? "").padEnd(width, " ").slice(0, width),
+    padChartText(rows[index] ?? "", width, profile),
   );
 }
 
-function placeText(row: string, text: string, offset: number, width: number): string {
-  const prefix = row.padEnd(width, " ").slice(0, width).split("");
-  const value = text.replace(/[\r\n]+/gu, " ").slice(0, Math.max(0, width - offset));
-  for (let index = 0; index < value.length; index += 1)
-    prefix[offset + index] = value[index] ?? " ";
-  return prefix.join("");
+function placeText(
+  row: string,
+  text: string,
+  offset: number,
+  width: number,
+  profile: ChartUnicodeProfile,
+): string {
+  const prefix = padChartText(row, offset, profile);
+  const value = truncateChartText(
+    text.replace(/[\r\n]+/gu, " "),
+    Math.max(0, width - offset),
+    profile,
+  );
+  return padChartText(`${prefix}${value}`, width, profile);
 }

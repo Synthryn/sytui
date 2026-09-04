@@ -23,7 +23,9 @@ import {
   type ChartPoint as ChartModelPoint,
 } from "./chart-model.ts";
 import {
+  padChartText,
   renderChartCells,
+  truncateChartText,
   type ChartCellMode,
   type ChartPartStyles,
   type ChartProfile,
@@ -33,8 +35,10 @@ import { mergeUIClassName } from "../theme.ts";
 export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
 export type { ChartTabularOptions } from "./chart-model.ts";
 export {
+  boundChartModel,
   createChartPaintRenderer,
   createChartRenderer,
+  padChartText,
   renderChart,
   renderChartCellFallback,
   renderChartCells,
@@ -42,6 +46,7 @@ export {
   renderChartPaintIR,
   renderChartPaintNodes,
   renderChartToPaint,
+  truncateChartText,
 } from "./chart-renderer.ts";
 export type {
   ChartCellFrame,
@@ -179,9 +184,11 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
         rest.semantics,
         safeLabel,
         visual.summary,
-        normalized
-          .map((point, index) => scopedNodeId(rest.id, "chart-point", point.id, index))
-          .filter((id): id is NonNullable<typeof id> => id !== undefined),
+        visual.pointRelationships
+          ? normalized
+              .map((point, index) => scopedNodeId(rest.id, "chart-point", point.id, index))
+              .filter((id): id is NonNullable<typeof id> => id !== undefined)
+          : [],
       ),
     }),
   );
@@ -195,6 +202,8 @@ interface ChartPointRenderOptions {
   readonly showValues: boolean;
   readonly ownerId: UIKey | undefined;
   readonly index: number;
+  readonly columns: number;
+  readonly profile: ChartUnicodeProfile | undefined;
 }
 
 interface RenderPoint extends ChartPoint {
@@ -277,11 +286,14 @@ interface ChartVisualInput {
 interface ChartVisual {
   readonly rows: readonly UIElement[];
   readonly summary: string;
+  readonly pointRelationships: boolean;
 }
 
 function chartVisual(input: ChartVisualInput): ChartVisual {
   const state = input.boundedModel.state ?? input.boundedModel.status;
-  const statusRows = chartStatusRows(state, input.emptyLabel, input.invalidLabel);
+  const statusRows = chartStatusRows(state, input.emptyLabel, input.invalidLabel)?.map((row) =>
+    applyPartStyle(row, input.partStyles?.summary ?? input.partStyles?.fallback),
+  );
   const cellOnly = input.forceCell || input.profile === "cell";
   const acceptedPaint = cellOnly ? [] : acceptedCustomPaint(input.customPaint);
   const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
@@ -321,13 +333,19 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
               showValues: input.showValues,
               ownerId: input.ownerId,
               index,
+              columns: input.width,
+              profile: cellProfile(input.profile ?? input.unicodeProfile),
             }),
-            input.partStyles?.[point.kind],
+            input.partStyles?.[point.kind] ?? input.partStyles?.series,
           ),
         ));
-  const cellRows = (cellFrame?.rows ?? []).map((row) =>
-    applyPartStyle(Text({ text: row }), input.partStyles?.plot),
-  );
+  const cellRows = (cellFrame?.rows ?? []).map((row, index) => {
+    const legendStyle =
+      input.showLegend === true && index === 0 && cellFrame?.legend.entries.length !== 0
+        ? input.partStyles?.legend
+        : undefined;
+    return applyPartStyle(Text({ text: row }), legendStyle ?? input.partStyles?.plot);
+  });
   const rows =
     acceptedPaint.length > 0
       ? acceptedPaint.map((paint) => applyPartStyle(paint, input.partStyles?.plot))
@@ -335,7 +353,14 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
         ? cellRows
         : [
             ...legacyRows,
-            ...(state === "filtered" ? [Text({ text: input.filteredLabel, tone: "muted" })] : []),
+            ...(state === "filtered"
+              ? [
+                  applyPartStyle(
+                    Text({ text: input.filteredLabel, tone: "muted" }),
+                    input.partStyles?.summary ?? input.partStyles?.fallback,
+                  ),
+                ]
+              : []),
           ];
   const summary =
     statusRows !== undefined
@@ -344,7 +369,11 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
           .map((point) => `${point.label}: ${chartPointRenderText(point, input.valueSuffix)}`)
           .concat(state === "filtered" ? [input.filteredLabel] : [])
           .join(", ");
-  return { rows, summary };
+  return {
+    pointRelationships: acceptedPaint.length === 0 && cellFrame === undefined,
+    rows,
+    summary,
+  };
 }
 
 function acceptedCustomPaint(
@@ -403,8 +432,16 @@ function chartPoint(point: RenderPoint, options: ChartPointRenderOptions): UIEle
   const value =
     point.state === "valid" ? formatValue(point.value, options.valueSuffix) : point.state;
   const line = options.compact
-    ? `${point.label}${options.showValues ? `: ${value}` : ""}`
-    : `${truncate(point.label, 16).padEnd(16, " ")} ${bar(point.value, options.scale, options.barWidth)}${options.showValues ? ` ${value}` : ""}`;
+    ? truncateChartText(
+        `${point.label}${options.showValues ? `: ${value}` : ""}`,
+        options.columns,
+        options.profile,
+      )
+    : truncateChartText(
+        `${padChartText(truncateChartText(point.label, 16, options.profile), 16, options.profile)} ${bar(point.value, options.scale, options.barWidth)}${options.showValues ? ` ${value}` : ""}`,
+        options.columns,
+        options.profile,
+      );
   return scopedView(
     cleanProps({
       label: point.label,
@@ -450,10 +487,13 @@ function finiteValue(value: number): number {
   return Number.isFinite(value) ? value : 0;
 }
 
-function truncate(value: string, length: number): string {
-  if (value.length <= length) return value;
-  if (length <= 1) return value.slice(0, length);
-  return `${value.slice(0, length - 1)}…`;
+function cellProfile(profile: ChartProfile | undefined): ChartUnicodeProfile | undefined {
+  return profile === "ascii" ||
+    profile === "unicode" ||
+    profile === "sytui-unicode-17-narrow-v1" ||
+    profile === "sytui-unicode-17-cjk-wide-v1"
+    ? profile
+    : undefined;
 }
 
 function chartSemantics(
