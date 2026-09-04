@@ -159,7 +159,7 @@ function loaded(driverValue: TestDriver): NativeSessionHandle {
     pendingOutput: () => 0,
     pixel_surface_capability: () => driverValue.capability,
     pixel_surface_max_resident_bytes: () => driverValue.maxResidentBytes,
-    replace_pixel_surface: (receipt: object, request: PixelSurfaceNativeRequest) =>
+    prepare_replace_pixel_surface: (receipt: object, request: PixelSurfaceNativeRequest) =>
       driverValue.replace(receipt, request),
     resize: () => ({ columns: 2, rows: 1, sequence: "1", woke: false }),
     setWakeHandler: () => undefined,

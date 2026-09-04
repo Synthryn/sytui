@@ -220,6 +220,9 @@ class RetainedPixelSurface implements PixelSurface {
         this.#assertLiveBinding(binding);
         this.#recoverPending(binding);
       }
+      if (this.#cleanupPending) {
+        return pixelSurfaceFailure(new TypeError("pixel surface cleanup is pending"));
+      }
       if (this.#admission !== null) {
         if (forcedCell === (this.#admission.kind !== "raster"))
           return contractSuccess(this.#admission);
@@ -442,8 +445,10 @@ class RetainedPixelSurface implements PixelSurface {
     if (current === null) return;
     try {
       const cleanup = binding.adapter.cleanup(this, current);
-      if (!isObjectLike(cleanup)) throw new TypeError("pixel surface cleanup receipt was malformed");
+      if (!isObjectLike(cleanup))
+        throw new TypeError("pixel surface cleanup receipt was malformed");
       commitPixelSurfaceCleanup(cleanup, this, binding);
+      binding.adapter.finalizeCleanup(this, current, cleanup);
       this.#nativeReceipt = null;
       this.#cleanupInvoked = true;
       this.#cleanupPending = false;

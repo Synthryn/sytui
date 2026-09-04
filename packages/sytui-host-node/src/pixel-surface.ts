@@ -133,6 +133,9 @@ export function createNativePixelSurfaceSession(
       const current = requireHost(host);
       return cleanupNative(current, surface, receipt);
     },
+    finalizeCleanup: (surface, receipt, cleanup): void => {
+      finalizeCleanup(requireHost(host), surface, receipt, cleanup);
+    },
     commitReplace: (receipt, replacement): void => {
       requireHost(host).native.commitReplace(receipt, replacement);
     },
@@ -315,6 +318,7 @@ function recoverCleanups(host: HostPixelSurfaceSession, surface?: object): void 
     try {
       const token = cleanupNative(host, cleanup.surface, cleanup.receipt);
       commitPixelSurfaceCleanup(token, cleanup.surface, cleanup.binding);
+      finalizeCleanup(host, cleanup.surface, cleanup.receipt, token);
     } catch {
       throw new Error("native pixel surface cleanup remains pending");
     }
@@ -355,13 +359,31 @@ function cleanupNative(host: HostPixelSurfaceSession, surface: object, receipt: 
     state.token = token;
     state.status = "completed";
     state.error = undefined;
-    host.cleanups.delete(state);
     return token;
   } catch (cause: unknown) {
     state.status = "failed";
     state.error = toError(cause, "native pixel surface cleanup failed");
     throw state.error;
   }
+}
+
+function finalizeCleanup(
+  host: HostPixelSurfaceSession,
+  surface: object,
+  receipt: object,
+  token: object,
+): void {
+  const state = CLEANUPS.get(receipt);
+  if (
+    state === undefined ||
+    state.nativeSession !== host ||
+    state.surface !== surface ||
+    state.status !== "completed" ||
+    state.token !== token
+  ) {
+    throw new TypeError("native pixel surface cleanup finalization was stale");
+  }
+  host.cleanups.delete(state);
 }
 
 function rememberRecovery(host: HostPixelSurfaceSession, pending: PendingRecovery): void {

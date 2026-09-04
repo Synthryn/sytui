@@ -5,6 +5,10 @@ use std::sync::{Mutex, atomic::AtomicU64};
 
 use napi::bindgen_prelude::{ExternalRef, Uint8Array};
 use napi_derive::napi;
+use sytui_engine::{
+    MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_PIXELS,
+    RGBA_BYTES_PER_PIXEL,
+};
 
 use crate::{BindingError, BindingResult};
 
@@ -13,10 +17,10 @@ const REVISION: &str = "0.1";
 const FORMAT: &str = "rgba8";
 const PROFILE: &str = "kitty";
 const STATE_SUPPORTED: &str = "supported";
-const BYTES_PER_PIXEL: usize = 4;
-const MAX_DIMENSION: u32 = 32_768;
-const MAX_PIXELS: usize = 16 * 1024 * 1024;
-const MAX_BYTES: usize = MAX_PIXELS * BYTES_PER_PIXEL;
+const BYTES_PER_PIXEL: usize = RGBA_BYTES_PER_PIXEL;
+const MAX_DIMENSION: u32 = MAX_RGBA_SURFACE_DIMENSION;
+const MAX_PIXELS: usize = MAX_RGBA_SURFACE_PIXELS;
+const MAX_BYTES: usize = MAX_RGBA_SURFACE_BYTES;
 const MAX_SEMANTIC_BYTES: usize = 16_384;
 const MAX_SOURCE_ORDER: u64 = 65_536;
 const MAX_UPDATE_RATE: u64 = 60;
@@ -130,6 +134,10 @@ enum SurfaceState {
 
 #[derive(Debug)]
 struct SurfaceEntry {
+    id: String,
+    resource_id: u64,
+    resource_generation: u64,
+    frame: u64,
     rgba: Vec<u8>,
     state: SurfaceState,
     cleanup_token: Option<u64>,
@@ -185,12 +193,20 @@ impl PixelSurfaceLedger {
         let mut state = self.lock_state()?;
         let bytes = rgba_bytes(&request)?;
         let rgba = request.rgba.to_vec();
+        let resource_id = positive_number(request.resource.id, "pixel surface resource ID")?;
+        let resource_generation =
+            positive_number(request.resource.generation, "pixel surface resource generation")?;
+        let frame = bounded_number(request.frame, 0, u64::MAX, "pixel surface frame")?;
         ensure_capacity(state.resident_bytes, bytes)?;
         let token = next_token(&mut state)?;
         state.resident_bytes += bytes;
         state.entries.insert(
             token,
             SurfaceEntry {
+                id: request.id.clone(),
+                resource_id,
+                resource_generation,
+                frame,
                 rgba,
                 state: SurfaceState::Active,
                 cleanup_token: None,
@@ -216,8 +232,19 @@ impl PixelSurfaceLedger {
             || current.kind != ReceiptKind::Surface
             || current_entry.state != SurfaceState::Active
         {
+            return Err(BindingError::invalid_state("pixel surface replacement owner was stale"));
+        }
+        let resource_id = positive_number(request.resource.id, "pixel surface resource ID")?;
+        let resource_generation =
+            positive_number(request.resource.generation, "pixel surface resource generation")?;
+        let frame = bounded_number(request.frame, 0, u64::MAX, "pixel surface frame")?;
+        if request.id != current_entry.id
+            || resource_id != current_entry.resource_id
+            || resource_generation <= current_entry.resource_generation
+            || frame < current_entry.frame
+        {
             return Err(BindingError::invalid_state(
-                "pixel surface replacement owner was stale",
+                "pixel surface replacement generation was stale",
             ));
         }
         let bytes = rgba_bytes(&request)?;
@@ -228,6 +255,10 @@ impl PixelSurfaceLedger {
         state.entries.insert(
             token,
             SurfaceEntry {
+                id: request.id.clone(),
+                resource_id,
+                resource_generation,
+                frame,
                 rgba,
                 state: SurfaceState::Prepared,
                 cleanup_token: None,
@@ -263,9 +294,7 @@ impl PixelSurfaceLedger {
             BindingError::invalid_state("pixel surface replacement owner was not found")
         })?;
         if current_entry.state != SurfaceState::Active {
-            return Err(BindingError::invalid_state(
-                "pixel surface replacement owner was stale",
-            ));
+            return Err(BindingError::invalid_state("pixel surface replacement owner was stale"));
         }
         let replacement_entry = state.entries.get_mut(&replacement.token).ok_or_else(|| {
             BindingError::invalid_state("pixel surface replacement candidate was not prepared")
@@ -280,9 +309,10 @@ impl PixelSurfaceLedger {
             .entries
             .remove(&current.token)
             .ok_or_else(|| BindingError::internal("pixel surface replacement owner changed"))?;
-        state.resident_bytes = state.resident_bytes.checked_sub(old.rgba.len()).ok_or_else(|| {
-            BindingError::internal("pixel surface resident-byte accounting underflowed")
-        })?;
+        state.resident_bytes =
+            state.resident_bytes.checked_sub(old.rgba.len()).ok_or_else(|| {
+                BindingError::internal("pixel surface resident-byte accounting underflowed")
+            })?;
         Ok(NativePixelSurfaceSwapAcknowledgement { prepared: true, committed: true })
     }
 
@@ -307,16 +337,15 @@ impl PixelSurfaceLedger {
             return Ok(self.receipt(token, ReceiptKind::Cleanup));
         }
         if entry.state != SurfaceState::Active {
-            return Err(BindingError::invalid_state(
-                "pixel surface cleanup owner was not active",
-            ));
+            return Err(BindingError::invalid_state("pixel surface cleanup owner was not active"));
         }
         let bytes = entry.rgba.len();
         entry.state = SurfaceState::Cleaned;
         entry.cleanup_token = Some(cleanup_token);
-        state.resident_bytes = state.resident_bytes.checked_sub(bytes).ok_or_else(|| {
-            BindingError::internal("pixel surface cleanup residency underflowed")
-        })?;
+        state.resident_bytes = state
+            .resident_bytes
+            .checked_sub(bytes)
+            .ok_or_else(|| BindingError::internal("pixel surface cleanup residency underflowed"))?;
         Ok(self.receipt(cleanup_token, ReceiptKind::Cleanup))
     }
 
@@ -339,9 +368,10 @@ impl PixelSurfaceLedger {
             .entries
             .remove(&receipt.token)
             .ok_or_else(|| BindingError::internal("pixel surface rollback owner changed"))?;
-        state.resident_bytes = state.resident_bytes.checked_sub(entry.rgba.len()).ok_or_else(|| {
-            BindingError::internal("pixel surface rollback residency underflowed")
-        })?;
+        state.resident_bytes =
+            state.resident_bytes.checked_sub(entry.rgba.len()).ok_or_else(|| {
+                BindingError::internal("pixel surface rollback residency underflowed")
+            })?;
         Ok(())
     }
 
@@ -386,9 +416,7 @@ fn validate_request(request: &NativePixelSurfaceRequest, session_id: u64) -> Bin
     validate_rect(request.bounds, "pixel surface bounds")?;
     validate_rect(request.damage, "pixel surface damage")?;
     if !contains(request.damage, request.bounds) {
-        return Err(BindingError::invalid_input(
-            "pixel surface damage must contain its bounds",
-        ));
+        return Err(BindingError::invalid_input("pixel surface damage must contain its bounds"));
     }
     bounded_number(request.source_order, 0, MAX_SOURCE_ORDER, "pixel surface source order")?;
     positive_number(request.placement_id, "pixel surface placement ID")?;
@@ -406,11 +434,7 @@ fn validate_request(request: &NativePixelSurfaceRequest, session_id: u64) -> Bin
 }
 
 fn validate_semantic(semantic: &NativePixelSurfaceSemantic) -> BindingResult<()> {
-    bounded_text(
-        &semantic.semantic_text,
-        MAX_SEMANTIC_BYTES,
-        "pixel surface semantic text",
-    )?;
+    bounded_text(&semantic.semantic_text, MAX_SEMANTIC_BYTES, "pixel surface semantic text")?;
     for (value, label) in [
         (semantic.display_text.as_deref(), "pixel surface display text"),
         (semantic.copy_text.as_deref(), "pixel surface copy text"),
@@ -450,12 +474,13 @@ fn expected_bytes(width: u32, height: u32) -> BindingResult<usize> {
         .and_then(|width| usize::try_from(height).ok().and_then(|height| width.checked_mul(height)))
         .ok_or_else(|| BindingError::invalid_input("pixel surface pixel count overflowed"))?;
     if pixels > MAX_PIXELS {
-        return Err(BindingError::invalid_input("pixel surface pixel count exceeded native limits"));
+        return Err(BindingError::invalid_input(
+            "pixel surface pixel count exceeded native limits",
+        ));
     }
-    pixels
-        .checked_mul(BYTES_PER_PIXEL)
-        .filter(|bytes| *bytes <= MAX_BYTES)
-        .ok_or_else(|| BindingError::invalid_input("pixel surface byte count exceeded native limits"))
+    pixels.checked_mul(BYTES_PER_PIXEL).filter(|bytes| *bytes <= MAX_BYTES).ok_or_else(|| {
+        BindingError::invalid_input("pixel surface byte count exceeded native limits")
+    })
 }
 
 fn rgba_bytes(request: &NativePixelSurfaceRequest) -> BindingResult<usize> {
@@ -463,7 +488,10 @@ fn rgba_bytes(request: &NativePixelSurfaceRequest) -> BindingResult<usize> {
 }
 
 fn validate_rect(rect: NativePixelSurfaceRect, label: &str) -> BindingResult<()> {
-    if rect.width == 0 || rect.height == 0 || rect.width > MAX_DIMENSION || rect.height > MAX_DIMENSION
+    if rect.width == 0
+        || rect.height == 0
+        || rect.width > MAX_DIMENSION
+        || rect.height > MAX_DIMENSION
     {
         return Err(BindingError::invalid_input(format!("{label} exceeded native limits")));
     }
@@ -513,10 +541,9 @@ fn ensure_capacity(resident: usize, bytes: usize) -> BindingResult<()> {
 
 fn next_token(state: &mut PixelSurfaceState) -> BindingResult<u64> {
     let token = state.next_token;
-    state.next_token = state
-        .next_token
-        .checked_add(1)
-        .ok_or_else(|| BindingError::invalid_state("pixel surface receipt identity was exhausted"))?;
+    state.next_token = state.next_token.checked_add(1).ok_or_else(|| {
+        BindingError::invalid_state("pixel surface receipt identity was exhausted")
+    })?;
     Ok(token)
 }
 
@@ -530,5 +557,82 @@ fn raster(request: &NativePixelSurfaceRequest) -> NativePixelSurfaceRaster {
         bounds: request.bounds,
         damage: request.damage,
         session_generation: request.session_generation.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(session_generation: &str, generation: f64) -> NativePixelSurfaceRequest {
+        NativePixelSurfaceRequest {
+            contract_id: String::from(CONTRACT_ID),
+            revision: String::from(REVISION),
+            id: String::from("pixel.test"),
+            resource: NativePixelSurfaceResource { id: 1.0, generation },
+            format: String::from(FORMAT),
+            width: 2,
+            height: 1,
+            rgba: Uint8Array::new(vec![1, 2, 3, 255, 4, 5, 6, 255]),
+            bounds: NativePixelSurfaceRect { x: 0, y: 0, width: 2, height: 1 },
+            damage: NativePixelSurfaceRect { x: 0, y: 0, width: 2, height: 1 },
+            source_order: 0.0,
+            placement_id: 1.0,
+            z_index: 0,
+            semantic: NativePixelSurfaceSemantic {
+                display_text: Some(String::from("pixel")),
+                semantic_text: String::from("pixel"),
+                copy_text: Some(String::from("pixel")),
+                search_text: Some(String::from("pixel")),
+            },
+            update_rate: 60.0,
+            frame: 1.0,
+            profile: String::from(PROFILE),
+            session_generation: String::from(session_generation),
+        }
+    }
+
+    #[test]
+    fn replacement_keeps_native_ownership_two_phase_and_cleanup_is_idempotent() {
+        let ledger = PixelSurfaceLedger::new(7);
+        let admitted = ledger.admit(request("7", 1.0)).expect("admit");
+        assert_eq!(ledger.lock_state().expect("state").resident_bytes, 8);
+
+        let prepared = ledger
+            .prepare_replace(&admitted.receipt, request("7", 2.0))
+            .expect("prepare replacement");
+        assert_eq!(ledger.lock_state().expect("state").resident_bytes, 16);
+        assert_eq!(prepared.output.resource.generation, 2.0);
+
+        ledger.abort(&prepared.receipt).expect("abort replacement");
+        assert_eq!(ledger.lock_state().expect("state").resident_bytes, 8);
+
+        let prepared = ledger
+            .prepare_replace(&admitted.receipt, request("7", 2.0))
+            .expect("prepare replacement");
+        let acknowledgement = ledger
+            .commit_replace(&admitted.receipt, &prepared.receipt)
+            .expect("commit replacement");
+        assert!(acknowledgement.prepared && acknowledgement.committed);
+        assert_eq!(ledger.lock_state().expect("state").resident_bytes, 8);
+        assert!(ledger.commit_replace(&admitted.receipt, &prepared.receipt).is_err());
+
+        let cleanup = ledger.cleanup(&prepared.receipt).expect("cleanup");
+        assert_eq!(ledger.lock_state().expect("state").resident_bytes, 0);
+        let replay = ledger.cleanup(&prepared.receipt).expect("cleanup replay");
+        assert_eq!(cleanup.token, replay.token);
+        assert!(ledger.abort(&prepared.receipt).is_err());
+    }
+
+    #[test]
+    fn request_validation_rejects_oversized_or_incomplete_damage() {
+        let ledger = PixelSurfaceLedger::new(3);
+        let mut invalid = request("3", 1.0);
+        invalid.damage.width = 1;
+        assert!(ledger.admit(invalid).is_err());
+
+        let mut invalid = request("3", 1.0);
+        invalid.width = MAX_DIMENSION + 1;
+        assert!(ledger.admit(invalid).is_err());
     }
 }

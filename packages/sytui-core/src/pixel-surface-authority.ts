@@ -34,6 +34,8 @@ export interface PixelSurfaceNativeSessionAdapter {
   /** Confirm the native prepared replacement became the active owner. */
   readonly commitReplace: (current: object, replacement: object) => void;
   readonly cleanup: (surface: object, current: object) => unknown;
+  /** Retire the host cleanup record after core ownership commits. */
+  readonly finalizeCleanup: (surface: object, current: object, cleanup: object) => void;
   /** Retry native rollback held by the host before another allocation. */
   readonly recover: (surface: object) => void;
   readonly abort: (
@@ -118,6 +120,7 @@ export function registerPixelSurfaceNativeSession(
       "replace",
       "commitReplace",
       "cleanup",
+      "finalizeCleanup",
       "recover",
       "abort",
     ])
@@ -133,6 +136,7 @@ export function registerPixelSurfaceNativeSession(
   const replace = ownValue(adapter, "replace");
   const commitReplace = ownValue(adapter, "commitReplace");
   const cleanup = ownValue(adapter, "cleanup");
+  const finalizeCleanup = ownValue(adapter, "finalizeCleanup");
   const recover = ownValue(adapter, "recover");
   const abort = ownValue(adapter, "abort");
   if (!isObjectLike(sessionIdentity) || !Object.isFrozen(sessionIdentity)) {
@@ -153,6 +157,7 @@ export function registerPixelSurfaceNativeSession(
     typeof replace !== "function" ||
     typeof commitReplace !== "function" ||
     typeof cleanup !== "function" ||
+    typeof finalizeCleanup !== "function" ||
     typeof recover !== "function" ||
     typeof abort !== "function"
   ) {

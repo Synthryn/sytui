@@ -43,8 +43,6 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly prepareReplacePixelSurface?: (...args: readonly unknown[]) => unknown;
   readonly prepare_pixel_surface_replacement?: (...args: readonly unknown[]) => unknown;
   readonly preparePixelSurfaceReplacement?: (...args: readonly unknown[]) => unknown;
-  readonly replace_pixel_surface?: (...args: readonly unknown[]) => unknown;
-  readonly replacePixelSurface?: (...args: readonly unknown[]) => unknown;
   readonly commit_pixel_surface_swap?: (...args: readonly unknown[]) => unknown;
   readonly commitPixelSurfaceSwap?: (...args: readonly unknown[]) => unknown;
   readonly commit_pixel_surface_replacement?: (...args: readonly unknown[]) => unknown;

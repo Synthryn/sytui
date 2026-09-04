@@ -12,8 +12,8 @@ mod session;
 mod style_registry;
 mod terminal;
 
-use napi::bindgen_prelude::{Buffer, ExternalRef, Function, Object};
 use napi::Env;
+use napi::bindgen_prelude::{Buffer, ExternalRef, Function, Object};
 use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
@@ -37,11 +37,11 @@ pub use custom_surface::{
     NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
-pub use session::NativeSession;
 use pixel_surface::{
     NativePixelSurfaceAdmission, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
     NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,
 };
+pub use session::NativeSession;
 use session::{CommitContext, NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]
 pub(crate) use session::{OutputFailureHook, RenderDelayHook, WakeDispatchHook};
@@ -1402,21 +1402,6 @@ impl NativeSession {
         )
     }
 
-    /// Compatibility spelling for callers that use the original replace name.
-    #[napi]
-    pub fn replace_pixel_surface(
-        &self,
-        env: Env,
-        current: ExternalRef<NativePixelSurfaceReceipt>,
-        request: NativePixelSurfaceRequest,
-    ) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
-        native_pixel_surface_admission(
-            &env,
-            self.prepare_replace_pixel_surface_handle(&current, request)
-                .map_err(napi::Error::from)?,
-        )
-    }
-
     /// Commits a previously prepared replacement and returns its native swap witness.
     #[napi]
     pub fn commit_pixel_surface_replacement(
@@ -1424,8 +1409,7 @@ impl NativeSession {
         current: ExternalRef<NativePixelSurfaceReceipt>,
         replacement: ExternalRef<NativePixelSurfaceReceipt>,
     ) -> napi::Result<NativePixelSurfaceSwapAcknowledgement> {
-        self.commit_pixel_surface_replacement_handle(&current, &replacement)
-            .map_err(Into::into)
+        self.commit_pixel_surface_replacement_handle(&current, &replacement).map_err(Into::into)
     }
 
     /// Releases one native-owned pixel surface and returns a cleanup receipt.
@@ -1435,9 +1419,7 @@ impl NativeSession {
         env: Env,
         receipt: ExternalRef<NativePixelSurfaceReceipt>,
     ) -> napi::Result<ExternalRef<NativePixelSurfaceReceipt>> {
-        let cleanup = self
-            .cleanup_pixel_surface_handle(&receipt)
-            .map_err(napi::Error::from)?;
+        let cleanup = self.cleanup_pixel_surface_handle(&receipt).map_err(napi::Error::from)?;
         ExternalRef::new(&env, cleanup)
     }
 

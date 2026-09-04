@@ -56,8 +56,6 @@ export function createNativePixelSurfaceAdapter(
     "prepareReplacePixelSurface",
     "prepare_pixel_surface_replacement",
     "preparePixelSurfaceReplacement",
-    "replace_pixel_surface",
-    "replacePixelSurface",
   ]);
   const commitReplace = firstMethod(value, [
     "commit_pixel_surface_swap",
