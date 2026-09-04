@@ -20,6 +20,7 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 	fixture := readNativeWireFixture(t)
 	foundMutation := false
 	foundEvent := false
+	foundCustomPaint := false
 	for _, vector := range fixture.Compatibility.Vectors {
 		if vector.ID == "mutation-commit" {
 			want, err := hex.DecodeString(vector.Hex)
@@ -30,6 +31,20 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 				t.Fatalf("mutation fixture mismatch: got %x want %x", encoded, want)
 			}
 			foundMutation = true
+		}
+		if vector.ID == "mutation-custom-paint" {
+			want, err := hex.DecodeString(vector.Hex)
+			if err != nil {
+				t.Fatalf("decode custom-paint fixture: %v", err)
+			}
+			got, err := EncodeMutations([]Mutation{
+				{Kind: MutationTagSetCustomPaint, Handle: Handle{Session: 1, Node: 2, Generation: 1}, CustomPaint: ptrCustomPaint(customPaintValue())},
+				{Kind: MutationTagCommit, Transaction: 1},
+			})
+			if err != nil || string(got) != string(want) {
+				t.Fatalf("custom-paint fixture mismatch: got %x err=%v want %x", got, err, want)
+			}
+			foundCustomPaint = true
 		}
 		if vector.ID == "event-resize" {
 			encodedEvent, err := hex.DecodeString(vector.Hex)
@@ -43,8 +58,8 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 			foundEvent = true
 		}
 	}
-	if !foundMutation || !foundEvent {
-		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t", foundMutation, foundEvent)
+	if !foundMutation || !foundEvent || !foundCustomPaint {
+		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t custom-paint=%t", foundMutation, foundEvent, foundCustomPaint)
 	}
 }
 
@@ -117,8 +132,53 @@ func TestReconcilerRendersStateAndRoutesInputCallback(t *testing.T) {
 	}
 }
 
+func TestReconcilerBindsCallbacksToGenerations(t *testing.T) {
+	registry, err := NewCallbackRegistry()
+	if err != nil {
+		t.Fatalf("new callback registry: %v", err)
+	}
+	var calls atomic.Int32
+	reconciler, err := NewReconciler(ReconcilerOptions{SessionID: 4, Callbacks: registry})
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	first, err := reconciler.Reconcile(View(KeyedText("item", "old")))
+	if err != nil {
+		t.Fatalf("first reconcile: %v", err)
+	}
+	identity := "root/key:item"
+	handle, err := reconciler.RegisterCallback(identity, func(Event) { calls.Add(1) })
+	if err != nil {
+		t.Fatalf("register reconciler callback: %v", err)
+	}
+	firstTarget := first.Handles[identity]
+	if _, err := reconciler.DispatchInput(context.Background(), targetedKeyEventBatch(1, handle.Token(), *targetForHandle(firstTarget))); err != nil || calls.Load() != 1 {
+		t.Fatalf("dispatch first target = %v calls=%d", err, calls.Load())
+	}
+	replaced, err := reconciler.Reconcile(View(Node{Kind: KindView, Key: "item"}))
+	if err != nil {
+		t.Fatalf("replacement reconcile: %v", err)
+	}
+	secondTarget := replaced.Handles[identity]
+	if secondTarget == firstTarget || handle.Disposed() {
+		t.Fatalf("callback replacement target = %+v -> %+v disposed=%t", firstTarget, secondTarget, handle.Disposed())
+	}
+	if _, err := reconciler.DispatchInput(context.Background(), targetedKeyEventBatch(2, handle.Token(), *targetForHandle(firstTarget))); err != nil || calls.Load() != 1 {
+		t.Fatalf("stale target dispatch = %v calls=%d", err, calls.Load())
+	}
+	if _, err := reconciler.DispatchInput(context.Background(), targetedKeyEventBatch(3, handle.Token(), *targetForHandle(secondTarget))); err != nil || calls.Load() != 2 {
+		t.Fatalf("replacement target dispatch = %v calls=%d", err, calls.Load())
+	}
+	if _, err := reconciler.Reconcile(View()); err != nil {
+		t.Fatalf("removal reconcile: %v", err)
+	}
+	if !handle.Disposed() {
+		t.Fatal("removed reconciler callback remained registered")
+	}
+}
+
 func TestReconcilerKeepsForcedCellFallbackInTree(t *testing.T) {
-	paint := ForcedCell(Text("A"))
+	paint := ForcedCell(customPaintValue())
 	paint.Key = "paint"
 	reconciler, err := NewReconciler(ReconcilerOptions{SessionID: 5})
 	if err != nil {
@@ -133,6 +193,24 @@ func TestReconcilerKeepsForcedCellFallbackInTree(t *testing.T) {
 	}
 	if !hasMutation(result.Batch.Operations, MutationTagCreateText) {
 		t.Fatalf("forced-cell fallback did not create text host: %+v", result.Batch.Operations)
+	}
+	if hasMutation(result.Batch.Operations, MutationTagSetCustomPaint) {
+		t.Fatalf("forced-cell fallback submitted a duplicate rich paint operation: %+v", result.Batch.Operations)
+	}
+}
+
+func TestReconcilerEmitsTypedCustomPaintMutation(t *testing.T) {
+	reconciler, err := NewReconciler(ReconcilerOptions{SessionID: 5})
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	result, err := reconciler.Reconcile(CustomPaint(customPaintValue()))
+	if err != nil {
+		t.Fatalf("custom-paint reconcile: %v", err)
+	}
+	operation := findMutation(result.Batch.Operations, MutationTagSetCustomPaint)
+	if operation == nil || operation.CustomPaint == nil || operation.CustomPaint.ID != "charts.sparkline" {
+		t.Fatalf("typed custom-paint mutation = %+v", operation)
 	}
 }
 
@@ -149,14 +227,28 @@ func TestReconcilerSubmitsOneCoarseBatchToNativeSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new native reconciler: %v", err)
 	}
-	receipt, result, err := reconciler.Submit(View(KeyedText("left", "left"), KeyedText("right", "right")))
+	if reconciler.Callbacks() != session.Callbacks() {
+		t.Fatal("native reconciler did not reuse the session callback registry")
+	}
+	root := View(KeyedText("left", "left"), KeyedText("right", "right"), CustomPaint(customPaintValue()))
+	prepared, err := reconciler.Reconcile(root)
+	if err != nil || prepared.Transaction != 1 || !hasMutation(prepared.Batch.Operations, MutationTagCreateRoot) {
+		t.Fatalf("prepare reconciled tree = %+v, %v", prepared, err)
+	}
+	if len(reconciler.records) != 0 || reconciler.pending == nil {
+		t.Fatalf("session-bound preparation published state: records=%d pending=%v", len(reconciler.records), reconciler.pending != nil)
+	}
+	receipt, result, err := reconciler.Submit(root)
 	if err != nil {
 		t.Fatalf("submit reconciled tree: %v", err)
 	}
-	if !receipt.Accepted || receipt.Transaction != result.Transaction {
+	if !receipt.Accepted || receipt.Transaction != result.Transaction || result.Transaction != prepared.Transaction || !hasMutation(result.Batch.Operations, MutationTagCreateRoot) {
 		t.Fatalf("unexpected receipt/result: %+v %+v", receipt, result)
 	}
-	reorderedReceipt, reordered, err := reconciler.Submit(View(KeyedText("right", "right"), KeyedText("left", "left")))
+	if len(reconciler.records) == 0 || reconciler.pending != nil {
+		t.Fatalf("accepted submission did not acknowledge state: records=%d pending=%v", len(reconciler.records), reconciler.pending != nil)
+	}
+	reorderedReceipt, reordered, err := reconciler.Submit(View(KeyedText("right", "right"), KeyedText("left", "left"), CustomPaint(customPaintValue())))
 	if err != nil || !reorderedReceipt.Accepted || !hasMutation(reordered.Batch.Operations, MutationTagInsertBefore) {
 		t.Fatalf("submit reordered tree = %+v, %+v, %v", reorderedReceipt, reordered.Batch.Operations, err)
 	}
@@ -185,6 +277,24 @@ func TestReconcilerRejectsInvalidTreesAtomically(t *testing.T) {
 	}
 }
 
+func TestReconcilerDoesNotCloseExplicitCallbackRegistry(t *testing.T) {
+	registry, err := NewCallbackRegistry()
+	if err != nil {
+		t.Fatalf("new callback registry: %v", err)
+	}
+	reconciler, err := NewReconciler(ReconcilerOptions{Callbacks: registry})
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	if _, err := reconciler.Dispose(); err != nil {
+		t.Fatalf("dispose reconciler: %v", err)
+	}
+	if registry.Closed() {
+		t.Fatal("reconciler closed an explicitly owned callback registry")
+	}
+	_ = registry.Close()
+}
+
 func hasMutation(operations []Mutation, kind MutationKind) bool {
 	for _, operation := range operations {
 		if operation.Kind == kind {
@@ -202,6 +312,49 @@ func hasTextMutation(operations []Mutation, text string) bool {
 	}
 	return false
 }
+
+func findMutation(operations []Mutation, kind MutationKind) *Mutation {
+	for index := range operations {
+		if operations[index].Kind == kind {
+			return &operations[index]
+		}
+	}
+	return nil
+}
+
+func customPaintValue() CustomPaintNode {
+	return CustomPaintNode{
+		ID:       "charts.sparkline",
+		Revision: Version{Major: 0, Minor: 1},
+		Payload: CustomPaintPayload{
+			Kind: PaintPath,
+			Commands: []CustomPaintPathCommand{
+				{Kind: PathMoveTo, Point: CustomPaintPoint{X: 0, Y: 1}},
+				{Kind: PathLineTo, Point: CustomPaintPoint{X: 3, Y: 0}},
+			},
+			Fill: CustomPaintColor{Red: 1, Green: 2, Blue: 3, Alpha: 255},
+		},
+		Bounds: CustomPaintRect{X: 0, Y: 0, Width: 4, Height: 2},
+		Clip:   &CustomPaintRect{X: 0, Y: 0, Width: 4, Height: 2},
+		Damage: CustomPaintRect{X: 0, Y: 0, Width: 4, Height: 2},
+		Semantics: CustomPaintSemantics{
+			Role:        PaintGraphic,
+			Label:       "sparkline",
+			Value:       "42",
+			HasValue:    true,
+			Description: "",
+		},
+		Fallback: &CustomPaintFallback{
+			Kind: PaintFallbackCell,
+			Cell: &CustomPaintCellFallback{
+				Kind:  FallbackSolid,
+				Color: CustomPaintColor{Red: 1, Green: 2, Blue: 3, Alpha: 255},
+			},
+		},
+	}
+}
+
+func ptrCustomPaint(value CustomPaintNode) *CustomPaintNode { return &value }
 
 type nativeWireFixture struct {
 	Compatibility struct {

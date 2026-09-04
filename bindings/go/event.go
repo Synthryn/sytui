@@ -7,10 +7,10 @@ import (
 )
 
 const (
-	MaxEventBytes           = 262_144
-	MaxEventRecords         = 4_096
-	MaxEventTextBytes       = 65_536
-	MaxEventDiagnosticBytes = 16_384
+	MaxEventBytes           = NativeWireMaxEventBytes
+	MaxEventRecords         = NativeWireMaxRecords
+	MaxEventTextBytes       = NativeWireMaxTextBytes
+	MaxEventDiagnosticBytes = NativeWireMaxDiagnosticBytes
 	MaxPointerCoordinate    = 1_000_000
 	MaxPointerDelta         = 1_000_000
 )
@@ -204,8 +204,8 @@ func DecodeEventBatch(bytes []byte) (EventBatch, error) {
 			Maximum: MaxEventBytes,
 		}
 	}
-	if len(bytes) < 10 {
-		return EventBatch{}, truncated(0, 10, len(bytes))
+	if len(bytes) < EventHeaderBytes {
+		return EventBatch{}, truncated(0, EventHeaderBytes, len(bytes))
 	}
 	if string(bytes[:4]) != EventMagic {
 		return EventBatch{}, eventError(EventInvalidMagic, "event batch magic is not SYTE")
@@ -222,7 +222,7 @@ func DecodeEventBatch(bytes []byte) (EventBatch, error) {
 			Maximum: uint64(ProtocolMinor),
 		}
 	}
-	count := int(binary.LittleEndian.Uint16(bytes[8:10]))
+	count := int(binary.LittleEndian.Uint16(bytes[EventHeaderBytes-2 : EventHeaderBytes]))
 	if count > MaxEventRecords {
 		return EventBatch{}, &EventDecodeError{
 			Code:    EventLimitExceeded,
@@ -231,7 +231,7 @@ func DecodeEventBatch(bytes []byte) (EventBatch, error) {
 			Maximum: MaxEventRecords,
 		}
 	}
-	reader := eventReader{bytes: bytes, offset: 10}
+	reader := eventReader{bytes: bytes, offset: EventHeaderBytes}
 	events := make([]Event, 0, count)
 	var textBytes, diagnosticBytes uint64
 	for index := 0; index < count; index++ {
@@ -358,9 +358,9 @@ func (r *eventReader) optionalText() (string, bool, int, error) {
 		return "", false, 0, err
 	}
 	switch present {
-	case 0:
+	case OptionAbsent:
 		return "", false, 0, nil
-	case EventTagKey:
+	case OptionPresent:
 		value, length, err := r.text()
 		return value, true, length, err
 	default:
@@ -374,9 +374,9 @@ func (r *eventReader) optionalTarget() (*Target, error) {
 		return nil, err
 	}
 	switch present {
-	case 0:
+	case OptionAbsent:
 		return nil, nil
-	case 1:
+	case OptionPresent:
 		session, err := r.u64()
 		if err != nil {
 			return nil, err
@@ -404,9 +404,9 @@ func (r *eventReader) optionalToken() (uint64, bool, error) {
 		return 0, false, err
 	}
 	switch present {
-	case 0:
+	case OptionAbsent:
 		return 0, false, nil
-	case 1:
+	case OptionPresent:
 		token, err := r.u64()
 		if err != nil {
 			return 0, false, err
@@ -448,7 +448,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 	event := Event{Sequence: sequence}
 	textBytes, diagnosticBytes := 0, 0
 	switch tag {
-	case 1:
+	case EventTagKey:
 		event.Kind = EventKey
 		event.Target, err = r.optionalTarget()
 		if err != nil {
@@ -553,9 +553,9 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 			err = boolErr
 			if err == nil {
 				switch value {
-				case 0:
+				case OptionAbsent:
 					event.Focused = false
-				case 1:
+				case OptionPresent:
 					event.Focused = true
 				default:
 					err = eventError(EventInvalidValue, "focused must be 0 or 1")

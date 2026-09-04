@@ -542,6 +542,29 @@ func (r *CallbackRegistry) Cancel(token uint64) bool {
 // Unregister is an alias for Cancel.
 func (r *CallbackRegistry) Unregister(token uint64) bool { return r.Cancel(token) }
 
+// Retarget binds an existing callback to a new generation-checked node. Any
+// queued work admitted for the previous target is discarded.
+func (r *CallbackRegistry) Retarget(token uint64, target *Target) bool {
+	if r == nil {
+		return false
+	}
+	selected, err := cloneTarget([]*Target{target})
+	if err != nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, ok := r.entries[token]
+	if !ok || entry.cancelled.Load() {
+		return false
+	}
+	entry.target = selected
+	// Work admitted for the previous generation must not be delivered after a
+	// retarget; callers can enqueue a fresh event for the new target.
+	r.removeQueuedLocked(entry)
+	return true
+}
+
 // Pending returns the number of queued callback events.
 func (r *CallbackRegistry) Pending() int {
 	if r == nil {
@@ -672,3 +695,11 @@ func (h *CallbackHandle) Close() bool { return h.Cancel() }
 
 // Dispose is an alias for Cancel.
 func (h *CallbackHandle) Dispose() bool { return h.Cancel() }
+
+// Retarget binds this callback to a new generation-checked node.
+func (h *CallbackHandle) Retarget(target *Target) bool {
+	if h == nil || h.registry == nil || h.entry == nil {
+		return false
+	}
+	return h.registry.Retarget(h.token, target)
+}

@@ -13,7 +13,7 @@ const (
 	// ABIMinor is the current C ABI minor revision.
 	ABIMinor uint16 = 1
 	// MaxBatchBytes is the maximum encoded mutation batch accepted by Rust.
-	MaxBatchBytes uint64 = 1_048_576
+	MaxBatchBytes uint64 = NativeWireMaxBatchBytes
 )
 
 // Version identifies a C ABI revision.

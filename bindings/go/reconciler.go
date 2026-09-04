@@ -6,7 +6,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -27,6 +29,8 @@ var (
 	ErrInvalidNode      = errors.New("sytui: invalid node")
 	ErrDraftLimit       = errors.New("sytui: reconciliation draft limit exceeded")
 	ErrNoSession        = errors.New("sytui: reconciler has no session")
+	ErrSessionBound     = errors.New("sytui: session-bound reconciler requires Submit")
+	ErrPreparedStale    = errors.New("sytui: prepared reconciliation is stale")
 )
 
 // Node is the intentionally small, host-neutral tree accepted by Reconciler.
@@ -40,7 +44,7 @@ type Node struct {
 	Component     string
 	CallbackToken uint64
 	ForceCell     bool
-	CellFallback  *Node
+	CustomPaint   *CustomPaintNode
 }
 
 // View creates a view node with unkeyed children.
@@ -68,11 +72,128 @@ func KeyedInput(key, value string) Node {
 	return Node{Kind: KindInput, Key: key, Text: value}
 }
 
-// ForcedCell retains a custom-paint host node and supplies its cell fallback.
-// The Rust renderer owns the custom-paint semantics; Go only retains the
-// fallback subtree in the same coarse mutation batch.
-func ForcedCell(fallback Node) Node {
-	return Node{Kind: KindCustomPaint, ForceCell: true, CellFallback: &fallback}
+// CustomPaint creates a typed custom-paint host node. The value is encoded by
+// the native tag-19 operation; rendering remains Rust-owned.
+func CustomPaint(value CustomPaintNode) Node {
+	return Node{Kind: KindCustomPaint, CustomPaint: &value}
+}
+
+// ForcedCell retains a custom-paint host node and uses the cell fallback from
+// that same typed declaration. It does not duplicate fallback data in Go.
+func ForcedCell(value CustomPaintNode) Node {
+	return Node{Kind: KindCustomPaint, ForceCell: true, CustomPaint: &value}
+}
+
+// CustomPaintColor is an RGBA color in a typed custom-paint declaration.
+type CustomPaintColor struct {
+	Red, Green, Blue, Alpha uint8
+}
+
+// CustomPaintPoint is a signed point in custom-paint coordinates.
+type CustomPaintPoint struct{ X, Y int32 }
+
+// CustomPaintRect is a bounded output rectangle.
+type CustomPaintRect struct {
+	X, Y          int32
+	Width, Height uint32
+}
+
+// CustomPaintPathCommandKind identifies one path command.
+type CustomPaintPathCommandKind string
+
+const (
+	PathMoveTo  CustomPaintPathCommandKind = "move-to"
+	PathLineTo  CustomPaintPathCommandKind = "line-to"
+	PathQuadTo  CustomPaintPathCommandKind = "quad-to"
+	PathCubicTo CustomPaintPathCommandKind = "cubic-to"
+	PathClose   CustomPaintPathCommandKind = "close"
+)
+
+// CustomPaintPathCommand is a typed path command. Fields not used by Kind are
+// ignored during encoding.
+type CustomPaintPathCommand struct {
+	Kind               CustomPaintPathCommandKind
+	Point, Control, To CustomPaintPoint
+	ControlA, ControlB CustomPaintPoint
+}
+
+// CustomPaintPayloadKind identifies one custom-paint payload schema.
+type CustomPaintPayloadKind string
+
+const (
+	PaintSolid CustomPaintPayloadKind = "solid"
+	PaintText  CustomPaintPayloadKind = "text"
+	PaintPath  CustomPaintPayloadKind = "path"
+)
+
+// CustomPaintPayload is the typed visual payload carried by tag 19.
+type CustomPaintPayload struct {
+	Kind     CustomPaintPayloadKind
+	Color    CustomPaintColor
+	Text     string
+	Commands []CustomPaintPathCommand
+	Fill     CustomPaintColor
+}
+
+// CustomPaintCellFallbackKind identifies one cell fallback payload.
+type CustomPaintCellFallbackKind string
+
+const (
+	FallbackSolid CustomPaintCellFallbackKind = "solid"
+	FallbackText  CustomPaintCellFallbackKind = "text"
+)
+
+// CustomPaintCellFallback is the cell-safe fallback retained by a declaration.
+type CustomPaintCellFallback struct {
+	Kind                   CustomPaintCellFallbackKind
+	Color                  CustomPaintColor
+	Text                   string
+	Foreground, Background CustomPaintColor
+}
+
+// CustomPaintFallbackKind identifies a cell fallback or capability requirement.
+type CustomPaintFallbackKind string
+
+const (
+	PaintFallbackCell        CustomPaintFallbackKind = "cell"
+	PaintFallbackUnsupported CustomPaintFallbackKind = "unsupported"
+)
+
+// CustomPaintFallback is either a cell fallback or a capability requirement.
+type CustomPaintFallback struct {
+	Kind       CustomPaintFallbackKind
+	Capability string
+	Cell       *CustomPaintCellFallback
+}
+
+// CustomPaintSemanticRole identifies semantic metadata retained with paint.
+type CustomPaintSemanticRole string
+
+const (
+	PaintGraphic      CustomPaintSemanticRole = "graphic"
+	PaintSemanticText CustomPaintSemanticRole = "text"
+	PaintStatus       CustomPaintSemanticRole = "status"
+	PaintImage        CustomPaintSemanticRole = "image"
+)
+
+// CustomPaintSemantics is semantic metadata independent of visual pixels.
+type CustomPaintSemantics struct {
+	Role                      CustomPaintSemanticRole
+	Label, Value, Description string
+	HasValue, HasDescription  bool
+}
+
+// CustomPaintNode is the complete typed custom-paint value accepted by the
+// native tag-19 operation.
+type CustomPaintNode struct {
+	ID        string
+	Revision  Version
+	Payload   CustomPaintPayload
+	Bounds    CustomPaintRect
+	Clip      *CustomPaintRect
+	Damage    CustomPaintRect
+	Semantics CustomPaintSemantics
+	Fallback  *CustomPaintFallback
 }
 
 // State is the small component input used by the proof. Values are copied by
@@ -107,8 +228,8 @@ type Component struct {
 type MutationKind uint8
 
 // Mutation is the subset of the native mutation contract needed by this proof.
-// Properties, styles, and custom paint payloads deliberately remain outside
-// Go's scope.
+// Properties and styles remain outside Go's scope; custom paint uses the
+// complete typed tag-19 value below.
 type Mutation struct {
 	Kind        MutationKind
 	Handle      Handle
@@ -118,6 +239,7 @@ type Mutation struct {
 	Text        string
 	Token       uint64
 	Transaction uint64
+	CustomPaint *CustomPaintNode
 }
 
 // MutationBatch is a revisioned, atomic native mutation batch.
@@ -131,8 +253,8 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 	if batch.Revision.Major != ProtocolMajor || batch.Revision.Minor > ProtocolMinor {
 		return nil, fmt.Errorf("%w: mutation protocol revision %d.%d", ErrInvalidNode, batch.Revision.Major, batch.Revision.Minor)
 	}
-	if len(batch.Operations) == 0 || len(batch.Operations) > MaxMutationRecords {
-		return nil, fmt.Errorf("%w: mutation record count must be between 1 and %d", ErrInvalidNode, MaxMutationRecords)
+	if len(batch.Operations) == 0 || len(batch.Operations) > NativeWireMaxRecords {
+		return nil, fmt.Errorf("%w: mutation record count must be between 1 and %d", ErrInvalidNode, NativeWireMaxRecords)
 	}
 	commits := 0
 	textBytes := 0
@@ -147,11 +269,12 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 		if err := validateMutation(operation); err != nil {
 			return nil, err
 		}
-		if operation.Text != "" {
-			textBytes += len(operation.Text)
+		textBytes += len(operation.Text)
+		if operation.Kind == MutationTagSetCustomPaint && operation.CustomPaint != nil {
+			textBytes += customPaintTextBytes(*operation.CustomPaint)
 		}
-		if textBytes > MaxMutationText {
-			return nil, fmt.Errorf("%w: mutation text exceeds %d bytes", ErrInvalidNode, MaxMutationText)
+		if textBytes > NativeWireMaxTextBytes {
+			return nil, fmt.Errorf("%w: mutation text exceeds %d bytes", ErrInvalidNode, NativeWireMaxTextBytes)
 		}
 	}
 	if commits != 1 {
@@ -159,7 +282,7 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 	}
 
 	var encoded bytes.Buffer
-	encoded.Grow(10 + len(batch.Operations)*25)
+	encoded.Grow(MutationHeaderBytes + len(batch.Operations)*25)
 	encoded.WriteString(MutationMagic)
 	putU16(&encoded, batch.Revision.Major)
 	putU16(&encoded, batch.Revision.Minor)
@@ -221,6 +344,14 @@ func validateMutation(operation Mutation) error {
 			return err
 		}
 		return validateHandle(operation.Before)
+	case MutationTagSetCustomPaint:
+		if err := validateHandle(operation.Handle); err != nil {
+			return err
+		}
+		if operation.CustomPaint == nil {
+			return nil
+		}
+		return validateCustomPaint(*operation.CustomPaint)
 	default:
 		return fmt.Errorf("%w: unknown mutation tag %d", ErrInvalidNode, operation.Kind)
 	}
@@ -234,13 +365,264 @@ func validateHandle(handle Handle) error {
 }
 
 func validateText(value string) error {
-	if len(value) > MaxMutationText {
-		return fmt.Errorf("%w: text exceeds %d bytes", ErrInvalidNode, MaxMutationText)
+	if len(value) > NativeWireMaxTextBytes {
+		return fmt.Errorf("%w: text exceeds %d bytes", ErrInvalidNode, NativeWireMaxTextBytes)
 	}
 	if !utf8.ValidString(value) {
 		return fmt.Errorf("%w: text must be valid UTF-8", ErrInvalidNode)
 	}
 	return nil
+}
+
+func validateCustomPaint(value CustomPaintNode) error {
+	if value.ID == "" || len(value.ID) > 128 || !validCustomPaintID(value.ID) {
+		return fmt.Errorf("%w: custom-paint ID is invalid", ErrInvalidNode)
+	}
+	if value.Revision.Major != 0 || value.Revision.Minor > 1 {
+		return fmt.Errorf("%w: custom-paint revision is unsupported", ErrInvalidNode)
+	}
+	if err := validateCustomRect(value.Bounds); err != nil {
+		return err
+	}
+	if value.Clip != nil {
+		if err := validateCustomRect(*value.Clip); err != nil {
+			return err
+		}
+	}
+	if err := validateCustomRect(value.Damage); err != nil {
+		return err
+	}
+	if err := validateCustomPayload(value.Payload, value.Bounds); err != nil {
+		return err
+	}
+	if err := validateCustomSemantics(value.Semantics); err != nil {
+		return err
+	}
+	if value.Fallback == nil {
+		return fmt.Errorf("%w: custom-paint fallback is required", ErrInvalidNode)
+	}
+	if err := validateCustomFallback(*value.Fallback); err != nil {
+		return err
+	}
+	visible := value.Bounds
+	if value.Clip != nil {
+		var ok bool
+		visible, ok = intersectCustomRect(value.Bounds, *value.Clip)
+		if !ok {
+			return nil
+		}
+	}
+	if !containsCustomRect(value.Damage, visible) {
+		return fmt.Errorf("%w: custom-paint damage does not contain visible bounds", ErrInvalidNode)
+	}
+	return nil
+}
+
+func validCustomPaintID(value string) bool {
+	for _, character := range value {
+		if (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9') || strings.ContainsRune("._:/-", character) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func validateCustomRect(rect CustomPaintRect) error {
+	if rect.Width == 0 || rect.Height == 0 || rect.Width > 32_768 || rect.Height > 32_768 {
+		return fmt.Errorf("%w: custom-paint rectangle is outside bounds", ErrInvalidNode)
+	}
+	if absInt64(int64(rect.X)) > 32_768 || absInt64(int64(rect.Y)) > 32_768 ||
+		absInt64(int64(rect.X)+int64(rect.Width)) > 32_768 || absInt64(int64(rect.Y)+int64(rect.Height)) > 32_768 {
+		return fmt.Errorf("%w: custom-paint rectangle is outside bounds", ErrInvalidNode)
+	}
+	return nil
+}
+
+func absInt64(value int64) int64 {
+	if value < 0 {
+		return -value
+	}
+	return value
+}
+
+func validateCustomPayload(payload CustomPaintPayload, bounds CustomPaintRect) error {
+	switch payload.Kind {
+	case PaintSolid:
+		return nil
+	case PaintText:
+		return validateCustomText(payload.Text, 4_096, false)
+	case PaintPath:
+		if len(payload.Commands) == 0 || len(payload.Commands) > 4_096 {
+			return fmt.Errorf("%w: custom-paint path command count is invalid", ErrInvalidNode)
+		}
+		hasCursor, hasSegment := false, false
+		for _, command := range payload.Commands {
+			points := []CustomPaintPoint{}
+			switch command.Kind {
+			case PathMoveTo:
+				points = []CustomPaintPoint{command.Point}
+				hasCursor = true
+			case PathLineTo:
+				if !hasCursor {
+					return fmt.Errorf("%w: custom-paint line precedes move", ErrInvalidNode)
+				}
+				points = []CustomPaintPoint{command.Point}
+				hasSegment = true
+			case PathQuadTo:
+				if !hasCursor {
+					return fmt.Errorf("%w: custom-paint quad precedes move", ErrInvalidNode)
+				}
+				points = []CustomPaintPoint{command.Control, command.To}
+				hasSegment = true
+			case PathCubicTo:
+				if !hasCursor {
+					return fmt.Errorf("%w: custom-paint cubic precedes move", ErrInvalidNode)
+				}
+				points = []CustomPaintPoint{command.ControlA, command.ControlB, command.To}
+				hasSegment = true
+			case PathClose:
+				if !hasCursor {
+					return fmt.Errorf("%w: custom-paint close precedes move", ErrInvalidNode)
+				}
+				hasCursor = false
+			default:
+				return fmt.Errorf("%w: custom-paint path command is invalid", ErrInvalidNode)
+			}
+			for _, point := range points {
+				if !pointInCustomRect(point, bounds) {
+					return fmt.Errorf("%w: custom-paint path point is outside bounds", ErrInvalidNode)
+				}
+			}
+		}
+		if !hasSegment {
+			return fmt.Errorf("%w: custom-paint path has no drawable segment", ErrInvalidNode)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: custom-paint payload kind is invalid", ErrInvalidNode)
+	}
+}
+
+func validateCustomText(value string, maximum int, allowEmpty bool) error {
+	if !utf8.ValidString(value) || (!allowEmpty && value == "") || len(value) > maximum {
+		return fmt.Errorf("%w: custom-paint text is invalid", ErrInvalidNode)
+	}
+	for _, character := range value {
+		if unicode.IsControl(character) {
+			return fmt.Errorf("%w: custom-paint text contains a control character", ErrInvalidNode)
+		}
+	}
+	return nil
+}
+
+func validateCustomSemantics(semantics CustomPaintSemantics) error {
+	switch semantics.Role {
+	case PaintGraphic, PaintSemanticText, PaintStatus, PaintImage:
+	default:
+		return fmt.Errorf("%w: custom-paint semantic role is invalid", ErrInvalidNode)
+	}
+	if err := validateCustomText(semantics.Label, 4_096, false); err != nil {
+		return err
+	}
+	if semantics.HasValue {
+		if err := validateCustomText(semantics.Value, 4_096, false); err != nil {
+			return err
+		}
+	}
+	if semantics.HasDescription {
+		if err := validateCustomText(semantics.Description, 4_096, false); err != nil {
+			return err
+		}
+	}
+	if len(semantics.Label)+boolTextBytes(semantics.HasValue, semantics.Value)+boolTextBytes(semantics.HasDescription, semantics.Description) > 16_384 {
+		return fmt.Errorf("%w: custom-paint semantics exceed their limit", ErrInvalidNode)
+	}
+	return nil
+}
+
+func boolTextBytes(present bool, value string) int {
+	if !present {
+		return 0
+	}
+	return len(value)
+}
+
+func validateCustomFallback(fallback CustomPaintFallback) error {
+	switch fallback.Kind {
+	case PaintFallbackUnsupported:
+		if fallback.Capability != "kitty" {
+			return fmt.Errorf("%w: custom-paint capability is invalid", ErrInvalidNode)
+		}
+		return nil
+	case PaintFallbackCell:
+		if fallback.Cell == nil {
+			return fmt.Errorf("%w: custom-paint cell fallback is missing", ErrInvalidNode)
+		}
+		switch fallback.Cell.Kind {
+		case FallbackSolid:
+			return nil
+		case FallbackText:
+			return validateCustomText(fallback.Cell.Text, 4_096, false)
+		default:
+			return fmt.Errorf("%w: custom-paint cell fallback kind is invalid", ErrInvalidNode)
+		}
+	default:
+		return fmt.Errorf("%w: custom-paint fallback kind is invalid", ErrInvalidNode)
+	}
+}
+
+func pointInCustomRect(point CustomPaintPoint, rect CustomPaintRect) bool {
+	return int64(point.X) >= int64(rect.X) && int64(point.X) <= int64(rect.X)+int64(rect.Width) &&
+		int64(point.Y) >= int64(rect.Y) && int64(point.Y) <= int64(rect.Y)+int64(rect.Height)
+}
+
+func intersectCustomRect(left, right CustomPaintRect) (CustomPaintRect, bool) {
+	x, y := maxInt32(left.X, right.X), maxInt32(left.Y, right.Y)
+	endX, endY := minInt64(int64(left.X)+int64(left.Width), int64(right.X)+int64(right.Width)), minInt64(int64(left.Y)+int64(left.Height), int64(right.Y)+int64(right.Height))
+	if int64(x) >= endX || int64(y) >= endY {
+		return CustomPaintRect{}, false
+	}
+	return CustomPaintRect{X: x, Y: y, Width: uint32(endX - int64(x)), Height: uint32(endY - int64(y))}, true
+}
+
+func containsCustomRect(outer, inner CustomPaintRect) bool {
+	return int64(outer.X) <= int64(inner.X) && int64(outer.Y) <= int64(inner.Y) &&
+		int64(outer.X)+int64(outer.Width) >= int64(inner.X)+int64(inner.Width) &&
+		int64(outer.Y)+int64(outer.Height) >= int64(inner.Y)+int64(inner.Height)
+}
+
+func maxInt32(left, right int32) int32 {
+	if left > right {
+		return left
+	}
+	return right
+}
+
+func minInt64(left, right int64) int64 {
+	if left < right {
+		return left
+	}
+	return right
+}
+
+func customPaintTextBytes(value CustomPaintNode) int {
+	textBytes := len(value.ID)
+	if value.Payload.Kind == PaintText {
+		textBytes += len(value.Payload.Text)
+	}
+	textBytes += len(value.Semantics.Label)
+	if value.Semantics.HasValue {
+		textBytes += len(value.Semantics.Value)
+	}
+	if value.Semantics.HasDescription {
+		textBytes += len(value.Semantics.Description)
+	}
+	if value.Fallback != nil && value.Fallback.Kind == PaintFallbackCell && value.Fallback.Cell != nil && value.Fallback.Cell.Kind == FallbackText {
+		textBytes += len(value.Fallback.Cell.Text)
+	}
+	return textBytes
 }
 
 func putU16(buffer *bytes.Buffer, value uint16) {
@@ -272,6 +654,116 @@ func putText(buffer *bytes.Buffer, value string) {
 	_, _ = buffer.WriteString(value)
 }
 
+func putCustomColor(buffer *bytes.Buffer, color CustomPaintColor) {
+	_ = buffer.WriteByte(color.Red)
+	_ = buffer.WriteByte(color.Green)
+	_ = buffer.WriteByte(color.Blue)
+	_ = buffer.WriteByte(color.Alpha)
+}
+
+func putCustomPoint(buffer *bytes.Buffer, point CustomPaintPoint) {
+	putU32(buffer, uint32(point.X))
+	putU32(buffer, uint32(point.Y))
+}
+
+func putCustomRect(buffer *bytes.Buffer, rect CustomPaintRect) {
+	putU32(buffer, uint32(rect.X))
+	putU32(buffer, uint32(rect.Y))
+	putU32(buffer, rect.Width)
+	putU32(buffer, rect.Height)
+}
+
+func encodeCustomPaint(buffer *bytes.Buffer, value CustomPaintNode) {
+	putText(buffer, value.ID)
+	putU16(buffer, value.Revision.Major)
+	putU16(buffer, value.Revision.Minor)
+	switch value.Payload.Kind {
+	case PaintSolid:
+		_ = buffer.WriteByte(0)
+		putCustomColor(buffer, value.Payload.Color)
+	case PaintText:
+		_ = buffer.WriteByte(1)
+		putText(buffer, value.Payload.Text)
+	case PaintPath:
+		_ = buffer.WriteByte(2)
+		putU32(buffer, uint32(len(value.Payload.Commands)))
+		for _, command := range value.Payload.Commands {
+			switch command.Kind {
+			case PathMoveTo:
+				_ = buffer.WriteByte(0)
+				putCustomPoint(buffer, command.Point)
+			case PathLineTo:
+				_ = buffer.WriteByte(1)
+				putCustomPoint(buffer, command.Point)
+			case PathQuadTo:
+				_ = buffer.WriteByte(2)
+				putCustomPoint(buffer, command.Control)
+				putCustomPoint(buffer, command.To)
+			case PathCubicTo:
+				_ = buffer.WriteByte(3)
+				putCustomPoint(buffer, command.ControlA)
+				putCustomPoint(buffer, command.ControlB)
+				putCustomPoint(buffer, command.To)
+			case PathClose:
+				_ = buffer.WriteByte(4)
+			}
+		}
+		putCustomColor(buffer, value.Payload.Fill)
+	}
+	putCustomRect(buffer, value.Bounds)
+	if value.Clip == nil {
+		_ = buffer.WriteByte(OptionAbsent)
+	} else {
+		_ = buffer.WriteByte(OptionPresent)
+		putCustomRect(buffer, *value.Clip)
+	}
+	putCustomRect(buffer, value.Damage)
+	_ = buffer.WriteByte(customSemanticRoleTag(value.Semantics.Role))
+	putText(buffer, value.Semantics.Label)
+	if value.Semantics.HasValue {
+		_ = buffer.WriteByte(OptionPresent)
+		putText(buffer, value.Semantics.Value)
+	} else {
+		_ = buffer.WriteByte(OptionAbsent)
+	}
+	if value.Semantics.HasDescription {
+		_ = buffer.WriteByte(OptionPresent)
+		putText(buffer, value.Semantics.Description)
+	} else {
+		_ = buffer.WriteByte(OptionAbsent)
+	}
+	if value.Fallback == nil {
+		_ = buffer.WriteByte(0)
+	} else if value.Fallback.Kind == PaintFallbackUnsupported {
+		_ = buffer.WriteByte(2)
+		_ = buffer.WriteByte(0)
+	} else {
+		_ = buffer.WriteByte(1)
+		if value.Fallback.Cell.Kind == FallbackSolid {
+			_ = buffer.WriteByte(0)
+			putCustomColor(buffer, value.Fallback.Cell.Color)
+		} else {
+			_ = buffer.WriteByte(1)
+			putText(buffer, value.Fallback.Cell.Text)
+			putCustomColor(buffer, value.Fallback.Cell.Foreground)
+			putCustomColor(buffer, value.Fallback.Cell.Background)
+		}
+	}
+}
+
+func customSemanticRoleTag(role CustomPaintSemanticRole) byte {
+	switch role {
+	case PaintGraphic:
+		return 0
+	case PaintSemanticText:
+		return 1
+	case PaintStatus:
+		return 2
+	default:
+		return 3
+	}
+}
+
 func encodeMutation(buffer *bytes.Buffer, operation Mutation) {
 	buffer.WriteByte(byte(operation.Kind))
 	switch operation.Kind {
@@ -297,6 +789,14 @@ func encodeMutation(buffer *bytes.Buffer, operation Mutation) {
 		putHandle(buffer, operation.Parent)
 		putHandle(buffer, operation.Child)
 		putHandle(buffer, operation.Before)
+	case MutationTagSetCustomPaint:
+		putHandle(buffer, operation.Handle)
+		if operation.CustomPaint == nil {
+			buffer.WriteByte(OptionAbsent)
+			break
+		}
+		buffer.WriteByte(OptionPresent)
+		encodeCustomPaint(buffer, *operation.CustomPaint)
 	case MutationTagCommit:
 		putU64(buffer, operation.Transaction)
 	}
@@ -349,26 +849,46 @@ type retainedNode struct {
 	component     string
 	text          string
 	callbackToken uint64
+	customPaint   *CustomPaintNode
+	forceCell     bool
 	parent        string
 	children      []string
 }
 
-// Reconciler keeps Go-side keyed identity and emits only coarse Rust-owned
-// host mutations. It is deliberately not a second layout or style engine.
-type Reconciler struct {
-	session         *Session
-	sessionID       uint64
-	maxNodes        int
-	maxDrafts       int
-	callbacks       *CallbackRegistry
+type reconcilerCallback struct {
+	identity string
+	handle   *CallbackHandle
+	target   *Target
+}
+
+type preparedReconcile struct {
 	records         map[string]retainedNode
 	order           []string
 	nextNode        uint64
 	nextGeneration  uint64
 	nextTransaction uint64
-	disposed        bool
-	disposal        *ReconcileResult
-	lastStats       ReconcileStats
+	result          ReconcileResult
+}
+
+// Reconciler keeps Go-side keyed identity and emits only coarse Rust-owned
+// host mutations. It is deliberately not a second layout or style engine.
+type Reconciler struct {
+	session          *Session
+	sessionID        uint64
+	maxNodes         int
+	maxDrafts        int
+	callbacks        *CallbackRegistry
+	ownsCallbacks    bool
+	callbackBindings map[string]*reconcilerCallback
+	records          map[string]retainedNode
+	order            []string
+	nextNode         uint64
+	nextGeneration   uint64
+	nextTransaction  uint64
+	disposed         bool
+	disposal         *ReconcileResult
+	pending          *preparedReconcile
+	lastStats        ReconcileStats
 }
 
 // NewReconciler creates a pure Go reconciler. Use NewReconcilerForSession when
@@ -424,23 +944,32 @@ func newReconciler(session *Session, options ...ReconcilerOptions) (*Reconciler,
 		return nil, fmt.Errorf("%w: node and draft limits must be between 1 and 65536", ErrInvalidNode)
 	}
 	callbacks := selected.Callbacks
+	ownsCallbacks := false
 	if callbacks == nil {
-		var err error
-		callbacks, err = NewCallbackRegistry()
-		if err != nil {
-			return nil, err
+		if session != nil {
+			callbacks = session.Callbacks()
+		}
+		if callbacks == nil {
+			var err error
+			callbacks, err = NewCallbackRegistry()
+			if err != nil {
+				return nil, err
+			}
+			ownsCallbacks = true
 		}
 	}
 	return &Reconciler{
-		session:         session,
-		sessionID:       sessionID,
-		maxNodes:        maxNodes,
-		maxDrafts:       maxDrafts,
-		callbacks:       callbacks,
-		records:         make(map[string]retainedNode),
-		nextNode:        1,
-		nextGeneration:  1,
-		nextTransaction: 1,
+		session:          session,
+		sessionID:        sessionID,
+		maxNodes:         maxNodes,
+		maxDrafts:        maxDrafts,
+		callbacks:        callbacks,
+		ownsCallbacks:    ownsCallbacks,
+		callbackBindings: make(map[string]*reconcilerCallback),
+		records:          make(map[string]retainedNode),
+		nextNode:         1,
+		nextGeneration:   1,
+		nextTransaction:  1,
 	}, nil
 }
 
@@ -452,8 +981,76 @@ func (r *Reconciler) Callbacks() *CallbackRegistry {
 	return r.callbacks
 }
 
-// Reconcile evaluates one tree and returns an atomic batch. State is kept on
-// the caller side; component rendering is provided by Render below.
+// RegisterCallback binds a callback to a reconciler identity. The binding is
+// retargeted only after its generation is acknowledged by the native session.
+func (r *Reconciler) RegisterCallback(identity string, callback Callback) (*CallbackHandle, error) {
+	if r == nil || r.disposed {
+		return nil, ErrReconcilerClosed
+	}
+	if identity == "" {
+		return nil, fmt.Errorf("%w: callback identity must not be empty", ErrInvalidNode)
+	}
+	if _, exists := r.callbackBindings[identity]; exists {
+		return nil, fmt.Errorf("%w: callback identity %q is already registered", ErrInvalidNode, identity)
+	}
+	handle, err := r.callbacks.Register(callback)
+	if err != nil {
+		return nil, err
+	}
+	binding := &reconcilerCallback{identity: identity, handle: handle}
+	r.callbackBindings[identity] = binding
+	if record, exists := r.records[identity]; exists {
+		target := targetForHandle(record.handle)
+		if !handle.Retarget(target) {
+			delete(r.callbackBindings, identity)
+			_ = handle.Cancel()
+			return nil, errors.New("sytui: callback target could not be bound")
+		}
+		binding.target = target
+	}
+	return handle, nil
+}
+
+// UnregisterCallback cancels and removes a reconciler callback binding.
+func (r *Reconciler) UnregisterCallback(identity string) bool {
+	if r == nil {
+		return false
+	}
+	binding, exists := r.callbackBindings[identity]
+	if !exists {
+		return false
+	}
+	delete(r.callbackBindings, identity)
+	return binding.handle.Cancel()
+}
+
+func targetForHandle(handle Handle) *Target {
+	return &Target{Session: handle.Session, Node: handle.Node, Generation: handle.Generation}
+}
+
+func (r *Reconciler) syncCallbacks(records map[string]retainedNode) {
+	for identity, binding := range r.callbackBindings {
+		record, exists := records[identity]
+		if !exists {
+			_ = binding.handle.Cancel()
+			delete(r.callbackBindings, identity)
+			continue
+		}
+		target := targetForHandle(record.handle)
+		if targetsEqual(binding.target, target) {
+			continue
+		}
+		if !binding.handle.Retarget(target) {
+			delete(r.callbackBindings, identity)
+			continue
+		}
+		binding.target = target
+	}
+}
+
+// Reconcile evaluates one tree and returns an atomic batch. Session-bound
+// reconcilers retain it as a preparation until Submit or SubmitPrepared;
+// standalone reconcilers acknowledge it immediately.
 func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 	if r == nil || r.disposed {
 		return ReconcileResult{}, ErrReconcilerClosed
@@ -461,7 +1058,11 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 	allocation := struct {
 		node, generation, transaction uint64
 	}{r.nextNode, r.nextGeneration, r.nextTransaction}
-	stats := ReconcileStats{Reconciliations: r.lastStats.Reconciliations + 1}
+	reconciliations := r.lastStats.Reconciliations
+	if r.pending != nil && r.pending.result.Stats.Reconciliations > reconciliations {
+		reconciliations = r.pending.result.Stats.Reconciliations
+	}
+	stats := ReconcileStats{Reconciliations: reconciliations + 1}
 	next := make(map[string]retainedNode)
 	order := make([]string, 0)
 	if err := r.visit(normalizeCellFallback(root), "root", "", true, next, &order, &allocation, &stats); err != nil {
@@ -493,12 +1094,27 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 		Transaction: allocation.transaction,
 		Stats:       stats,
 	}
+	prepared := &preparedReconcile{
+		records:         next,
+		order:           order,
+		nextNode:        allocation.node,
+		nextGeneration:  allocation.generation,
+		nextTransaction: allocation.transaction + 1,
+		result:          result,
+	}
+	if r.session != nil {
+		// A session-bound render is only a preparation. Native identity must not
+		// advance until Submit acknowledges these exact bytes.
+		r.pending = prepared
+		return result, nil
+	}
 	r.records = next
 	r.order = order
 	r.nextNode = allocation.node
 	r.nextGeneration = allocation.generation
 	r.nextTransaction = allocation.transaction + 1
 	r.lastStats = stats
+	r.syncCallbacks(r.records)
 	return result, nil
 }
 
@@ -517,21 +1133,40 @@ func (r *Reconciler) Submit(root Node) (CommitReceipt, ReconcileResult, error) {
 	if r == nil || r.session == nil {
 		return CommitReceipt{}, ReconcileResult{}, ErrNoSession
 	}
-	previousRecords, previousOrder := r.records, r.order
-	previousNode, previousGeneration := r.nextNode, r.nextGeneration
-	previousTransaction, previousStats := r.nextTransaction, r.lastStats
 	result, err := r.Reconcile(root)
 	if err != nil {
 		return CommitReceipt{}, ReconcileResult{}, err
 	}
-	receipt, err := r.session.Submit(result.Encoded)
+	receipt, err := r.SubmitPrepared(result)
 	if err != nil {
-		r.records, r.order = previousRecords, previousOrder
-		r.nextNode, r.nextGeneration = previousNode, previousGeneration
-		r.nextTransaction, r.lastStats = previousTransaction, previousStats
 		return CommitReceipt{}, ReconcileResult{}, err
 	}
 	return receipt, result, nil
+}
+
+// SubmitPrepared submits the latest session-bound preparation and acknowledges
+// its identity only when the native session accepts the batch.
+func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, error) {
+	if r == nil || r.session == nil {
+		return CommitReceipt{}, ErrNoSession
+	}
+	if r.pending == nil || result.Transaction != r.pending.result.Transaction || !bytes.Equal(result.Encoded, r.pending.result.Encoded) {
+		return CommitReceipt{}, ErrPreparedStale
+	}
+	receipt, err := r.session.Submit(result.Encoded)
+	if err != nil {
+		return CommitReceipt{}, err
+	}
+	if !receipt.Accepted {
+		return receipt, nil
+	}
+	prepared := r.pending
+	r.records, r.order = prepared.records, prepared.order
+	r.nextNode, r.nextGeneration = prepared.nextNode, prepared.nextGeneration
+	r.nextTransaction, r.lastStats = prepared.nextTransaction, prepared.result.Stats
+	r.pending = nil
+	r.syncCallbacks(r.records)
+	return receipt, nil
 }
 
 // EnqueueInput admits a semantic input event batch for registered callbacks.
@@ -558,6 +1193,9 @@ func (r *Reconciler) Dispose() (ReconcileResult, error) {
 	if r.disposal != nil {
 		return *r.disposal, nil
 	}
+	if r.session != nil {
+		return ReconcileResult{}, ErrSessionBound
+	}
 	operations := make([]Mutation, 0, 2)
 	if root, ok := r.records["root"]; ok {
 		operations = append(operations, Mutation{Kind: MutationTagDelete, Handle: root.handle})
@@ -581,6 +1219,9 @@ func (r *Reconciler) Dispose() (ReconcileResult, error) {
 	r.order = nil
 	r.nextTransaction++
 	r.disposal = &result
+	if r.ownsCallbacks {
+		_ = r.callbacks.Close()
+	}
 	return result, nil
 }
 
@@ -601,17 +1242,33 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 		return fmt.Errorf("%w: %s nodes cannot contain children", ErrInvalidNode, node.Kind)
 	}
 	previous, hadPrevious := r.records[identity]
+	if node.Kind == KindCustomPaint {
+		if node.CustomPaint == nil && !hadPrevious {
+			return fmt.Errorf("%w: custom-paint nodes require a typed declaration", ErrInvalidNode)
+		}
+		if node.CustomPaint != nil {
+			if err := validateCustomPaint(*node.CustomPaint); err != nil {
+				return err
+			}
+		}
+	}
 	survives := parentSurvives && hadPrevious && previous.kind == node.Kind && previous.component == node.Component
 	if survives {
 		stats.Reused++
 	} else {
 		stats.Visited++
 	}
+	callbackToken := node.CallbackToken
+	if binding := r.callbackBindings[identity]; binding != nil {
+		callbackToken = binding.handle.Token()
+	}
 	record := retainedNode{
 		kind:          node.Kind,
 		component:     node.Component,
 		text:          nodeText(node),
-		callbackToken: node.CallbackToken,
+		callbackToken: callbackToken,
+		customPaint:   node.CustomPaint,
+		forceCell:     node.ForceCell,
 		parent:        parent,
 	}
 	if survives {
@@ -632,8 +1289,10 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 	*order = append(*order, identity)
 
 	children := node.Children
-	if node.ForceCell && node.CellFallback != nil && len(children) == 0 {
-		children = []Node{*node.CellFallback}
+	if node.ForceCell && node.CustomPaint != nil && len(children) == 0 {
+		if fallback, ok := cellFallbackNode(*node.CustomPaint); ok {
+			children = []Node{fallback}
+		}
 	}
 	seenKeys := make(map[string]struct{}, len(children))
 	childIDs := make([]string, 0, len(children))
@@ -659,11 +1318,23 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 }
 
 func normalizeCellFallback(node Node) Node {
-	if !node.ForceCell || node.CellFallback == nil || len(node.Children) != 0 {
+	if !node.ForceCell || node.CustomPaint == nil || len(node.Children) != 0 {
 		return node
 	}
-	node.Children = []Node{*node.CellFallback}
+	if fallback, ok := cellFallbackNode(*node.CustomPaint); ok {
+		node.Children = []Node{fallback}
+	}
 	return node
+}
+
+func cellFallbackNode(value CustomPaintNode) (Node, bool) {
+	if value.Fallback == nil || value.Fallback.Kind != PaintFallbackCell || value.Fallback.Cell == nil {
+		return Node{}, false
+	}
+	if value.Fallback.Cell.Kind == FallbackText {
+		return Text(value.Fallback.Cell.Text), true
+	}
+	return Text(" "), true
 }
 
 func nodeText(node Node) string {
@@ -776,6 +1447,9 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 			if nextRecord.callbackToken != 0 {
 				*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 			}
+			if nextPaint := customPaintForHost(nextRecord); nextPaint != nil {
+				*operations = append(*operations, Mutation{Kind: MutationTagSetCustomPaint, Handle: nextRecord.handle, CustomPaint: nextPaint})
+			}
 			continue
 		}
 		stats.Updated++
@@ -785,7 +1459,20 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 		if nextRecord.callbackToken != 0 && nextRecord.callbackToken != previous.callbackToken {
 			*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 		}
+		if nextRecord.kind == KindCustomPaint {
+			previousPaint, nextPaint := customPaintForHost(previous), customPaintForHost(nextRecord)
+			if !reflect.DeepEqual(previousPaint, nextPaint) {
+				*operations = append(*operations, Mutation{Kind: MutationTagSetCustomPaint, Handle: nextRecord.handle, CustomPaint: nextPaint})
+			}
+		}
 	}
+}
+
+func customPaintForHost(record retainedNode) *CustomPaintNode {
+	if record.kind != KindCustomPaint || record.forceCell || record.customPaint == nil {
+		return nil
+	}
+	return record.customPaint
 }
 
 func (r *Reconciler) emitOrder(next map[string]retainedNode, order []string, operations *[]Mutation) {
