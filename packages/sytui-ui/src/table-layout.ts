@@ -60,6 +60,7 @@ export interface NormalizedTableProps {
   readonly columns: TableProps["columns"];
   readonly rows: TableProps["rows"];
   readonly viewportColumns: TableProps["viewportColumns"];
+  readonly viewportRows: TableProps["viewportRows"];
   readonly offsetColumn: number;
   readonly offsetRow: TableProps["offsetRow"];
   readonly stickyHeader: boolean;
@@ -88,6 +89,7 @@ export function normalizeTableProps(props: TableProps): NormalizedTableProps {
     columns,
     rows,
     viewportColumns,
+    viewportRows,
     offsetColumn = 0,
     offsetRow,
     stickyHeader = false,
@@ -114,6 +116,7 @@ export function normalizeTableProps(props: TableProps): NormalizedTableProps {
     columns,
     rows,
     viewportColumns,
+    viewportRows,
     offsetColumn,
     offsetRow,
     stickyHeader,

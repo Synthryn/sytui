@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.18" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.19" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -206,6 +206,16 @@ describe("versioned component catalogue", () => {
       "forceCell",
       "partStyles",
     ]);
+  });
+
+  it("publishes responsive core inputs with usable defaults", () => {
+    expect(catalogueProps("Tabs")).toContain("columns");
+    expect(catalogueProps("Table")).toContain("viewportRows");
+    expect(getCatalogueComponent("Tabs")?.examples[0]?.props).toMatchObject({ columns: 80 });
+    expect(getCatalogueComponent("Table")?.examples[0]?.props).toMatchObject({
+      viewportColumns: 80,
+      viewportRows: 24,
+    });
   });
 
   it("publishes stable parts, state attributes, events, semantics, and recipe precedence", () => {

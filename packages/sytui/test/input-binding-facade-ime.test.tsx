@@ -238,11 +238,14 @@ describe("public input facade editor routes", () => {
     expect(controller.snapshot).toMatchObject({ value: "abcd", selectedText: "bc" });
     expect(commandIds.at(-1)).toBe("keyboard:z");
 
-    await expect(
-      app.interaction.dispatchAsync({ routeGeneration: "1", text: "貼", type: "paste" }),
-    ).resolves.toMatchObject({ ok: true, value: { route: "paste", handled: true } });
+    const paste = required(parser.feed("\x1b[200~A👩‍💻e\u0301\x1b[201~", { atMs: 3 })[0]);
+    expect(paste).toMatchObject({ type: "paste", text: "A👩‍💻e\u0301" });
+    await expect(app.interaction.dispatchAsync(paste)).resolves.toMatchObject({
+      ok: true,
+      value: { route: "paste", handled: true },
+    });
     await app.whenIdle();
-    expect(controller.snapshot).toMatchObject({ value: "a貼d", selectedText: "" });
+    expect(controller.snapshot).toMatchObject({ value: "aA👩‍💻e\u0301d", selectedText: "" });
     expect(commandIds.at(-1)).toBe("input.paste");
     await app.close();
   });

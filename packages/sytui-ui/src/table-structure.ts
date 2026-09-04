@@ -14,11 +14,13 @@ import {
   withRelationships,
   withRole,
 } from "./component-helpers.ts";
-import { applyPartStyle, cleanProps, scopedNodeId } from "./component-utils.ts";
-import { suffixedId } from "./catalogue/shell-policy.ts";
+import { applyPartStyle, cleanProps, sameKey, scopedNodeId } from "./component-utils.ts";
+import { boundedRows, DEFAULT_ROWS, suffixedId } from "./catalogue/shell-policy.ts";
 import { Text } from "./controls.ts";
 import { UI_THEME_GLYPHS } from "./theme.ts";
 import type { TablePartStyles, TableProps } from "./component-types.ts";
+import type { TableSelectionSnapshot } from "./table-selection-types.ts";
+import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 
 export interface TableBodyOptions {
   readonly bodyId: UIKey | undefined;
@@ -231,4 +233,55 @@ export function tableState(
     ),
   });
   return applyPartStyle(state, partStyles?.[kind]);
+}
+
+export function fixedCellHeight(style: TableProps["style"]): number | undefined {
+  const height = style?.layout?.height;
+  return height?.kind === "cells" && Number.isSafeInteger(height.value) ? height.value : undefined;
+}
+
+export function tableActiveScrollOffset(
+  totalRows: number,
+  start: number,
+  end: number,
+  activeIndex: number,
+  compact: boolean,
+  columnCount: number,
+  revealWhenAllMaterialized: boolean,
+  stickyHeader = false,
+  viewportRows = DEFAULT_ROWS,
+): number {
+  const rowHeight = compact ? Math.max(1, columnCount) : 1;
+  const leadingRows = stickyHeader ? 0 : compact ? Math.max(1, columnCount) : 1;
+  const activeTop = boundedCompositeActiveOffset(
+    totalRows,
+    start,
+    end,
+    activeIndex,
+    rowHeight,
+    leadingRows,
+    true,
+  );
+  if (revealWhenAllMaterialized || start !== 0 || end !== totalRows) return activeTop;
+  if (activeTop + rowHeight <= boundedRows(viewportRows)) return 0;
+  return Math.max(0, activeTop + rowHeight - boundedRows(viewportRows));
+}
+
+export function selectedTableRowLabel(
+  rows: TableProps["rows"],
+  selection: TableSelectionSnapshot | undefined,
+  selectedId: TableProps["selectedId"],
+): string | undefined {
+  const index =
+    selection?.activeIndex ??
+    (selectedId === undefined ? rows.findIndex((row) => row.selected === true) : -1);
+  if (index >= 0) {
+    const row = rows[index];
+    if (row !== undefined && row.disabled !== true) return String(row.id);
+  }
+  if (selectedId !== undefined) {
+    const row = rows.find((candidate) => sameKey(candidate.id, selectedId));
+    return row?.disabled === true ? undefined : row === undefined ? undefined : String(row.id);
+  }
+  return undefined;
 }
