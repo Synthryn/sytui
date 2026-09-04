@@ -21,6 +21,11 @@ import { appendPointerRoutes } from "../src/component-utils.ts";
 import { dispatchPair, nodeForCommand, projectUi } from "./helpers.ts";
 
 describe("@sytui/ui primitive bindings", () => {
+  it("keeps catalogue body text selectable while allowing chrome to opt out", () => {
+    expect(Text({ text: "body" }).props.selectable).toBe(true);
+    expect(Text({ text: "separator", selectable: false }).props.selectable).toBe(false);
+  });
+
   it("gives keyboard and pointer routes equal first-class status", () => {
     const button = Button({ label: "Save", commandId: "document.save" });
     const input = Input({ label: "Name", placeholder: "type a name" });

@@ -79,7 +79,14 @@ describe("chart renderer", () => {
     );
     expect(result.nodes.every((node) => node.bounds.width <= 32_768)).toBe(true);
     expect(result.nodes.some((node) => node.payload.kind === "path")).toBe(true);
-    expect(result.nodes.some((node) => node.payload.kind === "text")).toBe(true);
+    const textNode = result.nodes.find((node) => node.payload.kind === "text");
+    expect(textNode).toMatchObject({
+      semantics: {
+        description: "chart text is rasterized; use the semantic chart summary for copy and search",
+        role: "text",
+      },
+    });
+    expect(textNode?.semantics.value).toBeTypeOf("string");
   });
 
   it("closes rich output on the forced-cell and unavailable-registry routes", () => {

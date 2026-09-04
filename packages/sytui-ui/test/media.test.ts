@@ -47,7 +47,7 @@ describe("media surfaces", () => {
     });
     expect(childAt(media, 0)).toMatchObject({
       kind: "text",
-      props: { text: "architecture[31m diagram" },
+      props: { selectable: true, text: "architecture[31m diagram" },
     });
   });
 

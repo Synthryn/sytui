@@ -52,6 +52,8 @@ export type { ToastStackPartStyles, ToastStackProps } from "./toast-stack.ts";
 export {
   AppShell,
   Chart,
+  CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+  MAX_CHART_SEMANTIC_VALUE_LENGTH,
   CommandPalette,
   Inspector,
   MAX_INSPECTOR_DEPTH,
@@ -59,6 +61,7 @@ export {
   MAX_INSPECTOR_ITEMS,
   MAX_INSPECTOR_LABEL_LENGTH,
   MAX_INSPECTOR_SECTIONS,
+  INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
   MAX_INSPECTOR_VALUE_LENGTH,
   StatusBar,
   Tree,
