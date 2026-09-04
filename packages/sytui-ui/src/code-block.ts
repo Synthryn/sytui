@@ -181,7 +181,7 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
     offsetColumn = 0,
     offsetRow = 0,
     partStyles,
-    truncated = false,
+    truncated,
     highlighter,
     noColor = false,
     bindings: sourceBindings,
@@ -190,7 +190,7 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
   const normalizedLanguage = boundedLabel(language ?? "");
   const label = codeLabel(sourceLabel, normalizedLanguage);
   const source = boundedSource(code);
-  const sourceTruncated = truncated || source.length < code.length;
+  const sourceTruncated = truncated === true || source.length < code.length;
   const limit = boundedLineLimit(maxLines);
   const lineWindow = splitCodeLines(source, limit);
   const lines = lineWindow.lines;
@@ -208,20 +208,10 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
     showLineNumbers,
     wrap,
   });
-  const lineChildren = [...projection.children];
-  if (sourceTruncated || linesTruncated || projection.truncated) {
-    lineChildren.push(
-      NativeText({
-        text: CODE_TRUNCATION_MARKER,
-        semantics: {
-          role: "status",
-          name: "code truncation",
-          value: CODE_TRUNCATION_MARKER,
-          live: "polite",
-        },
-      }),
-    );
-  }
+  const lineChildren = codeBlockChildren(
+    projection.children,
+    sourceTruncated || linesTruncated || projection.truncated,
+  );
   const semanticValue = boundedText(source, 65_536);
   const description = codeDescription(normalizedLanguage, sourceTruncated || linesTruncated);
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
@@ -241,7 +231,7 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
     children,
     disabled,
     label,
-    lineChildren: Object.freeze(lineChildren),
+    lineChildren,
     offsetColumn: boundedOffset(offsetColumn),
     offsetRow: boundedOffset(offsetRow),
     rootClassName,
@@ -256,6 +246,25 @@ function prepareCodeBlock(props: CodeBlockProps & { readonly columns: number }):
     },
     wrap,
   };
+}
+
+function codeBlockChildren(
+  children: readonly UIElement[],
+  truncated: boolean,
+): readonly UIElement[] {
+  if (!truncated) return Object.freeze([...children]);
+  return Object.freeze([
+    ...children,
+    NativeText({
+      text: CODE_TRUNCATION_MARKER,
+      semantics: {
+        role: "status",
+        name: "code truncation",
+        value: CODE_TRUNCATION_MARKER,
+        live: "polite",
+      },
+    }),
+  ]);
 }
 
 /** Default syntax pass intentionally recognizes only bounded lexical forms. */

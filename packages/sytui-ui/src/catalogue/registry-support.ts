@@ -59,6 +59,10 @@ const SEMANTICS: Readonly<
   StatusState: ["status"],
   ResizableRegion: ["region", "separator"],
   ScrollBar: ["region", "separator"],
+  CodeBlock: ["region"],
+  LogViewer: ["log", "listitem", "status"],
+  Media: ["region"],
+  Gauge: ["progressbar"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -91,6 +95,8 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   StatusState: ["root", "message", "description"],
   ResizableRegion: ["root", "content", "handle"],
   ScrollBar: ["root", "track", "thumb", "corner"],
+  CodeBlock: ["root", "line", "lineNumber", "token"],
+  Gauge: ["root"],
 });
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
