@@ -52,6 +52,7 @@ import {
   DialogController,
   ListController,
   MenuController,
+  type MenuControllerInstance,
   TableController,
   TabsController,
   TextInputController,
@@ -181,7 +182,7 @@ export interface ShowcaseControllers {
   readonly select: ListController;
   readonly combobox: ComboboxController;
   readonly contextMenu: ContextMenuController;
-  readonly menu: MenuController;
+  readonly menu: MenuControllerInstance;
   readonly dialog: DialogController;
 }
 
