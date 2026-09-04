@@ -690,6 +690,7 @@ version = "0.0.0"
 dependencies = [
  "ratatui",
  "sha2",
+ "sytui-engine",
  "sytui-protocol",
  "unicode-segmentation",
  "unicode-width 0.1.14",

@@ -18,5 +18,8 @@ sytui-protocol = { workspace = true }
 unicode-segmentation = { version = "1.13.3", default-features = false }
 unicode-width = { version = "0.1.14", default-features = false }
 
+[dev-dependencies]
+sytui-engine = { workspace = true }
+
 [lints]
 workspace = true

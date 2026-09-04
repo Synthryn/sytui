@@ -46,3 +46,29 @@ Changing scene revision, profile hashes, or cursor shape allocates a fresh
 checked frame identity before changing the observable metadata. Exhausted
 identity space rejects the mutation without changing state. `set_frame_id` is
 the explicit caller-owned baseline override for the next mutation.
+
+## Incremental panel migration proof
+
+`tests/panel_migration.rs` is a hermetic host proof, not a product renderer. It
+uses the shared Ratatui layout split to place one native, styled SyTUI text
+panel beside one Ratatui panel. The host keeps focus and input routing outside
+both panels, then exercises:
+
+- Tab focus transfer and text input delivered to the focused panel;
+- a viewport resize applied to the shared layout and Ratatui backend;
+- forced complete-cell capture through `RatatuiBackend::frame`, followed by
+  `CellFrame::validate`.
+
+Run it with:
+
+```sh
+cargo test -p sytui-ratatui --test panel_migration --locked
+```
+
+This proof does not automatically migrate or restyle a Ratatui widget. The
+adapter preserves only CellFrame's five style attributes, and captured Ratatui
+spans intentionally have external owner `0`, no semantic or hit owner, and no
+links. Focus, commands, and resize ownership remain application concerns. The
+next panel step is therefore an explicit replacement of one Ratatui widget by
+one native SyTUI component, with its own semantic, focus, input, resize, and
+fallback checks; it is not a rewrite of the remaining Ratatui UI.
