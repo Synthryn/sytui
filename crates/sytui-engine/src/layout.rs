@@ -506,7 +506,7 @@ pub struct LayoutPlacement {
     pub content_rect: LayoutRect,
     /// Rectangle after inherited viewport and overflow clipping.
     pub clipped_rect: Option<LayoutRect>,
-    /// Full scrollable content extent in terminal cells.
+    /// Full scrollable content extent in the content rectangle's cell coordinate space.
     pub scroll_extent: LayoutSize,
     /// Effective integer scroll offset after clamping to the content extent.
     pub scroll_offset: LayoutScroll,
@@ -2650,7 +2650,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             .placements
             .get_mut(placement_index)
             .ok_or_else(|| LayoutError::invalid("layout placement disappeared during solve"))?;
-        placement.scroll_extent = scroll_geometry.extent;
+        placement.scroll_extent = scroll_geometry.projected_extent(geometry.content_rect)?;
         placement.scroll_offset = scroll_geometry.offset;
         Ok(())
     }
@@ -3384,6 +3384,7 @@ struct ScrollBounds {
 
 #[derive(Clone, Copy)]
 struct ScrollGeometry {
+    viewport: LayoutSize,
     extent: LayoutSize,
     offset: LayoutScroll,
     leading_x: i128,
@@ -3473,11 +3474,16 @@ impl ScrollBounds {
             extent_width.checked_sub(viewport_width).ok_or_else(LayoutError::overflow)?;
         let max_rows =
             extent_height.checked_sub(viewport_height).ok_or_else(LayoutError::overflow)?;
+        let viewport = LayoutSize {
+            width: u32::try_from(viewport_width).map_err(|_| LayoutError::overflow())?,
+            height: u32::try_from(viewport_height).map_err(|_| LayoutError::overflow())?,
+        };
         let extent = LayoutSize {
             width: u32::try_from(extent_width).map_err(|_| LayoutError::overflow())?,
             height: u32::try_from(extent_height).map_err(|_| LayoutError::overflow())?,
         };
         Ok(ScrollGeometry {
+            viewport,
             extent,
             offset: LayoutScroll {
                 columns: if axes.columns {
@@ -3502,6 +3508,27 @@ impl ScrollBounds {
 }
 
 impl ScrollGeometry {
+    fn projected_extent(self, content_rect: LayoutRect) -> Result<LayoutSize, LayoutError> {
+        // Global edge rounding can differ by one cell from the locally quantized viewport.
+        let scroll_width =
+            self.extent.width.checked_sub(self.viewport.width).ok_or_else(LayoutError::overflow)?;
+        let scroll_height = self
+            .extent
+            .height
+            .checked_sub(self.viewport.height)
+            .ok_or_else(LayoutError::overflow)?;
+        Ok(LayoutSize {
+            width: content_rect
+                .width
+                .checked_add(scroll_width)
+                .ok_or_else(LayoutError::overflow)?,
+            height: content_rect
+                .height
+                .checked_add(scroll_height)
+                .ok_or_else(LayoutError::overflow)?,
+        })
+    }
+
     fn new(
         available_width: Rat,
         available_height: Rat,
