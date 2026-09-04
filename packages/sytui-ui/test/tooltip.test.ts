@@ -130,7 +130,7 @@ describe("tooltip semantic contract", () => {
     expect(TOOLTIP_DISMISSAL_DESCRIPTION).toContain("secondary-click");
   });
 
-  it("keeps caller relationships and suppresses live announcements for reduced motion", () => {
+  it("keeps caller relationships and live announcements with reduced motion", () => {
     const trigger = tooltipTriggerSemantics({
       label: "help",
       contentId: "content",
@@ -145,6 +145,6 @@ describe("tooltip semantic contract", () => {
     });
 
     expect(trigger.relationships).toEqual(["description", "content"]);
-    expect(content.live).toBe("off");
+    expect(content.live).toBe("polite");
   });
 });

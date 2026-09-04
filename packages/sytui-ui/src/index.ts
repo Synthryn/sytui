@@ -59,7 +59,6 @@ import { Drawer, Sheet } from "./drawer.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { Image, Media } from "./media.ts";
 import {
-  View as NativeView,
   cx,
   MAX_CLASS_NAME_LENGTH,
   MAX_CLASS_NAME_TOKENS,
@@ -71,7 +70,6 @@ import {
   type UIElement,
 } from "@sytui/jsx";
 import type { DialogController } from "@sytui/controllers";
-import { createActionBinding } from "./actions.ts";
 import {
   boundedColumns,
   boundedSidebarWidth,
