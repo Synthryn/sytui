@@ -14,7 +14,7 @@ import {
 import { Button, createActionBinding, Stack, Text } from "sytui/ui";
 
 const INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
-const CONPTY_BUILD = Object.freeze({ major: 10, minor: 0, build: 17_763 });
+const OBSERVED_CONPTY_BUILD = readConptyBuild();
 const ROOT_STYLE = Object.freeze({
   layout: Object.freeze({
     direction: "column" as const,
@@ -96,6 +96,7 @@ function renderSmokeView(
       Text({ text: `keyboard ${state.keyboard}` }),
       Text({ text: `resize ${state.resize}` }),
       Text({ text: `viewport ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
+      Text({ text: state.keyboard === "enter" ? "keyboard enter" : "", tone: "success" }),
       Button({
         id: 2n,
         label: "acknowledge keyboard",
@@ -146,7 +147,9 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     source,
     actions,
     advanced: {
-      ...(process.platform === "win32" ? { environment: { conptyBuild: CONPTY_BUILD } } : {}),
+      ...(OBSERVED_CONPTY_BUILD === undefined
+        ? {}
+        : { environment: { conptyBuild: OBSERVED_CONPTY_BUILD } }),
       onRead: (receipt: SytuiInputReadReceipt): void => {
         if (
           receipt.events.some(
@@ -239,6 +242,26 @@ function isSplitKey(event: SytuiInputEvent): boolean {
 
 function isSuspendKey(event: SytuiInputEvent): boolean {
   return event.type === "key" && event.key === "z" && event.modifiers.includes("ctrl");
+}
+
+function readConptyBuild():
+  | Readonly<{ readonly major: number; readonly minor: number; readonly build: number }>
+  | undefined {
+  if (process.platform !== "win32") return undefined;
+  const value = process.env.SYTUI_CONPTY_BUILD;
+  if (value === undefined) throw new Error("SYTUI_CONPTY_BUILD is required on Windows");
+  const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(value);
+  if (match === null) throw new Error("SYTUI_CONPTY_BUILD is malformed");
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const build = Number(match[3]);
+  if (![major, minor, build].every((part) => Number.isSafeInteger(part) && part <= 65_535)) {
+    throw new Error("SYTUI_CONPTY_BUILD is malformed");
+  }
+  if (!(major > 10 || (major === 10 && (minor > 0 || (minor === 0 && build >= 17_763))))) {
+    throw new Error("SYTUI_CONPTY_BUILD is unsupported");
+  }
+  return Object.freeze({ major, minor, build });
 }
 
 await runSmokeApp();

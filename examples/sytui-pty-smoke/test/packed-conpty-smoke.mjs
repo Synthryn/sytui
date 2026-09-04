@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { release as osRelease, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -37,6 +37,9 @@ const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 const CURSOR_HIDE = "\u001b[?25l";
 const CURSOR_SHOW = "\u001b[?25h";
 const CONPTY_CLEANUP = "SYTUI_CONPTY_CLEANUP:observed";
+const MINIMUM_CONPTY_BUILD = 17_763;
+const CONPTY_BUILD_ENVIRONMENT_VARIABLE = "SYTUI_CONPTY_BUILD";
+const KITTY_APC_PREFIX = "\u001b_G";
 const CONPTY_MODE_PATTERN =
   /SYTUI_CONPTY_MODE:(BEFORE|AFTER):INPUT=([0-9A-F]{8}):OUTPUT=([0-9A-F]{8})/gu;
 const CONPTY_MODE_PROBE_SCRIPT = String.raw`param(
@@ -141,7 +144,7 @@ async function installClosure(temporaryDirectory) {
   return join(temporaryDirectory, "node_modules/@example/sytui-pty-smoke/dist/program.js");
 }
 
-async function runConpty(installedProgram, temporaryDirectory) {
+async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
   const nodePty = await import("node-pty");
   const command = runtimeCommand();
   const probePath = join(temporaryDirectory, "conpty-mode-probe.ps1");
@@ -167,7 +170,11 @@ async function runConpty(installedProgram, temporaryDirectory) {
     const terminal = nodePty.spawn(comSpec, `/d /v:on /s /c ${commandLine}`, {
       cols: 80,
       cwd: temporaryDirectory,
-      env: { ...process.env, TERM: "xterm-256color" },
+      env: {
+        ...process.env,
+        TERM: "xterm-256color",
+        [CONPTY_BUILD_ENVIRONMENT_VARIABLE]: formatConptyBuild(conptyBuild),
+      },
       name: "xterm-256color",
       rows: 24,
       useConpty: true,
@@ -212,7 +219,7 @@ async function runConpty(installedProgram, temporaryDirectory) {
           inputTimer = undefined;
           if (!settled && phase === "input") terminal.write("\r");
         }, 50);
-      } else if (phase === "input" && (visible.match(/enter/gu)?.length ?? 0) >= 2) {
+      } else if (phase === "input" && visible.includes("keyboard enter")) {
         phase = "exit";
         exitTimer = setTimeout(() => {
           exitTimer = undefined;
@@ -244,6 +251,36 @@ async function runConpty(installedProgram, temporaryDirectory) {
 
 function cmdWord(value) {
   return `"${value.replaceAll('"', '""')}"`;
+}
+
+function formatConptyBuild(build) {
+  return `${build.major}.${build.minor}.${build.build}`;
+}
+
+function readObservedConptyBuild() {
+  const value = osRelease();
+  const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(value);
+  if (match === null) throw new Error(`Windows build evidence is malformed: ${value}`);
+  const build = Object.freeze({
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    build: Number(match[3]),
+  });
+  if (
+    !Object.values(build).every((part) => Number.isSafeInteger(part) && part >= 0 && part <= 65_535)
+  ) {
+    throw new Error(`Windows build evidence is malformed: ${value}`);
+  }
+  if (
+    !(
+      build.major > 10 ||
+      (build.major === 10 &&
+        (build.minor > 0 || (build.minor === 0 && build.build >= MINIMUM_CONPTY_BUILD)))
+    )
+  ) {
+    throw new Error(`Windows build evidence is unsupported: ${value}`);
+  }
+  return build;
 }
 
 function stripTerminalBytes(value) {
@@ -281,18 +318,20 @@ async function main() {
   }
   const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-packed-conpty-"));
   try {
+    const conptyBuild = readObservedConptyBuild();
     const installedProgram = await installClosure(temporaryDirectory);
-    const output = await runConpty(installedProgram, temporaryDirectory);
+    const output = await runConpty(installedProgram, temporaryDirectory, conptyBuild);
     const visible = stripTerminalBytes(output);
     const modeEvidence = parseConptyModeEvidence(output);
     assert.match(visible, /sytui pty smoke/u, "ConPTY app did not render");
     assert.match(visible, /viewport 80x24/u, "ConPTY app missed its first frame");
     assert.match(visible, /viewport 40x8/u, "ConPTY app missed its resize");
-    assert.ok((visible.match(/enter/gu)?.length ?? 0) >= 2, "ConPTY app did not receive input");
+    assert.match(visible, /keyboard enter/u, "ConPTY app did not receive input");
     assert.ok(output.includes(ALT_SCREEN_SETUP), "ConPTY app missed alternate-screen setup");
     assert.ok(output.includes(ALT_SCREEN_TEARDOWN), "ConPTY app missed alternate-screen teardown");
     assert.ok(output.includes(CURSOR_HIDE), "ConPTY app missed cursor setup");
     assert.ok(output.includes(CURSOR_SHOW), "ConPTY app missed cursor teardown");
+    assert.ok(!output.includes(KITTY_APC_PREFIX), "ConPTY app emitted Kitty APC output");
     assert.match(visible, new RegExp(CONPTY_CLEANUP, "u"), "ConPTY child cleanup failed");
     assert.deepEqual(
       modeEvidence.before,
