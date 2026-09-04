@@ -3,6 +3,7 @@ import {
   failure,
   success,
   type DocumentError,
+  type DocumentRange,
   type DocumentResult,
 } from "./document-source.ts";
 import type { DocumentEditorController } from "./document-editor.ts";
@@ -291,6 +292,181 @@ export function documentInputValidateOffset(
   return success(true);
 }
 
+/** Snap a post-edit caret to the next complete grapheme boundary. */
+export function documentInputCeilingBoundary(
+  editor: DocumentInputReader,
+  offset: number,
+  operation: string,
+): DocumentResult<number> {
+  const length = editor.snapshot.length;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > length) {
+    return failure(
+      documentError(
+        "invalid-input",
+        operation,
+        [`a UTF-16 offset within [0, ${length}]`],
+        [String(offset)],
+        "set the caret to a bounded document offset",
+      ),
+    );
+  }
+  if (offset === 0 || offset === length) return success(offset);
+  const window = documentInputGraphemeWindow(editor, offset, operation);
+  if (!window.ok) return window;
+  return success(
+    window.value.start + cursorBoundary(window.value.boundaries, offset - window.value.start),
+  );
+}
+
+/** Snap a post-edit range start to the previous complete grapheme boundary. */
+export function documentInputFloorBoundary(
+  editor: DocumentInputReader,
+  offset: number,
+  operation: string,
+): DocumentResult<number> {
+  const length = editor.snapshot.length;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > length) {
+    return failure(
+      documentError(
+        "invalid-input",
+        operation,
+        [`a UTF-16 offset within [0, ${length}]`],
+        [String(offset)],
+        "set the caret to a bounded document offset",
+      ),
+    );
+  }
+  if (offset === 0 || offset === length) return success(offset);
+  const window = documentInputGraphemeWindow(editor, offset, operation);
+  if (!window.ok) return window;
+  const local = offset - window.value.start;
+  const ceiling = cursorBoundary(window.value.boundaries, local);
+  return success(
+    window.value.start +
+      (ceiling === local ? local : previousBoundary(window.value.boundaries, local)),
+  );
+}
+
+export interface DocumentInputEditHistory {
+  readonly beforeRange: DocumentRange;
+  readonly beforeText: string;
+  readonly afterRange: DocumentRange;
+  readonly afterText: string;
+  readonly cursor: number;
+}
+
+export interface PreparedDocumentInputEdit {
+  readonly revision: bigint;
+  readonly history: DocumentInputEditHistory;
+}
+
+interface DocumentInputReader {
+  readonly snapshot: Readonly<{ readonly length: number }>;
+  readonly source: Readonly<{ readonly maxWindowLength: number }>;
+  readText(range: DocumentRange): DocumentResult<string>;
+}
+
+export function prepareEditHistory(
+  editor: DocumentEditorController,
+  range: DocumentRange,
+  text: string,
+  compositionCursor: number,
+): DocumentResult<PreparedDocumentInputEdit> {
+  const revision = editor.snapshot.revision;
+  const before = editor.readText(range, revision);
+  if (!before.ok) return before;
+  if (before.value === text) {
+    return success({
+      revision,
+      history: {
+        beforeRange: range,
+        beforeText: before.value,
+        afterRange: { start: range.start, end: range.start + text.length },
+        afterText: text,
+        cursor: range.start + compositionCursor,
+      },
+    });
+  }
+  const preview = editPreview(editor, range, text, revision);
+  const afterStart = documentInputFloorBoundary(preview, range.start, "editor-input.insert");
+  if (!afterStart.ok) return afterStart;
+  const afterEnd = documentInputCeilingBoundary(
+    preview,
+    range.start + text.length,
+    "editor-input.insert",
+  );
+  if (!afterEnd.ok) return afterEnd;
+  const afterRange = { start: afterStart.value, end: afterEnd.value };
+  const after = preview.readText(afterRange);
+  if (!after.ok) return after;
+  const insertedOffset = range.start - afterRange.start;
+  const beforeRange = {
+    start: afterRange.start,
+    end: afterRange.end - (text.length - (range.end - range.start)),
+  };
+  const cursor = documentInputCeilingBoundary(
+    preview,
+    range.start + compositionCursor,
+    "editor-input.insert",
+  );
+  if (!cursor.ok) return cursor;
+  return success({
+    revision,
+    history: Object.freeze({
+      beforeRange,
+      beforeText:
+        after.value.slice(0, insertedOffset) +
+        before.value +
+        after.value.slice(insertedOffset + text.length),
+      afterRange,
+      afterText: after.value,
+      cursor: cursor.value,
+    }),
+  });
+}
+
+function editPreview(
+  editor: DocumentEditorController,
+  range: DocumentRange,
+  text: string,
+  expectedRevision: bigint,
+): DocumentInputReader {
+  const insertedEnd = range.start + text.length;
+  const length = editor.snapshot.length + text.length - (range.end - range.start);
+  return {
+    snapshot: { length },
+    source: editor.source,
+    readText(requested) {
+      let value = "";
+      const prefixEnd = Math.min(requested.end, range.start);
+      if (requested.start < prefixEnd) {
+        const prefix = editor.readText(
+          { start: requested.start, end: prefixEnd },
+          expectedRevision,
+        );
+        if (!prefix.ok) return prefix;
+        value += prefix.value;
+      }
+      const textStart = Math.max(requested.start, range.start);
+      const textEnd = Math.min(requested.end, insertedEnd);
+      if (textStart < textEnd) value += text.slice(textStart - range.start, textEnd - range.start);
+      if (requested.end > insertedEnd) {
+        const suffixStart = Math.max(requested.start, insertedEnd);
+        const suffix = editor.readText(
+          {
+            start: range.end + suffixStart - insertedEnd,
+            end: range.end + requested.end - insertedEnd,
+          },
+          expectedRevision,
+        );
+        if (!suffix.ok) return suffix;
+        value += suffix.value;
+      }
+      return success(value);
+    },
+  };
+}
+
 export function documentInputValidateCompositionCursor(
   cursor: number | undefined,
   text: string,
@@ -363,7 +539,7 @@ export function documentInputValidateCompositionSelection(
 }
 
 function documentInputGraphemeWindow(
-  editor: DocumentEditorController,
+  editor: DocumentInputReader,
   offset: number,
   operation: string,
 ): DocumentResult<{

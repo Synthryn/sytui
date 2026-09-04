@@ -1,4 +1,10 @@
-import { View as NativeView, type UIElement, type UIKey } from "@sytui/jsx";
+import {
+  ScrollArea as NativeScrollArea,
+  View as NativeView,
+  type UIElement,
+  type UIKey,
+} from "@sytui/jsx";
+import { graphemeMetrics } from "@sytui/controllers";
 import { matchingSelectionSnapshot } from "./controllers.ts";
 import {
   disableBindings,
@@ -23,17 +29,25 @@ import { Text } from "./controls.ts";
 import { selectionMarker } from "./selection.ts";
 import { mergeUIClassName } from "./theme.ts";
 import type { CatalogueComponent, TabItem, TabsProps } from "./component-types.ts";
-import { suffixedId } from "./catalogue/shell-policy.ts";
+import { boundedColumns, suffixedId } from "./catalogue/shell-policy.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 
 const generatedTabsOwnerIds = new WeakMap<object, string>();
 let nextGeneratedTabsOwnerId = 0n;
 
 /** A browser-style tab strip with an active, focusable panel. */
 export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement => {
+  if (props.columns === undefined) {
+    const ownerId = tabsOwnerId(props);
+    return withResponsiveColumns(props, (resolvedProps) =>
+      Tabs(resolvedProps.id === undefined ? { ...resolvedProps, id: ownerId } : resolvedProps),
+    );
+  }
   const {
     children,
     items,
     activeId,
+    columns,
     emptyLabel = "no tabs",
     label = "tabs",
     controller,
@@ -58,6 +72,7 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
   const activeTabId = activeTabIdFor(ownerId, itemKeys, activeIndex);
   const tabChildren = renderTabChildren({
     activeIndex,
+    columns,
     focusIndex,
     itemKeys,
     items,
@@ -69,8 +84,11 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
   });
   const tabList = renderTabList({
     active,
+    activeIndex,
+    columns,
     emptyLabel,
     id: tabListId,
+    items,
     label,
     partStyle: partStyles?.tablist,
     surfaceDisabled,
@@ -95,7 +113,11 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
       className: mergeUIClassName(sourceClassName, partStyles?.root?.className),
       style: mergeInteraction(
         mergeUIStyle(
-          mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
+          mergeLayout(rest.style, {
+            direction: "column",
+            width: rest.style?.layout?.width ?? fraction(1),
+            overflow: "clip",
+          }),
           partStyles?.root?.style,
         ),
         {
@@ -171,8 +193,11 @@ function activeTabIdFor(
 
 interface TabListRenderOptions {
   readonly active: TabItem | undefined;
+  readonly activeIndex: number;
+  readonly columns: number;
   readonly emptyLabel: string;
   readonly id: UIKey | undefined;
+  readonly items: readonly TabItem[];
   readonly label: string;
   readonly partStyle: NonNullable<TabsProps["partStyles"]>["tablist"];
   readonly surfaceDisabled: boolean;
@@ -181,15 +206,21 @@ interface TabListRenderOptions {
 }
 
 function renderTabList(options: TabListRenderOptions): UIElement {
-  return NativeView(
+  return NativeScrollArea(
     cleanProps({
       id: options.id,
+      offsetColumn: tabStripOffset(options.items, options.activeIndex, options.columns),
       label: `${options.label} list`,
       children: options.tabChildren,
       className: options.partStyle?.className,
       style: mergeInteraction(
         mergeUIStyle(
-          mergeLayout(undefined, { direction: "row", gap: 1, overflow: "scroll" }),
+          mergeLayout(undefined, {
+            direction: "row",
+            width: fraction(1),
+            gap: 1,
+            overflow: "scroll",
+          }),
           options.partStyle?.style,
         ),
         { disabled: options.surfaceDisabled, focusable: false },
@@ -207,6 +238,27 @@ function renderTabList(options: TabListRenderOptions): UIElement {
       ),
     }),
   );
+}
+
+/** Keep the roving tab stop visible when labels overflow the strip. */
+function tabStripOffset(items: readonly TabItem[], activeIndex: number, columns: number): number {
+  if (activeIndex <= 0 || items.length <= 1) return 0;
+  const contentWidth = items.reduce(
+    (total, item, index) => total + tabLabelWidth(item, index === activeIndex),
+    Math.max(0, items.length - 1),
+  );
+  if (contentWidth <= boundedColumns(columns)) return 0;
+  return items
+    .slice(0, activeIndex)
+    .reduce((total, item) => total + tabLabelWidth(item, false) + 1, 0);
+}
+
+function tabLabelWidth(item: TabItem, selected: boolean): number {
+  const width = graphemeMetrics(item.displayLabel ?? item.label).widths.reduce(
+    (total, current) => total + current,
+    0,
+  );
+  return Math.max(1, width + (selected ? 1 : 0));
 }
 
 interface TabPanelRenderOptions {
@@ -264,6 +316,7 @@ function tabsOwnerId(props: TabsProps): UIKey {
 
 interface TabRenderOptions {
   readonly activeIndex: number;
+  readonly columns: number;
   readonly focusIndex: number;
   readonly itemKeys: readonly (UIKey | undefined)[];
   readonly items: readonly TabItem[];
@@ -275,6 +328,7 @@ interface TabRenderOptions {
 }
 
 function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
+  const narrow = boundedColumns(options.columns) < 40;
   return options.items.map((item, index) => {
     const itemKey = options.itemKeys[index];
     const disabled = options.surfaceDisabled || item.disabled === true;
@@ -301,7 +355,7 @@ function renderTabChildren(options: TabRenderOptions): readonly UIElement[] {
           mergeUIStyle(
             mergeLayout(undefined, {
               direction: "row",
-              width: fraction(1),
+              width: narrow ? { kind: "cells", value: tabLabelWidth(item, selected) } : fraction(1),
               overflow: "clip",
             }),
             options.partStyles?.tab?.style,

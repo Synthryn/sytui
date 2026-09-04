@@ -3,6 +3,7 @@ import { matchingSelectionSnapshot } from "./controllers.ts";
 import {
   cells,
   disableBindings,
+  fraction,
   mergeInteraction,
   mergeLayout,
   mergeUIStyle,
@@ -103,7 +104,11 @@ export const List: CatalogueComponent<ListProps> = (props: ListProps): UIElement
       bindings: viewportBindings,
       style: mergeInteraction(
         mergeUIStyle(
-          mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+          mergeLayout(rest.style, {
+            direction: "column",
+            width: rest.style?.layout?.width ?? fraction(1),
+            overflow: "scroll",
+          }),
           partStyles?.root?.style,
         ),
         {

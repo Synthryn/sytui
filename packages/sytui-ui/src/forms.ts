@@ -111,6 +111,7 @@ export const Form: CatalogueComponent<FormProps> = (props: FormProps): UIElement
       style: mergeInteraction(
         mergeLayout(rest.style, {
           direction: "column",
+          width: rest.style?.layout?.width ?? { kind: "fraction", weight: 1 },
           overflow: rest.style?.layout?.overflow ?? "clip",
         }),
         { disabled: effectiveDisabled, focusable: false },

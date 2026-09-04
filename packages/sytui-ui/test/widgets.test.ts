@@ -213,6 +213,70 @@ describe("@sytui/ui data widgets", () => {
     expect(narrow.scene.nodes.some((node) => node.semantics?.role === "tablist")).toBe(true);
   });
 
+  it.each([1, 2, 8, 20])("keeps the active tab visible at %i columns", (columns) => {
+    const rendered = requireRender(
+      renderNative(
+        Tabs({
+          activeId: "logs",
+          items: [
+            { id: "overview", label: "Overview" },
+            { id: "logs", label: "Logs" },
+          ],
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns, rows: 8 },
+        },
+      ),
+    );
+    const activeTab = rendered.scene.nodes.find(isSelectedTab);
+    expect(activeTab).toBeDefined();
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === activeTab?.id)
+        ?.visible,
+    ).toBe(true);
+  });
+
+  it("keeps a late tab visible inside a narrower clipped container", () => {
+    const tabs = Tabs({
+      columns: 10,
+      activeId: "late",
+      items: [
+        { id: "first", label: "first" },
+        { id: "middle", label: "middle" },
+        { id: "late", label: "late" },
+      ],
+    });
+    const rendered = requireRender(
+      renderNative(
+        Stack({
+          style: {
+            layout: {
+              width: { kind: "cells", value: 10 },
+              height: { kind: "cells", value: 4 },
+              overflow: "clip",
+            },
+          },
+          children: tabs,
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 80, rows: 20 },
+        },
+      ),
+    );
+    const activeTab = rendered.scene.nodes.find(isSelectedTab);
+    expect(activeTab).toBeDefined();
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === activeTab?.id)
+        ?.visible,
+    ).toBe(true);
+  });
+
   it("reconciles an invalid or disabled active tab to the first enabled tab", () => {
     const controller = new TabsController({
       items: [
@@ -501,6 +565,10 @@ function semanticRelationships(element: UIElement): readonly string[] {
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSelectedTab(node: SceneSnapshot["nodes"][number]): boolean {
+  return node.semantics?.role === "tab" && node.semantics.state.selected;
 }
 
 function requireRoleNode(scene: SceneSnapshot, role: string): SceneSnapshot["nodes"][number] {

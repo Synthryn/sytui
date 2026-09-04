@@ -173,13 +173,20 @@ export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElem
       value,
       multiline,
       ...(effectiveReadOnly ? { readOnly: true } : {}),
-      style: mergeInteraction(inputStyle, { disabled: unavailable, focusable: true }),
+      style: mergeInteraction(inputLayout(inputStyle), { disabled: unavailable, focusable: true }),
       semantics: inputSemantics(rest.semantics, value, label, unavailable, description),
       bindings: inputBindings(rest.bindings, multiline, unavailable),
     }),
   );
   return controller === undefined ? element : retainInputController(element, controller, multiline);
 };
+
+function inputLayout(style: UICommonProps["style"]): UICommonProps["style"] {
+  return mergeLayout(style, {
+    width: style?.layout?.width ?? fraction(1),
+    overflow: style?.layout?.overflow ?? "clip",
+  });
+}
 
 export interface RadioProps extends UICommonProps {
   readonly label?: string;

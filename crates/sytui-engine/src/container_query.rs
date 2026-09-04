@@ -103,8 +103,8 @@ impl ContainerQueryContainer {
         &self,
         layout: &LayoutResult,
     ) -> Result<ContainerQueryMeasurement, ContainerQueryError> {
-        self.identity.validate()?;
-        validate_name(self.name.as_deref(), "container name")?;
+        self.validate()?;
+        validate_layout(layout)?;
         let placement = layout
             .placements
             .iter()
@@ -115,6 +115,18 @@ impl ContainerQueryContainer {
                     self.identity.node_id
                 ))
             })?;
+        self.measure_placement(placement)
+    }
+
+    fn validate(&self) -> Result<(), ContainerQueryError> {
+        self.identity.validate()?;
+        validate_name(self.name.as_deref(), "container name")
+    }
+
+    fn measure_placement(
+        &self,
+        placement: &LayoutPlacement,
+    ) -> Result<ContainerQueryMeasurement, ContainerQueryError> {
         if placement.is_overlay {
             return Err(ContainerQueryError::invalid("overlays cannot establish query containers"));
         }
@@ -151,7 +163,7 @@ impl ContainerQueryMeasurement {
     ///
     /// # Errors
     ///
-    /// Returns an error when the placement is an overlay or has an invalid identity/name.
+    /// Returns an error when the placement is an overlay or has invalid identity, geometry, or name.
     pub fn from_placement(
         placement: &LayoutPlacement,
         name: Option<String>,
@@ -162,6 +174,7 @@ impl ContainerQueryMeasurement {
         let identity = ContainerIdentity::new(placement.id, placement.generation);
         identity.validate()?;
         validate_name(name.as_deref(), "container name")?;
+        validate_placement_fields(placement)?;
         Ok(Self {
             identity,
             name,
@@ -445,7 +458,7 @@ impl Default for ContainerQueryLimits {
     }
 }
 
-/// Why a query depends on one measured container.
+/// Why a query depends on one measured container or inspected ancestor.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ContainerQueryDependencyKind {
     /// Predicate thresholds depend on the container's inner size.
@@ -465,7 +478,7 @@ pub struct ContainerQueryDependency {
     pub query_id: u64,
     /// Query consumer identity.
     pub consumer: ContainerIdentity,
-    /// Measured container identity.
+    /// Measured container or inspected ancestor identity.
     pub container: ContainerIdentity,
     /// Dependency dimension.
     pub kind: ContainerQueryDependencyKind,
@@ -496,7 +509,7 @@ impl ContainerQueryDependencies {
         self.entries.is_empty()
     }
 
-    /// Return query IDs whose measured container identity changed.
+    /// Return query IDs whose structural, naming, size, or generation dependency changed.
     pub fn affected_queries(&self, changed: &[ContainerIdentity]) -> BTreeSet<u64> {
         self.entries
             .iter()
@@ -507,9 +520,20 @@ impl ContainerQueryDependencies {
             .collect()
     }
 
-    /// Return consumer identities affected by changed sizes or generations.
+    fn affected_queries_for_size(&self, changed: &[ContainerIdentity]) -> BTreeSet<u64> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry.kind == ContainerQueryDependencyKind::Size
+                    && changed.iter().any(|identity| identity.node_id == entry.container.node_id)
+            })
+            .map(|entry| entry.query_id)
+            .collect()
+    }
+
+    /// Return consumer identities affected by changed container sizes.
     pub fn invalidated(&self, changed: &[ContainerIdentity]) -> BTreeSet<ContainerIdentity> {
-        self.consumers_for_queries(&self.affected_queries(changed))
+        self.consumers_for_queries(&self.affected_queries_for_size(changed))
     }
 
     /// Return consumers affected by a retained node generation change.
@@ -555,7 +579,7 @@ pub struct ContainerQueryState {
     pub measurements: BTreeMap<ContainerIdentity, LayoutSize>,
     /// Active conjunctive predicates in stable query/predicate order.
     pub active_predicates: BTreeMap<u64, BTreeSet<ContainerQueryPredicate>>,
-    /// Resolved dependency edges, including named/nesting identity.
+    /// Resolution dependency edges, including unresolved named/nesting searches.
     pub dependencies: ContainerQueryDependencies,
 }
 
@@ -606,14 +630,14 @@ impl ContainerQueryEvaluation {
         }
         for (identity, size) in &self.measurements {
             if previous.measurements.get(identity) != Some(size) {
-                queries.extend(self.dependencies.affected_queries(&[*identity]));
-                queries.extend(previous.dependencies.affected_queries(&[*identity]));
+                queries.extend(self.dependencies.affected_queries_for_size(&[*identity]));
+                queries.extend(previous.dependencies.affected_queries_for_size(&[*identity]));
             }
         }
         for identity in previous.measurements.keys() {
             if !self.measurements.contains_key(identity) {
-                queries.extend(self.dependencies.affected_queries(&[*identity]));
-                queries.extend(previous.dependencies.affected_queries(&[*identity]));
+                queries.extend(self.dependencies.affected_queries_for_size(&[*identity]));
+                queries.extend(previous.dependencies.affected_queries_for_size(&[*identity]));
             }
         }
         for identity in self.measurements.keys() {
@@ -753,6 +777,7 @@ struct StableRecord {
 struct LayoutIdentity {
     viewport: crate::LayoutViewport,
     placements: Vec<LayoutPlacement>,
+    active_conditions: Vec<String>,
 }
 
 /// Bounded container-query evaluator and fixed-point runtime.
@@ -830,7 +855,14 @@ impl ContainerQueryRuntime {
         let mut measured = BTreeMap::new();
         let mut measurements = BTreeMap::new();
         for container in containers {
-            let measurement = container.measure(layout)?;
+            container.validate()?;
+            let placement = placements.get(&container.identity.node_id).ok_or_else(|| {
+                ContainerQueryError::missing(format!(
+                    "query container {} is absent from the solved layout",
+                    container.identity.node_id
+                ))
+            })?;
+            let measurement = container.measure_placement(placement)?;
             if measurement.inner_size.width > MAX_LAYOUT_DIMENSION
                 || measurement.inner_size.height > MAX_LAYOUT_DIMENSION
             {
@@ -1082,7 +1114,11 @@ pub type QueryContainerMeasurement = ContainerQueryMeasurement;
 
 fn layout_identity(layout: &LayoutResult) -> Result<LayoutIdentity, ContainerQueryError> {
     validate_layout(layout)?;
-    Ok(LayoutIdentity { viewport: layout.viewport, placements: layout.placements.clone() })
+    Ok(LayoutIdentity {
+        viewport: layout.viewport,
+        placements: layout.placements.clone(),
+        active_conditions: layout.active_conditions.clone(),
+    })
 }
 
 fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
@@ -1092,20 +1128,35 @@ fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
             "solved layout viewport exceeds the maximum layout dimension",
         ));
     }
-    let maximum = MAX_CONTAINER_QUERY_CONTAINERS.saturating_add(MAX_CONTAINER_QUERY_CONTAINERS);
+    let maximum = MAX_CONTAINER_QUERY_CONTAINERS.saturating_mul(2);
     if layout.placements.len() > maximum {
         return Err(ContainerQueryError::limit(format!(
             "solved layout placement count {} exceeds maximum {maximum}",
             layout.placements.len()
         )));
     }
+    if layout.placements.is_empty() {
+        return Err(ContainerQueryError::invalid(
+            "solved layout must contain one retained root placement",
+        ));
+    }
+    let viewport = crate::LayoutRect {
+        x: 0,
+        y: 0,
+        width: layout.viewport.columns,
+        height: layout.viewport.rows,
+    };
     let mut ids = BTreeSet::new();
-    let mut retained = BTreeMap::new();
+    let mut retained = BTreeSet::new();
+    let mut ancestors = Vec::new();
+    let mut retained_count = 0_usize;
+    let mut overlay_count = 0_usize;
     let mut overlay_started = false;
     for (source_order, placement) in layout.placements.iter().enumerate() {
-        if placement.id == 0 || placement.generation == 0 {
+        validate_placement_fields(placement)?;
+        if placement.clipped_rect.is_some_and(|clipped| !contains_rect(viewport, clipped)) {
             return Err(ContainerQueryError::invalid(
-                "solved layout IDs and generations must be non-zero",
+                "solved layout clipped rectangle exceeds its viewport",
             ));
         }
         if !ids.insert(placement.id) {
@@ -1119,66 +1170,163 @@ fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
                 "solved layout source order must match placement order",
             ));
         }
-        validate_rect(placement.rect, "solved layout rectangle")?;
-        validate_rect(placement.content_rect, "solved layout content rectangle")?;
-        if let Some(clipped) = placement.clipped_rect {
-            validate_rect(clipped, "solved layout clipped rectangle")?;
-        }
-        if placement.scroll_extent.width > MAX_LAYOUT_DIMENSION
-            || placement.scroll_extent.height > MAX_LAYOUT_DIMENSION
-            || placement.scroll_offset.columns > placement.scroll_extent.width
-            || placement.scroll_offset.rows > placement.scroll_extent.height
-        {
-            return Err(ContainerQueryError::limit(
-                "solved layout scroll dimensions exceed the query bound",
-            ));
-        }
-        if placement.visible
-            != placement.clipped_rect.is_some_and(|rect| rect.width > 0 && rect.height > 0)
-        {
-            return Err(ContainerQueryError::invalid(
-                "solved layout visibility disagrees with its clipped rectangle",
-            ));
-        }
         if placement.is_overlay {
             overlay_started = true;
-            if placement.owner_id.is_none() || placement.content_rect != placement.rect {
-                return Err(ContainerQueryError::invalid(
-                    "overlay placement must have an owner and its content rectangle",
-                ));
-            }
-            let owner_id = placement.owner_id.unwrap_or_default();
-            if !retained.contains_key(&owner_id) {
-                return Err(ContainerQueryError::invalid(format!(
-                    "overlay owner {owner_id} is absent from retained placements"
+            overlay_count = overlay_count.saturating_add(1);
+            if overlay_count > MAX_CONTAINER_QUERY_CONTAINERS {
+                return Err(ContainerQueryError::limit(format!(
+                    "solved layout overlay count {overlay_count} exceeds maximum {MAX_CONTAINER_QUERY_CONTAINERS}"
                 )));
             }
+            validate_overlay(placement, &retained)?;
         } else {
+            retained_count = retained_count.saturating_add(1);
+            if retained_count > MAX_CONTAINER_QUERY_CONTAINERS {
+                return Err(ContainerQueryError::limit(format!(
+                    "solved layout retained count {retained_count} exceeds maximum {MAX_CONTAINER_QUERY_CONTAINERS}"
+                )));
+            }
             if overlay_started {
                 return Err(ContainerQueryError::invalid(
                     "retained placements must precede overlay placements",
                 ));
             }
-            if source_order == 0 {
-                if placement.owner_id.is_some() {
-                    return Err(ContainerQueryError::invalid(
-                        "the first retained placement must be the root",
-                    ));
-                }
-            } else {
-                let Some(owner_id) = placement.owner_id else {
-                    return Err(ContainerQueryError::invalid(
-                        "non-root retained placements require an owner",
-                    ));
-                };
-                if !retained.contains_key(&owner_id) {
-                    return Err(ContainerQueryError::invalid(format!(
-                        "retained owner {owner_id} is absent or appears after its child"
-                    )));
-                }
-            }
-            retained.insert(placement.id, source_order);
+            validate_retained(placement, source_order, &mut ancestors)?;
+            retained.insert(placement.id);
         }
+    }
+    Ok(())
+}
+
+fn validate_overlay(
+    placement: &LayoutPlacement,
+    retained: &BTreeSet<u64>,
+) -> Result<(), ContainerQueryError> {
+    if placement.generation != 1
+        || placement.owner_id.is_none()
+        || placement.content_rect != placement.rect
+        || placement.scroll_extent
+            != (LayoutSize { width: placement.rect.width, height: placement.rect.height })
+        || placement.scroll_offset != crate::LayoutScroll::default()
+        || placement.scroll_axes != crate::LayoutScrollAxes::default()
+    {
+        return Err(ContainerQueryError::invalid(
+            "overlay placement fields disagree with the solved overlay contract",
+        ));
+    }
+    let owner_id = placement.owner_id.unwrap_or_default();
+    if !retained.contains(&owner_id) {
+        return Err(ContainerQueryError::invalid(format!(
+            "overlay owner {owner_id} is absent from retained placements"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_retained(
+    placement: &LayoutPlacement,
+    source_order: usize,
+    ancestors: &mut Vec<u64>,
+) -> Result<(), ContainerQueryError> {
+    if source_order == 0 {
+        ancestors.push(placement.id);
+        return Ok(());
+    }
+    let Some(owner_id) = placement.owner_id else {
+        return Err(ContainerQueryError::invalid("non-root retained placements require an owner"));
+    };
+    let Some(owner_index) = ancestors.iter().rposition(|candidate| *candidate == owner_id) else {
+        return Err(ContainerQueryError::invalid(format!(
+            "retained owner {owner_id} is absent from the current preorder ancestry"
+        )));
+    };
+    ancestors.truncate(owner_index.saturating_add(1));
+    if ancestors.len() >= crate::MAX_LAYOUT_DEPTH {
+        return Err(ContainerQueryError::limit(format!(
+            "solved layout owner depth {} exceeds maximum {}",
+            ancestors.len().saturating_add(1),
+            crate::MAX_LAYOUT_DEPTH
+        )));
+    }
+    ancestors.push(placement.id);
+    Ok(())
+}
+
+fn validate_placement_fields(placement: &LayoutPlacement) -> Result<(), ContainerQueryError> {
+    if placement.id == 0 || placement.generation == 0 {
+        return Err(ContainerQueryError::invalid(
+            "solved layout IDs and generations must be non-zero",
+        ));
+    }
+    if !placement.is_overlay
+        && (placement.z_index != 0 || (placement.source_order == 0) != placement.owner_id.is_none())
+    {
+        return Err(ContainerQueryError::invalid(
+            "retained placement ownership or paint order disagrees with its source order",
+        ));
+    }
+    validate_rect(placement.rect, "solved layout rectangle")?;
+    validate_rect(placement.content_rect, "solved layout content rectangle")?;
+    if !contains_axis(
+        placement.rect.x,
+        placement.rect.width,
+        placement.content_rect.x,
+        placement.content_rect.width,
+    ) || !contains_axis(
+        placement.rect.y,
+        placement.rect.height,
+        placement.content_rect.y,
+        placement.content_rect.height,
+    ) {
+        return Err(ContainerQueryError::invalid(
+            "solved layout content rectangle exceeds its border box",
+        ));
+    }
+    if let Some(clipped) = placement.clipped_rect {
+        validate_rect(clipped, "solved layout clipped rectangle")?;
+        if clipped.width == 0 || clipped.height == 0 || !contains_rect(placement.rect, clipped) {
+            return Err(ContainerQueryError::invalid(
+                "solved layout clipped rectangle must be non-empty and within its border box",
+            ));
+        }
+    }
+    if placement.visible != placement.clipped_rect.is_some() {
+        return Err(ContainerQueryError::invalid(
+            "solved layout visibility disagrees with its clipped rectangle",
+        ));
+    }
+    if placement.scroll_extent.width > MAX_LAYOUT_DIMENSION
+        || placement.scroll_extent.height > MAX_LAYOUT_DIMENSION
+        || placement.scroll_offset.columns > placement.scroll_extent.width
+        || placement.scroll_offset.rows > placement.scroll_extent.height
+    {
+        return Err(ContainerQueryError::limit(
+            "solved layout scroll dimensions exceed the query bound",
+        ));
+    }
+    if placement.scroll_extent.width < placement.content_rect.width
+        || placement.scroll_extent.height < placement.content_rect.height
+    {
+        return Err(ContainerQueryError::invalid(
+            "solved layout scroll extent is smaller than its content viewport",
+        ));
+    }
+    let invalid_columns = if placement.scroll_axes.columns {
+        placement.scroll_offset.columns
+            > placement.scroll_extent.width.saturating_sub(placement.content_rect.width)
+    } else {
+        placement.scroll_offset.columns != 0
+    };
+    let invalid_rows = if placement.scroll_axes.rows {
+        placement.scroll_offset.rows
+            > placement.scroll_extent.height.saturating_sub(placement.content_rect.height)
+    } else {
+        placement.scroll_offset.rows != 0
+    };
+    if invalid_columns || invalid_rows {
+        return Err(ContainerQueryError::invalid(
+            "solved layout scroll offset disagrees with its extent and enabled axes",
+        ));
     }
     Ok(())
 }
@@ -1194,6 +1342,18 @@ fn validate_rect(rect: crate::LayoutRect, label: &str) -> Result<(), ContainerQu
         return Err(ContainerQueryError::limit(format!("{label} origin exceeds layout bounds")));
     }
     Ok(())
+}
+
+fn contains_axis(outer_start: i32, outer_size: u32, inner_start: i32, inner_size: u32) -> bool {
+    inner_size == 0
+        || (inner_start >= outer_start
+            && i64::from(inner_start) + i64::from(inner_size)
+                <= i64::from(outer_start) + i64::from(outer_size))
+}
+
+fn contains_rect(outer: crate::LayoutRect, inner: crate::LayoutRect) -> bool {
+    contains_axis(outer.x, outer.width, inner.x, inner.width)
+        && contains_axis(outer.y, outer.height, inner.y, inner.height)
 }
 
 fn placements_by_id(
@@ -1368,8 +1528,8 @@ impl From<LayoutError> for ContainerQueryError {
 mod tests {
     use super::*;
     use crate::{
-        LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutOverflow, LayoutRequest,
-        LayoutScroll, LayoutViewport,
+        LayoutAdapter, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
+        LayoutOverlay, LayoutRequest, LayoutScroll, LayoutViewport,
     };
 
     fn layout(root: LayoutNode, columns: u32, rows: u32) -> LayoutResult {
@@ -1420,6 +1580,7 @@ mod tests {
             )
             .expect("stable query should resolve");
         assert!(result.is_stable());
+        assert_eq!(result.passes, 2);
         assert!(result.evaluation.is_active(7));
         assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 5);
     }
@@ -1542,7 +1703,11 @@ mod tests {
             )
             .expect("oscillation should return a fallback result");
         assert!(result.used_fallback());
-        assert!(matches!(result.diagnostic, Some(ContainerQueryDiagnostic::Oscillation { .. })));
+        assert_eq!(
+            result.diagnostic,
+            Some(ContainerQueryDiagnostic::Oscillation { first_pass: 0, repeated_pass: 2 })
+        );
+        assert_eq!(result.passes, 3);
         assert!(result.evaluation.active_queries().is_empty());
         assert_eq!(result.layout.geometry_hash(), initial.geometry_hash());
     }
@@ -1551,6 +1716,7 @@ mod tests {
     fn pass_cap_returns_deterministic_fallback_without_looping() {
         let (child, query) = child_query(1, 1);
         let initial = layout(row_root(4, 1, child), 4, 1);
+        let initial_geometry = initial.geometry_hash();
         let limits = ContainerQueryLimits::new(4, 4, 4, 2).expect("bounded pass limits");
         let mut runtime = ContainerQueryRuntime::with_limits(limits).expect("runtime limits");
         let result = runtime
@@ -1562,8 +1728,47 @@ mod tests {
                 |_evaluation| Ok(layout(row_root(3, 1, LayoutNode::new(2)), 3, 1)),
             )
             .expect("pass cap should return fallback");
-        assert!(matches!(result.diagnostic, Some(ContainerQueryDiagnostic::PassLimit { .. })));
+        assert_eq!(
+            result.diagnostic,
+            Some(ContainerQueryDiagnostic::PassLimit { passes: 2, max_passes: 2 })
+        );
         assert_eq!(result.passes, 2);
+        assert_eq!(result.layout.geometry_hash(), initial_geometry);
+        assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 4);
+        assert!(result.evaluation.active_queries().is_empty());
+    }
+
+    #[test]
+    fn longer_cycle_reports_deterministic_passes_and_initial_fallback() {
+        let (child, query) = child_query(1, 1);
+        let initial = layout(row_root(4, 1, child), 4, 1);
+        let initial_geometry = initial.geometry_hash();
+        let mut runtime = ContainerQueryRuntime::with_limits(
+            ContainerQueryLimits::new(4, 4, 4, 5).expect("bounded pass limits"),
+        )
+        .expect("runtime limits");
+        let mut pass = 0_usize;
+        let result = runtime
+            .stabilize(
+                initial,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+                |_| {
+                    let width = [3, 2, 4][pass];
+                    pass = pass.saturating_add(1);
+                    Ok(layout(row_root(width, 1, LayoutNode::new(2)), width, 1))
+                },
+            )
+            .expect("cycle should return fallback");
+        assert_eq!(
+            result.diagnostic,
+            Some(ContainerQueryDiagnostic::Cycle { first_pass: 0, repeated_pass: 3 })
+        );
+        assert_eq!(result.passes, 4);
+        assert_eq!(result.layout.geometry_hash(), initial_geometry);
+        assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 4);
+        assert!(result.evaluation.active_queries().is_empty());
     }
 
     #[test]
@@ -1601,6 +1806,44 @@ mod tests {
         assert!(result.used_fallback());
         assert_eq!(result.layout.placements[0].rect.width, 5);
         assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 5);
+        assert!(result.evaluation.active_queries().is_empty());
+    }
+
+    #[test]
+    fn changed_active_conditions_cannot_reuse_same_geometry_stable_fallback() {
+        let (child, query) = child_query(4, 1);
+        let initial = layout(row_root(8, 1, child), 8, 1);
+        let mut runtime = ContainerQueryRuntime::new();
+        let stable_layout = initial.clone();
+        runtime
+            .stabilize(
+                initial,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                std::slice::from_ref(&query),
+                1,
+                |_| Ok::<_, ContainerQueryError>(stable_layout.clone()),
+            )
+            .expect("initial query should stabilize");
+
+        let mut conditioned = stable_layout;
+        conditioned.active_conditions.push(String::from("wide"));
+        let mut flip = false;
+        let result = runtime
+            .stabilize(
+                conditioned,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+                |_| {
+                    flip = !flip;
+                    let width = if flip { 3 } else { 8 };
+                    Ok(layout(row_root(width, 1, LayoutNode::new(2)), width, 1))
+                },
+            )
+            .expect("condition change should use the current request fallback");
+        assert!(result.used_fallback());
+        assert_eq!(result.layout.active_conditions, ["wide"]);
+        assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 8);
         assert!(result.evaluation.active_queries().is_empty());
     }
 
@@ -1667,6 +1910,275 @@ mod tests {
             .expect("nearer named container should resolve");
         assert!(nearer.dependencies.iter().any(|edge| edge.container.node_id == 2));
         assert!(nearer.invalidated_consumers(&resolved).contains(&ContainerIdentity::new(3, 1)));
+    }
+
+    #[test]
+    fn nearest_introduction_and_reparenting_invalidate_the_consumer() {
+        let mut leaf = LayoutNode::new(3);
+        leaf.width = LayoutLength::fixed(1);
+        let mut inner = row_root(5, 1, leaf.clone());
+        inner.id = 2;
+        let nested = layout(row_root(10, 1, inner.clone()), 10, 1);
+        let query = ContainerQuery::new(
+            12,
+            ContainerIdentity::new(3, 1),
+            ContainerQueryTarget::nearest(),
+            vec![ContainerQueryPredicate::min_width(1)],
+        );
+        let runtime = ContainerQueryRuntime::new();
+        let unresolved = runtime
+            .evaluate(&nested, &[], std::slice::from_ref(&query), 1)
+            .expect("nearest query should be unresolved without declarations");
+        let containers = [
+            ContainerQueryContainer::new(ContainerIdentity::new(1, 1)),
+            ContainerQueryContainer::new(ContainerIdentity::new(2, 1)),
+        ];
+        let resolved = runtime
+            .evaluate(&nested, &containers, std::slice::from_ref(&query), 1)
+            .expect("nearest query should resolve after declaration");
+        assert!(resolved.invalidated_consumers(&unresolved).contains(&query.consumer));
+
+        inner.children.clear();
+        let mut reparented_root = row_root(10, 1, inner);
+        reparented_root.children.push(leaf);
+        let reparented = layout(reparented_root, 10, 1);
+        let moved = runtime
+            .evaluate(&reparented, &containers, std::slice::from_ref(&query), 1)
+            .expect("reparented query should resolve against the root");
+        assert!(moved.invalidated_consumers(&resolved).contains(&query.consumer));
+        assert!(moved.dependencies.iter().any(|edge| {
+            edge.query_id == query.id
+                && edge.container.node_id == 1
+                && edge.kind == ContainerQueryDependencyKind::Size
+        }));
+    }
+
+    #[test]
+    fn unselected_ancestor_resize_does_not_invalidate_named_or_identity_queries() {
+        let mut leaf = LayoutNode::new(3);
+        leaf.width = LayoutLength::fixed(1);
+        let mut inner = row_root(5, 1, leaf.clone());
+        inner.id = 2;
+        let initial = layout(row_root(10, 1, inner), 10, 1);
+        let queries = [
+            ContainerQuery::new(
+                13,
+                ContainerIdentity::new(3, 1),
+                ContainerQueryTarget::named("shell"),
+                vec![ContainerQueryPredicate::min_width(10)],
+            ),
+            ContainerQuery::new(
+                14,
+                ContainerIdentity::new(3, 1),
+                ContainerQueryTarget::identity(ContainerIdentity::new(1, 1)),
+                vec![ContainerQueryPredicate::min_width(10)],
+            ),
+        ];
+        let containers = [
+            ContainerQueryContainer::named(ContainerIdentity::new(1, 1), "shell"),
+            ContainerQueryContainer::named(ContainerIdentity::new(2, 1), "panel"),
+        ];
+        let runtime = ContainerQueryRuntime::new();
+        let first = runtime
+            .evaluate(&initial, &containers, &queries, 1)
+            .expect("queries should resolve to the root");
+
+        let mut resized_inner = row_root(3, 1, leaf);
+        resized_inner.id = 2;
+        let resized = layout(row_root(10, 1, resized_inner), 10, 1);
+        let second = runtime
+            .evaluate(&resized, &containers, &queries, 1)
+            .expect("resized unselected ancestor should remain inspectable");
+        assert_ne!(first.measurements, second.measurements);
+        assert!(second.dependencies.invalidated(&[ContainerIdentity::new(2, 1)]).is_empty());
+        assert_eq!(
+            second.dependencies.invalidated(&[ContainerIdentity::new(1, 1)]),
+            [ContainerIdentity::new(3, 1)].into_iter().collect()
+        );
+        assert!(second.invalidated_consumers(&first).is_empty());
+    }
+
+    #[test]
+    fn public_measurement_boundaries_reject_malformed_layouts_and_placements() {
+        let solved = layout(row_root(4, 1, LayoutNode::new(2)), 4, 1);
+        let container = ContainerQueryContainer::new(ContainerIdentity::new(1, 1));
+
+        let mut malformed_layout = solved.clone();
+        malformed_layout.placements[1].generation = 0;
+        assert_eq!(
+            container
+                .measure(&malformed_layout)
+                .expect_err("the complete public layout must be validated")
+                .kind(),
+            ContainerQueryErrorKind::InvalidInput
+        );
+
+        let mut malformed_placement = solved.placements[0];
+        malformed_placement.content_rect.width = MAX_LAYOUT_DIMENSION.saturating_add(1);
+        assert_eq!(
+            ContainerQueryMeasurement::from_placement(&malformed_placement, None)
+                .expect_err("standalone placement geometry must be bounded")
+                .kind(),
+            ContainerQueryErrorKind::LimitExceeded
+        );
+    }
+
+    #[test]
+    fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
+        let solved = layout(LayoutNode::new(1), 4, 1);
+        let root = solved.placements[0];
+
+        let mut retained = Vec::with_capacity(MAX_CONTAINER_QUERY_CONTAINERS.saturating_add(1));
+        for source_order in 0..=MAX_CONTAINER_QUERY_CONTAINERS {
+            retained.push(LayoutPlacement {
+                id: u64::try_from(source_order).unwrap_or(u64::MAX).saturating_add(1),
+                owner_id: (source_order != 0).then_some(1),
+                source_order,
+                ..root
+            });
+        }
+        let overfull_retained = LayoutResult {
+            viewport: solved.viewport,
+            placements: retained,
+            active_conditions: Vec::new(),
+        };
+        assert_eq!(
+            ContainerQueryRuntime::new()
+                .evaluate(&overfull_retained, &[], &[], 1)
+                .expect_err("retained placement count must be bounded independently")
+                .kind(),
+            ContainerQueryErrorKind::LimitExceeded
+        );
+
+        let mut request =
+            LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(1));
+        request.overlays.push(LayoutOverlay {
+            id: 2,
+            owner_id: 1,
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+            z_index: 1,
+            clip_to_owner: false,
+        });
+        let with_overlay =
+            LayoutAdapter::new().solve(&request).expect("overlay fixture should solve");
+        ContainerQueryRuntime::new()
+            .evaluate(&with_overlay, &[], &[], 1)
+            .expect("valid solved overlay layout should be admitted");
+        let overlay = with_overlay.placements[1];
+        let mut overlays = vec![root];
+        for offset in 0..=MAX_CONTAINER_QUERY_CONTAINERS {
+            let source_order = offset.saturating_add(1);
+            overlays.push(LayoutPlacement {
+                id: u64::try_from(source_order).unwrap_or(u64::MAX).saturating_add(1),
+                source_order,
+                ..overlay
+            });
+        }
+        let overfull_overlays = LayoutResult {
+            viewport: solved.viewport,
+            placements: overlays,
+            active_conditions: Vec::new(),
+        };
+        assert_eq!(
+            ContainerQueryRuntime::new()
+                .evaluate(&overfull_overlays, &[], &[], 1)
+                .expect_err("overlay placement count must be bounded independently")
+                .kind(),
+            ContainerQueryErrorKind::LimitExceeded
+        );
+
+        let mut malformed_overlay = with_overlay;
+        malformed_overlay.placements[1].generation = 2;
+        assert_eq!(
+            ContainerQueryRuntime::new()
+                .evaluate(&malformed_overlay, &[], &[], 1)
+                .expect_err("overlay generation must match the solved contract")
+                .kind(),
+            ContainerQueryErrorKind::InvalidInput
+        );
+
+        let mut malformed_preorder = LayoutResult {
+            viewport: solved.viewport,
+            placements: vec![root; 4],
+            active_conditions: Vec::new(),
+        };
+        for (source_order, placement) in malformed_preorder.placements.iter_mut().enumerate() {
+            placement.id = u64::try_from(source_order).unwrap_or(u64::MAX).saturating_add(1);
+            placement.owner_id = match source_order {
+                0 => None,
+                1 | 2 => Some(1),
+                _ => Some(2),
+            };
+            placement.source_order = source_order;
+        }
+        assert_eq!(
+            ContainerQueryRuntime::new()
+                .evaluate(&malformed_preorder, &[], &[], 1)
+                .expect_err("ownership must agree with preorder traversal")
+                .kind(),
+            ContainerQueryErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn fractional_scroll_viewport_retains_its_local_scroll_range() {
+        let mut wide_child = row_root(3, 1, LayoutNode::new(4));
+        wide_child.id = 3;
+        let mut overflow_child = row_root(1, 1, wide_child);
+        overflow_child.id = 2;
+        overflow_child.overflow = LayoutOverflow::Scroll;
+        overflow_child.scroll.columns = 2;
+        let mut fractional_root = row_root(2, 1, overflow_child);
+        fractional_root.justify = LayoutJustify::Center;
+        let fractional = layout(fractional_root, 2, 1);
+        let placement = fractional
+            .placements
+            .iter()
+            .find(|placement| placement.id == 2)
+            .expect("fractional scroll placement");
+        assert_eq!(placement.content_rect.width, 2);
+        assert_eq!(placement.scroll_extent.width, 4);
+        assert_eq!(placement.scroll_offset.columns, 2);
+        ContainerQueryRuntime::new()
+            .evaluate(&fractional, &[], &[], 1)
+            .expect("fractional local scroll viewport should remain valid");
+    }
+
+    #[test]
+    fn public_layout_validation_rejects_incoherent_clip_extent_and_offsets() {
+        let runtime = ContainerQueryRuntime::new();
+        let mut outside_viewport = layout(row_root(5, 1, LayoutNode::new(2)), 4, 1);
+        outside_viewport.placements[0].clipped_rect =
+            Some(crate::LayoutRect { x: 4, y: 0, width: 1, height: 1 });
+
+        let solved = layout(row_root(4, 1, LayoutNode::new(2)), 4, 1);
+        let mut undersized_extent = solved.clone();
+        undersized_extent.placements[0].scroll_extent.width = 3;
+
+        let mut disabled_offset = solved.clone();
+        disabled_offset.placements[0].scroll_axes.columns = false;
+        disabled_offset.placements[0].scroll_extent.width = 5;
+        disabled_offset.placements[0].scroll_offset.columns = 1;
+
+        let mut excessive_offset = solved;
+        excessive_offset.placements[0].scroll_axes.columns = true;
+        excessive_offset.placements[0].scroll_extent.width = 5;
+        excessive_offset.placements[0].scroll_offset.columns = 2;
+
+        for (malformed, expected) in [
+            (outside_viewport, "clip must stay inside the viewport"),
+            (undersized_extent, "extent must cover the content viewport"),
+            (disabled_offset, "disabled axes must have zero offsets"),
+            (excessive_offset, "enabled offsets must fit the scroll range"),
+        ] {
+            assert_eq!(
+                runtime.evaluate(&malformed, &[], &[], 1).expect_err(expected).kind(),
+                ContainerQueryErrorKind::InvalidInput
+            );
+        }
     }
 
     #[test]

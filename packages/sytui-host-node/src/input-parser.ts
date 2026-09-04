@@ -79,6 +79,7 @@ export class InputParser extends InputParserBase {
   }
 
   protected processByte(byte: number, timestamp: number): boolean {
+    if (this.consumePasteRecoveryByte(byte, timestamp)) return true;
     if (this.consumeTimeoutRecoveryByte(byte)) return true;
     if (this.state === "paste") return this.processPasteByte(byte);
     if (this.state === "paste-discard") return this.processPasteDiscardByte(byte);
