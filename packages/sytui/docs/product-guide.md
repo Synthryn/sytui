@@ -302,9 +302,19 @@ and token-length limits. A custom highlighter is called only for an admitted
 fenced block and must return bounded token data.
 
 `RichText`, `Transcript`, `LogViewer`, `Diff`, and `Chart` use the same
-renderer-neutral content boundary. Transcripts and logs retain bounded tails;
-diffs bound source lines and intra-line work; charts retain a text value summary
-so a 20-column or no-color view remains useful.
+renderer-neutral content boundary. Ordinary body text stays on the native
+terminal path and is selectable/searchable without a hidden duplicate. Rich
+content models expose bounded copy/search text alongside source ranges; set
+`selectable: false` only for deliberate chrome such as line numbers or list
+markers. Transcripts and logs retain bounded tails; diffs bound source lines
+and intra-line work; charts retain a text value summary so a 20-column or
+no-color view remains useful.
+
+PaintIR text can be promoted to raster output when compositing requires it.
+Raster text is not terminal-selectable, so its first-party chart path retains a
+bounded semantic text value and an explicit limitation disclosure for framework
+copy/search. This metadata is not an OS accessibility bridge, and unsupported
+desktop or screen-reader behavior must not be inferred from it.
 
 ## Media and capability fallback
 
@@ -392,14 +402,16 @@ physical PTY test.
 
 ## Accessibility
 
-Accessibility semantics are authored and owned by the TypeScript host. Every
-interactive surface needs a stable accessible name and a route that can be
-reached by keyboard and pointer input when pointer input is supported. Use
-semantic labels and values instead of terminal escape sequences. A disabled
-control keeps its semantic identity but does not dispatch. Empty and failure
-surfaces retain a useful name and message. Focus state, selected state,
-expanded state, relationships, and live announcements are represented in the
-same projection as the rendered component.
+Accessibility semantics use the Rust-owned `accessibility:0.4` contract and
+its generated TypeScript, Python, and Go projections. Frontends author the
+component tree and state; the shared projection carries the role, accessible
+name, description, value, checked/disabled/expanded/selected state,
+relationships, and live-region policy. Every interactive surface needs a
+stable accessible name and a route that can be reached by keyboard and pointer
+input when pointer input is supported. A disabled control keeps its semantic
+identity but does not dispatch. Empty and failure surfaces retain a useful name
+and message. The [closed accessibility schema](../../spec/sytui/schemas/accessibility.schema.json)
+defines the wire fields and limits.
 
 For a headless semantic view, project source nodes and open a bounded text
 view:
@@ -434,9 +446,20 @@ actions, ranges, bounds, and limits. Sensitive nodes retain role and name but
 do not expose their value or text. A new session generation, recovery, or
 explicit full resync emits a complete projection; an incremental render emits
 only changed live announcements. `openAccessibilityView` marks the focused
-record with `> ` and caps the returned lines. This is a semantic contract for
-test and integration adapters, not a claim that SyTUI invokes an operating
-system accessibility API.
+record with `> ` and caps the returned lines. Cell output and native text keep
+their semantic owners and text channels; raster promotion keeps the same
+metadata and semantic/copy/search text instead of creating an inaccessible
+pixel-only duplicate. The 20-column and no-Unicode forms therefore remain
+semantic projections, not alternate accessibility models.
+
+This is framework semantic metadata and a bounded textual view. It is **not**
+OS screen-reader parity: SyTUI does not itself publish UIAutomation, AT-SPI,
+AccessKit, or another platform accessibility tree. The optional
+`AccessibilityNativeHost` is an injected cooperating-host seam and its
+presence is not evidence that a terminal, PTY, SSH route, or emulator exposes
+screen-reader APIs. Without such a separately implemented bridge, consumers
+must use the semantic snapshot or textual projection and must not claim
+UIAutomation/AT-SPI support.
 
 Compound surfaces keep their relationships explicit: tabs reference their
 tablist and active panel, grids reference their header and visible rows,

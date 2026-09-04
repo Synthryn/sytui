@@ -3,6 +3,7 @@ import {
   Text as NativeText,
   View as NativeView,
   retainInputController,
+  type UIChild,
   type UICommonProps,
   type UIElement,
 } from "@sytui/jsx";
@@ -10,6 +11,7 @@ import type { UnicodeProfileId } from "@sytui/core";
 import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   appendEmphasis,
+  cells,
   disableBindings,
   fraction,
   mergeInteraction,
@@ -23,10 +25,18 @@ import {
 import {
   actionBindings,
   appendPointerRoutes,
+  applyPartStyle,
   applyPartStyleToChild,
+  boundedComponentId,
   cleanProps,
 } from "./component-utils.ts";
-import type { CatalogueComponent, ButtonProps, InputProps, TextProps } from "./component-types.ts";
+import type {
+  CatalogueComponent,
+  ButtonProps,
+  InputProps,
+  TextProps,
+  UIPartStyles,
+} from "./component-types.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
@@ -83,7 +93,8 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
 };
 
 export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement => {
-  const { tone = "default", ...rest } = props;
+  // Catalogue text is content by default; chrome callers opt out explicitly.
+  const { tone = "default", selectable = true, ...rest } = props;
   const style =
     tone === "muted"
       ? mergePaint(rest.style, {
@@ -101,7 +112,7 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
                   : undefined;
           return foreground === undefined ? rest.style : mergePaint(rest.style, { foreground });
         })();
-  return NativeText(cleanProps({ ...rest, style }));
+  return NativeText(cleanProps({ ...rest, selectable, style }));
 };
 
 export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElement => {
@@ -265,87 +276,303 @@ export const Radio: CatalogueComponent<RadioProps> = (props: RadioProps): UIElem
   );
 };
 
+export type SwitchPartStyles = UIPartStyles<"root" | "track" | "thumb" | "label">;
+
 export interface SwitchProps extends UICommonProps {
   readonly label?: string;
+  /** Controlled state. `defaultChecked` supplies the initial projection. */
   readonly checked?: boolean;
+  readonly defaultChecked?: boolean;
   readonly disabled?: boolean;
   /** Loading switches retain their state but cannot be activated. */
   readonly loading?: boolean;
   /** Bounded validation text included in the control's accessible description. */
   readonly error?: string;
+  /** Keep the state marker readable when colour is unavailable. */
+  readonly noColor?: boolean;
+  /** Render only the deterministic text/cell fallback. */
+  readonly forceCell?: boolean;
+  /** Keep the track and thumb static for reduced-motion users. */
+  readonly reducedMotion?: boolean;
   /** Terminal columns supplied to the native text layout boundary. */
   readonly columns?: number;
   /** Unicode width profile supplied to the native text layout boundary. */
   readonly unicodeProfile?: UnicodeProfileId;
   readonly commandId?: string;
+  readonly partStyles?: SwitchPartStyles;
 }
 
-/** A controlled on/off switch with a text fallback that survives no-colour hosts. */
+/** A controlled on/off switch with a deterministic track, thumb, and cell fallback. */
 export const Switch: CatalogueComponent<SwitchProps> = (props: SwitchProps): UIElement => {
-  if (props.columns === undefined) {
+  const columns = props.columns;
+  if (columns === undefined) {
     return withResponsiveColumns(props, (resolvedProps) => Switch(resolvedProps));
   }
+  return renderSwitch({ ...props, columns });
+};
+
+function renderSwitch(props: SwitchProps & { readonly columns: number }): UIElement {
   const {
     children,
     className: sourceClassName,
-    label = "switch",
-    checked = false,
+    label: sourceLabel = "switch",
+    checked,
+    defaultChecked = false,
     disabled = false,
     loading = false,
     error: sourceError,
+    noColor = false,
+    forceCell = false,
+    reducedMotion = false,
     columns,
     unicodeProfile,
     commandId = "switch.toggle",
+    partStyles,
     ...rest
   } = props;
-  const safeLabel = boundedText(label, MAX_CONTROL_LABEL_LENGTH, "switch");
+  const safeLabel = boundedText(sourceLabel, MAX_CONTROL_LABEL_LENGTH, "switch");
   const error = normalizeMessage(sourceError, MAX_CONTROL_ERROR_LENGTH);
-  const unavailable = loading || disabledByAuthoring(disabled, rest.style, rest.semantics);
-  const visualClassName = mergeUIClassName(
-    rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-switch"] : undefined,
-    unavailable ? "dim fg-muted" : undefined,
-  );
-  const state = loading ? "loading" : checked ? "on" : "off";
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const checkedState = checked ?? defaultChecked;
+  const unavailable = switchUnavailable(disabled, loading, rootStyle, rest.semantics);
+  const visualClassName = switchVisualClassName(rootStyle, noColor, unavailable);
+  const state = switchState(checkedState, loading);
   const description = descriptionFor(rest.semantics?.description, loading, error);
-  const suffix = loading ? "" : error === undefined ? "" : ` error: ${error}`;
-  const text = fitColumns(
-    `[${state}] ${safeLabel}${suffix}`,
-    boundedColumns(columns),
-    unicodeProfile,
-  );
+  const text = switchText(state, safeLabel, error, loading, columns, unicodeProfile);
+  const fallback = applyPartStyle(Text({ text }), partStyles?.label);
+  const track = forceCell
+    ? undefined
+    : switchTrack({
+        checked: checkedState,
+        id: rest.id,
+        label: safeLabel,
+        loading,
+        noColor,
+        partStyles,
+      });
   return NativeView(
     cleanProps({
       ...rest,
-      className: mergeUIClassName(visualClassName, sourceClassName),
+      className: mergeUIClassName(
+        mergeUIClassName(visualClassName, sourceClassName),
+        partStyles?.root?.className,
+      ),
       label: safeLabel,
-      children: [Text({ text }), ...(children === undefined ? [] : [children])],
+      children: switchChildren(fallback, track, children),
       style: mergeInteraction(
-        mergeLayout(rest.style, {
-          direction: "row",
-          width: { kind: "fraction", weight: 1 },
-          overflow: rest.style?.layout?.overflow ?? "clip",
+        mergeLayout(rootStyle, {
+          direction: rootStyle?.layout?.direction ?? "row",
+          width: rootStyle?.layout?.width ?? fraction(1),
+          overflow: rootStyle?.layout?.overflow ?? "clip",
         }),
         { disabled: unavailable, focusable: true },
       ),
-      semantics: withRole(
-        {
-          ...rest.semantics,
-          ...(description === undefined ? {} : { description }),
-          state: { ...rest.semantics?.state, checked, disabled: unavailable },
-          value: rest.semantics?.value ?? state,
-        },
-        "switch",
-        safeLabel,
-      ),
-      bindings:
-        rest.bindings === undefined
-          ? actionBindings(commandId, `toggle ${safeLabel}`, unavailable, ["Enter", " "])
-          : unavailable
-            ? disableBindings(rest.bindings)
-            : rest.bindings,
+      semantics: switchSemantics({
+        source: rest.semantics,
+        description,
+        reducedMotion,
+        checked: checkedState,
+        disabled: unavailable,
+        label: safeLabel,
+        value: state,
+      }),
+      bindings: switchBindings(rest.bindings, commandId, safeLabel, unavailable),
     }),
   );
-};
+}
+
+function switchUnavailable(
+  disabled: boolean,
+  loading: boolean,
+  style: UICommonProps["style"],
+  semantics: UICommonProps["semantics"],
+): boolean {
+  return loading || disabledByAuthoring(disabled, style, semantics);
+}
+
+function switchVisualClassName(
+  style: UICommonProps["style"],
+  noColor: boolean,
+  unavailable: boolean,
+): string | undefined {
+  return mergeUIClassName(
+    noColor ? switchNoColorClassName(style) : switchThemeClassName(style),
+    unavailable ? "dim fg-muted" : undefined,
+  );
+}
+
+function switchState(checked: boolean, loading: boolean): "loading" | "on" | "off" {
+  return loading ? "loading" : checked ? "on" : "off";
+}
+
+function switchText(
+  state: "loading" | "on" | "off",
+  label: string,
+  error: string | undefined,
+  loading: boolean,
+  columns: number,
+  unicodeProfile: UnicodeProfileId | undefined,
+): string {
+  const suffix = loading ? "" : error === undefined ? "" : ` error: ${error}`;
+  return fitColumns(`[${state}] ${label}${suffix}`, boundedColumns(columns), unicodeProfile);
+}
+
+function switchSemantics(options: {
+  readonly source: UICommonProps["semantics"];
+  readonly description: string | undefined;
+  readonly reducedMotion: boolean;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly label: string;
+  readonly value: "loading" | "on" | "off";
+}): UICommonProps["semantics"] {
+  return withRole(
+    {
+      ...options.source,
+      ...(options.description === undefined ? {} : { description: options.description }),
+      ...(options.reducedMotion && options.source?.live === undefined
+        ? { live: "off" as const }
+        : {}),
+      state: {
+        ...options.source?.state,
+        checked: options.checked,
+        disabled: options.disabled,
+      },
+      value: options.source?.value ?? options.value,
+    },
+    "switch",
+    options.label,
+  );
+}
+
+function switchBindings(
+  source: UICommonProps["bindings"],
+  commandId: string,
+  label: string,
+  unavailable: boolean,
+): UICommonProps["bindings"] {
+  if (source === undefined)
+    return actionBindings(commandId, `toggle ${label}`, unavailable, ["Enter", " "]);
+  return unavailable ? disableBindings(source) : source;
+}
+
+function switchThemeClassName(style: UICommonProps["style"]): string | undefined {
+  return style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-switch"] : undefined;
+}
+
+function switchNoColorClassName(style: UICommonProps["style"]): string | undefined {
+  return style?.recipe === undefined
+    ? "row p-0 bold focus:inverse hover:inverse disabled:dim"
+    : undefined;
+}
+
+function switchChildren(
+  fallback: UIElement,
+  track: UIElement | undefined,
+  children: UIChild | undefined,
+): UIChild[] {
+  const content: UIChild[] = [fallback];
+  if (track !== undefined) content.push(track);
+  if (children !== undefined) content.push(children);
+  return content;
+}
+
+function switchTrack(options: {
+  readonly checked: boolean;
+  readonly id: UICommonProps["id"];
+  readonly label: string;
+  readonly loading: boolean;
+  readonly noColor: boolean;
+  readonly partStyles: SwitchPartStyles | undefined;
+}): UIElement {
+  const baseId = options.id === undefined ? undefined : boundedComponentId(String(options.id));
+  const thumb = switchThumb({
+    checked: options.checked,
+    id: childId(baseId, "thumb"),
+    loading: options.loading,
+    noColor: options.noColor,
+    partStyle: options.partStyles?.thumb,
+  });
+  const position = options.loading ? 1 : options.checked ? 3 : 0;
+  const before = position > 0 ? switchSpacer(childId(baseId, "before"), position) : undefined;
+  const after = position < 3 ? switchSpacer(childId(baseId, "after"), 3 - position) : undefined;
+  const trackStyle =
+    mergeUIStyle(
+      {
+        layout: { direction: "row", width: cells(4), height: cells(1), overflow: "clip" },
+        interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+        ...(options.noColor ? {} : { paint: { background: "muted", foreground: "muted" } }),
+      },
+      options.partStyles?.track?.style,
+    ) ?? {};
+  return NativeView(
+    cleanProps({
+      id: childId(baseId, "track"),
+      label: `${options.label} track`,
+      className: options.partStyles?.track?.className,
+      children: [before, thumb, after].filter((child): child is UIElement => child !== undefined),
+      style: {
+        ...trackStyle,
+        interaction: {
+          ...trackStyle.interaction,
+          disabled: true,
+          focusable: false,
+          pointerEvents: "none",
+        },
+      },
+    }),
+  );
+}
+
+function switchThumb(options: {
+  readonly checked: boolean;
+  readonly id: string | undefined;
+  readonly loading: boolean;
+  readonly noColor: boolean;
+  readonly partStyle: SwitchPartStyles["thumb"];
+}): UIElement {
+  const foreground = options.loading ? "warning" : options.checked ? "success" : "text";
+  const style =
+    mergeUIStyle(
+      {
+        layout: { width: cells(1), height: cells(1), overflow: "clip" },
+        interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+        ...(options.noColor ? {} : { paint: { background: foreground, foreground } }),
+      },
+      options.partStyle?.style,
+    ) ?? {};
+  return NativeView(
+    cleanProps({
+      id: options.id,
+      className: options.partStyle?.className,
+      style: {
+        ...style,
+        interaction: {
+          ...style.interaction,
+          disabled: true,
+          focusable: false,
+          pointerEvents: "none",
+        },
+      },
+    }),
+  );
+}
+
+function switchSpacer(id: string | undefined, length: number): UIElement {
+  return NativeView(
+    cleanProps({
+      id,
+      style: {
+        layout: { width: cells(length), height: cells(1), overflow: "clip" },
+        interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+      },
+    }),
+  );
+}
+
+function childId(owner: string | undefined, part: string): string | undefined {
+  return owner === undefined ? undefined : boundedComponentId(`${owner}:${part}`);
+}
 
 function boundedColumns(value: number | undefined): number {
   if (value === undefined) return DEFAULT_CONTROL_COLUMNS;

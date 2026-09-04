@@ -10,7 +10,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   typecheck: "tsc -p tsconfig.json --noEmit",
   test: "vitest run --passWithNoTests --config vitest.config.ts && npm run test:release && npm run test --workspaces --if-present",
   "test:release":
-    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/check-removal.test.mjs",
+    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspaces --if-present",

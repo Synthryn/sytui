@@ -43,6 +43,7 @@ export const LOG_VIEWER_SEARCH_TRUNCATION_MARKER = "log: search query truncated"
 const MAX_RENDERED_LOG_LINES = 512;
 
 export type LogViewerLevel = "debug" | "info" | "warn" | "error";
+export type LogViewerStream = "stdout" | "stderr";
 
 /** A single log record; message, text, and content are accepted aliases. */
 export interface LogViewerEntry {
@@ -52,6 +53,7 @@ export interface LogViewerEntry {
   readonly content?: string;
   readonly timestamp?: string;
   readonly level?: LogViewerLevel;
+  readonly stream?: LogViewerStream;
 }
 
 export type LogViewerStatus = "error" | "loading" | "ready";
@@ -77,6 +79,8 @@ export interface LogViewerProps extends UICommonProps {
   readonly selectedId?: UIKey | null;
   readonly selectedIds?: readonly UIKey[];
   readonly selectionAnchorId?: UIKey | null;
+  /** Keep rendered log text in the native terminal selection path. */
+  readonly selectable?: boolean;
   /** Bounded substring filter applied before the materialized window. */
   readonly search?: string;
   /** Alias for callers that name the filter query explicitly. */
@@ -89,6 +93,8 @@ export interface LogViewerProps extends UICommonProps {
   readonly emptyLabel?: string;
   readonly loadingLabel?: string;
   readonly errorLabel?: string;
+  /** Keep textual level cues when colour output is unavailable. */
+  readonly noColor?: boolean;
   /** Adds keyboard and wheel routes for a caller-controlled scroll offset. */
   readonly navigation?: boolean;
 }
@@ -119,6 +125,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
     selectedId,
     selectedIds,
     selectionAnchorId,
+    selectable = true,
     search,
     query,
     caseSensitive = false,
@@ -127,6 +134,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
     emptyLabel = "no log entries",
     loadingLabel = "loading log...",
     errorLabel = "log unavailable",
+    noColor = false,
     navigation = true,
     bindings,
     ...rest
@@ -166,7 +174,7 @@ function renderLogViewer(props: LogViewerProps & { readonly columns: number }): 
     selectionAnchorId,
   });
   const rowChildren = window.map((line, index) =>
-    logRow(line, mode, rest.id, index, resolvedSelection),
+    logRow(line, mode, rest.id, index, resolvedSelection, selectable, noColor),
   );
   const receipt = overflowed ? truncationReceipt(bounded.omitted) : undefined;
   const unavailable = isLogUnavailable(
@@ -218,6 +226,7 @@ interface PhysicalLogLine {
   readonly text: string;
   readonly timestamp?: string;
   readonly level?: LogViewerLevel;
+  readonly stream?: LogViewerStream;
 }
 
 interface BoundedRecords {
@@ -294,8 +303,10 @@ function logRow(
   ownerId: UICommonProps["id"],
   index: number,
   selection: LogViewerSelection | undefined,
+  selectable: boolean,
+  noColor: boolean,
 ): UIElement {
-  const text = mode === "wide" ? formatWideLine(line) : line.text;
+  const text = formatLogLine(line, mode, noColor);
   const label = boundedText(line.text, MAX_LOG_VIEWER_SEMANTIC_PREVIEW_LENGTH, "log entry");
   const selected = isLogSelected(line, selection);
   const focused =
@@ -312,7 +323,8 @@ function logRow(
       String(selection.selectionAnchorId) === String(line.recordId));
   const textProps: TextProps = {
     text,
-    tone: levelTone(line.level),
+    selectable,
+    tone: noColor ? "default" : levelTone(line.level),
   };
   return scopedView(
     {
@@ -384,8 +396,16 @@ function logContent(
 
 function formatWideLine(line: PhysicalLogLine): string {
   const timestamp = line.timestamp === undefined ? "" : `[${line.timestamp}] `;
+  const stream = line.stream === undefined ? "" : `[${line.stream}] `;
   const level = line.level === undefined ? "" : `${line.level.toUpperCase()} `;
-  return `${timestamp}${level}${line.text}`;
+  return `${timestamp}${stream}${level}${line.text}`;
+}
+
+function formatLogLine(line: PhysicalLogLine, mode: "wide" | "narrow", noColor: boolean): string {
+  if (mode === "wide") return formatWideLine(line);
+  if (!noColor) return line.text;
+  const cue = line.stream ?? line.level;
+  return cue === undefined ? line.text : `[${cue}] ${line.text}`;
 }
 
 function levelTone(level: LogViewerLevel | undefined): TextProps["tone"] {
@@ -456,6 +476,7 @@ function flattenRecords(
           ? {}
           : { timestamp: boundedText(record.timestamp, 128, "") }),
         ...(record.level === undefined ? {} : { level: record.level }),
+        ...(record.stream === undefined ? {} : { stream: record.stream }),
       });
       if (flattened.length >= MAX_LOG_VIEWER_ENTRIES) {
         omitted ||= index < records.length - 1 || lineIndex < lines.length - 1;
@@ -479,7 +500,9 @@ function normalizeSearch(value: string | undefined, caseSensitive: boolean): Log
 function matchesSearch(value: string, search: LogSearchSpec, record?: LogViewerEntry): boolean {
   if (search.value.length === 0) return true;
   const metadata =
-    record === undefined ? value : `${value} ${record.timestamp ?? ""} ${record.level ?? ""}`;
+    record === undefined
+      ? value
+      : `${value} ${record.timestamp ?? ""} ${record.level ?? ""} ${record.stream ?? ""}`;
   return (search.caseSensitive ? metadata : metadata.toLowerCase()).includes(search.folded);
 }
 

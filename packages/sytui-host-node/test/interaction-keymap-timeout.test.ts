@@ -7,9 +7,16 @@ import {
   FocusManager,
   HitTester,
   MAX_COMPOSITE_TIMEOUT_MS,
+  type CommandContext,
+  type KeyStroke,
   type CompositeKeyRouterOptions,
 } from "@sytui/core";
-import { InputInteractionHost, type InputParserEvent } from "../src/index.ts";
+import {
+  InputInteractionHost,
+  InputParser,
+  type InputInteractionHostOptions,
+  type InputParserEvent,
+} from "../src/index.ts";
 
 function compositeKeyEvent(key: string): InputParserEvent {
   return {
@@ -23,6 +30,12 @@ function compositeKeyEvent(key: string): InputParserEvent {
   };
 }
 
+function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
+  const event = events[0];
+  if (event === undefined) throw new Error("classic chord fixture did not produce an event");
+  return event;
+}
+
 function routerOptions(
   now: () => number,
   timeoutMs: number | undefined,
@@ -30,10 +43,26 @@ function routerOptions(
   return timeoutMs === undefined ? { now } : { now, timeoutMs };
 }
 
-function chordHost(now: () => number, timeoutMs?: number): InputInteractionHost {
+type ChordHostOptions = Partial<
+  Pick<InputInteractionHostOptions, "onKey" | "onKeyAsync" | "onText" | "onTextAsync">
+> &
+  Readonly<{
+    readonly route?: readonly KeyStroke[];
+    readonly disabled?: boolean;
+    readonly focusScopeId?: string;
+    readonly targetId?: bigint;
+    readonly contextPredicate?: (context: CommandContext) => boolean;
+  }>;
+
+function chordHost(
+  now: () => number,
+  timeoutMs?: number,
+  options: ChordHostOptions = {},
+): InputInteractionHost {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
   const focus = new FocusManager();
+  const route = options.route ?? [{ key: "g" }, { key: "g" }];
   expect(
     dispatcher.registerTarget({
       nodeId: 2n,
@@ -51,8 +80,13 @@ function chordHost(now: () => number, timeoutMs?: number): InputInteractionHost 
       id: "palette.open",
       title: "open command palette",
       source: "application",
-      targetId: 2n,
-      keyboardRoutes: [{ keys: [{ key: "g" }, { key: "g" }] }],
+      ...(options.disabled === undefined ? {} : { disabled: options.disabled }),
+      ...(options.focusScopeId === undefined ? {} : { focusScopeId: options.focusScopeId }),
+      ...(options.contextPredicate === undefined
+        ? {}
+        : { contextPredicate: options.contextPredicate }),
+      targetId: options.targetId ?? 2n,
+      keyboardRoutes: [{ keys: route }],
     }),
   ).toMatchObject({ ok: true });
   expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
@@ -62,6 +96,10 @@ function chordHost(now: () => number, timeoutMs?: number): InputInteractionHost 
     focus,
     hitTester: new HitTester(),
     compositeKeyRouterOptions: routerOptions(now, timeoutMs),
+    ...(options.onKey === undefined ? {} : { onKey: options.onKey }),
+    ...(options.onKeyAsync === undefined ? {} : { onKeyAsync: options.onKeyAsync }),
+    ...(options.onText === undefined ? {} : { onText: options.onText }),
+    ...(options.onTextAsync === undefined ? {} : { onTextAsync: options.onTextAsync }),
   });
 }
 
@@ -98,6 +136,152 @@ describe("SyTUI live composite-key timeout", () => {
       ok: true,
       value: { handled: true, command: { commandId: "palette.open" } },
     });
+  });
+
+  it("dispatches adjacent classic printable strokes as a chord", () => {
+    const host = chordHost(() => 10, 25);
+    const events = new InputParser().feed("gg", { atMs: 10 });
+
+    expect(events).toEqual([{ type: "text", text: "gg", routeGeneration: "0" }]);
+    expect(host.dispatch(firstEvent(events))).toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true, command: { commandId: "palette.open" } },
+    });
+  });
+
+  it("dispatches adjacent classic printable strokes through async routing", async () => {
+    const host = chordHost(() => 10, 25);
+    const event = firstEvent(new InputParser().feed("gg", { atMs: 10 }));
+
+    await expect(host.dispatchAsync(event)).resolves.toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true, command: { commandId: "palette.open" } },
+    });
+  });
+
+  it.each([
+    ["modified", { route: [{ key: "g", modifiers: ["control"] }, { key: "g" }] }],
+    [
+      "modified suffix",
+      { route: [{ key: "g" }, { key: "g" }, { key: "x", modifiers: ["control"] }] },
+    ],
+    ["disabled", { disabled: true }],
+    ["different target", { targetId: 3n }],
+    ["different focus scope", { focusScopeId: "other" }],
+    ["context predicate", { contextPredicate: () => false }],
+  ] as const)("keeps an ineligible %s composite as text", (_label, options) => {
+    const keys: string[] = [];
+    const text: string[] = [];
+    const host = chordHost(() => 10, 25, {
+      ...options,
+      onKey: (event) => {
+        keys.push(event.key);
+        return true;
+      },
+      onText: (event) => {
+        text.push(event.text);
+        return true;
+      },
+    });
+
+    expect(host.dispatch(firstEvent(new InputParser().feed("gg", { atMs: 10 })))).toMatchObject({
+      ok: true,
+      value: { route: "text", handled: true },
+    });
+    expect(keys).toEqual([]);
+    expect(text).toEqual(["gg"]);
+  });
+
+  it("stops synchronous classic replay when the first key handler closes the host", () => {
+    const keys: string[] = [];
+    const text: string[] = [];
+    let host: InputInteractionHost;
+    host = chordHost(() => 10, 25, {
+      onKey: (event) => {
+        keys.push(event.key);
+        void host.close();
+        return false;
+      },
+      onText: (event) => {
+        text.push(event.text);
+        return true;
+      },
+    });
+
+    expect(host.dispatch(firstEvent(new InputParser().feed("gg", { atMs: 10 })))).toMatchObject({
+      ok: true,
+      value: { route: "ignored", handled: false },
+    });
+    expect(keys).toEqual(["g"]);
+    expect(text).toEqual([]);
+  });
+
+  it("stops asynchronous classic replay when the first key handler cancels dispatch", async () => {
+    const keys: string[] = [];
+    const text: string[] = [];
+    let host: InputInteractionHost;
+    host = chordHost(() => 10, 25, {
+      onKeyAsync: async (event) => {
+        keys.push(event.key);
+        await Promise.resolve();
+        void host.cancelPendingDispatches();
+        return false;
+      },
+      onTextAsync: (event) => {
+        text.push(event.text);
+        return true;
+      },
+    });
+
+    await expect(
+      host.dispatchAsync(firstEvent(new InputParser().feed("gg", { atMs: 10 }))),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { route: "ignored", handled: false },
+    });
+    expect(keys).toEqual(["g"]);
+    expect(text).toEqual([]);
+  });
+
+  it("returns ignored when a synchronous text handler closes an unrelated burst", () => {
+    const text: string[] = [];
+    let host: InputInteractionHost;
+    host = chordHost(() => 10, 25, {
+      route: [{ key: "z" }, { key: "z" }],
+      onText: (event) => {
+        text.push(event.text);
+        void host.close();
+        return true;
+      },
+    });
+
+    expect(host.dispatch(firstEvent(new InputParser().feed("gg", { atMs: 10 })))).toMatchObject({
+      ok: true,
+      value: { route: "ignored", handled: false },
+    });
+    expect(text).toEqual(["gg"]);
+  });
+
+  it("returns ignored when an asynchronous text handler closes an unrelated burst", async () => {
+    const text: string[] = [];
+    let host: InputInteractionHost;
+    host = chordHost(() => 10, 25, {
+      route: [{ key: "z" }, { key: "z" }],
+      onTextAsync: async (event) => {
+        text.push(event.text);
+        await Promise.resolve();
+        void host.close();
+        return true;
+      },
+    });
+
+    await expect(
+      host.dispatchAsync(firstEvent(new InputParser().feed("gg", { atMs: 10 }))),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { route: "ignored", handled: false },
+    });
+    expect(text).toEqual(["gg"]);
   });
 
   it("publishes actionable prefix help and clears it on Escape", () => {

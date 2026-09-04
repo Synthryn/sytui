@@ -60,14 +60,29 @@ describe("Popover placement admission", () => {
     const root = View({
       children: [
         View({
-          id: "anchor",
-          semantics: { role: "button", name: "anchor" },
           style: {
-            layout: {
-              width: { kind: "cells", value: 4 },
-              height: { kind: "cells", value: 1 },
-            },
+            layout: { width: { kind: "cells", value: 20 }, height: { kind: "cells", value: 8 } },
           },
+        }),
+        View({
+          style: {
+            layout: { direction: "row", width: { kind: "cells", value: 20 } },
+          },
+          children: [
+            View({
+              style: { layout: { width: { kind: "cells", value: 12 } } },
+            }),
+            View({
+              id: "anchor",
+              semantics: { role: "button", name: "anchor" },
+              style: {
+                layout: {
+                  width: { kind: "cells", value: 4 },
+                  height: { kind: "cells", value: 1 },
+                },
+              },
+            }),
+          ],
         }),
         Popover({
           id: "popover",

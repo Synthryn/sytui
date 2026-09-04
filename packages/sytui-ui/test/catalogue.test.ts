@@ -1,8 +1,20 @@
 import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { AppShell, Button, Chart, CommandPalette, StatusBar, Text, Tree } from "../src/index.ts";
-import { type UIElement, type UIPropValue } from "@sytui/jsx";
+import {
+  AppShell,
+  Button,
+  CHART_PAINT_TEXT_DISCLOSURE,
+  Chart,
+  CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+  CommandPalette,
+  MAX_CHART_SEMANTIC_VALUE_LENGTH,
+  StatusBar,
+  Text,
+  Tree,
+} from "../src/index.ts";
+import { CustomPaint, type UIElement, type UIPropValue } from "@sytui/jsx";
+import type { CustomPaintNode } from "@sytui/core";
 
 function semanticRelationships(element: UIElement): readonly UIPropValue[] {
   const semantics = element.props.semantics;
@@ -326,4 +338,125 @@ describe("@sytui/ui component catalogue", () => {
     expect(rendered.cellFrame).toMatchObject({ columns: 20, rows: 4 });
     expect(projectUi(chart).nodes.some((node) => node.semantics?.role === "chart")).toBe(true);
   });
+
+  it("bounds the maximum chart semantic summary without splitting Unicode", () => {
+    const chart = Chart({
+      columns: 20,
+      points: Array.from({ length: 512 }, (_, index) => ({
+        id: index,
+        label: "😀".repeat(128),
+        value: index,
+      })),
+    });
+    const semantics = semanticRecord(chart);
+    const value = requireText(semantics.value, "chart semantic summary is missing");
+
+    expect(typeof value).toBe("string");
+    expect(value.length).toBeLessThanOrEqual(MAX_CHART_SEMANTIC_VALUE_LENGTH);
+    expect(value).not.toMatch(/[\uD800-\uDBFF]$/u);
+    expect(requireText(semantics.description, "chart disclosure is missing")).toContain(
+      CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+    );
+
+    const scene = projectUi(chart);
+    const projected = scene.nodes.find((node) => node.semantics?.role === "chart");
+    expect(projected?.semantics?.value).toBe(value);
+  });
+
+  it("bounds authored chart descriptions before generated disclosures", () => {
+    const paint = CustomPaint({ node: chartTextPaintNode() });
+    const chart = Chart({
+      columns: 20,
+      customPaint: paint,
+      points: Array.from({ length: 512 }, (_, index) => ({
+        id: index,
+        label: "😀".repeat(128),
+        value: index,
+      })),
+      semantics: {
+        description: "👨‍👩‍👧‍👦".repeat(2_000),
+        role: "chart",
+      },
+    });
+    const description = requireText(
+      semanticRecord(chart).description,
+      "chart disclosure is missing",
+    );
+
+    expect(description.length).toBeLessThanOrEqual(16_384);
+    expect(description.split(CHART_PAINT_TEXT_DISCLOSURE)).toHaveLength(2);
+    expect(description.split(CHART_SEMANTIC_TRUNCATION_DISCLOSURE)).toHaveLength(2);
+    const authoredEnd = description.indexOf(`; ${CHART_PAINT_TEXT_DISCLOSURE}`);
+    expect(authoredEnd).toBeGreaterThan(0);
+    expect(description.slice(0, authoredEnd)).not.toMatch(/(?:\u200d|\p{Mark})$/u);
+  });
+
+  it("appends and deduplicates the raster text disclosure", () => {
+    const paint = CustomPaint({ node: chartTextPaintNode() });
+    const described = Chart({
+      columns: 20,
+      customPaint: paint,
+      points: [{ id: "one", label: "one", value: 1 }],
+      semantics: { description: "caller chart description", role: "chart" },
+    });
+    const duplicate = Chart({
+      columns: 20,
+      customPaint: paint,
+      points: [{ id: "one", label: "one", value: 1 }],
+      semantics: { description: CHART_PAINT_TEXT_DISCLOSURE, role: "chart" },
+    });
+    const embedded = Chart({
+      columns: 20,
+      customPaint: paint,
+      points: [{ id: "one", label: "one", value: 1 }],
+      semantics: {
+        description: `caller ${CHART_PAINT_TEXT_DISCLOSURE} note`,
+        role: "chart",
+      },
+    });
+
+    expect(requireText(semanticRecord(described).description, "chart disclosure is missing")).toBe(
+      `caller chart description; ${CHART_PAINT_TEXT_DISCLOSURE}`,
+    );
+    expect(requireText(semanticRecord(duplicate).description, "chart disclosure is missing")).toBe(
+      CHART_PAINT_TEXT_DISCLOSURE,
+    );
+    expect(requireText(semanticRecord(embedded).description, "chart disclosure is missing")).toBe(
+      `caller note; ${CHART_PAINT_TEXT_DISCLOSURE}`,
+    );
+  });
 });
+
+function chartTextPaintNode(): CustomPaintNode {
+  const color = { red: 1, green: 2, blue: 3 };
+  return {
+    bounds: { height: 1, width: 8, x: 0, y: 0 },
+    clip: { height: 1, width: 8, x: 0, y: 0 },
+    contractId: "sytui.custom-paint",
+    damage: { height: 1, width: 8, x: 0, y: 0 },
+    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
+    id: "chart.text",
+    kind: "custom-paint",
+    payload: { kind: "text", text: "chart text" },
+    payloadKind: "text",
+    requiredCapability: null,
+    registered: true,
+    revision: "0.1",
+    semantics: { label: "chart text", role: "text", value: "chart text" },
+    usage: { payloadBytes: 10, pathCommands: 0, semanticBytes: 10, textBytes: 10 },
+    visibleBounds: { height: 1, width: 8, x: 0, y: 0 },
+  };
+}
+
+function requireText(value: unknown, message: string): string {
+  if (typeof value !== "string") throw new Error(message);
+  return value;
+}
+
+function semanticRecord(element: UIElement): Readonly<Record<string, UIPropValue>> {
+  const semantics = element.props.semantics;
+  if (semantics === undefined || !isPropRecord(semantics)) {
+    throw new Error("missing semantic metadata");
+  }
+  return semantics;
+}

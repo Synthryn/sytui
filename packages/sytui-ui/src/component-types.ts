@@ -54,7 +54,9 @@ export type MenuPartStyles = UIPartStyles<
 >;
 export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
 export type PopoverPartStyles = DialogPartStyles;
-export type StatusBarPartStyles = UIPartStyles<"root" | "item" | "value">;
+export type StatusBarPartStyles = UIPartStyles<
+  "root" | "left" | "center" | "right" | "item" | "value" | "separator" | "overflow"
+>;
 export type StatusStatePartStyles = UIPartStyles<"root" | "message" | "description">;
 export type TreePartStyles = UIPartStyles<
   "root" | "node" | "disclosure" | "indent" | "icon" | "label" | "empty"
@@ -233,10 +235,14 @@ export interface MenuProps extends UICommonProps {
   readonly loading?: boolean;
   /** Adds arrow/Home/End routes to the active menu item. */
   readonly navigation?: boolean;
+  /** Maximum number of actionable rows materialized around the active item. */
+  readonly maxVisibleItems?: number;
   /** Optional headless menu selection state. */
   readonly controller?: SelectionController;
   readonly selectCommandId?: string;
   readonly closeCommandId?: string;
+  /** Adds Escape and secondary-click dismissal to the active item. */
+  readonly dismissible?: boolean;
   readonly submenuCommandId?: string;
   readonly submenuCloseCommandId?: string;
   /** Advertise printable-key routes on the active item. */
@@ -250,6 +256,20 @@ export interface MenuProps extends UICommonProps {
 }
 
 /** A query-driven single-choice menu surface. Items may be pre-filtered by the caller. */
+export type ComboboxPartStyles = UIPartStyles<
+  | "root"
+  | "query"
+  | "input"
+  | "content"
+  | "item"
+  | "empty"
+  | "loading"
+  | "error"
+  | "popover"
+  | "panel"
+  | "backdrop"
+>;
+
 export interface ComboboxProps extends UICommonProps {
   readonly label?: string;
   readonly items: readonly MenuItem[];
@@ -264,9 +284,16 @@ export interface ComboboxProps extends UICommonProps {
   readonly error?: string;
   readonly disabled?: boolean;
   readonly controller?: ComboboxController;
+  readonly queryController?: TextInputController;
+  readonly maxVisibleItems?: number;
+  readonly freeForm?: boolean;
+  readonly allowFreeForm?: boolean;
+  readonly autocomplete?: boolean | "none" | "list" | "inline" | "both";
+  readonly autoComplete?: boolean | "none" | "list" | "inline" | "both";
   readonly openCommandId?: string;
   readonly closeCommandId?: string;
   readonly selectCommandId?: string;
+  readonly partStyles?: ComboboxPartStyles;
 }
 
 /** A controlled context-triggered menu with a semantic menu popover. */

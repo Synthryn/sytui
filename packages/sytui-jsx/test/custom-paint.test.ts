@@ -154,7 +154,7 @@ describe("JSX CustomPaint projection", () => {
       fallback: rich.fallback,
       semantics: { description: "trend", label: "sparkline", value: "42" },
     });
-    expect(operation.value.payload).toMatchObject({
+    expect(operation.value?.payload).toMatchObject({
       kind: "path",
       commands,
     });

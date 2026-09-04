@@ -77,6 +77,17 @@ Escape and outside secondary-click dismissal are included by default.
 paragraphs, links, fenced code, lists, quotes, and tables onto the same native
 surfaces. Links are admitted only after URI and display validation; unsupported
 markup stays text and terminal control sequences never become link authority.
+OSC 8 remains host-owned and is emitted only when the negotiated route proves
+that capability; unsupported routes keep the same text and command semantics.
+
+Catalogue `Text` is terminal-native and selectable by default; set
+`selectable: false` for labels, markers, and other chrome. `RichText`,
+`CodeBlock`, `LogViewer`, `Diff`, and transcript bodies keep their source text
+on that native path, so terminal search and selection do not depend on a second
+rendered copy. A PaintIR or media surface is not treated as terminal text:
+provide its bounded semantic value/fallback and use the framework copy/search
+route when a host promotes text to raster output. SyTUI exposes framework
+semantics only and makes no desktop accessibility or screen-reader claim.
 
 `CATALOGUE_MANIFEST` exposes the versioned, immutable catalogue. Its
 `CATALOGUE_REVISION` and `CATALOGUE_HASH` identify the canonical component
@@ -252,6 +263,13 @@ for a terminal environment and reports the resulting paint contrast. To opt
 out of catalogue paint while retaining caller-owned utilities, use
 `uiThemeClassName(name, { paint: false, source: "..." })`; a custom
 `style.recipe` remains the complete replacement path for a component.
+
+`UI_THEME_PRESETS` supplies four complete palettes (`dark`, `light`,
+`high-contrast`, and `distinctive`) for the same semantic recipes. Each preset
+includes terminal-cell colours, token aliases, utility aliases, and the
+Unicode/ASCII glyph fallbacks used by the catalogue. Use a preset as-is or
+spread its tokens and recipes into an application-owned theme; caller recipes
+remain the most specific paint replacement.
 
 After building the package, run `node --test test/public-import.test.mjs` to
 verify the compiled public entrypoint. The package test command runs this

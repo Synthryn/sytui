@@ -37,6 +37,11 @@ import {
 } from "./interaction-handlers.ts";
 import type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
+import {
+  cancelPointerBeforePublication,
+  commitPointerArtifacts,
+  replacePointerArtifacts,
+} from "./interaction-pointer-publication.ts";
 import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { type ActivePointerState } from "./interaction-pointer-state.ts";
@@ -59,6 +64,7 @@ import {
   dispatchInteractionKey,
   dispatchInteractionKeyAsync,
   dispatchInteractionResize,
+  dispatchInteractionResizeAsync,
   dispatchInteractionSignal,
   dispatchInteractionSignalAsync,
   dispatchInteractionText,
@@ -431,7 +437,9 @@ export class InputInteractionHost {
    * unexpectedly rejects after preparation.
    */
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
-    return this.#publication.commitArtifacts(preparation);
+    return commitPointerArtifacts(this.#publication, preparation, (artifacts) =>
+      this.cancelPointerBeforePublication(artifacts),
+    );
   }
 
   private authorizeWheel(event: InputMouseEvent): WheelAuthorization | null {
@@ -471,11 +479,11 @@ export class InputInteractionHost {
       case "mouse":
         return this.dispatchMouse(event);
       case "focus":
-        return this.dispatchFocus(event);
+        return dispatchInteractionFocus(this.lifecycleContext(), event);
       case "resize":
-        return this.dispatchResize(event);
+        return dispatchInteractionResize(this.lifecycleContext(), event);
       case "text":
-        return this.dispatchText(event);
+        return dispatchInteractionText(this.lifecycleContext(), event);
       case "paste":
         return this.dispatchPaste(event);
       case "control":
@@ -488,7 +496,7 @@ export class InputInteractionHost {
           const cancelled = this.cancelPointer();
           if (!cancelled.ok) return failure(cancelled.error);
         }
-        return this.dispatchSignal(event);
+        return dispatchInteractionSignal(this.lifecycleContext(), event);
     }
   }
 
@@ -527,7 +535,7 @@ export class InputInteractionHost {
         case "focus":
           return this.dispatchFocusAsync(event, dispatchGeneration);
         case "resize":
-          return this.dispatchResize(event);
+          return dispatchInteractionResizeAsync(this.lifecycleContext(dispatchGeneration), event);
         case "text":
           return this.dispatchTextAsync(event, dispatchGeneration);
         case "paste":
@@ -686,6 +694,22 @@ export class InputInteractionHost {
 
   /** Apply a host-owned focus transition supplied by native focus evidence. */
   focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
+    if (nodeId !== null) {
+      const target = this.#dispatcher.getTarget(nodeId);
+      if (target === undefined || !target.visible || !target.focusable || target.disabled) {
+        return failure(
+          Object.freeze({
+            code: "interaction-focus-invalid" as const,
+            operation: "interaction.focus.set",
+            expected: Object.freeze(["a visible, enabled, focusable target"]),
+            received: Object.freeze([nodeId.toString(10)]),
+            remedy: "publish current focusable target evidence before changing focus",
+            severity: "error" as const,
+            redacted: true as const,
+          }),
+        );
+      }
+    }
     const composition = cancelInteractionComposition(this.lifecycleContext());
     if (!composition.ok) return failure(composition.error);
     const cancelled = this.cancelPointer();
@@ -734,7 +758,23 @@ export class InputInteractionHost {
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
-    return this.#publication.replaceArtifacts(artifacts);
+    return replacePointerArtifacts(this.#publication, artifacts, (next) =>
+      this.cancelPointerBeforePublication(next),
+    );
+  }
+
+  private cancelPointerBeforePublication(
+    artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
+  ): InteractionResult<boolean> {
+    return cancelPointerBeforePublication({
+      activePointer: this.#activePointer,
+      artifacts,
+      cancel: () => this.cancelPointer(),
+      dispatcher: this.#dispatcher,
+      focus: this.#focus,
+      hitTester: this.#hitTester,
+      pointer: this.#pointer,
+    });
   }
 
   private dispatchKey(event: InputKeyEvent): InteractionResult<InputInteractionReceipt> {
@@ -801,10 +841,6 @@ export class InputInteractionHost {
     };
   }
 
-  private dispatchFocus(event: InputFocusEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionFocus(this.lifecycleContext(), event);
-  }
-
   private dispatchFocusAsync(
     event: InputFocusEvent,
     dispatchGeneration = this.#dispatchGeneration,
@@ -812,23 +848,11 @@ export class InputInteractionHost {
     return dispatchInteractionFocusAsync(this.lifecycleContext(dispatchGeneration), event);
   }
 
-  private dispatchSignal(event: InputSignalEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionSignal(this.lifecycleContext(), event);
-  }
-
   private dispatchSignalAsync(
     event: InputSignalEvent,
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     return dispatchInteractionSignalAsync(this.lifecycleContext(dispatchGeneration), event);
-  }
-
-  private dispatchResize(event: InputResizeEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionResize(this.lifecycleContext(), event);
-  }
-
-  private dispatchText(event: InputTextEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionText(this.lifecycleContext(), event);
   }
 
   private dispatchTextAsync(

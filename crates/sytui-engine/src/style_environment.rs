@@ -930,9 +930,17 @@ impl StyleEnvironment {
         StyleAppearanceDecision { requested, selected, reason, preserves_function: true }
     }
 
-    /// Return whether a motion kind remains allowed.
+    /// Return whether a motion kind remains allowed by current policy.
     #[must_use]
     pub const fn allows_motion(self, kind: StyleMotionKind) -> bool {
+        if matches!(kind, StyleMotionKind::Decorative) {
+            if !self.route.is_current(self.generations.route()) {
+                return false;
+            }
+            if matches!(self.route.kind(), StyleRouteKind::BandwidthConstrained) {
+                return false;
+            }
+        }
         self.motion.allows(kind, self.generations.motion())
     }
 
@@ -1135,5 +1143,25 @@ mod tests {
         assert!(reduced.allows_motion(StyleMotionKind::Functional));
         assert!(!reduced.evaluate("motion-safe").is_active());
         assert!(reduced.evaluate("motion-reduce").is_active());
+    }
+
+    #[test]
+    fn constrained_routes_suppress_decorative_motion_but_keep_functional_motion() {
+        let constrained =
+            environment(StyleCapabilityTier::Cell, StyleRouteKind::BandwidthConstrained, false);
+        assert!(!constrained.allows_motion(StyleMotionKind::Decorative));
+        assert!(constrained.allows_motion(StyleMotionKind::Functional));
+    }
+
+    #[test]
+    fn stale_route_evidence_suppresses_decorative_motion() {
+        let stale = StyleEnvironment::for_generation(
+            8,
+            capability(StyleCapabilityTier::Cell, 8),
+            StyleRouteEvidence::new(StyleRouteKind::BandwidthConstrained, 7),
+            StyleMotionEvidence::new(StyleMotionPreference::Standard, 8),
+        );
+        assert!(!stale.allows_motion(StyleMotionKind::Decorative));
+        assert!(stale.allows_motion(StyleMotionKind::Functional));
     }
 }

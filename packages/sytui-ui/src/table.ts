@@ -6,7 +6,6 @@ import {
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
-import { matchingSelectionSnapshot } from "./controllers.ts";
 import {
   cells,
   disableBindings,
@@ -53,6 +52,12 @@ import {
   type NormalizedTableProps,
   type TableStickyRegions,
 } from "./table-layout.ts";
+import {
+  matchingTableSelectionSnapshot,
+  tableColumnsForViewport,
+  tableControllerWindowRange,
+} from "./table-controller-view.ts";
+import type { TableSelectionSnapshot } from "./table-selection-types.ts";
 
 const MIN_WIDE_COLUMN_WIDTH = 10;
 /** Keep a hostile column declaration below the shared mutation budget. */
@@ -92,20 +97,15 @@ function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElemen
   const uniqueRows = uniqueTableRows(input.rows);
   const tableColumnsSource = uniqueTableColumns(input.columns);
   const viewportWidth = boundedColumns(input.viewportColumns);
-  const tableColumns = resolveTableColumns(tableColumnsSource, uniqueRows, viewportWidth);
+  const resolvedColumns = resolveTableColumns(tableColumnsSource, uniqueRows, viewportWidth);
+  const selection = matchingTableSelectionSnapshot(input.controller, uniqueRows, resolvedColumns);
+  const tableColumns = tableColumnsForViewport(resolvedColumns, selection);
   const stickyColumnCount = boundedStickyColumnCount(
     input.requestedStickyColumns ?? input.fixedColumns,
     tableColumns.length,
   );
   const stickyRegions = tableStickyRegions(tableColumns, stickyColumnCount, viewportWidth);
   const compact = tableNeedsStacking(viewportWidth, tableColumns.length, stickyRegions.totalWidth);
-  const selection =
-    input.controller === undefined
-      ? undefined
-      : matchingSelectionSnapshot(
-          input.controller.snapshot,
-          uniqueRows.map((row) => row.id),
-        );
   const activeIndex = activeTabIndex(uniqueRows, input.selectedId, selection?.activeIndex);
   const headerId = suffixedId(ownerId, "header");
   const header = tableHeader({
@@ -119,6 +119,7 @@ function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElemen
     stickyRegions,
     viewportWidth,
     offsetColumn: input.offsetColumn,
+    selection,
   });
   const enabledCount = uniqueRows.reduce(
     (count, row) => count + (row.disabled === true ? 0 : 1),
@@ -127,11 +128,14 @@ function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElemen
   const rootStyle = mergeUIStyle(input.rest.style, input.partStyles?.root?.style);
   const surfaceDisabled = enabledCount === 0 || rootStyle?.interaction?.disabled === true;
   const routedBindings = surfaceDisabled ? disableBindings(input.bindings) : input.bindings;
-  const range = compositeWindowRange(
-    uniqueRows.length,
-    activeIndex,
-    boundedTableCount(input.maxVisibleItems, tableColumns.length),
-  );
+  const range =
+    selection !== undefined && input.maxVisibleItems === undefined
+      ? tableControllerWindowRange(selection, uniqueRows.length, tableColumns.length)
+      : compositeWindowRange(
+          uniqueRows.length,
+          activeIndex,
+          boundedTableCount(input.maxVisibleItems, tableColumns.length),
+        );
   const visibleRows = uniqueRows.slice(range.start, range.end);
   const rowChildren = tableRows({
     activeIndex,
@@ -171,7 +175,9 @@ function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElemen
     totalRows: uniqueRows.length,
     visibleRows,
     offsetColumn: input.offsetColumn,
-    offsetRow: input.offsetRow,
+    offsetRow:
+      input.offsetRow ??
+      (selection !== undefined && input.maxVisibleItems === undefined ? 0 : undefined),
     stickyHeader: input.stickyHeader,
     separatorWidth: tableTrackLength(stickyRegions.totalWidth, viewportWidth),
   });
@@ -505,7 +511,7 @@ interface TableRowsOptions {
   readonly rows: TableProps["rows"];
   readonly routedBindings: TableProps["bindings"];
   readonly selectedId: TableProps["selectedId"];
-  readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
+  readonly selection: TableSelectionSnapshot | undefined;
   readonly surfaceDisabled: boolean;
   readonly viewportWidth: number;
   readonly ownerId: UIKey | undefined;
@@ -540,8 +546,12 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
     const disabled = surfaceDisabled || row.disabled === true;
     const selected =
       !disabled &&
-      (selection?.selectedIndices.includes(index) ??
-        (selectedId === undefined ? row.selected === true : sameKey(row.id, selectedId)));
+      (selection === undefined
+        ? selectedId === undefined
+          ? row.selected === true
+          : sameKey(row.id, selectedId)
+        : (selection.cursorType === "row" || selection.cursorType === "cell") &&
+          selection.selectedIndices.includes(index));
     const rowCellIds = columns.map(({ column }) => cellId(ownerId, row.id, index, column.id));
     const rowNodeId = scopedNodeId(ownerId, "table-row", row.id, index);
     const rowCells = columns.map((entry, columnIndex) =>
@@ -555,6 +565,9 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
         rowCellIds,
         rowNodeId,
         partStyles?.cell,
+        selection,
+        index,
+        disabled,
       ),
     );
     const rowStyle = mergeUIStyle(
@@ -620,6 +633,7 @@ interface TableHeaderOptions {
   readonly stickyRegions: TableStickyRegions;
   readonly viewportWidth: number;
   readonly offsetColumn: number;
+  readonly selection: TableSelectionSnapshot | undefined;
 }
 
 function tableHeader(options: TableHeaderOptions): UIElement {
@@ -634,6 +648,7 @@ function tableHeader(options: TableHeaderOptions): UIElement {
     stickyRegions,
     viewportWidth,
     offsetColumn,
+    selection,
   } = options;
   const headerCellIds = columns.map(({ column }) =>
     headerId === undefined ? undefined : suffixedId(headerId, `cell-${column.id}`),
@@ -646,10 +661,12 @@ function tableHeader(options: TableHeaderOptions): UIElement {
           entry,
           headerId,
           headerCellId: headerCellIds[columnIndex],
+          columnIndex,
           label,
           partStyles,
           resizeCommandId,
           resizeStep,
+          selection,
         }),
       )
     : [];
@@ -663,10 +680,12 @@ function tableHeader(options: TableHeaderOptions): UIElement {
           entry,
           headerId,
           headerCellId: headerCellIds[columnIndex],
+          columnIndex,
           label,
           partStyles,
           resizeCommandId,
           resizeStep,
+          selection,
         }),
       );
   const header = NativeView(
@@ -758,7 +777,7 @@ function tableActiveScrollOffset(
 
 function selectedTableRowLabel(
   rows: TableProps["rows"],
-  selection: ReturnType<typeof matchingSelectionSnapshot>,
+  selection: TableSelectionSnapshot | undefined,
   selectedId: TableProps["selectedId"],
 ): string | undefined {
   const index =

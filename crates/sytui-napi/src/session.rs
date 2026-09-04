@@ -31,9 +31,10 @@ use sytui_protocol::{
     SessionId,
 };
 use sytui_terminal::{
-    AssembledInput, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
-    InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope, KittyFrameGeometry,
-    MouseAction, MouseButton, TerminalEventAssembler, TerminalInputEvent, TerminalSignal,
+    AssembledInput, CellDimensions, CompositionPhase, InputControlKind, InputErrorClass,
+    InputErrorCode, InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope,
+    KittyFrameGeometry, MouseAction, MouseButton, ProbeGeneration, TerminalEventAssembler,
+    TerminalInputEvent, TerminalSignal,
 };
 
 use crate::custom_paint::NativeCustomPaintMutation;
@@ -1442,6 +1443,7 @@ fn execute_commit(
     let applied_witness = event.applied.clone();
     let recovery_context = recovery_for.map(|_| pending.context.clone());
     let applied_context = pending.context.clone();
+    let pixel_mouse_geometry = runtime.terminal.trusted_graphics_geometry();
 
     let output_len = output.len();
     let output_frame = pending.context.frame.clone().map_or_else(
@@ -1511,6 +1513,23 @@ fn execute_commit(
             #[cfg(test)]
             {
                 guard.last_graphics = Some(frame.graphics().clone());
+            }
+        }
+        if let Some(assembler) = guard.assembler.as_mut() {
+            if let Some(geometry) = pixel_mouse_geometry.as_ref() {
+                if let Ok(generation) = ProbeGeneration::new(
+                    geometry.session_generation,
+                    geometry.route_generation.clone(),
+                ) {
+                    assembler.set_mouse_geometry(
+                        generation,
+                        CellDimensions::new(geometry.cell_width, geometry.cell_height),
+                    );
+                } else {
+                    assembler.clear_mouse_geometry();
+                }
+            } else {
+                assembler.clear_mouse_geometry();
             }
         }
         if recovery_for.is_some() {

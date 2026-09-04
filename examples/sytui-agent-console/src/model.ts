@@ -188,8 +188,8 @@ function createActions(
 ): SytuiActionHandlers {
   let editorFocusBeforePalette = false;
   return Object.freeze({
-    "console.dialog.open": () => {
-      requireController(controllers.dialog.open("console.dialog-open"));
+    "console.dialog.open": (context) => {
+      requireController(controllers.dialog.open(context.nodeId));
       update((state) => ({ ...state, status: "ready" }));
     },
     "console.dialog.close": () => {
@@ -258,10 +258,13 @@ function createActions(
     "table.selection.first": () => moveTableSelection(controllers.table, "selection.first"),
     "table.selection.last": () => moveTableSelection(controllers.table, "selection.last"),
     "table.selection.scroll": (context) => {
-      const result = dispatchControllerAction(controllers.table, context, {
-        delta: tableScrollDelta(context),
-      });
-      requireController(result);
+      const delta = tableScrollDelta(context);
+      requireController(
+        controllers.table.dispatch({
+          kind: "command",
+          commandId: delta > 0 ? "selection.next" : "selection.previous",
+        }),
+      );
     },
     "table.select": (context) => {
       const selected = requireController(dispatchControllerAction(controllers.table, context));

@@ -32,6 +32,15 @@ function textOf(element: UIElement): string {
   return value + element.children.map(textOf).join("");
 }
 
+function findBySemanticRole(element: UIElement, role: string): UIElement | undefined {
+  if (semanticRole(element) === role) return element;
+  for (const child of element.children) {
+    const found = findBySemanticRole(child, role);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 function blockSource(block: MarkdownBlock): string {
   return "source" in block ? block.source : "";
 }
@@ -159,19 +168,13 @@ describe("SyTUI content surfaces", () => {
   it("bounds link labels and rejects oversized link URLs", () => {
     const label = "x".repeat(MAX_MARKDOWN_LABEL_LENGTH + 32);
     const bounded = Markdown({ source: `[${label}](https://example.test/docs)` });
-    const boundedLink = bounded.children
-      .flatMap((block) => block.children)
-      .find((child) => semanticRole(child) === "link");
+    const boundedLink = findBySemanticRole(bounded, "link");
     expect(boundedLink?.props.text).toHaveLength(MAX_MARKDOWN_LABEL_LENGTH);
 
     const oversized = Markdown({
       source: `[docs](https://example.test/${"x".repeat(20_000)})`,
     });
-    expect(
-      oversized.children
-        .flatMap((block) => block.children)
-        .some((child) => semanticRole(child) === "link"),
-    ).toBe(false);
+    expect(findBySemanticRole(oversized, "link")).toBeUndefined();
   });
 
   it("renders one-byte and burst Markdown chunks without duplicating content", () => {

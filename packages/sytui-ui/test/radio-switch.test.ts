@@ -139,4 +139,80 @@ describe("@sytui/ui radio and switch", () => {
     });
     expect(renderAtTwenty(switchControl)).toBe("[off] live updates");
   });
+
+  it("projects controlled and default state with separate track and thumb parts", async () => {
+    const off = Switch({ id: "power-off", label: "Power", columns: 20 });
+    const on = Switch({
+      id: "power-on",
+      label: "Power",
+      checked: true,
+      columns: 20,
+      partStyles: { track: { className: "bold" }, thumb: { className: "fg-accent" } },
+    });
+    const track = on.children[1];
+
+    expect(off.props).toMatchObject({
+      semantics: { role: "switch", value: "off", state: { checked: false, disabled: false } },
+    });
+    expect(on.props).toMatchObject({
+      semantics: { role: "switch", value: "on", state: { checked: true, disabled: false } },
+    });
+    expect(track).toMatchObject({
+      props: {
+        id: "power-on:track",
+        label: "Power track",
+        className: "bold",
+        style: {
+          layout: { direction: "row", width: { kind: "cells", value: 4 } },
+          interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+        },
+      },
+    });
+    const thumb = track?.children.find((child) => child.props.id === "power-on:thumb");
+    expect(thumb).toMatchObject({ props: { className: "fg-accent" } });
+
+    const registry = createActionRegistry();
+    expect(registry.register("switch.toggle", () => undefined)).toMatchObject({ ok: true });
+    await dispatchPair(registry, projectUi(on), "switch.toggle", "Enter", "activate", "primary");
+  });
+
+  it("keeps no-colour and forced-cell output explicit while honoring part styles", () => {
+    const switchControl = Switch({
+      label: "Notifications",
+      checked: true,
+      noColor: true,
+      forceCell: true,
+      columns: 20,
+      partStyles: {
+        root: { className: "bg-surface", style: { layout: { gap: 2 } } },
+        label: { className: "underline" },
+        track: { className: "bold" },
+        thumb: { className: "fg-accent" },
+      },
+    });
+
+    expect(switchControl.children).toHaveLength(1);
+    expect(switchControl.props).toMatchObject({
+      className: "row p-0 bold focus:inverse hover:inverse disabled:dim bg-surface",
+      style: { layout: { direction: "row", gap: 2 } },
+    });
+    expect(switchControl.props.className).not.toContain("fg-text");
+    expect(switchControl.children[0]?.props).toMatchObject({
+      text: "[on] Notifications",
+      className: "underline",
+    });
+  });
+
+  it("keeps the track and thumb static when reduced motion is requested", () => {
+    const switchControl = Switch({ label: "Sync", checked: true, reducedMotion: true });
+
+    expect(switchControl.props.semantics).toMatchObject({
+      live: "off",
+      value: "on",
+      state: { checked: true, disabled: false },
+    });
+    expect(switchControl.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 4 }, height: { kind: "cells", value: 1 } },
+    });
+  });
 });

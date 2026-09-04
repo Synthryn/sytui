@@ -58,9 +58,11 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     loading = false,
     label = "menu",
     navigation = true,
+    maxVisibleItems,
     controller,
     selectCommandId = "menu.select",
     closeCommandId = "menu.close",
+    dismissible: sourceDismissible,
     submenuCommandId = "menu.submenu.open",
     submenuCloseCommandId = "menu.submenu.close",
     typeahead = false,
@@ -72,6 +74,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     partStyles,
     ...rest
   } = props;
+  const dismissible = menuDismissible(sourceDismissible);
   // Keep scheduling outside rendering while normalizing it for deterministic hosts.
   const openDelay = boundedDelay(submenuDelay);
   const closeDelay = boundedDelay(submenuCloseDelay);
@@ -83,6 +86,12 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
   const surfaceDisabled = menuSurfaceDisabled(loading, items, rootStyle);
   const actionItems = actionableItems(items);
   const activeActionIndex = menuActiveIndex(loading, actionItems, selectedId, selection);
+  const visibleActionRange = menuActionWindow(
+    actionItems,
+    activeActionIndex,
+    maxVisibleItems,
+    loading,
+  );
   const activeItemId = actionItems[activeActionIndex]?.id;
   const activeIndex = actionIndexToItemIndex(items, activeActionIndex);
   const itemKeys = collectionItemKeys(items.map((item) => item.id));
@@ -92,6 +101,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     activeItemId,
     actionIndexOffset: 0,
     closeCommandId,
+    dismissible,
     controller,
     disabled: surfaceDisabled,
     itemKeys,
@@ -111,9 +121,11 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     submenuCloseCommandId,
     submenuCommandId,
     typeahead,
+    visibleActionStart: visibleActionRange.start,
+    visibleActionEnd: visibleActionRange.end,
   });
   const visibleChildren = menuVisibleChildren(loading, emptyLabel, renderedItems);
-  const relationships = menuRelationships(rest.id, items, itemKeys, loading);
+  const relationships = menuRelationships(rest.id, items, itemKeys, loading, visibleActionRange);
   const activeLabel = menuActiveLabel(items, activeItemId);
   return NativeView(
     cleanProps({
@@ -163,6 +175,7 @@ interface RenderEntriesOptions {
   readonly activeItemId: MenuItem["id"] | undefined;
   readonly actionIndexOffset: number;
   readonly closeCommandId: string;
+  readonly dismissible: boolean;
   readonly controller: SelectionController | undefined;
   readonly disabled: boolean;
   readonly itemKeys: readonly (MenuItem["id"] | undefined)[];
@@ -182,6 +195,8 @@ interface RenderEntriesOptions {
   readonly submenuCloseCommandId: string;
   readonly submenuCommandId: string;
   readonly typeahead: boolean;
+  readonly visibleActionStart: number;
+  readonly visibleActionEnd: number;
 }
 
 function renderEntries(options: RenderEntriesOptions): UIElement[] {
@@ -197,14 +212,23 @@ function renderEntries(options: RenderEntriesOptions): UIElement[] {
       return;
     }
     if (entryKind === "group") {
-      result.push(renderGroup(item, index, entryOptions));
+      const group = renderGroup(item, index, entryOptions);
+      if (group !== undefined) result.push(group);
       return;
     }
+    if (!menuItemInWindow(entryOptions, options)) return;
     const element = renderItem(item, index, entryOptions);
     result.push(element.item);
     if (element.submenu !== undefined) result.push(element.submenu);
   });
   return result;
+}
+
+function menuItemInWindow(item: RenderEntriesOptions, window: RenderEntriesOptions): boolean {
+  return (
+    item.actionIndexOffset >= window.visibleActionStart &&
+    item.actionIndexOffset < window.visibleActionEnd
+  );
 }
 
 function renderItem(
@@ -234,13 +258,22 @@ function renderItem(
         { disabled, focusable: active },
       ),
       semantics: withRole(
-        menuItemSemantics(item, selected, disabled, hasSubmenu, submenuOpen, itemNodeId),
+        menuItemSemantics(
+          item,
+          selected,
+          disabled,
+          hasSubmenu,
+          submenuOpen,
+          itemNodeId,
+          options.ownerId,
+        ),
         options.role === "listbox" ? "option" : "menuitem",
         label,
       ),
       bindings: menuItemBindings(item, {
         active,
         closeCommandId: options.closeCommandId,
+        dismissible: options.dismissible,
         disabled,
         hasSubmenu,
         navigation: options.navigation,
@@ -382,6 +415,8 @@ function renderSubmenu(
     openSubmenuId: null,
     routedBindings: undefined,
     selection: undefined,
+    visibleActionStart: 0,
+    visibleActionEnd: Number.MAX_SAFE_INTEGER,
   };
   return NativeView(
     cleanProps({
@@ -400,7 +435,11 @@ function renderSubmenu(
   );
 }
 
-function renderGroup(item: MenuItem, index: number, options: RenderEntriesOptions): UIElement {
+function renderGroup(
+  item: MenuItem,
+  index: number,
+  options: RenderEntriesOptions,
+): UIElement | undefined {
   const groupItems = item.items ?? item.submenu ?? item.children ?? [];
   const label = itemLabel(item, "group");
   const groupOptions: RenderEntriesOptions = {
@@ -415,11 +454,13 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
     selection: options.selection,
     selectedId: options.selectedId,
   };
+  const entries = renderEntries(groupOptions);
+  if (entries.length === 0) return undefined;
   const content: UIChild[] = [];
   if (item.label !== undefined && item.label.trim().length > 0) {
     content.push(applyPartStyle(Text({ text: item.label }), options.partStyles?.content));
   }
-  content.push(...renderEntries(groupOptions));
+  content.push(...entries);
   return scopedView(
     cleanProps({
       label,
@@ -431,11 +472,10 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
       semantics: withRole(
         withRelationships(
           {},
-          groupItems
-            .map((candidate, childIndex) =>
-              menuEntryNodeId(options.ownerId, candidate, candidate.id, childIndex),
-            )
-            .filter((id): id is NonNullable<typeof id> => id !== undefined),
+          entries
+            .filter((entry) => entry.kind === "view")
+            .map((entry) => entry.props.id)
+            .filter(isUIKey),
         ),
         "region",
         label,
@@ -446,6 +486,10 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
     item.id,
     index,
   );
+}
+
+function isUIKey(value: unknown): value is UIKey {
+  return typeof value === "string" || typeof value === "number" || typeof value === "bigint";
 }
 
 function renderSeparator(item: MenuItem, index: number, options: RenderEntriesOptions): UIElement {
@@ -470,6 +514,7 @@ function renderSeparator(item: MenuItem, index: number, options: RenderEntriesOp
 interface MenuItemBindingOptions {
   readonly active: boolean;
   readonly closeCommandId: string;
+  readonly dismissible: boolean;
   readonly disabled: boolean;
   readonly hasSubmenu: boolean;
   readonly navigation: boolean;
@@ -502,7 +547,9 @@ function menuItemBindings(item: MenuItem, options: MenuItemBindingOptions) {
       ? selectionNavigationBindings(options.label, options.disabled)
       : []),
     ...(options.active && options.typeahead ? [typeaheadBinding(options.disabled)] : []),
-    ...(options.active ? dismissBindings(options.closeCommandId, `close ${options.label}`) : []),
+    ...(options.active && options.dismissible
+      ? dismissBindings(options.closeCommandId, `close ${options.label}`)
+      : []),
   ];
   if (options.hasSubmenu && options.active) {
     bindings.push(
@@ -516,6 +563,10 @@ function menuItemBindings(item: MenuItem, options: MenuItemBindingOptions) {
     );
   }
   return bindings;
+}
+
+function menuDismissible(value: boolean | undefined): boolean {
+  return value !== false;
 }
 
 function typeaheadBinding(disabled: boolean) {
@@ -594,11 +645,16 @@ function menuItemSemantics(
   hasSubmenu: boolean,
   submenuOpen: boolean,
   itemNodeId: MenuProps["id"],
+  ownerId: MenuProps["id"],
 ) {
+  const relationships = [
+    ...(ownerId === undefined ? [] : [ownerId]),
+    ...(hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : []),
+  ];
   const selectedSemantics = withSelection(
     withRelationships(
       item.description === undefined ? undefined : { description: item.description },
-      hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : [],
+      relationships,
     ),
     selected,
     disabled,
@@ -726,11 +782,37 @@ function menuRelationships(
   items: readonly MenuItem[],
   itemKeys: readonly (MenuItem["id"] | undefined)[],
   loading: boolean,
+  visibleActionRange: Readonly<{ readonly start: number; readonly end: number }>,
 ): readonly UIKey[] {
   if (loading) return [];
   return items
-    .map((item, index) => menuEntryNodeId(ownerId, item, itemKeys[index], index))
+    .map((item, index) => {
+      const actionStart = actionIndexBefore(items, index);
+      const actionEnd = actionStart + actionableItems([item]).length;
+      const kind = menuItemKind(item);
+      const visible =
+        kind === "separator" ||
+        (actionableItems([item]).length > 0 &&
+          actionStart < visibleActionRange.end &&
+          actionEnd > visibleActionRange.start);
+      return visible ? menuEntryNodeId(ownerId, item, itemKeys[index], index) : undefined;
+    })
     .filter((id): id is NonNullable<typeof id> => id !== undefined);
+}
+
+function menuActionWindow(
+  items: readonly MenuItem[],
+  active: number,
+  requested: number | undefined,
+  loading: boolean,
+): Readonly<{ readonly start: number; readonly end: number }> {
+  const total = loading ? 0 : items.length;
+  if (requested === undefined || requested >= total) return { start: 0, end: total };
+  const maximum = !Number.isSafeInteger(requested) || requested <= 0 ? 1 : requested;
+  if (maximum >= total) return { start: 0, end: total };
+  const anchor = active < 0 || active >= total ? 0 : active;
+  const start = Math.min(Math.max(0, anchor - Math.floor(maximum / 2)), total - maximum);
+  return { start, end: start + maximum };
 }
 
 function matchingMenuSelection(

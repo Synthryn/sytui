@@ -996,6 +996,24 @@ mod tests {
             constrained.start(request(2, AnimationLoop::Repeat)).expect("start").expect("admitted");
         assert_eq!(constrained.next_wake(), Some(AnimationTime::from_micros(100_000)));
         assert_eq!(constrained.len(), 1);
+
+        let mut constrained_decorative = AnimationScheduler::with_environment(
+            FakeClock::new(0),
+            4,
+            environment(StyleRouteKind::BandwidthConstrained, StyleMotionPreference::Standard),
+        )
+        .expect("constrained decorative scheduler");
+        assert_eq!(
+            constrained_decorative
+                .start(AnimationStartRequest::new(
+                    AnimationSpec::new(animation_id(4), 4, 10, AnimationLoop::Repeat),
+                    StyleMotionKind::Decorative,
+                ))
+                .expect("suppressed constrained decoration"),
+            None
+        );
+        assert!(constrained_decorative.is_empty());
+        assert_eq!(constrained_decorative.next_wake(), None);
     }
 
     #[test]

@@ -37,6 +37,7 @@ import {
   DocumentEditorInputController,
   ListController,
   MenuController,
+  type MenuControllerInstance,
   type SelectionControllerOptions,
   SelectionController,
   TableController,
@@ -154,8 +155,10 @@ import {
   type VirtualizationSnapshot,
 } from "@sytui/controllers";
 import type { UIActionContext, UIKey } from "@sytui/jsx";
-import { collectionActionIdForNode, collectionItemKeys } from "./component-utils.ts";
+import { collectionItemKeys } from "./component-utils.ts";
+import { collectionActionMatches } from "./collection-action-matching.ts";
 import { chartInteractionIndexForAction } from "./chart-action-support.ts";
+import { tableControllerInput } from "./table-controller-target.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const DECIMAL_IDENTIFIER = /^(?:0|[1-9][0-9]*)$/u;
@@ -299,6 +302,7 @@ export type {
   ComboboxSnapshot,
   ContextMenuControllerOptions,
   ContextMenuSnapshot,
+  MenuControllerInstance,
   DialogSnapshot,
   DocumentEdit,
   DocumentEditBatch,
@@ -401,6 +405,7 @@ export function selectionIndexForAction(
   if (index >= 0) return index;
   const itemKeys = collectionItemKeys(snapshot.items.map((item) => item.id));
   const collections = ["list-item", "table-row", "tab", "menu-item", "data-grid-row", "segment"];
+  collections.push("radio");
   for (let itemIndex = 0; itemIndex < snapshot.items.length; itemIndex += 1) {
     const item = snapshot.items[itemIndex];
     if (item === undefined) continue;
@@ -433,17 +438,7 @@ export function toastQueueIndexForAction(
   return index < 0 ? undefined : index;
 }
 
-/** Returns a selection snapshot only when its item identity matches the view. */
-export function matchingSelectionSnapshot(
-  snapshot: SelectionSnapshot,
-  itemIds: readonly UIKey[],
-): SelectionSnapshot | undefined {
-  if (snapshot.items.length !== itemIds.length) return undefined;
-  for (let index = 0; index < itemIds.length; index += 1) {
-    if (snapshot.items[index]?.id !== String(itemIds[index])) return undefined;
-  }
-  return snapshot;
-}
+export { matchingSelectionSnapshot } from "./table-controller-target.ts";
 
 function controllerInput(
   snapshot: ControllerSnapshot,
@@ -455,6 +450,8 @@ function controllerInput(
   const queueInput = toastQueueInput(snapshot, context, options);
   if (queueInput !== undefined) return queueInput;
   const target = controllerInputTarget(snapshot, context, options);
+  const tableInput = tableControllerInput(snapshot, context, options, target.actionIndex);
+  if (tableInput !== undefined) return tableInput;
   if (context.inputRoute === "pointer") {
     return pointerControllerInput(context, options, target);
   }
@@ -542,13 +539,18 @@ function keyboardControllerInput(
     return { kind: "command", commandId, sourceId: context.nodeId };
   }
   if (
-    (isSelectionOrTreeSnapshot(snapshot) || context.commandId.startsWith("chart.")) &&
+    isSelectionOrTreeSnapshot(snapshot) &&
     target.actionIndex !== undefined &&
     isActivationKey(key)
   ) {
     return {
       kind: "command",
-      commandId: controllerCommandId(context.commandId, snapshot, target.actionIndex),
+      commandId:
+        context.commandId === "menu.submenu.open" || context.commandId === "menu.submenu.close"
+          ? context.commandId
+          : isTreeSnapshot(snapshot)
+            ? "tree.select"
+            : "selection.select",
       index: target.actionIndex,
       ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     };
@@ -573,10 +575,14 @@ function commandControllerInput(
   );
   return {
     kind: "command",
-    commandId,
+    commandId: controllerCommandId(
+      options.commandId ?? context.commandId,
+      snapshot,
+      target.actionIndex,
+    ),
     ...(commandId === "context-menu.open" ? { sourceId: context.nodeId } : {}),
-    ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
+    ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(options.delta === undefined ? {} : { amount: options.delta }),
     ...(options.text === undefined ? {} : { text: options.text }),
     ...(options.column === undefined ? {} : { column: options.column }),
@@ -720,6 +726,10 @@ function controllerCommandId(
   }
 }
 
+function isActivationKey(key: string): boolean {
+  return key === "Enter" || key === "enter" || key === " " || key === "space";
+}
+
 function isSelectionSnapshot(snapshot: ControllerSnapshot): snapshot is SelectionSnapshot {
   return "kind" in snapshot && snapshot.kind === "selection";
 }
@@ -787,32 +797,6 @@ function treeItemIdForAction(
     }
   }
   return undefined;
-}
-
-function collectionActionMatches(
-  actionId: string,
-  nodeId: UIKey | undefined,
-  collection: string,
-  itemId: UIKey | undefined,
-  index: number,
-  phase: "select" | "toggle" | "expand" | "collapse" | "sort" = "select",
-): boolean {
-  if (
-    matchesActionId(actionId, collectionActionIdForNode(nodeId, collection, itemId, index, phase))
-  ) {
-    return true;
-  }
-  return (
-    nodeId !== undefined &&
-    matchesActionId(
-      actionId,
-      collectionActionIdForNode(undefined, collection, itemId, index, phase),
-    )
-  );
-}
-
-function isActivationKey(key: string): boolean {
-  return key === "Enter" || key === "enter" || key === " " || key === "space";
 }
 
 function controllerKeyName(key: string): string {

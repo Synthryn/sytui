@@ -772,6 +772,10 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(unreadable.readable).toBe(false);
     expect(styleContrastRatio("white", "black")).toBe(readable.ratio);
     expect(styleContrastRatio("default", "black")).toBeNull();
+
+    const truecolor = assessStyleContrast("truecolor:ffffff", "truecolor:000000");
+    expect(truecolor.readable).toBe(true);
+    expect(truecolor.ratio).toBe(21);
   });
 
   it("marks malformed explicit color literals unreadable", () => {

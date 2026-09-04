@@ -2,6 +2,16 @@ import type { StyleClassName, UIChild, UICommonProps, UIKey, UIStyle } from "@sy
 import type { TableController } from "@sytui/controllers";
 import type { DataGridSource } from "./data-grid-source.ts";
 import type { DataGridQueryResource } from "./data-grid-resource.ts";
+import type {
+  DataGridFilterInput,
+  DataGridFilterRenderer,
+  DataGridFilterDescriptor,
+  DataGridRowsTransformer,
+  DataGridSortDescriptor,
+  DataGridSortInput,
+  DataGridState,
+  DataGridStateInput,
+} from "./data-grid-state.ts";
 
 export type DataGridCellValue = string | number | bigint | boolean | null | undefined;
 
@@ -72,8 +82,23 @@ interface DataGridSharedProps extends UICommonProps {
   readonly sortColumnId?: string;
   /** Controlled order; aliases keep keyboard/action integrations ergonomic. */
   readonly sortDirection?: "ascending" | "descending" | "asc" | "desc";
+  /** Controlled stable sort descriptor; legacy scalar fields remain supported. */
+  readonly sort?: DataGridSortInput;
+  /** Controlled stable filter descriptor; legacy scalar fields remain supported. */
+  readonly filter?: DataGridFilterInput;
+  /** Explicit multi-descriptor aliases for callers that need compound queries. */
+  readonly sorts?: readonly DataGridSortDescriptor[];
+  readonly filters?: readonly DataGridFilterDescriptor[];
+  /** Complete controlled state, retained by stable row and column identities. */
+  readonly state?: DataGridState | DataGridStateInput;
   /** Command emitted by sortable headers; the action ID is the column ID. */
   readonly sortCommandId?: string;
+  /** Render a caller-owned filter control or summary above the table header. */
+  readonly renderFilter?: DataGridFilterRenderer;
+  /** Static caller-owned filter presentation part. */
+  readonly filterContent?: UIChild;
+  /** Optional explicit eager transformation; the grid does not reapply state. */
+  readonly transformRows?: DataGridRowsTransformer;
   /** Optional grid-wide rich cell renderer; column renderers take precedence. */
   readonly renderCell?: DataGridCellRenderer;
   /** Horizontal scroll offset for fixed-width wide columns. */

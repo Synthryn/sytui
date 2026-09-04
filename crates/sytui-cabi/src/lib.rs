@@ -2,7 +2,8 @@
 //!
 //! The C boundary owns only opaque runtime/session allocations and drain
 //! buffers. Scene semantics remain in [`sytui_engine`], and callers submit the
-//! revisioned protocol bytes already used by the other native boundaries.
+//! revisioned protocol bytes already used by the other native boundaries or a
+//! complete bounded external cell-frame snapshot.
 
 #![allow(unsafe_code, reason = "Raw pointers are the required C ABI boundary.")]
 
@@ -16,13 +17,14 @@ use std::{
 use std::sync::Barrier;
 
 use sytui_engine::{Runtime, RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle};
+use sytui_protocol::TransactionId;
 
 /// Current major revision of the C ABI.
 pub const SYTUI_C_ABI_MAJOR: u16 = 0;
 /// Oldest minor revision accepted by the C ABI handshake.
 pub const SYTUI_C_ABI_MIN_MINOR: u16 = 1;
 /// Current minor revision of the C ABI.
-pub const SYTUI_C_ABI_MINOR: u16 = 1;
+pub const SYTUI_C_ABI_MINOR: u16 = 2;
 /// Current C ABI revision advertised during handshake.
 pub const SYTUI_C_ABI_VERSION: SytuiVersion =
     SytuiVersion { major: SYTUI_C_ABI_MAJOR, minor: SYTUI_C_ABI_MINOR };
@@ -30,7 +32,7 @@ pub const SYTUI_C_ABI_VERSION: SytuiVersion =
 pub const SYTUI_MAX_BATCH_BYTES: u64 = sytui_protocol::MAX_BATCH_BYTES as u64;
 /// SHA-256 digest of the canonical C ABI contract manifest.
 pub const SYTUI_C_ABI_MANIFEST_DIGEST: &str =
-    "de3ca40247e2f6c1ba88d8f8292253f6be78c8913615dad1c56c7b30bb0d5e94";
+    "b5e8aceed87f0b1a90fb083503df545ed64d05e910559d26017eb359afd58a06";
 
 /// Status returned by every fallible C ABI operation.
 pub type SytuiStatus = u32;
@@ -334,6 +336,140 @@ fn input_bytes(pointer: *const u8, length: u64) -> Result<&'static [u8], Failure
     // SAFETY: The caller provides a readable byte slice of `length` bytes and
     // keeps it alive for the duration of the synchronous call.
     Ok(unsafe { slice::from_raw_parts(pointer, length) })
+}
+
+const CELL_FRAME_MAGIC: &[u8; 4] = b"SYTC";
+const CELL_FRAME_REVISION_MAJOR: u16 = 0;
+const CELL_FRAME_REVISION_MINOR: u16 = 1;
+const CELL_FRAME_HEADER_BYTES: usize = 40;
+const MAX_CELL_FRAME_CELLS: u32 = 1_000_000;
+const MAX_CELL_FRAME_TEXT_BYTES: usize = sytui_protocol::MAX_TEXT_BYTES as usize;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CellFrameHeader {
+    transaction: u64,
+    scene_revision: u64,
+    columns: u16,
+    rows: u16,
+}
+
+fn read_cell_frame_bytes<'a>(
+    bytes: &'a [u8],
+    offset: &mut usize,
+    length: usize,
+) -> Result<&'a [u8], Failure> {
+    let end =
+        offset.checked_add(length).ok_or_else(|| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+    let value = bytes.get(*offset..end).ok_or_else(|| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+    *offset = end;
+    Ok(value)
+}
+
+fn read_cell_frame_u16(bytes: &[u8], offset: &mut usize) -> Result<u16, Failure> {
+    let value = read_cell_frame_bytes(bytes, offset, 2)?;
+    Ok(u16::from_le_bytes([value[0], value[1]]))
+}
+
+fn read_cell_frame_u32(bytes: &[u8], offset: &mut usize) -> Result<u32, Failure> {
+    let value = read_cell_frame_bytes(bytes, offset, 4)?;
+    Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
+}
+
+fn read_cell_frame_u64(bytes: &[u8], offset: &mut usize) -> Result<u64, Failure> {
+    let value = read_cell_frame_bytes(bytes, offset, 8)?;
+    Ok(u64::from_le_bytes([
+        value[0], value[1], value[2], value[3], value[4], value[5], value[6], value[7],
+    ]))
+}
+
+fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failure> {
+    if bytes.len() < CELL_FRAME_HEADER_BYTES {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    if bytes.get(..4) != Some(CELL_FRAME_MAGIC.as_slice()) {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    let mut offset = 4;
+    let major = read_cell_frame_u16(bytes, &mut offset)?;
+    let minor = read_cell_frame_u16(bytes, &mut offset)?;
+    if major != CELL_FRAME_REVISION_MAJOR || minor != CELL_FRAME_REVISION_MINOR {
+        return Err(Failure::with_values(
+            SYTUI_STATUS_PROTOCOL_ERROR,
+            u64::from(CELL_FRAME_REVISION_MINOR),
+            u64::from(minor),
+        ));
+    }
+    let transaction = read_cell_frame_u64(bytes, &mut offset)?;
+    let scene_revision = read_cell_frame_u64(bytes, &mut offset)?;
+    let columns = read_cell_frame_u16(bytes, &mut offset)?;
+    let rows = read_cell_frame_u16(bytes, &mut offset)?;
+    let cursor = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+    let cursor_column = read_cell_frame_u16(bytes, &mut offset)?;
+    let cursor_row = read_cell_frame_u16(bytes, &mut offset)?;
+    let cursor_visible = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+    let cursor_shape = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+    let reserved = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+    let cell_count = read_cell_frame_u32(bytes, &mut offset)?;
+    if transaction == 0 || columns == 0 || rows == 0 || reserved != 0 {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    if cursor > 1 || cursor_visible > 1 || cursor_shape > 2 {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    if cursor == 1 && (cursor_column >= columns || cursor_row >= rows) {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    let expected = u32::from(columns)
+        .checked_mul(u32::from(rows))
+        .ok_or_else(|| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+    if expected != cell_count || cell_count > MAX_CELL_FRAME_CELLS {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+
+    let mut text_bytes = 0usize;
+    let mut continuation = false;
+    for index in 0..cell_count {
+        let kind = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+        let width = read_cell_frame_bytes(bytes, &mut offset, 1)?[0];
+        let _foreground = read_cell_frame_u64(bytes, &mut offset)?;
+        let _background = read_cell_frame_u64(bytes, &mut offset)?;
+        let _attributes = read_cell_frame_u64(bytes, &mut offset)?;
+        let text_length = usize::try_from(read_cell_frame_u32(bytes, &mut offset)?)
+            .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+        let text = read_cell_frame_bytes(bytes, &mut offset, text_length)?;
+        text_bytes = text_bytes
+            .checked_add(text_length)
+            .ok_or_else(|| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+        if text_bytes > MAX_CELL_FRAME_TEXT_BYTES {
+            return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+        }
+        let text =
+            std::str::from_utf8(text).map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+        if text.chars().any(char::is_control) {
+            return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+        }
+        let column = index % u32::from(columns);
+        if column == 0 {
+            continuation = false;
+        }
+        match kind {
+            0 if width == 1 && (text.is_empty() || text == " ") && !continuation => {}
+            1 if (width == 1 || width == 2) && !text.is_empty() => {
+                if width == 2 {
+                    if column + 1 >= u32::from(columns) {
+                        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+                    }
+                    continuation = true;
+                }
+            }
+            2 if width == 0 && text.is_empty() && continuation => continuation = false,
+            _ => return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)),
+        }
+    }
+    if offset != bytes.len() || continuation {
+        return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
+    }
+    Ok(CellFrameHeader { transaction, scene_revision, columns, rows })
 }
 
 fn map_runtime_error(error: &RuntimeError) -> Failure {
@@ -758,6 +894,100 @@ pub unsafe extern "C" fn sytui_session_submit(
     })
 }
 
+/// Submit one complete external cell frame as an opaque panel snapshot.
+///
+/// The frame bytes use the `SYTC` batch format documented in the public
+/// header. Rust validates the bounded envelope and queues the complete frame;
+/// it does not interpret tcell widgets or apply native scene styles to the
+/// panel. Frames are admitted in monotonic transaction order.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `frame` must be
+/// null only when `frame_len` is zero, otherwise it must point to at least
+/// `frame_len` readable bytes that remain valid for this synchronous call.
+/// `out`, when non-null, must point to writable storage for one
+/// [`SytuiCommitReceipt`], and `error`, when non-null, must point to writable
+/// storage for one [`SytuiError`]. All non-null pointers must remain valid for
+/// this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sytui_session_submit_cell_frame(
+    session: *mut SytuiSession,
+    frame: *const u8,
+    frame_len: u64,
+    out: *mut SytuiCommitReceipt,
+    error: *mut SytuiError,
+) -> SytuiStatus {
+    ffi(error, || {
+        let out = output_slot(out)?;
+        let session = session_ref(session)?;
+        session_is_open(session)?;
+        let frame = input_bytes(frame, frame_len)?;
+        let header = validate_cell_frame(frame)?;
+        let transaction = TransactionId::new(header.transaction)
+            .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
+        let mut runtime = lock_runtime(&session.runtime)?;
+        let receipt = runtime
+            .submit_cell_frame(
+                session.handle,
+                transaction,
+                header.scene_revision,
+                header.columns,
+                header.rows,
+                frame,
+            )
+            .map_err(|error| map_runtime_error(&error))?;
+        *out = SytuiCommitReceipt {
+            accepted: u8::from(receipt.accepted),
+            woke: u8::from(receipt.woke),
+            reserved: 0,
+            queued: u32::try_from(receipt.queued)
+                .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?,
+            transaction: receipt.transaction.get(),
+        };
+        Ok(())
+    })
+}
+
+/// Drain one queued external cell frame.
+///
+/// The returned bytes use the `SYTC` batch format and are Rust-owned until
+/// [`sytui_output_release`] is called. Draining does not reset the monotonic
+/// frame transaction guard, so an old frame cannot be replayed after it has
+/// been consumed.
+///
+/// # Safety
+/// `session` must be a live pointer returned by this crate. `out` must point to
+/// writable storage for one [`SytuiOutput`] descriptor. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. All
+/// non-null pointers must remain valid for this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sytui_session_drain_cell_frame(
+    session: *mut SytuiSession,
+    out: *mut SytuiOutput,
+    error: *mut SytuiError,
+) -> SytuiStatus {
+    ffi(error, || {
+        let out = output_slot(out)?;
+        *out = SytuiOutput::default();
+        let session = session_ref(session)?;
+        session_is_open(session)?;
+        let mut runtime = lock_runtime(&session.runtime)?;
+        let Some(frame) =
+            runtime.drain_cell_frame(session.handle).map_err(|error| map_runtime_error(&error))?
+        else {
+            return Ok(());
+        };
+        let transaction = frame.transaction().get();
+        let mut bytes = frame.into_bytes().into_boxed_slice();
+        let pointer = bytes.as_mut_ptr();
+        let length =
+            u64::try_from(bytes.len()).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+        std::mem::forget(bytes);
+        *out = SytuiOutput { bytes: pointer, len: length, transaction, offset: 0, total: length };
+        Ok(())
+    })
+}
+
 /// Drain up to `maximum` completed events in submission order.
 ///
 /// # Safety
@@ -998,6 +1228,26 @@ mod tests {
         .unwrap_or_else(|_| unreachable!())
     }
 
+    fn cell_frame(transaction: u64) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(71);
+        bytes.extend_from_slice(b"SYTC");
+        bytes.extend_from_slice(&0_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&transaction.to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, 1, 0]);
+        bytes.extend_from_slice(&1_u32.to_le_bytes());
+        bytes.extend_from_slice(&[0, 1]);
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(&1_u32.to_le_bytes());
+        bytes.push(b' ');
+        bytes
+    }
+
     #[test]
     fn c_layout_is_fixed_width() {
         assert_eq!(std::mem::size_of::<SytuiVersion>(), 4);
@@ -1091,6 +1341,114 @@ mod tests {
             unsafe { sytui_session_submit(session, ptr::null(), 0, &mut receipt, &mut error) },
             SYTUI_STATUS_INVALID_HANDLE
         );
+        // SAFETY: Both slots contain owners returned by this crate.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
+    }
+
+    #[test]
+    fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
+        let mut runtime = ptr::null_mut();
+        let mut session = ptr::null_mut();
+        let mut error = SytuiError::default();
+        // SAFETY: Output and error pointers refer to local storage and owners
+        // remain live until the final release calls below.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+            assert_eq!(
+                sytui_runtime_open_session_with_size(runtime, 1, 1, &mut session, &mut error,),
+                SYTUI_STATUS_OK
+            );
+        }
+
+        let mut receipt = SytuiCommitReceipt::default();
+        let zero_frame = cell_frame(0);
+        // SAFETY: The zero-ID frame is borrowed only for this call; out/error
+        // are writable local storage and the session is live.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    zero_frame.as_ptr(),
+                    u64::try_from(zero_frame.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_PROTOCOL_ERROR
+        );
+
+        let frame = cell_frame(1);
+        // SAFETY: `frame` remains alive for the synchronous call; out/error are
+        // writable local storage and session is a live owner.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    frame.as_ptr(),
+                    u64::try_from(frame.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(receipt.accepted, 1);
+        assert_eq!(receipt.transaction, 1);
+
+        let sentinel = receipt;
+        let duplicate = cell_frame(1);
+        // SAFETY: The duplicate frame is borrowed only for this call.
+        assert_eq!(
+            unsafe {
+                sytui_session_submit_cell_frame(
+                    session,
+                    duplicate.as_ptr(),
+                    u64::try_from(duplicate.len()).unwrap_or_else(|_| unreachable!()),
+                    &mut receipt,
+                    &mut error,
+                )
+            },
+            SYTUI_STATUS_INVALID_ARGUMENT
+        );
+        assert_eq!(receipt, sentinel);
+
+        let mut events = SytuiEventDrain::default();
+        // SAFETY: The descriptor/error pointers are writable local storage and
+        // the session remains live until cleanup below.
+        assert_eq!(
+            unsafe { sytui_session_drain_events(session, 1, &mut events, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(events.len, 1);
+        // SAFETY: The event pointer and length were returned by the preceding
+        // drain and remain valid until the matching release below.
+        let event = unsafe { &*events.events };
+        assert_eq!(event.transaction, 1);
+        assert_eq!((event.columns, event.rows), (1, 1));
+        // SAFETY: The descriptor was returned by the preceding drain and is
+        // released exactly once.
+        assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
+
+        let mut output = SytuiOutput::default();
+        // SAFETY: The output/error pointers are writable local storage and the
+        // session remains live until cleanup below.
+        assert_eq!(
+            unsafe { sytui_session_drain_cell_frame(session, &mut output, &mut error) },
+            SYTUI_STATUS_OK
+        );
+        assert_eq!(output.transaction, 1);
+        assert_eq!(usize::try_from(output.len).unwrap_or_else(|_| unreachable!()), frame.len());
+        // SAFETY: The descriptor was returned by the preceding drain and is
+        // released exactly once.
+        assert_eq!(unsafe { sytui_output_release(&mut output, &mut error) }, SYTUI_STATUS_OK);
+        assert!(output.bytes.is_null());
+
         // SAFETY: Both slots contain owners returned by this crate.
         unsafe {
             assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);

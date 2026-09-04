@@ -17,7 +17,7 @@ import {
   MAX_MEDIA_RESOURCE_DIMENSION,
   MAX_MEDIA_RESOURCE_PIXELS,
 } from "../src/media-contract.ts";
-import { selectMedia } from "../src/media.ts";
+import { normalizeImageFit, selectMedia } from "../src/media.ts";
 import { childAt } from "./helpers.ts";
 
 const SOURCE = Object.freeze({ mimeType: "image/png" as const, data: "iVBORw0KGgo=" });
@@ -47,7 +47,7 @@ describe("media surfaces", () => {
     });
     expect(childAt(media, 0)).toMatchObject({
       kind: "text",
-      props: { text: "architecture[31m diagram" },
+      props: { selectable: true, text: "architecture[31m diagram" },
     });
   });
 
@@ -182,6 +182,122 @@ describe("media surfaces", () => {
       props: { text: "architecture diagram" },
     });
     expect(JSON.stringify(media)).not.toContain("\u001b");
+  });
+
+  it("keeps fit and crop metadata bounded on the content part", () => {
+    const source = createMediaSource({
+      data: SOURCE.data,
+      height: 50,
+      mimeType: SOURCE.mimeType,
+      width: 100,
+    });
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire: () => ({ id: "media/crop", release() {} }),
+    });
+    const lease = requireLease(handoff.acquire(source, BOUNDS, "14"));
+    const image = Image({
+      alt: "cropped preview",
+      bounds: BOUNDS,
+      capabilities: handoff.capabilities,
+      crop: { height: 20, width: 30, x: 10, y: 5 },
+      fit: "cover",
+      generation: "14",
+      lease,
+      partStyles: {
+        content: { className: "fg-accent" },
+        root: { className: "bg-surface" },
+      },
+      source,
+    });
+
+    expect(image.props.className).toBe("bg-surface");
+    expect(childAt(image, 0)).toMatchObject({
+      kind: "custom-surface",
+      props: {
+        className: "fg-accent",
+        crop: { height: 20, width: 30, x: 10, y: 5 },
+        fit: "cover",
+      },
+    });
+    lease.release();
+    handoff.dispose();
+  });
+
+  it("renders loading and error placeholders with live readable semantics", () => {
+    const loading = Image({
+      alt: "preview",
+      bounds: BOUNDS,
+      loading: true,
+      loadingLabel: "fetching preview",
+      partStyles: { placeholder: { className: "fg-muted" } },
+    });
+    expect(childAt(loading, 0)).toMatchObject({
+      kind: "text",
+      props: { className: "fg-muted", text: "fetching preview" },
+    });
+    expect(loading.props.semantics).toMatchObject({
+      description: "image loading",
+      live: "polite",
+      name: "preview",
+    });
+
+    const failure = Image({
+      alt: "preview",
+      bounds: BOUNDS,
+      error: "network\u001b[31m unavailable",
+      errorLabel: "preview unavailable",
+    });
+    expect(childAt(failure, 0)).toMatchObject({
+      kind: "text",
+      props: { text: "preview unavailable" },
+    });
+    expect(failure.props.semantics).toMatchObject({
+      description: "image error: network[31m unavailable",
+      live: "assertive",
+    });
+    expect(JSON.stringify(failure)).not.toContain("\u001b");
+  });
+
+  it("falls back when fit or crop input is malformed or outside the resource", () => {
+    const source = createMediaSource({
+      data: SOURCE.data,
+      height: 50,
+      mimeType: SOURCE.mimeType,
+      width: 100,
+    });
+    const handoff = createMediaCapabilityHandoff({
+      capabilities: { images: true },
+      acquire: () => ({ id: "media/invalid-presentation", release() {} }),
+    });
+    const lease = requireLease(handoff.acquire(source, BOUNDS, "15"));
+    const intent = {
+      alt: "preview",
+      bounds: BOUNDS,
+      source,
+    } as const;
+
+    expect(normalizeImageFit("stretch")).toBeUndefined();
+    expect(
+      selectMedia(
+        { ...intent, crop: { height: 20, width: 90, x: 20, y: 0 } },
+        { capabilities: handoff.capabilities, generation: "15", lease },
+      ),
+    ).toBe("cell");
+    expect(
+      childAt(
+        Image({
+          ...intent,
+          capabilities: handoff.capabilities,
+          crop: { height: 20, width: 90, x: 20, y: 0 },
+          generation: "15",
+          lease,
+        }),
+        0,
+      ),
+    ).toMatchObject({ kind: "text", props: { text: "preview" } });
+    lease.release();
+    handoff.dispose();
   });
 
   it("renders a native surface only for a matching active host lease", () => {

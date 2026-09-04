@@ -1,4 +1,5 @@
 import type { CatalogueComponent } from "../component-types.ts";
+import { boundedGraphemePrefix } from "@sytui/controllers";
 import {
   View as NativeView,
   type UICommonProps,
@@ -20,6 +21,7 @@ const MAX_LABEL_LENGTH = 128;
 const MAX_VALUE_LENGTH = 512;
 const MAX_DESCRIPTION_LENGTH = 512;
 const DEFAULT_REDACTED_LABEL = "[redacted]";
+const SENSITIVE_VALUE_DISCLOSURE = "sensitive value hidden by policy";
 
 export const MAX_INSPECTOR_ITEMS = MAX_ITEMS;
 export const MAX_INSPECTOR_SECTIONS = MAX_SECTIONS;
@@ -27,6 +29,7 @@ export const MAX_INSPECTOR_DEPTH = MAX_DEPTH;
 export const MAX_INSPECTOR_LABEL_LENGTH = MAX_LABEL_LENGTH;
 export const MAX_INSPECTOR_VALUE_LENGTH = MAX_VALUE_LENGTH;
 export const MAX_INSPECTOR_DESCRIPTION_LENGTH = MAX_DESCRIPTION_LENGTH;
+export const INSPECTOR_SENSITIVE_VALUE_DISCLOSURE = SENSITIVE_VALUE_DISCLOSURE;
 
 export type InspectorValue = string | number | bigint | boolean | null;
 
@@ -83,14 +86,14 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
     redactedLabel = DEFAULT_REDACTED_LABEL,
     ...rest
   } = props;
-  const safeLabel = boundText(label, MAX_LABEL_LENGTH);
-  const safeEmptyLabel = boundText(emptyLabel, MAX_VALUE_LENGTH);
+  const safeLabel = boundText(label, MAX_LABEL_LENGTH) || "inspector";
+  const safeEmptyLabel = boundText(emptyLabel, MAX_VALUE_LENGTH) || "no properties";
   const limits = {
     items: boundedCount(maxItems, MAX_ITEMS),
     sections: boundedCount(maxSections, MAX_SECTIONS),
     depth: boundedCount(maxDepth, MAX_DEPTH),
   };
-  const budget: RenderBudget = { items: 0, sections: 0 };
+  const budget: RenderBudget = { hiddenValues: 0, items: 0, sections: 0 };
   const safeColumns = boundedColumns(columns);
   const mode = responsiveMode(safeColumns);
   const renderOptions: RenderOptions = {
@@ -98,7 +101,7 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
     columns: safeColumns,
     limits,
     sensitiveValuePolicy,
-    redactedLabel: boundText(redactedLabel, MAX_VALUE_LENGTH),
+    redactedLabel: boundText(redactedLabel, MAX_VALUE_LENGTH) || DEFAULT_REDACTED_LABEL,
     ownerId: rest.id,
   };
   const renderedItems = renderItems(items, renderOptions, budget, rest.id);
@@ -119,7 +122,13 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
       label: safeLabel,
       children: content,
       style: mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
-      semantics: inspectorSemantics(rest.semantics, safeLabel, budget.items, budget.sections),
+      semantics: inspectorSemantics(
+        rest.semantics,
+        safeLabel,
+        budget.items,
+        budget.sections,
+        budget.hiddenValues,
+      ),
     }),
   );
 };
@@ -131,6 +140,7 @@ interface RenderLimits {
 }
 
 interface RenderBudget {
+  hiddenValues: number;
   items: number;
   sections: number;
 }
@@ -166,6 +176,7 @@ function renderItems(
   const rendered: UIElement[] = [];
   for (const [index, item] of [...essential, ...ordinary].entries()) {
     if (budget.items >= options.limits.items) break;
+    if (isHiddenSensitiveValue(item, options.sensitiveValuePolicy)) budget.hiddenValues += 1;
     rendered.push(renderItem(item, options, 0, ownerId, index));
     budget.items += 1;
   }
@@ -204,7 +215,7 @@ function renderSection(
   ownerId: UIKey | undefined,
   index: number,
 ): UIElement {
-  const sectionLabel = boundText(section.label, MAX_LABEL_LENGTH);
+  const sectionLabel = boundText(section.label, MAX_LABEL_LENGTH) || "section";
   const sectionId = scopedNodeId(ownerId, "inspector-section", section.id, index);
   const sectionChildren: UIElement[] = [
     Text({ text: sectionLabel, tone: "accent" }),
@@ -256,12 +267,12 @@ function renderItem(
   ownerId: UIKey | undefined,
   index: number,
 ): UIElement {
-  const label = boundText(item.label, MAX_LABEL_LENGTH);
+  const label = boundText(item.label, MAX_LABEL_LENGTH) || "property";
   const value = displayValue(item, options);
   const description =
     item.description === undefined
       ? undefined
-      : boundText(item.description, MAX_DESCRIPTION_LENGTH);
+      : boundText(item.description, MAX_DESCRIPTION_LENGTH) || undefined;
   const visualLabel = `${"  ".repeat(Math.min(depth, MAX_DEPTH))}${label}`;
   const labelText = Text({ text: boundText(visualLabel, MAX_LABEL_LENGTH) });
   const valueText = Text({
@@ -301,7 +312,13 @@ function renderItem(
         ...(descriptionText === undefined ? [] : [descriptionText]),
       ],
       style: mergeLayout(undefined, { direction: "column", overflow: "clip" }),
-      semantics: itemSemantics(item, label, value, description),
+      semantics: itemSemantics(
+        item,
+        label,
+        value,
+        description,
+        isHiddenSensitiveValue(item, options.sensitiveValuePolicy),
+      ),
     }),
     ownerId,
     "inspector-item",
@@ -315,14 +332,24 @@ function itemSemantics(
   label: string,
   value: string,
   description: string | undefined,
+  hidden: boolean,
 ): UISemantics {
+  const disclosure = hidden ? SENSITIVE_VALUE_DISCLOSURE : undefined;
+  const semanticDescription = boundedDescription(description, disclosure);
   return {
     role: "listitem",
     name: label,
     value,
-    ...(description === undefined ? {} : { description }),
+    ...(semanticDescription === undefined ? {} : { description: semanticDescription }),
     ...(item.sensitive === true ? { sensitive: true } : {}),
   };
+}
+
+function isHiddenSensitiveValue(
+  item: InspectorItem,
+  policy: InspectorSensitiveValuePolicy,
+): boolean {
+  return item.sensitive === true && policy !== "show";
 }
 
 function displayValue(item: InspectorItem, options: RenderOptions): string {
@@ -340,13 +367,26 @@ function inspectorSemantics(
   label: string,
   itemCount: number,
   sectionCount: number,
+  hiddenValues: number,
 ): UISemantics {
   const empty = itemCount === 0 && sectionCount === 0;
+  const disclosure =
+    hiddenValues === 0
+      ? undefined
+      : `${String(hiddenValues)} ${hiddenValues === 1 ? "sensitive value" : "sensitive values"} hidden by policy`;
+  const sourceName = safeSemanticText(source?.name, MAX_LABEL_LENGTH, label);
+  const sourceValue = safeSemanticText(
+    source?.value,
+    MAX_VALUE_LENGTH,
+    empty ? "no properties" : `${String(itemCount)} properties`,
+  );
+  const description = boundedDescription(source?.description, disclosure);
   return {
     ...source,
     role: "list",
-    name: source?.name ?? label,
-    value: source?.value ?? (empty ? "no properties" : `${String(itemCount)} properties`),
+    name: sourceName,
+    value: sourceValue,
+    ...(description === undefined ? {} : { description }),
   };
 }
 
@@ -364,7 +404,52 @@ function boundedCount(value: number, maximum: number): number {
   return Number.isSafeInteger(value) ? Math.min(maximum, Math.max(1, value)) : 1;
 }
 
-function boundText(value: string, maximum: number): string {
+function safeSemanticText(value: unknown, maximum: number, fallback: string): string {
+  return typeof value === "string" ? boundText(value, maximum) || fallback : fallback;
+}
+
+function boundedDescription(value: unknown, disclosure: string | undefined): string | undefined {
+  const occurrences = disclosure === undefined ? [] : [disclosure, SENSITIVE_VALUE_DISCLOSURE];
+  const authored = descriptionParts(
+    removeDisclosureOccurrences(boundText(value, MAX_DESCRIPTION_LENGTH), occurrences),
+  );
+  const generated = descriptionParts(disclosure);
+  const generatedSet = new Set(generated);
+  const authoredText = authored.filter((part) => !generatedSet.has(part)).join("; ");
+  const generatedText = generated.join("; ");
+  if (generatedText.length === 0) {
+    const bounded = boundedGraphemePrefix(authoredText, MAX_DESCRIPTION_LENGTH);
+    return bounded.length === 0 ? undefined : bounded;
+  }
+  const available =
+    MAX_DESCRIPTION_LENGTH - generatedText.length - (authoredText.length === 0 ? 0 : 2);
+  const boundedAuthored = available > 0 ? boundedGraphemePrefix(authoredText, available) : "";
+  return boundedAuthored.length === 0 ? generatedText : `${boundedAuthored}; ${generatedText}`;
+}
+
+function descriptionParts(value: string | undefined): string[] {
+  if (value === undefined) return [];
+  return value
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+function removeDisclosureOccurrences(value: string, disclosures: readonly string[]): string {
+  let result = value;
+  for (const disclosure of disclosures) {
+    if (disclosure.length === 0) continue;
+    result = result.replace(new RegExp(`\\s*${escapeRegExp(disclosure)}\\s*`, "gu"), " ");
+  }
+  return result;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function boundText(value: unknown, maximum: number): string {
+  if (typeof value !== "string") return "";
   const characters: string[] = [];
   let truncated = false;
   for (const character of value) {
@@ -376,14 +461,22 @@ function boundText(value: string, maximum: number): string {
     characters.push(character);
   }
   const normalized = characters.join("");
-  if (!truncated) return normalized;
-  if (maximum <= 1) return normalized.slice(0, maximum);
-  return `${normalized.slice(0, maximum - 1)}…`;
+  if (!truncated && normalized.length <= maximum) return normalized;
+  if (maximum <= 1) return boundedGraphemePrefix(normalized, maximum);
+  return `${boundedGraphemePrefix(normalized, maximum - 1)}…`;
 }
 
 function isControlCharacter(value: string): boolean {
   const codePoint = value.codePointAt(0) ?? 0;
-  return codePoint <= 0x1f || codePoint === 0x7f;
+  return (
+    codePoint <= 0x1f ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    codePoint === 0x061c ||
+    codePoint === 0x200e ||
+    codePoint === 0x200f ||
+    (codePoint >= 0x202a && codePoint <= 0x202e) ||
+    (codePoint >= 0x2066 && codePoint <= 0x2069)
+  );
 }
 
 function childrenToElement(value: UIChild): UIElement {

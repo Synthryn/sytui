@@ -5,6 +5,7 @@ import {
   type FocusScopeDefinition,
   type InteractionTarget,
 } from "@sytui/core";
+import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 type FocusLookup = Pick<FocusManager, "allowsNode" | "state">;
 type TargetLookup = Pick<EventDispatcher, "getTarget">;
@@ -30,7 +31,14 @@ export function isPointerTargetAllowed(
   ownerId: bigint,
   scopes?: PointerAuthorizationScopes,
 ): boolean {
-  if (dispatcher.getTarget(targetId) === undefined || dispatcher.getTarget(ownerId) === undefined) {
+  const target = dispatcher.getTarget(targetId);
+  const owner = dispatcher.getTarget(ownerId);
+  if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) return false;
+  if (
+    scopes !== undefined &&
+    (!scopedTargetEnabled(scopes.targets, targetId) ||
+      !scopedTargetEnabled(scopes.targets, ownerId))
+  ) {
     return false;
   }
   if (!isOwnerForTarget(dispatcher, targetId, ownerId)) return false;
@@ -46,6 +54,11 @@ export function isPointerTargetAllowed(
     isInActiveModalTree(focus, dispatcher, targetId) &&
     isInActiveModalTree(focus, dispatcher, ownerId)
   );
+}
+
+function scopedTargetEnabled(targets: readonly InteractionTarget[], nodeId: bigint): boolean {
+  const target = targets.find((candidate) => candidate.nodeId === nodeId);
+  return target !== undefined && pointerTargetEnabled(target);
 }
 
 function activeModalTree(
@@ -86,6 +99,8 @@ function modalScopeBoundaries(
   dispatcher: TargetLookup,
   targets: ReadonlyMap<string, InteractionTarget>,
 ): ReadonlySet<bigint> | null {
+  const declaredBoundary = declaredModalBoundary(scope, dispatcher, targets);
+  if (declaredBoundary !== null) return new Set([declaredBoundary]);
   const boundaries = new Set<bigint>();
   for (const nodeId of scope.nodeIds) {
     const boundary = modalScopeBoundary(nodeId, dispatcher, targets);
@@ -93,6 +108,36 @@ function modalScopeBoundaries(
     boundaries.add(boundary);
   }
   return boundaries.size === 0 ? null : boundaries;
+}
+
+function declaredModalBoundary(
+  scope: FocusScopeDefinition,
+  dispatcher: TargetLookup,
+  targets: ReadonlyMap<string, InteractionTarget>,
+): bigint | null {
+  if (scope.id.startsWith("modal:")) {
+    try {
+      const hinted = BigInt(scope.id.slice("modal:".length));
+      const target = targets.get(hinted.toString(10)) ?? dispatcher.getTarget(hinted);
+      return target?.layer === "modal" ? hinted : null;
+    } catch {
+      return null;
+    }
+  }
+  if (scope.id !== "modal") return null;
+  let current: bigint | null = scope.nodeIds[0] ?? null;
+  let boundary: bigint | null = null;
+  let depth = 0;
+  while (current !== null && depth < MAX_INTERACTION_DEPTH) {
+    const target: InteractionTarget | undefined =
+      targets.get(current.toString(10)) ?? dispatcher.getTarget(current);
+    if (target === undefined) return null;
+    if (target.layer === "modal") boundary = current;
+    else if (boundary !== null) return boundary;
+    current = target.parentId;
+    depth += 1;
+  }
+  return current === null ? boundary : null;
 }
 
 function modalScopeBoundary(

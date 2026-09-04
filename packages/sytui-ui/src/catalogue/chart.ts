@@ -5,7 +5,6 @@ import {
   type UICommonProps,
   type UIElement,
   type UIKey,
-  type UISemantics,
 } from "@sytui/jsx";
 import {
   mergeInteraction,
@@ -67,6 +66,15 @@ import {
   type ChartUnicodeProfile,
 } from "./chart-renderer.ts";
 import { mergeUIClassName } from "../theme.ts";
+import {
+  boundedChartSemanticSummary,
+  chartSemantics,
+  chartVisualDisclosure,
+} from "./chart-semantic.ts";
+export {
+  CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+  MAX_CHART_SEMANTIC_VALUE_LENGTH,
+} from "./chart-semantic.ts";
 export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
 export type { ChartTabularOptions } from "./chart-model.ts";
 export {
@@ -306,7 +314,14 @@ function renderChartRoot(options: ChartRootOptions): UIElement {
         { disabled: surfaceDisabled, focusable: visual.rootFocusable },
       ),
       bindings: chartRootBindings(rest.bindings, visual.rootFocusable, surfaceDisabled, label),
-      semantics: chartSemantics(rest.semantics, label, visual.summary, pointIds, surfaceDisabled),
+      semantics: chartSemantics(
+        rest.semantics,
+        label,
+        visual.summary,
+        visual.disclosure,
+        pointIds,
+        surfaceDisabled,
+      ),
     }),
   );
 }
@@ -405,6 +420,7 @@ interface ChartVisualInput {
 }
 
 interface ChartVisual {
+  readonly disclosure: string | undefined;
   readonly rows: readonly UIElement[];
   readonly summary: string;
   readonly pointRelationships: boolean;
@@ -468,15 +484,17 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
     input.partStyles?.tooltip,
   );
   const rows = tooltip === undefined ? baseRows : [...baseRows, tooltip];
-  const summary = chartSummary(input, statusRows, state);
+  const summary = boundedChartSemanticSummary(chartSummaryParts(input, statusRows, state));
+  const disclosure = chartVisualDisclosure(acceptedPaint, summary.truncated);
   return {
+    disclosure,
     pointRelationships: acceptedPaint.length === 0 && cellFrame === undefined,
     rootFocusable:
       input.interaction !== undefined &&
       input.interaction.hitTargets.length > 0 &&
       (acceptedPaint.length > 0 || cellFrame !== undefined),
     rows,
-    summary,
+    summary: summary.value,
   };
 }
 
@@ -578,16 +596,17 @@ function chartBaseRows(
   ];
 }
 
-function chartSummary(
+function chartSummaryParts(
   input: ChartVisualInput,
   statusRows: readonly UIElement[] | undefined,
   state: ChartDataState,
-): string {
-  if (statusRows !== undefined) return chartStatusText(state, input.emptyLabel, input.invalidLabel);
+): readonly string[] {
+  if (statusRows !== undefined) {
+    return [chartStatusText(state, input.emptyLabel, input.invalidLabel)];
+  }
   return input.normalized
     .map((point) => `${point.label}: ${chartPointRenderText(point, input.valueSuffix)}`)
-    .concat(state === "filtered" ? [input.filteredLabel] : [])
-    .join(", ");
+    .concat(state === "filtered" ? [input.filteredLabel] : []);
 }
 
 function acceptedCustomPaint(
@@ -743,36 +762,6 @@ function cellProfile(profile: ChartProfile | undefined): ChartUnicodeProfile | u
     profile === "sytui-unicode-17-cjk-wide-v1"
     ? profile
     : undefined;
-}
-
-function chartSemantics(
-  source: UISemantics | undefined,
-  label: string,
-  summary: string,
-  pointIds: readonly UIKey[],
-  disabled = false,
-): UISemantics {
-  return {
-    ...source,
-    role: "chart",
-    name: source?.name ?? label,
-    value: source?.value ?? summary,
-    ...(disabled ? { state: { ...source?.state, disabled: true } } : {}),
-    relationships: appendRelationships(source?.relationships, pointIds),
-  };
-}
-
-function appendRelationships(
-  source: readonly UIKey[] | undefined,
-  targets: readonly UIKey[],
-): readonly UIKey[] {
-  const relationships = [...(source ?? [])];
-  for (const target of targets) {
-    if (!relationships.some((candidate) => String(candidate) === String(target))) {
-      relationships.push(target);
-    }
-  }
-  return relationships;
 }
 
 function boundedCount(value: number): number {

@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
 import { Editor, Input, SecretInput } from "@sytui/ui";
-import { inputControllerMetadataFor } from "@sytui/jsx";
+import { inputControllerMetadataFor, retainInputControllerMetadata } from "@sytui/jsx";
 
 import {
   attachInput,
@@ -96,6 +96,14 @@ function inputTree(children: readonly UIElement[]): UIElement {
     key: null,
     props: Object.freeze({}),
     children: Object.freeze(children),
+  });
+}
+
+function reconstructElement(element: UIElement): UIElement {
+  return Object.freeze({
+    ...element,
+    props: Object.freeze({ ...element.props }),
+    children: Object.freeze(element.children.map(reconstructElement)),
   });
 }
 
@@ -325,6 +333,70 @@ describe("facade input attachments", () => {
       }),
     ).resolves.toMatchObject({ ok: true, value: { handled: true } });
     await app.close();
+  });
+
+  it("retains a composite attachment when its wrapper is reconstructed", () => {
+    const controller = new TextInputController();
+    const attached = createInputRef(controller).attach(
+      <SecretInput controller={controller} label="token" />,
+    );
+    const reconstructed = reconstructElement(attached);
+    const manager = createInputAttachmentManager([]);
+
+    manager.discover(reconstructed);
+    expect(manager.bindings()).toHaveLength(1);
+    expect(manager.bindings()[0]?.controller).toBe(controller);
+    expect(typeof manager.bindings()[0]?.nodeId).toBe("bigint");
+    manager.dispose();
+  });
+
+  it("does not recover an attachment from a copied public scene ID", () => {
+    const controller = new TextInputController();
+    const attached = createInputRef(controller).attach(inputElement());
+    const copied = Object.freeze({
+      ...inputElement(),
+      props: Object.freeze({ id: attached.props.id }),
+    });
+    const manager = createInputAttachmentManager([]);
+
+    manager.discover(copied);
+    expect(manager.bindings()).toEqual([]);
+    manager.dispose();
+  });
+
+  it("rejects retained metadata that conflicts with attachment provenance", () => {
+    const controller = new TextInputController();
+    const conflictingController = new TextInputController();
+    const attached = createInputRef(controller).attach(inputElement());
+    const conflicting = Object.freeze({
+      ...attached,
+      props: Object.freeze({ ...attached.props }),
+    });
+    retainInputControllerMetadata(conflicting, conflictingController);
+    const manager = createInputAttachmentManager([]);
+
+    expect(() => manager.discover(conflicting)).toThrow(
+      "input attachment provenance conflicts with retained controller metadata",
+    );
+    manager.dispose();
+  });
+
+  it("does not leak an attachment into a separate manager through a copied ID", () => {
+    const controller = new TextInputController();
+    const attached = createInputRef(controller).attach(inputElement());
+    const copied = Object.freeze({
+      ...inputElement(),
+      props: Object.freeze({ id: attached.props.id }),
+    });
+    const first = createInputAttachmentManager([]);
+    const second = createInputAttachmentManager([]);
+
+    first.discover(attached);
+    second.discover(copied);
+    expect(first.bindings()).toHaveLength(1);
+    expect(second.bindings()).toEqual([]);
+    first.dispose();
+    second.dispose();
   });
 
   it("runs every attachment unsubscribe and clears the manager after cleanup failures", () => {

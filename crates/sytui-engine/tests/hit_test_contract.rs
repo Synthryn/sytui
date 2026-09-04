@@ -168,6 +168,42 @@ fn disabled_and_pointer_events_none_regions_are_transparent() {
 }
 
 #[test]
+fn capture_requires_an_eligible_target_and_terminates_when_it_is_hidden() {
+    let target = handle(1, 1);
+    let mut index = HitTestIndex::new();
+    index.replace(&[region(target, InteractionRect::new(0, 0, 3, 2))]).expect("region");
+    index.capture(1, target).expect("eligible target capture");
+    assert_eq!(index.captured(1), Some(target));
+
+    let mut hidden = region(target, InteractionRect::new(0, 0, 3, 2));
+    hidden.visible = false;
+    index.replace(&[hidden]).expect("hidden region");
+    assert_eq!(index.captured(1), None);
+    assert!(index.capture(1, target).is_err());
+
+    assert!(index.capture(2, handle(2, 1)).is_err());
+}
+
+#[test]
+fn capture_follows_active_modal_scope_without_leaking_background_state() {
+    let background = handle(1, 1);
+    let modal = handle(2, 1);
+    let mut modal_region = region(modal, InteractionRect::new(2, 0, 2, 1));
+    modal_region.modal_scope = Some(modal);
+    let mut index = HitTestIndex::new();
+    index
+        .replace(&[region(background, InteractionRect::new(0, 0, 2, 1)), modal_region])
+        .expect("regions");
+    index.capture(1, background).expect("background capture");
+
+    index.set_modal_scope(Some(modal));
+    assert_eq!(index.captured(1), None);
+    assert!(index.capture(2, background).is_err());
+    index.capture(3, modal).expect("modal capture");
+    assert_eq!(index.captured(3), Some(modal));
+}
+
+#[test]
 fn replacement_rejects_bounds_atomically() {
     let first = region(handle(1, 1), InteractionRect::new(0, 0, 2, 2));
     let second = region(handle(2, 1), InteractionRect::new(2, 0, 2, 2));

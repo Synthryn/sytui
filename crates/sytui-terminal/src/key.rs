@@ -1245,7 +1245,7 @@ impl InputParser {
             return true;
         }
         let action = if code & 64 != 0 {
-            MouseAction::Wheel { delta: if code & 1 == 0 { 1 } else { -1 } }
+            MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
         } else if code & 3 == 3 {
             MouseAction::Release
         } else if code & 32 != 0 {
@@ -2121,7 +2121,7 @@ fn parse_sgr_mouse(
     let column = u16::try_from(parameters[1]?.checked_sub(1)?).ok()?;
     let row = u16::try_from(parameters[2]?.checked_sub(1)?).ok()?;
     let action = if code & 64 != 0 {
-        MouseAction::Wheel { delta: if code & 1 == 0 { 1 } else { -1 } }
+        MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
     } else if release || code & 3 == 3 {
         MouseAction::Release
     } else if code & 32 != 0 {
@@ -2239,6 +2239,56 @@ mod tests {
         ));
         parser.begin_route("route-2", 3);
         assert_eq!(parser.mouse_encoding(), MouseEncoding::Sgr);
+    }
+
+    #[test]
+    fn parser_uses_one_wheel_direction_for_sgr_and_x10_reports() {
+        let mut parser = InputParser::new();
+        let sgr = parser.feed(b"\x1b[<64;2;3M\x1b[<65;2;3M", 1);
+        assert!(matches!(
+            sgr.events.as_slice(),
+            [
+                TerminalInputEvent {
+                    event: InputEvent::Mouse(MouseEvent {
+                        action: MouseAction::Wheel { delta: -1 },
+                        button: MouseButton::None,
+                        ..
+                    }),
+                    ..
+                },
+                TerminalInputEvent {
+                    event: InputEvent::Mouse(MouseEvent {
+                        action: MouseAction::Wheel { delta: 1 },
+                        button: MouseButton::None,
+                        ..
+                    }),
+                    ..
+                }
+            ]
+        ));
+
+        let x10 = parser.feed(&[0x1b, b'[', b'M', 96, 33, 34, 0x1b, b'[', b'M', 97, 33, 34], 2);
+        assert!(matches!(
+            x10.events.as_slice(),
+            [
+                TerminalInputEvent {
+                    event: InputEvent::Mouse(MouseEvent {
+                        action: MouseAction::Wheel { delta: -1 },
+                        button: MouseButton::None,
+                        ..
+                    }),
+                    ..
+                },
+                TerminalInputEvent {
+                    event: InputEvent::Mouse(MouseEvent {
+                        action: MouseAction::Wheel { delta: 1 },
+                        button: MouseButton::None,
+                        ..
+                    }),
+                    ..
+                }
+            ]
+        ));
     }
 
     #[test]

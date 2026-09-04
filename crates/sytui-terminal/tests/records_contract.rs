@@ -25,12 +25,25 @@ fn pixel_mouse_requires_explicit_encoding_provenance() {
 
 #[test]
 fn sgr_mouse_decodes_wheel_release_and_motion() {
-    let wheel = parse_mouse(b"\x1b[<65;2;2M").expect("wheel");
-    assert_eq!(wheel.button, MouseButton::Middle);
+    let wheel = parse_mouse(b"\x1b[<64;2;2M").expect("wheel up");
+    assert_eq!(wheel.button, MouseButton::None);
     assert_eq!(wheel.action, MouseAction::Wheel { delta: -1 });
+    let wheel = parse_mouse(b"\x1b[<65;2;2M").expect("wheel down");
+    assert_eq!(wheel.button, MouseButton::None);
+    assert_eq!(wheel.action, MouseAction::Wheel { delta: 1 });
     let release = parse_mouse(b"\x1b[<35;2;2m").expect("release");
     assert_eq!(release.action, MouseAction::Release);
     assert!(release.motion);
+}
+
+#[test]
+fn x10_mouse_decodes_wheel_with_the_same_direction_as_sgr() {
+    let wheel_up = parse_mouse(&[0x1b, b'[', b'M', 96, 33, 34]).expect("X10 wheel up");
+    assert_eq!(wheel_up.button, MouseButton::None);
+    assert_eq!(wheel_up.action, MouseAction::Wheel { delta: -1 });
+    let wheel_down = parse_mouse(&[0x1b, b'[', b'M', 97, 33, 34]).expect("X10 wheel down");
+    assert_eq!(wheel_down.button, MouseButton::None);
+    assert_eq!(wheel_down.action, MouseAction::Wheel { delta: 1 });
 }
 
 #[test]

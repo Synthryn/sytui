@@ -25,9 +25,20 @@ export {
 export {
   DEFAULT_MENU_SUBMENU_DELAY_MS,
   MAX_MENU_SUBMENU_DELAY_MS,
+  type MenuControllerInstance,
   type MenuScheduler,
   type MenuSchedulerTimer,
 } from "./menu-controller.ts";
+export {
+  defaultInteractionScheduler,
+  interactionDelay,
+  resolveInteractionTimingPolicy,
+  type InteractionEnvironment,
+  type InteractionRoute,
+  type InteractionScheduler,
+  type InteractionTimer,
+  type InteractionTimingPolicy,
+} from "./timing.ts";
 export {
   ComboboxController,
   type ComboboxControllerOptions,
