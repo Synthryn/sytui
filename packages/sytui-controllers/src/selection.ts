@@ -35,6 +35,7 @@ import {
   validAnchor,
   validateOptionalTargetId,
 } from "./selection-model.ts";
+import { createMenuControllerClass } from "./menu-controller.ts";
 
 export type SelectionMode = "single" | "multiple";
 
@@ -828,5 +829,9 @@ function nextEnabledIndex(
 }
 
 export class ListController extends SelectionController {}
-export class MenuController extends SelectionController {}
+
+/** Selection state with bounded printable-key navigation for menu surfaces. */
+export const MenuController = createMenuControllerClass(SelectionController);
+export type { MenuControllerOptions, MenuSnapshot } from "./menu-controller.ts";
+
 export class TableController extends SelectionController {}

@@ -1,6 +1,6 @@
-import { renderNative, type NativeRendered } from "./helpers.ts";
+import { nodeForCommand, projectUi, renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
-import { type UIElement } from "@sytui/jsx";
+import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import {
   Accordion,
   Badge,
@@ -79,10 +79,21 @@ describe("SyTUI phase-two catalogue primitives", () => {
     expect(tooltip.children[0]?.props).toMatchObject({
       semantics: { role: "button", state: { expanded: true }, relationships: ["help:content"] },
     });
-    expect(tooltip.children[1]?.props).toMatchObject({
+    expect(tooltip.children[1]?.children[0]?.props).toMatchObject({ anchorId: "help" });
+    expect(tooltip.children[1]?.children[0]?.children[0]?.props).toMatchObject({
       id: "help:content",
       semantics: { role: "status", value: "opens documentation", relationships: ["help"] },
     });
+  });
+
+  it("routes Escape from the focused tooltip trigger", async () => {
+    const scene = projectUi(Tooltip({ id: "help", content: "opens documentation", open: true }));
+    const trigger = nodeForCommand(scene, "tooltip.close");
+    const registry = createActionRegistry();
+    expect(registry.register("tooltip.close", () => undefined)).toMatchObject({ ok: true });
+    await expect(
+      registry.dispatch(scene, trigger.id, { kind: "keyboard", key: "Escape" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "tooltip.close" } });
   });
 
   it("clamps hostile numeric and text input without losing useful labels", () => {
@@ -116,7 +127,7 @@ describe("SyTUI phase-two catalogue primitives", () => {
             },
           ],
         }),
-        Tooltip({ label: "hint", content: "a useful hint", open: true }),
+        Tooltip({ id: "hint", label: "hint", content: "a useful hint", open: true }),
       ],
     });
     const rendered = renderAt(surface, columns);

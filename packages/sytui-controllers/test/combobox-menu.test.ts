@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ComboboxController, ContextMenuController, type ControllerResult } from "../src/index.ts";
+import {
+  ComboboxController,
+  ContextMenuController,
+  MenuController,
+  type ControllerResult,
+} from "../src/index.ts";
+import type { MenuScheduler } from "../src/menu-controller.ts";
 
 function value<Value>(result: ControllerResult<Value>): Value {
   if (!result.ok) throw new Error(`unexpected controller failure: ${result.error.code}`);
@@ -14,6 +20,95 @@ const items = [
 ] as const;
 
 describe("combobox and context-menu controllers", () => {
+  it("schedules submenu opens and cancels stale transitions", () => {
+    const entries: Array<{
+      readonly delayMs: number;
+      readonly callback: () => void;
+      cancelled: boolean;
+    }> = [];
+    const scheduler: MenuScheduler = {
+      schedule(callback, delayMs) {
+        const entry = { callback, delayMs, cancelled: false };
+        entries.push(entry);
+        return { cancel: () => (entry.cancelled = true) };
+      },
+    };
+    const controller = new MenuController({
+      scheduler,
+      submenuDelay: 200,
+      submenuCloseDelay: 300,
+      items: [
+        { id: "file", label: "File", submenuDelay: 40, submenuCloseDelay: 60 },
+        { id: "edit", label: "Edit" },
+      ],
+    });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({
+      ok: true,
+      value: { snapshot: { pendingSubmenuId: "file", submenuOpenId: null } },
+    });
+    expect(entries[0]?.delayMs).toBe(40);
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "edit" }),
+    ).toMatchObject({ ok: true, value: { snapshot: { pendingSubmenuId: "edit" } } });
+    expect(entries[0]?.cancelled).toBe(true);
+    expect(entries[1]?.delayMs).toBe(200);
+    entries[1]?.callback();
+    expect(controller.snapshot).toMatchObject({ pendingSubmenuId: null, submenuOpenId: "edit" });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "edit" }),
+    ).toMatchObject({ ok: true, value: { snapshot: { pendingSubmenuId: null } } });
+    expect(entries[2]?.delayMs).toBe(300);
+    entries[2]?.callback();
+    expect(controller.snapshot).toMatchObject({ pendingSubmenuId: null, submenuOpenId: null });
+
+    const pointerController = new MenuController({
+      scheduler,
+      items: [{ id: "file", label: "File" }],
+    });
+    expect(
+      pointerController.dispatch({
+        kind: "pointer",
+        commandId: "menu.submenu.open",
+        gesture: "activate",
+        index: 0,
+      }),
+    ).toMatchObject({ ok: true, value: { snapshot: { pendingSubmenuId: "file" } } });
+
+    const pendingController = new MenuController({
+      scheduler,
+      items: [{ id: "file", label: "File" }],
+    });
+    pendingController.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    const pendingTimer = entries.at(-1);
+    pendingController.dispose();
+    expect(pendingTimer?.cancelled).toBe(true);
+  });
+
+  it("uses one bounded focus state for printable menu typeahead", () => {
+    const controller = new MenuController({
+      items: [
+        { id: "alpha", label: "Alpha" },
+        { id: "bravo", label: "Bravo" },
+        { id: "blocked", label: "Blocked", disabled: true },
+      ],
+    });
+
+    expect(value(controller.dispatch({ kind: "keyboard", key: "b" }))).toMatchObject({
+      commandId: "menu.typeahead",
+      snapshot: { activeId: "bravo", activeIndex: 1 },
+    });
+    expect(
+      value(controller.dispatch({ kind: "command", commandId: "menu.typeahead", text: "al" })),
+    ).toMatchObject({
+      commandId: "menu.typeahead",
+      snapshot: { activeId: "alpha", activeIndex: 0 },
+    });
+  });
+
   it("keeps query, open state, and selection on one bounded dispatch path", () => {
     const controller = new ComboboxController({ items, open: false });
 

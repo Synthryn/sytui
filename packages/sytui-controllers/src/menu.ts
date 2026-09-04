@@ -8,15 +8,16 @@ import {
 } from "./shared.ts";
 import {
   MenuController,
-  type SelectionControllerOptions,
+  type MenuControllerOptions,
+  type MenuSnapshot,
   type SelectionSnapshot,
 } from "./selection.ts";
 
-export interface ContextMenuSnapshot extends SelectionSnapshot {
+export interface ContextMenuSnapshot extends MenuSnapshot {
   readonly open: boolean;
 }
 
-export interface ContextMenuControllerOptions extends SelectionControllerOptions {
+export interface ContextMenuControllerOptions extends MenuControllerOptions {
   readonly open?: boolean;
 }
 

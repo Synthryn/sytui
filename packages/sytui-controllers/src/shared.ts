@@ -28,6 +28,9 @@ export interface ControllerItem {
   readonly label: string;
   readonly disabled?: boolean;
   readonly selected?: boolean;
+  /** Optional menu-only submenu transition delays in milliseconds. */
+  readonly submenuDelay?: number;
+  readonly submenuCloseDelay?: number;
 }
 
 export type ControllerInput =
@@ -39,6 +42,8 @@ export type ControllerInput =
   | Readonly<{
       readonly kind: "pointer";
       readonly gesture: PointerGesture;
+      /** Optional action command retained across pointer-to-controller routing. */
+      readonly commandId?: string;
       readonly index?: number;
       /** Stable semantic identity for a target row. */
       readonly itemId?: string;
@@ -203,7 +208,9 @@ export function validateItems(items: readonly ControllerItem[]): readonly Contro
       item.id.length > 256 ||
       item.label.length > 4096 ||
       (item.disabled !== undefined && typeof item.disabled !== "boolean") ||
-      (item.selected !== undefined && typeof item.selected !== "boolean")
+      (item.selected !== undefined && typeof item.selected !== "boolean") ||
+      !validOptionalDelay(item.submenuDelay) ||
+      !validOptionalDelay(item.submenuCloseDelay)
     ) {
       throw new ControllerInputError("item IDs and labels must be bounded");
     }
@@ -213,6 +220,13 @@ export function validateItems(items: readonly ControllerItem[]): readonly Contro
     normalized.push(Object.freeze({ ...item }));
   }
   return Object.freeze(normalized);
+}
+
+function validOptionalDelay(value: number | undefined): boolean {
+  return (
+    value === undefined ||
+    (Number.isFinite(value) && Number.isInteger(value) && value >= 0 && value <= 60_000)
+  );
 }
 
 export function initialIndex(

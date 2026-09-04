@@ -25,6 +25,96 @@ function controllerItems(): readonly ControllerItem[] {
 }
 
 describe("navigation catalogue", () => {
+  it("keeps leading and interleaved separators out of controller indexes", () => {
+    const controller = new MenuController({
+      items: [
+        { id: "alpha", label: "Alpha" },
+        { id: "bravo", label: "Bravo" },
+      ],
+      selectedIndex: 1,
+    });
+    const menu = Menu({
+      id: "separator-menu",
+      controller,
+      items: [
+        { id: "leading", kind: "separator" },
+        { id: "alpha", label: "Alpha" },
+        { id: "middle", kind: "separator" },
+        { id: "bravo", label: "Bravo" },
+      ],
+    });
+
+    expect(childAt(menu, 1).props.style).toMatchObject({ interaction: { focusable: false } });
+    expect(childAt(menu, 3).props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(menu.props.semantics).toMatchObject({
+      value: "Bravo",
+      relationships: [
+        "separator-menu:menu-separator:key-leading",
+        "separator-menu:menu-item:key-alpha",
+        "separator-menu:menu-separator:key-middle",
+        "separator-menu:menu-item:key-bravo",
+      ],
+    });
+  });
+
+  it("projects grouped, checkable, and nested entries with cell-safe parts", () => {
+    const menu = Menu({
+      id: "file-menu",
+      typeahead: true,
+      partStyles: {
+        content: { className: "fg-accent" },
+        indicator: { className: "bold" },
+        shortcut: { className: "fg-muted" },
+        submenu: { className: "bg-raised" },
+      },
+      items: [
+        {
+          id: "file-group",
+          kind: "group",
+          label: "File",
+          items: [
+            { id: "new", label: "New", shortcut: "Ctrl+N" },
+            {
+              id: "recent",
+              label: "Recent",
+              submenuOpen: true,
+              submenu: [{ id: "one", label: "One" }],
+            },
+          ],
+        },
+        { id: "divider", kind: "separator" },
+        { id: "autosave", label: "Autosave", kind: "checkbox", checked: true },
+        { id: "mode", label: "Mode", kind: "radio", checked: false },
+      ],
+    });
+    expect(menu.props).toMatchObject({
+      semantics: {
+        role: "menu",
+        relationships: [
+          "file-menu:menu-group:key-file-group",
+          "file-menu:menu-separator:key-divider",
+          "file-menu:menu-item:key-autosave",
+          "file-menu:menu-item:key-mode",
+        ],
+      },
+    });
+    const group = childAt(menu, 0);
+    const groupEntry = childAt(group, 2);
+    const submenu = childAt(group, 3);
+    expect(group.props.semantics).toMatchObject({ role: "region" });
+    expect(groupEntry.props.semantics).toMatchObject({
+      role: "menuitem",
+      state: { expanded: true },
+    });
+    expect(submenu).toMatchObject({
+      kind: "overlay",
+      props: { anchorId: "file-menu:menu-item:key-recent" },
+    });
+    expect(childAt(menu, 1).props.semantics).toMatchObject({ role: "separator" });
+    expect(childAt(menu, 2).props.semantics).toMatchObject({ state: { checked: true } });
+    expect(childAt(menu, 3).props.semantics).toMatchObject({ state: { checked: false } });
+  });
+
   it("renders menu items as semantic menuitems with roving keyboard and pointer routes", () => {
     const controller = new MenuController({
       items: controllerItems(),

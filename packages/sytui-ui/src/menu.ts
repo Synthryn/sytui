@@ -1,18 +1,30 @@
-import type { MenuController } from "@sytui/controllers";
-import { View as NativeView, type UIElement } from "@sytui/jsx";
+import type { SelectionController } from "@sytui/controllers";
+import {
+  Overlay as NativeOverlay,
+  View as NativeView,
+  type UIChild,
+  type UIElement,
+  type UIKey,
+} from "@sytui/jsx";
 
+import { createActionBinding } from "./actions.ts";
 import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withDisabled,
-  withRole,
+  withExpanded,
   withRelationships,
+  withRole,
   withSelection,
 } from "./component-helpers.ts";
 import {
   actionBindings,
   activeTabIndex,
+  applyPartStyle,
+  applyPartStyleToChild,
+  boundedComponentId,
   cleanProps,
   collectionActionId,
   collectionItemKeys,
@@ -24,9 +36,17 @@ import {
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import { selectionLine } from "./selection.ts";
-import type { CatalogueComponent, MenuItem, MenuProps } from "./component-types.ts";
+import type { CatalogueComponent, MenuItem, MenuPartStyles, MenuProps } from "./component-types.ts";
 import { matchingSelectionSnapshot } from "./controllers.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
+
+const MENU_TYPEAHEAD_KEYS = Object.freeze(
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    .split("")
+    .filter((key) => key.toLowerCase() !== "j" && key.toLowerCase() !== "k")
+    .map((key) => ({ keys: [key] })),
+);
+const MAX_MENU_SUBMENU_DELAY = 60_000;
 
 /** A keyboard- and pointer-navigable menu surface. */
 export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement => {
@@ -41,107 +61,93 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     controller,
     selectCommandId = "menu.select",
     closeCommandId = "menu.close",
+    submenuCommandId = "menu.submenu.open",
+    submenuCloseCommandId = "menu.submenu.close",
+    typeahead = false,
+    submenuDelay,
+    submenuCloseDelay,
     role = "menu",
     className: sourceClassName,
     bindings,
+    partStyles,
     ...rest
   } = props;
-  const selection = matchingMenuSelection(controller, items);
-  const activeIndex = loading ? -1 : activeTabIndex(items, selectedId, selection?.activeIndex);
-  const surfaceDisabled =
-    loading || menuItemsDisabled(items) || rest.style?.interaction?.disabled === true;
-  const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
+  // Keep scheduling outside rendering while normalizing it for deterministic hosts.
+  const openDelay = boundedDelay(submenuDelay);
+  const closeDelay = boundedDelay(submenuCloseDelay);
+  void openDelay;
+  void closeDelay;
+  const selection = matchingMenuSelection(controller, actionableItems(items));
+  const openSubmenuId = menuOpenSubmenuId(controller);
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const surfaceDisabled = menuSurfaceDisabled(loading, items, rootStyle);
+  const actionItems = actionableItems(items);
+  const activeActionIndex = menuActiveIndex(loading, actionItems, selectedId, selection);
+  const activeItemId = actionItems[activeActionIndex]?.id;
+  const activeIndex = actionIndexToItemIndex(items, activeActionIndex);
   const itemKeys = collectionItemKeys(items.map((item) => item.id));
-  const itemChildren = items.map((item, index) => {
-    const disabled = surfaceDisabled || item.disabled === true;
-    const selected =
-      !disabled &&
-      (selection?.selectedIndices.includes(index) ??
-        (selectedId === undefined ? item.selected === true : sameKey(item.id, selectedId)));
-    const isActive = !disabled && index === activeIndex;
-    return scopedView(
-      cleanProps({
-        label: item.label,
-        children: [
-          selected ? selectionLine(item.label) : Text({ text: item.label }),
-          ...(item.description === undefined
-            ? []
-            : [Text({ text: item.description, tone: "muted" })]),
-        ],
-        style: mergeInteraction(mergeLayout(undefined, { direction: "column", overflow: "clip" }), {
-          disabled,
-          focusable: isActive,
-        }),
-        semantics: withRole(
-          withSelection(
-            withRelationships(
-              item.description === undefined ? undefined : { description: item.description },
-              rest.id === undefined ? [] : [rest.id],
-            ),
-            selected,
-            disabled,
-          ),
-          role === "listbox" ? "option" : "menuitem",
-          item.label,
-        ),
-        bindings: [
-          ...(isActive && routedBindings !== undefined ? routedBindings : []),
-          ...actionBindings(
-            item.commandId ?? selectCommandId,
-            `select ${item.label}`,
-            disabled,
-            ["Enter", " "],
-            collectionActionId(rest.id, "menu-item", itemKeys[index], index),
-          ),
-          ...(navigation && isActive && items.some((candidate) => candidate.disabled !== true)
-            ? selectionNavigationBindings(label, disabled)
-            : []),
-          ...(isActive ? dismissBindings(closeCommandId, `close ${label}`) : []),
-        ],
-      }),
-      rest.id,
-      "menu-item",
-      itemKeys[index],
-      index,
-    );
+  const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
+  const renderedItems = renderEntries({
+    activeIndex,
+    activeItemId,
+    actionIndexOffset: 0,
+    closeCommandId,
+    controller,
+    disabled: surfaceDisabled,
+    itemKeys,
+    items,
+    label,
+    navigation,
+    openSubmenuId,
+    openDelay,
+    closeDelay,
+    ownerId: rest.id,
+    partStyles,
+    role,
+    routedBindings,
+    selectCommandId,
+    selectedId,
+    selection,
+    submenuCloseCommandId,
+    submenuCommandId,
+    typeahead,
   });
-  const visibleChildren = loading
-    ? [Text({ text: "loading...", tone: "muted" })]
-    : itemChildren.length === 0
-      ? [Text({ text: emptyLabel, tone: "muted" })]
-      : itemChildren;
+  const visibleChildren = menuVisibleChildren(loading, emptyLabel, renderedItems);
+  const relationships = menuRelationships(rest.id, items, itemKeys, loading);
+  const activeLabel = menuActiveLabel(items, activeItemId);
   return NativeView(
     cleanProps({
       ...rest,
       label,
       children: [...visibleChildren, ...(children === undefined ? [] : [children])],
       className: mergeUIClassName(
-        rest.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-menu"] : undefined,
-        sourceClassName,
+        mergeUIClassName(
+          rootStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-menu"] : undefined,
+          sourceClassName,
+        ),
+        partStyles?.root?.className,
       ),
-      style: mergeInteraction(mergeLayout(rest.style, { direction: "column", overflow: "clip" }), {
-        disabled: surfaceDisabled,
-        focusable: false,
-      }),
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(rootStyle, { direction: "column", overflow: "clip" }),
+          partStyles?.root?.style,
+        ),
+        { disabled: surfaceDisabled, focusable: false },
+      ),
       semantics: withRole(
         withRelationships(
           withDisabled(
             {
               ...rest.semantics,
               value:
-                rest.semantics?.value ??
-                (loading ? "loading..." : (items[activeIndex]?.label ?? emptyLabel)),
+                rest.semantics?.value ?? (loading ? "loading..." : (activeLabel ?? emptyLabel)),
               ...(loading && rest.semantics?.description === undefined
                 ? { description: "menu items are loading" }
                 : {}),
             },
             surfaceDisabled,
           ),
-          loading
-            ? []
-            : items
-                .map((item, index) => scopedNodeId(rest.id, "menu-item", itemKeys[index], index))
-                .filter((id): id is NonNullable<typeof id> => id !== undefined),
+          loading ? [] : relationships,
         ),
         role,
         label,
@@ -150,20 +156,607 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
   );
 };
 
-export type { MenuItem, MenuProps };
+export type { MenuItem, MenuPartStyles, MenuProps };
+
+interface RenderEntriesOptions {
+  readonly activeIndex: number;
+  readonly activeItemId: MenuItem["id"] | undefined;
+  readonly actionIndexOffset: number;
+  readonly closeCommandId: string;
+  readonly controller: SelectionController | undefined;
+  readonly disabled: boolean;
+  readonly itemKeys: readonly (MenuItem["id"] | undefined)[];
+  readonly items: readonly MenuItem[];
+  readonly label: string;
+  readonly navigation: boolean;
+  readonly openSubmenuId: MenuItem["id"] | null;
+  readonly openDelay: number;
+  readonly closeDelay: number;
+  readonly ownerId: MenuProps["id"];
+  readonly partStyles: MenuPartStyles | undefined;
+  readonly role: NonNullable<MenuProps["role"]>;
+  readonly routedBindings: MenuProps["bindings"];
+  readonly selectCommandId: string;
+  readonly selectedId: MenuProps["selectedId"];
+  readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
+  readonly submenuCloseCommandId: string;
+  readonly submenuCommandId: string;
+  readonly typeahead: boolean;
+}
+
+function renderEntries(options: RenderEntriesOptions): UIElement[] {
+  const result: UIElement[] = [];
+  options.items.forEach((item, index) => {
+    const entryOptions = {
+      ...options,
+      actionIndexOffset: options.actionIndexOffset + actionIndexBefore(options.items, index),
+    };
+    const entryKind = menuItemKind(item);
+    if (entryKind === "separator") {
+      result.push(renderSeparator(item, index, entryOptions));
+      return;
+    }
+    if (entryKind === "group") {
+      result.push(renderGroup(item, index, entryOptions));
+      return;
+    }
+    const element = renderItem(item, index, entryOptions);
+    result.push(element.item);
+    if (element.submenu !== undefined) result.push(element.submenu);
+  });
+  return result;
+}
+
+function renderItem(
+  item: MenuItem,
+  itemIndex: number,
+  options: RenderEntriesOptions,
+): { readonly item: UIElement; readonly submenu?: UIElement } {
+  const state = menuItemState(item, itemIndex, options);
+  const { disabled, active, selected, submenuItems, hasSubmenu, submenuOpen, itemKey, itemNodeId } =
+    state;
+  const label = itemLabel(item);
+  const children = menuItemChildren(item, label, selected, hasSubmenu, submenuOpen, options);
+  const itemElement = scopedView(
+    cleanProps({
+      id: itemNodeId,
+      label,
+      className: options.partStyles?.item?.className,
+      children,
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(undefined, {
+            direction: item.description === undefined ? "row" : "column",
+            overflow: "clip",
+          }),
+          options.partStyles?.item?.style,
+        ),
+        { disabled, focusable: active },
+      ),
+      semantics: withRole(
+        menuItemSemantics(item, selected, disabled, hasSubmenu, submenuOpen, itemNodeId),
+        options.role === "listbox" ? "option" : "menuitem",
+        label,
+      ),
+      bindings: menuItemBindings(item, {
+        active,
+        closeCommandId: options.closeCommandId,
+        disabled,
+        hasSubmenu,
+        navigation: options.navigation,
+        label: options.label,
+        routedBindings: options.routedBindings,
+        selectCommandId: options.selectCommandId,
+        submenuCommandId: options.submenuCommandId,
+        typeahead: options.typeahead,
+        itemNodeId,
+        itemActionId: collectionActionId(
+          options.ownerId,
+          "menu-item",
+          itemKey,
+          options.actionIndexOffset,
+        ),
+        itemLabel: label,
+      }),
+    }),
+    options.ownerId,
+    "menu-item",
+    itemKey,
+    itemIndex,
+  );
+  if (!hasSubmenu || !submenuOpen) return { item: itemElement };
+  const submenuId = itemNodeId === undefined ? undefined : submenuNodeId(itemNodeId);
+  const submenu = NativeOverlay(
+    cleanProps({
+      ...(submenuId === undefined ? {} : { id: submenuId }),
+      layer: "popover",
+      anchorId: itemNodeId,
+      className: options.partStyles?.submenu?.className,
+      children: renderSubmenu(item, submenuItems ?? [], options, submenuId),
+      style: mergeInteraction(
+        mergeUIStyle(
+          mergeLayout(undefined, { direction: "column", overflow: "clip" }),
+          options.partStyles?.submenu?.style,
+        ),
+        { disabled: false, focusable: false },
+      ),
+      semantics: withRole(
+        withRelationships({}, itemNodeId === undefined ? [] : [itemNodeId]),
+        "menu",
+        `${label} submenu`,
+      ),
+    }),
+  );
+  return { item: itemElement, submenu };
+}
+
+interface MenuItemState {
+  readonly disabled: boolean;
+  readonly active: boolean;
+  readonly selected: boolean;
+  readonly submenuItems: readonly MenuItem[] | undefined;
+  readonly hasSubmenu: boolean;
+  readonly submenuOpen: boolean;
+  readonly itemKey: MenuItem["id"] | undefined;
+  readonly itemNodeId: MenuProps["id"];
+}
+
+function menuItemState(
+  item: MenuItem,
+  index: number,
+  options: RenderEntriesOptions,
+): MenuItemState {
+  const disabled = options.disabled || item.disabled === true;
+  const active =
+    !disabled &&
+    (options.activeItemId === undefined
+      ? index === options.activeIndex
+      : sameKey(item.id, options.activeItemId));
+  const selected = !disabled && selectedMenuItem(item, options);
+  const submenuItems = item.submenu ?? item.children;
+  const hasSubmenu = submenuItems !== undefined && submenuItems.length > 0;
+  const submenuOpen = hasSubmenu && menuItemOpen(item, options.openSubmenuId) && !disabled;
+  return {
+    disabled,
+    active,
+    selected,
+    submenuItems,
+    hasSubmenu,
+    submenuOpen,
+    itemKey: options.itemKeys[index],
+    itemNodeId: scopedNodeId(options.ownerId, "menu-item", options.itemKeys[index], index),
+  };
+}
+
+function selectedMenuItem(item: MenuItem, options: RenderEntriesOptions): boolean {
+  if (options.selection !== undefined)
+    return options.selection.selectedIds.includes(String(item.id));
+  return options.selectedId === undefined
+    ? item.selected === true
+    : sameKey(item.id, options.selectedId);
+}
+
+function menuItemOpen(item: MenuItem, openSubmenuId: MenuItem["id"] | null): boolean {
+  return item.submenuOpen ?? item.expanded ?? item.open ?? sameKey(item.id, openSubmenuId ?? "");
+}
+
+function menuItemChildren(
+  item: MenuItem,
+  label: string,
+  selected: boolean,
+  hasSubmenu: boolean,
+  submenuOpen: boolean,
+  options: RenderEntriesOptions,
+): UIChild[] {
+  return [
+    applyPartStyle(
+      Text({ text: menuIndicator(item, selected, hasSubmenu, submenuOpen) }),
+      options.partStyles?.indicator,
+    ),
+    ...itemContent(item, label, selected, options.partStyles),
+    ...(item.shortcut === undefined
+      ? []
+      : [applyPartStyle(Text({ text: item.shortcut }), options.partStyles?.shortcut)]),
+  ];
+}
+
+function renderSubmenu(
+  parent: MenuItem,
+  items: readonly MenuItem[],
+  options: RenderEntriesOptions,
+  submenuId: string | undefined,
+): UIElement {
+  const submenuItems = actionableItems(items);
+  const activeActionIndex = activeTabIndex(submenuItems, undefined);
+  const activeItemId = submenuItems[activeActionIndex]?.id;
+  const submenuOptions: RenderEntriesOptions = {
+    ...options,
+    activeIndex: actionIndexToItemIndex(items, activeActionIndex),
+    activeItemId,
+    actionIndexOffset: 0,
+    closeCommandId: options.submenuCloseCommandId,
+    itemKeys: collectionItemKeys(items.map((item) => item.id)),
+    items,
+    label: `${options.label} ${itemLabel(parent)}`,
+    ownerId: submenuId,
+    openSubmenuId: null,
+    routedBindings: undefined,
+    selection: undefined,
+  };
+  return NativeView(
+    cleanProps({
+      ...(submenuId === undefined ? {} : { id: `${submenuId}:content` }),
+      label: submenuOptions.label,
+      children:
+        items.length === 0
+          ? [Text({ text: "no menu items", tone: "muted" })]
+          : renderEntries(submenuOptions),
+      style: mergeInteraction(mergeLayout(undefined, { direction: "column", overflow: "clip" }), {
+        disabled: false,
+        focusable: false,
+      }),
+      semantics: withRole({}, "menu", submenuOptions.label),
+    }),
+  );
+}
+
+function renderGroup(item: MenuItem, index: number, options: RenderEntriesOptions): UIElement {
+  const groupItems = item.items ?? item.submenu ?? item.children ?? [];
+  const label = itemLabel(item, "group");
+  const groupOptions: RenderEntriesOptions = {
+    ...options,
+    activeIndex: -1,
+    activeItemId: options.activeItemId,
+    actionIndexOffset: options.actionIndexOffset,
+    itemKeys: collectionItemKeys(groupItems.map((candidate) => candidate.id)),
+    items: groupItems,
+    label,
+    openSubmenuId: options.openSubmenuId,
+    selection: options.selection,
+    selectedId: options.selectedId,
+  };
+  const content: UIChild[] = [];
+  if (item.label !== undefined && item.label.trim().length > 0) {
+    content.push(applyPartStyle(Text({ text: item.label }), options.partStyles?.content));
+  }
+  content.push(...renderEntries(groupOptions));
+  return scopedView(
+    cleanProps({
+      label,
+      children: content,
+      style: mergeInteraction(mergeLayout(undefined, { direction: "column", overflow: "clip" }), {
+        disabled: options.disabled,
+        focusable: false,
+      }),
+      semantics: withRole(
+        withRelationships(
+          {},
+          groupItems
+            .map((candidate, childIndex) =>
+              menuEntryNodeId(options.ownerId, candidate, candidate.id, childIndex),
+            )
+            .filter((id): id is NonNullable<typeof id> => id !== undefined),
+        ),
+        "region",
+        label,
+      ),
+    }),
+    options.ownerId,
+    "menu-group",
+    item.id,
+    index,
+  );
+}
+
+function renderSeparator(item: MenuItem, index: number, options: RenderEntriesOptions): UIElement {
+  return scopedView(
+    cleanProps({
+      label: itemLabel(item, "separator"),
+      children: applyPartStyle(Text({ text: "─", glyph: "border" }), options.partStyles?.content),
+      style: mergeInteraction(mergeLayout(undefined, { direction: "row", overflow: "clip" }), {
+        disabled: true,
+        focusable: false,
+      }),
+      semantics: withRole({ value: "horizontal" }, "separator", itemLabel(item, "separator")),
+      bindings: [],
+    }),
+    options.ownerId,
+    "menu-separator",
+    item.id,
+    index,
+  );
+}
+
+interface MenuItemBindingOptions {
+  readonly active: boolean;
+  readonly closeCommandId: string;
+  readonly disabled: boolean;
+  readonly hasSubmenu: boolean;
+  readonly navigation: boolean;
+  readonly label: string;
+  readonly routedBindings: MenuProps["bindings"];
+  readonly selectCommandId: string;
+  readonly submenuCommandId: string;
+  readonly typeahead: boolean;
+  readonly itemNodeId: MenuProps["id"];
+  readonly itemActionId: MenuProps["id"];
+  readonly itemLabel: string;
+}
+
+function menuItemBindings(item: MenuItem, options: MenuItemBindingOptions) {
+  const actionCommand =
+    item.commandId ??
+    (options.hasSubmenu
+      ? (item.submenuCommandId ?? options.submenuCommandId)
+      : options.selectCommandId);
+  const bindings = [
+    ...(options.active && options.routedBindings !== undefined ? options.routedBindings : []),
+    ...actionBindings(
+      actionCommand,
+      `${options.hasSubmenu ? "open" : "select"} ${options.itemLabel}`,
+      options.disabled,
+      options.hasSubmenu ? ["Enter", " ", "ArrowRight"] : ["Enter", " "],
+      options.itemActionId,
+    ),
+    ...(options.navigation && options.active
+      ? selectionNavigationBindings(options.label, options.disabled)
+      : []),
+    ...(options.active && options.typeahead ? [typeaheadBinding(options.disabled)] : []),
+    ...(options.active ? dismissBindings(options.closeCommandId, `close ${options.label}`) : []),
+  ];
+  if (options.hasSubmenu && options.active) {
+    bindings.push(
+      createActionBinding({
+        commandId: item.submenuCloseCommandId ?? options.closeCommandId,
+        title: `close ${options.label} submenu`,
+        disabled: options.disabled,
+        keyboardRoutes: [{ keys: ["ArrowLeft"] }],
+        pointerRoutes: [],
+      }),
+    );
+  }
+  return bindings;
+}
+
+function typeaheadBinding(disabled: boolean) {
+  return createActionBinding({
+    commandId: "menu.typeahead",
+    title: "find menu item",
+    disabled,
+    keyboardRoutes: MENU_TYPEAHEAD_KEYS,
+    pointerRoutes: [],
+  });
+}
+
+function itemContent(
+  item: MenuItem,
+  label: string,
+  selected: boolean,
+  partStyles: MenuPartStyles | undefined,
+): readonly UIChild[] {
+  const content =
+    item.content === undefined
+      ? selected &&
+        !isCheckableItem(item) &&
+        item.submenu === undefined &&
+        item.children === undefined
+        ? selectionLine(label)
+        : Text({ text: label })
+      : applyPartStyleToChild(item.content, partStyles?.content);
+  const styledContent =
+    item.content === undefined ? applyPartStyleToChild(content, partStyles?.content) : content;
+  const contentChildren: UIChild[] = styledContent === undefined ? [] : [styledContent];
+  return [
+    ...contentChildren,
+    ...(item.description === undefined
+      ? []
+      : [applyPartStyle(Text({ text: item.description, tone: "muted" }), partStyles?.content)]),
+  ];
+}
+
+function menuIndicator(
+  item: MenuItem,
+  selected: boolean,
+  hasSubmenu: boolean,
+  open: boolean,
+): string {
+  if (item.radio === true || item.kind === "radio" || item.type === "radio") {
+    return item.checked === true ? "(*)" : "( )";
+  }
+  if (
+    item.checkbox === true ||
+    item.checked !== undefined ||
+    item.kind === "checkbox" ||
+    item.type === "checkbox"
+  ) {
+    return item.checked === true ? "[x]" : "[ ]";
+  }
+  if (hasSubmenu) return open ? "v" : ">";
+  return selected ? ">" : " ";
+}
+
+function submenuNodeId(itemNodeId: MenuProps["id"]): string {
+  return boundedComponentId(`${String(itemNodeId)}:submenu`);
+}
+
+function menuItemKind(item: MenuItem): "item" | "separator" | "group" {
+  if (item.separator === true || item.kind === "separator" || item.type === "separator") {
+    return "separator";
+  }
+  if (item.kind === "group" || item.type === "group" || item.items !== undefined) return "group";
+  return "item";
+}
+
+function menuItemSemantics(
+  item: MenuItem,
+  selected: boolean,
+  disabled: boolean,
+  hasSubmenu: boolean,
+  submenuOpen: boolean,
+  itemNodeId: MenuProps["id"],
+) {
+  const selectedSemantics = withSelection(
+    withRelationships(
+      item.description === undefined ? undefined : { description: item.description },
+      hasSubmenu && itemNodeId !== undefined ? [submenuNodeId(itemNodeId)] : [],
+    ),
+    selected,
+    disabled,
+  );
+  const semantics = hasSubmenu ? withExpanded(selectedSemantics, submenuOpen) : selectedSemantics;
+  const checkable = isCheckableItem(item);
+  return checkable
+    ? { ...semantics, state: { ...semantics.state, checked: item.checked === true } }
+    : semantics;
+}
+
+function isCheckableItem(item: MenuItem): boolean {
+  return (
+    item.checked !== undefined ||
+    item.checkbox === true ||
+    item.radio === true ||
+    item.kind === "checkbox" ||
+    item.kind === "radio" ||
+    item.type === "checkbox" ||
+    item.type === "radio"
+  );
+}
+
+function actionableItems(items: readonly MenuItem[]): readonly MenuItem[] {
+  const result: MenuItem[] = [];
+  for (const item of items) {
+    const kind = menuItemKind(item);
+    if (kind === "separator") continue;
+    if (kind === "group") {
+      result.push(...actionableItems(item.items ?? item.submenu ?? item.children ?? []));
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+}
+
+function actionIndexToItemIndex(items: readonly MenuItem[], actionIndex: number): number {
+  if (actionIndex < 0) return -1;
+  let action = 0;
+  for (let index = 0; index < items.length; index += 1) {
+    if (menuItemKind(items[index]) !== "item") continue;
+    if (action === actionIndex) return index;
+    action += 1;
+  }
+  return -1;
+}
+
+function actionIndexBefore(items: readonly MenuItem[], index: number): number {
+  return actionableItems(items.slice(0, index)).length;
+}
+
+function itemLabel(item: MenuItem | undefined, fallback = "menu item"): string {
+  const label = item?.label;
+  return label === undefined || label.trim().length === 0 ? String(item?.id ?? fallback) : label;
+}
+
+function menuActiveLabel(
+  items: readonly MenuItem[],
+  id: MenuItem["id"] | undefined,
+): string | undefined {
+  return id === undefined ? undefined : itemLabel(findItem(items, id));
+}
+
+function findItem(items: readonly MenuItem[], id: MenuItem["id"]): MenuItem | undefined {
+  for (const item of items) {
+    if (sameKey(item.id, id)) return item;
+    const nested = item.items ?? item.submenu ?? item.children;
+    if (nested !== undefined) {
+      const found = findItem(nested, id);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+function menuEntryNodeId(
+  ownerId: MenuProps["id"],
+  item: MenuItem,
+  itemKey: MenuItem["id"] | undefined,
+  index: number,
+): MenuProps["id"] | undefined {
+  const collection =
+    menuItemKind(item) === "group"
+      ? "menu-group"
+      : menuItemKind(item) === "separator"
+        ? "menu-separator"
+        : "menu-item";
+  return scopedNodeId(ownerId, collection, itemKey, index);
+}
 
 function menuItemsDisabled(items: readonly MenuItem[]): boolean {
-  return items.every((item) => item.disabled === true);
+  const actionable = actionableItems(items);
+  return actionable.every((item) => item.disabled === true);
+}
+
+function menuSurfaceDisabled(
+  loading: boolean,
+  items: readonly MenuItem[],
+  style: MenuProps["style"],
+): boolean {
+  return loading || menuItemsDisabled(items) || style?.interaction?.disabled === true;
+}
+
+function menuActiveIndex(
+  loading: boolean,
+  items: readonly MenuItem[],
+  selectedId: MenuProps["selectedId"],
+  selection: ReturnType<typeof matchingSelectionSnapshot>,
+): number {
+  return loading ? -1 : activeTabIndex(items, selectedId, selection?.activeIndex);
+}
+
+function menuVisibleChildren(
+  loading: boolean,
+  emptyLabel: string,
+  renderedItems: readonly UIElement[],
+): readonly UIElement[] {
+  if (loading) return [Text({ text: "loading...", tone: "muted" })];
+  return renderedItems.length === 0 ? [Text({ text: emptyLabel, tone: "muted" })] : renderedItems;
+}
+
+function menuRelationships(
+  ownerId: MenuProps["id"],
+  items: readonly MenuItem[],
+  itemKeys: readonly (MenuItem["id"] | undefined)[],
+  loading: boolean,
+): readonly UIKey[] {
+  if (loading) return [];
+  return items
+    .map((item, index) => menuEntryNodeId(ownerId, item, itemKeys[index], index))
+    .filter((id): id is NonNullable<typeof id> => id !== undefined);
 }
 
 function matchingMenuSelection(
-  controller: MenuController | undefined,
+  controller: SelectionController | undefined,
   items: readonly MenuItem[],
 ): ReturnType<typeof matchingSelectionSnapshot> {
   return controller === undefined
     ? undefined
     : matchingSelectionSnapshot(
         controller.snapshot,
-        items.map((item) => item.id),
+        items.map((item) => String(item.id)),
       );
+}
+
+function menuOpenSubmenuId(controller: SelectionController | undefined): string | null {
+  const snapshot: unknown = controller?.snapshot;
+  if (!isRecord(snapshot)) return null;
+  const value = snapshot.submenuOpenId;
+  return typeof value === "string" || value === null ? value : null;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function boundedDelay(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  return Math.min(MAX_MENU_SUBMENU_DELAY, Math.max(0, Math.floor(value)));
 }

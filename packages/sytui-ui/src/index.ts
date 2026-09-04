@@ -25,7 +25,6 @@ import {
   Overlay,
   Panel,
   Popover,
-  type PopoverProps,
   Radio,
   RadioGroup,
   RichText,
@@ -56,10 +55,10 @@ import { SplitPane } from "./split-pane.ts";
 import { ResizableRegion } from "./resizable-region.ts";
 import { DataGrid } from "./data-grid.ts";
 import { Dialog } from "./dialog.ts";
+import { Drawer, Sheet } from "./drawer.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { Image, Media } from "./media.ts";
 import {
-  View as NativeView,
   cx,
   MAX_CLASS_NAME_LENGTH,
   MAX_CLASS_NAME_TOKENS,
@@ -71,8 +70,6 @@ import {
   type UIElement,
 } from "@sytui/jsx";
 import type { DialogController } from "@sytui/controllers";
-import { createActionBinding } from "./actions.ts";
-import { cleanProps } from "./component-utils.ts";
 import {
   boundedColumns,
   boundedSidebarWidth,
@@ -81,12 +78,7 @@ import {
   shellSemantics,
   suffixedId,
 } from "./catalogue/shell-policy.ts";
-import {
-  defaultDrawerBindings,
-  drawerCells,
-  drawerStyle,
-  shellStyle,
-} from "./shell-render-helpers.ts";
+import { shellStyle } from "./shell-render-helpers.ts";
 import { registerCatalogueComponents } from "./catalogue/registry.ts";
 export type { DialogProps } from "./dialog.ts";
 export type * from "./data-grid.ts";
@@ -255,6 +247,7 @@ export {
   ContextMenu,
   DataGrid,
   Dialog,
+  Drawer,
   Diff,
   Editor,
   Focusable,
@@ -288,6 +281,7 @@ export {
   SegmentedControl,
   Select,
   SecretInput,
+  Sheet,
   SplitPane,
   Stack,
   StatusBar,
@@ -421,6 +415,7 @@ export type {
   ComboboxProps,
   ContextMenuProps,
   MenuItem,
+  MenuPartStyles,
   MenuProps,
 } from "./component-types.ts";
 export type { TreeItemState } from "./catalogue/tree.ts";
@@ -550,81 +545,9 @@ export * from "./gauge.ts";
 export * from "./prompt-tools.ts";
 export * from "./theme-picker.ts";
 export * from "./which-key.ts";
+export * from "./tooltip.ts";
 
-/** A drawer-specialized popover with menu semantics and safe dismissal defaults. */
-export interface DrawerProps extends PopoverProps {
-  /** Optional drawer panel width in terminal cells. */
-  readonly panelWidth?: number;
-  /** Accessible name for the surface outside the drawer panel. */
-  readonly backdropLabel?: string;
-  /** Command emitted by a primary click on the outside surface. */
-  readonly backdropCommandId?: string;
-}
-
-export const Drawer: CatalogueComponent<DrawerProps> = (props: DrawerProps): UIElement => {
-  const {
-    panelWidth: sourcePanelWidth,
-    backdropLabel: sourceBackdropLabel,
-    backdropCommandId: sourceBackdropCommandId,
-    ...popoverProps
-  } = props;
-  const label = props.label ?? "drawer";
-  const closeCommandId = props.closeCommandId ?? "popover.close";
-  const bindings =
-    props.bindings ??
-    (props.dismissible === false ? undefined : defaultDrawerBindings(closeCommandId, label));
-  const panel = NativeView(
-    cleanProps({
-      children: props.children,
-      style: {
-        layout: {
-          direction: "column",
-          overflow: props.style?.layout?.overflow ?? "clip",
-          ...(sourcePanelWidth === undefined ? {} : { width: drawerCells(sourcePanelWidth) }),
-        },
-      },
-    }),
-  );
-  const backdrop = NativeView(
-    cleanProps({
-      label: sourceBackdropLabel ?? `close ${label}`,
-      stacking: "backdrop",
-      style: {
-        layout: {
-          direction: "column",
-          width: { kind: "fraction", weight: 1 },
-          height: { kind: "percent", basisPoints: 10_000 },
-        },
-        interaction: { pointerEvents: "auto", focusable: false, disabled: false },
-      },
-      semantics: { role: "region", name: sourceBackdropLabel ?? `close ${label}` },
-      bindings:
-        props.dismissible === false
-          ? undefined
-          : [
-              createActionBinding({
-                commandId: sourceBackdropCommandId ?? closeCommandId,
-                title: `close ${label}`,
-                pointerRoutes: Object.freeze([
-                  { gesture: "activate", button: "primary" },
-                  { gesture: "context", button: "secondary" },
-                ]),
-              }),
-            ],
-    }),
-  );
-  return Popover({
-    ...popoverProps,
-    role: props.role === "dialog" ? "menu" : (props.role ?? "menu"),
-    layer: "modal",
-    dismissible: props.dismissible ?? true,
-    open: props.open ?? false,
-    label,
-    style: drawerStyle(props.style),
-    children: [panel, backdrop],
-    ...(bindings === undefined ? {} : { bindings }),
-  });
-};
+export type { DrawerProps, SheetMotion, SheetProps, SheetSide } from "./drawer.ts";
 
 export type { ResponsiveColumns, ResponsiveMode } from "./catalogue/shell-policy.ts";
 export type ResponsiveNarrowMode = "drawer" | "stack";
@@ -750,4 +673,4 @@ export const ResponsiveShell: CatalogueComponent<ResponsiveShellProps> = (
     semantics,
   });
 };
-registerCatalogueComponents({ Dialog, Drawer, ResponsiveShell });
+registerCatalogueComponents({ Dialog, Drawer, ResponsiveShell, Sheet });

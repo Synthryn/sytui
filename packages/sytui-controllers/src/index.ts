@@ -12,6 +12,8 @@ export {
   TabsController,
   type TabsActivationMode,
   type TabsControllerOptions,
+  type MenuControllerOptions,
+  type MenuSnapshot,
   type SelectionControllerOptions,
   type SelectionDispatch,
   type SelectionEvent,
@@ -20,6 +22,12 @@ export {
   type SelectionSnapshot,
   type SelectionState,
 } from "./selection.ts";
+export {
+  DEFAULT_MENU_SUBMENU_DELAY_MS,
+  MAX_MENU_SUBMENU_DELAY_MS,
+  type MenuScheduler,
+  type MenuSchedulerTimer,
+} from "./menu-controller.ts";
 export {
   ComboboxController,
   type ComboboxControllerOptions,
