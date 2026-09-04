@@ -1,24 +1,21 @@
 import type { UIKey, UISemantics } from "@sytui/jsx";
+import {
+  defaultInteractionScheduler,
+  interactionDelay,
+  resolveInteractionTimingPolicy,
+  type InteractionEnvironment,
+  type InteractionScheduler,
+  type InteractionTimer,
+  type InteractionTimingPolicy,
+} from "@sytui/controllers";
 
 /** Timer boundary used by delayed tooltip discovery. */
-export interface TooltipTimer {
-  cancel(): void;
-}
-
-export interface TooltipScheduler {
-  schedule(callback: () => void, delayMs: number): TooltipTimer;
-}
+export type TooltipTimer = InteractionTimer;
+export type TooltipScheduler = InteractionScheduler;
 
 export const DEFAULT_TOOLTIP_OPEN_DELAY_MS = 500;
 export const DEFAULT_TOOLTIP_CLOSE_DELAY_MS = 100;
 export const MAX_TOOLTIP_DELAY_MS = 60_000;
-
-const defaultScheduler: TooltipScheduler = Object.freeze({
-  schedule(callback: () => void, delayMs: number): TooltipTimer {
-    const handle = setTimeout(callback, delayMs);
-    return { cancel: () => clearTimeout(handle) };
-  },
-});
 
 export type TooltipPendingTransition = "open" | "close" | null;
 
@@ -42,8 +39,8 @@ export interface TooltipTimingOptions {
   readonly closeDelayMs?: number;
   /** Reduced-motion users get immediate discovery and dismissal. */
   readonly reducedMotion?: boolean;
-  /** Remote sessions get immediate discovery and dismissal. */
-  readonly remoteSession?: boolean;
+  /** Route and motion evidence used to derive tooltip timing. */
+  readonly environment?: InteractionEnvironment;
   /** Route identity used to invalidate stale delayed discovery. */
   readonly routeGeneration?: string;
   /** Inject a deterministic timer boundary instead of relying on global timers. */
@@ -61,8 +58,7 @@ export class TooltipTimingController {
   readonly #scheduler: TooltipScheduler;
   readonly #openDelayMs: number;
   readonly #closeDelayMs: number;
-  readonly #reducedMotion: boolean;
-  readonly #remoteSession: boolean;
+  readonly #timingPolicy: InteractionTimingPolicy;
   readonly #listeners = new Set<TooltipTimingListener>();
   #timer: TooltipTimer | null = null;
   #timerToken: object | null = null;
@@ -72,11 +68,13 @@ export class TooltipTimingController {
   #snapshot: TooltipTimingSnapshot;
 
   constructor(options: TooltipTimingOptions = {}) {
-    this.#scheduler = options.scheduler ?? defaultScheduler;
+    this.#scheduler = options.scheduler ?? defaultInteractionScheduler;
     this.#openDelayMs = normalizeDelay(options.openDelayMs, DEFAULT_TOOLTIP_OPEN_DELAY_MS);
     this.#closeDelayMs = normalizeDelay(options.closeDelayMs, DEFAULT_TOOLTIP_CLOSE_DELAY_MS);
-    this.#reducedMotion = options.reducedMotion === true;
-    this.#remoteSession = options.remoteSession === true;
+    this.#timingPolicy = resolveInteractionTimingPolicy({
+      ...options.environment,
+      ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }),
+    });
     this.#routeGeneration = options.routeGeneration;
     this.#snapshot = freezeSnapshot({
       kind: "tooltip-timing",
@@ -232,7 +230,7 @@ export class TooltipTimingController {
   }
 
   private effectiveDelay(delayMs: number): number {
-    return this.#reducedMotion || this.#remoteSession ? 0 : delayMs;
+    return interactionDelay(delayMs, this.#timingPolicy);
   }
 
   private commit(patch: Partial<TooltipTimingSnapshot>): TooltipTimingSnapshot {

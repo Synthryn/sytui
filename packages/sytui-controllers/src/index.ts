@@ -31,6 +31,9 @@ export {
 export {
   defaultInteractionScheduler,
   interactionDelay,
+  resolveInteractionTimingPolicy,
+  type InteractionEnvironment,
+  type InteractionRoute,
   type InteractionScheduler,
   type InteractionTimer,
   type InteractionTimingPolicy,

@@ -17,7 +17,10 @@ import type {
 import {
   defaultInteractionScheduler,
   interactionDelay,
+  resolveInteractionTimingPolicy,
+  type InteractionEnvironment,
   type InteractionScheduler,
+  type InteractionTimingPolicy,
   type InteractionTimer,
 } from "./timing.ts";
 
@@ -72,8 +75,8 @@ export interface MenuControllerOptions extends SelectionControllerOptions {
   readonly submenuCloseDelay?: number;
   /** Collapse decorative submenu delay for reduced-motion users. */
   readonly reducedMotion?: boolean;
-  /** Collapse decorative submenu delay on constrained remote sessions. */
-  readonly remoteSession?: boolean;
+  /** Route and motion evidence used to derive submenu timing. */
+  readonly environment?: InteractionEnvironment;
 }
 
 export interface MenuControllerInstance extends SelectionController {
@@ -88,7 +91,7 @@ export function createMenuControllerClass(
     readonly #scheduler: MenuScheduler;
     readonly #submenuDelay: number;
     readonly #submenuCloseDelay: number;
-    readonly #immediate: boolean;
+    readonly #timingPolicy: InteractionTimingPolicy;
     #submenuOpenId: string | null = null;
     #pendingSubmenuId: string | null = null;
     #submenuTimer: MenuSchedulerTimer | null = null;
@@ -97,7 +100,10 @@ export function createMenuControllerClass(
     constructor(options: MenuControllerOptions) {
       super(options);
       this.#scheduler = options.scheduler ?? defaultMenuScheduler;
-      this.#immediate = options.reducedMotion === true || options.remoteSession === true;
+      this.#timingPolicy = resolveInteractionTimingPolicy({
+        ...options.environment,
+        ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }),
+      });
       try {
         this.#submenuDelay = menuDelay(options.submenuDelay, DEFAULT_MENU_SUBMENU_DELAY_MS);
         this.#submenuCloseDelay = menuDelay(options.submenuCloseDelay, this.#submenuDelay);
@@ -130,7 +136,7 @@ export function createMenuControllerClass(
           this.#pendingSubmenuId,
           this.#submenuDelay,
           this.#submenuCloseDelay,
-          this.#immediate,
+          this.#timingPolicy,
           (id, delay) => this.scheduleSubmenu(id, delay),
         );
       }
@@ -149,6 +155,11 @@ export function createMenuControllerClass(
 
     private scheduleSubmenu(id: string | null, delay: number): ControllerResult<null> {
       this.cancelSubmenuTimer();
+      if (delay === 0) {
+        this.#submenuOpenId = id;
+        this.commitMenuSnapshot();
+        return success(null);
+      }
       this.#pendingSubmenuId = id;
       const token = {};
       this.#submenuToken = token;
@@ -204,14 +215,14 @@ function dispatchSubmenu(
   pendingId: string | null,
   openDelay: number,
   closeDelay: number,
-  immediate: boolean,
+  timingPolicy: InteractionTimingPolicy,
   schedule: (id: string | null, delay: number) => ControllerResult<null>,
 ): ControllerResult<SelectionDispatch> {
   if (command === "close") {
     const item = selection.items.find((candidate) => candidate.id === (openId ?? pendingId));
     const scheduled = schedule(
       null,
-      interactionDelay(item?.submenuCloseDelay ?? closeDelay, { reducedMotion: immediate }),
+      interactionDelay(item?.submenuCloseDelay ?? closeDelay, timingPolicy),
     );
     if (!scheduled.ok) return failure(scheduled.error);
     return menuDispatch(snapshot(), "menu.submenu.close", false);
@@ -233,7 +244,7 @@ function dispatchSubmenu(
   ) {
     return failure(invalidInput("menu.submenu.open", String(delay), "a bounded submenu delay"));
   }
-  const scheduled = schedule(target, interactionDelay(delay, { reducedMotion: immediate }));
+  const scheduled = schedule(target, interactionDelay(delay, timingPolicy));
   if (!scheduled.ok) return failure(scheduled.error);
   return menuDispatch(snapshot(), "menu.submenu.open", false);
 }

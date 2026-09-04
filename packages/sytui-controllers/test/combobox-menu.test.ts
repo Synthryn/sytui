@@ -4,6 +4,7 @@ import {
   ComboboxController,
   ContextMenuController,
   MenuController,
+  resolveInteractionTimingPolicy,
   type ControllerResult,
 } from "../src/index.ts";
 import type { MenuScheduler } from "../src/menu-controller.ts";
@@ -20,6 +21,14 @@ const items = [
 ] as const;
 
 describe("combobox and context-menu controllers", () => {
+  it("derives immediate timing only from reduced motion or bandwidth constraints", () => {
+    expect(resolveInteractionTimingPolicy({ route: "remote" }).immediate).toBe(false);
+    expect(resolveInteractionTimingPolicy({ route: "bandwidth-constrained" }).immediate).toBe(true);
+    expect(resolveInteractionTimingPolicy({ reducedMotion: true, route: "local" }).immediate).toBe(
+      true,
+    );
+  });
+
   it("schedules submenu opens and cancels stale transitions", () => {
     const entries: Array<{
       readonly delayMs: number;
@@ -97,7 +106,10 @@ describe("combobox and context-menu controllers", () => {
       },
     };
 
-    for (const policy of [{ reducedMotion: true }, { remoteSession: true }] as const) {
+    for (const policy of [
+      { reducedMotion: true },
+      { environment: { route: "bandwidth-constrained" as const } },
+    ] as const) {
       const controller = new MenuController({
         ...policy,
         scheduler,
@@ -106,7 +118,46 @@ describe("combobox and context-menu controllers", () => {
       controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
     }
 
-    expect(delays).toEqual([0, 0]);
+    expect(delays).toEqual([]);
+  });
+
+  it("does not collapse ordinary remote submenu timing", () => {
+    const delays: number[] = [];
+    const controller = new MenuController({
+      environment: { route: "remote" },
+      scheduler: {
+        schedule(_callback, delayMs) {
+          delays.push(delayMs);
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    expect(delays).toEqual([150]);
+  });
+
+  it("opens or closes synchronously when the effective submenu delay is zero", () => {
+    let schedules = 0;
+    const controller = new MenuController({
+      environment: { route: "bandwidth-constrained" },
+      scheduler: {
+        schedule() {
+          schedules += 1;
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: "file" } } });
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "file" }),
+    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: null } } });
+    expect(schedules).toBe(0);
   });
 
   it("does not retain a timer when a deterministic scheduler fires synchronously", () => {
