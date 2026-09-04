@@ -147,6 +147,8 @@ export interface CustomPaintNativeRegistryAdapter {
 }
 
 export interface CustomPaintRegistry {
+  /** Return the current schema for an identity when the registry supports lookup. */
+  readonly registration?: (id: string) => CustomPaintRegistration | undefined;
   readonly register: (
     registration: CustomPaintRegistrationInput,
   ) => ContractResult<CustomPaintRegistration>;
@@ -188,6 +190,7 @@ export function createCustomPaintRegistry(
       nodeOperation(adapter.instantiate, request, registrations.get(request.id)),
     node: (request: CustomPaintNodeInput): ContractResult<CustomPaintNode> =>
       nodeOperation(adapter.node, request, registrations.get(request.id)),
+    registration: (id: string): CustomPaintRegistration | undefined => registrations.get(id),
     register: (
       registration: CustomPaintRegistrationInput,
     ): ContractResult<CustomPaintRegistration> => {

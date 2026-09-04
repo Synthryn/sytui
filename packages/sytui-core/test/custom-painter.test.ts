@@ -12,6 +12,7 @@ import {
   type CustomPaintNodeInput,
   type CustomPaintPainter,
   type CustomPaintPainterNode,
+  type CustomPaintRegistration,
   type CustomPaintRegistry,
 } from "../src/index.ts";
 
@@ -44,17 +45,23 @@ function nativeNode(request: CustomPaintNodeInput): Record<string, unknown> {
   };
 }
 
+function registrationAdapter(
+  request: Parameters<CustomPaintNativeRegistryAdapter["register"]>[0],
+): Record<string, unknown> {
+  return {
+    contractId: CUSTOM_PAINT_CONTRACT_ID,
+    fallback: request.fallback ?? fallback,
+    id: request.id,
+    payload: request.payload,
+    revision: request.revision,
+  };
+}
+
 function painter(): CustomPaintPainter {
   const adapter: CustomPaintNativeRegistryAdapter = {
     instantiate: nativeNode,
     node: nativeNode,
-    register: (request) => ({
-      contractId: CUSTOM_PAINT_CONTRACT_ID,
-      fallback: request.fallback ?? fallback,
-      id: request.id,
-      payload: request.payload,
-      revision: request.revision,
-    }),
+    register: registrationAdapter,
   };
   const result = createCustomPaintPainter({
     bounds: { height: 8, width: 12, x: 0, y: 0 },
@@ -76,6 +83,17 @@ function requiredPainter(
   options: Parameters<typeof createCustomPaintPainter>[0],
 ): CustomPaintPainter {
   const result = createCustomPaintPainter(options);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requiredRegistration(registry: CustomPaintRegistry): CustomPaintRegistration {
+  const result = registry.register({
+    fallback,
+    id: "charts.external",
+    payload: "path",
+    revision: CURRENT_CUSTOM_PAINT_REVISION,
+  });
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
@@ -202,6 +220,19 @@ describe("retained custom paint painter", () => {
     expect(value.clip).toEqual({ height: 2, width: 4, x: 2, y: 2 });
   });
 
+  it("keeps identical and fully-clipped nested clip frames for balanced pops", () => {
+    const value = painter();
+    const bounds = { height: 8, width: 12, x: 0, y: 0 };
+    value.pushClip(bounds);
+    expect(value.clip).toEqual(bounds);
+    value.pushClip({ height: 1, width: 1, x: 20, y: 20 });
+    expect(value.clip).toBeNull();
+    value.popClip();
+    expect(value.clip).toEqual(bounds);
+    value.popClip();
+    expect(value.clip).toEqual(bounds);
+  });
+
   it("shares exact registrations by registry and retries a node after native failure", () => {
     const state: RegistryState = { failNode: true, nodeCalls: 0, registerCalls: 0 };
     const registry = sharedRegistry(state);
@@ -229,6 +260,42 @@ describe("retained custom paint painter", () => {
     conflict.fillRect({ height: 2, width: 4, x: 0, y: 0 }, color);
     expect(conflict.paint()).toMatchObject({ ok: false });
     expect(state.registerCalls).toBe(1);
+  });
+
+  it("rejects a cached painter when the authoritative registry schema changes", () => {
+    const base = createCustomPaintRegistry({
+      instantiate: nativeNode,
+      node: nativeNode,
+      register: registrationAdapter,
+    });
+    const initial = requiredRegistration(base);
+    let current: CustomPaintRegistration = initial;
+    const registry: CustomPaintRegistry = {
+      ...base,
+      registration: () => current,
+    };
+    const value = requiredPainter({
+      bounds: { height: 8, width: 12, x: 0, y: 0 },
+      fallback,
+      id: "charts.external",
+      registry,
+      revision: CURRENT_CUSTOM_PAINT_REVISION,
+    });
+    value.fillRect({ height: 2, width: 4, x: 0, y: 0 }, color);
+    expect(value.paint()).toMatchObject({ ok: true });
+
+    for (const change of [
+      { fallback: { cell: { color: { red: 8, green: 8, blue: 8 }, kind: "solid" }, kind: "cell" } },
+      { revision: "0.2" },
+      { payload: "text" },
+    ]) {
+      current = { ...current, ...change };
+      value.invalidate();
+      expect(value.paint()).toMatchObject({ ok: false });
+      current = initial;
+      value.invalidate();
+      expect(value.paint()).toMatchObject({ ok: true });
+    }
   });
 
   it("consumes clear and fully-clipped removal flushes and stays idle", () => {

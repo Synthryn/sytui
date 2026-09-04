@@ -445,7 +445,6 @@ class RetainedPainter implements CustomPaintPainter {
     const next = painterRect(rect, "custom paint painter clip");
     const current = this.#clipStack[this.#clipStack.length - 1];
     const clipped = current === null ? null : intersectPainterRect(current, next);
-    if (sameValue(current, clipped)) return this;
     this.#reserveOperation();
     this.#clipStack.push(clipped);
     return this;
@@ -741,9 +740,17 @@ class RetainedPainter implements CustomPaintPainter {
       registrations = new Map();
       PAINTER_REGISTRATIONS.set(this.#options.registry, registrations);
     }
+    const existingRegistration =
+      customPaintRegistrationFor(this.#options.registry, this.#options.id) ??
+      this.#options.registry.registration?.(this.#options.id);
     const existing =
-      registrations.get(this.#options.id) ??
-      customPaintRegistrationFor(this.#options.registry, this.#options.id);
+      existingRegistration === undefined
+        ? registrations.get(this.#options.id)
+        : {
+            fallback: existingRegistration.fallback,
+            payload: existingRegistration.payload,
+            revision: existingRegistration.revision,
+          };
     if (existing !== undefined) {
       if (
         existing.revision !== schema.revision ||
