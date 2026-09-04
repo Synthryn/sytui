@@ -1,4 +1,10 @@
 import { isNativeUint8Array } from "./native-safe.ts";
+import {
+  NATIVE_WIRE_EVENT_MAGIC,
+  NATIVE_WIRE_EVENT_TAGS,
+  NATIVE_WIRE_LIMITS,
+  NATIVE_WIRE_PROTOCOL_REVISION,
+} from "@sytui/spec";
 
 /**
  * Decoder for the revisioned semantic event batch emitted by the protocol
@@ -6,23 +12,23 @@ import { isNativeUint8Array } from "./native-safe.ts";
  * second pass materializes any event text.
  */
 
-export const EVENT_MAGIC: readonly number[] = Object.freeze([0x53, 0x59, 0x54, 0x45]);
+export const EVENT_MAGIC = NATIVE_WIRE_EVENT_MAGIC;
 export const EVENT_HEADER_BYTES = 10;
-export const EVENT_TAG_KEY = 1;
-export const EVENT_TAG_POINTER = 2;
-export const EVENT_TAG_RESIZE = 3;
-export const EVENT_TAG_FOCUS = 4;
-export const EVENT_TAG_COMMAND = 5;
-export const EVENT_TAG_DIAGNOSTIC = 6;
-export const EVENT_TAG_LIFECYCLE = 7;
+export const EVENT_TAG_KEY = NATIVE_WIRE_EVENT_TAGS.key;
+export const EVENT_TAG_POINTER = NATIVE_WIRE_EVENT_TAGS.pointer;
+export const EVENT_TAG_RESIZE = NATIVE_WIRE_EVENT_TAGS.resize;
+export const EVENT_TAG_FOCUS = NATIVE_WIRE_EVENT_TAGS.focus;
+export const EVENT_TAG_COMMAND = NATIVE_WIRE_EVENT_TAGS.command;
+export const EVENT_TAG_DIAGNOSTIC = NATIVE_WIRE_EVENT_TAGS.diagnostic;
+export const EVENT_TAG_LIFECYCLE = NATIVE_WIRE_EVENT_TAGS.lifecycle;
 export const MAX_POINTER_COORDINATE = 1_000_000;
 export const MAX_POINTER_DELTA = 1_000_000;
 export const MAX_VIEWPORT_DIMENSION = 0xffff;
-export const MAX_EVENT_BYTES = 262_144;
-export const MAX_EVENT_RECORDS = 4_096;
-export const MAX_EVENT_TEXT_BYTES = 65_536;
-export const MAX_EVENT_DIAGNOSTIC_BYTES = 16_384;
-export const CURRENT_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 4 });
+export const MAX_EVENT_BYTES = NATIVE_WIRE_LIMITS.maxEventBytes;
+export const MAX_EVENT_RECORDS = NATIVE_WIRE_LIMITS.maxRecords;
+export const MAX_EVENT_TEXT_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
+export const MAX_EVENT_DIAGNOSTIC_BYTES = NATIVE_WIRE_LIMITS.maxDiagnosticBytes;
+export const CURRENT_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
 export interface SemanticEventDecoderLimits {
   readonly maxEventBytes?: number;

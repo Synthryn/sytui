@@ -1,0 +1,96 @@
+{
+  "compatibility": {
+    "fuzzSeeds": [
+      "mutation-commit",
+      "event-resize",
+      "operation-sequence-0",
+      "wake-close-0",
+      "style-parameter-update",
+      "custom-paint-update"
+    ],
+    "vectors": [
+      {
+        "hex": "5359544d000004000100070100000000000000",
+        "id": "mutation-commit"
+      },
+      {
+        "hex": "5359544500000400010003010000000000000050001800",
+        "id": "event-resize"
+      },
+      {
+        "hex": "5359544d0000040002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+        "id": "mutation-style-parameter"
+      },
+      {
+        "hex": "5359544d0000040002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000",
+        "id": "mutation-style-classes"
+      },
+      {
+        "hex": "5359544d0000040002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
+        "id": "mutation-custom-paint"
+      }
+    ]
+  },
+  "generatorRevision": "0.1",
+  "protocol": {
+    "eventMagic": "53595445",
+    "eventTags": {
+      "command": 5,
+      "diagnostic": 6,
+      "focus": 4,
+      "key": 1,
+      "lifecycle": 7,
+      "pointer": 2,
+      "resize": 3
+    },
+    "limits": {
+      "maxBatchBytes": 1048576,
+      "maxDiagnosticBytes": 16384,
+      "maxEventBytes": 262144,
+      "maxPendingCommits": 256,
+      "maxRecords": 4096,
+      "maxTextBytes": 65536
+    },
+    "mutationMagic": "5359544d",
+    "mutationTags": {
+      "append": 5,
+      "callbackToken": 6,
+      "commit": 7,
+      "createRoot": 1,
+      "createText": 3,
+      "createView": 2,
+      "delete": 9,
+      "deleteText": 16,
+      "insertBefore": 10,
+      "insertText": 15,
+      "remove": 8,
+      "removeProperty": 12,
+      "removeStyle": 14,
+      "setCustomPaint": 19,
+      "setProperty": 11,
+      "setStyle": 13,
+      "setStyleClasses": 18,
+      "setStyleParameter": 17,
+      "setText": 4
+    },
+    "protocolRevision": {
+      "major": 0,
+      "minor": 4
+    }
+  },
+  "source": {
+    "core": {
+      "contractId": "sytui.core",
+      "hashAlgorithm": "sha256",
+      "manifestDigest": "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
+      "revision": "0.10"
+    },
+    "native": {
+      "contractId": "sytui.native.slice",
+      "hashAlgorithm": "sha256",
+      "manifestDigest": "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
+      "revision": "0.5",
+      "specRevision": "0.10"
+    }
+  }
+}

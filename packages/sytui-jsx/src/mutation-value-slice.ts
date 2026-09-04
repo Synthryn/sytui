@@ -1,6 +1,7 @@
 import { SliceMutationError } from "./mutation-slice-error.ts";
+import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
 
-export const SLICE_MAX_PROPERTY_BYTES = 65_536;
+export const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 
 export type SlicePropertyValue =
   | Readonly<{ readonly kind: "bool"; readonly value: boolean }>

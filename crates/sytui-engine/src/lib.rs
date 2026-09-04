@@ -40,6 +40,7 @@ mod renderer_backend;
 mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
+mod runtime;
 mod screen;
 mod style_bundle;
 mod style_cache;
@@ -309,6 +310,12 @@ pub use rgba_surface::{
     RgbaSurfaceArithmetic, RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind,
     RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView,
     RgbaSurfaceViewMut,
+};
+pub use runtime::{
+    DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
+    MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
+    RuntimeEvent, RuntimeFrame, RuntimeId, RuntimeIdentifierKind, RuntimeOutputChunk,
+    RuntimeResult, RuntimeSessionOptions, SessionHandle,
 };
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
