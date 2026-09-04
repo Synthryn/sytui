@@ -36,14 +36,17 @@ export type {
 export { Alert, ConfirmDialog, Toast } from "./feedback.ts";
 export { ToastStack } from "./toast-stack.ts";
 export type {
+  AlertPartStyles,
   AlertProps,
   ConfirmDialogAction,
   ConfirmDialogProps,
   ConfirmDialogSeverity,
+  FeedbackPartStyles,
   FeedbackTone,
+  ToastPartStyles,
   ToastProps,
 } from "./feedback.ts";
-export type { ToastStackProps } from "./toast-stack.ts";
+export type { ToastStackPartStyles, ToastStackProps } from "./toast-stack.ts";
 export {
   AppShell,
   Chart,
