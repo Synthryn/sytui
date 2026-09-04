@@ -18,10 +18,6 @@ import {
   nativeSessionHandle,
   NativeLoaderError,
   registerLoadedNativeSession,
-  type NativeCommitAcknowledgement,
-  type NativeResizeAcknowledgement,
-  type NativeSemanticEvent,
-  type NativeSessionDiagnostics,
   type NativeSessionHandle,
 } from "./native.ts";
 import type {
@@ -35,6 +31,48 @@ const freeze = Object.freeze;
 const apply = Reflect.apply;
 
 type LoadedSessionOperation = (...args: readonly never[]) => unknown;
+
+const LOADED_SESSION_METHODS = Object.freeze([
+  "dispose",
+  "close",
+  "isDisposed",
+  "commit",
+  "drainEvents",
+  "pendingEvents",
+  "pendingReadyEvents",
+  "feedInput",
+  "drainInputEvents",
+  "pendingInputEvents",
+  "pendingReadyInputEvents",
+  "resize",
+  "drainOutput",
+  "pendingOutput",
+  "lastFrameRevision",
+  "diagnostics",
+  "setWakeHandler",
+  "wakeCount",
+] as const);
+
+function invalidLoadedSessionReceiver(): never {
+  throw new TypeError("native session method called with an invalid receiver");
+}
+
+function installLoadedSessionPrototypeGuards(prototype: object): void {
+  for (const name of LOADED_SESSION_METHODS) {
+    defineProperty(prototype, name, {
+      configurable: false,
+      enumerable: false,
+      value: invalidLoadedSessionReceiver,
+      writable: false,
+    });
+  }
+  defineProperty(prototype, "artifactIdentity", {
+    configurable: false,
+    enumerable: false,
+    get: invalidLoadedSessionReceiver,
+    set: undefined,
+  });
+}
 
 function defineLoadedSessionMethod(
   target: NativeSessionHandle,
@@ -115,6 +153,31 @@ export function loadedNativeSession(
   const LoadedNativeSession = class LoadedNativeSession implements NativeSessionHandle {
     readonly #handle: NativeSessionHandle;
 
+    // The immutable own properties installed below are the runtime adapter.
+    // Keep only declarations here so the class does not carry a second,
+    // shadowed implementation of every session operation.
+    declare readonly artifactIdentity: NativeArtifactIdentity | undefined;
+    declare readonly dispose: NativeSessionHandle["dispose"];
+    declare readonly close: NativeSessionHandle["close"];
+    declare readonly isDisposed: NativeSessionHandle["isDisposed"];
+    declare readonly commit: NativeSessionHandle["commit"];
+    declare readonly drainEvents: NativeSessionHandle["drainEvents"];
+    declare readonly pendingEvents: NativeSessionHandle["pendingEvents"];
+    declare readonly pendingReadyEvents: NonNullable<NativeSessionHandle["pendingReadyEvents"]>;
+    declare readonly feedInput: NativeSessionHandle["feedInput"];
+    declare readonly drainInputEvents: NativeSessionHandle["drainInputEvents"];
+    declare readonly pendingInputEvents: NativeSessionHandle["pendingInputEvents"];
+    declare readonly pendingReadyInputEvents: NonNullable<
+      NativeSessionHandle["pendingReadyInputEvents"]
+    >;
+    declare readonly resize: NativeSessionHandle["resize"];
+    declare readonly drainOutput: NativeSessionHandle["drainOutput"];
+    declare readonly pendingOutput: NativeSessionHandle["pendingOutput"];
+    declare readonly lastFrameRevision: NativeSessionHandle["lastFrameRevision"];
+    declare readonly diagnostics: NativeSessionHandle["diagnostics"];
+    declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
+    declare readonly wakeCount: NativeSessionHandle["wakeCount"];
+
     constructor() {
       this.#handle = nativeSessionHandle(
         new nativeSessionConstructor(),
@@ -150,84 +213,8 @@ export function loadedNativeSession(
       registerLoadedNativeSession(this);
       freeze(this);
     }
-
-    get artifactIdentity(): NativeArtifactIdentity | undefined {
-      void this.#handle;
-      return artifactIdentity;
-    }
-
-    dispose(): void {
-      this.#handle.dispose();
-    }
-
-    close(): void {
-      this.#handle.close();
-    }
-
-    isDisposed(): boolean {
-      return this.#handle.isDisposed();
-    }
-
-    commit(bytes: Uint8Array): NativeCommitAcknowledgement {
-      return this.#handle.commit(bytes);
-    }
-
-    drainEvents(maximum: number): readonly NativeSemanticEvent[] {
-      return this.#handle.drainEvents(maximum);
-    }
-
-    pendingEvents(): number {
-      return this.#handle.pendingEvents();
-    }
-
-    pendingReadyEvents(): number {
-      return this.#handle.pendingReadyEvents?.() ?? this.#handle.pendingEvents();
-    }
-
-    feedInput(bytes: Uint8Array): number {
-      return this.#handle.feedInput(bytes);
-    }
-
-    drainInputEvents(maximum: number): Uint8Array {
-      return this.#handle.drainInputEvents(maximum);
-    }
-
-    pendingInputEvents(): number {
-      return this.#handle.pendingInputEvents();
-    }
-
-    pendingReadyInputEvents(): number {
-      return this.#handle.pendingReadyInputEvents?.() ?? this.#handle.pendingInputEvents();
-    }
-
-    resize(columns: number, rows: number): NativeResizeAcknowledgement {
-      return this.#handle.resize(columns, rows);
-    }
-
-    drainOutput(maximum: number): Uint8Array {
-      return this.#handle.drainOutput(maximum);
-    }
-
-    pendingOutput(): number {
-      return this.#handle.pendingOutput();
-    }
-
-    lastFrameRevision(): string | null {
-      return this.#handle.lastFrameRevision();
-    }
-
-    diagnostics(): NativeSessionDiagnostics {
-      return this.#handle.diagnostics();
-    }
-
-    setWakeHandler(handler: (() => void) | null): void {
-      this.#handle.setWakeHandler(handler);
-    }
-
-    wakeCount(): number {
-      return this.#handle.wakeCount();
-    }
   };
+  installLoadedSessionPrototypeGuards(LoadedNativeSession.prototype);
   freeze(LoadedNativeSession.prototype);
   freeze(LoadedNativeSession);
   return LoadedNativeSession;

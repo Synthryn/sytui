@@ -1,47 +1,11 @@
 import type { NativeSessionHandle } from "./native.ts";
-import type { NativeSelectionOptions } from "./native-artifact.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
-import type { UnicodeProfileId } from "@sytui/core";
 
 export interface NativeSessionOptions {
   readonly headless?: boolean;
-}
-
-export interface NativeLoaderOptions extends NativeSelectionOptions {
-  readonly artifactPath?: string | URL;
-  readonly headless?: boolean;
-}
-
-export interface NativeCommitAcknowledgement {
-  readonly accepted: boolean;
-  readonly transaction: string;
-  readonly queued: number;
-  readonly woke: boolean;
-}
-
-export interface NativeCommitContext {
-  readonly sessionGeneration: string;
-  readonly sceneRevision: string;
-  readonly rootEpoch: string;
-  readonly columns: number;
-  readonly rows: number;
-  readonly frame?: string;
-  readonly targetBindings?: readonly NativeTargetBinding[];
-  readonly unicodeProfile?: UnicodeProfileId;
-}
-
-export interface NativeCommitSubmission {
-  readonly bytes: Uint8Array;
-  readonly context?: NativeCommitContext;
-}
-
-export interface NativeTargetBinding {
-  readonly publicNode: string;
-  readonly nativeNode: string;
-  readonly generation: string;
 }
 
 export interface NativeSessionConstructor {
