@@ -503,8 +503,139 @@ describe("SyTUI bounded input parser", () => {
       { type: "eof", routeGeneration: "0" },
     ]);
     expect(parser.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
-    expect(parser.feed("next", { atMs: 3 })).toEqual([
+    expect(parser.feed(`${escape}[201~`, { atMs: 3 })).toMatchObject([
+      { type: "control", kind: "csi", command: "201~", recognized: false },
+    ]);
+    expect(parser.feed("next", { atMs: 4 })).toEqual([
       { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+  });
+
+  it("keeps bracketed paste opaque, Unicode-safe, and exactly once across byte splits", () => {
+    const input = new TextEncoder().encode(`${escape}[200~A\n${escape}[I👩‍💻e\u0301${escape}[201~`);
+    const expected = [
+      {
+        type: "paste" as const,
+        text: `A\n${escape}[I👩‍💻e\u0301`,
+        routeGeneration: "0",
+      },
+    ];
+
+    expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
+    expect(feedOneByteAtATime(input)).toEqual(expected);
+  });
+
+  it("rejects malformed and oversized paste without leaking bytes or state", () => {
+    const malformed = new InputParser();
+    const malformedInput = Uint8Array.from([
+      escape.charCodeAt(0),
+      0x5b,
+      0x32,
+      0x30,
+      0x30,
+      0x7e,
+      0xff,
+      escape.charCodeAt(0),
+      0x5b,
+      0x32,
+      0x30,
+      0x31,
+      0x7e,
+    ]);
+    expect(malformed.feed(malformedInput, { atMs: 1 })).toMatchObject([
+      { type: "error", code: "SYTUI_INPUT_MALFORMED_UTF8" },
+    ]);
+    expect(malformed.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
+    expect(malformed.feed("next", { atMs: 2 })).toEqual([
+      { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+
+    const oversized = new InputParser({ limits: { maxPasteBytes: 3 } });
+    expect(oversized.feed(`${escape}[200~abcd${escape}[201~`, { atMs: 1 })).toMatchObject([
+      { type: "error", code: "SYTUI_INPUT_LIMIT_EXCEEDED" },
+    ]);
+    expect(oversized.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
+    expect(oversized.feed("next", { atMs: 2 })).toEqual([
+      { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+  });
+
+  it("clears interrupted paste on timeout and route changes", () => {
+    const timedOut = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    expect(timedOut.feed(`${escape}[200~partial`, { atMs: 1 })).toEqual([]);
+    expect(errorCodes(timedOut.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
+    expect(timedOut.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
+    expect(timedOut.feed(`stale${escape}[201~`, { atMs: 12, routeGeneration: "0" })).toEqual([]);
+    expect(timedOut.feed("next", { atMs: 13 })).toEqual([
+      { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+
+    const routed = new InputParser({ routeGeneration: "old" });
+    expect(routed.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(routed.beginRoute("new", { atMs: 2 })).toEqual([]);
+    expect(routed.feed(`${escape}[201~`, { atMs: 3, routeGeneration: "new" })).toEqual([]);
+    expect(
+      routed.feed(`${escape}[200~new${escape}[201~`, { atMs: 4, routeGeneration: "new" }),
+    ).toEqual([{ type: "paste", text: "new", routeGeneration: "new" }]);
+  });
+
+  it("quarantines current-route paste tails across lifecycle fences and reset", () => {
+    const suffix = `stale${escape}[201~`;
+    const cases = [
+      (parser: InputParser) => parser.compositionCancel(2),
+      (parser: InputParser) => parser.signal("suspend", 2),
+      (parser: InputParser) => parser.signal("interrupt", 2),
+      (parser: InputParser) => parser.pointer({ action: "cancel", column: 0, row: 0, atMs: 2 }),
+      (parser: InputParser) => parser.resize(80, 24, 2),
+    ];
+
+    for (const fence of cases) {
+      const parser = new InputParser();
+      expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+      fence(parser);
+      expect(parser.feed(suffix, { atMs: 3, routeGeneration: "0" })).toEqual([]);
+      expect(parser.feed("fresh", { atMs: 4 })).toEqual([
+        { type: "text", text: "fresh", routeGeneration: "0" },
+      ]);
+    }
+
+    const reset = new InputParser();
+    expect(reset.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    reset.reset();
+    expect(reset.feed(suffix, { atMs: 2, routeGeneration: "0" })).toEqual([]);
+    expect(reset.feed("fresh", { atMs: 3 })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "0" },
+    ]);
+  });
+
+  it("expires a bounded interrupted-paste quarantine when no terminator arrives", () => {
+    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(errorCodes(parser.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
+    expect(parser.advance(22)).toEqual([]);
+    expect(parser.feed("fresh", { atMs: 23, routeGeneration: "0" })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "0" },
+    ]);
+  });
+
+  it("consumes stale-route paste tails through the terminator before current input", () => {
+    const parser = new InputParser({ routeGeneration: "old" });
+    expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(parser.beginRoute("new", { atMs: 2 })).toEqual([]);
+    expect(errorCodes(parser.feed(`${escape}[201~`, { atMs: 3, routeGeneration: "old" }))).toEqual([
+      "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED",
+    ]);
+    expect(parser.feed("fresh", { atMs: 4, routeGeneration: "new" })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "new" },
+    ]);
+
+    const currentRoute = new InputParser({ routeGeneration: "old" });
+    expect(currentRoute.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(currentRoute.beginRoute("new", { atMs: 2 })).toEqual([]);
+    expect(currentRoute.feed("stale", { atMs: 3, routeGeneration: "new" })).toEqual([]);
+    expect(currentRoute.feed(`${escape}[201~`, { atMs: 4, routeGeneration: "new" })).toEqual([]);
+    expect(currentRoute.feed("fresh", { atMs: 5, routeGeneration: "new" })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "new" },
     ]);
   });
 
