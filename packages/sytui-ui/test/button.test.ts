@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+
+import { createStyleStateSnapshot } from "@sytui/core";
+import { createActionRegistry, type UIElement } from "@sytui/jsx";
+import { Button, Text } from "../src/index.ts";
+import {
+  dispatchPair,
+  nodeForCommand,
+  projectUi,
+  renderNative,
+  requireRender,
+  type NativeRendered,
+} from "./helpers.ts";
+
+function renderButton(element: UIElement, columns: number, rows = 2): NativeRendered {
+  return requireRender(
+    renderNative(element, {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns, rows },
+    }),
+  );
+}
+
+function assertBounded(rendered: NativeRendered, columns: number): void {
+  for (const placement of rendered.result.layout.placements) {
+    const clippedRect = placement.clippedRect ?? { x: 0, y: 0, width: 0, height: 0 };
+    expect(clippedRect.x).toBeGreaterThanOrEqual(0);
+    expect(clippedRect.x + clippedRect.width).toBeLessThanOrEqual(columns);
+  }
+}
+
+describe("@sytui/ui Button", () => {
+  it("pairs Enter and Space with primary-pointer activation", async () => {
+    const button = Button({ id: "save", label: "Save", commandId: "document.save" });
+
+    expect(button.props).toMatchObject({
+      label: "Save",
+      semantics: { role: "button", name: "Save", state: { disabled: false } },
+      style: {
+        layout: { direction: "row", width: { kind: "fraction", weight: 1 }, overflow: "clip" },
+        interaction: { disabled: false, focusable: true },
+      },
+      bindings: [
+        {
+          commandId: "document.save",
+          keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }],
+          pointerRoutes: [{ gesture: "activate", button: "primary" }],
+        },
+      ],
+    });
+
+    const registry = createActionRegistry();
+    expect(registry.register("document.save", () => undefined)).toMatchObject({ ok: true });
+    const scene = projectUi(button);
+    await dispatchPair(registry, scene, "document.save", "Enter", "activate", "primary");
+  });
+
+  it("suppresses activation from every authored disabled source", () => {
+    const binding = {
+      commandId: "document.save",
+      keyboardRoutes: [{ keys: ["Enter"] }],
+      pointerRoutes: [{ gesture: "activate" as const, button: "primary" as const }],
+    };
+
+    for (const button of [
+      Button({ disabled: true, bindings: [binding] }),
+      Button({ style: { interaction: { disabled: true } }, bindings: [binding] }),
+      Button({ semantics: { role: "button", state: { disabled: true } }, bindings: [binding] }),
+    ]) {
+      expect(button.props).toMatchObject({
+        style: { interaction: { disabled: true, focusable: true } },
+        semantics: { role: "button", state: { disabled: true } },
+        bindings: [{ commandId: "document.save", disabled: true }],
+      });
+      const scene = projectUi(button);
+      const node = nodeForCommand(scene, "document.save");
+      expect(node.style.interaction.disabled).toBe(true);
+      expect(node.bindings[0]?.disabled).toBe(true);
+    }
+  });
+
+  it("projects focus state while allowing recipes and named parts to replace paint", () => {
+    const button = Button({
+      id: "run",
+      label: "Run",
+      style: { paint: { foreground: "yellow" } },
+      partStyles: {
+        root: { className: "bg-danger" },
+        content: { className: "underline" },
+      },
+      children: Text({ text: "Run" }),
+    });
+    expect(button.props.className).toContain("bg-danger");
+    expect(button.props.style).toMatchObject({
+      paint: { foreground: "yellow" },
+      interaction: { disabled: false, focusable: true },
+    });
+    expect(button.children[0]?.props.className).toContain("underline");
+
+    const baseline = renderButton(button, 20);
+    const focusedNode = nodeForCommand(baseline.scene, "button.activate");
+    const styleState = createStyleStateSnapshot({
+      interaction: baseline.interaction,
+      focusedNodeId: BigInt(focusedNode.id),
+    });
+    const focusedRender = requireRender(
+      renderNative(button, {
+        baseRevision: null,
+        revision: 2n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 2 },
+        focusedNodeId: BigInt(focusedNode.id),
+        styleState,
+      }),
+    );
+
+    expect(
+      baseline.scene.nodes.find((node) => node.id === focusedNode.id)?.style.interaction,
+    ).toMatchObject({ focusable: true, disabled: false });
+    expect(focusedRender.cellFrame.styles).toContainEqual(
+      expect.objectContaining({ background: "yellow", attributes: ["inverse"] }),
+    );
+  });
+
+  it.each([1, 8, 20])("stays bounded in a %i-column forced-cell viewport", (columns) => {
+    const button = Button({
+      label: "A very long button label",
+      style: { layout: { width: { kind: "cells", value: 1 } } },
+      children: "A very long button label",
+    });
+    const rendered = renderButton(button, columns);
+
+    expect(button.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 }, overflow: "clip" },
+    });
+    expect(rendered.cellFrame.columns).toBe(columns);
+    expect(rendered.cellFrame.cells).toHaveLength(columns * 2);
+    assertBounded(rendered, columns);
+  });
+});

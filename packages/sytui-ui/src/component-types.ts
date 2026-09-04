@@ -238,11 +238,41 @@ export interface ContextMenuProps extends UICommonProps {
   readonly selectCommandId?: string;
 }
 
-export type TableCell = string | number | bigint;
+/** Primitive values or already-authored UI content accepted by a table cell. */
+export interface TableRichCell {
+  readonly content?: UIChild;
+  readonly text?: string;
+  readonly value?: string | number | bigint | boolean | null;
+  readonly sortValue?: string | number | bigint | boolean | null;
+  readonly label?: string;
+  readonly className?: UICommonProps["className"];
+  readonly style?: UICommonProps["style"];
+  readonly tone?: "default" | "muted" | "accent" | "danger" | "success";
+}
+
+export type TableCell = UIChild | TableRichCell;
+
+export type TableColumnAlign = "left" | "center" | "right";
+export type TableColumnSticky = boolean | "left" | "right";
+export type TableColumnWidth = number | "auto" | "content" | "flex";
 
 export interface TableColumn {
   readonly id: string;
   readonly label: string;
+  /** Fixed cell width, content-derived width, or an explicit flex track. */
+  readonly width?: TableColumnWidth;
+  /** Relative weight for a flexible column; defaults to one. */
+  readonly flex?: number;
+  /** Minimum and maximum fixed width applied after content measurement. */
+  readonly minWidth?: number;
+  readonly maxWidth?: number;
+  readonly align?: TableColumnAlign;
+  /** Keep this column outside horizontal scrolling. `true` means left. */
+  readonly sticky?: TableColumnSticky;
+  /** Add one-cell keyboard/pointer resize affordance to this header. */
+  readonly resizable?: boolean;
+  readonly resizeStep?: number;
+  readonly resizeCommandId?: string;
 }
 
 export interface TableRow {
@@ -263,6 +293,19 @@ export interface TableProps extends UICommonProps {
   readonly rows: readonly TableRow[];
   /** Terminal width used to choose the structural table variant. */
   readonly viewportColumns?: number;
+  /** Horizontal content offset for fixed-width wide tables. */
+  readonly offsetColumn?: number;
+  /** Caller-owned vertical content offset; selection may provide a fallback. */
+  readonly offsetRow?: number;
+  /** Keep the header outside the vertically scrolling body. */
+  readonly stickyHeader?: boolean;
+  /** Number of leading columns pinned to the left edge. */
+  readonly stickyColumns?: number;
+  /** Alias for callers familiar with Textual's fixed-column terminology. */
+  readonly fixedColumns?: number;
+  /** Default resize command and step for resizable columns. */
+  readonly resizeCommandId?: string;
+  readonly resizeStep?: number;
   readonly selectedId?: UIKey;
   /** Maximum number of body rows materialized around the active row. */
   readonly maxVisibleItems?: number;

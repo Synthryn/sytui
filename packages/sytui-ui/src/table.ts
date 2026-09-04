@@ -10,6 +10,7 @@ import { matchingSelectionSnapshot } from "./controllers.ts";
 import {
   cells,
   disableBindings,
+  fraction,
   mergeInteraction,
   mergeLayout,
   mergeUIStyle,
@@ -21,14 +22,12 @@ import {
   actionBindings,
   activeTabIndex,
   applyPartStyle,
-  cellLayout,
   cleanProps,
   collectionActionId,
   sameKey,
   scopedNodeId,
   scopedView,
   selectionNavigationBindings,
-  tableCell,
 } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import {
@@ -36,12 +35,24 @@ import {
   compositeWindowRange,
   type CompositeWindowRange,
 } from "./composite-window.ts";
-import { selectionCell, selectionMarker } from "./selection.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
-import { tableBody, tableSeparators, tableState } from "./table-structure.ts";
+import { boundedTableOffset, tableBody, tableSeparators, tableState } from "./table-structure.ts";
+import {
+  resolveTableColumns,
+  normalizeTableProps,
+  stickyHeaderChildren,
+  stickyRowChildren,
+  tableHeaderCell,
+  tableRowCell,
+  tableStickyRegions,
+  tableTrackLength,
+  type TableColumnEntry,
+  type NormalizedTableProps,
+  type TableStickyRegions,
+} from "./table-layout.ts";
 
 const MIN_WIDE_COLUMN_WIDTH = 10;
 /** Keep a hostile column declaration below the shared mutation budget. */
@@ -72,109 +83,120 @@ export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElem
 };
 
 function renderTable(props: TableRenderProps, ownerId: UIKey): UIElement {
-  const {
-    children,
-    className: sourceClassName,
-    columns,
-    rows,
-    viewportColumns,
-    selectedId,
-    maxVisibleItems,
-    rowCommandId = "table.select",
-    emptyLabel = "no rows",
-    loading = false,
-    loadingLabel = "loading rows...",
-    label = "table",
-    navigation = true,
-    controller,
-    partStyles,
-    bindings,
-    ...rest
-  } = props;
+  return renderTableInput(normalizeTableProps(props), ownerId);
+}
+
+function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElement {
   // A repeated row key would make the row and its cells collide during scene
   // admission. Keep the first occurrence so every action target is unique.
-  const uniqueRows = uniqueTableRows(rows);
-  const tableColumnsSource = uniqueTableColumns(columns);
-  const viewportWidth = boundedColumns(viewportColumns);
-  const compact = tableNeedsStacking(viewportWidth, tableColumnsSource.length);
+  const uniqueRows = uniqueTableRows(input.rows);
+  const tableColumnsSource = uniqueTableColumns(input.columns);
+  const viewportWidth = boundedColumns(input.viewportColumns);
+  const tableColumns = resolveTableColumns(tableColumnsSource, uniqueRows, viewportWidth);
+  const stickyColumnCount = boundedStickyColumnCount(
+    input.requestedStickyColumns ?? input.fixedColumns,
+    tableColumns.length,
+  );
+  const stickyRegions = tableStickyRegions(tableColumns, stickyColumnCount, viewportWidth);
+  const compact = tableNeedsStacking(viewportWidth, tableColumns.length, stickyRegions.totalWidth);
   const selection =
-    controller === undefined
+    input.controller === undefined
       ? undefined
       : matchingSelectionSnapshot(
-          controller.snapshot,
+          input.controller.snapshot,
           uniqueRows.map((row) => row.id),
         );
-  const activeIndex = activeTabIndex(uniqueRows, selectedId, selection?.activeIndex);
+  const activeIndex = activeTabIndex(uniqueRows, input.selectedId, selection?.activeIndex);
   const headerId = suffixedId(ownerId, "header");
-  const header = tableHeader(label, tableColumnsSource, compact, headerId, partStyles);
+  const header = tableHeader({
+    columns: tableColumns,
+    compact,
+    headerId,
+    label: input.label,
+    partStyles: input.partStyles,
+    resizeCommandId: input.resizeCommandId,
+    resizeStep: input.resizeStep,
+    stickyRegions,
+    viewportWidth,
+    offsetColumn: input.offsetColumn,
+  });
   const enabledCount = uniqueRows.reduce(
     (count, row) => count + (row.disabled === true ? 0 : 1),
     0,
   );
-  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const rootStyle = mergeUIStyle(input.rest.style, input.partStyles?.root?.style);
   const surfaceDisabled = enabledCount === 0 || rootStyle?.interaction?.disabled === true;
-  const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
+  const routedBindings = surfaceDisabled ? disableBindings(input.bindings) : input.bindings;
   const range = compositeWindowRange(
     uniqueRows.length,
     activeIndex,
-    boundedTableCount(maxVisibleItems, tableColumnsSource.length),
+    boundedTableCount(input.maxVisibleItems, tableColumns.length),
   );
   const visibleRows = uniqueRows.slice(range.start, range.end);
   const rowChildren = tableRows({
     activeIndex,
-    columns: tableColumnsSource,
+    columns: tableColumns,
     compact,
     enabledCount,
-    label,
-    navigation,
+    label: input.label,
+    navigation: input.navigation,
     range,
-    rowCommandId,
+    rowCommandId: input.rowCommandId,
     rows: uniqueRows,
     routedBindings,
-    selectedId,
+    selectedId: input.selectedId,
     selection,
     surfaceDisabled,
     viewportWidth,
     ownerId,
-    partStyles,
+    partStyles: input.partStyles,
+    stickyRegions,
+    offsetColumn: boundedTableOffset(input.offsetColumn),
   });
   const bodyState = tableBodyState({
     activeIndex,
-    columnCount: tableColumnsSource.length,
+    columnCount: tableColumns.length,
     compact,
-    emptyLabel,
+    emptyLabel: input.emptyLabel,
     headerId,
-    label,
-    loading,
-    loadingLabel,
-    maxVisibleItems: maxVisibleItems !== undefined,
+    label: input.label,
+    loading: input.loading,
+    loadingLabel: input.loadingLabel,
+    maxVisibleItems: input.maxVisibleItems !== undefined,
     ownerId,
-    partStyles,
+    partStyles: input.partStyles,
     range,
     rowChildren,
     surfaceDisabled,
     totalRows: uniqueRows.length,
     visibleRows,
+    offsetColumn: input.offsetColumn,
+    offsetRow: input.offsetRow,
+    stickyHeader: input.stickyHeader,
+    separatorWidth: tableTrackLength(stickyRegions.totalWidth, viewportWidth),
   });
   const { body, bodyId, scrollOffset } = bodyState;
-  const selectedRowLabel = selectedTableRowLabel(uniqueRows, selection, selectedId);
+  const selectedRowLabel = selectedTableRowLabel(uniqueRows, selection, input.selectedId);
   return renderTableSurface({
     body,
     bodyId,
-    children,
-    emptyLabel,
+    children: input.children,
+    emptyLabel: input.emptyLabel,
     header,
     headerId,
-    label,
-    loading,
-    loadingLabel,
-    partStyles,
-    rest,
+    label: input.label,
+    loading: input.loading,
+    loadingLabel: input.loadingLabel,
+    partStyles: input.partStyles,
+    rest: input.rest,
     rowChildren,
     scrollOffset,
+    offsetColumn: input.offsetColumn,
     selectedRowLabel,
-    sourceClassName,
+    sourceClassName: input.sourceClassName,
     surfaceDisabled,
+    stickyHeader: input.stickyHeader,
+    stickyRegions,
   });
 }
 
@@ -214,6 +236,10 @@ interface TableBodyStateOptions {
   readonly surfaceDisabled: boolean;
   readonly totalRows: number;
   readonly visibleRows: readonly TableProps["rows"][number][];
+  readonly offsetColumn: number;
+  readonly offsetRow: number | undefined;
+  readonly stickyHeader: boolean;
+  readonly separatorWidth: ReturnType<typeof tableTrackLength>;
 }
 
 function tableBodyState(options: TableBodyStateOptions) {
@@ -234,6 +260,10 @@ function tableBodyState(options: TableBodyStateOptions) {
     surfaceDisabled,
     totalRows,
     visibleRows,
+    offsetColumn,
+    offsetRow,
+    stickyHeader,
+    separatorWidth,
   } = options;
   const visibleSeparators = tableSeparators({
     label,
@@ -242,6 +272,7 @@ function tableBodyState(options: TableBodyStateOptions) {
     rows: visibleRows,
     rangeStart: range.start,
     partStyles,
+    width: separatorWidth,
   });
   const lifecycle = tableLifecycle({
     emptyLabel,
@@ -253,6 +284,16 @@ function tableBodyState(options: TableBodyStateOptions) {
     rowCount: rowChildren.length,
   });
   const bodyId = suffixedId(ownerId, "body");
+  const scrollOffset = tableActiveScrollOffset(
+    totalRows,
+    range.start,
+    range.end,
+    activeIndex,
+    compact,
+    columnCount,
+    maxVisibleItems,
+    stickyHeader,
+  );
   const body = tableBody({
     bodyId,
     label,
@@ -264,17 +305,17 @@ function tableBodyState(options: TableBodyStateOptions) {
     surfaceDisabled,
     visibleRows,
     visibleSeparators,
+    offsetColumn: boundedTableOffset(offsetColumn),
+    offsetRow: boundedTableOffset(offsetRow ?? scrollOffset),
+    scrollable: stickyHeader,
   });
-  const scrollOffset = tableActiveScrollOffset(
-    totalRows,
-    range.start,
-    range.end,
-    activeIndex,
-    compact,
-    columnCount,
-    maxVisibleItems,
-  );
-  return { body, bodyId, lifecycle, scrollOffset, visibleSeparators };
+  return {
+    body,
+    bodyId,
+    lifecycle,
+    scrollOffset: boundedTableOffset(offsetRow ?? scrollOffset),
+    visibleSeparators,
+  };
 }
 
 function tableOwnerId(props: TableProps): UIKey {
@@ -301,9 +342,12 @@ interface TableSurfaceOptions {
   readonly rest: UICommonProps;
   readonly rowChildren: readonly UIElement[];
   readonly scrollOffset: number;
+  readonly offsetColumn: number;
   readonly selectedRowLabel: string | undefined;
   readonly sourceClassName: UICommonProps["className"];
   readonly surfaceDisabled: boolean;
+  readonly stickyHeader: boolean;
+  readonly stickyRegions: TableStickyRegions;
 }
 
 function renderTableSurface(options: TableSurfaceOptions): UIElement {
@@ -321,52 +365,92 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
     rest,
     rowChildren,
     scrollOffset,
+    offsetColumn,
     selectedRowLabel,
     sourceClassName,
     surfaceDisabled,
+    stickyHeader,
+    stickyRegions,
   } = options;
-  return NativeScrollArea(
-    cleanProps({
-      ...rest,
-      className: tableClassName(sourceClassName, partStyles),
-      label,
-      offsetRow: scrollOffset,
-      children: [header, body, ...(children === undefined ? [] : [children])],
-      style: mergeInteraction(
-        mergeUIStyle(
-          mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
-          partStyles?.root?.style,
-        ),
+  const shared = cleanProps({
+    ...rest,
+    className: tableClassName(sourceClassName, partStyles),
+    label,
+    children: [header, body, ...(children === undefined ? [] : [children])],
+    style: mergeInteraction(
+      mergeUIStyle(
+        mergeLayout(rest.style, {
+          direction: "column",
+          ...(stickyHeader ? { height: fraction(1) } : {}),
+          overflow: stickyHeader ? "clip" : "scroll",
+        }),
+        partStyles?.root?.style,
+      ),
+      {
+        disabled: surfaceDisabled,
+        focusable: false,
+      },
+    ),
+    semantics: withRole(
+      withRelationships(
         {
-          disabled: surfaceDisabled,
-          focusable: false,
+          ...rest.semantics,
+          value:
+            rest.semantics?.value ??
+            (loading
+              ? loadingLabel
+              : (selectedRowLabel ?? (rowChildren.length === 0 ? emptyLabel : label))),
         },
+        [...(headerId === undefined ? [] : [headerId]), ...(bodyId === undefined ? [] : [bodyId])],
       ),
-      semantics: withRole(
-        withRelationships(
-          {
-            ...rest.semantics,
-            value:
-              rest.semantics?.value ??
-              (loading
-                ? loadingLabel
-                : (selectedRowLabel ?? (rowChildren.length === 0 ? emptyLabel : label))),
-          },
-          [
-            ...(headerId === undefined ? [] : [headerId]),
-            ...(bodyId === undefined ? [] : [bodyId]),
-          ],
-        ),
-        "grid",
-        label,
-      ),
+      "grid",
+      label,
+    ),
+  });
+  if (!stickyHeader && stickyRegions.left.length === 0 && stickyRegions.right.length === 0) {
+    return NativeScrollArea(
+      cleanProps({
+        ...shared,
+        offsetColumn: boundedTableOffset(offsetColumn),
+        offsetRow: scrollOffset,
+      }),
+    );
+  }
+  if (!stickyHeader) {
+    return NativeScrollArea(
+      cleanProps({
+        ...shared,
+        children: [header, body, ...(children === undefined ? [] : [children])],
+        offsetColumn: 0,
+        offsetRow: scrollOffset,
+      }),
+    );
+  }
+  const headerViewport =
+    stickyRegions.left.length === 0 && stickyRegions.right.length === 0
+      ? horizontalTableViewport(header, offsetColumn, "header")
+      : header;
+  return NativeView(
+    cleanProps({
+      ...shared,
+      children: [headerViewport, body, ...(children === undefined ? [] : [children])],
     }),
   );
 }
 
-interface TableColumnEntry {
-  readonly column: TableProps["columns"][number];
-  readonly sourceIndex: number;
+function horizontalTableViewport(
+  element: UIElement,
+  offsetColumn: number,
+  label: string,
+): UIElement {
+  return NativeScrollArea(
+    cleanProps({
+      children: element,
+      label: `${label} viewport`,
+      offsetColumn: boundedTableOffset(offsetColumn),
+      style: mergeLayout(undefined, { direction: "row", overflow: "scroll" }),
+    }),
+  );
 }
 
 function uniqueTableColumns(columns: TableProps["columns"]): readonly TableColumnEntry[] {
@@ -379,7 +463,20 @@ function uniqueTableColumns(columns: TableProps["columns"]): readonly TableColum
     const key = column.id;
     if (seen.has(key)) continue;
     seen.add(key);
-    unique.push({ column, sourceIndex });
+    unique.push({
+      column,
+      sourceIndex,
+      layout: {
+        id: key,
+        index: unique.length,
+        align: "left",
+        flex: 1,
+        resolvedWidth: 1,
+        sizing: "flex",
+        sticky: null,
+        width: undefined,
+      },
+    });
   }
   return unique;
 }
@@ -413,6 +510,8 @@ interface TableRowsOptions {
   readonly viewportWidth: number;
   readonly ownerId: UIKey | undefined;
   readonly partStyles: TablePartStyles | undefined;
+  readonly stickyRegions: TableStickyRegions;
+  readonly offsetColumn: number;
 }
 
 function tableRows(options: TableRowsOptions): readonly UIElement[] {
@@ -433,6 +532,8 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
     viewportWidth,
     ownerId,
     partStyles,
+    stickyRegions,
+    offsetColumn,
   } = options;
   return rows.slice(range.start, range.end).map((row, offset) => {
     const index = range.start + offset;
@@ -443,13 +544,11 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
         (selectedId === undefined ? row.selected === true : sameKey(row.id, selectedId)));
     const rowCellIds = columns.map(({ column }) => cellId(ownerId, row.id, index, column.id));
     const rowNodeId = scopedNodeId(ownerId, "table-row", row.id, index);
-    const rowCells = columns.map(({ column, sourceIndex }, columnIndex) =>
+    const rowCells = columns.map((entry, columnIndex) =>
       tableRowCell(
         row,
-        column,
+        entry,
         columnIndex,
-        sourceIndex,
-        columns.length,
         compact,
         viewportWidth,
         selected,
@@ -463,13 +562,18 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
         direction: compact ? "column" : "row",
         height: cells(compact ? Math.max(1, columns.length) : 1),
         overflow: "clip",
+        ...(compact ? {} : { width: tableTrackLength(stickyRegions.totalWidth, viewportWidth) }),
       }),
       partStyles?.row?.style,
     );
+    const rowContent =
+      compact || (stickyRegions.left.length === 0 && stickyRegions.right.length === 0)
+        ? rowCells
+        : stickyRowChildren(rowCells, columns, stickyRegions, rowNodeId, label, offsetColumn);
     return scopedView(
       cleanProps({
         label: `row ${String(row.id)}`,
-        children: rowCells,
+        children: rowContent,
         className: partStyles?.row?.className,
         style: mergeInteraction(rowStyle, {
           disabled,
@@ -505,95 +609,99 @@ function tableRows(options: TableRowsOptions): readonly UIElement[] {
   });
 }
 
-function tableHeader(
-  label: string,
-  columns: readonly TableColumnEntry[],
-  compact: boolean,
-  headerId: UIKey | undefined,
-  partStyles: TablePartStyles | undefined,
-): UIElement {
+interface TableHeaderOptions {
+  readonly columns: readonly TableColumnEntry[];
+  readonly compact: boolean;
+  readonly headerId: UIKey | undefined;
+  readonly label: string;
+  readonly partStyles: TablePartStyles | undefined;
+  readonly resizeCommandId: string;
+  readonly resizeStep: number;
+  readonly stickyRegions: TableStickyRegions;
+  readonly viewportWidth: number;
+  readonly offsetColumn: number;
+}
+
+function tableHeader(options: TableHeaderOptions): UIElement {
+  const {
+    columns,
+    compact,
+    headerId,
+    label,
+    partStyles,
+    resizeCommandId,
+    resizeStep,
+    stickyRegions,
+    viewportWidth,
+    offsetColumn,
+  } = options;
   const headerCellIds = columns.map(({ column }) =>
     headerId === undefined ? undefined : suffixedId(headerId, `cell-${column.id}`),
   );
   const headerRelationships = headerCellIds.filter((id): id is UIKey => id !== undefined);
-  if (!compact) {
-    return NativeView(
-      cleanProps({
-        ...(headerId === undefined ? {} : { id: headerId }),
-        label: `${label} columns`,
-        className: partStyles?.header?.className,
-        children: columns.map(({ column }, columnIndex) =>
-          applyPartStyle(
-            Text({
-              ...(headerCellIds[columnIndex] === undefined
-                ? {}
-                : { id: headerCellIds[columnIndex] }),
-              text: column.label,
-              style: mergeLayout(undefined, cellLayout(columns.length)),
-              semantics: withRole(
-                withRelationships(undefined, headerId === undefined ? [] : [headerId]),
-                "columnheader",
-                column.label,
-              ),
-            }),
-            partStyles?.cell,
-          ),
-        ),
-        style: mergeUIStyle(
-          mergeLayout(undefined, {
-            direction: "row",
-            height: cells(1),
-            overflow: "clip",
-          }),
-          partStyles?.header?.style,
-        ),
-        semantics: withRole(
-          withRelationships(undefined, headerRelationships),
-          "row",
-          `${label} columns`,
-        ),
-      }),
-    );
-  }
-  const compactHeaderCells = columns.map(({ column }, columnIndex) =>
-    applyPartStyle(
-      Text({
-        ...(headerCellIds[columnIndex] === undefined ? {} : { id: headerCellIds[columnIndex] }),
-        text: column.label,
-        style: mergeLayout(undefined, cellLayout(1)),
-        semantics: withRole(
-          withRelationships(undefined, headerId === undefined ? [] : [headerId]),
-          "columnheader",
-          column.label,
-        ),
-      }),
-      partStyles?.cell,
-    ),
-  );
-  return NativeView(
+  const compactHeader = compact
+    ? columns.map((entry, columnIndex) =>
+        tableHeaderCell({
+          compact,
+          entry,
+          headerId,
+          headerCellId: headerCellIds[columnIndex],
+          label,
+          partStyles,
+          resizeCommandId,
+          resizeStep,
+        }),
+      )
+    : [];
+  const headerChildren = compact
+    ? compactHeader.length === 0
+      ? [applyPartStyle(Text({ text: "no fields", tone: "muted" }), partStyles?.cell)]
+      : compactHeader
+    : columns.map((entry, columnIndex) =>
+        tableHeaderCell({
+          compact,
+          entry,
+          headerId,
+          headerCellId: headerCellIds[columnIndex],
+          label,
+          partStyles,
+          resizeCommandId,
+          resizeStep,
+        }),
+      );
+  const header = NativeView(
     cleanProps({
       ...(headerId === undefined ? {} : { id: headerId }),
-      label: `${label} records`,
+      label: `${label} ${compact ? "records" : "columns"}`,
       className: partStyles?.header?.className,
       children:
-        compactHeaderCells.length === 0
-          ? [applyPartStyle(Text({ text: "no fields", tone: "muted" }), partStyles?.cell)]
-          : compactHeaderCells,
+        compact || (stickyRegions.left.length === 0 && stickyRegions.right.length === 0)
+          ? headerChildren
+          : stickyHeaderChildren(
+              headerChildren,
+              columns,
+              stickyRegions,
+              headerId,
+              label,
+              offsetColumn,
+            ),
       style: mergeUIStyle(
         mergeLayout(undefined, {
-          direction: "column",
-          height: cells(Math.max(1, columns.length)),
+          direction: compact ? "column" : "row",
+          height: cells(Math.max(1, compact ? columns.length : 1)),
           overflow: "clip",
+          ...(compact ? {} : { width: tableTrackLength(stickyRegions.totalWidth, viewportWidth) }),
         }),
         partStyles?.header?.style,
       ),
       semantics: withRole(
         withRelationships(undefined, headerRelationships),
         "row",
-        `${label} records`,
+        `${label} ${compact ? "records" : "columns"}`,
       ),
     }),
   );
+  return header;
 }
 
 function cellId(
@@ -605,86 +713,6 @@ function cellId(
   return scopedNodeId(ownerId, "table-cell", JSON.stringify([String(rowId), columnId]), rowIndex);
 }
 
-function tableRowCell(
-  row: TableProps["rows"][number],
-  column: TableProps["columns"][number],
-  columnIndex: number,
-  sourceIndex: number,
-  columnCount: number,
-  compact: boolean,
-  compactWidth: number,
-  selected: boolean,
-  ids: readonly (UIKey | undefined)[],
-  rowNodeId: UIKey | undefined,
-  cellPartStyle: TablePartStyles["cell"],
-): UIElement {
-  const text = compact
-    ? `${column.label}: ${tableCell(row.cells[sourceIndex])}`
-    : tableCell(row.cells[sourceIndex]);
-  const style = cellLayout(compact ? 1 : columnCount);
-  const id = ids[columnIndex];
-  if (selected && columnIndex === 0) {
-    const selectedCell = compact
-      ? responsiveSelectionCell(
-          text,
-          column.label,
-          style,
-          compactWidth,
-          id,
-          rowNodeId === undefined ? [] : [rowNodeId],
-        )
-      : selectionCell(text, column.label, style, id, rowNodeId === undefined ? [] : [rowNodeId]);
-    return applyPartStyle(selectedCell, cellPartStyle);
-  }
-  return Text({
-    ...(id === undefined ? {} : { id }),
-    text,
-    label: column.label,
-    className: cellPartStyle?.className,
-    style: mergeUIStyle(
-      mergeLayout(undefined, { ...style, height: cells(1) }),
-      cellPartStyle?.style,
-    ),
-    semantics: withRole(
-      withRelationships(undefined, rowNodeId === undefined ? [] : [rowNodeId]),
-      "cell",
-      column.label,
-    ),
-  });
-}
-
-function responsiveSelectionCell(
-  text: string,
-  label: string,
-  style: ReturnType<typeof cellLayout>,
-  compactWidth: number,
-  id: UIKey | undefined,
-  relationships: readonly UIKey[],
-): UIElement {
-  return NativeView(
-    cleanProps({
-      ...(id === undefined ? {} : { id }),
-      children: [
-        selectionMarker(),
-        Text({
-          text,
-          label,
-          style: mergeLayout(undefined, {
-            ...style,
-            width: { kind: "cells", value: Math.max(1, compactWidth - 1) },
-          }),
-        }),
-      ],
-      style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-      semantics: withRole(
-        withRelationships(undefined, id === undefined ? [] : relationships),
-        "cell",
-        label,
-      ),
-    }),
-  );
-}
-
 function tableClassName(
   sourceClassName: TableProps["className"],
   partStyles: TablePartStyles | undefined,
@@ -692,9 +720,18 @@ function tableClassName(
   return mergeUIClassName(sourceClassName, partStyles?.root?.className);
 }
 
-function tableNeedsStacking(viewportColumns: number, columnCount: number): boolean {
-  if (responsiveMode(viewportColumns) === "narrow") return true;
+function tableNeedsStacking(
+  viewportColumns: number,
+  columnCount: number,
+  totalWidth = viewportColumns,
+): boolean {
+  if (responsiveMode(viewportColumns) === "narrow" && totalWidth <= viewportColumns) return true;
   return columnCount > Math.max(1, Math.floor(viewportColumns / MIN_WIDE_COLUMN_WIDTH));
+}
+
+function boundedStickyColumnCount(value: number | undefined, columnCount: number): number {
+  if (value === undefined || !Number.isFinite(value)) return 0;
+  return Math.min(columnCount, Math.max(0, Math.floor(value)));
 }
 
 function tableActiveScrollOffset(
@@ -705,6 +742,7 @@ function tableActiveScrollOffset(
   compact: boolean,
   columnCount: number,
   revealWhenAllMaterialized: boolean,
+  stickyHeader = false,
 ): number {
   const rowHeight = compact ? Math.max(1, columnCount) : 1;
   return boundedCompositeActiveOffset(
@@ -713,7 +751,7 @@ function tableActiveScrollOffset(
     end,
     activeIndex,
     rowHeight,
-    compact ? Math.max(1, columnCount) : 1,
+    stickyHeader ? 0 : compact ? Math.max(1, columnCount) : 1,
     revealWhenAllMaterialized,
   );
 }

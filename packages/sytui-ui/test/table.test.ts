@@ -1,10 +1,11 @@
 import { projectUi, renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { type UIElement } from "@sytui/jsx";
-import { List, Table } from "../src/index.ts";
+import { resolveViewportElement, type UIElement } from "@sytui/jsx";
+import { List, Table, Text } from "../src/index.ts";
 
 const VIEWPORTS = [20, 40] as const;
+const RICH_VIEWPORT_COLUMNS = { wide: 80, compact: 20 } as const;
 const EXPECTED_LIVE_LAYOUT: Readonly<
   Record<
     (typeof VIEWPORTS)[number],
@@ -49,6 +50,18 @@ function childAt(element: UIElement, index: number): UIElement {
 
 function tableBodyAt(element: UIElement): UIElement {
   return childAt(element, 1);
+}
+
+function textValues(element: UIElement): readonly string[] {
+  const value = element.props.text;
+  return [
+    ...(typeof value === "string" ? [value] : []),
+    ...element.children.flatMap((child) => textValues(child)),
+  ];
+}
+
+function includesElement(root: UIElement, target: UIElement): boolean {
+  return root === target || root.children.some((child) => includesElement(child, target));
 }
 
 function tableRowAt(element: UIElement, index: number): UIElement {
@@ -436,5 +449,268 @@ describe("@sytui/ui responsive table", () => {
       "build",
       "ready",
     ]);
+  });
+
+  it("resolves fixed, content, and weighted flex tracks once for header and rows", () => {
+    const table = Table({
+      id: "sized-table",
+      viewportColumns: 80,
+      columns: [
+        { id: "fixed", label: "fixed", width: 7 },
+        { id: "content", label: "content", width: "content" },
+        { id: "flex", label: "flex", flex: 2 },
+      ],
+      rows: [{ id: "row", cells: ["fixed", "widest value", "flex"] }],
+    });
+    const header = childAt(table, 0);
+    const row = tableRowAt(table, 0);
+    expect(header.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 7 } },
+    });
+    expect(header.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 12 } },
+    });
+    expect(header.children[2]?.props.style).toMatchObject({
+      layout: { width: { kind: "fraction", weight: 2 } },
+    });
+    expect(row.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 7 } },
+    });
+    expect(row.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 12 } },
+    });
+    expect(row.children[2]?.props.style).toMatchObject({
+      layout: { width: { kind: "fraction", weight: 2 } },
+    });
+  });
+
+  it("allocates weighted flex tracks proportionally and consumes the viewport remainder", () => {
+    const table = Table({
+      id: "weighted-table",
+      viewportColumns: 42,
+      stickyHeader: true,
+      stickyColumns: 1,
+      columns: [
+        { id: "wide", label: "wide", flex: 2 },
+        { id: "narrow", label: "narrow", flex: 1 },
+      ],
+      rows: [{ id: "row", cells: ["wide", "narrow"] }],
+    });
+    const header = childAt(table, 0);
+    expect(header.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 28 } },
+    });
+    expect(header.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 14 } },
+    });
+    expect([28, 14].reduce((sum, width) => sum + width, 0)).toBe(42);
+  });
+
+  it("derives content widths from grapheme cell widths", () => {
+    const table = Table({
+      id: "unicode-table",
+      viewportColumns: 80,
+      columns: [
+        { id: "combining", label: "a", width: "content" },
+        { id: "cjk", label: "b", width: "content" },
+        { id: "emoji", label: "c", width: "content" },
+      ],
+      rows: [{ id: "row", cells: ["e\u0301", "界", "👩‍💻"] }],
+    });
+    const row = tableRowAt(table, 0);
+    expect(row.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+    expect(row.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+    expect(row.children[2]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+  });
+
+  it("uses grow spacers for deterministic center and right alignment", () => {
+    const table = Table({
+      id: "aligned-table",
+      viewportColumns: 80,
+      columns: [
+        { id: "center", label: "center", width: 10, align: "center" },
+        { id: "right", label: "right", width: 10, align: "right" },
+      ],
+      rows: [{ id: "row", cells: ["c", "r"] }],
+    });
+    const row = tableRowAt(table, 0);
+    expect(row.children).toHaveLength(2);
+    expect(row.children[0]?.props.semantics).toMatchObject({ role: "cell", name: "center" });
+    expect(row.children[1]?.props.semantics).toMatchObject({ role: "cell", name: "right" });
+    expect(row.children[0]?.children[0]?.children[0]?.props.className).toBe("grow");
+    expect(row.children[0]?.children[0]?.children[2]?.props.className).toBe("grow");
+    expect(row.children[1]?.children[0]?.children[0]?.props.className).toBe("grow");
+    expect(
+      projectUi(table).nodes.filter((node) => node.semantics?.role === "columnheader"),
+    ).toHaveLength(2);
+  });
+
+  it("keeps fixed tracks scrollable and exposes bounded viewport offsets", () => {
+    const table = Table({
+      id: "overflow-table",
+      viewportColumns: 20,
+      offsetColumn: 6,
+      offsetRow: 3,
+      columns: [
+        { id: "one", label: "one", width: 12 },
+        { id: "two", label: "two", width: 12 },
+      ],
+      rows: [{ id: "row", cells: ["first", "second"] }],
+    });
+    expect(table.kind).toBe("scroll-area");
+    expect(table.props).toMatchObject({ offsetColumn: 6, offsetRow: 3 });
+    expect(childAt(table, 0).props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 24 }, overflow: "clip" },
+    });
+    expect(tableRowAt(table, 0).props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 24 }, overflow: "clip" },
+    });
+    expect(childAt(childAt(table, 1), 0).props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 24 } },
+    });
+  });
+
+  it("keeps the header and requested leading columns in stable sticky regions", () => {
+    const table = Table({
+      id: "sticky-table",
+      viewportColumns: 80,
+      offsetColumn: 4,
+      stickyHeader: true,
+      stickyColumns: 1,
+      columns: [
+        { id: "name", label: "name", width: 8 },
+        { id: "state", label: "state", width: 8 },
+        { id: "owner", label: "owner", width: 8, sticky: "right" },
+      ],
+      rows: [{ id: "row", cells: ["build", "ready", "platform"] }],
+    });
+    expect(table.kind).toBe("view");
+    expect(table.props).toMatchObject({ style: { layout: { overflow: "clip" } } });
+    expect(childAt(table, 1).props).toMatchObject({ offsetColumn: 4, offsetRow: 0 });
+    const header = childAt(table, 0);
+    expect(header.children.map((child) => child.props.label)).toEqual([
+      "table left columns",
+      "table scroll columns viewport",
+      "table right columns",
+    ]);
+    const row = tableRowAt(table, 0);
+    expect(row.children.map((child) => child.props.label)).toContain(
+      "table scroll columns viewport",
+    );
+    expect(
+      row.children.find((child) => child.props.label === "table scroll columns viewport")?.props,
+    ).toMatchObject({ offsetColumn: 4 });
+    expect(projectUi(table).nodes.filter((node) => node.semantics?.role === "cell")).toHaveLength(
+      3,
+    );
+  });
+
+  it("adds one shared resize action per resizable header without changing cell geometry", () => {
+    const table = Table({
+      id: "resize-table",
+      viewportColumns: 80,
+      resizeCommandId: "columns.resize",
+      resizeStep: 2,
+      columns: [{ id: "name", label: "name", width: 12, resizable: true }],
+      rows: [{ id: "row", cells: ["build"] }],
+    });
+    const headerCell = childAt(childAt(table, 0), 0);
+    expect(headerCell.props.semantics).toMatchObject({ role: "columnheader", name: "name" });
+    const handle = headerCell.children[1];
+    expect(handle?.props).toMatchObject({
+      semantics: { role: "separator", name: "table name resize handle", value: "2" },
+      style: { layout: { width: { kind: "cells", value: 1 } } },
+    });
+    expect(handle?.props.bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          commandId: "columns.resize",
+          pointerRoutes: [{ gesture: "drag", button: "primary" }],
+        }),
+      ]),
+    );
+    expect(
+      projectUi(table).nodes.filter((node) => node.semantics?.role === "columnheader"),
+    ).toHaveLength(1);
+  });
+
+  it("preserves rich cell children while retaining the same semantic cell geometry", () => {
+    const rich = Text({ text: "rich" });
+    const plain = Table({
+      id: "plain-cell",
+      viewportColumns: 80,
+      columns: [{ id: "name", label: "name", width: 12 }],
+      rows: [{ id: "row", cells: ["rich"] }],
+    });
+    const richTable = Table({
+      id: "rich-cell",
+      viewportColumns: 80,
+      columns: [{ id: "name", label: "name", width: 12 }],
+      rows: [{ id: "row", cells: [rich] }],
+    });
+    const plainCell = tableRowAt(plain, 0);
+    const richCell = tableRowAt(richTable, 0);
+    expect(richCell.props.semantics).toMatchObject({ role: "row" });
+    expect(richCell.children[0]?.props).toMatchObject({
+      id: 'rich-cell:table-cell:key-["row","name"]',
+      semantics: { role: "cell", name: "name" },
+      style: { layout: { width: { kind: "cells", value: 12 } } },
+    });
+    expect(richCell.children[0]?.children[0]?.children[0]).toBe(rich);
+    expect(richCell.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 12 } },
+    });
+    expect(plainCell.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 12 } },
+    });
+  });
+
+  it("accepts rich cell records without changing column sizing", () => {
+    const table = Table({
+      id: "rich-record-table",
+      viewportColumns: 80,
+      columns: [{ id: "name", label: "name", width: "content" }],
+      rows: [{ id: "row", cells: [{ text: "rich value", label: "display name" }] }],
+    });
+    const cell = tableRowAt(table, 0).children[0];
+    expect(cell?.props).toMatchObject({
+      semantics: { role: "cell", name: "display name" },
+      style: { layout: { width: { kind: "cells", value: 10 } } },
+    });
+    expect(cell?.children[0]?.children[0]?.props.text).toBe("rich value");
+  });
+
+  it.each(["wide", "compact"] as const)(
+    "keeps selected rich cells free of synthesized labels in %s layouts",
+    (mode) => {
+      const rich = Text({ text: "rich" });
+      const table = Table({
+        id: `selected-rich-${mode}`,
+        viewportColumns: RICH_VIEWPORT_COLUMNS[mode],
+        selectedId: "row",
+        columns: [{ id: "name", label: "name", width: 12 }],
+        rows: [{ id: "row", cells: [rich] }],
+      });
+      const cell = childAt(tableRowAt(table, 0), 0);
+      expect(textValues(cell)).not.toContain("name:");
+      expect(textValues(cell)).toContain("rich");
+      expect(includesElement(cell, rich)).toBe(true);
+    },
+  );
+
+  it("defers omitted width to the renderer-owned viewport factory", () => {
+    const table = Table({
+      id: "viewport-table",
+      columns: [{ id: "name", label: "name" }],
+      rows: [{ id: "row", cells: ["build"] }],
+    });
+    const live = resolveViewportElement(table, { viewport: { columns: 20, rows: 8 } });
+    expect(childAt(live, 0).props.label).toBe("table records");
   });
 });

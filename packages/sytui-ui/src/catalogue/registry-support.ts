@@ -48,6 +48,7 @@ const SEMANTICS: Readonly<
   List: ["list", "listitem"],
   Tree: ["tree", "treeitem"],
   Table: ["grid", "row", "cell"],
+  FormField: ["region", "status"],
   Dialog: ["dialog"],
   Popover: ["dialog", "region"],
   Toast: ["status"],
@@ -68,6 +69,17 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   Tree: ["root", "node", "disclosure", "indent", "icon", "label", "empty"],
   SplitPane: ["root", "primary", "divider", "secondary"],
   Table: ["root", "header", "body", "row", "cell", "separator", "empty", "loading"],
+  FormField: [
+    "root",
+    "label",
+    "control",
+    "description",
+    "help",
+    "error",
+    "warning",
+    "success",
+    "pending",
+  ],
   VirtualizedList: ["root", "viewport", "item", "placeholder"],
   Dialog: ["root", "overlay", "content", "backdrop", "title", "description", "close"],
   Popover: ["root", "content", "backdrop"],
@@ -83,6 +95,7 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
   Button: ["activate", "focus", "blur"],
+  FormField: ["focus", "blur", "change"],
   Input: ["focus", "blur", "input", "change"],
   Tabs: ["focus", "blur", "select", "change"],
   List: ["focus", "blur", "select", "scroll"],
