@@ -4,6 +4,12 @@ export const MAX_CHART_SERIES = 32;
 export const MAX_CHART_POINTS_PER_SERIES = 4_096;
 export const MAX_CHART_POINTS = 16_384;
 export const MAX_CHART_TOTAL_POINTS = MAX_CHART_POINTS;
+/** Hard cap used by the optional chart decimator before it reads point data. */
+export const MAX_CHART_DECIMATION_INPUT_POINTS = MAX_CHART_POINTS_PER_SERIES;
+/** Hard cap used by the optional chart decimator for one rendered series. */
+export const MAX_CHART_DECIMATION_OUTPUT_POINTS = MAX_CHART_POINTS_PER_SERIES;
+/** Default compact output budget; callers may request a smaller bounded target. */
+export const DEFAULT_CHART_DECIMATION_OUTPUT_POINTS = 512;
 export const MAX_CHART_ID_LENGTH = 256;
 export const MAX_CHART_LABEL_LENGTH = 256;
 
@@ -77,6 +83,33 @@ export interface ChartSeries {
   readonly issue?: "invalid-kind";
 }
 
+export type ChartDataState = "ready" | "empty" | "invalid" | "filtered";
+
+export interface ChartDecimationLimits {
+  /** Maximum number of source points inspected by the decimator. */
+  readonly maxInputPoints?: number;
+  /** Maximum number of points returned by the decimator. */
+  readonly maxOutputPoints?: number;
+}
+
+export interface ChartDecimationResult {
+  readonly points: readonly ChartPoint[];
+  readonly inputCount: number;
+  readonly admittedInputCount: number;
+  readonly outputCount: number;
+  readonly droppedInputPoints: number;
+  readonly droppedOutputPoints: number;
+  readonly truncated: boolean;
+}
+
+export interface ChartTabularOptions {
+  readonly valueSuffix?: string;
+  readonly emptyLabel?: string;
+  readonly invalidLabel?: string;
+  readonly filteredLabel?: string;
+  readonly maxRows?: number;
+}
+
 export interface ChartModelLimits {
   readonly maxSeries?: number;
   readonly maxPointsPerSeries?: number;
@@ -93,7 +126,9 @@ export interface ChartModel {
   readonly series: readonly ChartSeries[];
   readonly domain: ChartDomain;
   readonly scales: ChartScales;
-  readonly status: "ready" | "empty";
+  /** Legacy readiness field; filtered and invalid are now explicit states. */
+  readonly status: ChartDataState;
+  readonly state: ChartDataState;
   readonly truncated: boolean;
   readonly droppedSeries: number;
   readonly droppedPoints: number;
@@ -105,6 +140,11 @@ export const DEFAULT_CHART_LIMITS: Required<ChartModelLimits> = Object.freeze({
   maxPoints: MAX_CHART_POINTS,
   maxIdLength: MAX_CHART_ID_LENGTH,
   maxLabelLength: MAX_CHART_LABEL_LENGTH,
+});
+
+export const DEFAULT_CHART_DECIMATION_LIMITS: Required<ChartDecimationLimits> = Object.freeze({
+  maxInputPoints: MAX_CHART_DECIMATION_INPUT_POINTS,
+  maxOutputPoints: DEFAULT_CHART_DECIMATION_OUTPUT_POINTS,
 });
 
 /**
@@ -137,11 +177,14 @@ export function normalizeChart(
   }
   const domain = deriveChartDomain(normalized);
   const droppedSeries = source.length - series.length;
+  const state = chartDataState(source, normalized, droppedSeries, droppedPoints);
+  const status = legacyChartStatus(state, normalized);
   return Object.freeze({
     series: Object.freeze(normalized),
     domain,
     scales: createChartScales(domain),
-    status: normalized.some((candidate) => candidate.validPointCount > 0) ? "ready" : "empty",
+    status,
+    state,
     truncated: droppedSeries > 0 || droppedPoints > 0,
     droppedSeries,
     droppedPoints,
@@ -150,6 +193,145 @@ export function normalizeChart(
 
 /** Alias that reads naturally at call sites constructing a chart snapshot. */
 export const createChartModel = normalizeChart;
+
+/**
+ * Reduce an already-normalized series without inventing points. The first and
+ * last identities, plus the first global valid minimum and maximum, are kept
+ * whenever the output budget can represent them. All selections are made by
+ * source index, so duplicate IDs and equal extrema remain deterministic.
+ */
+export function decimateChartPoints(
+  points: readonly ChartPoint[],
+  requestedLimits: ChartDecimationLimits | number = {},
+): readonly ChartPoint[] {
+  return decimateChartPointsDetailed(points, requestedLimits).points;
+}
+
+/** Return decimation metadata without exposing an unbounded intermediate. */
+export function decimateChartPointsDetailed(
+  points: readonly ChartPoint[],
+  requestedLimits: ChartDecimationLimits | number = {},
+): ChartDecimationResult {
+  const limits = normalizeDecimationLimits(requestedLimits);
+  const inputCount = safeLength(points.length);
+  const admittedInputCount = Math.min(inputCount, limits.maxInputPoints);
+  const admitted = points.slice(0, admittedInputCount);
+  const droppedInputPoints = inputCount - admittedInputCount;
+  if (admitted.length <= limits.maxOutputPoints) {
+    const retained = Object.freeze([...admitted]);
+    return Object.freeze({
+      points: retained,
+      inputCount,
+      admittedInputCount: admitted.length,
+      outputCount: retained.length,
+      droppedInputPoints,
+      droppedOutputPoints: 0,
+      truncated: droppedInputPoints > 0,
+    });
+  }
+
+  const indices = decimatedIndices(admitted, limits.maxOutputPoints);
+  const retained = Object.freeze(indices.map((index) => admitted[index]));
+  return Object.freeze({
+    points: retained,
+    inputCount,
+    admittedInputCount: admitted.length,
+    outputCount: retained.length,
+    droppedInputPoints,
+    droppedOutputPoints: admitted.length - retained.length,
+    truncated: true,
+  });
+}
+
+/** Decimate one series while retaining its semantic counts and issue marker. */
+export function decimateChartSeries(
+  series: ChartSeries,
+  requestedLimits: ChartDecimationLimits | number = {},
+): ChartSeries {
+  const points = decimateChartPoints(series.points, requestedLimits);
+  return Object.freeze({
+    ...series,
+    points: Object.freeze([...points]),
+    validPointCount: points.filter((point) => point.state === "valid").length,
+    missingPointCount: points.filter((point) => point.state === "missing").length,
+    invalidPointCount: points.filter((point) => point.state === "invalid").length,
+  });
+}
+
+/** Apply bounded per-series decimation and recompute domains and scales. */
+export function decimateChartModel(
+  model: ChartModel,
+  requestedLimits: ChartDecimationLimits | number = {},
+): ChartModel {
+  const limits = normalizeDecimationLimits(requestedLimits);
+  const admitted = model.series.slice(0, MAX_CHART_SERIES);
+  const series: ChartSeries[] = [];
+  let remainingPoints = MAX_CHART_POINTS;
+  for (const candidate of admitted) {
+    if (remainingPoints === 0) break;
+    const pointLimit = Math.min(limits.maxOutputPoints, remainingPoints);
+    const decimated = decimateChartSeries(candidate, {
+      maxInputPoints: limits.maxInputPoints,
+      maxOutputPoints: pointLimit,
+    });
+    series.push(decimated);
+    remainingPoints -= decimated.points.length;
+  }
+  const droppedSeries = model.droppedSeries + Math.max(0, model.series.length - series.length);
+  const domain = deriveChartDomain(series);
+  const droppedPoints = series.reduce((dropped, candidate, index) => {
+    const previous = model.series[index];
+    return previous === undefined
+      ? dropped
+      : dropped + previous.points.length - candidate.points.length;
+  }, model.droppedPoints);
+  const state = chartDataState(series, series, droppedSeries, droppedPoints);
+  const status = legacyChartStatus(state, series);
+  return Object.freeze({
+    series: Object.freeze(series),
+    domain,
+    scales: createChartScales(domain),
+    status,
+    state,
+    truncated:
+      model.truncated || droppedSeries > model.droppedSeries || droppedPoints > model.droppedPoints,
+    droppedSeries,
+    droppedPoints,
+  });
+}
+
+/** Return stable cell lines for hosts without a graphical chart surface. */
+export function chartTabularRows(
+  model: ChartModel,
+  options: ChartTabularOptions = {},
+): readonly string[] {
+  const valueSuffix = options.valueSuffix ?? "";
+  const emptyLabel = options.emptyLabel ?? "no data";
+  const invalidLabel = options.invalidLabel ?? "invalid data";
+  const filteredLabel = options.filteredLabel ?? "filtered data";
+  const maxRows = boundedRows(options.maxRows);
+  if (model.state === "empty") return Object.freeze([emptyLabel]);
+  if (model.state === "invalid") return Object.freeze([invalidLabel]);
+  const rows: string[] = [];
+  const series = model.series.slice(0, MAX_CHART_SERIES);
+  const seriesCount = series.length;
+  for (const current of series) {
+    for (const point of current.points) {
+      if (rows.length >= maxRows) break;
+      const label = seriesCount > 1 ? `${current.label}/${point.label}` : point.label;
+      rows.push(`${label}: ${tabularPointText(point, valueSuffix)}`);
+    }
+    if (rows.length >= maxRows) break;
+  }
+  if (model.state === "filtered" && rows.length < maxRows) rows.push(filteredLabel);
+  if (rows.length > 0) return Object.freeze(rows);
+  return Object.freeze([model.state === "filtered" ? filteredLabel : emptyLabel]);
+}
+
+/** Join the cell fallback with newlines without introducing terminal escapes. */
+export function chartTabularFallback(model: ChartModel, options: ChartTabularOptions = {}): string {
+  return chartTabularRows(model, options).join("\n");
+}
 
 export function deriveChartDomain(series: readonly ChartSeries[]): ChartDomain {
   let xMin = Number.POSITIVE_INFINITY;
@@ -318,6 +500,105 @@ function normalizeLimits(requested: ChartModelLimits): Required<ChartModelLimits
       MAX_CHART_LABEL_LENGTH,
     ),
   };
+}
+
+function chartDataState(
+  source: readonly unknown[],
+  normalized: readonly ChartSeries[],
+  droppedSeries: number,
+  droppedPoints: number,
+): ChartDataState {
+  const hasPoints = normalized.some((series) => series.points.length > 0) || droppedPoints > 0;
+  if (!hasPoints && droppedSeries === 0) return "empty";
+  const valid = normalized.some((series) => series.validPointCount > 0);
+  if (valid && (droppedSeries > 0 || droppedPoints > 0)) return "filtered";
+  if (valid) return "ready";
+  if (droppedSeries > 0 || droppedPoints > 0) return "filtered";
+  const invalid = normalized.some((series) => series.invalidPointCount > 0);
+  if (invalid && source.length > 0) return "invalid";
+  return "empty";
+}
+
+function legacyChartStatus(state: ChartDataState, series: readonly ChartSeries[]): ChartDataState {
+  return state === "invalid" && series.some((candidate) => candidate.missingPointCount > 0)
+    ? "empty"
+    : state;
+}
+
+function normalizeDecimationLimits(
+  requested: ChartDecimationLimits | number,
+): Required<ChartDecimationLimits> {
+  const options = typeof requested === "number" ? { maxOutputPoints: requested } : requested;
+  return {
+    maxInputPoints: boundedLimit(
+      options.maxInputPoints,
+      DEFAULT_CHART_DECIMATION_LIMITS.maxInputPoints,
+      MAX_CHART_DECIMATION_INPUT_POINTS,
+    ),
+    maxOutputPoints: boundedLimit(
+      options.maxOutputPoints,
+      DEFAULT_CHART_DECIMATION_LIMITS.maxOutputPoints,
+      MAX_CHART_DECIMATION_OUTPUT_POINTS,
+    ),
+  };
+}
+
+function decimatedIndices(points: readonly ChartPoint[], target: number): readonly number[] {
+  if (points.length <= target) return points.map((_point, index) => index);
+  if (target === 1) return [0];
+  if (target === 2) return [0, points.length - 1];
+
+  const anchors = [0, points.length - 1];
+  const minimum = extremaIndex(points, "min");
+  const maximum = extremaIndex(points, "max");
+  for (const index of [minimum, maximum]) {
+    if (index !== undefined && !anchors.includes(index)) anchors.push(index);
+  }
+
+  const selected = new Set(anchors.slice(0, target));
+  if (selected.size < target) {
+    const denominator = target - 1;
+    for (let slot = 1; slot < denominator && selected.size < target; slot += 1) {
+      const index = Math.round((slot * (points.length - 1)) / denominator);
+      selected.add(index);
+    }
+  }
+  for (let index = 1; selected.size < target && index < points.length - 1; index += 1) {
+    selected.add(index);
+  }
+  return [...selected].toSorted((left, right) => left - right).slice(0, target);
+}
+
+function extremaIndex(points: readonly ChartPoint[], direction: "min" | "max"): number | undefined {
+  let selected: number | undefined;
+  let value = direction === "min" ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+  for (let index = 0; index < points.length; index += 1) {
+    const point = points[index];
+    if (point === undefined || point.state !== "valid" || point.value === null) continue;
+    if (
+      (direction === "min" && point.value < value) ||
+      (direction === "max" && point.value > value)
+    ) {
+      selected = index;
+      value = point.value;
+    }
+  }
+  return selected;
+}
+
+function safeLength(value: number): number {
+  return Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+
+function boundedRows(value: number | undefined): number {
+  if (value === undefined || !Number.isSafeInteger(value)) return MAX_CHART_POINTS;
+  return Math.max(1, Math.min(MAX_CHART_POINTS, value));
+}
+
+function tabularPointText(point: ChartPoint, suffix: string): string {
+  if (point.state === "missing") return "missing";
+  if (point.state === "invalid" || point.value === null) return "invalid";
+  return `${String(point.value)}${suffix}`;
 }
 
 function boundedLimit(value: number | undefined, fallback: number, maximum: number): number {

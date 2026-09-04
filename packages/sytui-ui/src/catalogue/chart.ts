@@ -11,22 +11,38 @@ import { cleanProps, scopedNodeId, scopedView } from "../component-utils.ts";
 import { Text } from "../controls.ts";
 import { boundedColumns, NARROW_COLUMNS } from "./shell-policy.ts";
 import { withResponsiveColumns } from "../responsive.ts";
+import {
+  decimateChartModel,
+  normalizeChart,
+  type ChartDataState,
+  type ChartModel,
+  type ChartSeriesInput,
+  type ChartPoint as ChartModelPoint,
+} from "./chart-model.ts";
+export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
+export type { ChartTabularOptions } from "./chart-model.ts";
 
 export interface ChartPoint {
   readonly id: UIKey;
   readonly label: string;
-  readonly value: number;
+  readonly value: number | null | undefined;
   readonly description?: string;
 }
 
 export interface ChartProps extends UICommonProps {
-  readonly points: readonly ChartPoint[];
+  readonly points?: readonly ChartPoint[];
+  readonly series?: readonly ChartSeriesInput[];
+  readonly model?: ChartModel;
   readonly label?: string;
   readonly columns?: number;
   readonly width?: number;
   readonly maxValue?: number;
   readonly valueSuffix?: string;
   readonly emptyLabel?: string;
+  readonly invalidLabel?: string;
+  readonly filteredLabel?: string;
+  readonly maxInputPoints?: number;
+  readonly maxOutputPoints?: number;
   readonly showValues?: boolean;
 }
 
@@ -37,41 +53,56 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
   }
   const {
     children,
-    points,
+    points: sourcePoints,
+    series: sourceSeries,
+    model: sourceModel,
     label = "chart",
     columns,
     width = 24,
     maxValue,
     valueSuffix = "",
     emptyLabel = "no data",
+    invalidLabel = "invalid data",
+    filteredLabel = "filtered data",
+    maxInputPoints,
+    maxOutputPoints,
     showValues = true,
     ...rest
   } = props;
   const safeColumns = boundedColumns(columns);
-  const normalized = points.map((point) => ({ ...point, value: finiteValue(point.value) }));
+  const model = chartModel(sourceModel, sourceSeries, sourcePoints, label, rest.id);
+  const boundedModel = decimateChartModel(model, { maxInputPoints, maxOutputPoints });
+  const normalized = renderPoints(boundedModel);
   const observedMax = normalized.reduce((maximum, point) => Math.max(maximum, point.value), 0);
   const scale = Math.max(1, finiteValue(maxValue ?? observedMax));
   const compact = safeColumns < NARROW_COLUMNS;
   const barWidth = chartBarWidth(safeColumns, width);
+  const state = boundedModel.state ?? boundedModel.status;
+  const statusRows = chartStatusRows(state, emptyLabel, invalidLabel);
   const rows =
-    normalized.length === 0
+    statusRows ??
+    (normalized.length === 0
       ? [Text({ text: emptyLabel, tone: "muted" })]
-      : normalized.map((point, index) =>
-          chartPoint(point, {
-            compact,
-            barWidth,
-            scale,
-            valueSuffix,
-            showValues,
-            ownerId: rest.id,
-            index,
-          }),
-        );
+      : [
+          ...normalized.map((point, index) =>
+            chartPoint(point, {
+              compact,
+              barWidth,
+              scale,
+              valueSuffix,
+              showValues,
+              ownerId: rest.id,
+              index,
+            }),
+          ),
+          ...(state === "filtered" ? [Text({ text: filteredLabel, tone: "muted" })] : []),
+        ]);
   const summary =
-    normalized.length === 0
-      ? emptyLabel
+    statusRows !== undefined
+      ? chartStatusText(state, emptyLabel, invalidLabel)
       : normalized
-          .map((point) => `${point.label}: ${formatValue(point.value, valueSuffix)}`)
+          .map((point) => `${point.label}: ${chartPointRenderText(point, valueSuffix)}`)
+          .concat(state === "filtered" ? [filteredLabel] : [])
           .join(", ");
   return NativeView(
     cleanProps({
@@ -101,8 +132,76 @@ interface ChartPointRenderOptions {
   readonly index: number;
 }
 
-function chartPoint(point: ChartPoint, options: ChartPointRenderOptions): UIElement {
-  const value = formatValue(point.value, options.valueSuffix);
+interface RenderPoint extends ChartPoint {
+  readonly value: number;
+  readonly state: ChartModelPoint["state"];
+}
+
+function chartModel(
+  model: ChartModel | undefined,
+  series: readonly ChartSeriesInput[] | undefined,
+  points: readonly ChartPoint[] | undefined,
+  label: string,
+  ownerId: UIKey | undefined,
+): ChartModel {
+  if (model !== undefined) return model;
+  if (series !== undefined) return normalizeChart(series);
+  return normalizeChart([
+    {
+      id: ownerId ?? label,
+      kind: "bar",
+      points: points ?? [],
+    },
+  ]);
+}
+
+function renderPoints(model: ChartModel): readonly RenderPoint[] {
+  return model.series.flatMap((series) =>
+    series.points.flatMap((point) =>
+      point.state === "valid" && point.value !== null
+        ? [
+            {
+              id: point.id,
+              label: point.label,
+              value: point.value,
+              state: point.state,
+              description: point.description,
+            },
+          ]
+        : [
+            {
+              id: point.id,
+              label: point.label,
+              value: finiteValue(point.value ?? 0),
+              state: point.state,
+              description: point.description,
+            },
+          ],
+    ),
+  );
+}
+
+function chartStatusRows(
+  status: ChartDataState,
+  emptyLabel: string,
+  invalidLabel: string,
+): readonly UIElement[] | undefined {
+  if (status === "empty") return Object.freeze([Text({ text: emptyLabel, tone: "muted" })]);
+  if (status === "invalid") return Object.freeze([Text({ text: invalidLabel, tone: "danger" })]);
+  return undefined;
+}
+
+function chartStatusText(status: ChartDataState, emptyLabel: string, invalidLabel: string): string {
+  return status === "invalid" ? invalidLabel : emptyLabel;
+}
+
+function chartPointRenderText(point: RenderPoint, suffix: string): string {
+  return point.state === "valid" ? formatValue(point.value, suffix) : point.state;
+}
+
+function chartPoint(point: RenderPoint, options: ChartPointRenderOptions): UIElement {
+  const value =
+    point.state === "valid" ? formatValue(point.value, options.valueSuffix) : point.state;
   const line = options.compact
     ? `${point.label}${options.showValues ? `: ${value}` : ""}`
     : `${truncate(point.label, 16).padEnd(16, " ")} ${bar(point.value, options.scale, options.barWidth)}${options.showValues ? ` ${value}` : ""}`;
