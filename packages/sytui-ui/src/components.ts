@@ -93,6 +93,7 @@ export type {
   StatusBarItem,
   StatusBarProps,
   TreeItem,
+  TreePartStyles,
   TreeProps,
 } from "./catalogue.ts";
 export type { FormFieldProps, FormProps } from "./forms.ts";

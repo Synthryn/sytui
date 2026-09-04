@@ -358,6 +358,7 @@ export type {
   TabsProps,
   TextProps,
   TreeItem,
+  TreePartStyles,
   TreeProps,
   ToastProps,
   ToastStackProps,
@@ -447,6 +448,7 @@ export type {
   MenuItem,
   MenuProps,
 } from "./component-types.ts";
+export type { TreeItemState } from "./catalogue/tree.ts";
 export {
   DEFAULT_DATA_GRID_MATERIALIZED_ROWS,
   MAX_DATA_GRID_COLUMNS,
