@@ -28,3 +28,8 @@ state in Go and callback tokens route through `CallbackRegistry`. Use
 `NewReconcilerForSession` to submit a batch through cgo. Layout, style,
 semantics, and custom-paint rendering remain native-owned; `ForcedCell` only
 retains the typed custom-paint declaration's cell fallback subtree.
+
+`SemanticConformanceFixtures` and `SemanticRolePolicies` are generated from
+the Rust-owned `accessibility:0.4` contract. They expose framework role,
+name, state, live-region, and retained text metadata only; they do not imply
+UIAutomation, AT-SPI, AccessKit, or screen-reader support from a terminal.

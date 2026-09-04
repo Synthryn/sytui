@@ -37,6 +37,13 @@ checked-in manifest is verified with `verifyNativeSliceManifest`, which rejects
 unknown fields, protocol or vector drift, digest tampering, and untrusted
 revision content before callers use its limits or wire tags.
 
+The Rust-owned semantic role/state policy is checked in as
+`spec/sytui/semantic-contract.json`. `semantic:check` verifies its generated
+TypeScript, Python, and Go projections; the accessibility snapshot schema stays
+the wire-level source for role, name, state, relationships, and disclosure
+fields. These projections describe framework metadata only and do not claim an
+OS screen-reader, UIAutomation, AT-SPI, or AccessKit bridge.
+
 `crates/sytui-protocol` remains the executable authority for the native slice's
 wire values. `spec/sytui/native-slice-manifest.json` records its accepted wire
 identity: revisions, magic values, operation/event tags, limits, vectors, and
