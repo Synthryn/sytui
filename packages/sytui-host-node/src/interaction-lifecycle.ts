@@ -466,6 +466,7 @@ export function dispatchInteractionText(
     asyncHandlerConfigured,
     context.focus.state.focusedNodeId,
     context.receipt,
+    context.keyboard.hasCompositeRoutes,
   );
   if (result.ok) updateCompositionState(context, event);
   return result;
@@ -494,6 +495,7 @@ export async function dispatchInteractionTextAsync(
     context.focus.state.focusedNodeId,
     context.receipt,
     context.lifecycle,
+    context.keyboard.hasCompositeRoutes,
   );
   if (!result.ok) return result;
   const afterHandler = assertCurrent(context);

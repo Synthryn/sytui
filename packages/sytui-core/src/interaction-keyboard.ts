@@ -119,6 +119,8 @@ export class KeyboardRouter {
   readonly #dispatcher: EventDispatcher;
   readonly #composite: CompositeKeyRouter | null;
   #compositeRevision = -1;
+  #compositeRouteRevision = -1;
+  #hasCompositeRoute = false;
   #compositeScopeKey: string | null = null;
 
   constructor(
@@ -129,6 +131,23 @@ export class KeyboardRouter {
     this.#commands = commands;
     this.#dispatcher = dispatcher;
     this.#composite = composite ?? null;
+  }
+
+  /** Whether printable text may contain strokes for a composite route. */
+  get hasCompositeRoutes(): boolean {
+    const revision = this.#commands.revision;
+    if (this.#compositeRouteRevision === revision) return this.#hasCompositeRoute;
+    this.#compositeRouteRevision = revision;
+    this.#hasCompositeRoute =
+      this.#composite !== null &&
+      this.#commands
+        .list()
+        .some((definition) =>
+          definition.keyboardRoutes?.some(
+            (route) => (route.sequence ?? route.keys ?? []).length > 1,
+          ),
+        );
+    return this.#hasCompositeRoute;
   }
 
   dispatch(

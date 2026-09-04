@@ -9,7 +9,7 @@ import {
   MAX_COMPOSITE_TIMEOUT_MS,
   type CompositeKeyRouterOptions,
 } from "@sytui/core";
-import { InputInteractionHost, type InputParserEvent } from "../src/index.ts";
+import { InputInteractionHost, InputParser, type InputParserEvent } from "../src/index.ts";
 
 function compositeKeyEvent(key: string): InputParserEvent {
   return {
@@ -21,6 +21,12 @@ function compositeKeyEvent(key: string): InputParserEvent {
     eventType: "press",
     routeGeneration: "0",
   };
+}
+
+function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
+  const event = events[0];
+  if (event === undefined) throw new Error("classic chord fixture did not produce an event");
+  return event;
 }
 
 function routerOptions(
@@ -97,6 +103,27 @@ describe("SyTUI live composite-key timeout", () => {
     expect(host.dispatch(compositeKeyEvent("g"))).toMatchObject({
       ok: true,
       value: { handled: true, command: { commandId: "palette.open" } },
+    });
+  });
+
+  it("dispatches adjacent classic printable strokes as a chord", () => {
+    const host = chordHost(() => 10, 25);
+    const events = new InputParser().feed("gg", { atMs: 10 });
+
+    expect(events).toEqual([{ type: "text", text: "gg", routeGeneration: "0" }]);
+    expect(host.dispatch(firstEvent(events))).toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true, command: { commandId: "palette.open" } },
+    });
+  });
+
+  it("dispatches adjacent classic printable strokes through async routing", async () => {
+    const host = chordHost(() => 10, 25);
+    const event = firstEvent(new InputParser().feed("gg", { atMs: 10 }));
+
+    await expect(host.dispatchAsync(event)).resolves.toMatchObject({
+      ok: true,
+      value: { route: "keyboard", handled: true, command: { commandId: "palette.open" } },
     });
   });
 
