@@ -67,6 +67,7 @@ const SEMANTICS: Readonly<
     "listitem",
     "region",
   ],
+  Keymap: ["region", "list", "listitem", "textbox", "status"],
   StatusBar: ["status", "button"],
   StatusState: ["status"],
   ResizableRegion: ["region", "separator"],

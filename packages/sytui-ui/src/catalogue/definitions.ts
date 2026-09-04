@@ -24,8 +24,8 @@ import { Input, Button, Radio, Switch, Text } from "../controls.ts";
 import { Editor, Popover } from "../overlays.ts";
 import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
+import { Keymap } from "../keymap.ts";
 import { List } from "../list.ts";
-import { LogViewer } from "../log-viewer.ts";
 import { Markdown } from "../markdown.ts";
 import { Media, Image, type MediaBounds, type MediaProps } from "../media.ts";
 import { Menu } from "../menu.ts";
@@ -35,8 +35,6 @@ import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts
 import { QuestionQueue } from "../question-queue.ts";
 import { RadioGroup } from "../radio-group.ts";
 import { RichText } from "../rich-text.ts";
-import { RichTextBlocks } from "../rich-text-blocks.ts";
-import { Sparkline } from "./sparkline.ts";
 import { ScrollArea } from "../scroll-area.ts";
 import { ScrollBar } from "../scrollbar.ts";
 import { SecretInput } from "../secret-input.ts";
@@ -68,14 +66,12 @@ import {
   CODE_BLOCK_PROPS,
   CHART_PROPS,
   GAUGE_PROPS,
-  LOG_VIEWER_PROPS,
   MEDIA_PROPS,
   PROGRESS_PROPS,
-  RICH_TEXT_BLOCK_PROPS,
   RICH_TEXT_PROPS,
-  SPARKLINE_PROPS,
 } from "./rich-content-props.ts";
-import { COMMAND_PALETTE_PROPS } from "./navigation-props.ts";
+import { richContentDefinitions } from "./rich-content-definitions.ts";
+import { COMMAND_PALETTE_PROPS, KEYMAP_EXAMPLE, KEYMAP_PROPS } from "./navigation-props.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -286,18 +282,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     contentStates,
     { entries: [] },
   ),
-  component(RichTextBlocks, "RichTextBlocks", "content", RICH_TEXT_BLOCK_PROPS, contentStates, {
-    blocks: [],
-    columns: 80,
-  }),
-  component(Sparkline, "Sparkline", "content", SPARKLINE_PROPS, contentStates, {
-    values: [0, 1],
-    columns: 80,
-  }),
-  component(LogViewer, "LogViewer", "content", LOG_VIEWER_PROPS, contentStates, {
-    entries: [],
-    columns: 80,
-  }),
+  ...richContentDefinitions(contentStates),
   component(Inspector, "Inspector", "content", ["items", "sections", "columns"], contentStates, {
     items: [],
     columns: 80,
@@ -506,6 +491,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     collectionStates,
     { items: [], open: true, columns: 80 },
   ),
+  component(Keymap, "Keymap", "navigation", KEYMAP_PROPS, collectionStates, KEYMAP_EXAMPLE),
   component(
     deferredComponent("Dialog"),
     "Dialog",

@@ -22,3 +22,22 @@ export const COMMAND_PALETTE_PROPS = [
   "dismissible",
   "partStyles",
 ] as const;
+export const KEYMAP_PROPS = [
+  "inspection",
+  "commandRegistry",
+  "commandContext",
+  "items",
+  "label",
+  "description",
+  "query",
+  "queryController",
+  "queryLabel",
+  "placeholder",
+  "columns",
+  "maxItems",
+  "activeOnly",
+  "showGroups",
+  "showContext",
+  "protocol",
+] as const;
+export const KEYMAP_EXAMPLE = Object.freeze({ items: [], columns: 80 });
