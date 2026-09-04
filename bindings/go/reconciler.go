@@ -869,6 +869,7 @@ type preparedReconcile struct {
 	nextTransaction uint64
 	transaction     uint64
 	stats           ReconcileStats
+	batch           MutationBatch
 	encoded         []byte
 }
 
@@ -1118,6 +1119,7 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 		nextTransaction: allocation.transaction + 1,
 		transaction:     allocation.transaction,
 		stats:           stats,
+		batch:           MutationBatch{Revision: batch.Revision, Operations: cloneMutations(batch.Operations)},
 		encoded:         append([]byte(nil), encoded...),
 	}
 	if r.session != nil {
@@ -1163,7 +1165,9 @@ func (r *Reconciler) Submit(root Node) (CommitReceipt, ReconcileResult, error) {
 }
 
 // SubmitPrepared submits the latest session-bound preparation and acknowledges
-// its identity only when the native session accepts the batch.
+// it only when the native session accepts the batch. If another session writer
+// has advanced the transaction baseline, the final commit is rebased while
+// holding the session admission lock.
 func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, error) {
 	if r == nil || r.session == nil {
 		return CommitReceipt{}, ErrNoSession
@@ -1172,14 +1176,18 @@ func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, erro
 		!bytes.Equal(result.Encoded, r.pending.encoded) || !bytes.Equal(result.Bytes, r.pending.encoded) {
 		return CommitReceipt{}, ErrPreparedStale
 	}
-	receipt, err := r.session.Submit(result.Encoded)
+	prepared := r.pending
+	receipt, err := r.session.submitBuilt(prepared.transaction, false, func(transaction uint64) ([]byte, error) {
+		batch := MutationBatch{Revision: prepared.batch.Revision, Operations: cloneMutations(prepared.batch.Operations)}
+		batch.Operations[len(batch.Operations)-1].Transaction = transaction
+		return EncodeMutationBatch(batch)
+	})
 	if err != nil {
 		return CommitReceipt{}, err
 	}
 	if !receipt.Accepted {
 		return receipt, nil
 	}
-	prepared := r.pending
 	r.records, r.order = prepared.records, prepared.order
 	r.nextNode, r.nextGeneration = prepared.nextNode, prepared.nextGeneration
 	r.nextTransaction, r.lastStats = prepared.nextTransaction, prepared.stats

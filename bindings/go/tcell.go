@@ -692,23 +692,14 @@ func (adapter *TcellScreenAdapter) Commit() (CommitReceipt, TcellFrame, error) {
 	if err != nil {
 		return CommitReceipt{}, TcellFrame{}, err
 	}
-	nextID := previewID
-	if adapter.session != nil {
-		nextID, err = adapter.session.allocateTransaction()
-		if err != nil {
-			return CommitReceipt{}, TcellFrame{}, err
-		}
-		frame.FrameID = nextID
-	}
-	encoded, err := EncodeCellFrame(frame)
+	receipt, err := adapter.session.submitBuilt(0, true, func(transaction uint64) ([]byte, error) {
+		frame.FrameID = transaction
+		return EncodeCellFrame(frame)
+	})
 	if err != nil {
 		return CommitReceipt{}, TcellFrame{}, err
 	}
-	receipt, err := adapter.session.SubmitCellFrame(encoded)
-	if err != nil {
-		return CommitReceipt{}, TcellFrame{}, err
-	}
-	adapter.frameID = nextID
+	adapter.frameID = receipt.Transaction
 	return receipt, frame, nil
 }
 

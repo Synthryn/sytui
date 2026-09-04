@@ -39,9 +39,10 @@ only content explicitly converted into native nodes can receive native style
 semantics. Cursor state must be changed through the adapter's synchronized
 `ShowCursor`, `HideCursor`, or `SetCursor` methods; stateless tcell mouse
 events are rejected until a stable press/drag/release identity contract exists.
-Session-bound reconcilers and tcell adapters draw transaction IDs from one
-session-owned atomic allocator, so their commits can be interleaved without
-duplicate or regressing commit identities.
+Session-bound reconcilers and tcell adapters share one session transaction
+authority. Tcell allocation and native admission are atomic; a prepared
+reconciliation that is overtaken by another writer is rebased at admission so
+interleaving commits cannot become stale.
 
 The adapter pins `github.com/gdamore/tcell/v2` at `v2.8.1`, the newest
 documented v2 line compatible with this module's Go 1.22 directive; newer v2

@@ -267,16 +267,17 @@ func (s *Session) allocateTransaction() (uint64, error) {
 	if _, err := s.active(); err != nil {
 		return 0, err
 	}
-	for {
-		current := s.transactions.Load()
-		if current == ^uint64(0) {
-			return 0, ErrTransactionExhausted
-		}
-		next := current + 1
-		if s.transactions.CompareAndSwap(current, next) {
-			return next, nil
-		}
+	return s.nextTransactionLocked()
+}
+
+func (s *Session) nextTransactionLocked() (uint64, error) {
+	current := s.transactions.Load()
+	if current == ^uint64(0) {
+		return 0, ErrTransactionExhausted
 	}
+	next := current + 1
+	s.transactions.Store(next)
+	return next, nil
 }
 
 func (s *Session) observeTransactionLocked(transaction uint64) {
@@ -302,20 +303,38 @@ func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.submitLocked(batch, false)
+}
+
+// submitLocked crosses the C ABI while the session lock is held. Callers must
+// hold s.mu so transaction allocation and native admission stay one ordered
+// operation.
+func (s *Session) submitLocked(bytes []byte, cellFrame bool) (CommitReceipt, error) {
 	ptr, err := s.active()
 	if err != nil {
 		return CommitReceipt{}, err
 	}
 	var receipt C.SytuiCommitReceipt
 	var value C.SytuiError
-	status := C.sytui_session_submit(
-		ptr,
-		bytesPointer(batch),
-		C.uint64_t(len(batch)),
-		&receipt,
-		&value,
-	)
-	runtime.KeepAlive(batch)
+	var status C.SytuiStatus
+	if cellFrame {
+		status = C.sytui_session_submit_cell_frame(
+			ptr,
+			bytesPointer(bytes),
+			C.uint64_t(len(bytes)),
+			&receipt,
+			&value,
+		)
+	} else {
+		status = C.sytui_session_submit(
+			ptr,
+			bytesPointer(bytes),
+			C.uint64_t(len(bytes)),
+			&receipt,
+			&value,
+		)
+	}
+	runtime.KeepAlive(bytes)
 	if err := statusError(status, value); err != nil {
 		return CommitReceipt{}, err
 	}
@@ -326,6 +345,41 @@ func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
 		Queued:      uint32(receipt.queued),
 		Transaction: uint64(receipt.transaction),
 	}, nil
+}
+
+// submitBuilt admits a transaction built under the session lock. A non-zero
+// reserved identity is reused only when it is still the session baseline;
+// otherwise the prepared payload is rebased to the next identity before the
+// native call. The builder must not call back into this session.
+func (s *Session) submitBuilt(reserved uint64, cellFrame bool, build func(uint64) ([]byte, error)) (CommitReceipt, error) {
+	if s == nil {
+		return CommitReceipt{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.active(); err != nil {
+		return CommitReceipt{}, err
+	}
+	transaction := reserved
+	if transaction == 0 || transaction != s.transactions.Load() {
+		var err error
+		transaction, err = s.nextTransactionLocked()
+		if err != nil {
+			return CommitReceipt{}, err
+		}
+	}
+	bytes, err := build(transaction)
+	if err != nil {
+		return CommitReceipt{}, err
+	}
+	maximum := MaxBatchBytes
+	if cellFrame {
+		maximum = MaxCellFrameBytes
+	}
+	if uint64(len(bytes)) > maximum {
+		return CommitReceipt{}, invalidLimit(uint64(len(bytes)), maximum)
+	}
+	return s.submitLocked(bytes, cellFrame)
 }
 
 // SubmitCellFrame submits one complete external cell-frame snapshot. The
@@ -340,30 +394,7 @@ func (s *Session) SubmitCellFrame(frame []byte) (CommitReceipt, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ptr, err := s.active()
-	if err != nil {
-		return CommitReceipt{}, err
-	}
-	var receipt C.SytuiCommitReceipt
-	var value C.SytuiError
-	status := C.sytui_session_submit_cell_frame(
-		ptr,
-		bytesPointer(frame),
-		C.uint64_t(len(frame)),
-		&receipt,
-		&value,
-	)
-	runtime.KeepAlive(frame)
-	if err := statusError(status, value); err != nil {
-		return CommitReceipt{}, err
-	}
-	s.observeTransactionLocked(uint64(receipt.transaction))
-	return CommitReceipt{
-		Accepted:    receipt.accepted != 0,
-		Woke:        receipt.woke != 0,
-		Queued:      uint32(receipt.queued),
-		Transaction: uint64(receipt.transaction),
-	}, nil
+	return s.submitLocked(frame, true)
 }
 
 // SubmitBatch is an explicit alias for Submit.

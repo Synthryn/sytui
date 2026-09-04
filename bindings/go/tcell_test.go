@@ -246,6 +246,108 @@ func TestReconcilerAndTcellAdapterShareSessionTransactions(t *testing.T) {
 	}
 }
 
+func TestPreparedReconciliationRebasesAfterTcellOvertake(t *testing.T) {
+	screen := simulationScreen(t, 4, 2)
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = runtimeOwner.Close() })
+	session, err := runtimeOwner.OpenSession(4, 2)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	reconciler, err := NewReconcilerForSession(session)
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	adapter, err := NewTcellScreenAdapter(screen, session)
+	if err != nil {
+		t.Fatalf("new adapter: %v", err)
+	}
+	prepared, err := reconciler.Reconcile(Text("prepared"))
+	if err != nil || prepared.Transaction != 1 {
+		t.Fatalf("prepare reconciled tree: %+v, %v", prepared, err)
+	}
+	frameReceipt, frame, err := adapter.Commit()
+	if err != nil || !frameReceipt.Accepted || frameReceipt.Transaction != 2 || frame.FrameID != 2 {
+		t.Fatalf("overtaking tcell commit: receipt=%+v frame=%+v err=%v", frameReceipt, frame, err)
+	}
+	receipt, err := reconciler.SubmitPrepared(prepared)
+	if err != nil || !receipt.Accepted || receipt.Transaction != 3 {
+		t.Fatalf("rebased prepared commit: %+v, %v", receipt, err)
+	}
+	events, err := session.DrainEvents(2)
+	if err != nil || len(events) != 2 || events[0].Transaction != 2 || events[1].Transaction != 3 {
+		t.Fatalf("rebased transaction events: %+v, %v", events, err)
+	}
+	frameOutput, err := session.DrainCellFrame()
+	if err != nil || frameOutput.Transaction != frameReceipt.Transaction {
+		t.Fatalf("rebased transaction frame: %+v, %v", frameOutput, err)
+	}
+}
+
+func TestConcurrentPreparedAndTcellSubmissionsRemainOrdered(t *testing.T) {
+	screen := simulationScreen(t, 4, 2)
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = runtimeOwner.Close() })
+	session, err := runtimeOwner.OpenSession(4, 2)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	reconciler, err := NewReconcilerForSession(session)
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	adapter, err := NewTcellScreenAdapter(screen, session)
+	if err != nil {
+		t.Fatalf("new adapter: %v", err)
+	}
+	prepared, err := reconciler.Reconcile(Text("concurrent"))
+	if err != nil || prepared.Transaction != 1 {
+		t.Fatalf("prepare reconciled tree: %+v, %v", prepared, err)
+	}
+	start := make(chan struct{})
+	type tcellResult struct {
+		receipt CommitReceipt
+		frame   TcellFrame
+		err     error
+	}
+	tcellDone := make(chan tcellResult, 1)
+	nativeDone := make(chan error, 1)
+	go func() {
+		<-start
+		receipt, frame, commitErr := adapter.Commit()
+		tcellDone <- tcellResult{receipt: receipt, frame: frame, err: commitErr}
+	}()
+	go func() {
+		<-start
+		_, submitErr := reconciler.SubmitPrepared(prepared)
+		nativeDone <- submitErr
+	}()
+	close(start)
+	tcell := <-tcellDone
+	if tcell.err != nil || !tcell.receipt.Accepted || tcell.receipt.Transaction == 0 || tcell.frame.FrameID != tcell.receipt.Transaction {
+		t.Fatalf("concurrent tcell commit: %+v, %v", tcell, tcell.err)
+	}
+	if submitErr := <-nativeDone; submitErr != nil {
+		t.Fatalf("concurrent prepared commit: %v", submitErr)
+	}
+	events, err := session.DrainEvents(2)
+	if err != nil || len(events) != 2 || events[0].Transaction == 0 || events[1].Transaction <= events[0].Transaction {
+		t.Fatalf("concurrent transaction events: %+v, %v", events, err)
+	}
+	frameOutput, err := session.DrainCellFrame()
+	if err != nil || frameOutput.Transaction != tcell.receipt.Transaction {
+		t.Fatalf("concurrent transaction frame: %+v, %v", frameOutput, err)
+	}
+}
+
 func TestShowCursorAndSetCursorKeepFrameStateValidDuringInterleave(t *testing.T) {
 	screen := simulationScreen(t, 3, 2)
 	adapter, err := NewTcellScreenAdapter(screen, nil)
