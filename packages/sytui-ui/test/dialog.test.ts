@@ -60,6 +60,32 @@ describe("@sytui/ui Dialog", () => {
     expect(childAt(dialog, 4)).toMatchObject({ props: { stacking: "backdrop" } });
   });
 
+  it("keeps a visible close part when root bindings are caller-owned", () => {
+    const dialog = Dialog({
+      bindings: [{ commandId: "dialog.custom", keyboardRoutes: [{ keys: ["F2"] }] }],
+      dismissible: true,
+      closeLabel: "Close dialog",
+      children: Text({ text: "content" }),
+    });
+
+    expect(dialog.props.bindings).toMatchObject([{ commandId: "dialog.custom" }]);
+    expect(dialog.children[1]).toMatchObject({
+      props: {
+        label: "Close dialog",
+        bindings: [{ commandId: "dialog.close" }],
+      },
+    });
+
+    const styled = Dialog({
+      bindings: [],
+      partStyles: { close: { className: "bg-danger" } },
+      children: Text({ text: "content" }),
+    });
+    expect(styled.children[1]).toMatchObject({
+      props: { label: "close dialog" },
+    });
+  });
+
   it("uses a non-modal layer without a modal backdrop", () => {
     const dialog = Dialog({
       modal: false,

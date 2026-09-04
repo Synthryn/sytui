@@ -119,7 +119,6 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
     partStyles,
     title,
     dismissible,
-    generateClose: bindings === undefined,
   });
   const controllerInvoker = controller?.snapshot.invokerId;
   const restorationTarget = controllerInvoker ?? invokerId;
@@ -182,7 +181,6 @@ interface DialogBodyOptions {
   readonly closeCommandId: string;
   readonly description: UIChild | undefined;
   readonly dismissible: boolean;
-  readonly generateClose: boolean;
   readonly label: string;
   readonly partStyles: DialogStyleParts | undefined;
   readonly title: UIChild | undefined;
@@ -191,7 +189,7 @@ interface DialogBodyOptions {
 function dialogBody(options: DialogBodyOptions): UIChild | undefined {
   const closeText =
     options.closeLabel ??
-    (options.generateClose && (options.dismissible || options.partStyles?.close !== undefined)
+    (options.dismissible || options.partStyles?.close !== undefined
       ? `close ${options.label}`
       : undefined);
   const closePart =
