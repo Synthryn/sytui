@@ -1,6 +1,8 @@
 import type { UIChild, UIElement, UIKey } from "@sytui/jsx";
 
 import { sameKey, scopedNodeId } from "./component-utils.ts";
+import { boundedTableCount } from "./composite-window.ts";
+import { responsiveMode } from "./catalogue/shell-policy.ts";
 import type { matchingSelectionSnapshot } from "./controllers.ts";
 import { boundedSortDirection } from "./data-grid-helpers.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
@@ -20,6 +22,37 @@ import {
   type DataGridStateInput,
 } from "./data-grid-state.ts";
 import { FailureState, LoadingState } from "./states.ts";
+
+const generatedDataGridOwnerIds = new WeakMap<object, string>();
+let nextGeneratedDataGridOwnerId = 0n;
+const MIN_WIDE_COLUMN_WIDTH = 10;
+
+/** Keep the grid header and each materialized row below the scene budget. */
+export const MAX_DATA_GRID_MATERIALIZED_ROWS = 512;
+
+export function boundedDataGridMaterializedRows(
+  requestedRows: number | undefined,
+  columnCount: number,
+): number {
+  return Math.min(MAX_DATA_GRID_MATERIALIZED_ROWS, boundedTableCount(requestedRows, columnCount));
+}
+
+export function dataGridNeedsStacking(viewportColumns: number, columnCount: number): boolean {
+  return (
+    responsiveMode(viewportColumns) === "narrow" ||
+    columnCount > Math.max(1, Math.floor(viewportColumns / MIN_WIDE_COLUMN_WIDTH))
+  );
+}
+
+export function dataGridOwnerId(props: { readonly id?: UIKey }): UIKey {
+  if (props.id !== undefined) return props.id;
+  const cached = generatedDataGridOwnerIds.get(props);
+  if (cached !== undefined) return cached;
+  nextGeneratedDataGridOwnerId += 1n;
+  const generated = `sytui-data-grid-instance-${nextGeneratedDataGridOwnerId.toString(10)}`;
+  generatedDataGridOwnerIds.set(props, generated);
+  return generated;
+}
 
 export function activeDataGridQuery(
   snapshot: DataGridQuerySnapshot | undefined,

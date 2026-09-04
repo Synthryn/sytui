@@ -52,8 +52,7 @@ import {
   scopedView,
   selectionNavigationBindings,
 } from "./component-utils.ts";
-import { boundedTableCount } from "./composite-window.ts";
-import { responsiveMode, boundedColumns, suffixedId } from "./catalogue/shell-policy.ts";
+import { boundedColumns, suffixedId } from "./catalogue/shell-policy.ts";
 import { Text } from "./controls.ts";
 import {
   boundedDataGridOffset,
@@ -70,11 +69,14 @@ import { cellLayoutForColumn, renderDataGridRowCell } from "./data-grid-cell.ts"
 import { dataGridRegionChildren, hasPinnedColumns } from "./data-grid-regions.ts";
 import {
   activeDataGridQuery,
+  boundedDataGridMaterializedRows,
   dataGridActiveScrollOffset,
   dataGridColumnHeaderIds,
   dataGridDescriptorValues,
   dataGridFilterPresentation,
   dataGridLifecycleState,
+  dataGridNeedsStacking,
+  dataGridOwnerId,
   dataGridStateFromProps,
   resolveDataGridRenderColumns,
   selectedDataGridRowLabel,
@@ -131,7 +133,6 @@ export type {
   DataGridColumnStateInput,
 } from "./data-grid-columns.ts";
 
-/** Column layout inputs layered onto the existing DataGrid row contract. */
 type WithDataGridColumns<Props> = Props extends unknown
   ? Omit<Props, "columns"> & { readonly columns: readonly DataGridColumnDefinition[] }
   : never;
@@ -146,30 +147,23 @@ export type DataGridProps = WithDataGridColumns<DataGridTypesProps> & {
   readonly columnResizeStep?: number;
 };
 
-/** Keep the grid header and each materialized row below the scene budget. */
-export const MAX_DATA_GRID_MATERIALIZED_ROWS = 512;
 export const DEFAULT_DATA_GRID_MATERIALIZED_ROWS = 16;
-/** Keep comparison work bounded when a caller supplies an unbounded data set. */
-const MIN_WIDE_COLUMN_WIDTH = 10;
+export { MAX_DATA_GRID_MATERIALIZED_ROWS } from "./data-grid-render-helpers.ts";
 
-function boundedDataGridMaterializedRows(
-  requestedRows: number | undefined,
-  columnCount: number,
-): number {
-  return Math.min(MAX_DATA_GRID_MATERIALIZED_ROWS, boundedTableCount(requestedRows, columnCount));
-}
+export const DataGrid: CatalogueComponent<DataGridProps> = (props: DataGridProps): UIElement => {
+  const ownerId = dataGridOwnerId(props);
+  if (props.viewportColumns !== undefined) return renderDataGrid(props, ownerId);
+  const viewportColumns = boundedColumns(undefined);
+  const fallback = renderDataGrid({ ...props, viewportColumns }, ownerId);
+  return createViewportElement(
+    ({ viewport }) => renderDataGrid({ ...props, viewportColumns: viewport.columns }, ownerId),
+    undefined,
+    fallback.key,
+    fallback,
+  );
+};
 
-export const DataGrid: CatalogueComponent<DataGridProps> = (props: DataGridProps): UIElement =>
-  props.viewportColumns === undefined
-    ? createViewportElement(
-        ({ viewport }) => renderDataGrid({ ...props, viewportColumns: viewport.columns }),
-        undefined,
-        props.id,
-        renderDataGrid({ ...props, viewportColumns: boundedColumns(undefined) }),
-      )
-    : renderDataGrid(props);
-
-function renderDataGrid(props: DataGridProps): UIElement {
+function renderDataGrid(props: DataGridProps, ownerId: UIKey): UIElement {
   const {
     children,
     columns: sourceColumns,
@@ -259,6 +253,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
   const columnRegions = dataGridColumnRegions(columnLayouts, viewportWidth);
   return renderDataGridContent({
     children,
+    ownerId,
     columns: columnLayouts,
     columnRegions,
     columnResizeCommandId,
@@ -290,6 +285,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
 
 interface DataGridContentOptions {
   readonly children: DataGridProps["children"];
+  readonly ownerId: UIKey;
   readonly columns: readonly DataGridColumnLayout[];
   readonly columnRegions: DataGridColumnRegions;
   readonly columnResizeCommandId: string;
@@ -321,6 +317,7 @@ interface DataGridContentOptions {
 function renderDataGridContent(options: DataGridContentOptions): UIElement {
   const {
     children,
+    ownerId,
     columns,
     columnRegions,
     columnResizeCommandId,
@@ -352,10 +349,8 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
   const surfaceDisabled =
     (filterQuery === undefined && enabledCount === 0) || rest.style?.interaction?.disabled === true;
   const routedBindings = surfaceDisabled ? disableBindings(bindings) : bindings;
-  const headerId = suffixedId(rest.id, "header");
-  const compact =
-    responsiveMode(viewportWidth) === "narrow" ||
-    columnRegions.visible.length > Math.max(1, Math.floor(viewportWidth / MIN_WIDE_COLUMN_WIDTH));
+  const headerId = suffixedId(ownerId, "header");
+  const compact = dataGridNeedsStacking(viewportWidth, columnRegions.visible.length);
   const header = dataGridHeader(
     label,
     columns,
@@ -393,7 +388,7 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     surfaceDisabled,
     viewportWidth,
     offsetColumn,
-    ownerId: rest.id,
+    ownerId,
     rowKeys: state.visibleRowKeys,
     renderCell,
   });
@@ -430,7 +425,7 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     visibleStart: state.range.start,
     visibleRows: state.visibleSourceRows.slice(state.range.start, state.range.end),
     visibleRowKeys: state.visibleRowKeys,
-    ownerId: rest.id,
+    ownerId,
     lifecycle,
   });
 }

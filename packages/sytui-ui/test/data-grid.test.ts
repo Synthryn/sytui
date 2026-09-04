@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   DataGrid,
   RichText,
+  Stack,
   Text,
   createActionRegistry,
   createDataGridColumnModel,
@@ -189,14 +190,8 @@ describe("@sytui/ui DataGrid", () => {
     ];
     const rows: readonly DataGridRow[] = [{ id: "one", cells: ["build", "ready", "ops"] }];
     const model = createDataGridColumnModel({ columns, rows });
-    const render = () =>
-      DataGrid({
-        id: "identity-grid",
-        columns,
-        rows,
-        columnModel: model,
-        viewportColumns: 80,
-      });
+    const props: DataGridProps = { columns, rows, columnModel: model };
+    const render = () => DataGrid(props);
     const initial = projectUi(render());
     const initialName = dataGridColumnIdentity(initial, "Name");
     const initialOwner = dataGridColumnIdentity(initial, "Owner");
@@ -242,6 +237,29 @@ describe("@sytui/ui DataGrid", () => {
     });
     expect(resolvedColumnId).toBe("owner");
     expect(model.state.widths).toEqual({ owner: 6 });
+  });
+
+  it("scopes two id-less grids with matching columns to separate renderer instances", () => {
+    const columns: readonly DataGridColumnDefinition[] = [
+      { id: "name", label: "Name", width: 5, resizable: true },
+      { id: "state", label: "State", width: 5, resizable: true },
+      { id: "owner", label: "Owner", width: 5, resizable: true },
+    ];
+    const rows: readonly DataGridRow[] = [{ id: "one", cells: ["build", "ready", "ops"] }];
+    const scene = projectUi(
+      Stack({
+        children: [DataGrid({ columns, rows }), DataGrid({ columns, rows })],
+      }),
+    );
+    const nodeIds = scene.nodes.map((node) => node.id);
+    const actionIds = scene.nodes.flatMap((node) =>
+      node.bindings.map((binding) => binding.actionId),
+    );
+
+    expect(new Set(nodeIds).size).toBe(nodeIds.length);
+    expect(new Set(actionIds).size).toBe(actionIds.length);
+    expect(scene.nodes.filter((node) => node.semantics?.role === "columnheader")).toHaveLength(6);
+    expect(scene.nodes.filter((node) => node.semantics?.role === "separator")).toHaveLength(6);
   });
 
   it("keeps a one-cell resize handle available to grow, reset, and drag", async () => {
