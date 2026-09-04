@@ -77,6 +77,13 @@ export type TranscriptGroupBy =
 export interface TranscriptRecordWithIdentity {
   readonly record: TranscriptRecord;
   readonly identity: TranscriptKey;
+  /** Position in the caller's complete source before tail admission. */
+  readonly sourceIndex: number;
+}
+
+export interface NormalizedTranscriptRecords {
+  readonly records: readonly TranscriptRecordWithIdentity[];
+  readonly omitted: number;
 }
 
 export interface ResolvedTranscriptSelection {
@@ -122,11 +129,12 @@ export function toLegacyRecord(entry: TranscriptEntry): TranscriptRecord {
 export function normalizeRecords(
   records: readonly TranscriptRecord[],
   maximum: number,
-): readonly TranscriptRecordWithIdentity[] {
+): NormalizedTranscriptRecords {
   if (!isRecordArray(records)) throw new TypeError("transcript records must be an array");
   const seen = new Map<string, number>();
   const normalized: TranscriptRecordWithIdentity[] = [];
-  for (let index = 0; index < records.length && index < maximum; index += 1) {
+  const start = Math.max(0, records.length - maximum);
+  for (let index = start; index < records.length; index += 1) {
     const source = records[index];
     if (source === undefined || source === null || typeof source !== "object") {
       throw new TypeError(`transcript record ${String(index)} must be an object`);
@@ -137,9 +145,11 @@ export function normalizeRecords(
     const occurrence = seen.get(identityKey) ?? 0;
     seen.set(identityKey, occurrence + 1);
     const identity = occurrence === 0 ? base : `${String(base)}:${String(occurrence)}`;
-    normalized.push(Object.freeze({ record: Object.freeze({ ...source }), identity }));
+    normalized.push(
+      Object.freeze({ record: Object.freeze({ ...source }), identity, sourceIndex: index }),
+    );
   }
-  return Object.freeze(normalized);
+  return { records: Object.freeze(normalized), omitted: start };
 }
 
 function isRecordArray(value: unknown): value is readonly TranscriptRecord[] {
@@ -286,10 +296,11 @@ function groupValue(
 
 export function boundedRecords(
   records: readonly TranscriptRecordWithIdentity[],
+  omitted = 0,
 ): BoundedTranscriptRecords {
   const start = Math.max(0, records.length - 65_536);
   const candidates = start === 0 ? records : records.slice(start);
-  const countOverflowed = candidates.length < records.length;
+  const countOverflowed = omitted > 0 || candidates.length < records.length;
   let bytes = 0;
   const retained: TranscriptRecordWithIdentity[] = [];
   for (let index = candidates.length - 1; index >= 0; index -= 1) {
@@ -304,7 +315,7 @@ export function boundedRecords(
   const bounded = retained.length === candidates.length ? candidates : Object.freeze(retained);
   return {
     records: bounded,
-    omitted: records.length - retained.length,
+    omitted: omitted + records.length - retained.length,
     overflowed: countOverflowed || retained.length < candidates.length,
   };
 }

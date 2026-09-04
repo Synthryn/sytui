@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { UIElement } from "@sytui/jsx";
 
 import { Transcript, type TranscriptRecord, type TranscriptSelection } from "../src/transcript.ts";
+import { MAX_TRANSCRIPT_ENTRIES } from "@sytui/controllers";
 import { semanticRole } from "./helpers.ts";
 
 function textOf(element: UIElement): string {
@@ -140,5 +141,50 @@ describe("Transcript", () => {
     expect(surface.children.length).toBeLessThanOrEqual(512);
     expect(textOf(surface)).toContain("row 9999");
     expect(textOf(surface)).not.toContain("row 0");
+  });
+
+  it("admits the newest record when the logical source exceeds the tail bound", () => {
+    const source = [
+      ...Array.from({ length: MAX_TRANSCRIPT_ENTRIES }, (_, index) => ({
+        id: `old-${String(index)}`,
+        text: `old ${String(index)}`,
+      })),
+      { id: "newest", text: "newest visible needle" },
+    ];
+    const visible = Transcript({ records: source, maxMaterialized: 2 });
+    const searchable = Transcript({ records: source, search: "needle", maxMaterialized: 2 });
+
+    expect(textOf(visible)).toContain("newest visible needle");
+    expect(textOf(searchable)).toContain("newest visible needle");
+    expect(searchable.props.semantics).toMatchObject({ value: "1 matching entry" });
+  });
+
+  it("keeps duplicate identities independently selectable and exposes both navigation routes", () => {
+    const surface = Transcript({
+      id: "duplicate-transcript",
+      records: [
+        { id: "same", text: "first" },
+        { id: "same", text: "second" },
+      ],
+      activeId: "same:1",
+      selectedId: "same:1",
+      selectable: true,
+      navigation: true,
+    });
+    const duplicateRows = rows(surface);
+    const first = duplicateRows[0];
+    const second = duplicateRows[1];
+
+    expect(first?.props.id).not.toBe(second?.props.id);
+    expect(first?.props.semantics).toMatchObject({ state: { selected: false } });
+    expect(second?.props.semantics).toMatchObject({
+      state: { selected: true },
+      description: "active transcript record",
+    });
+    expect(second?.props.bindings).toMatchObject([
+      { commandId: "transcript.select" },
+      { commandId: "selection.previous", keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["k"] }] },
+      { commandId: "selection.next", keyboardRoutes: [{ keys: ["ArrowDown"] }, { keys: ["j"] }] },
+    ]);
   });
 });

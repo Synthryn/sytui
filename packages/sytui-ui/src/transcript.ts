@@ -160,13 +160,14 @@ function renderTranscript(props: TranscriptProps): UIElement {
   } = props;
   const limit = boundedMaterialized(maxMaterialized);
   const snapshot = controller?.snapshot;
-  const legacyEntries = snapshot?.entries ?? suppliedEntries ?? [];
-  const sourceRecords =
-    suppliedRecords === undefined ? legacyEntries.map(toLegacyRecord) : suppliedRecords;
+  const sourceRecords = sourceRecordsFor(snapshot?.entries, suppliedEntries, suppliedRecords);
   const normalized = normalizeRecords(sourceRecords, MAX_TRANSCRIPT_ENTRIES);
   const searchSpec = normalizeSearch(requestedSearch ?? query, caseSensitive);
-  const searched = searchRecords(normalized, searchSpec);
-  const bounded = boundedRecords(searched.records);
+  const searched = searchRecords(normalized.records, searchSpec);
+  const bounded = boundedRecords(
+    searched.records,
+    searchSpec.value.length === 0 ? normalized.omitted : 0,
+  );
   const records = bounded.records;
   const overflowed =
     hasOverflow(bounded.overflowed, snapshot?.trimmed) ||
@@ -235,6 +236,15 @@ function renderTranscript(props: TranscriptProps): UIElement {
   );
 }
 
+function sourceRecordsFor(
+  controllerEntries: readonly TranscriptEntry[] | undefined,
+  suppliedEntries: readonly TranscriptEntry[] | undefined,
+  suppliedRecords: readonly TranscriptRecord[] | undefined,
+): readonly TranscriptRecord[] {
+  if (suppliedRecords !== undefined) return suppliedRecords;
+  return (controllerEntries ?? suppliedEntries ?? []).map(toLegacyRecord);
+}
+
 function transcriptEntry(
   entry: TranscriptRecordWithIdentity,
   ownerId: UICommonProps["id"],
@@ -251,9 +261,9 @@ function transcriptEntry(
   const record = entry.record;
   const label = boundedPreview(recordLabel(record) || "message");
   const selected = isTranscriptSelected(record, selection, entry.identity);
-  const active = isTranscriptId(record.id ?? entry.identity, selection?.activeId);
-  const focused = isTranscriptId(record.id ?? entry.identity, selection?.focusedId);
-  const anchor = isTranscriptId(record.id ?? entry.identity, selection?.selectionAnchorId);
+  const active = isTranscriptId(entry.identity, selection?.activeId);
+  const focused = isTranscriptId(entry.identity, selection?.focusedId);
+  const anchor = isTranscriptId(entry.identity, selection?.selectionAnchorId);
   const context: TranscriptRecordRenderContext = {
     index,
     selected,
@@ -279,11 +289,17 @@ function transcriptEntry(
                 `select ${label}`,
                 disabled,
                 ["Enter", " "],
-                collectionActionId(ownerId, "list-item", record.id ?? entry.identity, index),
+                collectionActionId(ownerId, "list-item", entry.identity, index),
               )
             : []),
           ...(navigation && active
-            ? actionBindings("selection.next", `next ${label}`, disabled, ["ArrowDown", "j"])
+            ? [
+                ...actionBindings("selection.previous", `previous ${label}`, disabled, [
+                  "ArrowUp",
+                  "k",
+                ]),
+                ...actionBindings("selection.next", `next ${label}`, disabled, ["ArrowDown", "j"]),
+              ]
             : []),
         ]
       : undefined;
