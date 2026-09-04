@@ -87,6 +87,7 @@ export type {
   ChartPoint,
   ChartProps,
   CommandPaletteItem,
+  CommandPalettePartStyles,
   CommandPaletteProps,
   InspectorItem,
   InspectorProps,

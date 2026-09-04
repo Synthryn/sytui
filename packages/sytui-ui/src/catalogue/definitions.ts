@@ -70,6 +70,7 @@ import {
   PROGRESS_PROPS,
   RICH_TEXT_PROPS,
 } from "./rich-content-props.ts";
+import { COMMAND_PALETTE_PROPS } from "./navigation-props.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -488,7 +489,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     CommandPalette,
     "CommandPalette",
     "navigation",
-    ["items", "query", "open"],
+    COMMAND_PALETTE_PROPS,
     collectionStates,
     { items: [], open: true, columns: 80 },
   ),

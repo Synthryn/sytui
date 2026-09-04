@@ -8,7 +8,11 @@ export { Chart } from "./catalogue/chart.ts";
 export type { ChartPoint, ChartProps } from "./catalogue/chart.ts";
 
 export { CommandPalette } from "./catalogue/palette.ts";
-export type { CommandPaletteItem, CommandPaletteProps } from "./catalogue/palette.ts";
+export type {
+  CommandPaletteItem,
+  CommandPalettePartStyles,
+  CommandPaletteProps,
+} from "./catalogue/palette.ts";
 
 export { CompactActions } from "./compact-actions.ts";
 export type { CompactActionItem, CompactActionsProps } from "./compact-actions.ts";
