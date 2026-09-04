@@ -271,6 +271,50 @@ describe("@sytui/ui command palette", () => {
     expect(results.children).toHaveLength(1);
   });
 
+  it("groups rich entries through the menu path and keeps shortcut styling local", () => {
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      items: [
+        { id: "save", label: "Save", group: "File", shortcut: "Ctrl+S" },
+        { id: "close", label: "Close", group: "File", shortcut: "Ctrl+W", disabled: true },
+      ],
+      partStyles: {
+        group: { className: "fg-accent" },
+        shortcut: { className: "fg-muted" },
+      },
+    });
+    const results = childAt(childAt(palette, 0), 1);
+    const group = childAt(results, 0);
+    const save = childAt(group, 1);
+    const close = childAt(group, 2);
+
+    expect(results.props).toMatchObject({ semantics: { role: "listbox" } });
+    expect(group.props).toMatchObject({ semantics: { role: "region", name: "File" } });
+    expect(childAt(group, 0).props).toMatchObject({ className: "fg-accent" });
+    expect(save.props).toMatchObject({ semantics: { role: "option", name: "Save" } });
+    expect(save.children[2]?.props).toMatchObject({ className: "fg-muted" });
+    expect(close.props).toMatchObject({
+      semantics: { role: "option", name: "Close", state: { disabled: true } },
+    });
+  });
+
+  it("keeps grouped result activation on the caller's command registry", async () => {
+    const palette = CommandPalette({
+      id: "palette",
+      open: true,
+      items: [{ id: "save", label: "Save", group: "File", commandId: "file.save" }],
+    });
+    const actions = createActionRegistry();
+    expect(actions.register("file.save", () => undefined)).toMatchObject({ ok: true });
+    const scene = projectUi(palette);
+    const node = nodeForCommand(scene, "file.save");
+
+    await expect(
+      actions.dispatch(scene, node.id, { kind: "keyboard", key: "Enter" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "file.save" } });
+  });
+
   it("keeps a long query controller value bounded in display and filtering", () => {
     const queryController = new TextInputController({
       value: `${"x".repeat(MAX_COMMAND_PALETTE_QUERY_LENGTH)}branch`,

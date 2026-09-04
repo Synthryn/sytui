@@ -7,16 +7,22 @@ import {
   type CommandRegistry,
 } from "@sytui/core";
 import type { UICommonProps, UIElement, UIKey } from "@sytui/jsx";
-import type { CatalogueComponent } from "../component-types.ts";
+import type { CatalogueComponent, UIPartStyles } from "../component-types.ts";
 import type { ListController, TextInputController } from "@sytui/controllers";
 import { Input } from "../controls.ts";
 import { EmptyState, FailureState, LoadingState } from "../states.ts";
 import { Stack } from "../layout.ts";
 import { List, type ListProps } from "../list.ts";
+import { Menu, type MenuItem } from "../menu.ts";
 import { Popover } from "../overlays.ts";
-import { withRelationships, withRole } from "../component-helpers.ts";
+import { mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
 import { sameKey } from "../component-utils.ts";
 import { suffixedId } from "./shell-policy.ts";
+
+/** Named styling hooks for the palette's query, result, and state cells. */
+export type CommandPalettePartStyles = UIPartStyles<
+  "root" | "query" | "list" | "group" | "item" | "shortcut" | "empty"
+>;
 
 /** Hard limits keep filtering work proportional to the caller's visible data. */
 export const MAX_COMMAND_PALETTE_ITEMS = 4_096;
@@ -31,6 +37,10 @@ export interface CommandPaletteItem {
   readonly id: UIKey;
   readonly label: string;
   readonly description?: string;
+  /** Optional explicit group heading; ungrouped items keep the flat list path. */
+  readonly group?: string;
+  /** A compact shortcut shown in a trailing result cell. */
+  readonly shortcut?: string;
   readonly keywords?: readonly string[];
   /** The inspectable keymap layer that owns this command. */
   readonly layer?: string;
@@ -78,6 +88,7 @@ export interface CommandPaletteProps extends UICommonProps {
   readonly maxResults?: number;
   readonly closeCommandId?: string;
   readonly dismissible?: boolean;
+  readonly partStyles?: CommandPalettePartStyles;
 }
 
 /**
@@ -263,6 +274,40 @@ function mergeStrings(
   return merged;
 }
 
+function inspectedPaletteItems(
+  inspection: CommandPaletteInspection | undefined,
+): readonly CommandPaletteItem[] {
+  return inspection === undefined ? [] : commandPaletteItemsFromInspection(inspection);
+}
+
+function paletteResultId(
+  status: CommandPaletteStatus,
+  items: readonly CommandPaletteItem[],
+  id: UIKey | undefined,
+): UIKey | undefined {
+  return status === "ready" && items.length > 0 ? suffixedId(id, "results") : undefined;
+}
+
+function queryControllerForRender(
+  controller: TextInputController | undefined,
+  sourceValue: string | undefined,
+  boundedValue: string,
+): TextInputController | undefined {
+  return sourceValue === undefined || sourceValue === boundedValue ? controller : undefined;
+}
+
+function inputPartStyles(
+  styles: CommandPalettePartStyles | undefined,
+): { readonly root: CommandPalettePartStyles["query"] } | undefined {
+  return styles === undefined ? undefined : { root: styles.query };
+}
+
+function popoverPartStyles(
+  styles: CommandPalettePartStyles | undefined,
+): { readonly root: CommandPalettePartStyles["root"] } | undefined {
+  return styles === undefined ? undefined : { root: styles.root };
+}
+
 /** A controlled palette with built-in bounded search and explicit async states. */
 export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   props: CommandPaletteProps,
@@ -290,6 +335,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     maxResults,
     closeCommandId = "command-palette.close",
     dismissible = true,
+    partStyles,
     id,
     ...rest
   } = props;
@@ -297,8 +343,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   // inspect() separately for items, labels, or conflicts: predicates and
   // revisions must describe one render.
   const commandInspection = inspection ?? commandRegistry?.inspect(commandContext);
-  const sourceItems =
-    commandInspection === undefined ? [] : commandPaletteItemsFromInspection(commandInspection);
+  const sourceItems = inspectedPaletteItems(commandInspection);
   const paletteItems = mergeCommandPaletteItems(items, sourceItems);
   const queryControllerValue = queryController?.snapshot.value;
   const effectiveQuery = queryControllerValue ?? query;
@@ -307,7 +352,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   const listItems: ListProps["items"] = visibleItems.map((item) => ({
     id: item.id,
     label: item.label,
-    description: item.description,
+    description: itemDescription(item),
     disabled: item.disabled,
     selected: item.selected,
     commandId: item.commandId ?? "command-palette.execute",
@@ -317,18 +362,18 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   }
   const activeId = selectedId ?? controllerActiveId(controller, visibleItems);
   const queryId = suffixedId(id, "query");
-  const resultId =
-    status === "ready" && visibleItems.length > 0 ? suffixedId(id, "results") : undefined;
+  const resultId = paletteResultId(status, visibleItems, id);
   const search = Input({
     id: queryId,
     label: queryLabel,
     value: boundedQuery,
     placeholder,
-    controller:
-      queryControllerValue === undefined || queryControllerValue === boundedQuery
-        ? queryController
-        : undefined,
-    style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+    controller: queryControllerForRender(queryController, queryControllerValue, boundedQuery),
+    partStyles: inputPartStyles(partStyles),
+    style: mergeUIStyle(
+      { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+      partStyles?.query?.style,
+    ),
     semantics: withRole(
       withRelationships(undefined, [resultId].filter(isDefined)),
       "textbox",
@@ -347,6 +392,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     emptyLabel,
     loadingLabel,
     errorLabel,
+    partStyles,
   });
   const content = Stack({
     direction: "column",
@@ -362,6 +408,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     transparent,
     dismissible,
     closeCommandId,
+    partStyles: popoverPartStyles(partStyles),
     role: "dialog",
     layer: "modal",
     semantics: withRole(
@@ -385,6 +432,7 @@ function paletteResult(options: {
   readonly emptyLabel: string;
   readonly loadingLabel: string;
   readonly errorLabel: string;
+  readonly partStyles: CommandPalettePartStyles | undefined;
 }): UIElement {
   const statusLabel = `${options.label} status`;
   switch (options.status) {
@@ -394,8 +442,16 @@ function paletteResult(options: {
       return FailureState({ label: statusLabel, message: options.errorLabel });
     case "ready":
       if (options.visibleItems.length === 0) {
-        return EmptyState({ label: statusLabel, message: options.emptyLabel });
+        return EmptyState({
+          label: statusLabel,
+          message: options.emptyLabel,
+          partStyles:
+            options.partStyles?.empty === undefined
+              ? undefined
+              : { root: options.partStyles.empty },
+        });
       }
+      if (needsRichResults(options.visibleItems)) return richPaletteResults(options);
       return List({
         id: options.resultId,
         label: `${options.label} results`,
@@ -404,7 +460,17 @@ function paletteResult(options: {
         controller: options.listController,
         scrollCommandId: "selection.scroll",
         emptyLabel: options.emptyLabel,
-        style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+        partStyles:
+          options.partStyles === undefined
+            ? undefined
+            : {
+                root: options.partStyles.list,
+                item: options.partStyles.item,
+              },
+        style: mergeUIStyle(
+          { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+          options.partStyles?.list?.style,
+        ),
         semantics: withRole(
           withRelationships(undefined, [options.queryId].filter(isDefined)),
           "list",
@@ -412,6 +478,100 @@ function paletteResult(options: {
         ),
       });
   }
+}
+
+function needsRichResults(items: readonly CommandPaletteItem[]): boolean {
+  return items.some((item) => item.group !== undefined || item.shortcut !== undefined);
+}
+
+function richPaletteResults(options: {
+  readonly visibleItems: readonly CommandPaletteItem[];
+  readonly listItems: ListProps["items"];
+  readonly listController: ListController | undefined;
+  readonly selectedId: UIKey | undefined;
+  readonly resultId: UIKey | undefined;
+  readonly queryId: UIKey | undefined;
+  readonly label: string;
+  readonly partStyles: CommandPalettePartStyles | undefined;
+}): UIElement {
+  const menuItems = paletteMenuItems(options.visibleItems);
+  const hasGroups = options.visibleItems.some((item) => boundedGroup(item.group) !== undefined);
+  return Menu({
+    id: options.resultId,
+    label: `${options.label} results`,
+    items: menuItems,
+    selectedId: options.selectedId,
+    controller: options.listController,
+    role: "listbox",
+    partStyles:
+      options.partStyles === undefined
+        ? undefined
+        : {
+            root: options.partStyles.list,
+            item: options.partStyles.item,
+            ...(hasGroups ? { content: options.partStyles.group } : {}),
+            shortcut: options.partStyles.shortcut,
+          },
+    style: mergeUIStyle(
+      { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+      options.partStyles?.list?.style,
+    ),
+    semantics: withRole(
+      withRelationships(undefined, [options.queryId].filter(isDefined)),
+      "list",
+      `${options.label} results`,
+    ),
+  });
+}
+
+function paletteMenuItems(items: readonly CommandPaletteItem[]): readonly MenuItem[] {
+  const result: MenuItem[] = [];
+  const groups = new Map<string, MenuItem[]>();
+  for (const item of items) {
+    const menuItem: MenuItem = {
+      id: item.id,
+      label: item.label,
+      description: itemDescription(item),
+      disabled: item.disabled,
+      selected: item.selected,
+      commandId: item.commandId ?? "command-palette.execute",
+      ...(item.shortcut === undefined
+        ? {}
+        : { shortcut: boundedText(item.shortcut, MAX_COMMAND_PALETTE_TEXT_LENGTH, "") }),
+    };
+    const group = boundedGroup(item.group);
+    if (group === undefined) {
+      result.push(menuItem);
+      continue;
+    }
+    let groupItems = groups.get(group);
+    if (groupItems === undefined) {
+      groupItems = [];
+      groups.set(group, groupItems);
+      result.push({ id: `group:${group}`, label: group, kind: "group", items: groupItems });
+    }
+    groupItems.push(menuItem);
+  }
+  return result;
+}
+
+function boundedGroup(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const normalized = boundedText(value, MAX_COMMAND_PALETTE_TEXT_LENGTH, "").trim();
+  return normalized.length === 0 ? undefined : normalized;
+}
+
+function itemDescription(item: CommandPaletteItem): string | undefined {
+  const description = item.description?.trim() ?? "";
+  const conflicts = item.conflicts
+    ?.slice(0, MAX_COMMAND_PALETTE_CONFLICTS)
+    .map((value) => boundedText(value, MAX_COMMAND_PALETTE_TEXT_LENGTH, "conflict"))
+    .filter((value) => value.length > 0)
+    .join("; ");
+  if (description.length === 0) return conflicts === "" ? undefined : conflicts;
+  return conflicts === undefined || conflicts.length === 0
+    ? item.description
+    : `${item.description}; ${conflicts}`;
 }
 
 function controllerActiveId(
