@@ -4,6 +4,7 @@ members = [
     "crates/sytui-engine",
     "crates/sytui-terminal",
     "crates/sytui-napi",
+    "crates/sytui-pyo3",
 ]
 resolver = "3"
 
@@ -19,6 +20,7 @@ sytui-protocol = { path = "crates/sytui-protocol", version = "0.0.0", default-fe
 sytui-engine = { path = "crates/sytui-engine", version = "0.0.0", default-features = false }
 sytui-terminal = { path = "crates/sytui-terminal", version = "0.0.0", default-features = false }
 sytui-napi = { path = "crates/sytui-napi", version = "0.0.0", default-features = false }
+sytui-pyo3 = { path = "crates/sytui-pyo3", version = "0.0.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
