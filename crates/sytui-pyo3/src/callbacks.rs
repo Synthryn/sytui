@@ -373,6 +373,7 @@ fn lifecycle_outcome(outcome: LifecycleOutcome) -> String {
 struct CallbackEntry {
     callback: Py<PyAny>,
     target: Option<EventTarget>,
+    registration: Arc<()>,
 }
 
 struct CallbackWork {
@@ -596,9 +597,17 @@ impl CallbackRegistry {
         if state.entries.contains_key(&token) {
             return Err(PyValueError::new_err("callback token is already registered"));
         }
-        state.entries.insert(token, CallbackEntry { callback: callback.clone().unbind(), target });
+        let registration = Arc::new(());
+        state.entries.insert(
+            token,
+            CallbackEntry {
+                callback: callback.clone().unbind(),
+                target,
+                registration: Arc::clone(&registration),
+            },
+        );
         drop(state);
-        Ok(CallbackHandle { token, state: Arc::downgrade(&self.state) })
+        Ok(CallbackHandle { token, state: Arc::downgrade(&self.state), registration })
     }
 
     fn enqueue_object(&self, object: &Bound<'_, PyAny>) -> PyResult<DispatchReport> {
@@ -930,18 +939,25 @@ impl CallbackRegistry {
 pub struct CallbackHandle {
     token: u64,
     state: Weak<Mutex<CallbackState>>,
+    registration: Arc<()>,
 }
 
 impl CallbackHandle {
     fn dispose_inner(&self) -> bool {
-        self.state.upgrade().is_some_and(|state| unregister_token(&state, self.token))
+        self.state
+            .upgrade()
+            .is_some_and(|state| unregister_registration(&state, self.token, &self.registration))
     }
 
     pub(crate) fn is_disposed(&self) -> bool {
         self.state.upgrade().is_none_or(|state| {
-            state
-                .lock()
-                .map_or(true, |state| state.closed || !state.entries.contains_key(&self.token))
+            state.lock().map_or(true, |state| {
+                state.closed
+                    || state
+                        .entries
+                        .get(&self.token)
+                        .is_none_or(|entry| !Arc::ptr_eq(&entry.registration, &self.registration))
+            })
         })
     }
 }
@@ -999,6 +1015,31 @@ fn unregister_token(state: &SharedCallbackState, token: u64) -> bool {
         if removed.is_some() {
             state.queue.retain(|work| work.token != token);
         }
+        removed
+    };
+    if removed.is_none() {
+        return false;
+    }
+    drop(removed);
+    true
+}
+
+fn unregister_registration(
+    state: &SharedCallbackState,
+    token: u64,
+    registration: &Arc<()>,
+) -> bool {
+    let removed = {
+        let Ok(mut state) = state.lock() else { return false };
+        let matches = state
+            .entries
+            .get(&token)
+            .is_some_and(|entry| Arc::ptr_eq(&entry.registration, registration));
+        if !matches {
+            return false;
+        }
+        let removed = state.entries.remove(&token);
+        state.queue.retain(|work| work.token != token);
         removed
     };
     if removed.is_none() {
@@ -1086,10 +1127,11 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let registry = CallbackRegistry::new(4, 4, 1).expect("registry");
-            py.run(c"calls = []", None, None).expect("locals");
-            let calls = py.eval(c"calls", None, None).expect("calls");
+            let locals = PyDict::new(py);
+            py.run(c"calls = []", Some(&locals), None).expect("locals");
+            let calls = py.eval(c"calls", Some(&locals), None).expect("calls");
             let callback = py
-                .eval(c"lambda event: calls.append(event.sequence)", None, None)
+                .eval(c"lambda event: calls.append(event.sequence)", Some(&locals), None)
                 .expect("callback");
             let handle = registry.register(&callback, None).expect("register");
             let bytes = event_batch(vec![key(1, handle.token()), key(2, handle.token())]);
@@ -1175,6 +1217,43 @@ mod tests {
     }
 
     #[test]
+    fn stale_handle_cannot_remove_a_re_registered_token() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let locals = PyDict::new(py);
+            py.run(c"calls = []", Some(&locals), None).expect("calls");
+            let old_callback = py
+                .eval(c"lambda event: calls.append('old')", Some(&locals), None)
+                .expect("old callback");
+            let old =
+                registry.register_with_token(9, &old_callback, None).expect("old registration");
+            assert!(registry.unregister(old.token()));
+
+            let new_callback = py
+                .eval(c"lambda event: calls.append('new')", Some(&locals), None)
+                .expect("new callback");
+            let new =
+                registry.register_with_token(9, &new_callback, None).expect("new registration");
+            assert!(old.is_disposed());
+            assert!(!new.is_disposed());
+            assert!(!old.dispose());
+            drop(old);
+            assert_eq!(registry.size().expect("size"), 1);
+
+            let bytes = event_batch(vec![key(1, new.token())]);
+            registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
+            registry.dispatch(None, py).expect("dispatch");
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<String>>()
+                .expect("calls");
+            assert_eq!(calls, vec!["new"]);
+        });
+    }
+
+    #[test]
     fn nested_dispatch_is_rejected_without_resetting_the_outer_budget() {
         Python::initialize();
         Python::attach(|py| {
@@ -1208,26 +1287,30 @@ mod tests {
         Python::initialize();
         Python::attach(|py| {
             let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
-            py.run(c"async def async_function(event):\n    return None\nclass AsyncCallable:\n    async def __call__(self, event):\n        return None\nclosed = []\nclass Awaitable:\n    def __await__(self):\n        yield None\n    def close(self):\n        closed.append(True)\nclass ReturnsAwaitable:\n    def __call__(self, event):\n        return Awaitable()", None, None)
+            let locals = PyDict::new(py);
+            py.run(c"async def async_function(event):\n    return None\nclass AsyncCallable:\n    async def __call__(self, event):\n        return None\nclosed = []\nclass Awaitable:\n    def __await__(self):\n        yield None\n    def close(self):\n        closed.append(True)\nclass ReturnsAwaitable:\n    def __call__(self, event):\n        return Awaitable()", Some(&locals), None)
                 .expect("async definitions");
-            let async_function = py.eval(c"async_function", None, None).expect("async function");
+            let async_function =
+                py.eval(c"async_function", Some(&locals), None).expect("async function");
             assert!(registry.register(&async_function, None).is_err());
 
-            let callback = py.eval(c"AsyncCallable()", None, None).expect("async callable");
+            let callback =
+                py.eval(c"AsyncCallable()", Some(&locals), None).expect("async callable");
             let handle = registry.register(&callback, None).expect("async callable registration");
             let bytes = event_batch(vec![key(1, handle.token())]);
             registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
             let report = registry.dispatch(None, py).expect("dispatch");
             assert_eq!(report.errors, 1);
 
-            let callback = py.eval(c"ReturnsAwaitable()", None, None).expect("awaitable callback");
+            let callback =
+                py.eval(c"ReturnsAwaitable()", Some(&locals), None).expect("awaitable callback");
             let handle = registry.register(&callback, None).expect("awaitable registration");
             let bytes = event_batch(vec![key(2, handle.token())]);
             registry.enqueue(&PyBytes::new(py, &bytes).into_any()).expect("enqueue");
             let report = registry.dispatch(None, py).expect("dispatch");
             assert_eq!(report.errors, 1);
             let closed = py
-                .eval(c"closed", None, None)
+                .eval(c"closed", Some(&locals), None)
                 .expect("closed value")
                 .extract::<Vec<bool>>()
                 .expect("closed");
