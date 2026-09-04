@@ -58,11 +58,18 @@ export const MEDIA_PROPS = [
   "alt",
   "bounds",
   "fallback",
+  "fit",
+  "crop",
+  "loading",
+  "error",
+  "loadingLabel",
+  "errorLabel",
   "forceCell",
   "profile",
   "capabilities",
   "generation",
   "lease",
+  "partStyles",
 ] as const;
 export const PROGRESS_PROPS = [
   "value",

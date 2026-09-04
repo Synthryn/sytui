@@ -1,15 +1,20 @@
 import {
   CustomSurface as NativeCustomSurface,
+  createElement,
   View as NativeView,
   type UICommonProps,
   type UIElement,
   type UIStyle,
 } from "@sytui/jsx";
-import { cells, mergeLayout, withRole } from "./component-helpers.ts";
-import { cleanProps } from "./component-utils.ts";
+import type { UIPartStyles } from "./component-types.ts";
+import { cells, mergeLayout, mergeUIStyle, withRole } from "./component-helpers.ts";
+import { applyPartStyle, cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
+import { mergeUIClassName } from "./theme.ts";
 import {
   MEDIA_SURFACE_PROTOCOL,
+  MAX_MEDIA_RESOURCE_DIMENSION,
+  MAX_MEDIA_RESOURCE_PIXELS,
   type MediaResourceDescriptor,
   type MediaSource,
 } from "./media-contract.ts";
@@ -45,11 +50,43 @@ export interface MediaBounds {
   readonly rows: number;
 }
 
+/** Object-fit semantics understood by a host-owned image lowerer. */
+export type ImageFit = "contain" | "cover" | "fill" | "none" | "scale-down";
+
+/** Compatibility spelling for media callers that use the generic name. */
+export type MediaFit = ImageFit;
+
+/** A bounded source-space rectangle used when an image needs explicit cropping. */
+export interface ImageCrop {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Compatibility spelling for media callers that use the generic name. */
+export type MediaCrop = ImageCrop;
+
+/** Caller-owned styles for the stable image surface and its two visual paths. */
+export type ImagePartStyles = UIPartStyles<"root" | "content" | "placeholder">;
+
+/** Compatibility spelling for callers that name the surface Media. */
+export type MediaPartStyles = ImagePartStyles;
+
+/** The default fit keeps the complete source visible inside its cell bounds. */
+export const DEFAULT_IMAGE_FIT = "contain" as const;
+
 /** Generic backend-neutral intent shared by media and image aliases. */
 export interface MediaIntent {
   readonly alt: string;
   readonly bounds: MediaBounds;
   readonly fallback?: string;
+  readonly fit?: ImageFit;
+  readonly crop?: ImageCrop;
+  readonly loading?: boolean;
+  readonly error?: string;
+  readonly loadingLabel?: string;
+  readonly errorLabel?: string;
   readonly forceCell?: boolean;
   readonly profile?: MediaProfile;
   readonly source?: MediaResourceDescriptor;
@@ -161,6 +198,7 @@ export interface MediaProps extends UICommonProps, MediaIntent {
   readonly generation?: string;
   /** Optional host lease. Inactive leases always render the text fallback. */
   readonly lease?: MediaLease;
+  readonly partStyles?: ImagePartStyles;
 }
 
 export interface MediaSelectionOptions {
@@ -180,13 +218,25 @@ export function selectMedia(
   const normalizedSource = safeMediaSource(intent.source);
   const normalizedCapabilities = safeCapabilities(options.capabilities);
   const safeBounds = normalizedBounds(intent.bounds);
+  const fit = normalizeImageFit(intent.fit);
+  const crop = normalizeImageCrop(intent.crop, normalizedSource);
   const profile = validProfile(intent.profile) ? intent.profile : undefined;
   const generation = isValidGeneration(options.generation) ? options.generation : undefined;
   const validProfileInput = intent.profile === undefined || profile !== undefined;
+  const validFitInput = intent.fit === undefined || fit !== undefined;
+  const validCropInput = intent.crop === undefined || crop !== undefined;
+  const validLoadingInput = intent.loading === undefined || typeof intent.loading === "boolean";
+  const validErrorInput = intent.error === undefined || typeof intent.error === "string";
   const validForceCellInput =
     intent.forceCell === undefined || typeof intent.forceCell === "boolean";
   return validProfileInput &&
+    validFitInput &&
+    validCropInput &&
+    validLoadingInput &&
+    validErrorInput &&
     validForceCellInput &&
+    intent.loading !== true &&
+    !hasImageError(intent.error) &&
     intent.forceCell !== true &&
     profile !== "cell" &&
     hasValidBounds(intent.bounds) &&
@@ -217,50 +267,72 @@ export const Media = (props: MediaProps): UIElement => {
     generation: requestedGeneration,
     lease,
     fallback = alt,
+    fit: requestedFit,
+    crop: requestedCrop,
+    loading = false,
+    error: requestedError,
+    loadingLabel,
+    errorLabel,
     forceCell,
     profile: requestedProfile,
+    partStyles,
     ...rest
   } = props;
   const safeAlt = boundedAlt(alt);
   const fallbackText = boundedFallback(fallback, safeAlt);
   const safeBounds = normalizedBounds(bounds);
+  const normalizedSource = safeMediaSource(source);
+  const fit = normalizeImageFit(requestedFit);
+  const crop = normalizeImageCrop(requestedCrop, normalizedSource);
+  const error = normalizeImageError(requestedError);
   const canRenderMedia =
     selectMedia(
       {
         alt,
         bounds,
+        crop: requestedCrop,
+        error: requestedError,
+        fit: requestedFit,
         forceCell,
+        loading,
         profile: requestedProfile,
         source,
       },
       { capabilities, generation: requestedGeneration, lease },
     ) === "media";
-  const child = canRenderMedia
-    ? NativeCustomSurface({
-        ...(lease === undefined ? {} : { id: lease.id }),
-        protocol: MEDIA_SURFACE_PROTOCOL,
-        alt: safeAlt,
-      })
-    : Text({ text: fallbackText, tone: "muted" });
-  const description = boundedSemantic(
-    rest.semantics?.description,
-    canRenderMedia ? "image" : "image unavailable",
+  const state = imageState(canRenderMedia, loading, error);
+  const placeholderText = imagePlaceholderText(
+    state,
+    fallbackText,
+    safeAlt,
+    loadingLabel,
+    errorLabel,
+    error,
   );
+  const child =
+    state === "media"
+      ? applyPartStyle(imageSurface(lease, safeAlt, fit, crop), partStyles?.content)
+      : applyPartStyle(Text({ text: placeholderText, tone: "muted" }), partStyles?.placeholder);
+  const description = boundedSemantic(rest.semantics?.description, imageDescription(state, error));
   const semantics = withRole(
     {
       ...rest.semantics,
       name: boundedSemantic(rest.semantics?.name, safeAlt),
       description,
       value: boundedSemantic(rest.semantics?.value, safeAlt),
+      ...(state === "loading" && rest.semantics?.live === undefined ? { live: "polite" } : {}),
+      ...(state === "error" && rest.semantics?.live === undefined ? { live: "assertive" } : {}),
     },
     "region",
     safeAlt,
   );
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   return NativeView(
     cleanProps({
       ...rest,
       children: children === undefined ? child : [child, children],
-      style: mediaStyle(rest.style, safeBounds),
+      className: mergeClassName(rest.className, partStyles?.root?.className),
+      style: mediaStyle(rootStyle, safeBounds),
       semantics,
     }),
   );
@@ -277,11 +349,171 @@ function mediaStyle(style: UIStyle | undefined, bounds: MediaBounds): UIStyle {
   });
 }
 
+function imageSurface(
+  lease: MediaLease | undefined,
+  alt: string,
+  fit: ImageFit | undefined,
+  crop: ImageCrop | undefined,
+): UIElement {
+  const surface = NativeCustomSurface({
+    ...(lease === undefined ? {} : { id: lease.id }),
+    protocol: MEDIA_SURFACE_PROTOCOL,
+    alt,
+  });
+  if (fit === undefined && crop === undefined) return surface;
+  return createElement(
+    "custom-surface",
+    {
+      ...surface.props,
+      ...(fit === undefined ? {} : { fit }),
+      ...(crop === undefined ? {} : { crop }),
+    },
+    surface.children,
+    surface.key,
+  );
+}
+
+type ImageState = "media" | "fallback" | "loading" | "error";
+
+function imageState(
+  canRenderMedia: boolean,
+  loading: boolean,
+  error: string | undefined,
+): ImageState {
+  if (error !== undefined) return "error";
+  if (loading) return "loading";
+  return canRenderMedia ? "media" : "fallback";
+}
+
+function imageDescription(state: ImageState, error: string | undefined): string {
+  switch (state) {
+    case "media":
+      return "image";
+    case "loading":
+      return "image loading";
+    case "error":
+      return error === undefined ? "image unavailable" : boundedAlt(`image error: ${error}`);
+    case "fallback":
+      return "image unavailable";
+  }
+}
+
+function imagePlaceholderText(
+  state: ImageState,
+  fallback: string,
+  alt: string,
+  loadingLabel: unknown,
+  errorLabel: unknown,
+  error: string | undefined,
+): string {
+  if (state === "loading") {
+    return boundedFallback(loadingLabel, `loading: ${alt}`);
+  }
+  if (state === "error") {
+    return boundedFallback(errorLabel, error === undefined ? fallback : `error: ${error}`);
+  }
+  return fallback;
+}
+
+function mergeClassName(source: unknown, root: unknown): string | undefined {
+  return mergeUIClassName(
+    typeof source === "string" ? source : undefined,
+    typeof root === "string" ? root : undefined,
+  );
+}
+
+/** Normalize fit input at the trust boundary without making the backend guess. */
+export function normalizeImageFit(value: unknown): ImageFit | undefined {
+  if (value === undefined) return undefined;
+  return value === "contain" ||
+    value === "cover" ||
+    value === "fill" ||
+    value === "none" ||
+    value === "scale-down"
+    ? value
+    : undefined;
+}
+
+/** Normalize a source crop and keep it inside both public resource bounds and metadata. */
+export function normalizeImageCrop(value: unknown, source?: MediaSource): ImageCrop | undefined {
+  if (value === undefined || !isRecord(value)) {
+    return undefined;
+  }
+  let x: unknown;
+  let y: unknown;
+  let width: unknown;
+  let height: unknown;
+  try {
+    x = value.x;
+    y = value.y;
+    width = value.width;
+    height = value.height;
+  } catch {
+    return undefined;
+  }
+  if (
+    typeof x !== "number" ||
+    typeof y !== "number" ||
+    typeof width !== "number" ||
+    typeof height !== "number" ||
+    !Number.isSafeInteger(x) ||
+    !Number.isSafeInteger(y) ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height)
+  ) {
+    return undefined;
+  }
+  if (
+    x < 0 ||
+    y < 0 ||
+    width < 1 ||
+    height < 1 ||
+    x > MAX_MEDIA_RESOURCE_DIMENSION ||
+    y > MAX_MEDIA_RESOURCE_DIMENSION ||
+    width > MAX_MEDIA_RESOURCE_DIMENSION ||
+    height > MAX_MEDIA_RESOURCE_DIMENSION ||
+    width * height > MAX_MEDIA_RESOURCE_PIXELS ||
+    x + width > MAX_MEDIA_RESOURCE_DIMENSION ||
+    y + height > MAX_MEDIA_RESOURCE_DIMENSION
+  ) {
+    return undefined;
+  }
+  let sourceWidth: number | undefined;
+  let sourceHeight: number | undefined;
+  try {
+    sourceWidth = source?.width;
+    sourceHeight = source?.height;
+  } catch {
+    return undefined;
+  }
+  if (
+    sourceWidth !== undefined &&
+    sourceHeight !== undefined &&
+    (x + width > sourceWidth || y + height > sourceHeight)
+  ) {
+    return undefined;
+  }
+  return Object.freeze({ height, width, x, y });
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeImageError(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.trim().length === 0) return undefined;
+  return boundedAlt(value);
+}
+
+function hasImageError(value: unknown): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 function isValidGeneration(value: unknown): value is string {
   return typeof value === "string" && /^(?:0|[1-9][0-9]{0,19})$/u.test(value);
 }
 
-function boundedFallback(value: string, alt: string): string {
+function boundedFallback(value: unknown, alt: string): string {
   if (typeof value !== "string" || value.trim().length === 0) return alt;
   return boundedAlt(value);
 }

@@ -345,6 +345,7 @@ export type {
   SidebarProps,
   StackProps,
   StatusBarItem,
+  StatusBarRegion,
   StatusBarPartStyles,
   StatusBarProps,
   TabItem,
@@ -398,7 +399,7 @@ export type {
 } from "./extension-slots.ts";
 export { MAX_TOAST_STACK_ITEMS } from "./toast-stack.ts";
 export type { ToastQueueItem, ToastQueueTone } from "@sytui/controllers";
-export type { CheckboxProps } from "./checkbox.ts";
+export type { CheckboxPartStyles, CheckboxProps } from "./checkbox.ts";
 export * from "./media.ts";
 export type { RadioProps } from "./controls.ts";
 export type { RadioGroupItem, RadioGroupProps } from "./radio-group.ts";
@@ -417,7 +418,8 @@ export {
 } from "./catalogue/palette.ts";
 export type { CommandPaletteInspection } from "./catalogue/palette.ts";
 export type { SegmentedControlItem, SegmentedControlProps } from "./segmented-control.ts";
-export type { SelectItem, SelectOption, SelectProps } from "./select.ts";
+export type { SelectItem, SelectOption, SelectPartStyles, SelectProps } from "./select.ts";
+export * from "./transcript-model.ts";
 export type {
   CatalogueComponent,
   ComboboxProps,

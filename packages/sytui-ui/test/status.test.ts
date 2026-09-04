@@ -144,4 +144,57 @@ describe("StatusBar", () => {
       projectUi(shell).nodes.some((node) => node.semantics?.name === "caller-owned status"),
     ).toBe(true);
   });
+
+  it("keeps required and higher-priority statuses while collapsing optional items", () => {
+    const status = StatusBar({
+      columns: 26,
+      items: [
+        { id: "required", label: "req", value: "yes", required: true },
+        { id: "high", label: "h", value: "yes", priority: 10 },
+        { id: "low", label: "low", value: "no", priority: 1 },
+      ],
+    });
+
+    expect(textContent(status)).toContain("req: yes");
+    expect(textContent(status)).toContain("h: yes");
+    expect(textContent(status)).not.toContain("low: no");
+    expect(status.props.semantics).toMatchObject({ value: "3 status items; 1 collapsed" });
+  });
+
+  it("renders explicit regions, no-color cues, replaceable parts, and focusable commands", () => {
+    const status = StatusBar({
+      id: "regions",
+      columns: 80,
+      noColor: true,
+      items: [
+        { id: "left", label: "state", value: "failed", region: "left", tone: "danger" },
+        { id: "center", label: "mode", value: "insert", region: "center", required: true },
+        { id: "right", label: "sync", value: "ok", region: "right", commandId: "sync" },
+      ],
+      partStyles: {
+        left: { className: "left-part" },
+        center: { className: "center-part" },
+        right: { className: "right-part" },
+      },
+    });
+
+    expect(status.children).toHaveLength(3);
+    expect(status.children.map((child) => child.props.label)).toEqual([
+      "status left",
+      "status center",
+      "status right",
+    ]);
+    expect(status.children.map((child) => child.props.className)).toEqual([
+      "left-part",
+      "center-part",
+      "right-part",
+    ]);
+    expect(textContent(status)).toContain("[x] state: failed");
+    expect(textContent(status)).toContain("insert");
+    expect(textContent(status)).toContain("sync: ok");
+    expect(status.children[2]?.children[0]?.props).toMatchObject({
+      semantics: { role: "button", name: "sync" },
+      bindings: [{ commandId: "sync" }],
+    });
+  });
 });

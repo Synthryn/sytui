@@ -54,7 +54,9 @@ export type MenuPartStyles = UIPartStyles<
 >;
 export type DialogPartStyles = UIPartStyles<"root" | "content" | "backdrop">;
 export type PopoverPartStyles = DialogPartStyles;
-export type StatusBarPartStyles = UIPartStyles<"root" | "item" | "value">;
+export type StatusBarPartStyles = UIPartStyles<
+  "root" | "left" | "center" | "right" | "item" | "value" | "separator" | "overflow"
+>;
 export type StatusStatePartStyles = UIPartStyles<"root" | "message" | "description">;
 export type TreePartStyles = UIPartStyles<
   "root" | "node" | "disclosure" | "indent" | "icon" | "label" | "empty"
@@ -233,6 +235,8 @@ export interface MenuProps extends UICommonProps {
   readonly loading?: boolean;
   /** Adds arrow/Home/End routes to the active menu item. */
   readonly navigation?: boolean;
+  /** Maximum number of actionable rows materialized around the active item. */
+  readonly maxVisibleItems?: number;
   /** Optional headless menu selection state. */
   readonly controller?: SelectionController;
   readonly selectCommandId?: string;

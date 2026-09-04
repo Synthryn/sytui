@@ -19,7 +19,12 @@ export { CompactActions } from "./compact-actions.ts";
 export type { CompactActionItem, CompactActionsProps } from "./compact-actions.ts";
 
 export { StatusBar } from "./catalogue/status.ts";
-export type { CatalogueTone, StatusBarItem, StatusBarProps } from "./catalogue/status.ts";
+export type {
+  CatalogueTone,
+  StatusBarItem,
+  StatusBarProps,
+  StatusBarRegion,
+} from "./catalogue/status.ts";
 
 export { Tree } from "./catalogue/tree.ts";
 export type { TreeItem, TreeItemState, TreePartStyles, TreeProps } from "./catalogue/tree.ts";

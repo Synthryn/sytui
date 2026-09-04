@@ -126,6 +126,48 @@ describe("@sytui/ui checkbox", () => {
     });
   });
 
+  it("projects controlled, default, and indeterminate checked states", () => {
+    const unchecked = Checkbox({ label: "default", columns: 20 });
+    const defaultChecked = Checkbox({ label: "initial", defaultChecked: true, columns: 20 });
+    const checked = Checkbox({ label: "checked", checked: true, columns: 20 });
+    const indeterminate = Checkbox({
+      label: "mixed",
+      checked: true,
+      indeterminate: true,
+      columns: 20,
+    });
+
+    expect(unchecked.props).toMatchObject({
+      semantics: { state: { checked: false, disabled: false } },
+    });
+    expect(defaultChecked.props).toMatchObject({ semantics: { state: { checked: true } } });
+    expect(checked.children[0]?.props).toMatchObject({ text: "[x] checked" });
+    expect(indeterminate.props).toMatchObject({
+      semantics: { state: { checked: null, disabled: false }, description: "indeterminate" },
+    });
+    expect(indeterminate.children[0]?.props).toMatchObject({ text: "[-] mixed" });
+  });
+
+  it("keeps a non-colour marker and applies root/content part styles", () => {
+    const checkbox = Checkbox({
+      label: "save",
+      noColor: true,
+      columns: 20,
+      partStyles: {
+        root: { className: "checkbox-root", style: { layout: { gap: 2 } } },
+        content: { className: "checkbox-content" },
+      },
+    });
+
+    expect(checkbox.props.className).toContain("checkbox-root");
+    expect(checkbox.props.className).not.toContain("fg-text");
+    expect(checkbox.props.style).toMatchObject({ layout: { direction: "row", gap: 2 } });
+    expect(checkbox.children[0]?.props).toMatchObject({
+      text: "[ ] save",
+      className: "checkbox-content",
+    });
+  });
+
   it("keeps hover emphasis distinguishable in an ASCII monochrome terminal", () => {
     const checkbox = Checkbox({ id: "hovered", label: "save", columns: 20 });
     const options = {

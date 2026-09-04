@@ -58,6 +58,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     loading = false,
     label = "menu",
     navigation = true,
+    maxVisibleItems,
     controller,
     selectCommandId = "menu.select",
     closeCommandId = "menu.close",
@@ -83,6 +84,12 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
   const surfaceDisabled = menuSurfaceDisabled(loading, items, rootStyle);
   const actionItems = actionableItems(items);
   const activeActionIndex = menuActiveIndex(loading, actionItems, selectedId, selection);
+  const visibleActionRange = menuActionWindow(
+    actionItems,
+    activeActionIndex,
+    maxVisibleItems,
+    loading,
+  );
   const activeItemId = actionItems[activeActionIndex]?.id;
   const activeIndex = actionIndexToItemIndex(items, activeActionIndex);
   const itemKeys = collectionItemKeys(items.map((item) => item.id));
@@ -111,9 +118,11 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     submenuCloseCommandId,
     submenuCommandId,
     typeahead,
+    visibleActionStart: visibleActionRange.start,
+    visibleActionEnd: visibleActionRange.end,
   });
   const visibleChildren = menuVisibleChildren(loading, emptyLabel, renderedItems);
-  const relationships = menuRelationships(rest.id, items, itemKeys, loading);
+  const relationships = menuRelationships(rest.id, items, itemKeys, loading, visibleActionRange);
   const activeLabel = menuActiveLabel(items, activeItemId);
   return NativeView(
     cleanProps({
@@ -182,6 +191,8 @@ interface RenderEntriesOptions {
   readonly submenuCloseCommandId: string;
   readonly submenuCommandId: string;
   readonly typeahead: boolean;
+  readonly visibleActionStart: number;
+  readonly visibleActionEnd: number;
 }
 
 function renderEntries(options: RenderEntriesOptions): UIElement[] {
@@ -197,14 +208,23 @@ function renderEntries(options: RenderEntriesOptions): UIElement[] {
       return;
     }
     if (entryKind === "group") {
-      result.push(renderGroup(item, index, entryOptions));
+      const group = renderGroup(item, index, entryOptions);
+      if (group !== undefined) result.push(group);
       return;
     }
+    if (!menuItemInWindow(entryOptions, options)) return;
     const element = renderItem(item, index, entryOptions);
     result.push(element.item);
     if (element.submenu !== undefined) result.push(element.submenu);
   });
   return result;
+}
+
+function menuItemInWindow(item: RenderEntriesOptions, window: RenderEntriesOptions): boolean {
+  return (
+    item.actionIndexOffset >= window.visibleActionStart &&
+    item.actionIndexOffset < window.visibleActionEnd
+  );
 }
 
 function renderItem(
@@ -382,6 +402,8 @@ function renderSubmenu(
     openSubmenuId: null,
     routedBindings: undefined,
     selection: undefined,
+    visibleActionStart: 0,
+    visibleActionEnd: Number.MAX_SAFE_INTEGER,
   };
   return NativeView(
     cleanProps({
@@ -400,7 +422,11 @@ function renderSubmenu(
   );
 }
 
-function renderGroup(item: MenuItem, index: number, options: RenderEntriesOptions): UIElement {
+function renderGroup(
+  item: MenuItem,
+  index: number,
+  options: RenderEntriesOptions,
+): UIElement | undefined {
   const groupItems = item.items ?? item.submenu ?? item.children ?? [];
   const label = itemLabel(item, "group");
   const groupOptions: RenderEntriesOptions = {
@@ -415,11 +441,13 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
     selection: options.selection,
     selectedId: options.selectedId,
   };
+  const entries = renderEntries(groupOptions);
+  if (entries.length === 0) return undefined;
   const content: UIChild[] = [];
   if (item.label !== undefined && item.label.trim().length > 0) {
     content.push(applyPartStyle(Text({ text: item.label }), options.partStyles?.content));
   }
-  content.push(...renderEntries(groupOptions));
+  content.push(...entries);
   return scopedView(
     cleanProps({
       label,
@@ -431,11 +459,10 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
       semantics: withRole(
         withRelationships(
           {},
-          groupItems
-            .map((candidate, childIndex) =>
-              menuEntryNodeId(options.ownerId, candidate, candidate.id, childIndex),
-            )
-            .filter((id): id is NonNullable<typeof id> => id !== undefined),
+          entries
+            .filter((entry) => entry.kind === "view")
+            .map((entry) => entry.props.id)
+            .filter(isUIKey),
         ),
         "region",
         label,
@@ -446,6 +473,10 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
     item.id,
     index,
   );
+}
+
+function isUIKey(value: unknown): value is UIKey {
+  return typeof value === "string" || typeof value === "number" || typeof value === "bigint";
 }
 
 function renderSeparator(item: MenuItem, index: number, options: RenderEntriesOptions): UIElement {
@@ -726,11 +757,37 @@ function menuRelationships(
   items: readonly MenuItem[],
   itemKeys: readonly (MenuItem["id"] | undefined)[],
   loading: boolean,
+  visibleActionRange: Readonly<{ readonly start: number; readonly end: number }>,
 ): readonly UIKey[] {
   if (loading) return [];
   return items
-    .map((item, index) => menuEntryNodeId(ownerId, item, itemKeys[index], index))
+    .map((item, index) => {
+      const actionStart = actionIndexBefore(items, index);
+      const actionEnd = actionStart + actionableItems([item]).length;
+      const kind = menuItemKind(item);
+      const visible =
+        kind === "separator" ||
+        (actionableItems([item]).length > 0 &&
+          actionStart < visibleActionRange.end &&
+          actionEnd > visibleActionRange.start);
+      return visible ? menuEntryNodeId(ownerId, item, itemKeys[index], index) : undefined;
+    })
     .filter((id): id is NonNullable<typeof id> => id !== undefined);
+}
+
+function menuActionWindow(
+  items: readonly MenuItem[],
+  active: number,
+  requested: number | undefined,
+  loading: boolean,
+): Readonly<{ readonly start: number; readonly end: number }> {
+  const total = loading ? 0 : items.length;
+  if (requested === undefined || requested >= total) return { start: 0, end: total };
+  const maximum = !Number.isSafeInteger(requested) || requested <= 0 ? 1 : requested;
+  if (maximum >= total) return { start: 0, end: total };
+  const anchor = active < 0 || active >= total ? 0 : active;
+  const start = Math.min(Math.max(0, anchor - Math.floor(maximum / 2)), total - maximum);
+  return { start, end: start + maximum };
 }
 
 function matchingMenuSelection(
