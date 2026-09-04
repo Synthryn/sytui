@@ -1,0 +1,419 @@
+import { jsx, View as NativeView, type UIElement } from "@sytui/jsx";
+
+import type { CatalogueComponent } from "./component-types.ts";
+import { fraction, mergeLayout, mergeUIStyle } from "./component-helpers.ts";
+import { applyPartStyle, cleanProps } from "./component-utils.ts";
+import { boundedColumns } from "./catalogue/shell-policy.ts";
+import { withResponsiveColumns } from "./responsive.ts";
+import { Text } from "./controls.ts";
+import { RichText } from "./rich-text.ts";
+import { mergeUIClassName } from "./theme.ts";
+import {
+  blockText,
+  createRichTextBlocksModel,
+  itemText,
+  type RichTextBlockModelItem,
+  type RichTextBlockModelNode,
+  type RichTextBlockPartStyles,
+  type RichTextBlocksModel,
+  type RichTextBlocksProps,
+} from "./rich-text-block-model.ts";
+
+export {
+  MAX_RICH_TEXT_BLOCKS,
+  MAX_RICH_TEXT_BLOCK_DEPTH,
+  MAX_RICH_TEXT_BLOCK_GAP,
+  MAX_RICH_TEXT_BLOCK_ITEMS,
+  createRichTextBlocksModel,
+  copyRichTextBlocks,
+  blockCopyText,
+  blockSearchableText,
+  blockText,
+  itemCopyText,
+  itemSearchableText,
+  itemText,
+} from "./rich-text-block-model.ts";
+export type {
+  RichTextBlock,
+  RichTextBlockKind,
+  RichTextBlockModelItem,
+  RichTextBlockModelNode,
+  RichTextBlockPartStyles,
+  RichTextBlocksModel,
+  RichTextBlocksProps,
+  RichTextListBlock,
+  RichTextListItem,
+  RichTextParagraphBlock,
+  RichTextQuoteBlock,
+} from "./rich-text-block-model.ts";
+
+/** Render structured rich text while retaining the inline model's ranges. */
+export const RichTextBlocks: CatalogueComponent<RichTextBlocksProps> = (
+  props: RichTextBlocksProps,
+): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => RichTextBlocks(resolvedProps));
+  }
+  return renderRichTextBlocks({ ...props, columns: boundedColumns(props.columns) });
+};
+
+function renderRichTextBlocks(props: RichTextBlocksProps): UIElement {
+  const {
+    children,
+    blocks,
+    label: sourceLabel,
+    selectable = true,
+    selection,
+    search,
+    gap = 1,
+    wrap = true,
+    noColor = false,
+    partStyles,
+    columns: _columns,
+    ...rest
+  } = props;
+  const label = boundedLabel(sourceLabel);
+  const model = createRichTextBlocksModel(blocks);
+  const safeSelection = selection === undefined ? undefined : checkedSelection(selection, model);
+  const context: RenderContext = {
+    noColor,
+    partStyles,
+    search,
+    selectable,
+    selection: safeSelection,
+    wrap,
+  };
+  const rootStyle = mergeLayout(rest.style, {
+    direction: "column",
+    width: rest.style?.layout?.width ?? fraction(1),
+    overflow: rest.style?.layout?.overflow ?? "clip",
+    overflowX: rest.style?.layout?.overflowX ?? (wrap ? "clip" : "scroll"),
+    gap: boundedGap(gap),
+  });
+  return NativeView(
+    cleanProps({
+      ...rest,
+      children: [
+        ...model.blocks.map((block, index) => renderBlock(block, index, [index], context)),
+        ...(children === undefined ? [] : [children]),
+      ],
+      className: mergeUIClassName(rest.className, partStyles?.root?.className),
+      label,
+      style: mergeUIStyle(rootStyle, partStyles?.root?.style),
+      semantics: {
+        ...rest.semantics,
+        role: "document",
+        name: rest.semantics?.name ?? label,
+        value: rest.semantics?.value ?? boundedSemanticValue(model.text),
+      },
+    }),
+  );
+}
+
+interface RenderContext {
+  readonly noColor: boolean;
+  readonly partStyles: RichTextBlockPartStyles | undefined;
+  readonly search: RichTextBlocksProps["search"];
+  readonly selectable: boolean;
+  readonly selection: RichTextBlocksProps["selection"];
+  readonly wrap: boolean;
+}
+
+function renderBlock(
+  block: RichTextBlockModelNode,
+  index: number,
+  path: readonly number[],
+  context: RenderContext,
+): UIElement {
+  if (block.kind === "paragraph") return renderParagraph(block, index, path, context);
+  if (block.kind === "list") return renderList(block, index, path, context);
+  return renderQuote(block, index, path, context);
+}
+
+function renderParagraph(
+  block: RichTextBlockModelNode,
+  index: number,
+  path: readonly number[],
+  context: RenderContext,
+): UIElement {
+  const element = jsx(
+    RichText,
+    {
+      label: block.label ?? "paragraph",
+      spans: block.model.spans,
+      selectable: context.selectable,
+      noColor: context.noColor,
+      ...(block.className === undefined
+        ? {}
+        : { className: mergeUIClassName(undefined, block.className) }),
+      ...(context.selection === undefined
+        ? {}
+        : { selection: blockSelection(context.selection, block.model) }),
+      ...(context.search === undefined ? {} : { search: context.search }),
+      style: mergeLayout(block.style, {
+        width: block.style?.layout?.width ?? fraction(1),
+        overflow: block.style?.layout?.overflow ?? (context.wrap ? "clip" : "scroll"),
+        overflowX: block.style?.layout?.overflowX ?? (context.wrap ? "clip" : "scroll"),
+      }),
+    },
+    nodeKey(block, index, path),
+  );
+  return applyPartStyle(element, context.partStyles?.paragraph);
+}
+
+function renderList(
+  block: RichTextBlockModelNode,
+  index: number,
+  path: readonly number[],
+  context: RenderContext,
+): UIElement {
+  const items = block.items.map((item, itemIndex) =>
+    renderListItem(item, itemIndex, [...path, itemIndex], block, context),
+  );
+  const element = jsx(
+    NativeView,
+    cleanProps({
+      children: items,
+      className: block.className,
+      label: block.label ?? (block.ordered ? "ordered list" : "unordered list"),
+      style: mergeLayout(
+        mergeLayout(block.style, {
+          direction: "column",
+          width: block.style?.layout?.width ?? fraction(1),
+          overflow: block.style?.layout?.overflow ?? "clip",
+          overflowX: block.style?.layout?.overflowX ?? (context.wrap ? "clip" : "scroll"),
+        }),
+        { gap: boundedGap(block.gap) },
+      ),
+      semantics: {
+        role: "list",
+        name: block.label ?? (block.ordered ? "ordered list" : "unordered list"),
+        value: boundedSemanticValue(blockText(block)),
+      },
+    }),
+    nodeKey(block, index, path),
+  );
+  return applyPartStyle(element, context.partStyles?.list);
+}
+
+function renderListItem(
+  item: RichTextBlockModelItem,
+  index: number,
+  path: readonly number[],
+  list: RichTextBlockModelNode,
+  context: RenderContext,
+): UIElement {
+  const marker = item.marker ?? defaultListMarker(list, item, index);
+  const markerElement = markerText(marker, path, context);
+  const inline = item.model.spans.length === 0 ? undefined : inlineItem(item, context);
+  const nested = item.blocks.map((block, childIndex) =>
+    renderBlock(block, childIndex, [...path, childIndex], context),
+  );
+  const body = jsx(
+    NativeView,
+    cleanProps({
+      children: [...(inline === undefined ? [] : [inline]), ...nested],
+      style: mergeLayout(undefined, {
+        direction: "column",
+        width: fraction(1),
+        overflow: context.wrap ? "clip" : "scroll",
+      }),
+    }),
+    `rich-text-item-body:${path.join(".")}`,
+  );
+  const element = jsx(
+    NativeView,
+    cleanProps({
+      children: [markerElement, body],
+      className: item.className,
+      label: item.label ?? `list item ${String(index + 1)}`,
+      style: mergeLayout(item.style, {
+        direction: "row",
+        width: item.style?.layout?.width ?? fraction(1),
+        overflow: item.style?.layout?.overflow ?? "clip",
+        overflowX: item.style?.layout?.overflowX ?? (context.wrap ? "clip" : "scroll"),
+      }),
+      semantics: {
+        role: "listitem",
+        name: item.label ?? `list item ${String(index + 1)}`,
+        value: boundedSemanticValue(itemText(item)),
+      },
+    }),
+    `rich-text-item:${path.join(".")}`,
+  );
+  return applyPartStyle(element, context.partStyles?.item);
+}
+
+function renderQuote(
+  block: RichTextBlockModelNode,
+  index: number,
+  path: readonly number[],
+  context: RenderContext,
+): UIElement {
+  const marker = block.marker ?? "│ ";
+  const own =
+    block.model.spans.length === 0
+      ? []
+      : [quoteLine(inlineBlock(block, context), marker, path, context)];
+  const nested = block.blocks.map((child, childIndex) =>
+    quoteLine(
+      renderBlock(child, childIndex, [...path, childIndex], context),
+      marker,
+      [...path, childIndex],
+      context,
+    ),
+  );
+  const element = jsx(
+    NativeView,
+    cleanProps({
+      children: [...own, ...nested],
+      className: block.className,
+      label: block.label ?? "quote",
+      style: mergeLayout(block.style, {
+        direction: "column",
+        width: block.style?.layout?.width ?? fraction(1),
+        overflow: block.style?.layout?.overflow ?? "clip",
+        overflowX: block.style?.layout?.overflowX ?? (context.wrap ? "clip" : "scroll"),
+      }),
+      semantics: {
+        role: "region",
+        name: block.label ?? "quote",
+        value: boundedSemanticValue(blockText(block)),
+      },
+    }),
+    nodeKey(block, index, path),
+  );
+  return applyPartStyle(element, context.partStyles?.quote);
+}
+
+function quoteLine(
+  content: UIElement,
+  marker: string,
+  path: readonly number[],
+  context: RenderContext,
+): UIElement {
+  return jsx(
+    NativeView,
+    cleanProps({
+      children: [markerText(marker, path, context), content],
+      style: mergeLayout(undefined, {
+        direction: "row",
+        width: fraction(1),
+        overflow: context.wrap ? "clip" : "scroll",
+      }),
+    }),
+    `rich-text-quote-line:${path.join(".")}`,
+  );
+}
+
+function markerText(marker: string, path: readonly number[], context: RenderContext): UIElement {
+  return applyPartStyle(
+    jsx(
+      Text,
+      {
+        text: marker,
+        selectable: false,
+        ...(context.noColor ? {} : { tone: "muted" as const }),
+      },
+      `rich-text-marker:${path.join(".")}`,
+    ),
+    context.partStyles?.marker,
+  );
+}
+
+function inlineBlock(block: RichTextBlockModelNode, context: RenderContext): UIElement {
+  return RichText({
+    label: block.label ?? "quote",
+    spans: block.model.spans,
+    selectable: context.selectable,
+    noColor: context.noColor,
+    ...(context.selection === undefined
+      ? {}
+      : { selection: blockSelection(context.selection, block.model) }),
+    ...(context.search === undefined ? {} : { search: context.search }),
+    style: mergeLayout(undefined, {
+      width: fraction(1),
+      overflow: context.wrap ? "clip" : "scroll",
+      overflowX: context.wrap ? "clip" : "scroll",
+    }),
+  });
+}
+
+function inlineItem(item: RichTextBlockModelItem, context: RenderContext): UIElement {
+  return RichText({
+    label: item.label ?? "list item",
+    spans: item.model.spans,
+    selectable: context.selectable,
+    noColor: context.noColor,
+    ...(context.selection === undefined
+      ? {}
+      : { selection: blockSelection(context.selection, item.model) }),
+    ...(context.search === undefined ? {} : { search: context.search }),
+    style: mergeLayout(undefined, {
+      width: fraction(1),
+      overflow: context.wrap ? "clip" : "scroll",
+      overflowX: context.wrap ? "clip" : "scroll",
+    }),
+  });
+}
+
+function defaultListMarker(
+  list: RichTextBlockModelNode,
+  item: RichTextBlockModelItem,
+  index: number,
+): string {
+  const check = item.checked === undefined ? "" : item.checked ? "[x] " : "[ ] ";
+  if (list.marker !== undefined) return `${list.marker}${check}`;
+  return list.ordered ? `${String((list.start ?? 1) + index)}. ${check}` : `- ${check}`;
+}
+
+function blockSelection(
+  selection: NonNullable<RichTextBlocksProps["selection"]>,
+  model: { readonly sourceLength: number },
+): RichTextBlocksProps["selection"] {
+  if (model.sourceLength === 0 || selection.start >= model.sourceLength) return undefined;
+  const end = Math.min(selection.end, model.sourceLength);
+  return end > selection.start ? { start: selection.start, end } : undefined;
+}
+
+function checkedSelection(
+  selection: NonNullable<RichTextBlocksProps["selection"]>,
+  model: RichTextBlocksModel,
+): NonNullable<RichTextBlocksProps["selection"]> {
+  if (
+    !Number.isSafeInteger(selection.start) ||
+    !Number.isSafeInteger(selection.end) ||
+    selection.start < 0 ||
+    selection.end < selection.start ||
+    selection.end > model.sourceLength
+  ) {
+    throw new RangeError("RichText selection must be an ordered bounded source range");
+  }
+  return Object.freeze({ start: selection.start, end: selection.end });
+}
+
+function boundedLabel(value: string | undefined): string {
+  const source = value?.trim() ?? "";
+  return source.length === 0 ? "rich text" : boundedText(source, 4_096);
+}
+
+function boundedSemanticValue(value: string): string {
+  return boundedText(value, 65_536);
+}
+
+function boundedText(value: string, maximum: number): string {
+  if (value.length <= maximum) return value;
+  const result = value.slice(0, maximum);
+  const final = result.charCodeAt(result.length - 1);
+  return final >= 0xd800 && final <= 0xdbff ? result.slice(0, -1) : result;
+}
+
+function boundedGap(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(256, Math.max(0, Math.floor(value)))
+    : 0;
+}
+
+function nodeKey(block: RichTextBlockModelNode, index: number, path: readonly number[]): string {
+  return `rich-text-block:${block.kind}:${String(block.sourceStart)}:${String(block.sourceEnd)}:${path.join(".")}:${String(index)}`;
+}

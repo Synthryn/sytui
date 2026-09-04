@@ -21,6 +21,8 @@ import {
 import { actionBindings, cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import type { CatalogueComponent, TextProps } from "./component-types.ts";
+import { RichTextBlocks } from "./rich-text-blocks.ts";
+import type { RichTextBlock, RichTextBlockPartStyles } from "./rich-text-block-model.ts";
 
 /** Maximum number of inline runs admitted by one RichText surface. */
 export const MAX_RICH_TEXT_RUNS = 512;
@@ -110,6 +112,14 @@ interface RichTextPropsBase extends UICommonProps {
   readonly label?: string;
   /** Mark the whole surface selectable unless a span opts out. */
   readonly selectable?: boolean;
+  /** Suppress generated colour while retaining emphasis and link affordances. */
+  readonly noColor?: boolean;
+  /** Structured block spelling; when supplied it takes precedence over runs. */
+  readonly blocks?: readonly RichTextBlock[];
+  readonly columns?: number;
+  readonly gap?: number;
+  readonly wrap?: boolean;
+  readonly partStyles?: RichTextBlockPartStyles;
   /** Optional source selection used to mark intersecting spans. */
   readonly selection?: RichTextSourceRange;
   /** Optional literal search query or bounded search options. */
@@ -122,11 +132,18 @@ export type RichTextProps = RichTextPropsBase &
         /** Existing run spelling retained for compatibility with catalogue callers. */
         readonly runs: readonly RichTextRun[];
         readonly spans?: readonly RichTextSpan[];
+        readonly blocks?: undefined;
       }
     | {
         /** Inline-span spelling; when supplied it takes precedence over `runs`. */
         readonly runs?: readonly RichTextRun[];
         readonly spans: readonly RichTextSpan[];
+        readonly blocks?: undefined;
+      }
+    | {
+        readonly blocks: readonly RichTextBlock[];
+        readonly runs?: readonly RichTextRun[];
+        readonly spans?: readonly RichTextSpan[];
       }
   );
 
@@ -142,10 +159,32 @@ export const RichText: CatalogueComponent<RichTextProps> = (props: RichTextProps
     runs,
     spans,
     selectable = true,
+    noColor = false,
+    blocks,
+    columns,
+    gap,
+    wrap,
+    partStyles,
     selection,
     search,
     ...rest
   } = props;
+  if (blocks !== undefined) {
+    return RichTextBlocks({
+      ...rest,
+      children,
+      blocks,
+      label,
+      selectable,
+      noColor,
+      columns,
+      gap,
+      wrap,
+      partStyles,
+      selection,
+      search,
+    });
+  }
   const model = createRichTextModel(spans ?? runs ?? []);
   const safeSelection = selection === undefined ? undefined : sourceSelection(selection, model);
   const searchResult =
@@ -158,7 +197,7 @@ export const RichText: CatalogueComponent<RichTextProps> = (props: RichTextProps
       ...rest,
       children: [
         ...model.spans.map((span, index) =>
-          renderSpan(span, index, selectable, safeSelection, matchedSpans.has(index)),
+          renderSpan(span, index, selectable, safeSelection, matchedSpans.has(index), noColor),
         ),
         ...(children === undefined ? [] : [children]),
       ],
@@ -166,7 +205,13 @@ export const RichText: CatalogueComponent<RichTextProps> = (props: RichTextProps
       style: mergeLayout(rest.style, {
         direction: "row",
         width: rest.style?.layout?.width ?? fraction(1),
-        overflow: "clip",
+        overflow: rest.style?.layout?.overflow ?? "clip",
+        ...(rest.style?.layout?.overflowX === undefined
+          ? {}
+          : { overflowX: rest.style.layout.overflowX }),
+        ...(rest.style?.layout?.overflowY === undefined
+          ? {}
+          : { overflowY: rest.style.layout.overflowY }),
       }),
       semantics: {
         ...withRole(rest.semantics, "document", safeLabel),
@@ -374,17 +419,18 @@ function renderSpan(
   selectable: boolean,
   selection: RichTextSourceRange | undefined,
   searchMatch: boolean,
+  noColor: boolean,
 ): UIElement {
   const selected =
     selection !== undefined && span.sourceStart < selection.end && selection.start < span.sourceEnd;
   const link = span.kind === "link" ? linkHref(span) : undefined;
-  const style = spanStyle(span, selected, searchMatch);
+  const style = spanStyle(span, selected, searchMatch, noColor);
   const text = Text({
     text: span.text,
     selectable: selectable && span.selectable !== false,
     ...(span.className === undefined ? {} : { className: span.className }),
     ...(style === undefined ? {} : { style }),
-    ...(span.tone === undefined ? {} : { tone: span.tone }),
+    ...(span.tone === undefined || noColor ? {} : { tone: span.tone }),
     ...(link === undefined
       ? {}
       : {
@@ -421,11 +467,12 @@ function spanStyle(
   span: RichTextModelSpan,
   selected: boolean,
   searchMatch: boolean,
+  noColor: boolean,
 ): UIStyle | undefined {
   let style = span.style;
   if (span.kind === "link") {
     style = mergePaint(style, {
-      foreground: style?.paint?.foreground ?? "accent",
+      ...(noColor ? {} : { foreground: style?.paint?.foreground ?? "accent" }),
       emphasis: appendEmphasis(style?.paint?.emphasis, "underline"),
     });
   } else if (span.kind === "code") {
@@ -437,7 +484,7 @@ function spanStyle(
   }
   if (selected) {
     style = mergePaint(style, {
-      background: "selection",
+      ...(noColor ? {} : { background: "selection" }),
       emphasis: appendEmphasis(style?.paint?.emphasis, "inverse"),
     });
   } else if (searchMatch) {
