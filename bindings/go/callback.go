@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -95,6 +96,7 @@ type CallbackRegistry struct {
 	dispatching    bool
 	lastError      string
 	wake           chan struct{}
+	dispatchWake   chan struct{}
 	workerStarted  bool
 	workerDone     chan struct{}
 	workerCancel   context.CancelFunc
@@ -120,6 +122,7 @@ func NewCallbackRegistry(options ...CallbackOptions) (*CallbackRegistry, error) 
 		maxPending:     selected.MaxPending,
 		maxPerDispatch: selected.MaxPerDispatch,
 		wake:           make(chan struct{}, 1),
+		dispatchWake:   make(chan struct{}, 1),
 	}, nil
 }
 
@@ -262,7 +265,8 @@ func (r *CallbackRegistry) EnqueueEvents(bytes []byte) (DispatchReport, error) {
 }
 
 // Dispatch invokes at most the configured callback budget. With no argument,
-// or with zero, the configured default is used.
+// or with zero, the configured default is used. Cancellation is checked before
+// each callback; an invocation already in progress is not interrupted.
 func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (DispatchReport, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -278,7 +282,7 @@ func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (Dispat
 	}
 	if r.dispatching {
 		r.mu.Unlock()
-		return DispatchReport{}, ErrDispatchActive
+		return r.finishReport(DispatchReport{}), ErrDispatchActive
 	}
 	r.dispatching = true
 	r.mu.Unlock()
@@ -286,6 +290,7 @@ func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (Dispat
 		r.mu.Lock()
 		r.dispatching = false
 		r.mu.Unlock()
+		r.signalDispatch()
 	}()
 
 	var report DispatchReport
@@ -315,22 +320,37 @@ func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (Dispat
 }
 
 // DispatchEvents admits and dispatches one batch in the calling Go goroutine.
+// The limit and context are checked before admission. If cancellation or a
+// concurrent dispatcher wins after admission, admitted events remain queued;
+// the returned report still includes both admission and partial dispatch.
 func (r *CallbackRegistry) DispatchEvents(ctx context.Context, bytes []byte, maximum ...int) (DispatchReport, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, err := dispatchLimit(maximum); err != nil {
+		return DispatchReport{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return DispatchReport{}, err
+	}
 	report, err := r.Enqueue(bytes)
 	if err != nil {
 		return DispatchReport{}, err
 	}
 	dispatched, err := r.Dispatch(ctx, maximum...)
-	if err != nil {
-		return dispatched, err
+	return mergeDispatchReports(report, dispatched), err
+}
+
+func mergeDispatchReports(admitted, dispatched DispatchReport) DispatchReport {
+	admitted.Ignored += dispatched.Ignored
+	admitted.Dispatched += dispatched.Dispatched
+	admitted.Errors += dispatched.Errors
+	if dispatched.LastError != "" {
+		admitted.LastError = dispatched.LastError
 	}
-	report.Ignored += dispatched.Ignored
-	report.Dispatched = dispatched.Dispatched
-	report.Errors = dispatched.Errors
-	report.LastError = dispatched.LastError
-	report.Queued = dispatched.Queued
-	report.Pending = dispatched.Pending
-	return report, nil
+	admitted.Queued = dispatched.Queued
+	admitted.Pending = dispatched.Pending
+	return admitted
 }
 
 func dispatchLimit(values []int) (int, error) {
@@ -390,6 +410,13 @@ func (r *CallbackRegistry) signal() {
 	}
 }
 
+func (r *CallbackRegistry) signalDispatch() {
+	select {
+	case r.dispatchWake <- struct{}{}:
+	default:
+	}
+}
+
 // Start runs bounded callback dispatch on one Go-owned goroutine until ctx is
 // canceled or the registry is closed.
 func (r *CallbackRegistry) Start(ctx context.Context) error {
@@ -412,7 +439,15 @@ func (r *CallbackRegistry) Start(ctx context.Context) error {
 	done := r.workerDone
 	r.mu.Unlock()
 	go func() {
-		defer close(done)
+		defer func() {
+			r.mu.Lock()
+			if r.workerDone == done {
+				r.workerStarted = false
+				r.workerCancel = nil
+			}
+			r.mu.Unlock()
+			close(done)
+		}()
 		for {
 			select {
 			case <-workerContext.Done():
@@ -422,6 +457,14 @@ func (r *CallbackRegistry) Start(ctx context.Context) error {
 			for {
 				report, err := r.Dispatch(workerContext)
 				if err != nil {
+					if errors.Is(err, ErrDispatchActive) {
+						select {
+						case <-workerContext.Done():
+							return
+						case <-r.dispatchWake:
+							continue
+						}
+					}
 					return
 				}
 				if report.Pending == 0 {
@@ -481,13 +524,7 @@ func (r *CallbackRegistry) Cancel(token uint64) bool {
 		return false
 	}
 	delete(r.entries, token)
-	queue := r.queue[:0]
-	for _, work := range r.queue {
-		if work.entry != entry {
-			queue = append(queue, work)
-		}
-	}
-	r.queue = queue
+	r.removeQueuedLocked(entry)
 	entry.cancelled.Store(true)
 	r.mu.Unlock()
 	return true
@@ -544,6 +581,12 @@ func (r *CallbackRegistry) ClearError() {
 	r.mu.Lock()
 	r.lastError = ""
 	r.mu.Unlock()
+}
+
+func (r *CallbackRegistry) removeQueuedLocked(entry *callbackEntry) {
+	r.queue = slices.DeleteFunc(r.queue, func(work callbackWork) bool {
+		return work.entry == entry
+	})
 }
 
 func targetsEqual(left, right *Target) bool {
@@ -609,13 +652,7 @@ func (h *CallbackHandle) Cancel() bool {
 		return false
 	}
 	delete(r.entries, h.token)
-	queue := r.queue[:0]
-	for _, work := range r.queue {
-		if work.entry != h.entry {
-			queue = append(queue, work)
-		}
-	}
-	r.queue = queue
+	r.removeQueuedLocked(h.entry)
 	h.entry.cancelled.Store(true)
 	r.mu.Unlock()
 	return true

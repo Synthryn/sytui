@@ -111,6 +111,39 @@ func TestCallbackCancellationDropsQueuedEvents(t *testing.T) {
 	}
 }
 
+func TestDispatchEventsPreflightsAndReportsAdmissionOnContention(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPending: 4, MaxPerDispatch: 1})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	handle, err := registry.RegisterWithToken(12, func(Event) {})
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	report, err := registry.DispatchEvents(cancelled, keyEventBatch(1, handle.Token()), 1)
+	if !errors.Is(err, context.Canceled) || report.Accepted != 0 || registry.Pending() != 0 {
+		t.Fatalf("pre-cancelled dispatch = %+v, %v, pending=%d", report, err, registry.Pending())
+	}
+	if _, err := registry.DispatchEvents(context.Background(), keyEventBatch(2, handle.Token()), -1); !errors.Is(err, ErrInvalidLimit) || registry.Pending() != 0 {
+		t.Fatalf("invalid limit admission = %v, pending=%d", err, registry.Pending())
+	}
+	registry.mu.Lock()
+	registry.dispatching = true
+	registry.mu.Unlock()
+	report, err = registry.DispatchEvents(context.Background(), keyEventBatch(3, handle.Token()), 1)
+	registry.mu.Lock()
+	registry.dispatching = false
+	registry.mu.Unlock()
+	if !errors.Is(err, ErrDispatchActive) || report.Accepted != 1 || report.Pending != 1 {
+		t.Fatalf("contended dispatch = %+v, %v", report, err)
+	}
+	if report, err := registry.Dispatch(context.Background(), 1); err != nil || report.Dispatched != 1 {
+		t.Fatalf("admitted event dispatch = %+v, %v", report, err)
+	}
+}
+
 func TestCallbackHandleDoesNotCancelReplacement(t *testing.T) {
 	registry, err := NewCallbackRegistry()
 	if err != nil {
@@ -173,6 +206,45 @@ func TestCallbackTargetFiltersOnlyWhenRegistered(t *testing.T) {
 	}
 }
 
+func TestCallbackCancellationClearsRemovedQueueTail(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPending: 4})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	first, err := registry.RegisterWithToken(51, func(Event) {})
+	if err != nil {
+		t.Fatalf("register first callback: %v", err)
+	}
+	second, err := registry.RegisterWithToken(52, func(Event) {})
+	if err != nil {
+		t.Fatalf("register second callback: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(1, first.Token())); err != nil {
+		t.Fatalf("enqueue first callback: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(2, second.Token())); err != nil {
+		t.Fatalf("enqueue second callback: %v", err)
+	}
+	registry.mu.Lock()
+	capacity := cap(registry.queue)
+	registry.mu.Unlock()
+	if !first.Cancel() {
+		t.Fatal("cancel first callback")
+	}
+	registry.mu.Lock()
+	for _, work := range registry.queue[len(registry.queue):capacity] {
+		if work != (callbackWork{}) {
+			registry.mu.Unlock()
+			t.Fatal("removed callback remained in queue backing storage")
+		}
+	}
+	registry.mu.Unlock()
+	if _, err := registry.Dispatch(context.Background(), 1); err != nil {
+		t.Fatalf("dispatch surviving callback: %v", err)
+	}
+	second.Cancel()
+}
+
 func TestCallbackWorkerRunsOnGoGoroutineAndCloses(t *testing.T) {
 	registry, err := NewCallbackRegistry(CallbackOptions{MaxPerDispatch: 1})
 	if err != nil {
@@ -204,5 +276,79 @@ func TestCallbackWorkerRunsOnGoGoroutineAndCloses(t *testing.T) {
 	}
 	if !registry.Closed() {
 		t.Fatal("registry is not closed")
+	}
+}
+
+func TestCallbackWorkerRearmsAfterContentionAndContextExit(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPending: 8, MaxPerDispatch: 1})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	defer registry.Close()
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	delivered := make(chan uint64, 4)
+	var calls atomic.Int32
+	handle, err := registry.RegisterWithToken(61, func(event Event) {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		delivered <- event.Sequence
+	})
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := registry.Start(ctx); err != nil {
+		t.Fatalf("start worker: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(1, handle.Token())); err != nil {
+		t.Fatalf("enqueue first event: %v", err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not enter first callback")
+	}
+	if _, err := registry.Enqueue(keyEventBatch(2, handle.Token())); err != nil {
+		t.Fatalf("enqueue contended event: %v", err)
+	}
+	if _, err := registry.Dispatch(ctx, 1); !errors.Is(err, ErrDispatchActive) {
+		t.Fatalf("contending dispatch error = %v", err)
+	}
+	close(release)
+	for expected := uint64(1); expected <= 2; expected++ {
+		select {
+		case sequence := <-delivered:
+			if sequence != expected {
+				t.Fatalf("delivered sequence = %d, want %d", sequence, expected)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("worker did not deliver sequence %d", expected)
+		}
+	}
+	cancel()
+	done := registry.Done()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not stop after context cancellation")
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	if err := registry.Start(ctx); err != nil {
+		t.Fatalf("restart worker: %v", err)
+	}
+	if _, err := registry.Enqueue(keyEventBatch(3, handle.Token())); err != nil {
+		t.Fatalf("enqueue after restart: %v", err)
+	}
+	select {
+	case sequence := <-delivered:
+		if sequence != 3 {
+			t.Fatalf("restarted worker delivered sequence = %d", sequence)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("restarted worker did not deliver callback")
 	}
 }
