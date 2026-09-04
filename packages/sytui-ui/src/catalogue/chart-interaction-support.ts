@@ -190,6 +190,15 @@ export function preferredDatumId(
   return focusOrder[0] ?? null;
 }
 
+export function requestedDatumId(
+  datums: readonly ChartInteractionDatum[],
+  requested: UIKey | null | undefined,
+): string | null {
+  if (requested === undefined || requested === null) return null;
+  const datum = resolveChartDatumById(datums, requested);
+  return datum === undefined || datum.disabled ? null : datum.id;
+}
+
 export function resolveChartDatumById(
   datums: readonly ChartInteractionDatum[],
   target: UIKey | null | undefined,

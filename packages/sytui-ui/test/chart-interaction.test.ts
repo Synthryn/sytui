@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Chart } from "../src/catalogue/chart.ts";
+import { dispatchControllerAction } from "../src/controllers.ts";
 import {
   ChartInteractionController,
   createChartInteractionModel,
@@ -11,6 +12,12 @@ import {
   type ChartInteractionDatum,
 } from "../src/catalogue/chart-interaction.ts";
 import { normalizeChart } from "../src/catalogue/chart-model.ts";
+import {
+  lowerSemanticTree,
+  type UIActionContext,
+  type UIElement,
+  type UIPropValue,
+} from "@sytui/jsx";
 
 function model() {
   return normalizeChart([
@@ -170,4 +177,164 @@ describe("chart interaction", () => {
     );
     expect(controller.snapshot.datums[0]?.value).toBe(4);
   });
+
+  it("preserves projected datum identity through programmatic and off-origin pointer routes", () => {
+    const controller = new ChartInteractionController(model());
+    const sceneResult = lowerSemanticTree(Chart({ id: "chart", columns: 20, model: model() }), {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 8 },
+    });
+    const scene = requireScene(sceneResult);
+    const second = requireSceneNode(scene, "two");
+    const binding = requireSceneBinding(second, "chart.select");
+    const context: UIActionContext = {
+      actionId: binding.actionId,
+      commandId: binding.commandId,
+      inputRoute: "programmatic",
+      nodeId: second.id,
+    };
+
+    expect(dispatchControllerAction(controller, context)).toMatchObject({
+      ok: true,
+      value: { datumId: "two" },
+    });
+    expect(controller.snapshot.selectedId).toBe("two");
+
+    const pointerContext: UIActionContext = {
+      ...context,
+      button: "primary",
+      gesture: "activate",
+      inputRoute: "pointer",
+      pointer: {
+        dx: 0,
+        dy: 0,
+        modifiers: [],
+        phase: "release",
+        x: 999,
+        y: 999,
+      },
+    };
+    expect(dispatchControllerAction(controller, pointerContext)).toMatchObject({
+      ok: true,
+      value: { datumId: "two" },
+    });
+    expect(controller.snapshot.selectedId).toBe("two");
+  });
+
+  it("uses a supplied controller as the sole chart authority", () => {
+    const controller = new ChartInteractionController(model(), {
+      valueSuffix: "%",
+      width: 20,
+      height: 8,
+      tooltip: { timing: { reducedMotion: true } },
+    });
+    controller.select("two");
+    controller.openTooltip();
+    const initial = Chart({ interaction: controller });
+    expect(initial.props.semantics).toMatchObject({ value: "one: 1%, two: 2%, disabled: 3%" });
+    expect(JSON.stringify(initial.children)).toContain("two: 2%");
+    expect(requireLastChild(initial).props.anchorId).toMatch(
+      /^sytui-chart-instance-\d+:chart-point:key-two$/u,
+    );
+
+    const anchored = Chart({ id: "chart", interaction: controller });
+    expect(requireLastChild(anchored).props.anchorId).toBe("chart:chart-point:key-two");
+
+    const replacement = normalizeChart([
+      {
+        id: "replacement",
+        kind: "line",
+        points: [
+          { id: "new", label: "new", value: 9 },
+          { id: "other", label: "other", value: 4 },
+        ],
+      },
+    ]);
+    controller.setModel(replacement, {
+      activeId: "new",
+      focusedId: "other",
+      selectedId: "other",
+      width: 12,
+      height: 3,
+    });
+    expect(controller.snapshot.geometry.domain.y.max).toBe(9);
+    expect(controller.snapshot.activeId).toBe("new");
+    expect(controller.snapshot.focusedId).toBe("other");
+    expect(controller.snapshot.selectedId).toBe("other");
+    const updated = Chart({ interaction: controller });
+    expect(updated.props.semantics).toMatchObject({ value: "new: 9%, other: 4%" });
+    expect(JSON.stringify(updated.children)).toContain("other: 4%");
+
+    controller.hover("other");
+    const disabled = normalizeChart([
+      {
+        id: "replacement",
+        kind: "line",
+        points: [{ id: "other", label: "other", value: 4, disabled: true }],
+      },
+    ]);
+    controller.setModel(disabled);
+    expect(controller.snapshot.hoveredId).toBe(null);
+  });
+
+  it("qualifies action identities for duplicate point IDs across series", () => {
+    const chartModel = normalizeChart([
+      { id: "first", kind: "line", points: [{ id: "same", value: 1 }] },
+      { id: "second", kind: "line", points: [{ id: "same", value: 2 }] },
+    ]);
+    const chart = Chart({ columns: 20, id: "multi", model: chartModel });
+    const ids = chart.children.map((child) => childActionId(child, "chart.select"));
+
+    expect(ids).toEqual(["first:same", "second:same"]);
+  });
 });
+
+type LoweredScene = Extract<ReturnType<typeof lowerSemanticTree>, { readonly ok: true }>["value"];
+
+function requireScene(result: ReturnType<typeof lowerSemanticTree>): LoweredScene {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireSceneNode(scene: LoweredScene, name: string): LoweredScene["nodes"][number] {
+  const node = scene.nodes.find((candidate) => candidate.semantics?.name === name);
+  if (node === undefined) throw new Error(`missing chart datum ${name}`);
+  return node;
+}
+
+function requireSceneBinding(
+  node: LoweredScene["nodes"][number],
+  commandId: string,
+): LoweredScene["nodes"][number]["bindings"][number] {
+  const binding = node.bindings.find((candidate) => candidate.commandId === commandId);
+  if (binding === undefined || binding.actionId === undefined) {
+    throw new Error(`missing ${commandId} binding`);
+  }
+  return binding;
+}
+
+function childActionId(child: UIElement, commandId: string): UIPropValue {
+  const bindings = child.props["bindings"];
+  if (!isPropArray(bindings)) throw new Error("missing chart datum bindings");
+  const binding = bindings
+    .map((value) => propRecord(value))
+    .find((value) => value?.commandId === commandId);
+  if (binding?.actionId === undefined) throw new Error(`missing ${commandId} action`);
+  return binding.actionId;
+}
+
+function isPropArray(value: UIPropValue | undefined): value is readonly UIPropValue[] {
+  return Array.isArray(value);
+}
+
+function propRecord(value: UIPropValue | undefined): Readonly<Record<string, UIPropValue>> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
+}
+
+function requireLastChild(element: UIElement): UIElement {
+  const child = element.children.at(-1);
+  if (child === undefined) throw new Error("missing chart tooltip");
+  return child;
+}

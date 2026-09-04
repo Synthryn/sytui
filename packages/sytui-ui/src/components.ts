@@ -84,6 +84,7 @@ export type {
 export type {
   AppShellProps,
   CatalogueTone,
+  ChartInteractionPartStyles,
   ChartPartStyles,
   ChartPoint,
   ChartProps,

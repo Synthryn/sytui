@@ -155,6 +155,7 @@ import {
 } from "@sytui/controllers";
 import type { UIActionContext, UIKey } from "@sytui/jsx";
 import { collectionActionIdForNode, collectionItemKeys } from "./component-utils.ts";
+import { chartInteractionIndexForAction } from "./chart-action-support.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const DECIMAL_IDENTIFIER = /^(?:0|[1-9][0-9]*)$/u;
@@ -476,11 +477,12 @@ function controllerInputTarget(
   const selectionIndex = isSelectionSnapshot(snapshot)
     ? selectionIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
+  const chartIndex = chartInteractionIndexForAction(snapshot, context.actionId);
   const treeIndex = isTreeSnapshot(snapshot)
     ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
   return {
-    actionIndex: options.index ?? selectionIndex ?? treeIndex,
+    actionIndex: options.index ?? selectionIndex ?? chartIndex ?? treeIndex,
     treeItemId: isTreeSnapshot(snapshot)
       ? treeItemIdForAction(snapshot, context.actionId, context.nodeId)
       : undefined,
@@ -540,18 +542,13 @@ function keyboardControllerInput(
     return { kind: "command", commandId, sourceId: context.nodeId };
   }
   if (
-    isSelectionOrTreeSnapshot(snapshot) &&
+    (isSelectionOrTreeSnapshot(snapshot) || context.commandId.startsWith("chart.")) &&
     target.actionIndex !== undefined &&
     isActivationKey(key)
   ) {
     return {
       kind: "command",
-      commandId:
-        context.commandId === "menu.submenu.open" || context.commandId === "menu.submenu.close"
-          ? context.commandId
-          : isTreeSnapshot(snapshot)
-            ? "tree.select"
-            : "selection.select",
+      commandId: controllerCommandId(context.commandId, snapshot, target.actionIndex),
       index: target.actionIndex,
       ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     };

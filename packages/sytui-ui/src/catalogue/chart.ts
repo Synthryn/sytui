@@ -11,6 +11,7 @@ import {
   mergeInteraction,
   mergeLayout,
   mergeUIStyle,
+  cells,
   withRelationships,
   withRole,
   withSelection,
@@ -38,15 +39,14 @@ import {
   type ChartPoint as ChartModelPoint,
 } from "./chart-model.ts";
 import {
-  createChartInteractionModel,
   type ChartInteractionController,
   type ChartInteractionDatum,
   type ChartInteractionModel,
-  type ChartInteractionSnapshot,
   type ChartInteractionSelectionState,
   type ChartTooltipState,
   type ChartTooltipOptions,
 } from "./chart-interaction.ts";
+import { chartAuthority } from "./chart-authority.ts";
 import { Popover } from "../overlays.ts";
 import { tooltipContentSemantics } from "../tooltip.ts";
 import { chartRootBindings } from "./chart-interaction-support.ts";
@@ -92,6 +92,9 @@ export type {
 } from "./chart-renderer.ts";
 export type ChartInteractionPartStyles = UIPartStyles<"target" | "focus" | "selection" | "tooltip">;
 export type ChartPartStyles = ChartRendererPartStyles & ChartInteractionPartStyles;
+
+const generatedChartOwnerIds = new WeakMap<object, string>();
+let nextGeneratedChartOwnerId = 0n;
 
 export interface ChartPoint {
   readonly id: UIKey;
@@ -142,9 +145,14 @@ export interface ChartProps extends UICommonProps {
 
 /** A text-first bar chart that switches to a linear value summary when narrow. */
 export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElement => {
+  const ownerId = chartOwnerId(props);
   if (props.columns === undefined) {
-    return withResponsiveColumns(props, (resolvedProps) => Chart(resolvedProps));
+    return withResponsiveColumns(props, (resolvedProps) => renderChart(resolvedProps, ownerId));
   }
+  return renderChart(props, ownerId);
+};
+
+function renderChart(props: ChartProps, ownerId: UIKey): UIElement {
   const {
     children,
     points: sourcePoints,
@@ -190,51 +198,52 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
   const safeFilteredLabel = sanitizeChartText(filteredLabel, 256, "filtered data");
   const model = chartModel(sourceModel, sourceSeries, sourcePoints, safeLabel, rest.id);
   const boundedModel = decimateChartModel(model, { maxInputPoints, maxOutputPoints });
-  const normalized = renderPoints(boundedModel);
-  const interactionState = interactionSnapshot(interactionController);
-  const observedMax = normalized.reduce((maximum, point) => Math.max(maximum, point.value), 0);
-  const scale = Math.max(1, finiteValue(maxValue ?? observedMax));
-  const compact = safeColumns < NARROW_COLUMNS;
-  const barWidth = chartBarWidth(safeColumns, width);
-  const cellHeight = height ?? chartFallbackHeight(boundedModel, maxRows);
-  const surfaceDisabled = chartDisabled(
+  const authority = chartAuthority({
+    activeId,
+    boundedModel,
+    columns: safeColumns,
     disabled,
-    mergeUIStyle(rest.style, partStyles?.root?.style),
-    rest.semantics,
-  );
-  const interactionEnabled =
-    interactive || interactionController !== undefined || selection !== undefined;
-  const interaction = chartInteractionModelFor(boundedModel, {
-    activeId: preferredInteraction(interactionState?.activeId, activeId),
-    disabled: surfaceDisabled,
-    focusedId: preferredInteraction(interactionState?.focusedId, focusedId),
-    height: cellHeight,
-    hoveredId: interactionState?.hoveredId,
-    selectedId: preferredInteraction(interactionState?.selectedId, selectedId),
-    selectedIds: preferredInteraction(interactionState?.selectedIds, selectedIds),
+    focusedId,
+    height,
+    interaction: interactionController,
+    interactive,
+    maxRows,
+    partStyles,
+    selectedId,
+    selectedIds,
     selection,
-    requested: interactionEnabled,
+    semantics: rest.semantics,
+    style: rest.style,
     tooltip,
     valueSuffix: safeValueSuffix,
-    width: safeColumns,
   });
+  const renderModel = authority.model;
+  const renderWidth = authority.width;
+  const renderHeight = authority.height;
+  const renderValueSuffix = authority.valueSuffix;
+  const normalized = renderPoints(renderModel);
+  const observedMax = normalized.reduce((maximum, point) => Math.max(maximum, point.value), 0);
+  const scale = Math.max(1, finiteValue(maxValue ?? observedMax));
+  const compact = renderWidth < NARROW_COLUMNS;
+  const barWidth = chartBarWidth(renderWidth, width);
   const visual = chartVisual({
-    boundedModel,
+    boundedModel: renderModel,
     barWidth,
     compact,
     customPaint,
     emptyLabel: safeEmptyLabel,
     filteredLabel: safeFilteredLabel,
     forceCell,
-    height: cellHeight,
+    height: renderHeight,
     invalidLabel: safeInvalidLabel,
     maxRows,
     mode,
     normalized,
-    interaction,
-    interactionEnabled,
-    tooltip: interactionState?.tooltip,
-    ownerId: rest.id,
+    interaction: authority.interaction,
+    interactionEnabled: authority.enabled,
+    surfaceDisabled: authority.disabled,
+    tooltip: authority.state?.tooltip,
+    ownerId,
     partStyles,
     profile,
     scale,
@@ -242,39 +251,43 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
     showLegend,
     showValues,
     unicodeProfile,
-    valueSuffix: safeValueSuffix,
-    width: safeColumns,
+    valueSuffix: renderValueSuffix,
+    width: renderWidth,
   });
   return renderChartRoot({
     children,
     label: safeLabel,
     normalized,
+    ownerId,
     partStyles,
     rest,
-    surfaceDisabled,
+    surfaceDisabled: authority.disabled,
     visual,
   });
-};
+}
 
 interface ChartRootOptions {
   readonly children: ChartProps["children"];
   readonly label: string;
   readonly normalized: readonly RenderPoint[];
+  readonly ownerId: UIKey;
   readonly partStyles: ChartPartStyles | undefined;
   readonly rest: UICommonProps;
   readonly surfaceDisabled: boolean;
   readonly visual: ChartVisual;
 }
 function renderChartRoot(options: ChartRootOptions): UIElement {
-  const { children, label, normalized, partStyles, rest, surfaceDisabled, visual } = options;
+  const { children, label, normalized, ownerId, partStyles, rest, surfaceDisabled, visual } =
+    options;
   const pointIds = visual.pointRelationships
     ? normalized
-        .map((point, index) => scopedNodeId(rest.id, "chart-point", point.id, index))
+        .map((point, index) => scopedNodeId(ownerId, "chart-point", point.id, index))
         .filter((id): id is NonNullable<typeof id> => id !== undefined)
     : [];
   return NativeView(
     cleanProps({
       ...rest,
+      id: rest.id ?? ownerId,
       children: children === undefined ? visual.rows : [...visual.rows, children],
       label,
       className: mergeUIClassName(rest.className, partStyles?.root?.className),
@@ -291,48 +304,19 @@ function renderChartRoot(options: ChartRootOptions): UIElement {
   );
 }
 
-interface ChartInteractionRenderOptions extends ChartInteractionSelectionState {
-  readonly disabled: boolean;
-  readonly height: number;
-  readonly requested: boolean;
-  readonly selection: ChartProps["selection"];
-  readonly tooltip: ChartProps["tooltip"];
-  readonly valueSuffix: string;
-  readonly width: number;
-}
-
-function chartInteractionModelFor(
-  model: ChartModel,
-  options: ChartInteractionRenderOptions,
-): ChartInteractionModel | undefined {
-  if (!options.requested) return undefined;
-  const selection = selectionState(options.selection);
-  return createChartInteractionModel(model, {
-    activeId: options.activeId === undefined ? selection.activeId : options.activeId,
-    disabled: options.disabled,
-    focusedId: options.focusedId === undefined ? selection.focusedId : options.focusedId,
-    height: options.height,
-    hoveredId: options.hoveredId,
-    selectedId: options.selectedId === undefined ? selection.selectedId : options.selectedId,
-    selectedIds: options.selectedIds === undefined ? selection.selectedIds : options.selectedIds,
-    tooltip: resolvedChartTooltip(options.tooltip),
-    valueSuffix: options.valueSuffix,
-    width: options.width,
-  });
-}
-
 interface ChartPointRenderOptions {
   readonly compact: boolean;
   readonly barWidth: number;
   readonly scale: number;
   readonly valueSuffix: string;
   readonly showValues: boolean;
-  readonly ownerId: UIKey | undefined;
+  readonly ownerId: UIKey;
   readonly index: number;
   readonly columns: number;
   readonly profile: ChartUnicodeProfile | undefined;
   readonly datum: ChartInteractionDatum | undefined;
   readonly interactionEnabled: boolean;
+  readonly surfaceDisabled: boolean;
   readonly focused: boolean;
   readonly selected: boolean;
 }
@@ -403,10 +387,11 @@ interface ChartVisualInput {
   readonly invalidLabel: string;
   readonly interaction: ChartInteractionModel | undefined;
   readonly interactionEnabled: boolean;
+  readonly surfaceDisabled: boolean;
   readonly maxRows: number | undefined;
   readonly mode: ChartCellMode | undefined;
   readonly normalized: readonly RenderPoint[];
-  readonly ownerId: UIKey | undefined;
+  readonly ownerId: UIKey;
   readonly partStyles: ChartPartStyles | undefined;
   readonly profile: ChartProfile | undefined;
   readonly scale: number;
@@ -434,7 +419,7 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
   const cellOnly = input.forceCell || input.profile === "cell";
   const acceptedPaint = cellOnly ? [] : acceptedCustomPaint(input.customPaint);
   const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
-  const cellHeight = input.height ?? chartFallbackHeight(input.boundedModel, input.maxRows);
+  const cellHeight = input.height ?? 1;
   const cellFrame =
     input.mode === undefined && acceptedPaint.length === 0 && !cellOnly && !hasPaintRequest
       ? undefined
@@ -452,6 +437,7 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
                 : input.unicodeProfile,
           showAxes: input.showAxes,
           showLegend: input.showLegend,
+          margin: input.interaction?.geometry.margins,
           valueSuffix: input.valueSuffix,
           width: input.width,
           maxRows: input.maxRows,
@@ -461,6 +447,7 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
   const baseRows = chartBaseRows(input, acceptedPaint, cellFrame, legacyRows, cellRows, state);
   const tooltip = chartTooltipElement(
     input.tooltip ?? input.interaction?.tooltip,
+    input.interaction,
     input.ownerId,
     input.partStyles?.tooltip,
   );
@@ -499,6 +486,7 @@ function chartLegacyRows(
         datum,
         focused: input.interaction?.focusedId === datum?.id,
         interactionEnabled: input.interactionEnabled,
+        surfaceDisabled: input.surfaceDisabled,
         selected:
           datum === undefined ? false : input.interaction?.selectedIds.includes(datum.id) === true,
       }),
@@ -583,14 +571,6 @@ function isUIElement(value: unknown): value is UIElement {
   return value !== null && typeof value === "object" && !Array.isArray(value) && "kind" in value;
 }
 
-function chartFallbackHeight(model: ChartModel, requested: number | undefined): number {
-  if (requested !== undefined && Number.isSafeInteger(requested)) {
-    return Math.max(1, Math.min(32_768, requested));
-  }
-  const points = model.series.reduce((count, series) => count + series.points.length, 0);
-  return Math.max(1, Math.min(256, points + (model.state === "filtered" ? 1 : 0)));
-}
-
 function chartStatusRows(
   status: ChartDataState,
   emptyLabel: string,
@@ -631,10 +611,12 @@ function chartPoint(point: RenderPoint, options: ChartPointRenderOptions): UIEle
       style: mergeInteraction(
         { layout: { direction: "row", overflow: "clip" } },
         {
-          disabled: options.datum?.disabled ?? point.disabled === true,
+          disabled:
+            options.surfaceDisabled || options.datum?.disabled === true || point.disabled === true,
           focusable:
             options.interactionEnabled &&
             options.focused &&
+            !options.surfaceDisabled &&
             options.datum?.disabled !== true &&
             point.disabled !== true,
         },
@@ -644,11 +626,11 @@ function chartPoint(point: RenderPoint, options: ChartPointRenderOptions): UIEle
           withSelection(
             {
               name: point.label,
-              value: options.datum?.semanticText ?? value,
+              value,
               ...(point.description === undefined ? {} : { description: point.description }),
             },
             options.selected,
-            options.datum?.disabled ?? point.disabled === true,
+            options.surfaceDisabled || options.datum?.disabled === true || point.disabled === true,
           ),
           options.ownerId === undefined ? [] : [options.ownerId],
         ),
@@ -668,9 +650,11 @@ function chartPointBindings(
   options: ChartPointRenderOptions,
 ): readonly ReturnType<typeof createActionBinding>[] | undefined {
   if (!options.interactionEnabled || options.datum === undefined) return undefined;
-  const disabled = options.datum.disabled || point.disabled === true;
+  const disabled = options.surfaceDisabled || options.datum.disabled || point.disabled === true;
   const action = createActionBinding({
-    actionId: collectionActionId(options.ownerId, "chart-point", point.id, options.index),
+    actionId:
+      options.datum.id ??
+      collectionActionId(options.ownerId, "chart-point", point.id, options.index),
     commandId: "chart.select",
     disabled,
     keyboardRoutes: options.focused ? [{ keys: ["Enter"] }, { keys: [" "] }] : [],
@@ -682,10 +666,17 @@ function chartPointBindings(
 
 function chartTooltipElement(
   tooltip: ChartInteractionModel["tooltip"] | undefined,
-  ownerId: UIKey | undefined,
+  interaction: ChartInteractionModel | undefined,
+  ownerId: UIKey,
   style: ChartPartStyles["tooltip"],
 ): UIElement | undefined {
   if (!tooltip?.open || tooltip.content === null) return undefined;
+  const datum = interaction?.datums.find((candidate) => candidate.id === tooltip.datumId);
+  const anchorId =
+    datum === undefined
+      ? ownerId
+      : scopedNodeId(ownerId, "chart-point", datum.pointId, datum.index);
+  const tooltipWidth = tooltip.bounds?.width;
   const content = NativeView(
     cleanProps({
       id: tooltip.content.id,
@@ -693,7 +684,11 @@ function chartTooltipElement(
       className: style?.className,
       style: mergeInteraction(
         mergeUIStyle(
-          mergeLayout(undefined, { direction: "column", overflow: "clip" }),
+          mergeLayout(undefined, {
+            direction: "column",
+            overflow: "clip",
+            ...(tooltipWidth === undefined ? {} : { width: cells(tooltipWidth) }),
+          }),
           style?.style,
         ),
         { disabled: false, focusable: false },
@@ -701,7 +696,7 @@ function chartTooltipElement(
       semantics: tooltipContentSemantics({
         content: tooltip.text,
         label: tooltip.label,
-        triggerId: ownerId,
+        triggerId: anchorId,
       }),
       bindings: [
         createActionBinding({
@@ -714,34 +709,13 @@ function chartTooltipElement(
     }),
   );
   return Popover({
-    anchorId: ownerId,
+    anchorId,
     children: content,
     dismissible: false,
-    label: `${tooltip.label} placement`,
+    label: `${tooltip.label} tooltip`,
     open: true,
     style: { interaction: { focusable: false } },
   });
-}
-
-function selectionState(value: ChartProps["selection"]): ChartInteractionSelectionState {
-  if (value === undefined) return {};
-  if ("snapshot" in value) {
-    const snapshot = value.snapshot;
-    return {
-      activeId: snapshot.activeId,
-      focusedId: snapshot.focusedId,
-      selectedId: snapshot.selectedId,
-      selectedIds: snapshot.selectedIds,
-    };
-  }
-  return value;
-}
-
-function resolvedChartTooltip(value: ChartProps["tooltip"]): ChartProps["tooltip"] {
-  if (value === undefined || typeof value === "boolean") return value;
-  return value.controller === undefined
-    ? value
-    : { ...value, open: value.controller.snapshot.open };
 }
 
 function bar(value: number, scale: number, width: number): string {
@@ -790,28 +764,6 @@ function chartSemantics(
   };
 }
 
-function chartDisabled(
-  disabled: boolean,
-  style: ChartProps["style"],
-  semantics: ChartProps["semantics"],
-): boolean {
-  return disabled || style?.interaction?.disabled === true || semantics?.state?.disabled === true;
-}
-
-function interactionSnapshot(
-  value: ChartProps["interaction"],
-): ChartInteractionModel | ChartInteractionSnapshot | undefined {
-  if (value === undefined) return undefined;
-  return "snapshot" in value ? value.snapshot : value;
-}
-
-function preferredInteraction<Value>(
-  source: Value | undefined,
-  fallback: Value | undefined,
-): Value | undefined {
-  return source === undefined ? fallback : source;
-}
-
 function appendRelationships(
   source: readonly UIKey[] | undefined,
   targets: readonly UIKey[],
@@ -827,4 +779,14 @@ function appendRelationships(
 
 function boundedCount(value: number): number {
   return Number.isSafeInteger(value) ? Math.min(2_048, Math.max(1, value)) : 1;
+}
+
+function chartOwnerId(props: ChartProps): UIKey {
+  if (props.id !== undefined) return props.id;
+  const cached = generatedChartOwnerIds.get(props);
+  if (cached !== undefined) return cached;
+  nextGeneratedChartOwnerId += 1n;
+  const generated = `sytui-chart-instance-${nextGeneratedChartOwnerId.toString(10)}`;
+  generatedChartOwnerIds.set(props, generated);
+  return generated;
 }

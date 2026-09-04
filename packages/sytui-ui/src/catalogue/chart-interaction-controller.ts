@@ -75,6 +75,7 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
   readonly #listeners = new Set<ControllerListener<ChartInteractionSnapshot>>();
   #tooltipOptions: ChartTooltipOptions;
   #base: ChartInteractionModel;
+  #focusedId: string | null;
   #hoveredId: string | null;
   #snapshot: ChartInteractionSnapshot;
   #listenerFailure: ControllerError | null = null;
@@ -97,18 +98,13 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     this.#timing =
       suppliedTiming ?? new TooltipTimingController(tooltipTimingOptions(tooltipOptions));
     this.#hoveredId = this.#base.hoveredId;
+    this.#focusedId = this.#base.focusedId;
     this.#selection = new SelectionController({
       activeId: this.#base.activeId,
       controlled: true,
       items: controllerItems(this.#base.datums),
       selectedIds: this.#base.selectedIds,
     });
-    if (
-      this.#base.focusedId !== null &&
-      this.#base.focusedId !== this.#selection.snapshot.activeId
-    ) {
-      this.#selection.focus(this.#base.focusedId);
-    }
     if (tooltipOptions.open === true && !this.#timing.snapshot.open) this.#timing.open();
     this.#snapshot = this.snapshotFromState(0n);
     this.#selection.subscribe(() => this.publish());
@@ -137,6 +133,7 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     if (this.#disposed) return this.#snapshot;
     const datum = resolveChartDatum(this.#base, datumId);
     if (datum === null || datum.disabled) return this.#snapshot;
+    this.#focusedId = datum.id;
     this.#selection.focus(datum.id);
     this.#timing.focus();
     return this.#snapshot;
@@ -173,6 +170,7 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     if (this.#disposed) return this.#snapshot;
     const datum = resolveChartDatum(this.#base, datumId);
     if (datum === null || datum.disabled) return this.#snapshot;
+    this.#focusedId = datum.id;
     this.#selection.dispatch({ kind: "command", commandId: "selection.select", itemId: datum.id });
     this.#selection.focus(datum.id);
     this.#timing.focus();
@@ -181,13 +179,9 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
 
   move(delta: number): ChartInteractionSnapshot {
     if (this.#disposed) return this.#snapshot;
-    const datum = moveChartFocus(
-      this.#base,
-      this.#selection.snapshot.focusedId,
-      delta,
-      this.#base.loop,
-    );
+    const datum = moveChartFocus(this.#base, this.#focusedId, delta, this.#base.loop);
     if (datum === null) return this.#snapshot;
+    this.#focusedId = datum.id;
     this.#selection.focus(datum.id);
     this.#timing.focus();
     return this.#snapshot;
@@ -227,10 +221,18 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
           );
     this.#tooltipOptions = nextTooltipOptions;
     const currentSelection = this.#selection.snapshot;
+    const geometry =
+      options.geometry ??
+      createChartGeometry(model, {
+        ...options,
+        height: options.height ?? this.#base.geometry.height,
+        margin: options.margin ?? this.#base.geometry.margins,
+        width: options.width ?? this.#base.geometry.width,
+      });
     const next = createChartInteractionModel(model, {
       ...options,
       disabled: options.disabled ?? this.#base.disabled,
-      geometry: options.geometry ?? this.#base.geometry,
+      geometry,
       hoveredId: this.#hoveredId,
       selectedIds: updatedSelectedIds(options, currentSelection.selectedIds),
       activeId: updatedSelectionId(options.activeId, currentSelection.activeId),
@@ -240,8 +242,15 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     });
     const result = this.#selection.setItems(controllerItems(next.datums));
     if (!result.ok) return this.#snapshot;
+    const state = this.#selection.setState({
+      activeId: next.activeId,
+      selectedIds: next.selectedIds,
+    });
+    if (!state.ok) return this.#snapshot;
+    this.#focusedId = next.focusedId;
     this.#base = next;
-    if (this.#hoveredId !== null && resolveChartDatum(next, this.#hoveredId) === null) {
+    const hovered = this.#hoveredId === null ? null : resolveChartDatum(next, this.#hoveredId);
+    if (hovered === null || hovered?.disabled) {
       this.#hoveredId = null;
       this.#timing.leave();
     }
@@ -335,12 +344,17 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
       return dispatchMeta(undefined, false);
     }
     if (input.gesture !== "activate") return dispatchMeta(undefined, false);
-    if (input.column === undefined || input.row === undefined) {
-      const target = resolveChartDatum(this.#base, input.itemId ?? input.sourceId ?? input.index);
-      if (target === null)
-        return controllerFailure("chart.pointer", "missing", "chart coordinates or a datum");
+    const target = resolveChartDatum(this.#base, input.itemId ?? input.index);
+    if (target !== null) {
       this.select(target.id);
       return dispatchMeta(target.id, true);
+    }
+    if (input.column === undefined || input.row === undefined) {
+      const fallback = resolveChartDatum(this.#base, input.sourceId);
+      if (fallback === null)
+        return controllerFailure("chart.pointer", "missing", "chart coordinates or a datum");
+      this.select(fallback.id);
+      return dispatchMeta(fallback.id, true);
     }
     const pointer: ChartPointer = { column: input.column, row: input.row };
     const datum = resolveChartPointer(this.#base, pointer);
@@ -409,7 +423,7 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
 
   private snapshotFromState(revision: bigint): ChartInteractionSnapshot {
     const selection = this.#selection.snapshot;
-    const focusedId = selection.focusedId;
+    const focusedId = this.#focusedId;
     const selectedIds = Object.freeze([...selection.selectedIds]);
     const tooltipDatum = resolveChartDatum(
       this.#base,
@@ -428,7 +442,7 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
       datums: this.#base.datums,
       disabled: this.#base.disabled,
       focusOrder: this.#base.focusOrder,
-      focusedId,
+      focusedId: this.#focusedId,
       geometry: this.#base.geometry,
       hitTargets: this.#base.hitTargets,
       loop: this.#base.loop,
@@ -440,6 +454,7 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
       selectedIds,
       status: "active",
       tooltip,
+      valueSuffix: this.#base.valueSuffix,
       valueText:
         resolveSelectedChartDatum({ ...this.#base, selectedId: selectedIds[0] ?? null })
           ?.valueText ?? "",

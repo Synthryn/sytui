@@ -33,6 +33,7 @@ import {
   pointRect,
   preferredDatumId,
   pointerCoordinates,
+  requestedDatumId,
   resolveChartDatumById,
   selectedInput,
   tooltipBounds,
@@ -192,6 +193,7 @@ export interface ChartInteractionModel {
   readonly hoveredId: string | null;
   readonly selectedId: string | null;
   readonly selectedIds: readonly string[];
+  readonly valueSuffix: string;
   readonly tooltip: ChartTooltipState;
   readonly valueText: string;
 }
@@ -212,6 +214,7 @@ export interface ChartInteractionSnapshot extends ControllerSnapshot {
   readonly hoveredId: string | null;
   readonly selectedId: string | null;
   readonly selectedIds: readonly string[];
+  readonly valueSuffix: string;
   readonly tooltip: ChartTooltipState;
   readonly valueText: string;
 }
@@ -254,10 +257,7 @@ export function createChartInteractionModel(
     options.focusedId === undefined && options.activeId === null
       ? null
       : preferredDatumId(datums, options.focusedId, focusOrder, activeId);
-  const hoveredId =
-    options.hoveredId === undefined
-      ? null
-      : preferredDatumId(datums, options.hoveredId, focusOrder, null);
+  const hoveredId = requestedDatumId(datums, options.hoveredId);
   const bounds = chartBounds(geometry);
   const hitTargets = createChartHitTargetsFromDatums(datums, geometry, options);
   const tooltipDatum = resolveChartDatumById(datums, hoveredId ?? focusedId ?? selectedIds[0]);
@@ -284,6 +284,7 @@ export function createChartInteractionModel(
     model,
     selectedId: selectedIds[0] ?? null,
     selectedIds,
+    valueSuffix,
     tooltip,
     valueText: selectedDatum?.valueText ?? tooltipDatum?.valueText ?? "",
   });
