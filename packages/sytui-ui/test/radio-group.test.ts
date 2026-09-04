@@ -7,6 +7,70 @@ import { RadioGroup } from "../src/index.ts";
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
 describe("@sytui/ui radio group", () => {
+  it("keeps selection exclusive and gives only the active item focus", () => {
+    const group = RadioGroup({
+      id: "theme",
+      label: "theme",
+      columns: 80,
+      orientation: "horizontal",
+      selectedId: "dark",
+      items: [
+        { id: "light", label: "light", selected: true },
+        { id: "dark", label: "dark", selected: true },
+        { id: "system", label: "system", disabled: true },
+        { id: "custom", label: "custom" },
+      ],
+    });
+
+    expect(group.children.map((child) => child.props.semantics)).toEqual([
+      expect.objectContaining({ state: { checked: false, selected: false, disabled: false } }),
+      expect.objectContaining({ state: { checked: true, selected: true, disabled: false } }),
+      expect.objectContaining({ state: { checked: false, selected: false, disabled: true } }),
+      expect.objectContaining({ state: { checked: false, selected: false, disabled: false } }),
+    ]);
+    expect(group.children.map((child) => child.props.style)).toEqual([
+      expect.objectContaining({ interaction: { disabled: false, focusable: false } }),
+      expect.objectContaining({ interaction: { disabled: false, focusable: true } }),
+      expect.objectContaining({ interaction: { disabled: true, focusable: false } }),
+      expect.objectContaining({ interaction: { disabled: false, focusable: false } }),
+    ]);
+    expect(group.children[0]?.props.bindings).toHaveLength(1);
+    expect(group.children[1]?.props.bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: "selection.previous" }),
+        expect.objectContaining({ commandId: "selection.next" }),
+      ]),
+    );
+    expect(group.children[1]?.children[0]?.props).toMatchObject({ text: "(*)" });
+    expect(group.children[0]?.children[0]?.props).toMatchObject({ text: "( )" });
+  });
+
+  it("styles the group, item, indicator, and label parts independently", () => {
+    const group = RadioGroup({
+      id: "parts",
+      columns: 80,
+      partStyles: {
+        group: { className: "bg-surface", style: { layout: { gap: 2 } } },
+        item: { className: "p-1", style: { layout: { padding: 1 } } },
+        indicator: { className: "fg-accent" },
+        label: { className: "underline" },
+      },
+      items: [{ id: "one", label: "one" }],
+    });
+    const item = requiredChild(group.children, 0);
+
+    expect(group.props).toMatchObject({
+      className: "bg-surface",
+      style: { layout: { direction: "column", gap: 2 } },
+    });
+    expect(item.props).toMatchObject({
+      className: "p-1",
+      style: { layout: { direction: "row", padding: 1 } },
+    });
+    expect(item.children[0]?.props).toMatchObject({ className: "fg-accent", text: "(*)" });
+    expect(item.children[1]?.props).toMatchObject({ className: "underline", text: "one" });
+  });
+
   it("keeps one selected value and pairs activation with navigation routes", async () => {
     const group = RadioGroup({
       id: "transport",
@@ -124,6 +188,9 @@ describe("@sytui/ui radio group", () => {
         disabled: true,
       });
     }
+    expect(group.children[0]).toMatchObject({
+      props: { semantics: { state: { checked: true, selected: true } } },
+    });
     expect(group.children.at(-1)).toMatchObject({
       props: { text: "unable to load profiles" },
     });
