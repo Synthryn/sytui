@@ -253,6 +253,13 @@ out of catalogue paint while retaining caller-owned utilities, use
 `uiThemeClassName(name, { paint: false, source: "..." })`; a custom
 `style.recipe` remains the complete replacement path for a component.
 
+`UI_THEME_PRESETS` supplies four complete palettes (`dark`, `light`,
+`high-contrast`, and `distinctive`) for the same semantic recipes. Each preset
+includes terminal-cell colours, token aliases, utility aliases, and the
+Unicode/ASCII glyph fallbacks used by the catalogue. Use a preset as-is or
+spread its tokens and recipes into an application-owned theme; caller recipes
+remain the most specific paint replacement.
+
 After building the package, run `node --test test/public-import.test.mjs` to
 verify the compiled public entrypoint. The package test command runs this
 smoke check after the source suite.

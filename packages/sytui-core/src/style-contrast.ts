@@ -70,8 +70,9 @@ function colorForContrast(
 function isMalformedColorLiteral(value: string): boolean {
   const normalized = value.toLowerCase();
   return (
-    normalized.startsWith("#") ||
-    COLOR_LITERAL_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+    (normalized.startsWith("#") ||
+      COLOR_LITERAL_PREFIXES.some((prefix) => normalized.startsWith(prefix))) &&
+    parseTerminalColor(value) === null
   );
 }
 
