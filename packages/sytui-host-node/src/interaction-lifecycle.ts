@@ -33,7 +33,7 @@ import {
   isKeyRelease,
   keyTextReceipt,
 } from "./interaction-keyboard.ts";
-import { failure, success } from "./interaction-dispatch-support.ts";
+import { createCommandContext, failure, success } from "./interaction-dispatch-support.ts";
 import type {
   InputInteractionAsyncCompositionHandler,
   InputInteractionAsyncCommandHandler,
@@ -417,6 +417,24 @@ export function dispatchInteractionResize(
   context: LifecycleContext,
   event: InputResizeEvent,
 ): InteractionResult<InputInteractionReceipt> {
+  const cancelled = context.cancelPointer();
+  if (!cancelled.ok) return failure(cancelled.error);
+  try {
+    context.onResize?.(event);
+  } catch (cause: unknown) {
+    return failure(handlerError("resize", cause));
+  }
+  context.setViewport(Object.freeze({ columns: event.columns, rows: event.rows }));
+  return context.receipt(event, "resize", true, context.focus.state.focusedNodeId, null, null);
+}
+
+export async function dispatchInteractionResizeAsync(
+  context: LifecycleContext,
+  event: InputResizeEvent,
+): Promise<InteractionResult<InputInteractionReceipt>> {
+  const cancelled = await context.cancelPointerAsync();
+  if (!cancelled.ok) return failure(cancelled.error);
+  if (!context.isCurrent()) return failure(ASYNC_INTERACTION_ABORTED);
   try {
     context.onResize?.(event);
   } catch (cause: unknown) {
@@ -448,8 +466,13 @@ export function dispatchInteractionText(
     asyncHandlerConfigured,
     context.focus.state.focusedNodeId,
     context.receipt,
+    (text) => canReplayPrintableBurst(context, text),
+    context.isCurrent,
   );
-  if (result.ok) updateCompositionState(context, event);
+  if (result.ok) {
+    if (!context.isCurrent()) return context.receipt(event, "ignored", false, null, null, null);
+    updateCompositionState(context, event);
+  }
   return result;
 }
 
@@ -476,12 +499,21 @@ export async function dispatchInteractionTextAsync(
     context.focus.state.focusedNodeId,
     context.receipt,
     context.lifecycle,
+    (text) => canReplayPrintableBurst(context, text),
+    context.isCurrent,
   );
   if (!result.ok) return result;
   const afterHandler = assertCurrent(context);
-  if (!afterHandler.ok) return result;
+  if (!afterHandler.ok) return context.receipt(event, "ignored", false, null, null, null);
   updateCompositionState(context, event);
   return result;
+}
+
+function canReplayPrintableBurst(context: LifecycleContext, text: string): boolean {
+  return context.keyboard.canConsumePrintableBurst(
+    Array.from(text).map((key) => ({ key })),
+    createCommandContext(context.focus, "keyboard"),
+  );
 }
 
 export function dispatchInteractionKey(

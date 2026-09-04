@@ -1,8 +1,9 @@
 import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
-import { ListController } from "@sytui/controllers";
+import { ListController, SelectionController } from "@sytui/controllers";
 import { describe, expect, it } from "vitest";
 
 import { Select } from "../src/select.ts";
+import { Text } from "../src/controls.ts";
 
 const items = [
   { id: "summary", label: "Summary" },
@@ -184,6 +185,88 @@ describe("@sytui/ui select", () => {
         live: "assertive",
       },
     });
+  });
+
+  it("projects multiple selection, typeahead, clear, groups, and replaceable cells", () => {
+    const controller = new SelectionController({
+      items: [
+        { id: "alpha", label: "Alpha" },
+        { id: "beta", label: "Beta" },
+      ],
+      selectionMode: "multiple",
+      selectedIds: ["alpha", "beta"],
+    });
+    const select = Select({
+      id: "multi",
+      label: "Modes",
+      items: [
+        {
+          id: "group",
+          label: "Modes",
+          kind: "group",
+          items: [
+            { id: "alpha", label: "Alpha", content: Text({ text: "A" }) },
+            { id: "beta", label: "Beta" },
+          ],
+        },
+      ],
+      multiple: true,
+      typeahead: true,
+      clearable: true,
+      open: true,
+      controller,
+      partStyles: { group: { className: "bold" } },
+    });
+    const popover = childAt(select, 1);
+    const options = childAt(childAt(popover, 0), 0);
+    const clear = childAt(select, 2);
+
+    expect(select.props).toMatchObject({ semantics: { value: "Alpha, Beta" } });
+    expect(popover.props).toMatchObject({ semantics: { role: "listbox" } });
+    expect(options.props).toMatchObject({ semantics: { role: "listbox" } });
+    expect(options.children[0]?.props).toMatchObject({ className: "bold" });
+    expect(clear.props).toMatchObject({
+      semantics: { role: "button", name: "clear Modes" },
+      bindings: [{ commandId: "select.clear", pointerRoutes: [{ gesture: "activate" }] }],
+    });
+    expect(options.children[0]?.children[1]?.props).toMatchObject({
+      semantics: { state: { selected: true, checked: true } },
+    });
+  });
+
+  it("keeps large option surfaces bounded around the selected row", () => {
+    const select = Select({
+      id: "large",
+      items: Array.from({ length: 100 }, (_, index) => ({ id: index, label: `Mode ${index}` })),
+      selectedId: 50,
+      maxVisibleItems: 3,
+      open: true,
+    });
+    const list = childAt(childAt(childAt(select, 1), 0), 0);
+    expect(list.children).toHaveLength(3);
+  });
+
+  it("keeps rich grouped multi-select windows bounded around the active option", () => {
+    const select = Select({
+      id: "large-rich",
+      items: Array.from({ length: 100 }, (_, index) => ({
+        id: `option-${index}`,
+        label: `Option ${index}`,
+        group: "Options",
+      })),
+      selectedIds: ["option-50"],
+      multiple: true,
+      typeahead: true,
+      maxVisibleItems: 3,
+      open: true,
+    });
+    const scene = projectUi(select);
+    const options = scene.nodes.filter((node) => node.semantics?.role === "option");
+    expect(options).toHaveLength(3);
+    expect(options.filter((node) => node.semantics?.state.selected)).toHaveLength(1);
+    expect(
+      options.find((node) => node.semantics?.name === "Option 50")?.style.interaction.focusable,
+    ).toBe(true);
   });
 
   it.each([20, 40, 80, 120])("keeps the select render bounded at %i columns", (columns) => {

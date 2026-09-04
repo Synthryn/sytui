@@ -67,7 +67,7 @@ describe("@sytui/ui feedback and layout contracts", () => {
       Toast({ loading: true, className: "underline", message: "working" }).props,
     ).toMatchObject({
       className:
-        "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:fg-muted underline",
+        "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:inverse disabled:fg-muted underline",
     });
     expect(ConfirmDialog({ open: true, className: "p-2" }).props.className).toContain(
       "border-accent",

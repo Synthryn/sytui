@@ -365,6 +365,7 @@ impl HitTestIndex {
             checked.push(region.clone());
         }
         self.regions = checked;
+        self.prune_captures();
         Ok(true)
     }
 
@@ -376,16 +377,21 @@ impl HitTestIndex {
     /// Sets the active modal scope. Regions outside this scope are ignored.
     pub fn set_modal_scope(&mut self, scope: Option<HostHandle>) {
         self.active_modal_scope = scope;
+        self.prune_captures();
     }
 
     /// Captures one pointer/contact to a generation-checked target.
     ///
     /// # Errors
     ///
-    /// Returns an error when `pointer_id` is zero.
+    /// Returns an error when `pointer_id` is zero or `target` is not a visible,
+    /// enabled hit target in the active modal scope.
     pub fn capture(&mut self, pointer_id: u64, target: HostHandle) -> EngineResult<()> {
         if pointer_id == 0 {
             return Err(EngineError::invalid_input("pointer capture identifier must be non-zero"));
+        }
+        if !self.capture_target_allowed(target) {
+            return Err(EngineError::invalid_input("pointer capture target is not eligible"));
         }
         self.captures.insert(pointer_id, target);
         Ok(())
@@ -469,16 +475,47 @@ impl HitTestIndex {
     }
 
     fn region_allowed(&self, region: &HitRegion) -> bool {
-        if !region.visible || region.disabled || region.pointer_events == PointerEvents::None {
-            return false;
-        }
-        match (self.active_modal_scope, region.modal_scope) {
-            (None, None) => !region.modal_backdrop,
-            (None, Some(_)) => false,
-            (Some(active), Some(scope)) => active == scope,
-            (Some(_), None) => region.modal_backdrop,
-        }
+        region_allowed(self.active_modal_scope, region)
     }
+
+    fn capture_target_allowed(&self, target: HostHandle) -> bool {
+        self.regions.iter().any(|region| {
+            region.target == target
+                && self.region_allowed(region)
+                && visible_rect(region).is_ok_and(has_queryable_area)
+        })
+    }
+
+    fn prune_captures(&mut self) {
+        let active_modal_scope = self.active_modal_scope;
+        let regions = &self.regions;
+        self.captures.retain(|_, target| {
+            regions.iter().any(|region| {
+                region.target == *target
+                    && region_allowed(active_modal_scope, region)
+                    && visible_rect(region).is_ok_and(has_queryable_area)
+            })
+        });
+    }
+}
+
+fn region_allowed(active_modal_scope: Option<HostHandle>, region: &HitRegion) -> bool {
+    if !region.visible || region.disabled || region.pointer_events == PointerEvents::None {
+        return false;
+    }
+    match (active_modal_scope, region.modal_scope) {
+        (None, None) => !region.modal_backdrop,
+        (None, Some(_)) => false,
+        (Some(active), Some(scope)) => active == scope,
+        (Some(_), None) => region.modal_backdrop,
+    }
+}
+
+fn has_queryable_area(rect: InteractionRect) -> bool {
+    rect.width > 0
+        && rect.height > 0
+        && rect.right().is_ok_and(|right| right > 0)
+        && rect.bottom().is_ok_and(|bottom| bottom > 0)
 }
 
 fn visible_rect(region: &HitRegion) -> EngineResult<InteractionRect> {

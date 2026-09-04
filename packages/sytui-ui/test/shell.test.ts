@@ -51,6 +51,35 @@ function isDrawerNavigation(node: {
   return node.semantics?.role === "list" && node.semantics.name === "sidebar";
 }
 
+function nodeWithKeyboardRoute(
+  scene: ReturnType<typeof projectUi>,
+  commandId: string,
+  key: string,
+) {
+  return scene.nodes.find((node) =>
+    node.bindings.some(
+      (binding) =>
+        binding.commandId === commandId &&
+        binding.keyboardRoutes.some((route) => route.keys.includes(key)),
+    ),
+  );
+}
+
+function nodeWithPointerRoute(
+  scene: ReturnType<typeof projectUi>,
+  commandId: string,
+  gesture: "activate" | "context",
+  button: "primary" | "secondary",
+) {
+  return scene.nodes.find((node) =>
+    node.bindings.some(
+      (binding) =>
+        binding.commandId === commandId &&
+        binding.pointerRoutes.some((route) => route.gesture === gesture && route.button === button),
+    ),
+  );
+}
+
 const EXPECTED_SHELL_RELATIONSHIP_COUNT: Readonly<Record<20 | 40 | 80 | 120, number>> = {
   20: 2,
   40: 6,
@@ -347,7 +376,7 @@ describe("@sytui/ui responsive shell", () => {
           {
             commandId: "shell.drawer.close",
             keyboardRoutes: [{ keys: ["Escape"] }],
-            pointerRoutes: [{ gesture: "context", button: "secondary" }],
+            pointerRoutes: [],
           },
         ],
       },
@@ -364,7 +393,24 @@ describe("@sytui/ui responsive shell", () => {
       ).toMatchObject({ ok: true });
     }
     await dispatchPair(registry, scene, "shell.drawer.toggle", "Enter", "activate", "primary");
-    await dispatchPair(registry, scene, "shell.drawer.close", "Escape", "context", "secondary");
+    const closeKeyboard = required(
+      nodeWithKeyboardRoute(scene, "shell.drawer.close", "Escape"),
+      "missing drawer keyboard close route",
+    );
+    const closePointer = required(
+      nodeWithPointerRoute(scene, "shell.drawer.close", "context", "secondary"),
+      "missing drawer pointer close route",
+    );
+    await expect(
+      registry.dispatch(scene, closeKeyboard.id, { kind: "keyboard", key: "Escape" }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      registry.dispatch(scene, closePointer.id, {
+        kind: "pointer",
+        gesture: "context",
+        button: "secondary",
+      }),
+    ).resolves.toMatchObject({ ok: true });
     expect(calls).toEqual([
       "shell.drawer.toggle",
       "shell.drawer.toggle",

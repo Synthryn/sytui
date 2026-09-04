@@ -42,6 +42,7 @@ import {
   type UIStyle,
   type InspectorItem,
   type InspectorProps,
+  type SwitchPartStyles,
   type SwitchProps,
   type TreeControllerItem,
   type TreeControllerOptions,
@@ -120,7 +121,12 @@ describe("@sytui/ui public authoring types", () => {
   });
 
   it("exposes the contract-safe switch control", () => {
-    const switchControl: SwitchProps = { label: "Notifications", checked: true };
+    const partStyles: SwitchPartStyles = { track: { className: "bg-default" } };
+    const switchControl: SwitchProps = {
+      label: "Notifications",
+      checked: true,
+      partStyles,
+    };
     const switchElement = Switch(switchControl);
 
     expect(switchElement.props.semantics).toMatchObject({ role: "switch" });

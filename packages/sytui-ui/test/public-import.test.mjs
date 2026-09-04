@@ -8,6 +8,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "AgentStream",
   "StructuredToolParts",
   "ApprovalQueue",
+  "Avatar",
   "Box",
   "Breadcrumb",
   "Button",
@@ -106,6 +107,10 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
   assert.equal(ui.MAX_CLIPBOARD_BYTES, 4_194_304);
   assert.equal(ui.DEFAULT_CLIPBOARD_TIMEOUT_MS, 5_000);
   assert.equal(ui.MAX_CLIPBOARD_TIMEOUT_MS, 30_000);
+  assert.deepEqual(ui.UI_THEME_PRESET_NAMES, ["dark", "light", "high-contrast", "distinctive"]);
+  for (const name of ui.UI_THEME_PRESET_NAMES) {
+    assert.equal(ui.UI_THEME_PRESETS[name].id, `sytui-${name}`);
+  }
 });
 
 test("compiled ui entrypoint exposes a complete executable component catalogue", () => {

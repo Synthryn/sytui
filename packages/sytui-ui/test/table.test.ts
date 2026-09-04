@@ -1,8 +1,16 @@
 import { projectUi, renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { resolveViewportElement, type UIElement } from "@sytui/jsx";
+import {
+  resolveViewportElement,
+  type UIActionBinding,
+  type UIActionContext,
+  type UIElement,
+} from "@sytui/jsx";
+import { TableController } from "../../sytui-controllers/src/selection.ts";
 import { List, Table, Text } from "../src/index.ts";
+import { dispatchControllerAction } from "../src/controllers.ts";
+import { tableControllerInput } from "../src/table-controller-target.ts";
 
 const VIEWPORTS = [20, 40] as const;
 const RICH_VIEWPORT_COLUMNS = { wide: 80, compact: 20 } as const;
@@ -101,6 +109,39 @@ function tableCellForRow(scene: ReturnType<typeof projectUi>, name: string, rowN
       node.semantics.name === name &&
       node.semantics.relationships.includes(row.id),
   );
+}
+
+function requiredTableCell(scene: ReturnType<typeof projectUi>, name: string, rowName: string) {
+  const cell = tableCellForRow(scene, name, rowName);
+  if (cell === undefined) throw new Error(`missing ${rowName} ${name} cell`);
+  return cell;
+}
+
+function requiredAction(
+  node: ReturnType<typeof projectUi>["nodes"][number],
+  commandId: string,
+): UIActionBinding & { readonly actionId: string } {
+  const action = node.bindings.find((binding) => binding.commandId === commandId);
+  if (action === undefined) throw new Error(`missing ${commandId} action`);
+  if (action.actionId === undefined) throw new Error(`missing ${commandId} action ID`);
+  return { ...action, actionId: action.actionId };
+}
+
+function requiredSceneNode(
+  scene: ReturnType<typeof projectUi>,
+  predicate: (node: ReturnType<typeof projectUi>["nodes"][number]) => boolean,
+) {
+  const node = scene.nodes.find(predicate);
+  if (node === undefined) throw new Error("missing scene node");
+  return node;
+}
+
+function isStateColumnHeader(node: ReturnType<typeof projectUi>["nodes"][number]): boolean {
+  return node.semantics?.role === "columnheader" && node.semantics.name === "state";
+}
+
+function isRowTwo(node: ReturnType<typeof projectUi>["nodes"][number]): boolean {
+  return node.semantics?.role === "row" && node.semantics.name === "row two";
 }
 
 describe("@sytui/ui responsive table", () => {
@@ -712,5 +753,280 @@ describe("@sytui/ui responsive table", () => {
     });
     const live = resolveViewportElement(table, { viewport: { columns: 20, rows: 8 } });
     expect(childAt(live, 0).props.label).toBe("table records");
+  });
+
+  it("projects cell selection and the controller viewport into stable UI targets", () => {
+    const rows = [
+      { id: "one", cells: ["build", "ready"] },
+      { id: "two", cells: ["test", "running"] },
+      { id: "three", cells: ["release", "done"] },
+    ] as const;
+    const columns = [
+      { id: "name", label: "name" },
+      { id: "state", label: "state" },
+    ] as const;
+    const controller = new TableController({
+      items: rows.map(({ id }) => ({ id, label: id })),
+      columns,
+      cursorType: "cell",
+      selectionMode: "multiple",
+      activeCell: { rowId: "two", columnId: "state" },
+      selectedCells: [{ rowId: "two", columnId: "state" }],
+      viewport: { rowOffset: 1, rowCount: 1, columnOffset: 1, columnCount: 1 },
+    });
+    const table = Table({ id: "selection-table", controller, columns, rows, viewportColumns: 80 });
+    const header = childAt(table, 0);
+    const row = tableRowAt(table, 0);
+    const cell = childAt(row, 0);
+
+    expect(header.children).toHaveLength(1);
+    expect(header.children[0]?.props.text).toBe("state");
+    expect(row.props).toMatchObject({ id: "selection-table:table-row:key-two" });
+    expect(cell.props).toMatchObject({
+      id: 'selection-table:table-cell:key-["two","state"]',
+      semantics: { role: "cell", state: { selected: true } },
+    });
+    expect(cell.props.bindings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ commandId: "table.select-cell" })]),
+    );
+
+    const scene = projectUi(table);
+    const sceneCell = tableCellForRow(scene, "state", "row two");
+    const action = sceneCell?.bindings.find((binding) => binding.commandId === "table.select-cell");
+    expect(sceneCell).toBeDefined();
+    expect(action?.actionId).toBeDefined();
+    expect(sceneCell?.semantics?.state).toMatchObject({ selected: true });
+  });
+
+  it("dispatches pointer and keyboard cell actions to the same logical address", () => {
+    const rows = [
+      { id: "one", cells: ["build", "ready"] },
+      { id: "two", cells: ["test", "running"] },
+    ] as const;
+    const columns = [
+      { id: "name", label: "name" },
+      { id: "state", label: "state" },
+    ] as const;
+    const controller = new TableController({
+      items: rows.map(({ id }) => ({ id, label: id })),
+      columns,
+      cursorType: "cell",
+      activeCell: { rowId: "one", columnId: "name" },
+    });
+    const table = Table({ id: "dispatch-table", controller, columns, rows, viewportColumns: 80 });
+    const scene = projectUi(table);
+    const cell = requiredTableCell(scene, "state", "row two");
+    const action = requiredAction(cell, "table.select-cell");
+    const pointer: UIActionContext = {
+      nodeId: cell.id,
+      actionId: action.actionId,
+      commandId: action.commandId,
+      inputRoute: "pointer",
+      gesture: "activate",
+      button: "primary",
+      pointer: {
+        phase: "press",
+        x: 99,
+        y: 99,
+        dx: 0,
+        dy: 0,
+        modifiers: [],
+      },
+    };
+    expect(dispatchControllerAction(controller, pointer)).toMatchObject({
+      ok: true,
+      value: { snapshot: { activeCell: { rowId: "two", columnId: "state" } } },
+    });
+
+    expect(
+      dispatchControllerAction(controller, {
+        ...pointer,
+        inputRoute: "keyboard",
+        key: "Enter",
+        gesture: undefined,
+        button: undefined,
+        pointer: undefined,
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        snapshot: {
+          activeCell: { rowId: "two", columnId: "state" },
+          selectedCells: [{ rowId: "two", columnId: "state" }],
+        },
+      },
+    });
+
+    const row = requiredSceneNode(scene, isRowTwo);
+    const rowAction = requiredAction(row, "table.select");
+    expect(
+      dispatchControllerAction(controller, {
+        ...pointer,
+        nodeId: row.id,
+        actionId: rowAction.actionId,
+        commandId: rowAction.commandId,
+        inputRoute: "keyboard",
+        key: "Enter",
+        gesture: undefined,
+        button: undefined,
+        pointer: undefined,
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        snapshot: {
+          activeCell: { rowId: "two", columnId: "state" },
+          selectedCells: [{ rowId: "two", columnId: "state" }],
+        },
+      },
+    });
+  });
+
+  it("keeps legacy selection-index fallback for table action routing", () => {
+    const controller = new TableController({
+      items: [
+        { id: "one", label: "one" },
+        { id: "two", label: "two" },
+      ],
+      columns: [{ id: "name", label: "name" }],
+      cursorType: "row",
+    });
+    const context: UIActionContext = {
+      nodeId: "legacy-table-row",
+      actionId: "two",
+      commandId: "table.select",
+      inputRoute: "pointer",
+      gesture: "activate",
+      button: "primary",
+    };
+
+    expect(dispatchControllerAction(controller, context)).toMatchObject({
+      ok: true,
+      value: { snapshot: { activeIndex: 1, activeId: "two" } },
+    });
+  });
+
+  it("retains the pointer command ID on the extracted table route", () => {
+    const controller = new TableController({
+      items: [{ id: "row", label: "row" }],
+      columns: [{ id: "name", label: "name" }],
+      cursorType: "cell",
+    });
+    const input = tableControllerInput(
+      controller.snapshot,
+      {
+        nodeId: "table-cell",
+        actionId: "unknown-action",
+        commandId: "table.select-cell",
+        inputRoute: "pointer",
+        gesture: "activate",
+        button: "primary",
+      },
+      {},
+    );
+
+    expect(input).toMatchObject({ kind: "pointer", commandId: "table.select-cell" });
+  });
+
+  it("projects column selection onto headers and cells with stable dispatch targets", () => {
+    const rows = [
+      { id: "one", cells: ["build", "ready"] },
+      { id: "two", cells: ["test", "running"] },
+    ] as const;
+    const columns = [
+      { id: "name", label: "name" },
+      { id: "state", label: "state" },
+    ] as const;
+    const controller = new TableController({
+      items: rows.map(({ id }) => ({ id, label: id })),
+      columns,
+      cursorType: "column",
+      selectionMode: "multiple",
+      activeCell: { rowId: "two", columnId: "state" },
+      selectedColumnIds: ["state"],
+      viewport: { columnOffset: 1, columnCount: 1 },
+    });
+    const table = Table({ id: "column-table", controller, columns, rows, viewportColumns: 80 });
+    const header = childAt(childAt(table, 0), 0);
+    const cell = childAt(tableRowAt(table, 1), 0);
+    expect(header.props).toMatchObject({
+      semantics: { role: "columnheader", state: { selected: true } },
+    });
+    expect(header.props.bindings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ commandId: "table.select-column" })]),
+    );
+    expect(tableRowAt(table, 0).props.semantics).toMatchObject({
+      state: { selected: false },
+    });
+    expect(cell.props).toMatchObject({ semantics: { state: { selected: true } } });
+
+    const scene = projectUi(table);
+    const headerNode = requiredSceneNode(scene, isStateColumnHeader);
+    const action = requiredAction(headerNode, "table.select-column");
+    expect(
+      dispatchControllerAction(controller, {
+        nodeId: headerNode.id,
+        actionId: action.actionId,
+        commandId: action.commandId,
+        inputRoute: "pointer",
+        gesture: "activate",
+        button: "primary",
+        pointer: {
+          phase: "press",
+          x: 99,
+          y: 99,
+          dx: 0,
+          dy: 0,
+          modifiers: [],
+        },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { snapshot: { activeCell: { rowId: "two", columnId: "state" } } },
+    });
+  });
+
+  it("keeps controller row and cell identities stable after data and viewport changes", () => {
+    const columns = [
+      { id: "name", label: "name" },
+      { id: "state", label: "state" },
+    ] as const;
+    const initialRows = Array.from({ length: 5 }, (_, index) => ({
+      id: `row-${String(index)}`,
+      cells: [`job ${String(index)}`, "ready"],
+    }));
+    const controller = new TableController({
+      items: initialRows.map(({ id }) => ({ id, label: id })),
+      columns,
+      cursorType: "cell",
+      activeCell: { rowId: "row-4", columnId: "state" },
+      selectedCells: [{ rowId: "row-4", columnId: "state" }],
+      viewport: { rowCount: 1, columnCount: 1, columnOffset: 1 },
+    });
+    const initial = Table({
+      id: "stable-selection-table",
+      controller,
+      columns,
+      rows: initialRows,
+      viewportColumns: 80,
+    });
+    const initialCell = childAt(tableRowAt(initial, 0), 0);
+    expect(initialCell.props.id).toBe('stable-selection-table:table-cell:key-["row-4","state"]');
+
+    const nextRows = [{ id: "inserted", cells: ["new", "queued"] }, ...initialRows];
+    expect(controller.setItems(nextRows.map(({ id }) => ({ id, label: id }))).ok).toBe(true);
+    expect(controller.resize({ rowCount: 2, columnCount: 1 }).ok).toBe(true);
+    const next = Table({
+      id: "stable-selection-table",
+      controller,
+      columns,
+      rows: nextRows,
+      viewportColumns: 80,
+    });
+    expect(tableRowAt(next, 1).props.id).toBe("stable-selection-table:table-row:key-row-4");
+    expect(childAt(tableRowAt(next, 1), 0).props.id).toBe(
+      'stable-selection-table:table-cell:key-["row-4","state"]',
+    );
+    expect(tableRowAt(next, 0).props.id).toBe("stable-selection-table:table-row:key-row-3");
   });
 });

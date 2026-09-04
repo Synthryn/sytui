@@ -335,17 +335,17 @@ describe("ToastStack", () => {
       id: "notices",
       items: [{ id: "saved", message: "saved" }],
       partStyles: {
-        root: { className: "stack-root", style: { layout: { padding: 2 } } },
-        item: { className: "stack-item" },
-        dismiss: { className: "stack-dismiss" },
+        root: { className: "bg-surface", style: { layout: { padding: 2 } } },
+        item: { className: "fg-accent" },
+        dismiss: { className: "underline" },
       },
     });
 
-    expect(stack.props.className).toBe("stack-root");
+    expect(stack.props.className).toBe("bg-surface");
     expect(stack.props.style).toMatchObject({ layout: { padding: 2 } });
-    expect(childAt(stack, 0).props.className).toContain("stack-item");
+    expect(childAt(stack, 0).props.className).toContain("fg-accent");
     expect(findCommand(childAt(stack, 0), "toast-queue.dismiss")?.props.className).toContain(
-      "stack-dismiss",
+      "underline",
     );
   });
 });

@@ -284,8 +284,13 @@ function isRendererPublicationBusy(error: {
   readonly received: readonly string[];
 }): boolean {
   return (
-    error.operation === "interaction.artifacts.replace" &&
-    error.received.includes("renderer publication is in progress")
+    (error.operation === "interaction.artifacts.replace" &&
+      error.received.includes("renderer publication is in progress")) ||
+    ((error.operation === "interaction.artifacts.prepare" ||
+      error.operation === "interaction.artifacts.commit") &&
+      error.received.includes(
+        "direct artifact publication is blocked while a renderer owns the lease",
+      ))
   );
 }
 

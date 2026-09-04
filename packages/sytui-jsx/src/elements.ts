@@ -1,4 +1,5 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
+import { copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import {
   customPaintReferenceForValue,
   customPaintValueForReference,
@@ -72,7 +73,7 @@ export function resolveViewportElement(element: UIElement, context: RenderContex
     if (!isUIElement(next)) {
       throw new UIInputError("viewport element factory must return a UIElement");
     }
-    current = next;
+    current = copyElementUnmountMetadata(current, next);
   }
   throw new UIInputError("viewport element nesting exceeds the supported limit");
 }
@@ -258,6 +259,7 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const keyed = Object.freeze({ ...element, key: normalizedKey });
   const component = componentIdentities.get(element);
   if (component !== undefined) componentIdentities.set(keyed, component);
+  copyElementUnmountMetadata(element, keyed);
   return keyed;
 }
 

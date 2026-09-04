@@ -1,14 +1,14 @@
 import type { CatalogueComponent } from "./component-types.ts";
 import {
   View as NativeView,
-  type StyleClassName,
+  type UIActionBinding,
   type UICommonProps,
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
-import { fraction, mergeLayout } from "./component-helpers.ts";
-import { cleanProps, scopedView } from "./component-utils.ts";
-import { Text, type TextProps } from "./controls.ts";
+import { disableBindings, fraction, mergeInteraction, mergeLayout } from "./component-helpers.ts";
+import { actionBindings, cleanProps, selectionNavigationBindings } from "./component-utils.ts";
+import { Text } from "./controls.ts";
 import { boundedColumns } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import {
@@ -25,6 +25,7 @@ import {
   withIntralineSpans,
   type IntralineBudget,
 } from "./diff-intraline.ts";
+import { renderDiffRows, type DiffWidthMode } from "./diff-render.ts";
 
 export const DEFAULT_DIFF_MAX_LINES = 512;
 export const MAX_DIFF_LINES = 8_192;
@@ -58,6 +59,9 @@ export interface DiffLine {
   readonly newLine?: number;
   readonly oldLineNumber?: number;
   readonly newLineNumber?: number;
+  /** Optional side-by-side replacement text for a single display row. */
+  readonly oldContent?: string;
+  readonly newContent?: string;
   /** Optional renderer-neutral intraline segments covering `content`. */
   readonly spans?: readonly DiffSpan[];
 }
@@ -86,11 +90,29 @@ export interface DiffProps extends UICommonProps {
   readonly label?: string;
   /** Terminal width used to choose the line-number and content layout. */
   readonly columns?: number;
+  /** Display changes in one stream or paired old/new columns. */
+  readonly mode?: "unified" | "split" | "side-by-side";
+  /** Boolean alias for callers that expose a simple layout toggle. */
+  readonly sideBySide?: boolean;
+  /** Alias for mode; `split` matches the OpenTUI diff vocabulary. */
+  readonly view?: "unified" | "split" | "side-by-side";
   /** Maximum physical rows projected into the UI tree. */
   readonly maxLines?: number;
   /** Alias for callers that use the same budget as log/transcript surfaces. */
   readonly maxMaterialized?: number;
+  /** First logical row admitted into the bounded visible window. */
+  readonly offsetRow?: number;
   readonly showLineNumbers?: boolean;
+  /** Keep source text selectable through the native text path. */
+  readonly selectable?: boolean;
+  /** Command used by the standard keyboard/pointer focus action. */
+  readonly focusCommandId?: string;
+  /** Command used by the standard keyboard/pointer copy action. */
+  readonly copyCommandId?: string;
+  /** Expose previous/next hunk routes when the source contains hunks. */
+  readonly hunkNavigation?: boolean;
+  readonly previousHunkCommandId?: string;
+  readonly nextHunkCommandId?: string;
   /** Omits paint hints while retaining the textual +/- markers. */
   readonly noColor?: boolean;
   /** Compute bounded grapheme-safe spans for adjacent removed/added rows. */
@@ -98,10 +120,12 @@ export interface DiffProps extends UICommonProps {
   readonly emptyLabel?: string;
 }
 
-interface NormalizedDiffLine {
+export interface NormalizedDiffLine {
   readonly id: UIKey;
   readonly kind: DiffLineKind;
   readonly content: string;
+  readonly oldContent?: string;
+  readonly newContent?: string;
   readonly oldLine?: number;
   readonly newLine?: number;
   readonly spans?: readonly DiffSpan[];
@@ -113,8 +137,6 @@ interface DiffCounts {
   readonly context: number;
 }
 
-type DiffWidthMode = "minimal" | "compact" | "standard" | "wide";
-
 /**
  * Render a bounded unified diff. The component accepts structured rows,
  * patches, or before/after text while keeping all parsing and materialization
@@ -124,6 +146,57 @@ export const Diff: CatalogueComponent<DiffProps> = (props: DiffProps): UIElement
   if (props.columns === undefined) {
     return withResponsiveColumns(props, (resolvedProps) => Diff(resolvedProps));
   }
+  return renderDiff({ ...props, columns: boundedColumns(props.columns) });
+};
+
+interface PreparedDiff {
+  readonly bindings: readonly UIActionBinding[];
+  readonly children: UICommonProps["children"];
+  readonly disabled: boolean;
+  readonly emptyLabel: string;
+  readonly label: string;
+  readonly rowChildren: readonly UIElement[];
+  readonly rest: Omit<UICommonProps, "children" | "bindings"> & Readonly<Record<string, unknown>>;
+  readonly summary: string;
+}
+
+function renderDiff(props: DiffProps & { readonly columns: number }): UIElement {
+  const model = prepareDiff(props);
+  const content =
+    model.rowChildren.length === 0
+      ? [
+          Text({
+            text: model.emptyLabel,
+            tone: "muted",
+            semantics: { role: "status", name: model.label, value: model.emptyLabel },
+          }),
+        ]
+      : model.rowChildren;
+  return NativeView(
+    cleanProps({
+      ...model.rest,
+      children: model.children === undefined ? content : [...content, model.children],
+      label: model.label,
+      bindings: model.bindings,
+      style: mergeInteraction(
+        mergeLayout(model.rest.style, {
+          direction: "column",
+          width: fraction(1),
+          overflow: model.rest.style?.layout?.overflow ?? "scroll",
+        }),
+        { disabled: model.disabled, focusable: model.rest.style?.interaction?.focusable ?? true },
+      ),
+      semantics: {
+        ...model.rest.semantics,
+        role: "list",
+        name: model.rest.semantics?.name ?? model.label,
+        value: model.rest.semantics?.value ?? model.summary,
+      },
+    }),
+  );
+}
+
+function prepareDiff(props: DiffProps & { readonly columns: number }): PreparedDiff {
   const {
     children,
     lines,
@@ -140,60 +213,85 @@ export const Diff: CatalogueComponent<DiffProps> = (props: DiffProps): UIElement
     newLines,
     label: sourceLabel = "diff",
     columns,
+    mode,
+    sideBySide,
+    view,
     maxLines,
     maxMaterialized,
+    offsetRow = 0,
     showLineNumbers = true,
+    selectable = true,
+    focusCommandId = "diff.focus",
+    copyCommandId = "diff.copy",
+    hunkNavigation = true,
+    previousHunkCommandId = "diff.previous-hunk",
+    nextHunkCommandId = "diff.next-hunk",
     noColor = false,
     intraline = true,
     emptyLabel = "no changes",
+    bindings: sourceBindings,
     ...rest
   } = props;
   const label = boundedText(sourceLabel, MAX_DIFF_LABEL_LENGTH, "diff");
-  const input = resolveInput({
-    rows: lines,
-    source: source ?? patch ?? diff,
-    before: before ?? old ?? oldText ?? oldLines,
-    after: after ?? updated ?? newText ?? newLines,
-  });
+  const input = resolveDiffInput(
+    lines,
+    source ?? patch ?? diff,
+    before ?? old ?? oldText ?? oldLines,
+    after ?? updated ?? newText ?? newLines,
+  );
   const logicalRows = normalizeRows(input, intraline);
   const limit = boundedMaterialized(maxLines ?? maxMaterialized);
-  const visibleRows = materializeRows(logicalRows, limit);
-  const mode = widthMode(boundedColumns(columns));
+  const visibleRows = materializeRows(logicalRows, limit, offsetRow);
+  const width = widthMode(boundedColumns(columns));
   const counts = countRows(logicalRows);
-  const rowChildren = visibleRows.map((row, index) =>
-    diffRow(row, mode, showLineNumbers, noColor, rest.id, index),
+  const displayMode = resolveDisplayMode(view, mode, sideBySide);
+  const rowChildren = renderDiffRows(
+    visibleRows,
+    width,
+    showLineNumbers,
+    noColor,
+    selectable,
+    displayMode === "side-by-side",
+    rest.id,
   );
-  const safeEmptyLabel = boundedText(emptyLabel, MAX_DIFF_LINE_LENGTH, "no changes");
-  const content =
-    rowChildren.length === 0
-      ? [
-          Text({
-            text: safeEmptyLabel,
-            tone: "muted",
-            semantics: { role: "status", name: label, value: safeEmptyLabel },
-          }),
-        ]
-      : rowChildren;
   const summary = diffSummary(counts, logicalRows.length);
-  return NativeView(
-    cleanProps({
-      ...rest,
-      children: children === undefined ? content : [...content, children],
+  const disabled =
+    rest.style?.interaction?.disabled === true || rest.semantics?.state?.disabled === true;
+  return {
+    bindings: diffBindings(
+      sourceBindings,
+      disabled,
       label,
-      style: mergeLayout(rest.style, {
-        direction: "column",
-        width: fraction(1),
-        overflow: rest.style?.layout?.overflow ?? "clip",
-      }),
-      semantics: {
-        ...rest.semantics,
-        role: "list",
-        name: rest.semantics?.name ?? label,
-        value: rest.semantics?.value ?? summary,
-      },
-    }),
-  );
-};
+      focusCommandId,
+      copyCommandId,
+      hunkNavigation,
+      previousHunkCommandId,
+      nextHunkCommandId,
+      logicalRows.some((row) => row.kind === "hunk"),
+    ),
+    children,
+    disabled,
+    emptyLabel: boundedText(emptyLabel, MAX_DIFF_LINE_LENGTH, "no changes"),
+    label,
+    rowChildren,
+    rest,
+    summary,
+  };
+}
+
+function resolveDiffInput(
+  lines: readonly DiffLineInput[] | undefined,
+  source: string | undefined,
+  before: DiffSource | undefined,
+  after: DiffSource | undefined,
+): DiffInput {
+  return resolveInput({
+    ...(lines === undefined ? {} : { rows: lines }),
+    ...(source === undefined ? {} : { source }),
+    ...(before === undefined ? {} : { before }),
+    ...(after === undefined ? {} : { after }),
+  });
+}
 
 interface DiffInput {
   readonly rows?: readonly DiffLineInput[];
@@ -262,6 +360,8 @@ function normalizeStructuredRow(
   }
   const kind = normalizeKind(source.kind ?? source.type);
   const sourceContent = source.content ?? source.text;
+  const oldContent = source.oldContent === undefined ? undefined : boundedLine(source.oldContent);
+  const newContent = source.newContent === undefined ? undefined : boundedLine(source.newContent);
   const spanAdmission = admitExplicitSpans(source.spans, sourceContent, budget);
   const fallbackSpansText =
     spanAdmission.fallback && sourceContent === undefined
@@ -269,6 +369,8 @@ function normalizeStructuredRow(
       : undefined;
   const content = boundedLine(
     sourceContent ??
+      oldContent ??
+      newContent ??
       (spanAdmission.spans === undefined
         ? fallbackSpansText === undefined
           ? ""
@@ -285,6 +387,8 @@ function normalizeStructuredRow(
     id: source.id ?? index,
     kind,
     content,
+    ...(oldContent === undefined ? {} : { oldContent }),
+    ...(newContent === undefined ? {} : { newContent }),
     ...(kind === "removed" || kind === "context"
       ? { oldLine: explicitOld ?? oldLine }
       : explicitOld === undefined
@@ -480,112 +584,46 @@ function splitSourceLines(source: string): readonly string[] {
 function materializeRows(
   rows: readonly NormalizedDiffLine[],
   limit: number,
+  offset: number,
 ): readonly NormalizedDiffLine[] {
-  if (rows.length <= limit) return rows;
-  if (limit === 1) return Object.freeze([truncationRow(0, rows.length - 1)]);
+  const start = boundedOffset(offset);
+  if (rows.length <= limit && start === 0) return rows;
+  const visibleStart = Math.min(start, Math.max(0, rows.length - 1));
+  if (limit === 1) return Object.freeze([rows[visibleStart] ?? truncationRow("empty")]);
+  let prefix = visibleStart > 0 ? 1 : 0;
+  let suffix = visibleStart + 1 < rows.length ? 1 : 0;
+  if (prefix + suffix >= limit) suffix = 0;
+  if (prefix + suffix >= limit) prefix = 0;
+  const contentLimit = Math.max(1, limit - prefix - suffix);
+  const visible = rows.slice(visibleStart, visibleStart + contentLimit);
   return Object.freeze([
-    ...rows.slice(0, limit - 1),
-    truncationRow(limit - 1, rows.length - limit + 1),
+    ...(prefix === 0 ? [] : [truncationRow(syntheticRowId("before", visibleStart), visibleStart)]),
+    ...visible,
+    ...(suffix === 0
+      ? []
+      : [
+          truncationRow(
+            syntheticRowId("after", visibleStart + visible.length),
+            rows.length - visibleStart - visible.length,
+          ),
+        ]),
   ]);
 }
 
-function diffRow(
-  row: NormalizedDiffLine,
-  mode: DiffWidthMode,
-  showLineNumbers: boolean,
-  noColor: boolean,
-  ownerId: UICommonProps["id"],
-  index: number,
-): UIElement {
-  const children =
-    row.spans === undefined
-      ? Text({
-          text: formatRow(row, mode, showLineNumbers),
-          tone: noColor ? "default" : rowTone(row.kind),
-        })
-      : [
-          Text({
-            text: formatRowPrefix(row, mode, showLineNumbers),
-            tone: noColor ? "default" : rowTone(row.kind),
-          }),
-          ...row.spans.map((span) =>
-            Text(
-              noColor
-                ? { text: span.text }
-                : { text: span.text, className: spanClassName(span.kind) },
-            ),
-          ),
-        ];
-  const label = `${row.kind} line`;
-  return scopedView(
-    cleanProps({
-      children,
-      label,
-      style: mergeLayout(undefined, { direction: "row", width: fraction(1), overflow: "clip" }),
-      semantics: {
-        role: "listitem",
-        name: label,
-        value: boundedText(row.content, MAX_DIFF_SEMANTIC_PREVIEW_LENGTH),
-      },
-    }),
-    ownerId,
-    "diff-row",
-    row.id,
-    index,
-  );
-}
-
-function formatRow(row: NormalizedDiffLine, mode: DiffWidthMode, showLineNumbers: boolean): string {
-  return `${formatRowPrefix(row, mode, showLineNumbers)}${row.content}`;
-}
-
-function formatRowPrefix(
-  row: NormalizedDiffLine,
-  mode: DiffWidthMode,
-  showLineNumbers: boolean,
-): string {
-  const marker = rowMarker(row.kind);
-  if (!showLineNumbers || mode === "minimal") return marker;
-  if (mode === "compact") {
-    const line = row.kind === "removed" ? row.oldLine : (row.newLine ?? row.oldLine);
-    return `${formatLineNumber(line, 3)} ${marker}`;
-  }
-  if (mode === "standard") {
-    return `${formatLineNumber(row.oldLine, 4)} ${formatLineNumber(row.newLine, 4)} ${marker}`;
-  }
-  return `${formatLineNumber(row.oldLine, 5)} ${formatLineNumber(row.newLine, 5)} ${marker} `;
-}
-
-function formatLineNumber(value: number | undefined, width: number): string {
-  return value === undefined ? " ".repeat(width) : String(value).padStart(width, " ");
-}
-
-function rowMarker(kind: DiffLineKind): string {
-  return DIFF_ROW_MARKERS[kind];
-}
-
-const DIFF_ROW_MARKERS: Readonly<Record<DiffLineKind, string>> = Object.freeze({
-  added: "+",
-  removed: "-",
-  hunk: "@",
-  meta: "!",
-  context: " ",
-});
-
-function rowTone(kind: DiffLineKind): TextProps["tone"] {
-  return DIFF_ROW_TONES[kind];
-}
-
-const DIFF_ROW_TONES: Readonly<Record<DiffLineKind, TextProps["tone"]>> = Object.freeze({
-  added: "success",
-  removed: "danger",
-  hunk: "accent",
-  meta: "muted",
-  context: "default",
-});
-
 function widthMode(columns: number): DiffWidthMode {
   return columns < 32 ? "minimal" : columns < 64 ? "compact" : columns < 96 ? "standard" : "wide";
+}
+
+function resolveDisplayMode(
+  view: DiffProps["view"],
+  mode: DiffProps["mode"],
+  sideBySide: boolean | undefined,
+): "unified" | "side-by-side" {
+  return sideBySide === true || view === "split" || mode === "split"
+    ? "side-by-side"
+    : view === "side-by-side" || mode === "side-by-side"
+      ? "side-by-side"
+      : "unified";
 }
 
 function countRows(rows: readonly NormalizedDiffLine[]): DiffCounts {
@@ -593,7 +631,10 @@ function countRows(rows: readonly NormalizedDiffLine[]): DiffCounts {
   let removed = 0;
   let context = 0;
   for (const row of rows) {
-    if (row.kind === "added") added += 1;
+    if (row.oldContent !== undefined || row.newContent !== undefined) {
+      if (row.oldContent !== undefined) removed += 1;
+      if (row.newContent !== undefined) added += 1;
+    } else if (row.kind === "added") added += 1;
     else if (row.kind === "removed") removed += 1;
     else if (row.kind === "context") context += 1;
   }
@@ -602,16 +643,6 @@ function countRows(rows: readonly NormalizedDiffLine[]): DiffCounts {
 
 function diffSummary(counts: DiffCounts, total: number): string {
   return `${String(counts.added)} additions, ${String(counts.removed)} deletions, ${String(total)} lines`;
-}
-
-const DIFF_SPAN_CLASS_NAMES: Readonly<Record<DiffSpanKind, StyleClassName>> = Object.freeze({
-  equal: "fg-text",
-  added: "bg-success fg-text",
-  removed: "bg-danger fg-text",
-});
-
-function spanClassName(kind: DiffSpanKind): StyleClassName {
-  return DIFF_SPAN_CLASS_NAMES[kind];
 }
 
 function parseHunkHeader(
@@ -633,7 +664,12 @@ function boundedMaterialized(value: number | undefined): number {
   return Math.max(1, Math.min(MAX_DIFF_MATERIALIZED, value));
 }
 
-function boundedText(value: string, maximum: number, fallback?: string): string {
+function boundedOffset(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0) return 0;
+  return Math.min(value, MAX_DIFF_LINES - 1);
+}
+
+export function boundedText(value: string, maximum: number, fallback?: string): string {
   const source = fallback !== undefined && value.trim().length === 0 ? fallback : value;
   if (source.length <= maximum) return source;
   const result = source.slice(0, maximum);
@@ -644,6 +680,64 @@ function boundedText(value: string, maximum: number, fallback?: string): string 
 function truncationRow(id: UIKey, remaining = 0): NormalizedDiffLine {
   const suffix = remaining > 0 ? ` (${String(remaining)} more)` : "";
   return { id, kind: "meta", content: `... diff truncated${suffix}` };
+}
+
+function syntheticRowId(kind: "before" | "after", offset: number): string {
+  return `__sytui_diff_truncation__:${kind}:${String(offset)}`;
+}
+
+function copyBinding(
+  commandId: string,
+  label: string,
+  disabled: boolean,
+): readonly UIActionBinding[] {
+  return [
+    Object.freeze({
+      commandId,
+      title: `copy ${label}`,
+      disabled,
+      keyboardRoutes: Object.freeze([{ keys: Object.freeze(["Control+C"]) }]),
+      pointerRoutes: Object.freeze([{ gesture: "context" as const, button: "secondary" as const }]),
+    }),
+  ];
+}
+
+function diffBindings(
+  source: readonly UIActionBinding[] | undefined,
+  disabled: boolean,
+  label: string,
+  focusCommandId: string,
+  copyCommandId: string,
+  hunkNavigation: boolean,
+  previousHunkCommandId: string,
+  nextHunkCommandId: string,
+  hasHunks: boolean,
+): readonly UIActionBinding[] {
+  const defaults = [
+    ...actionBindings(focusCommandId, `focus ${label}`, disabled, ["Enter"]),
+    ...copyBinding(copyCommandId, label, disabled),
+    ...selectionNavigationBindings(label, disabled),
+    ...(hunkNavigation && hasHunks
+      ? [
+          ...actionBindings(previousHunkCommandId, `previous hunk ${label}`, disabled, ["["]),
+          ...actionBindings(nextHunkCommandId, `next hunk ${label}`, disabled, ["]"]),
+        ]
+      : []),
+  ];
+  return mergeDiffBindings(disabled ? disableBindings(source) : source, defaults);
+}
+
+function mergeDiffBindings(
+  source: readonly UIActionBinding[] | undefined,
+  defaults: readonly UIActionBinding[],
+): readonly UIActionBinding[] {
+  const bindings = [...(source ?? [])];
+  for (const binding of defaults) {
+    if (!bindings.some((candidate) => candidate.commandId === binding.commandId)) {
+      bindings.push(binding);
+    }
+  }
+  return Object.freeze(bindings);
 }
 
 function normalizeKind(value: DiffLineKind | undefined): DiffLineKind {

@@ -171,7 +171,8 @@ void test("rejects open spec history and forged native revision metadata", () =>
           readFileSync(join(fixture, "spec/sytui/manifest.json")),
         );
       },
-      expected: /revision ledger does not close manifest history/u,
+      expected:
+        /manifest is not in the trusted revision ledger|revision ledger does not close manifest history/u,
     },
     {
       label: "native protocol revision",

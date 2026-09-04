@@ -8,8 +8,9 @@ use sytui_protocol::{
 };
 
 use crate::{
-    InputEvent, Key, KeyEvent, MouseAction, MouseButton, MouseEvent, RecordParseError,
-    TerminalInputEvent, TerminalSize, parse_mouse, parse_resize,
+    CellDimensions, InputEvent, Key, KeyEvent, MouseAction, MouseButton, MouseCoordinateUnit,
+    MouseEvent, ProbeGeneration, RecordParseError, TerminalInputEvent, TerminalSize, parse_mouse,
+    parse_resize,
 };
 
 /// Errors returned while assembling protocol events.
@@ -21,6 +22,8 @@ pub enum EventAssemblyError {
     Protocol(ProtocolError),
     /// The event sequence exhausted its fixed-width representation.
     SequenceExhausted,
+    /// A pixel-coordinate mouse report has no current measured cell geometry.
+    PixelGeometryUnavailable,
 }
 
 impl fmt::Display for EventAssemblyError {
@@ -29,6 +32,9 @@ impl fmt::Display for EventAssemblyError {
             Self::Record(error) => error.fmt(formatter),
             Self::Protocol(error) => error.fmt(formatter),
             Self::SequenceExhausted => formatter.write_str("terminal event sequence exhausted"),
+            Self::PixelGeometryUnavailable => {
+                formatter.write_str("pixel mouse event has no current cell geometry")
+            }
         }
     }
 }
@@ -53,6 +59,13 @@ pub struct TerminalEventAssembler {
     session: SessionId,
     next_sequence: u64,
     pointer: PointerId,
+    mouse_geometry: Option<MouseGeometry>,
+}
+
+#[derive(Clone, Debug)]
+struct MouseGeometry {
+    generation: ProbeGeneration,
+    cell: CellDimensions,
 }
 
 impl TerminalEventAssembler {
@@ -63,13 +76,27 @@ impl TerminalEventAssembler {
     /// Returns an error when the initial protocol pointer identity cannot be created.
     pub fn new(session: SessionId) -> Result<Self, EventAssemblyError> {
         let pointer = PointerId::new(1).map_err(ProtocolError::from)?;
-        Ok(Self { session, next_sequence: 1, pointer })
+        Ok(Self { session, next_sequence: 1, pointer, mouse_geometry: None })
     }
 
     /// Return the session identity attached to lifecycle-independent events.
     #[must_use]
     pub const fn session(&self) -> SessionId {
         self.session
+    }
+
+    /// Install measured cell geometry for pixel mouse conversion.
+    ///
+    /// Pixel reports are converted to canonical cell coordinates only while
+    /// this generation-bound evidence is current. Invalid dimensions clear
+    /// the evidence so pixel input fails closed instead of guessing.
+    pub fn set_mouse_geometry(&mut self, generation: ProbeGeneration, cell: CellDimensions) {
+        self.mouse_geometry = cell.is_valid().then_some(MouseGeometry { generation, cell });
+    }
+
+    /// Drop measured geometry after a resize or terminal route change.
+    pub fn clear_mouse_geometry(&mut self) {
+        self.mouse_geometry = None;
     }
 
     /// Convert one decoded key into a protocol key event.
@@ -115,24 +142,8 @@ impl TerminalEventAssembler {
     ///
     /// Returns an error when the event sequence or pointer values cannot be admitted.
     pub fn mouse_event(&mut self, event: MouseEvent) -> Result<SemanticEvent, EventAssemblyError> {
-        let (phase, delta_row) = match event.action {
-            MouseAction::Press => (PointerPhase::Press, 0),
-            MouseAction::Release => (PointerPhase::Release, 0),
-            MouseAction::Motion => (PointerPhase::Move, 0),
-            MouseAction::Wheel { delta } => (PointerPhase::Wheel, i32::from(delta)),
-        };
-        Ok(SemanticEvent::Pointer {
-            sequence: self.sequence()?,
-            target: None,
-            pointer: self.pointer,
-            phase,
-            button: pointer_button(event.button),
-            column: i32::from(event.column),
-            row: i32::from(event.row),
-            delta_column: 0,
-            delta_row,
-            modifiers: event.modifiers,
-        })
+        let event = self.normalize_mouse_event(event, None)?;
+        self.assemble_mouse_event(event)
     }
 
     /// Decode one terminal resize response into a protocol event.
@@ -150,6 +161,7 @@ impl TerminalEventAssembler {
     ///
     /// Returns an error when the event sequence or viewport cannot be admitted.
     pub fn resize_size(&mut self, size: TerminalSize) -> Result<SemanticEvent, EventAssemblyError> {
+        self.clear_mouse_geometry();
         Ok(SemanticEvent::Resize {
             sequence: self.sequence()?,
             columns: size.columns,
@@ -178,10 +190,15 @@ impl TerminalEventAssembler {
         &mut self,
         event: TerminalInputEvent,
     ) -> Result<AssembledInput, EventAssemblyError> {
-        match event.event {
+        let TerminalInputEvent { session_generation, route_generation, event } = event;
+        match event {
             InputEvent::Key(key) => Ok(AssembledInput::Protocol(vec![self.key_event(&key)?])),
             InputEvent::Mouse(mouse) => {
-                Ok(AssembledInput::Protocol(vec![self.mouse_event(mouse)?]))
+                Ok(AssembledInput::Protocol(vec![self.mouse_event_for_generation(
+                    mouse,
+                    session_generation,
+                    &route_generation,
+                )?]))
             }
             InputEvent::Resize(size) => Ok(AssembledInput::Protocol(vec![self.resize_size(size)?])),
             InputEvent::Focus(focused) => Ok(AssembledInput::Protocol(vec![self.focus(focused)?])),
@@ -205,6 +222,67 @@ impl TerminalEventAssembler {
         self.next_sequence =
             self.next_sequence.checked_add(1).ok_or(EventAssemblyError::SequenceExhausted)?;
         Ok(sequence)
+    }
+
+    fn mouse_event_for_generation(
+        &mut self,
+        event: MouseEvent,
+        session_generation: u64,
+        route_generation: &str,
+    ) -> Result<SemanticEvent, EventAssemblyError> {
+        let event =
+            self.normalize_mouse_event(event, Some((session_generation, route_generation)))?;
+        self.assemble_mouse_event(event)
+    }
+
+    fn assemble_mouse_event(
+        &mut self,
+        event: MouseEvent,
+    ) -> Result<SemanticEvent, EventAssemblyError> {
+        let (phase, delta_row) = match event.action {
+            MouseAction::Press => (PointerPhase::Press, 0),
+            MouseAction::Release => (PointerPhase::Release, 0),
+            MouseAction::Motion => (PointerPhase::Move, 0),
+            MouseAction::Wheel { delta } => (PointerPhase::Wheel, i32::from(delta)),
+        };
+        Ok(SemanticEvent::Pointer {
+            sequence: self.sequence()?,
+            target: None,
+            pointer: self.pointer,
+            phase,
+            button: pointer_button(event.button),
+            column: i32::from(event.column),
+            row: i32::from(event.row),
+            delta_column: 0,
+            delta_row,
+            modifiers: event.modifiers,
+        })
+    }
+
+    fn normalize_mouse_event(
+        &self,
+        mut event: MouseEvent,
+        generation: Option<(u64, &str)>,
+    ) -> Result<MouseEvent, EventAssemblyError> {
+        if event.encoding.is_pixel() != event.coordinate_unit.is_pixel() {
+            return Err(EventAssemblyError::PixelGeometryUnavailable);
+        }
+        if !matches!(event.coordinate_unit, MouseCoordinateUnit::Pixel) {
+            return Ok(event);
+        }
+        let geometry = self.mouse_geometry.as_ref().filter(|geometry| {
+            generation.is_none_or(|(session, route)| {
+                geometry.generation.session() == session && geometry.generation.route() == route
+            })
+        });
+        let Some(geometry) = geometry else {
+            return Err(EventAssemblyError::PixelGeometryUnavailable);
+        };
+        event.column = u16::try_from(u32::from(event.column) / geometry.cell.width)
+            .map_err(|_| EventAssemblyError::PixelGeometryUnavailable)?;
+        event.row = u16::try_from(u32::from(event.row) / geometry.cell.height)
+            .map_err(|_| EventAssemblyError::PixelGeometryUnavailable)?;
+        Ok(event)
     }
 }
 

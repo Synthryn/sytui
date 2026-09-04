@@ -145,8 +145,10 @@ export function filterDataGridRows(
     .filter(({ column }) => requestedColumns.size === 0 || requestedColumns.has(column.id))
     .map(({ index }) => index);
   return rows.filter((row) => {
-    const rowLabel = boundedDataGridText(row.label ?? String(row.id));
-    if (rowLabel.toLocaleLowerCase("en-US").includes(normalizedQuery)) return true;
+    if (requestedColumns.size === 0) {
+      const rowLabel = boundedDataGridText(row.label ?? String(row.id));
+      if (rowLabel.toLocaleLowerCase("en-US").includes(normalizedQuery)) return true;
+    }
     return indices.some((index) =>
       boundedDataGridText(dataGridCellAt(row.cells, columns[index]?.id ?? String(index), index))
         .toLocaleLowerCase("en-US")

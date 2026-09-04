@@ -131,6 +131,45 @@ export class KeyboardRouter {
     this.#composite = composite ?? null;
   }
 
+  /** Whether the current context has a modifier-free composite route for a burst. */
+  canConsumePrintableBurst(sequence: readonly KeyStroke[], context: CommandContext): boolean {
+    if (
+      this.#composite === null ||
+      sequence.length === 0 ||
+      !this.focusedTargetAvailable(context.focusedNodeId)
+    ) {
+      return false;
+    }
+    const requested = keySignature(sequence);
+    if (!requested.ok) return false;
+    const keyboardContext: CommandContext = { ...context, inputRoute: "keyboard" };
+    for (const definition of this.#commands.list()) {
+      if (!keyboardCommandAllowed(definition, keyboardContext)) continue;
+      for (const binding of definition.keyboardRoutes ?? []) {
+        const route = bindingSequence(binding);
+        if (route.length <= 1) continue;
+        if (route.some((stroke) => (stroke.modifiers?.length ?? 0) > 0)) continue;
+        const signature = keySignature(route);
+        if (!signature.ok) continue;
+        if (
+          signature.value !== requested.value &&
+          !signature.value.startsWith(`${requested.value}>`)
+        ) {
+          continue;
+        }
+        if (definition.contextPredicate !== undefined) {
+          try {
+            if (!definition.contextPredicate(keyboardContext)) continue;
+          } catch {
+            continue;
+          }
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
   dispatch(
     input: Extract<InteractionInput, { readonly kind: "keyboard" }>,
     context: CommandContext,

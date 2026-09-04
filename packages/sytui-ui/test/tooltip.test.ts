@@ -92,6 +92,47 @@ describe("TooltipTimingController", () => {
     expect(scheduler.tasks).toHaveLength(0);
   });
 
+  it("uses immediate discovery on a remote route without dropping the tooltip", () => {
+    const scheduler = new TestScheduler();
+    const controller = new TooltipTimingController({
+      environment: { route: "bandwidth-constrained" },
+      scheduler,
+    });
+
+    controller.hover();
+    expect(controller.snapshot).toMatchObject({ open: true, pending: null });
+    controller.leave();
+    expect(controller.snapshot).toMatchObject({ open: false, pending: null });
+    expect(scheduler.tasks).toHaveLength(0);
+  });
+
+  it("keeps ordinary remote timing instead of treating every remote route as constrained", () => {
+    const scheduler = new TestScheduler();
+    const controller = new TooltipTimingController({
+      environment: { route: "remote" },
+      scheduler,
+    });
+
+    controller.hover();
+    expect(controller.snapshot).toMatchObject({ open: false, pending: "open" });
+    expect(scheduler.tasks[0]?.delayMs).toBe(DEFAULT_TOOLTIP_OPEN_DELAY_MS);
+  });
+
+  it("cancels delayed discovery on route changes and stays inert after unmount", () => {
+    const scheduler = new TestScheduler();
+    const controller = new TooltipTimingController({ routeGeneration: "one", scheduler });
+
+    controller.focus();
+    controller.routeChanged("two");
+    scheduler.run(DEFAULT_TOOLTIP_OPEN_DELAY_MS);
+    expect(controller.snapshot).toMatchObject({ focused: false, open: false, pending: null });
+
+    controller.dispose();
+    controller.hover();
+    expect(controller.snapshot).toMatchObject({ open: false, hovered: false, pending: null });
+    expect(scheduler.tasks[0]?.cancelled).toBe(true);
+  });
+
   it("cleans scheduled work on disposal", () => {
     const scheduler = new TestScheduler();
     const controller = new TooltipTimingController({ scheduler });

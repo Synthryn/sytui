@@ -31,6 +31,16 @@ function assertBounded(rendered: NativeRendered, columns: number): void {
   }
 }
 
+function paintStyle(
+  rendered: NativeRendered,
+  foreground: string,
+  background: string,
+): NativeRendered["cellFrame"]["styles"][number] | undefined {
+  return rendered.cellFrame.styles.find(
+    (style) => style.foreground === foreground && style.background === background,
+  );
+}
+
 describe("@sytui/ui Button", () => {
   it("pairs Enter and Space with primary-pointer activation", async () => {
     const button = Button({ id: "save", label: "Save", commandId: "document.save" });
@@ -99,7 +109,7 @@ describe("@sytui/ui Button", () => {
     });
     expect(button.children[0]?.props.className).toContain("underline");
 
-    const baseline = renderButton(button, 20);
+    const baseline = renderButton(button, 20, 3);
     const focusedNode = nodeForCommand(baseline.scene, "button.activate");
     const styleState = createStyleStateSnapshot({
       interaction: baseline.interaction,
@@ -110,7 +120,7 @@ describe("@sytui/ui Button", () => {
         baseRevision: null,
         revision: 2n,
         sessionGeneration: 1n,
-        viewport: { columns: 20, rows: 2 },
+        viewport: { columns: 20, rows: 3 },
         focusedNodeId: BigInt(focusedNode.id),
         styleState,
       }),
@@ -119,9 +129,9 @@ describe("@sytui/ui Button", () => {
     expect(
       baseline.scene.nodes.find((node) => node.id === focusedNode.id)?.style.interaction,
     ).toMatchObject({ focusable: true, disabled: false });
-    expect(focusedRender.cellFrame.styles).toContainEqual(
-      expect.objectContaining({ background: "yellow", attributes: ["inverse"] }),
-    );
+    const focusedStyle = paintStyle(focusedRender, "yellow", "red");
+    expect(focusedStyle?.attributes).toContain("inverse");
+    expect(focusedStyle?.attributes).toContain("underline");
   });
 
   it.each([1, 8, 20])("stays bounded in a %i-column forced-cell viewport", (columns) => {

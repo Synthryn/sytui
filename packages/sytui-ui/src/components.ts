@@ -14,6 +14,8 @@ export { Box, Column, Overlay, Row } from "./layout-primitives.ts";
 export type { BoxProps, ColumnProps, OverlayProps, RowProps } from "./layout-primitives.ts";
 export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
+export { Avatar } from "./avatar.ts";
+export type { AvatarPartStyles, AvatarProps, AvatarShape, AvatarStatus } from "./avatar.ts";
 export { CompactActions } from "./compact-actions.ts";
 export type { CompactActionItem, CompactActionsProps } from "./compact-actions.ts";
 export { Button, Input, Radio, Switch, Text } from "./controls.ts";
@@ -84,6 +86,7 @@ export type {
 export type {
   AppShellProps,
   CatalogueTone,
+  ChartPartStyles,
   ChartPoint,
   ChartProps,
   CommandPaletteItem,
@@ -95,6 +98,7 @@ export type {
   InspectorSensitiveValuePolicy,
   InspectorValue,
   StatusBarItem,
+  StatusBarRegion,
   StatusBarProps,
   TreeItem,
   TreePartStyles,
@@ -139,8 +143,8 @@ export type {
   UIPartStyle,
   UIPartStyles,
 } from "./component-types.ts";
-export type { RadioProps, SwitchProps } from "./controls.ts";
-export type { RadioGroupItem, RadioGroupProps } from "./radio-group.ts";
+export type { RadioProps, SwitchPartStyles, SwitchProps } from "./controls.ts";
+export type { RadioGroupItem, RadioGroupPartStyles, RadioGroupProps } from "./radio-group.ts";
 export type {
   RichTextModel,
   RichTextModelSpan,

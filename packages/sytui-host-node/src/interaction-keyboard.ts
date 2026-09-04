@@ -140,10 +140,37 @@ export function dispatchTextEvent(
   asyncHandlerConfigured: boolean,
   focusedNodeId: bigint | null,
   receipt: InteractionReceipt<InputInteractionReceipt>,
+  shouldReplayPrintableKeys: (text: string) => boolean = () => false,
+  isCurrent: () => boolean = () => true,
 ): InteractionResult<InputInteractionReceipt> {
-  if (!focusedTextInput && event.composition === undefined && isSinglePrintable(event.text)) {
-    const keyboard = dispatchKey(printableKeyEvent(event));
-    if (!keyboard.ok || keyboard.value.handled) return keyboard;
+  if (!focusedTextInput && event.composition === undefined) {
+    const characters = printableCharacters(event.text);
+    if (characters !== null && (characters.length === 1 || shouldReplayPrintableKeys(event.text))) {
+      // Classic terminals coalesce adjacent printable bytes; replay them as
+      // strokes only when a composite route can consume the burst.
+      let unhandled = "";
+      let handledKeyboard: InteractionResult<InputInteractionReceipt> | undefined;
+      for (const character of characters) {
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
+        const keyboard = dispatchKey(printableKeyEvent({ ...event, text: character }));
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
+        if (!keyboard.ok) return keyboard;
+        if (keyboard.value.handled) handledKeyboard = keyboard;
+        else unhandled += character;
+      }
+      if (unhandled.length === 0 && handledKeyboard !== undefined) return handledKeyboard;
+      if (unhandled.length > 0) {
+        const handled = invokeInputSync(
+          "text",
+          onText,
+          { ...event, text: unhandled },
+          asyncHandlerConfigured,
+        );
+        if (!handled.ok) return handled;
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
+        return receipt(event, "text", handled.value, focusedNodeId, null, null);
+      }
+    }
   }
   const handled = invokeInputSync("text", onText, event, asyncHandlerConfigured);
   if (!handled.ok) return handled;
@@ -158,14 +185,44 @@ export async function dispatchTextEventAsync(
   focusedNodeId: bigint | null,
   receipt: InteractionReceipt<InputInteractionReceipt>,
   lifecycle?: InputInteractionLifecycle,
+  shouldReplayPrintableKeys: (text: string) => boolean = () => false,
+  isCurrent: () => boolean = () => true,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
-  if (!focusedTextInput && event.composition === undefined && isSinglePrintable(event.text)) {
-    const keyboard = await dispatchKey(printableKeyEvent(event));
-    if (!keyboard.ok || keyboard.value.handled) return keyboard;
+  if (!focusedTextInput && event.composition === undefined) {
+    const characters = printableCharacters(event.text);
+    if (characters !== null && (characters.length === 1 || shouldReplayPrintableKeys(event.text))) {
+      let unhandled = "";
+      let handledKeyboard: InteractionResult<InputInteractionReceipt> | undefined;
+      for (const character of characters) {
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
+        const keyboard = await dispatchKey(printableKeyEvent({ ...event, text: character }));
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
+        if (!keyboard.ok) return keyboard;
+        if (keyboard.value.handled) handledKeyboard = keyboard;
+        else unhandled += character;
+      }
+      if (unhandled.length === 0 && handledKeyboard !== undefined) return handledKeyboard;
+      if (unhandled.length > 0) {
+        const handled = await invokeInputAsync(
+          "text",
+          onText,
+          { ...event, text: unhandled },
+          lifecycle,
+        );
+        if (!handled.ok) return handled;
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
+        return receipt(event, "text", handled.value, focusedNodeId, null, null);
+      }
+    }
   }
   const handled = await invokeInputAsync("text", onText, event, lifecycle);
   if (!handled.ok) return handled;
   return receipt(event, "text", handled.value, focusedNodeId, null, null);
+}
+
+function printableCharacters(text: string): readonly string[] | null {
+  const characters = Array.from(text);
+  return characters.length > 0 && characters.every(isSinglePrintable) ? characters : null;
 }
 
 function associatedTextEvent(event: InputKeyEvent): InputTextEvent {

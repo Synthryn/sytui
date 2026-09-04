@@ -31,7 +31,7 @@ describe("component renderer overlay text capture", () => {
             children: [
               Text({ text: "BOARD-CONTENT" }),
               Overlay({
-                layer: "modal",
+                layer: "popover",
                 style: {
                   layout: {
                     height: { kind: "cells", value: 1 },
@@ -60,7 +60,7 @@ describe("component renderer overlay text capture", () => {
         children: [
           Text({ text: "BACKGROUND" }),
           Overlay({
-            layer: "modal",
+            layer: "popover",
             style: {
               layout: { width: { kind: "cells", value: 10 } },
               paint: { background: "surface" },
@@ -68,7 +68,7 @@ describe("component renderer overlay text capture", () => {
             children: [
               Text({ text: "OUTER" }),
               Overlay({
-                layer: "modal",
+                layer: "popover",
                 style: {
                   layout: { width: { kind: "cells", value: 10 } },
                   paint: { background: "surface" },
@@ -206,7 +206,7 @@ describe("component renderer overlay text capture", () => {
         children: [
           Text({ text: "BACKGROUND" }),
           Overlay({
-            layer: "modal",
+            layer: "popover",
             style: {
               layout: {
                 height: { kind: "cells", value: 2 },
@@ -217,7 +217,7 @@ describe("component renderer overlay text capture", () => {
             children: [
               Text({ text: "OUTER" }),
               Overlay({
-                layer: "modal",
+                layer: "popover",
                 style: {
                   layout: {
                     height: { kind: "cells", value: 1 },
@@ -249,23 +249,43 @@ describe("component renderer overlay text capture", () => {
             layer: "modal",
             style: {
               layout: {
+                direction: "row",
                 height: { kind: "cells", value: 1 },
-                width: { kind: "cells", value: 13 },
+                width: { kind: "cells", value: 14 },
               },
               paint: { background: "surface" },
             },
             children: [
-              Text({ text: "MODAL" }),
-              Popover({
-                open: true,
-                transparent: true,
+              View({
                 style: {
                   layout: {
                     height: { kind: "cells", value: 1 },
                     width: { kind: "cells", value: 13 },
                   },
                 },
-                children: Text({ text: "POPOVER" }),
+                children: [
+                  Text({ text: "MODAL" }),
+                  Popover({
+                    open: true,
+                    transparent: true,
+                    style: {
+                      layout: {
+                        height: { kind: "cells", value: 1 },
+                        width: { kind: "cells", value: 13 },
+                      },
+                    },
+                    children: Text({ text: "POPOVER" }),
+                  }),
+                ],
+              }),
+              View({
+                stacking: "backdrop",
+                style: {
+                  layout: {
+                    height: { kind: "cells", value: 1 },
+                    width: { kind: "cells", value: 1 },
+                  },
+                },
               }),
             ],
           }),
@@ -290,7 +310,7 @@ function overlayScene(paint: Readonly<{ readonly background?: string }>) {
         children: [
           Text({ text: "BOARD-CONTENT" }),
           Overlay({
-            layer: "modal",
+            layer: "popover",
             style: {
               layout: {
                 height: { kind: "cells", value: 1 },

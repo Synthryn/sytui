@@ -4,6 +4,7 @@ import {
   type UIChild,
   type UICommonProps,
   type UIElement,
+  type UIActionBinding,
   type UIKey,
 } from "@sytui/jsx";
 import { graphemeMetrics } from "@sytui/controllers";
@@ -13,30 +14,45 @@ import {
   fraction,
   mergeInteraction,
   mergeLayout,
-  mergeUIStyle,
   withRelationships,
   withRole,
+  withSelection,
 } from "./component-helpers.ts";
-import { applyPartStyle, cellLayout, cleanProps } from "./component-utils.ts";
+import {
+  actionBindings,
+  applyPartStyle,
+  cleanProps,
+  collectionActionIdForNode,
+  type cellLayout,
+} from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import { suffixedId } from "./catalogue/shell-policy.ts";
-import { dataGridCellText } from "./data-grid-helpers.ts";
-import { selectionCell, selectionMarker } from "./selection.ts";
 import { UI_THEME_GLYPHS } from "./theme.ts";
-import type {
-  TableCell,
-  TableColumn,
-  TablePartStyles,
-  TableProps,
-  TableRichCell,
-} from "./component-types.ts";
+import type { TableColumn, TablePartStyles, TableProps } from "./component-types.ts";
 import { boundedTableOffset, elementId } from "./table-structure.ts";
+import type { TableSelectionSnapshot } from "./table-selection-types.ts";
+import { tableCellText, tableColumnStyle } from "./table-cell-layout.ts";
 
-export interface TableColumnEntry {
-  readonly column: TableColumn;
-  readonly sourceIndex: number;
-  readonly layout: TableColumnLayout;
-}
+import type {
+  TableColumnEntry,
+  TableColumnLayout,
+  TableColumnSizing,
+} from "./table-layout-types.ts";
+
+export {
+  isRichTableCell,
+  responsiveSelectionCell,
+  tableCellChild,
+  tableCellText,
+  tableColumnStyle,
+  tableRowCell,
+} from "./table-cell-layout.ts";
+
+export type {
+  TableColumnEntry,
+  TableColumnLayout,
+  TableColumnSizing,
+} from "./table-layout-types.ts";
 
 export interface NormalizedTableProps {
   readonly children: TableProps["children"];
@@ -120,22 +136,6 @@ export function normalizeTableProps(props: TableProps): NormalizedTableProps {
   };
 }
 
-export type TableColumnSizing = "fixed" | "flex" | "content";
-
-export interface TableColumnLayout {
-  readonly id: string;
-  readonly index: number;
-  readonly sizing: TableColumnSizing;
-  /** Resolved cell width for fixed/content tracks; flexible tracks are undefined. */
-  readonly width: number | undefined;
-  /** Deterministic physical width used by sticky region shells. */
-  readonly resolvedWidth: number;
-  /** Positive relative weight for flexible tracks. */
-  readonly flex: number;
-  readonly align: "left" | "center" | "right";
-  readonly sticky: "left" | "right" | null;
-}
-
 export interface TableStickyRegions {
   readonly left: readonly number[];
   readonly right: readonly number[];
@@ -144,6 +144,26 @@ export interface TableStickyRegions {
   readonly viewportWidth: number;
   readonly leftWidth: number;
   readonly rightWidth: number;
+}
+
+function alignedTableText(text: UIElement, align: "left" | "center" | "right"): UIElement {
+  if (align === "left") return text;
+  return alignedTableChild(text, align);
+}
+
+function alignedTableChild(child: UIChild, align: "left" | "center" | "right"): UIElement {
+  const children =
+    align === "right"
+      ? [alignmentSpacer(), child]
+      : align === "center"
+        ? [alignmentSpacer(), child, alignmentSpacer()]
+        : [child, alignmentSpacer()];
+  return NativeView(
+    cleanProps({
+      children,
+      style: mergeLayout(undefined, { direction: "row", width: fraction(1), overflow: "clip" }),
+    }),
+  );
 }
 
 function alignmentSpacer(): UIElement {
@@ -305,36 +325,62 @@ export interface TableHeaderCellOptions {
   readonly entry: TableColumnEntry;
   readonly headerId: UIKey | undefined;
   readonly headerCellId: UIKey | undefined;
+  readonly columnIndex?: number;
   readonly label: string;
   readonly partStyles: TablePartStyles | undefined;
   readonly resizeCommandId: string;
   readonly resizeStep: number;
+  readonly selection?: TableSelectionSnapshot;
 }
 
 export function tableHeaderCell(options: TableHeaderCellOptions): UIElement {
-  const { compact, entry, headerId, headerCellId, label, partStyles, resizeCommandId, resizeStep } =
-    options;
+  const {
+    compact,
+    entry,
+    headerId,
+    headerCellId,
+    columnIndex = entry.layout.index,
+    label,
+    partStyles,
+    resizeCommandId,
+    resizeStep,
+    selection,
+  } = options;
   const { column, layout } = entry;
   const style = tableColumnStyle(entry, compact);
   const resizable = !compact && column.resizable === true;
   const wrapped = resizable || layout.align !== "left";
+  const {
+    bindings: headerBindings,
+    focused,
+    selectable,
+    semantics: headerSemantics,
+  } = tableHeaderSelection(
+    selection,
+    column,
+    headerId,
+    headerCellId,
+    columnIndex,
+    entry.selectionIndex,
+  );
+  const headerStyle = (value: ReturnType<typeof cellLayout>) =>
+    selectable
+      ? mergeInteraction(mergeLayout(undefined, value), { disabled: false, focusable: focused })
+      : mergeLayout(undefined, value);
   const text = Text({
     ...(!wrapped && headerCellId !== undefined ? { id: headerCellId } : {}),
     text: column.label,
     label: column.label,
     ...(resizable && layout.width === undefined ? { className: "grow" } : {}),
-    style: mergeLayout(undefined, {
+    style: headerStyle({
       ...(resizable ? resizeHeaderContentStyle(entry) : style),
       height: cells(1),
     }),
+    ...(headerBindings.length === 0 ? {} : { bindings: headerBindings }),
     ...(wrapped
       ? {}
       : {
-          semantics: withRole(
-            withRelationships(undefined, headerId === undefined ? [] : [headerId]),
-            "columnheader" as const,
-            column.label,
-          ),
+          semantics: withRole(headerSemantics, "columnheader" as const, column.label),
         }),
   });
   const handle = resizable
@@ -355,214 +401,65 @@ export function tableHeaderCell(options: TableHeaderCellOptions): UIElement {
       cleanProps({
         ...(headerCellId === undefined ? {} : { id: headerCellId }),
         children: content,
-        style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-        semantics: withRole(
-          withRelationships(undefined, headerId === undefined ? [] : [headerId]),
-          "columnheader",
-          column.label,
-        ),
+        style: headerStyle({ ...style, direction: "row", height: cells(1) }),
+        ...(headerBindings.length === 0 ? {} : { bindings: headerBindings }),
+        semantics: withRole(headerSemantics, "columnheader", column.label),
       }),
     ),
     partStyles?.cell,
   );
 }
 
+function tableHeaderSelection(
+  selection: TableSelectionSnapshot | undefined,
+  column: TableColumn,
+  headerId: UIKey | undefined,
+  headerCellId: UIKey | undefined,
+  columnIndex: number,
+  selectionIndex: number | undefined,
+): {
+  readonly bindings: readonly UIActionBinding[];
+  readonly focused: boolean;
+  readonly selectable: boolean;
+  readonly selected: boolean;
+  readonly semantics: ReturnType<typeof withRelationships>;
+} {
+  const selected =
+    selection?.cursorType === "column" && selection.selectedColumnIds.includes(column.id);
+  const focused = selection?.cursorType === "column" && selection.activeColumnId === column.id;
+  const selectable = selection?.cursorType === "column";
+  const bindings = selectable
+    ? actionBindings(
+        "table.select-column",
+        `select column ${column.label}`,
+        false,
+        ["Enter", " "],
+        collectionActionIdForNode(
+          headerCellId,
+          "table-column",
+          column.id,
+          selectionIndex ?? columnIndex,
+        ),
+      )
+    : [];
+  const semantics =
+    selection === undefined
+      ? withRelationships(undefined, headerId === undefined ? [] : [headerId])
+      : withSelection(
+          withRelationships(
+            focused ? { value: "focused" } : undefined,
+            headerId === undefined ? [] : [headerId],
+          ),
+          selected,
+          false,
+        );
+  return { bindings, focused, selectable, selected, semantics };
+}
+
 function resizeHeaderContentStyle(entry: TableColumnEntry): ReturnType<typeof cellLayout> {
   if (entry.layout.width === undefined) return { overflow: "clip" };
   return { width: cells(Math.max(1, entry.layout.width - 1)), overflow: "clip" };
 }
-export function tableRowCell(
-  row: TableProps["rows"][number],
-  entry: TableColumnEntry,
-  columnIndex: number,
-  compact: boolean,
-  compactWidth: number,
-  selected: boolean,
-  ids: readonly (UIKey | undefined)[],
-  rowNodeId: UIKey | undefined,
-  cellPartStyle: TablePartStyles["cell"],
-): UIElement {
-  const { column, sourceIndex, layout } = entry;
-  const cellLabel = tableCellLabel(row.cells[sourceIndex], column.label);
-  const text = compact
-    ? `${column.label}: ${tableCellText(row.cells[sourceIndex])}`
-    : tableCellText(row.cells[sourceIndex]);
-  const style = tableColumnStyle(entry, compact);
-  const id = ids[columnIndex];
-  const value = row.cells[sourceIndex];
-  if (selected && columnIndex === 0) {
-    const selectedCell =
-      layout.align === "left" && !isRichTableCell(value)
-        ? compact
-          ? responsiveSelectionCell(
-              text,
-              cellLabel,
-              style,
-              compactWidth,
-              id,
-              rowNodeId === undefined ? [] : [rowNodeId],
-            )
-          : selectionCell(text, cellLabel, style, id, rowNodeId === undefined ? [] : [rowNodeId])
-        : tableSelectionCell(
-            tableCellChild(value, text),
-            isRichTableCell(value) ? tableCellText(value) : text,
-            cellLabel,
-            style,
-            compact ? compactWidth : layout.resolvedWidth,
-            id,
-            rowNodeId === undefined ? [] : [rowNodeId],
-            layout.align,
-          );
-    return applyPartStyle(selectedCell, cellPartStyle);
-  }
-  const cell = tableCellChild(value, text);
-  if (layout.align === "left" && !isRichTableCell(value)) {
-    return Text({
-      ...(id === undefined ? {} : { id }),
-      text,
-      label: cellLabel,
-      className: cellPartStyle?.className,
-      style: mergeUIStyle(
-        mergeLayout(undefined, { ...style, height: cells(1) }),
-        cellPartStyle?.style,
-      ),
-      semantics: withRole(
-        withRelationships(undefined, rowNodeId === undefined ? [] : [rowNodeId]),
-        "cell",
-        cellLabel,
-      ),
-    });
-  }
-  return applyPartStyle(
-    NativeView(
-      cleanProps({
-        ...(id === undefined ? {} : { id }),
-        children: [alignedTableChild(cell, layout.align)],
-        label: cellLabel,
-        style: mergeUIStyle(
-          mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-          cellPartStyle?.style,
-        ),
-        semantics: withRole(
-          withRelationships(undefined, rowNodeId === undefined ? [] : [rowNodeId]),
-          "cell",
-          cellLabel,
-        ),
-      }),
-    ),
-    cellPartStyle,
-  );
-}
-
-export function tableColumnStyle(
-  entry: TableColumnEntry,
-  compact: boolean,
-): ReturnType<typeof cellLayout> {
-  if (compact) return cellLayout(1);
-  if (entry.layout.width !== undefined) {
-    return { width: cells(entry.layout.width), overflow: "clip" };
-  }
-  return { width: fraction(entry.layout.flex), overflow: "clip" };
-}
-
-export function tableCellText(value: TableCell): string {
-  return dataGridCellText(value);
-}
-
-function tableCellLabel(value: TableCell, fallback: string): string {
-  return isTableRichCell(value) && value.label !== undefined ? value.label : fallback;
-}
-
-export function isRichTableCell(value: TableCell): boolean {
-  return (
-    (typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value) ||
-    Array.isArray(value) ||
-    isTableRichCell(value)
-  );
-}
-
-function isTableRichCell(value: TableCell): value is TableRichCell {
-  if (typeof value !== "object" || value === null || Array.isArray(value) || "kind" in value) {
-    return false;
-  }
-  return (
-    "content" in value ||
-    "text" in value ||
-    "value" in value ||
-    "sortValue" in value ||
-    "label" in value ||
-    "className" in value ||
-    "style" in value ||
-    "tone" in value
-  );
-}
-
-export function tableCellChild(value: TableCell, fallback: string): UIChild {
-  if (!isRichTableCell(value)) return fallback;
-  if (isTableRichCell(value)) {
-    const content = value.content;
-    if (content !== undefined) return content;
-    const explicit = value.text ?? value.value;
-    const text = explicit === undefined || explicit === null ? fallback : String(explicit);
-    return text;
-  }
-  return value;
-}
-
-function alignedTableText(text: UIElement, align: "left" | "center" | "right"): UIElement {
-  if (align === "left") return text;
-  return alignedTableChild(text, align);
-}
-
-function alignedTableChild(child: UIChild, align: "left" | "center" | "right"): UIElement {
-  const children =
-    align === "right"
-      ? [alignmentSpacer(), child]
-      : align === "center"
-        ? [alignmentSpacer(), child, alignmentSpacer()]
-        : [child, alignmentSpacer()];
-  return NativeView(
-    cleanProps({
-      children,
-      style: mergeLayout(undefined, { direction: "row", width: fraction(1), overflow: "clip" }),
-    }),
-  );
-}
-
-function tableSelectionCell(
-  content: UIChild,
-  text: string,
-  label: string,
-  style: ReturnType<typeof cellLayout>,
-  compactWidth: number | undefined,
-  id: UIKey | undefined,
-  relationships: readonly UIKey[],
-  align: "left" | "center" | "right",
-): UIElement {
-  const contentWidth = compactWidth === undefined ? undefined : Math.max(1, compactWidth - 1);
-  const selectedContent =
-    contentWidth === undefined
-      ? content
-      : isRichTableCell(content)
-        ? NativeView(
-            cleanProps({
-              children: content,
-              style: { layout: { direction: "row", width: cells(contentWidth), overflow: "clip" } },
-            }),
-          )
-        : Text({ text, label, style: { layout: { width: cells(contentWidth) } } });
-  const alignedContent =
-    align === "left" ? selectedContent : alignedTableChild(selectedContent, align);
-  return NativeView(
-    cleanProps({
-      ...(id === undefined ? {} : { id }),
-      children: [selectionMarker(), alignedContent],
-      style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-      semantics: withRole(withRelationships(undefined, relationships), "cell", label),
-    }),
-  );
-}
-
 export function stickyRowChildren(
   cellsForRow: readonly UIElement[],
   columns: readonly TableColumnEntry[],
@@ -804,38 +701,6 @@ function tableResizeHandle(options: {
           pointerRoutes: [{ gesture: "drag", button: "primary" }],
         }),
       ],
-    }),
-  );
-}
-
-export function responsiveSelectionCell(
-  text: string,
-  label: string,
-  style: ReturnType<typeof cellLayout>,
-  compactWidth: number,
-  id: UIKey | undefined,
-  relationships: readonly UIKey[],
-): UIElement {
-  return NativeView(
-    cleanProps({
-      ...(id === undefined ? {} : { id }),
-      children: [
-        selectionMarker(),
-        Text({
-          text,
-          label,
-          style: mergeLayout(undefined, {
-            ...style,
-            width: { kind: "cells", value: Math.max(1, compactWidth - 1) },
-          }),
-        }),
-      ],
-      style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
-      semantics: withRole(
-        withRelationships(undefined, id === undefined ? [] : relationships),
-        "cell",
-        label,
-      ),
     }),
   );
 }

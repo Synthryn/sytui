@@ -1,0 +1,110 @@
+import type { UIElement } from "./types.ts";
+
+interface ElementUnmountMetadata {
+  readonly invoke: () => void;
+}
+
+interface PendingElementUnmount {
+  readonly identity: string;
+  readonly element: UIElement;
+  readonly report: (cause: unknown) => void;
+}
+
+export type ElementUnmountQueue = Map<UIElement, PendingElementUnmount>;
+
+const metadataByElement = new WeakMap<UIElement, ElementUnmountMetadata>();
+
+/** Retain one idempotent cleanup callback on an element outside serialized props. */
+export function retainElementUnmount(element: UIElement, cleanup: () => void): UIElement {
+  if (typeof cleanup !== "function") throw new TypeError("element cleanup must be a function");
+  let invoked = false;
+  metadataByElement.set(element, {
+    invoke: (): void => {
+      if (invoked) return;
+      cleanup();
+      invoked = true;
+    },
+  });
+  return element;
+}
+
+/** Preserve cleanup metadata when a renderer clones an element. */
+export function copyElementUnmountMetadata(source: UIElement, target: UIElement): UIElement {
+  const metadata = metadataByElement.get(source);
+  if (metadata !== undefined) metadataByElement.set(target, metadata);
+  return target;
+}
+
+/** Invoke an element cleanup callback retained by a component adapter. */
+export function unmountElement(element: UIElement): void {
+  metadataByElement.get(element)?.invoke();
+}
+
+export function retryPendingElementUnmounts(pendingUnmounts: ElementUnmountQueue): void {
+  const pending = [...pendingUnmounts.values()];
+  pendingUnmounts.clear();
+  for (const record of pending) {
+    try {
+      unmountElement(record.element);
+    } catch (cause: unknown) {
+      pendingUnmounts.set(record.element, record);
+      record.report(cause);
+    }
+  }
+}
+
+export function unmountReplacedElements<
+  ElementRecord extends { readonly element: UIElement; readonly handle: unknown },
+>(
+  previous: ReadonlyMap<string, ElementRecord>,
+  next: ReadonlyMap<string, ElementRecord>,
+  pendingUnmounts: ElementUnmountQueue,
+  onUnmount?: (identity: string, record: ElementRecord) => void,
+  onError?: (identity: string, record: ElementRecord, cause: unknown) => void,
+): void {
+  for (const [identity, record] of [...previous].toReversed()) {
+    const replacement = next.get(identity);
+    if (replacement === undefined || replacement.handle !== record.handle) {
+      try {
+        unmountElement(record.element);
+      } catch (cause: unknown) {
+        rememberPendingElementUnmount(pendingUnmounts, identity, record.element, (error) =>
+          onError?.(identity, record, error),
+        );
+        onError?.(identity, record, cause);
+      }
+      onUnmount?.(identity, record);
+    }
+  }
+}
+
+export function unmountRecords<
+  ElementRecord extends { readonly element: UIElement; readonly identity: string },
+>(
+  records: Iterable<ElementRecord>,
+  pendingUnmounts: ElementUnmountQueue,
+  onUnmount?: (record: ElementRecord) => void,
+  onError?: (record: ElementRecord, cause: unknown) => void,
+): void {
+  for (const record of [...records].toReversed()) {
+    try {
+      unmountElement(record.element);
+    } catch (cause: unknown) {
+      rememberPendingElementUnmount(pendingUnmounts, record.identity, record.element, (error) =>
+        onError?.(record, error),
+      );
+      onError?.(record, cause);
+    }
+    onUnmount?.(record);
+  }
+}
+
+function rememberPendingElementUnmount(
+  pendingUnmounts: ElementUnmountQueue,
+  identity: string,
+  element: UIElement,
+  report: (cause: unknown) => void,
+): void {
+  if (pendingUnmounts.has(element)) return;
+  pendingUnmounts.set(element, { identity, element, report });
+}

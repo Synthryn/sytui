@@ -157,7 +157,7 @@ describe("component renderer authority", () => {
               }),
             }),
             Overlay({
-              layer: "modal",
+              layer: "popover",
               style: {
                 layout: {
                   height: { kind: "cells", value: 1 },
@@ -197,8 +197,8 @@ describe("component renderer authority", () => {
       { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
       { isOverlay: false, sourceOrder: 3, width: 14, x: 0, y: 1, zIndex: 0 },
       { isOverlay: false, sourceOrder: 4, width: 14, x: 0, y: 1, zIndex: 0 },
-      { isOverlay: true, sourceOrder: 7, width: 15, x: 0, y: 0, zIndex: 2 },
-      { isOverlay: true, sourceOrder: 8, width: 15, x: 0, y: 0, zIndex: 2 },
+      { isOverlay: true, sourceOrder: 7, width: 15, x: 0, y: 0, zIndex: 1 },
+      { isOverlay: true, sourceOrder: 8, width: 15, x: 0, y: 0, zIndex: 1 },
     ]);
     expect(nativePlacementForKind(renderer, wide.geometry, "Portal")).toMatchObject({
       isOverlay: false,
@@ -208,7 +208,7 @@ describe("component renderer authority", () => {
       isOverlay: true,
       rect: { column: 0, row: 0, width: 15, height: 1 },
       sourceOrder: 7,
-      zIndex: 2,
+      zIndex: 1,
     });
 
     await expect(renderer.user.resize({ columns: 20, rows: 3 })).resolves.toMatchObject({
@@ -232,8 +232,8 @@ describe("component renderer authority", () => {
       { isOverlay: false, sourceOrder: 2, width: 8, x: 0, y: 0, zIndex: 0 },
       { isOverlay: false, sourceOrder: 3, width: 14, x: 0, y: 1, zIndex: 0 },
       { isOverlay: false, sourceOrder: 4, width: 14, x: 0, y: 1, zIndex: 0 },
-      { isOverlay: true, sourceOrder: 7, width: 15, x: 0, y: 0, zIndex: 2 },
-      { isOverlay: true, sourceOrder: 8, width: 15, x: 0, y: 0, zIndex: 2 },
+      { isOverlay: true, sourceOrder: 7, width: 15, x: 0, y: 0, zIndex: 1 },
+      { isOverlay: true, sourceOrder: 8, width: 15, x: 0, y: 0, zIndex: 1 },
     ]);
     expect(nativePlacementForKind(renderer, narrow.geometry, "Portal")).toMatchObject({
       isOverlay: false,
@@ -244,7 +244,7 @@ describe("component renderer authority", () => {
       isOverlay: true,
       rect: { column: 0, row: 0, width: 15, height: 1 },
       sourceOrder: 7,
-      zIndex: 2,
+      zIndex: 1,
     });
     expect(renderer.dispose().ok).toBe(true);
   });

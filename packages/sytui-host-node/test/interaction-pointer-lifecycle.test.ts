@@ -181,6 +181,26 @@ describe("SyTUI pointer lifecycle host bridge", () => {
     });
   });
 
+  it("terminates an active drag before applying a resize", () => {
+    const invocations: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture((invocation) => {
+      invocations.push(invocation);
+    });
+
+    expect(host.dispatch(mouse("press", 3, 1))).toMatchObject({ ok: true });
+    expect(
+      host.dispatch({ type: "resize", columns: 80, rows: 24, routeGeneration: "0" }),
+    ).toMatchObject({
+      ok: true,
+      value: { route: "resize", viewport: { columns: 80, rows: 24 } },
+    });
+    expect(host.dispatch(mouse("release", 3, 1))).toMatchObject({
+      ok: true,
+      value: { targetId: null, command: null },
+    });
+    expect(invocations.map((invocation) => invocation.pointer?.phase)).toEqual(["press", "cancel"]);
+  });
+
   it("preserves native touch identity and cancels the matching contact", () => {
     const invocations: Parameters<InputInteractionCommandHandler>[0][] = [];
     const parser = new InputParser();

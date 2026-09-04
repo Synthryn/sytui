@@ -134,6 +134,40 @@ describe("DataGridQueryResource", () => {
     unsubscribe();
   });
 
+  it("retains all filter and sort descriptors in bounded query requests", async () => {
+    const requests: DataGridQueryRequest[] = [];
+    const resource = createDataGridQueryResource({
+      reader: (request) => {
+        requests.push(request);
+        return result(0, [row(0)]);
+      },
+    });
+
+    const snapshot = await resource.request({
+      filters: [
+        { query: "ready", columnIds: ["state"] },
+        { query: "0", columnIds: ["value"] },
+      ],
+      sorts: [
+        { columnId: "value", direction: "desc" },
+        { columnId: "state", direction: "ascending" },
+      ],
+    });
+
+    expect(snapshot.request).toMatchObject({
+      filters: [
+        { query: "ready", columnIds: ["state"] },
+        { query: "0", columnIds: ["value"] },
+      ],
+      sorts: [
+        { columnId: "value", direction: "descending" },
+        { columnId: "state", direction: "ascending" },
+      ],
+    });
+    expect(requests[0]?.filters).toEqual(snapshot.request?.filters);
+    expect(requests[0]?.sorts).toEqual(snapshot.request?.sorts);
+  });
+
   it("does not invoke a reader when a loading subscriber disposes the resource", async () => {
     let calls = 0;
     const resource = createDataGridQueryResource({

@@ -52,6 +52,7 @@ import {
   DialogController,
   ListController,
   MenuController,
+  type MenuControllerInstance,
   TableController,
   TabsController,
   TextInputController,
@@ -181,7 +182,7 @@ export interface ShowcaseControllers {
   readonly select: ListController;
   readonly combobox: ComboboxController;
   readonly contextMenu: ContextMenuController;
-  readonly menu: MenuController;
+  readonly menu: MenuControllerInstance;
   readonly dialog: DialogController;
 }
 
@@ -253,9 +254,7 @@ function createControllers(): ShowcaseControllerMap {
     tabs: new TabsController({ items: TAB_ITEMS.map(controllerItem), selectedIndex: 0 }),
     projects: new ListController({ items: PROJECT_ITEMS.map(controllerItem), selectedIndex: 0 }),
     jobs: new TableController({
-      items: JOB_ROWS.map((row) =>
-        controllerItem({ id: String(row.id), label: String(row.cells[0]) }),
-      ),
+      items: JOB_ROWS.map((row) => controllerItem(String(row.id))),
     }),
     palette: new ListController({ items: PALETTE_ITEMS.map(controllerItem), selectedIndex: 0 }),
     paletteQuery: new TextInputController({ maxLength: 128 }),

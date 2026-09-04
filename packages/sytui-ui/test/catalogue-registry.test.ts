@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.13" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.18" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -75,6 +75,41 @@ describe("versioned component catalogue", () => {
     expect(getCatalogueComponent("Image")?.name).toBe("Image");
     expect(getCatalogueComponent("DocumentEditorView")?.name).toBe("DocumentEditor");
     expect(getCatalogueComponent("does-not-exist")).toBeUndefined();
+  });
+
+  it("publishes the complete S16 follow-up contracts", () => {
+    expect(getCatalogueComponent("Avatar")?.contract).toMatchObject({
+      parts: ["root", "image", "fallback", "status", "badge"],
+      semantics: ["region"],
+      events: ["update"],
+    });
+    expect(getCatalogueComponent("Combobox")?.contract).toMatchObject({
+      parts: [
+        "root",
+        "query",
+        "input",
+        "content",
+        "item",
+        "empty",
+        "loading",
+        "error",
+        "popover",
+        "panel",
+        "backdrop",
+      ],
+      semantics: ["combobox", "textbox", "dialog", "listbox", "option", "status"],
+      events: ["open", "close", "focus", "blur", "input", "change", "select"],
+    });
+    expect(getCatalogueComponent("RadioGroup")?.contract).toMatchObject({
+      parts: ["root", "group", "item", "indicator", "label"],
+      semantics: ["region", "radio"],
+      events: ["activate", "focus", "blur", "select", "change"],
+    });
+    expect(getCatalogueComponent("Switch")?.contract).toMatchObject({
+      parts: ["root", "track", "thumb", "label"],
+      semantics: ["switch"],
+      events: ["activate", "focus", "blur", "change"],
+    });
   });
 
   it("publishes the exact rich-content input names", () => {
@@ -217,6 +252,29 @@ describe("versioned component catalogue", () => {
       "listitem",
       "region",
     ]);
+    expect(getCatalogueContract("KeyHint")).toMatchObject({
+      states: ["default", "empty", "truncated"],
+      events: [],
+      semantics: ["status"],
+    });
+    expect(getCatalogueContract("Chart")).toMatchObject({
+      parts: [
+        "root",
+        "plot",
+        "axes",
+        "axis",
+        "ticks",
+        "tick",
+        "line",
+        "bar",
+        "area",
+        "series",
+        "legend",
+        "summary",
+        "fallback",
+      ],
+      semantics: ["chart", "listitem", "status"],
+    });
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
       props: [

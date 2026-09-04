@@ -399,6 +399,22 @@ impl<'placements, 'targets> GeometryIndex<'placements, 'targets> {
                 }
             }
         }
+        for placement in placements {
+            let mut current = placement.owner_id;
+            let mut visited = Vec::new();
+            while let Some(owner_id) = current {
+                if visited.contains(&owner_id) {
+                    return Err(FocusGeometryError::invalid("layout owner chain contains a cycle"));
+                }
+                if visited.len() >= MAX_FOCUS_DEPTH {
+                    return Err(FocusGeometryError::limit(
+                        "layout owner chain exceeds focus depth",
+                    ));
+                }
+                visited.push(owner_id);
+                current = placement_map.get(&owner_id).and_then(|owner| owner.owner_id);
+            }
+        }
         let mut target_map = BTreeMap::new();
         for target in targets {
             if !placement_map.contains_key(&target.id) {
@@ -509,6 +525,11 @@ fn validate_placement(placement: &LayoutPlacement) -> Result<(), FocusGeometryEr
                 "focus placement clipped rectangle must be non-empty",
             ));
         }
+        if !contains_rect(placement.rect, clipped_rect) {
+            return Err(FocusGeometryError::invalid(
+                "focus placement clipped rectangle exceeds its border box",
+            ));
+        }
     }
     if placement.visible != placement.clipped_rect.is_some() {
         return Err(FocusGeometryError::invalid(
@@ -554,6 +575,17 @@ fn validate_rect(rect: LayoutRect) -> Result<(), FocusGeometryError> {
         })?)
         .ok_or_else(|| FocusGeometryError::overflow("focus rectangle bottom edge overflows"))?;
     Ok(())
+}
+
+fn contains_rect(outer: LayoutRect, inner: LayoutRect) -> bool {
+    let outer_right = i64::from(outer.x) + i64::from(outer.width);
+    let outer_bottom = i64::from(outer.y) + i64::from(outer.height);
+    let inner_right = i64::from(inner.x) + i64::from(inner.width);
+    let inner_bottom = i64::from(inner.y) + i64::from(inner.height);
+    inner.x >= outer.x
+        && inner.y >= outer.y
+        && inner_right <= outer_right
+        && inner_bottom <= outer_bottom
 }
 
 fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, FocusGeometryError> {

@@ -5,7 +5,8 @@ export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
 
 export { Chart } from "./catalogue/chart.ts";
-export type { ChartPoint, ChartProps } from "./catalogue/chart.ts";
+export type { ChartPartStyles, ChartPoint, ChartProps } from "./catalogue/chart.ts";
+export * from "./catalogue/chart-renderer.ts";
 
 export { CommandPalette } from "./catalogue/palette.ts";
 export type {
@@ -18,7 +19,12 @@ export { CompactActions } from "./compact-actions.ts";
 export type { CompactActionItem, CompactActionsProps } from "./compact-actions.ts";
 
 export { StatusBar } from "./catalogue/status.ts";
-export type { CatalogueTone, StatusBarItem, StatusBarProps } from "./catalogue/status.ts";
+export type {
+  CatalogueTone,
+  StatusBarItem,
+  StatusBarProps,
+  StatusBarRegion,
+} from "./catalogue/status.ts";
 
 export { Tree } from "./catalogue/tree.ts";
 export type { TreeItem, TreeItemState, TreePartStyles, TreeProps } from "./catalogue/tree.ts";

@@ -12,7 +12,9 @@ import {
 import {
   MAX_DATA_GRID_QUERY_ROWS,
   queryDataGridSource,
+  type DataGridQueryFilterDescriptor,
   type DataGridQueryResult,
+  type DataGridQuerySortDescriptor,
   type DataGridSource,
 } from "./data-grid-source.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
@@ -37,12 +39,14 @@ export interface DataGridRowsInput {
   readonly dataSource: DataGridSource | undefined;
   readonly filterColumnIds: readonly string[] | undefined;
   readonly filterQuery: string | undefined;
+  readonly filters: readonly DataGridQueryFilterDescriptor[] | undefined;
   readonly activeId: UIKey | undefined;
   readonly activeRowId: UIKey | undefined;
   readonly selectedId: UIKey | undefined;
   readonly rows: readonly DataGridRow[] | undefined;
   readonly sortColumnId: string | undefined;
   readonly sortDirection: "ascending" | "descending" | undefined;
+  readonly sorts: readonly DataGridQuerySortDescriptor[] | undefined;
   readonly source: DataGridSource | undefined;
   readonly materializedRows: number;
   readonly queryOffset: number | undefined;
@@ -128,8 +132,10 @@ function dataGridQueryResult(
       : queryDataGridSource(lazySource, {
           filterQuery: options.filterQuery,
           filterColumnIds: options.filterColumnIds,
+          filters: options.filters,
           sortColumnId: options.sortColumnId,
           sortDirection: options.sortDirection,
+          sorts: options.sorts,
           limit: Math.min(MAX_DATA_GRID_QUERY_ROWS, options.materializedRows),
           offset: options.queryOffset,
           activeId,

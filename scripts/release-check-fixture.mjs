@@ -104,7 +104,15 @@ export function writeMinimalReleaseFixture() {
   cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
   cpSync(join(ROOT, "Cargo.toml"), join(fixture, "Cargo.toml"));
   cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
-  for (const directoryName of ["sytui-protocol", "sytui-engine", "sytui-terminal", "sytui-napi"]) {
+  for (const directoryName of [
+    "sytui-protocol",
+    "sytui-engine",
+    "sytui-ratatui",
+    "sytui-terminal",
+    "sytui-napi",
+    "sytui-pyo3",
+    "sytui-cabi",
+  ]) {
     const directory = join(fixture, "crates", directoryName);
     mkdirSync(directory, { recursive: true });
     cpSync(join(ROOT, `crates/${directoryName}/Cargo.toml`), join(directory, "Cargo.toml"));
@@ -127,9 +135,13 @@ export function writeMinimalReleaseFixture() {
     "manifest-0.6.json",
     "manifest-0.7.json",
     "manifest-0.8.json",
+    "manifest-0.9.json",
     "revision-ledger.json",
     "native-slice-manifest.json",
     "native-slice-manifest-0.1.json",
+    "native-slice-manifest-0.2.json",
+    "native-slice-manifest-0.3.json",
+    "native-slice-manifest-0.4.json",
     "native-revision-ledger.json",
     "child-vt-surface-manifest.json",
   ]) {

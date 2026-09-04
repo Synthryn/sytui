@@ -204,7 +204,7 @@ fn manifest_digest_revision_values_and_statuses_are_canonical() {
     let manifest = manifest();
     let root = root_object(&manifest);
     assert_eq!(string_field(root, "contractId"), "sytui.c-abi");
-    assert_eq!(string_field(root, "revision"), "0.1");
+    assert_eq!(string_field(root, "revision"), "0.2");
     assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
     assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
     assert_eq!(string_field(root, "manifestDigest"), SYTUI_C_ABI_MANIFEST_DIGEST);
@@ -269,6 +269,7 @@ fn manifest_ownership_and_exports_match_header_and_rust_surface() {
     assert_eq!(string_field(ownership, "runtime"), "caller-owned-release-sytui_runtime_release");
     assert_eq!(string_field(ownership, "session"), "caller-owned-release-sytui_session_release");
     assert_eq!(string_field(ownership, "batch"), "borrowed-for-submit-call");
+    assert_eq!(string_field(ownership, "cellFrame"), "borrowed-for-submit-call");
     assert_eq!(string_field(ownership, "events"), "rust-owned-release-sytui_event_drain_release");
     assert_eq!(string_field(ownership, "output"), "rust-owned-release-sytui_output_release");
     assert_eq!(string_field(ownership, "error"), "caller-owned-cleared-by-sytui_error_clear");

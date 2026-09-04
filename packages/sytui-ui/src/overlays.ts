@@ -59,6 +59,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     ...rest
   } = props;
   const effectiveAnchorId = popoverAnchorId(anchorId);
+  const rootAnchorId = explicitOverlayAnchor(children) ?? effectiveAnchorId;
   if (!(controller?.snapshot.open ?? open)) {
     return NativeView(
       cleanProps({
@@ -81,7 +82,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
       ...rest,
       children: popoverChildren(children, effectiveAnchorId, label, layer, partStyles),
       layer,
-      anchorId: effectiveAnchorId,
+      anchorId: rootAnchorId,
       className: popoverClassName(rootStyle, sourceClassName, transparent, partStyles),
       style: popoverStyle(rest.style, rootStyle, partStyles),
       semantics: withRole(sourceSemantics, role, label),
@@ -224,6 +225,23 @@ function containsOverlay(children: UIChild | undefined): boolean {
     isUIElement(children) &&
     (children.kind === "overlay" || children.children.some((child) => containsOverlay(child)))
   );
+}
+
+function explicitOverlayAnchor(children: UIChild | undefined): UIKey | undefined {
+  if (children === undefined || children === null || typeof children !== "object") return undefined;
+  if (Array.isArray(children)) {
+    for (const child of children as readonly UIChild[]) {
+      const anchor = explicitOverlayAnchor(child);
+      if (anchor !== undefined) return anchor;
+    }
+    return undefined;
+  }
+  if (!isUIElement(children)) return undefined;
+  if (children.kind === "overlay") {
+    const anchor = popoverAnchorId(children.props.anchorId);
+    if (anchor !== undefined) return anchor;
+  }
+  return explicitOverlayAnchor(children.children);
 }
 
 function isUIElement(value: UIChild): value is UIElement {

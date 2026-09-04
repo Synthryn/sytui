@@ -4,6 +4,7 @@ import {
   ComboboxController,
   ContextMenuController,
   MenuController,
+  resolveInteractionTimingPolicy,
   type ControllerResult,
 } from "../src/index.ts";
 import type { MenuScheduler } from "../src/menu-controller.ts";
@@ -20,6 +21,14 @@ const items = [
 ] as const;
 
 describe("combobox and context-menu controllers", () => {
+  it("derives immediate timing only from reduced motion or bandwidth constraints", () => {
+    expect(resolveInteractionTimingPolicy({ route: "remote" }).immediate).toBe(false);
+    expect(resolveInteractionTimingPolicy({ route: "bandwidth-constrained" }).immediate).toBe(true);
+    expect(resolveInteractionTimingPolicy({ reducedMotion: true, route: "local" }).immediate).toBe(
+      true,
+    );
+  });
+
   it("schedules submenu opens and cancels stale transitions", () => {
     const entries: Array<{
       readonly delayMs: number;
@@ -86,6 +95,107 @@ describe("combobox and context-menu controllers", () => {
     const pendingTimer = entries.at(-1);
     pendingController.dispose();
     expect(pendingTimer?.cancelled).toBe(true);
+  });
+
+  it("collapses submenu timing for reduced-motion and remote sessions", () => {
+    const delays: number[] = [];
+    const scheduler: MenuScheduler = {
+      schedule(callback, delayMs) {
+        delays.push(delayMs);
+        return { cancel: () => undefined };
+      },
+    };
+
+    for (const policy of [
+      { reducedMotion: true },
+      { environment: { route: "bandwidth-constrained" as const } },
+    ] as const) {
+      const controller = new MenuController({
+        ...policy,
+        scheduler,
+        items: [{ id: "file", label: "File" }],
+      });
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    }
+
+    expect(delays).toEqual([]);
+  });
+
+  it("does not collapse ordinary remote submenu timing", () => {
+    const delays: number[] = [];
+    const controller = new MenuController({
+      environment: { route: "remote" },
+      scheduler: {
+        schedule(_callback, delayMs) {
+          delays.push(delayMs);
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" });
+    expect(delays).toEqual([150]);
+  });
+
+  it("opens or closes synchronously when the effective submenu delay is zero", () => {
+    let schedules = 0;
+    const controller = new MenuController({
+      environment: { route: "bandwidth-constrained" },
+      scheduler: {
+        schedule() {
+          schedules += 1;
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: "file" } } });
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.close", itemId: "file" }),
+    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: null } } });
+    expect(schedules).toBe(0);
+  });
+
+  it("does not retain a timer when a deterministic scheduler fires synchronously", () => {
+    let cancelled = false;
+    const controller = new MenuController({
+      scheduler: {
+        schedule(callback) {
+          callback();
+          return { cancel: () => (cancelled = true) };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ value: { snapshot: { pendingSubmenuId: null, submenuOpenId: "file" } } });
+    controller.dispose();
+    expect(cancelled).toBe(true);
+  });
+
+  it("does not schedule submenu work after disposal", () => {
+    let schedules = 0;
+    const controller = new MenuController({
+      scheduler: {
+        schedule() {
+          schedules += 1;
+          return { cancel: () => undefined };
+        },
+      },
+      items: [{ id: "file", label: "File" }],
+    });
+    controller.dispose();
+
+    expect(
+      controller.dispatch({ kind: "command", commandId: "menu.submenu.open", itemId: "file" }),
+    ).toMatchObject({ ok: false, error: { code: "controller-disposed" } });
+    expect(schedules).toBe(0);
   });
 
   it("uses one bounded focus state for printable menu typeahead", () => {

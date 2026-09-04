@@ -1,25 +1,21 @@
 import type { UIKey, UISemantics } from "@sytui/jsx";
-
-/** A cancellable timer supplied by a host or deterministic test scheduler. */
-export interface TooltipTimer {
-  cancel(): void;
-}
+import {
+  defaultInteractionScheduler,
+  interactionDelay,
+  resolveInteractionTimingPolicy,
+  type InteractionEnvironment,
+  type InteractionScheduler,
+  type InteractionTimer,
+  type InteractionTimingPolicy,
+} from "@sytui/controllers";
 
 /** Timer boundary used by delayed tooltip discovery. */
-export interface TooltipScheduler {
-  schedule(callback: () => void, delayMs: number): TooltipTimer;
-}
+export type TooltipTimer = InteractionTimer;
+export type TooltipScheduler = InteractionScheduler;
 
 export const DEFAULT_TOOLTIP_OPEN_DELAY_MS = 500;
 export const DEFAULT_TOOLTIP_CLOSE_DELAY_MS = 100;
 export const MAX_TOOLTIP_DELAY_MS = 60_000;
-
-const defaultScheduler: TooltipScheduler = Object.freeze({
-  schedule(callback: () => void, delayMs: number): TooltipTimer {
-    const handle = setTimeout(callback, delayMs);
-    return { cancel: () => clearTimeout(handle) };
-  },
-});
 
 export type TooltipPendingTransition = "open" | "close" | null;
 
@@ -43,6 +39,10 @@ export interface TooltipTimingOptions {
   readonly closeDelayMs?: number;
   /** Reduced-motion users get immediate discovery and dismissal. */
   readonly reducedMotion?: boolean;
+  /** Route and motion evidence used to derive tooltip timing. */
+  readonly environment?: InteractionEnvironment;
+  /** Route identity used to invalidate stale delayed discovery. */
+  readonly routeGeneration?: string;
   /** Inject a deterministic timer boundary instead of relying on global timers. */
   readonly scheduler?: TooltipScheduler;
 }
@@ -58,18 +58,24 @@ export class TooltipTimingController {
   readonly #scheduler: TooltipScheduler;
   readonly #openDelayMs: number;
   readonly #closeDelayMs: number;
-  readonly #reducedMotion: boolean;
+  readonly #timingPolicy: InteractionTimingPolicy;
   readonly #listeners = new Set<TooltipTimingListener>();
   #timer: TooltipTimer | null = null;
   #timerToken: object | null = null;
   #dismissed = false;
+  #disposed = false;
+  #routeGeneration: string | undefined;
   #snapshot: TooltipTimingSnapshot;
 
   constructor(options: TooltipTimingOptions = {}) {
-    this.#scheduler = options.scheduler ?? defaultScheduler;
+    this.#scheduler = options.scheduler ?? defaultInteractionScheduler;
     this.#openDelayMs = normalizeDelay(options.openDelayMs, DEFAULT_TOOLTIP_OPEN_DELAY_MS);
     this.#closeDelayMs = normalizeDelay(options.closeDelayMs, DEFAULT_TOOLTIP_CLOSE_DELAY_MS);
-    this.#reducedMotion = options.reducedMotion === true;
+    this.#timingPolicy = resolveInteractionTimingPolicy({
+      ...options.environment,
+      ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }),
+    });
+    this.#routeGeneration = options.routeGeneration;
     this.#snapshot = freezeSnapshot({
       kind: "tooltip-timing",
       revision: 0n,
@@ -86,6 +92,7 @@ export class TooltipTimingController {
   }
 
   subscribe(listener: TooltipTimingListener): () => void {
+    if (this.#disposed) return () => undefined;
     if (typeof listener !== "function") throw new TypeError("tooltip listener must be a function");
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -111,6 +118,7 @@ export class TooltipTimingController {
 
   /** Immediate programmatic opening, independent of either trigger. */
   open(): TooltipTimingSnapshot {
+    if (this.#disposed) return this.#snapshot;
     this.#dismissed = false;
     this.cancelTimer();
     return this.commit({ open: true, pending: null });
@@ -118,6 +126,7 @@ export class TooltipTimingController {
 
   /** Immediate programmatic closing. */
   close(): TooltipTimingSnapshot {
+    if (this.#disposed) return this.#snapshot;
     this.cancelTimer();
     return this.commit({ open: false, pending: null });
   }
@@ -127,17 +136,33 @@ export class TooltipTimingController {
    * before it can discover the tooltip again, preventing immediate reopen.
    */
   dismiss(): TooltipTimingSnapshot {
+    if (this.#disposed) return this.#snapshot;
     this.cancelTimer();
     this.#dismissed = this.#snapshot.focused || this.#snapshot.hovered;
     return this.commit({ open: false, pending: null });
   }
 
   dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
     this.cancelTimer();
     this.#listeners.clear();
   }
 
+  /** Cancel discovery when a route changes; stale callbacks cannot reopen it. */
+  routeChanged(routeGeneration?: string): TooltipTimingSnapshot {
+    if (this.#disposed) return this.#snapshot;
+    if (routeGeneration !== undefined && routeGeneration === this.#routeGeneration) {
+      return this.#snapshot;
+    }
+    this.#routeGeneration = routeGeneration;
+    this.#dismissed = false;
+    this.cancelTimer();
+    return this.commit({ open: false, focused: false, hovered: false, pending: null });
+  }
+
   private setTrigger(trigger: "focused" | "hovered", active: boolean): TooltipTimingSnapshot {
+    if (this.#disposed) return this.#snapshot;
     const next = { [trigger]: active } as Partial<TooltipTimingSnapshot>;
     const focused = trigger === "focused" ? active : this.#snapshot.focused;
     const hovered = trigger === "hovered" ? active : this.#snapshot.hovered;
@@ -150,14 +175,14 @@ export class TooltipTimingController {
         this.cancelTimer();
         return this.commit({ pending: null });
       }
-      this.schedule("open", this.#reducedMotion ? 0 : this.#openDelayMs);
+      this.schedule("open", this.effectiveDelay(this.#openDelayMs));
       return this.#snapshot;
     }
     if (!this.#snapshot.open) {
       this.cancelTimer();
       return this.commit({ pending: null });
     }
-    this.schedule("close", this.#reducedMotion ? 0 : this.#closeDelayMs);
+    this.schedule("close", this.effectiveDelay(this.#closeDelayMs));
     return this.#snapshot;
   }
 
@@ -202,6 +227,10 @@ export class TooltipTimingController {
     this.#timer?.cancel();
     this.#timer = null;
     this.#timerToken = null;
+  }
+
+  private effectiveDelay(delayMs: number): number {
+    return interactionDelay(delayMs, this.#timingPolicy);
   }
 
   private commit(patch: Partial<TooltipTimingSnapshot>): TooltipTimingSnapshot {

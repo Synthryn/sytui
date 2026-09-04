@@ -7,7 +7,6 @@ import { Alert, ConfirmDialog, Toast } from "../feedback.ts";
 import { Form, FormField } from "../forms.ts";
 import { Checkbox } from "../checkbox.ts";
 import { CodeBlock } from "../code-block.ts";
-import { Combobox } from "../combobox.ts";
 import { ContextMenu } from "../context-menu.ts";
 import { DataGrid } from "../data-grid.ts";
 import { Diff } from "../diff.ts";
@@ -24,8 +23,9 @@ import { Input, Button, Radio, Switch, Text } from "../controls.ts";
 import { Editor, Popover } from "../overlays.ts";
 import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
+import { Keymap } from "../keymap.ts";
+import { KeyHint } from "../key-hint.ts";
 import { List } from "../list.ts";
-import { LogViewer } from "../log-viewer.ts";
 import { Markdown } from "../markdown.ts";
 import { Media, Image, type MediaBounds, type MediaProps } from "../media.ts";
 import { Menu } from "../menu.ts";
@@ -33,10 +33,7 @@ import { Progress } from "../progress.ts";
 import { Gauge } from "../gauge.ts";
 import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts";
 import { QuestionQueue } from "../question-queue.ts";
-import { RadioGroup } from "../radio-group.ts";
 import { RichText } from "../rich-text.ts";
-import { RichTextBlocks } from "../rich-text-blocks.ts";
-import { Sparkline } from "./sparkline.ts";
 import { ScrollArea } from "../scroll-area.ts";
 import { ScrollBar } from "../scrollbar.ts";
 import { SecretInput } from "../secret-input.ts";
@@ -68,14 +65,19 @@ import {
   CODE_BLOCK_PROPS,
   CHART_PROPS,
   GAUGE_PROPS,
-  LOG_VIEWER_PROPS,
   MEDIA_PROPS,
   PROGRESS_PROPS,
-  RICH_TEXT_BLOCK_PROPS,
   RICH_TEXT_PROPS,
-  SPARKLINE_PROPS,
 } from "./rich-content-props.ts";
-import { COMMAND_PALETTE_PROPS } from "./navigation-props.ts";
+import { richContentDefinitions } from "./rich-content-definitions.ts";
+import {
+  COMMAND_PALETTE_PROPS,
+  KEY_HINT_PROPS,
+  KEYMAP_EXAMPLE,
+  KEYMAP_PROPS,
+} from "./navigation-props.ts";
+import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
+import { s16FollowupDefinitions } from "./s16-followup-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -278,26 +280,8 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Diff, "Diff", "content", ["source", "label", "maxLines"], contentStates, {
     source: "",
   }),
-  component(
-    Transcript,
-    "Transcript",
-    "content",
-    ["entries", "status", "followTail"],
-    contentStates,
-    { entries: [] },
-  ),
-  component(RichTextBlocks, "RichTextBlocks", "content", RICH_TEXT_BLOCK_PROPS, contentStates, {
-    blocks: [],
-    columns: 80,
-  }),
-  component(Sparkline, "Sparkline", "content", SPARKLINE_PROPS, contentStates, {
-    values: [0, 1],
-    columns: 80,
-  }),
-  component(LogViewer, "LogViewer", "content", LOG_VIEWER_PROPS, contentStates, {
-    entries: [],
-    columns: 80,
-  }),
+  component(Transcript, "Transcript", "content", TRANSCRIPT_PROPS, contentStates, { entries: [] }),
+  ...richContentDefinitions(contentStates),
   component(Inspector, "Inspector", "content", ["items", "sections", "columns"], contentStates, {
     items: [],
     columns: 80,
@@ -389,15 +373,12 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     interactiveStates,
     { label: "Name", children: sampleText },
   ),
-  component(Checkbox, "Checkbox", "forms", ["label", "checked", "disabled"], interactiveStates, {
+  component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",
   }),
   component(Radio, "Radio", "forms", ["label", "checked", "disabled"], interactiveStates, {
     label: "Option",
     columns: 80,
-  }),
-  component(RadioGroup, "RadioGroup", "forms", ["items", "selectedId", "label"], collectionStates, {
-    items: [],
   }),
   component(Switch, "Switch", "forms", ["label", "checked", "disabled"], interactiveStates, {
     label: "Enabled",
@@ -405,13 +386,10 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(SecretInput, "SecretInput", "forms", ["label", "value", "reveal"], interactiveStates, {
     label: "Token",
   }),
-  component(Select, "Select", "forms", ["items", "selectedId", "open"], collectionStates, {
+  component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
     items: [],
   }),
-  component(Combobox, "Combobox", "forms", ["items", "query", "open"], collectionStates, {
-    items: [],
-    columns: 80,
-  }),
+  ...s16FollowupDefinitions(contentStates, collectionStates),
   component(
     SegmentedControl,
     "SegmentedControl",
@@ -475,9 +453,16 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     collectionStates,
     { items: [] },
   ),
-  component(Menu, "Menu", "navigation", ["items", "selectedId", "role"], collectionStates, {
-    items: [],
-  }),
+  component(
+    Menu,
+    "Menu",
+    "navigation",
+    ["items", "selectedId", "role", "maxVisibleItems"],
+    collectionStates,
+    {
+      items: [],
+    },
+  ),
   component(
     ContextMenu,
     "ContextMenu",
@@ -506,6 +491,11 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     collectionStates,
     { items: [], open: true, columns: 80 },
   ),
+  component(Keymap, "Keymap", "navigation", KEYMAP_PROPS, collectionStates, KEYMAP_EXAMPLE),
+  component(KeyHint, "KeyHint", "navigation", KEY_HINT_PROPS, contentStates, {
+    label: "Save",
+    columns: 80,
+  }),
   component(
     deferredComponent("Dialog"),
     "Dialog",
@@ -605,16 +595,9 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     columns: 80,
   }),
   component(Gauge, "Gauge", "feedback", GAUGE_PROPS, feedbackStates, { value: 50, columns: 80 }),
-  component(
-    StatusBar,
-    "StatusBar",
-    "feedback",
-    ["items", "compact", "separator", "partStyles"],
-    feedbackStates,
-    {
-      items: [],
-    },
-  ),
+  component(StatusBar, "StatusBar", "feedback", STATUS_BAR_PROPS, feedbackStates, {
+    items: [],
+  }),
   component(
     StatusState,
     "StatusState",

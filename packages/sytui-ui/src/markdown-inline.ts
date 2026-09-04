@@ -187,7 +187,7 @@ function collectLinkSpans(source: string, metrics: InlineParseMetrics | undefine
       state.offsets.push(state.cleanedLength + 1);
     }
     if (state.starts.length > 0 && !isLabelMarker(character)) {
-      if (state.cleanedParts.length >= MAX_MARKDOWN_INLINE_NODES) {
+      if (state.cleanedParts.length >= MAX_MARKDOWN_LABEL_LENGTH + MAX_MARKDOWN_INLINE_NODES) {
         state.remainderStart = state.starts[0] ?? index;
         break;
       }

@@ -1,4 +1,10 @@
-import { compileStyle, DEFAULT_THEME } from "@sytui/core";
+import {
+  compileStyle,
+  DEFAULT_THEME,
+  type StyleAttribute,
+  type StyleRecipe,
+  type StyleState,
+} from "@sytui/core";
 import { cx, type ComposedClassName } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
@@ -6,6 +12,8 @@ import {
   UI_THEME_CLASS_NAMES,
   UI_THEME_GLYPHS,
   UI_THEME_GLYPH_POLICY,
+  UI_THEME_PRESET_NAMES,
+  UI_THEME_PRESETS,
   UI_THEME_RECIPE_CONTRACTS,
   UI_THEME_RECIPE_NAMES,
   UI_THEME_RECIPES,
@@ -15,6 +23,7 @@ import {
   uiThemeClassName,
   withUIThemeGlyphs,
   type UIThemeRecipeInspection,
+  type UIThemeVisualState,
 } from "../src/index.ts";
 import { mergeUIClassName } from "../src/theme.ts";
 
@@ -28,6 +37,28 @@ function requireInspection(
 ): UIThemeRecipeInspection {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+const UI_THEME_STATE_INPUTS = {
+  focus: { focus: true },
+  focusWithin: { focusWithin: true },
+  hover: { hover: true },
+  selected: { selected: true },
+  active: { active: true },
+  disabled: { disabled: true },
+} as const satisfies Readonly<Record<Exclude<UIThemeVisualState, "base">, Partial<StyleState>>>;
+
+const UI_THEME_STATE_CUES = {
+  focus: "inverse",
+  focusWithin: "inverse",
+  hover: "inverse",
+  selected: "inverse",
+  active: "inverse",
+  disabled: "dim",
+} as const satisfies Readonly<Record<Exclude<UIThemeVisualState, "base">, StyleAttribute>>;
+
+function isUIThemeState(state: UIThemeVisualState): state is Exclude<UIThemeVisualState, "base"> {
+  return state !== "base";
 }
 
 describe("@sytui/ui semantic theme glyphs", () => {
@@ -107,6 +138,126 @@ describe("@sytui/ui semantic theme glyphs", () => {
     for (const recipe of UI_THEME_RECIPE_NAMES) {
       expect(UI_THEME_CLASS_NAMES[recipe]).toBeTruthy();
       expect(requireCompilation(compileStyle({ theme, recipe })).ir).toBeDefined();
+    }
+  });
+
+  it("ships distinct readable presets with an ASCII monochrome fallback", () => {
+    const signatures = new Set<string>();
+    expect(UI_THEME_PRESET_NAMES).toEqual(["dark", "light", "high-contrast", "distinctive"]);
+    for (const name of UI_THEME_PRESET_NAMES) {
+      const theme = UI_THEME_PRESETS[name];
+      expect(theme.id).toBe(`sytui-${name}`);
+      expect(Object.keys(theme.tokens)).toEqual(
+        expect.arrayContaining(Object.keys(DEFAULT_THEME.tokens)),
+      );
+      const base = requireInspection(inspectUIThemeRecipe(theme, "ui-button"));
+      expect(base.contrast.ratio).toBeGreaterThanOrEqual(4.5);
+      for (const state of [{ focus: true }, { selected: true }]) {
+        const stateInspection = requireInspection(
+          inspectUIThemeRecipe(theme, "ui-button", { state }),
+        );
+        expect(stateInspection.contrast.ratio).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(base.compilation.ir.paint.foreground).toMatch(
+        /^(?:truecolor|ansi256|ansi16|default)/u,
+      );
+      expect(base.compilation.ir.paint.background).toMatch(
+        /^(?:truecolor|ansi256|ansi16|default)/u,
+      );
+      expect(requireInspection(inspectUIThemeRecipe(theme, "ui-button")).compilation).toEqual(
+        base.compilation,
+      );
+      const monochrome = requireInspection(
+        inspectUIThemeRecipe(theme, "ui-button", {
+          state: { focus: true },
+          environment: { ascii: true, noColor: true },
+        }),
+      );
+      expect(monochrome.compilation.ir.glyphProfile).toBe("ascii");
+      expect(monochrome.compilation.ir.paint.emphasis).toContain("inverse");
+      signatures.add(
+        JSON.stringify({ paint: base.compilation.ir.paint, glyphs: base.compilation.glyphs }),
+      );
+    }
+    expect(signatures).toHaveLength(UI_THEME_PRESET_NAMES.length);
+  });
+
+  it("keeps every advertised recipe state distinct without color", () => {
+    const environment = { ascii: true, noColor: true } as const;
+    for (const presetName of UI_THEME_PRESET_NAMES) {
+      const theme = UI_THEME_PRESETS[presetName];
+      for (const name of UI_THEME_RECIPE_NAMES) {
+        const contract = UI_THEME_RECIPE_CONTRACTS[name];
+        const states = contract.states.filter(isUIThemeState);
+        const baseRecipe = requireInspection(inspectUIThemeRecipe(theme, name, { environment }))
+          .compilation.ir.paint;
+        const baseClass = requireCompilation(
+          compileStyle({ theme, utilities: UI_THEME_CLASS_NAMES[name], environment }),
+        ).ir.paint;
+        for (const state of states) {
+          const stateInput = UI_THEME_STATE_INPUTS[state];
+          const recipePaint = requireInspection(
+            inspectUIThemeRecipe(theme, name, { environment, state: stateInput }),
+          ).compilation.ir.paint;
+          const classPaint = requireCompilation(
+            compileStyle({
+              theme,
+              utilities: UI_THEME_CLASS_NAMES[name],
+              environment,
+              state: stateInput,
+            }),
+          ).ir.paint;
+          expect(recipePaint.emphasis).toContain(UI_THEME_STATE_CUES[state]);
+          expect(classPaint.emphasis).toContain(UI_THEME_STATE_CUES[state]);
+          expect(recipePaint).not.toEqual(baseRecipe);
+          expect(classPaint).not.toEqual(baseClass);
+        }
+      }
+    }
+  });
+
+  it("lets callers replace every first-party token and recipe", () => {
+    const tokens: Record<string, string> = {};
+    for (const name of Object.keys(DEFAULT_THEME.tokens)) tokens[name] = "truecolor:000000";
+    tokens.text = "truecolor:ffffff";
+    const recipes: Readonly<Record<string, StyleRecipe>> = {
+      ...UI_THEME_PRESETS.dark.recipes,
+      ...Object.fromEntries(
+        UI_THEME_RECIPE_NAMES.map((name) => [
+          name,
+          {
+            base: {
+              paint: { foreground: "override-text", background: "override-surface" },
+            },
+          },
+        ]),
+      ),
+    };
+    const theme = withUIThemeGlyphs({
+      ...UI_THEME_PRESETS.dark,
+      id: "caller-overrides",
+      tokens: {
+        ...tokens,
+        brand: "truecolor:ffffff",
+        "override-text": "truecolor:ffffff",
+        "override-surface": "truecolor:000000",
+      },
+      recipes,
+    });
+
+    const classCompilation = requireCompilation(
+      compileStyle({ theme, utilities: UI_THEME_CLASS_NAMES["ui-button"] }),
+    );
+    expect(classCompilation.ir.paint).toMatchObject({
+      foreground: "truecolor:ffffff",
+      background: "truecolor:000000",
+    });
+    for (const name of UI_THEME_RECIPE_NAMES) {
+      const compilation = requireCompilation(compileStyle({ theme, recipe: name }));
+      expect(compilation.ir.paint).toMatchObject({
+        foreground: "truecolor:ffffff",
+        background: "truecolor:000000",
+      });
     }
   });
 

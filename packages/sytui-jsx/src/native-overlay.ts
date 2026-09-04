@@ -567,6 +567,7 @@ function normalizeNativeOverlayHitRegions(
         ...region,
         target,
         owner,
+        paintOrder: targetPlacement?.sourceOrder ?? region.paintOrder,
         ...(ownerPlacement === undefined || ownerPlacement.clippedRect === null
           ? {}
           : { ownerSpan: ownerPlacement.clippedRect }),

@@ -345,6 +345,27 @@ fn malformed_focus_geometry_is_rejected_without_partial_results() {
     assert_eq!(error.kind(), FocusGeometryErrorKind::ArithmeticOverflow);
 }
 
+#[test]
+fn unrelated_owner_cycles_are_rejected_before_focus_queries() {
+    let placements = vec![
+        placement(1, 0, 0, 4, 2, None),
+        placement(2, 6, 0, 4, 2, Some(3)),
+        placement(3, 6, 0, 4, 2, Some(2)),
+    ];
+    let error = FocusGeometry::scroll_into_view(&placements, 1)
+        .expect_err("all admitted owner chains must be acyclic");
+    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
+}
+
+#[test]
+fn clipped_focus_geometry_must_remain_inside_the_border_box() {
+    let mut malformed = placement(1, 0, 0, 4, 2, None);
+    malformed.clipped_rect = Some(LayoutRect { x: 3, y: 0, width: 4, height: 2 });
+    let error = FocusGeometry::scroll_into_view(&[malformed], 1)
+        .expect_err("clipped geometry outside its placement must be rejected");
+    assert_eq!(error.kind(), FocusGeometryErrorKind::InvalidInput);
+}
+
 fn placement_for(result: &sytui_engine::LayoutResult, id: u64) -> LayoutPlacement {
     let matching = result.placements.iter().find(|placement| placement.id == id).copied();
     assert!(matching.is_some(), "layout fixture must contain placement");

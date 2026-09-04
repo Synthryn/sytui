@@ -288,7 +288,7 @@ describe("retained custom paint painter", () => {
       { fallback: { cell: { color: { red: 8, green: 8, blue: 8 }, kind: "solid" }, kind: "cell" } },
       { revision: "0.2" },
       { payload: "text" },
-    ]) {
+    ] as const satisfies readonly Partial<CustomPaintRegistration>[]) {
       current = { ...current, ...change };
       value.invalidate();
       expect(value.paint()).toMatchObject({ ok: false });

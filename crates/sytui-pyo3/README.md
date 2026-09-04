@@ -56,3 +56,9 @@ state = State("ready")
 reconciler = Reconciler(session)
 reconciler.reconcile(small_scene(state.value))
 ```
+
+`sytui_reconciler.SEMANTIC_CONFORMANCE_FIXTURES` is the generated Python
+projection of the Rust-owned `accessibility:0.4` role/name/state contract. It
+describes framework metadata and retained text channels; it is not a claim that
+the terminal provides an OS screen-reader, UIAutomation, AT-SPI, or AccessKit
+bridge.
