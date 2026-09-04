@@ -498,6 +498,7 @@ function pointerControllerInput(
       : undefined;
   return {
     kind: "pointer",
+    commandId: context.commandId,
     gesture: context.gesture ?? "activate",
     ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(target.treeItemId === undefined || draggingTarget !== undefined
@@ -531,7 +532,12 @@ function keyboardControllerInput(
   ) {
     return {
       kind: "command",
-      commandId: isTreeSnapshot(snapshot) ? "tree.select" : "selection.select",
+      commandId:
+        context.commandId === "menu.submenu.open" || context.commandId === "menu.submenu.close"
+          ? context.commandId
+          : isTreeSnapshot(snapshot)
+            ? "tree.select"
+            : "selection.select",
       index: target.actionIndex,
       ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     };

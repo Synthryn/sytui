@@ -62,7 +62,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     selectCommandId = "menu.select",
     closeCommandId = "menu.close",
     submenuCommandId = "menu.submenu.open",
-    submenuCloseCommandId = closeCommandId,
+    submenuCloseCommandId = "menu.submenu.close",
     typeahead = false,
     submenuDelay,
     submenuCloseDelay,
@@ -78,6 +78,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
   void openDelay;
   void closeDelay;
   const selection = matchingMenuSelection(controller, actionableItems(items));
+  const openSubmenuId = menuOpenSubmenuId(controller);
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const surfaceDisabled = menuSurfaceDisabled(loading, items, rootStyle);
   const actionItems = actionableItems(items);
@@ -97,6 +98,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     items,
     label,
     navigation,
+    openSubmenuId,
     openDelay,
     closeDelay,
     ownerId: rest.id,
@@ -167,6 +169,7 @@ interface RenderEntriesOptions {
   readonly items: readonly MenuItem[];
   readonly label: string;
   readonly navigation: boolean;
+  readonly openSubmenuId: MenuItem["id"] | null;
   readonly openDelay: number;
   readonly closeDelay: number;
   readonly ownerId: MenuProps["id"];
@@ -312,7 +315,7 @@ function menuItemState(
   const selected = !disabled && selectedMenuItem(item, options);
   const submenuItems = item.submenu ?? item.children;
   const hasSubmenu = submenuItems !== undefined && submenuItems.length > 0;
-  const submenuOpen = hasSubmenu && menuItemOpen(item) && !disabled;
+  const submenuOpen = hasSubmenu && menuItemOpen(item, options.openSubmenuId) && !disabled;
   return {
     disabled,
     active,
@@ -333,8 +336,8 @@ function selectedMenuItem(item: MenuItem, options: RenderEntriesOptions): boolea
     : sameKey(item.id, options.selectedId);
 }
 
-function menuItemOpen(item: MenuItem): boolean {
-  return item.submenuOpen ?? item.expanded ?? item.open ?? false;
+function menuItemOpen(item: MenuItem, openSubmenuId: MenuItem["id"] | null): boolean {
+  return item.submenuOpen ?? item.expanded ?? item.open ?? sameKey(item.id, openSubmenuId ?? "");
 }
 
 function menuItemChildren(
@@ -376,6 +379,7 @@ function renderSubmenu(
     items,
     label: `${options.label} ${itemLabel(parent)}`,
     ownerId: submenuId,
+    openSubmenuId: null,
     routedBindings: undefined,
     selection: undefined,
   };
@@ -407,6 +411,7 @@ function renderGroup(item: MenuItem, index: number, options: RenderEntriesOption
     itemKeys: collectionItemKeys(groupItems.map((candidate) => candidate.id)),
     items: groupItems,
     label,
+    openSubmenuId: options.openSubmenuId,
     selection: options.selection,
     selectedId: options.selectedId,
   };
@@ -620,7 +625,9 @@ function isCheckableItem(item: MenuItem): boolean {
 function actionableItems(items: readonly MenuItem[]): readonly MenuItem[] {
   const result: MenuItem[] = [];
   for (const item of items) {
-    if (menuItemKind(item) === "group") {
+    const kind = menuItemKind(item);
+    if (kind === "separator") continue;
+    if (kind === "group") {
       result.push(...actionableItems(item.items ?? item.submenu ?? item.children ?? []));
     } else {
       result.push(item);
@@ -736,6 +743,17 @@ function matchingMenuSelection(
         controller.snapshot,
         items.map((item) => String(item.id)),
       );
+}
+
+function menuOpenSubmenuId(controller: SelectionController | undefined): string | null {
+  const snapshot: unknown = controller?.snapshot;
+  if (!isRecord(snapshot)) return null;
+  const value = snapshot.submenuOpenId;
+  return typeof value === "string" || value === null ? value : null;
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function boundedDelay(value: number | undefined): number {

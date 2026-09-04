@@ -25,6 +25,38 @@ function controllerItems(): readonly ControllerItem[] {
 }
 
 describe("navigation catalogue", () => {
+  it("keeps leading and interleaved separators out of controller indexes", () => {
+    const controller = new MenuController({
+      items: [
+        { id: "alpha", label: "Alpha" },
+        { id: "bravo", label: "Bravo" },
+      ],
+      selectedIndex: 1,
+    });
+    const menu = Menu({
+      id: "separator-menu",
+      controller,
+      items: [
+        { id: "leading", kind: "separator" },
+        { id: "alpha", label: "Alpha" },
+        { id: "middle", kind: "separator" },
+        { id: "bravo", label: "Bravo" },
+      ],
+    });
+
+    expect(childAt(menu, 1).props.style).toMatchObject({ interaction: { focusable: false } });
+    expect(childAt(menu, 3).props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(menu.props.semantics).toMatchObject({
+      value: "Bravo",
+      relationships: [
+        "separator-menu:menu-separator:key-leading",
+        "separator-menu:menu-item:key-alpha",
+        "separator-menu:menu-separator:key-middle",
+        "separator-menu:menu-item:key-bravo",
+      ],
+    });
+  });
+
   it("projects grouped, checkable, and nested entries with cell-safe parts", () => {
     const menu = Menu({
       id: "file-menu",
