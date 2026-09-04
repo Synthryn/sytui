@@ -6,7 +6,7 @@ import { boundedColumns } from "./catalogue/shell-policy.ts";
 import { dataGridCellAt, dataGridCellText } from "./data-grid-helpers.ts";
 import type { DataGridColumn, DataGridRow } from "./data-grid-types.ts";
 
-export { DataGridColumnHeader } from "./data-grid-column-header.ts";
+export { DataGridColumnHeader, dataGridColumnIdForAction } from "./data-grid-column-header.ts";
 export type { DataGridColumnHeaderProps } from "./data-grid-column-header.ts";
 
 /** A column is either outside scrolling on the left/right or scrollable. */
@@ -145,6 +145,7 @@ export interface DataGridColumnModel {
 const MAX_DATA_GRID_COLUMN_WIDTH = 512;
 const MAX_DATA_GRID_COLUMN_COUNT = 256;
 const MAX_DATA_GRID_CONTENT_ROWS = 512;
+const MAX_DATA_GRID_TOTAL_COLUMN_WIDTH = MAX_DATA_GRID_COLUMN_COUNT * MAX_DATA_GRID_COLUMN_WIDTH;
 
 /** Normalize controlled or initial column state without mutating caller data. */
 export function normalizeDataGridColumnState(
@@ -208,7 +209,7 @@ export function dataGridColumnRegions(
   viewportColumns?: number,
 ): DataGridColumnRegions {
   const viewportWidth = boundedColumns(viewportColumns);
-  const visible = columns.filter((column) => column.visible);
+  const visible = columns.filter((column) => column.visible).slice(0, MAX_DATA_GRID_COLUMN_COUNT);
   const left = visible.filter((column) => column.pin === "left");
   const right = visible.filter((column) => column.pin === "right");
   const scroll = visible.filter((column) => column.pin === null);
@@ -217,7 +218,7 @@ export function dataGridColumnRegions(
     right: Object.freeze(right),
     scroll: Object.freeze(scroll),
     visible: Object.freeze(visible),
-    totalWidth: visible.reduce((sum, column) => sum + column.resolvedWidth, 0),
+    totalWidth: regionWidth(visible),
     viewportWidth,
     leftWidth: regionWidth(left),
     rightWidth: regionWidth(right),
@@ -231,7 +232,7 @@ export function dataGridColumnStyle(
   style?: UIStyle,
 ): UIStyle {
   return mergeLayout(style, {
-    width: cells(compact ? 1 : Math.max(1, column.resolvedWidth)),
+    width: cells(compact ? 1 : boundedWidth(column.resolvedWidth, 1)),
     overflow: style?.layout?.overflow ?? "clip",
   });
 }
@@ -290,7 +291,14 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   #viewportColumns: number | undefined;
   #resizeStep: number;
   #state: DataGridColumnState;
-  #drag: { readonly columnId: string; readonly width: number; readonly x?: number } | undefined;
+  #drag:
+    | {
+        readonly columnId: string;
+        readonly originWidth: number;
+        readonly tentativeWidth: number;
+        readonly originX?: number;
+      }
+    | undefined;
   readonly #onChange: DataGridColumnModelOptions["onChange"];
 
   constructor(options: DataGridColumnModelOptions) {
@@ -368,9 +376,16 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   }
 
   private cancelResize(columnId: string): DataGridColumnState {
-    const restored = this.#drag?.columnId === columnId ? this.#drag.width : undefined;
+    const drag = this.#drag?.columnId === columnId ? this.#drag : undefined;
     this.#drag = undefined;
-    return restored === undefined ? this.#state : this.applyWidth(columnId, restored, "pointer");
+    return drag === undefined
+      ? this.#state
+      : this.applyWidth(
+          columnId,
+          drag.originWidth,
+          "pointer",
+          drag.tentativeWidth !== drag.originWidth,
+        );
   }
 
   private resizePointer(
@@ -385,22 +400,28 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
       const current = this.currentWidth(column);
       this.#drag = {
         columnId,
-        width: current,
-        ...(pointer?.x === undefined ? {} : { x: pointer.x }),
+        originWidth: current,
+        tentativeWidth: current,
+        ...(pointer?.x === undefined ? {} : { originX: pointer.x }),
       };
     }
-    const pointerDelta =
-      pointer?.x !== undefined && this.#drag?.x !== undefined
-        ? pointer.x - this.#drag.x
+    const drag = this.#drag?.columnId === columnId ? this.#drag : undefined;
+    const coordinateWidth =
+      pointer?.x !== undefined && drag?.originX !== undefined
+        ? drag.originWidth + pointer.x - drag.originX
         : undefined;
-    const delta = pointer?.dx ?? pointer?.deltaColumn ?? context.delta ?? pointerDelta;
+    const delta = pointer?.dx ?? pointer?.deltaColumn ?? context.delta;
+    const requestedWidth =
+      context.width ??
+      coordinateWidth ??
+      (delta === undefined
+        ? undefined
+        : (drag?.tentativeWidth ?? this.currentWidth(column)) + delta);
     let next = this.#state;
-    if (context.width !== undefined) next = this.applyWidth(columnId, context.width, "pointer");
-    else if (delta !== undefined)
-      next = this.applyWidth(columnId, this.currentWidth(column) + delta, "pointer");
+    if (requestedWidth !== undefined) next = this.applyWidth(columnId, requestedWidth, "pointer");
     if (phase === "release") this.#drag = undefined;
-    else if (pointer?.x !== undefined && this.#drag !== undefined)
-      this.#drag = { ...this.#drag, x: pointer.x };
+    else if (drag !== undefined && requestedWidth !== undefined)
+      this.#drag = { ...drag, tentativeWidth: this.currentWidth(column, next) };
     return next;
   }
 
@@ -449,6 +470,7 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     columnId: string,
     width: number,
     inputRoute: "pointer" | "programmatic",
+    notifyUnchanged = false,
   ): DataGridColumnState {
     return this.commit(
       resizeDataGridColumn(
@@ -460,11 +482,15 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
         this.#resizeStep,
       ),
       { kind: "resize", columnId, inputRoute },
+      notifyUnchanged,
     );
   }
 
-  private currentWidth(column: DataGridColumnDefinition): number {
-    const explicit = this.#state.widths[column.id];
+  private currentWidth(
+    column: DataGridColumnDefinition,
+    state: DataGridColumnState = this.#state,
+  ): number {
+    const explicit = state.widths[column.id];
     if (explicit !== undefined) return explicit;
     const sourceIndex = uniqueColumns(this.#columns).find(
       (entry) => entry.column.id === column.id,
@@ -475,9 +501,11 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   private commit(
     next: DataGridColumnState,
     change: DataGridColumnStateChange,
+    notifyUnchanged = false,
   ): DataGridColumnState {
     const previous = this.#state;
-    if (this.#onChange !== undefined && next !== previous) this.#onChange(next, change);
+    if (this.#onChange !== undefined && (next !== previous || notifyUnchanged))
+      this.#onChange(next, change);
     if (!this.controlled) this.#state = next;
     return next;
   }
@@ -594,14 +622,18 @@ function withResolvedWidths(
   viewport: number,
 ): readonly DataGridColumnLayout[] {
   const visible = columns.filter((column) => column.visible);
-  const fixedTotal = visible.reduce((sum, column) => sum + (column.width ?? 0), 0);
+  const fixedTotal = visible.reduce((sum, column) => boundedColumnTotal(sum, column.width), 0);
   const flexible = visible.filter((column) => column.width === undefined);
   const remainder = Math.max(0, viewport - fixedTotal);
   const allocations = allocateFlex(flexible, remainder);
   return columns.map((column) => ({
     ...column,
     resolvedWidth: column.visible
-      ? (column.width ?? allocations.get(column.id) ?? column.minWidth)
+      ? clampWidth(
+          column.width ?? allocations.get(column.id) ?? column.minWidth,
+          column.minWidth,
+          column.maxWidth,
+        )
       : 0,
   }));
 }
@@ -612,11 +644,14 @@ function allocateFlex(
 ): ReadonlyMap<string, number> {
   const result = new Map<string, number>();
   if (columns.length === 0) return result;
-  const totalWeight = columns.reduce((sum, column) => sum + column.flex, 0);
+  const totalWeight = columns.reduce(
+    (sum, column) => boundedColumnTotal(sum, boundedFlex(column.flex)),
+    0,
+  );
   let allocated = 0;
   const fractions: { readonly id: string; readonly fraction: number }[] = [];
   for (const column of columns) {
-    const exact = (available * column.flex) / totalWeight;
+    const exact = (available * boundedFlex(column.flex)) / totalWeight;
     const whole = Math.max(column.minWidth, Math.floor(exact));
     result.set(column.id, Math.min(column.maxWidth, whole));
     allocated += result.get(column.id) ?? 0;
@@ -686,7 +721,9 @@ function boundedWidth(value: number | undefined, fallback: number): number {
 }
 
 function boundedFlex(value: number | undefined): number {
-  return value === undefined || !Number.isFinite(value) ? 1 : Math.max(1, Math.floor(value));
+  return value === undefined || !Number.isFinite(value)
+    ? 1
+    : Math.min(MAX_DATA_GRID_COLUMN_WIDTH, Math.max(1, Math.floor(value)));
 }
 
 function clampWidth(value: number, minimum: number, maximum: number): number {
@@ -766,5 +803,10 @@ function isResizePhase(value: unknown): value is NonNullable<DataGridColumnResiz
 }
 
 function regionWidth(columns: readonly DataGridColumnLayout[]): number {
-  return columns.reduce((sum, column) => sum + column.resolvedWidth, 0);
+  return columns.reduce((sum, column) => boundedColumnTotal(sum, column.resolvedWidth), 0);
+}
+
+function boundedColumnTotal(total: number, width: number | undefined): number {
+  if (width === undefined) return total;
+  return Math.min(MAX_DATA_GRID_TOTAL_COLUMN_WIDTH, total + boundedWidth(width, 1));
 }

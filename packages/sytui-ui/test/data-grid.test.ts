@@ -7,11 +7,13 @@ import {
   Text,
   createActionRegistry,
   createDataGridColumnModel,
+  dataGridColumnIdForAction,
   type DataGridColumnDefinition,
+  type DataGridColumnModel,
   type DataGridProps,
   type DataGridRow,
 } from "../src/index.ts";
-import { type UIElement } from "@sytui/jsx";
+import { type UIActionContext, type UIElement } from "@sytui/jsx";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 const EXPECTED_LIVE_LAYOUT: Readonly<
@@ -63,6 +65,32 @@ function resizeHandle(scene: ReturnType<typeof projectUi>) {
   const handle = scene.nodes.find((node) => node.semantics?.role === "separator");
   if (handle === undefined) throw new Error("missing data-grid resize handle");
   return handle;
+}
+
+function dataGridColumnIdentity(scene: ReturnType<typeof projectUi>, label: string) {
+  const header = scene.nodes.find(
+    (node) => node.semantics?.role === "columnheader" && node.semantics.name === label,
+  );
+  const handle = scene.nodes.find(
+    (node) =>
+      node.semantics?.role === "separator" &&
+      node.semantics.name === `${label} column resize handle`,
+  );
+  if (header === undefined || handle === undefined) throw new Error(`missing ${label} column`);
+  const sort = header.bindings.find((binding) => binding.commandId === "data-grid.sort");
+  const resize = handle.bindings.find((binding) => binding.commandId === "data-grid.column.resize");
+  if (sort === undefined || resize === undefined) throw new Error(`missing ${label} action`);
+  return { headerId: header.id, handleId: handle.id, sortId: sort.actionId, resize };
+}
+
+function resizeDataGridAction(
+  model: DataGridColumnModel,
+  columns: readonly DataGridColumnDefinition[],
+  context: UIActionContext,
+): string | undefined {
+  const columnId = dataGridColumnIdForAction(context, columns);
+  model.resize(columnId ?? "", context);
+  return columnId;
 }
 
 describe("@sytui/ui DataGrid", () => {
@@ -151,6 +179,120 @@ describe("@sytui/ui DataGrid", () => {
     expect(render().children[0]?.children[1]?.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 12 } },
     });
+  });
+
+  it("keeps column action identities stable across reorder and visibility changes", async () => {
+    const columns: readonly DataGridColumnDefinition[] = [
+      { id: "name", label: "Name", width: 5, resizable: true },
+      { id: "state", label: "State", width: 5, resizable: true },
+      { id: "owner", label: "Owner", width: 5, resizable: true },
+    ];
+    const rows: readonly DataGridRow[] = [{ id: "one", cells: ["build", "ready", "ops"] }];
+    const model = createDataGridColumnModel({ columns, rows });
+    const render = () =>
+      DataGrid({
+        id: "identity-grid",
+        columns,
+        rows,
+        columnModel: model,
+        viewportColumns: 80,
+      });
+    const initial = projectUi(render());
+    const initialName = dataGridColumnIdentity(initial, "Name");
+    const initialOwner = dataGridColumnIdentity(initial, "Owner");
+    model.setOrder(["owner", "state", "name"]);
+    model.setVisibility("state", false);
+    const updated = projectUi(render());
+    const updatedName = dataGridColumnIdentity(updated, "Name");
+    const updatedOwner = dataGridColumnIdentity(updated, "Owner");
+
+    expect(updatedName).toMatchObject({
+      headerId: initialName.headerId,
+      handleId: initialName.handleId,
+      sortId: initialName.sortId,
+      resize: { actionId: initialName.resize.actionId },
+    });
+    expect(updatedOwner).toMatchObject({
+      headerId: initialOwner.headerId,
+      handleId: initialOwner.handleId,
+      sortId: initialOwner.sortId,
+      resize: { actionId: initialOwner.resize.actionId },
+    });
+    expect(updated.nodes.some((node) => node.semantics?.name === "State")).toBe(false);
+    expect(
+      dataGridColumnIdForAction(
+        {
+          nodeId: updatedOwner.headerId,
+          actionId: updatedOwner.sortId,
+          commandId: "data-grid.sort",
+          inputRoute: "programmatic",
+        },
+        columns,
+      ),
+    ).toBe("owner");
+
+    let resolvedColumnId: string | undefined;
+    const registry = createActionRegistry();
+    registry.register("data-grid.column.resize", (context) => {
+      resolvedColumnId = resizeDataGridAction(model, columns, context);
+    });
+    await registry.dispatch(updated, updatedOwner.handleId, {
+      kind: "keyboard",
+      key: "ArrowRight",
+    });
+    expect(resolvedColumnId).toBe("owner");
+    expect(model.state.widths).toEqual({ owner: 6 });
+  });
+
+  it("keeps a one-cell resize handle available to grow, reset, and drag", async () => {
+    const columns: readonly DataGridColumnDefinition[] = [
+      { id: "name", label: "Name", width: 1, resizable: true },
+    ];
+    const rows: readonly DataGridRow[] = [{ id: "one", cells: ["build"] }];
+    const model = createDataGridColumnModel({ columns, rows });
+    const render = () =>
+      DataGrid({
+        id: "one-cell-grid",
+        columns,
+        rows,
+        columnModel: model,
+        viewportColumns: 80,
+      });
+    const registry = createActionRegistry();
+    registry.register("data-grid.column.resize", (context) => {
+      resizeDataGridAction(model, columns, context);
+    });
+    const handle = resizeHandle(projectUi(render()));
+
+    await registry.dispatch(projectUi(render()), handle.id, {
+      kind: "keyboard",
+      key: "ArrowRight",
+    });
+    expect(model.state.widths).toEqual({ name: 2 });
+    const grownHandle = resizeHandle(projectUi(render()));
+    await registry.dispatch(projectUi(render()), grownHandle.id, { kind: "keyboard", key: "Home" });
+    expect(model.state.widths).toEqual({ name: 1 });
+    const resetScene = projectUi(render());
+    const resetHandle = resizeHandle(resetScene);
+    await registry.dispatch(resetScene, resetHandle.id, {
+      kind: "pointer",
+      gesture: "drag",
+      button: "primary",
+      pointer: { phase: "press", x: 1, y: 0, dx: 0, dy: 0, modifiers: [] },
+    });
+    await registry.dispatch(resetScene, resetHandle.id, {
+      kind: "pointer",
+      gesture: "drag",
+      button: "primary",
+      pointer: { phase: "move", x: 4, y: 0, dx: 3, dy: 0, modifiers: [] },
+    });
+    await registry.dispatch(resetScene, resetHandle.id, {
+      kind: "pointer",
+      gesture: "drag",
+      button: "primary",
+      pointer: { phase: "release", x: 4, y: 0, dx: 0, dy: 0, modifiers: [] },
+    });
+    expect(model.state.widths).toEqual({ name: 4 });
   });
 
   it("composes column state and resizing with compound sort and filter state", () => {
@@ -319,7 +461,10 @@ describe("@sytui/ui DataGrid", () => {
     expect(header.props).toMatchObject({
       semantics: {
         role: "row",
-        relationships: ["jobs-grid:header:cell-0", "jobs-grid:header:cell-1"],
+        relationships: [
+          "jobs-grid:header:data-grid-column:key-name",
+          "jobs-grid:header:data-grid-column:key-state",
+        ],
       },
     });
     expect(firstRow.props).toMatchObject({

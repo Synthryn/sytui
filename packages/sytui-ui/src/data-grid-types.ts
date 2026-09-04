@@ -91,7 +91,7 @@ interface DataGridSharedProps extends UICommonProps {
   readonly filters?: readonly DataGridFilterDescriptor[];
   /** Complete controlled state, retained by stable row and column identities. */
   readonly state?: DataGridState | DataGridStateInput;
-  /** Command emitted by sortable headers; the action ID is the column ID. */
+  /** Command emitted by sortable headers; resolve its action with `dataGridColumnIdForAction`. */
   readonly sortCommandId?: string;
   /** Render a caller-owned filter control or summary above the table header. */
   readonly renderFilter?: DataGridFilterRenderer;

@@ -1,6 +1,6 @@
 import type { UIChild, UIElement, UIKey } from "@sytui/jsx";
 
-import { sameKey } from "./component-utils.ts";
+import { sameKey, scopedNodeId } from "./component-utils.ts";
 import type { matchingSelectionSnapshot } from "./controllers.ts";
 import { boundedSortDirection } from "./data-grid-helpers.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
@@ -108,6 +108,15 @@ export function dataGridLifecycleState(
     });
   }
   return undefined;
+}
+
+export function dataGridColumnHeaderIds(
+  headerId: UIKey | undefined,
+  columns: readonly DataGridColumnLayout[],
+): readonly (UIKey | undefined)[] {
+  return columns.map((column) =>
+    scopedNodeId(headerId, "data-grid-column", column.id, column.sourceIndex),
+  );
 }
 
 export function resolveDataGridRenderColumns(

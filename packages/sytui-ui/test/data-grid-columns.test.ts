@@ -4,6 +4,7 @@ import { projectUi, renderNative } from "./helpers.ts";
 import {
   DataGridColumnHeader,
   createDataGridColumnModel,
+  dataGridColumnRegions,
   normalizeDataGridColumnState,
   reconcileDataGridColumnState,
   resolveDataGridColumns,
@@ -16,6 +17,43 @@ const columns: readonly DataGridColumnDefinition[] = [
   { id: "state", label: "State", flex: 1 },
   { id: "owner", label: "Owner", width: 8, pin: "right" },
 ];
+
+function controlledDragWidths(snapshotBetweenMoves: boolean, useCoordinates = false) {
+  const changes: DataGridColumnState[] = [];
+  const controlled = createDataGridColumnModel({
+    columns: [{ id: "name", label: "Name", width: 5, resizable: true }],
+    state: { widths: { name: 5 } },
+    onChange: (state) => changes.push(state),
+  });
+  controlled.resize(
+    "name",
+    useCoordinates
+      ? { inputRoute: "pointer", pointer: { phase: "press", x: 100 } }
+      : { inputRoute: "pointer", phase: "press" },
+  );
+  const first = controlled.resize(
+    "name",
+    useCoordinates
+      ? { inputRoute: "pointer", pointer: { phase: "move", x: 102 } }
+      : { inputRoute: "pointer", phase: "move", delta: 2 },
+  );
+  if (snapshotBetweenMoves) controlled.setState(first);
+  controlled.update([{ id: "name", label: "Name", width: 5, resizable: true }]);
+  const second = controlled.resize(
+    "name",
+    useCoordinates
+      ? { inputRoute: "pointer", pointer: { phase: "move", x: 105 } }
+      : { inputRoute: "pointer", phase: "move", delta: 3 },
+  );
+  if (snapshotBetweenMoves) controlled.setState(second);
+  const restored = controlled.resize("name", { inputRoute: "keyboard", key: "Escape" });
+  return {
+    changes: changes.map((state) => state.widths),
+    first: first.widths,
+    restored: restored.widths,
+    second: second.widths,
+  };
+}
 
 describe("DataGrid column state", () => {
   it("normalizes controlled choices by stable IDs and leaves input untouched", () => {
@@ -153,23 +191,35 @@ describe("DataGrid column state", () => {
     model.resize("name", { inputRoute: "keyboard", key: "Escape" });
     expect(model.state.widths).toEqual({ name: 11 });
 
-    const changes: DataGridColumnState[] = [];
-    const controlled = createDataGridColumnModel({
-      columns: [{ id: "name", label: "Name", width: 8, resizable: true }],
-      state: { widths: { name: 8 } },
-      onChange: (state) => changes.push(state),
-    });
-    controlled.resize("name", { inputRoute: "pointer", phase: "press" });
-    const moved = controlled.resize("name", {
-      inputRoute: "pointer",
-      phase: "move",
-      delta: 4,
-    });
-    controlled.setState(moved);
-    controlled.update([{ id: "name", label: "Name", width: 8, resizable: true }]);
-    const restored = controlled.resize("name", { inputRoute: "keyboard", key: "Escape" });
-    expect(restored.widths).toEqual({ name: 8 });
-    expect(changes.map((state) => state.widths)).toEqual([{ name: 12 }, { name: 8 }]);
+    const expected = {
+      changes: [{ name: 7 }, { name: 10 }, { name: 5 }],
+      first: { name: 7 },
+      restored: { name: 5 },
+      second: { name: 10 },
+    };
+    expect(controlledDragWidths(false)).toEqual(expected);
+    expect(controlledDragWidths(true)).toEqual(expected);
+    expect(controlledDragWidths(true, true)).toEqual(expected);
+  });
+
+  it("bounds extreme flex weights and aggregate widths", () => {
+    const resolved = resolveDataGridColumns(
+      [
+        { id: "max-a", label: "max-a", width: "flex", flex: Number.MAX_VALUE },
+        { id: "max-b", label: "max-b", width: "flex", flex: Number.MAX_VALUE },
+        { id: "nan", label: "nan", width: "flex", flex: Number.NaN },
+      ],
+      { viewportColumns: 32_768 },
+    );
+    const widths = resolved.map((column) => column.resolvedWidth);
+
+    expect(widths.every((width) => Number.isFinite(width))).toBe(true);
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(512);
+    expect(resolved.reduce((total, column) => total + column.resolvedWidth, 0)).toBeLessThanOrEqual(
+      3 * 512,
+    );
+    expect(dataGridColumnRegions(resolved, 32_768).totalWidth).toBeLessThanOrEqual(3 * 512);
   });
 
   it("keeps resize handles actionable while stacking a forced-cell header", () => {

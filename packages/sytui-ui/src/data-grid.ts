@@ -23,6 +23,7 @@ import {
   type DataGridColumnState,
   type DataGridColumnStateInput,
 } from "./data-grid-columns.ts";
+import { dataGridColumnActionId } from "./data-grid-column-header.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
 import type { matchingSelectionSnapshot } from "./controllers.ts";
 import {
@@ -70,6 +71,7 @@ import { dataGridRegionChildren, hasPinnedColumns } from "./data-grid-regions.ts
 import {
   activeDataGridQuery,
   dataGridActiveScrollOffset,
+  dataGridColumnHeaderIds,
   dataGridDescriptorValues,
   dataGridFilterPresentation,
   dataGridLifecycleState,
@@ -105,6 +107,7 @@ export {
   DataGridColumnHeader,
   createDataGridColumnModel,
   createDataGridColumnState,
+  dataGridColumnIdForAction,
   dataGridColumnRegions,
   dataGridColumnStyle,
   normalizeDataGridColumnState,
@@ -699,7 +702,7 @@ function dataGridHeaderCell(
               `sort by ${definition.label}`,
               surfaceDisabled,
               ["Enter", " "],
-              collectionActionId(headerId, "data-grid-column", column.id, 0, "sort"),
+              dataGridColumnActionId(id, column.id, "sort"),
             ),
           }
         : {}),
@@ -720,7 +723,7 @@ function dataGridHeaderCell(
             `sort by ${definition.label}`,
             surfaceDisabled,
             ["Enter", " "],
-            collectionActionId(headerId, "data-grid-column", column.id, 0, "sort"),
+            dataGridColumnActionId(id, column.id, "sort"),
           ),
         }
       : {}),
@@ -742,9 +745,7 @@ function dataGridHeader(
   offsetColumn: number,
 ): UIElement {
   const visibleColumns = columns.filter((column) => column.visible);
-  const headerCellIds = visibleColumns.map((_, columnIndex) =>
-    headerId === undefined ? undefined : suffixedId(headerId, `cell-${String(columnIndex)}`),
-  );
+  const headerCellIds = dataGridColumnHeaderIds(headerId, visibleColumns);
   const headerRelationships = headerCellIds.filter((id): id is UIKey => id !== undefined);
   if (!compact) {
     const headerCells = visibleColumns.map((column, columnIndex) =>

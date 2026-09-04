@@ -7,6 +7,7 @@ import {
   Panel,
   Text,
   createActionRegistry,
+  dataGridColumnIdForAction,
   type DataGridColumnDefinition,
   type DataGridColumnState,
 } from "../../dist/index.js";
@@ -39,6 +40,15 @@ DataGrid({
   rows: [{ id: "build", cells: ["build", "ready"] }],
   columnState: gridState,
 });
+dataGridColumnIdForAction(
+  {
+    nodeId: "1",
+    actionId: "2",
+    commandId: "data-grid.column.resize",
+    inputRoute: "programmatic",
+  },
+  gridColumns,
+);
 
 // @ts-expect-error Exported component callables reject misspelled literal keys.
 Button({ label: "Open", commmandId: "open" });

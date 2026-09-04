@@ -96,6 +96,7 @@ const CONTROLLER_EXPORTS = Object.freeze([
 const DATA_GRID_COLUMN_EXPORTS = Object.freeze([
   "createDataGridColumnModel",
   "createDataGridColumnState",
+  "dataGridColumnIdForAction",
   "dataGridColumnRegions",
   "dataGridColumnStyle",
   "normalizeDataGridColumnState",

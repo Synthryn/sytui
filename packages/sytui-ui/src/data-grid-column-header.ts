@@ -1,4 +1,10 @@
-import { View as NativeView, type UICommonProps, type UIElement } from "@sytui/jsx";
+import {
+  View as NativeView,
+  type UIActionContext,
+  type UICommonProps,
+  type UIElement,
+  type UIKey,
+} from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
 import {
@@ -8,7 +14,8 @@ import {
   withRelationships,
   withRole,
 } from "./component-helpers.ts";
-import { cleanProps, boundedComponentId } from "./component-utils.ts";
+import { cleanProps, boundedComponentId, collectionActionIdForNode } from "./component-utils.ts";
+import { collectionActionMatches } from "./collection-action-matching.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import {
   resolveDataGridColumns,
@@ -27,6 +34,54 @@ export interface DataGridColumnHeaderProps extends UICommonProps {
   readonly resizeCommandId?: string;
   readonly resizeStep?: number;
   readonly label?: string;
+}
+
+type DataGridColumnActionKind = "resize" | "sort";
+
+export function dataGridColumnActionId(
+  nodeId: UIKey | undefined,
+  columnId: string,
+  kind: DataGridColumnActionKind,
+): string {
+  return collectionActionIdForNode(
+    nodeId,
+    kind === "resize" ? "data-grid-column-resize" : "data-grid-column",
+    columnId,
+    0,
+    kind === "sort" ? "sort" : "select",
+  );
+}
+
+/** Resolve the stable column ID carried by a DataGrid header action. */
+export function dataGridColumnIdForAction(
+  context: UIActionContext,
+  columns: readonly DataGridColumnDefinition[],
+): string | undefined {
+  const seen = new Set<string>();
+  for (let index = 0; index < Math.min(columns.length, 256); index += 1) {
+    const column = columns[index];
+    if (column === undefined || seen.has(column.id)) continue;
+    seen.add(column.id);
+    if (
+      collectionActionMatches(
+        context.actionId,
+        context.nodeId,
+        "data-grid-column-resize",
+        column.id,
+        index,
+      ) ||
+      collectionActionMatches(
+        context.actionId,
+        context.nodeId,
+        "data-grid-column",
+        column.id,
+        index,
+        "sort",
+      )
+    )
+      return column.id;
+  }
+  return undefined;
 }
 
 /** Render one column header with a stable, ResizableRegion-backed handle. */
@@ -48,12 +103,16 @@ export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElemen
     : (resolveDataGridColumns([sourceColumn], { viewportColumns })[0] ??
       fallbackColumnLayout(sourceColumn));
   const width = compact ? 1 : column.resolvedWidth;
-  const resizable = !compact && column.column.resizable === true && width > 1;
+  const resizable = !compact && column.column.resizable === true;
   const headerId = rest.id;
   const baseId = boundedComponentId(String(headerId ?? `data-grid-column:${column.id}`));
+  const resizeId = boundedComponentId(`${baseId}:resize`);
+  const resizeHandleId = `${resizeId}:handle`;
   const handle = resizable
     ? columnResizeHandle({
-        id: `${baseId}:resize`,
+        id: resizeId,
+        handleId: resizeHandleId,
+        columnId: column.id,
         label: `${label ?? column.column.label} column`,
         commandId: column.column.resizeCommandId ?? resizeCommandId,
         resizeStep: column.column.resizeStep ?? resizeStep,
@@ -72,9 +131,9 @@ export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElemen
       }),
     }),
   );
-  const headerChildren = handle === undefined ? [contentSurface] : [contentSurface, handle];
-  const handleId = handle === undefined ? undefined : `${baseId}:resize:handle`;
-  const relationships = handleId === undefined || handleId.length === 0 ? [] : [handleId];
+  const headerChildren =
+    handle === undefined ? [contentSurface] : width === 1 ? [handle] : [contentSurface, handle];
+  const relationships = handle === undefined ? [] : [resizeHandleId];
   return NativeView(
     cleanProps({
       ...rest,
@@ -102,13 +161,15 @@ export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElemen
 
 function columnResizeHandle(options: {
   readonly id: string;
+  readonly handleId: string;
+  readonly columnId: string;
   readonly label: string;
   readonly commandId: string;
   readonly resizeStep: number;
   readonly disabled: boolean;
 }): UIElement | undefined {
   const step = boundedStep(options.resizeStep);
-  const actionId = boundedComponentId(`${options.id}:action`);
+  const actionId = dataGridColumnActionId(options.handleId, options.columnId, "resize");
   const region = ResizableRegion({
     id: options.id,
     label: options.label,
