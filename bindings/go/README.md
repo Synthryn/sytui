@@ -48,3 +48,8 @@ The adapter pins `github.com/gdamore/tcell/v2` at `v2.8.1`, the newest
 documented v2 line compatible with this module's Go 1.22 directive; newer v2
 releases require a newer toolchain. The pin uses the stable `Screen`,
 `GetContent`, `EventKey`, and `EventResize` APIs.
+
+`SemanticConformanceFixtures` and `SemanticRolePolicies` are generated from
+the Rust-owned `accessibility:0.4` contract. They expose framework role,
+name, state, live-region, and retained text metadata only; they do not imply
+UIAutomation, AT-SPI, AccessKit, or screen-reader support from a terminal.

@@ -40,9 +40,11 @@ terminal bytes. Native POSIX handles and ConPTY adapters remain separate host
 responsibilities.
 
 `AccessibilityNativeHost` is an optional injected transport seam for a
-cooperating native host. It carries versioned SyTUI snapshots and validated
-actions only; it does not include AccessKit, claim physical OS accessibility
-support, or become a requirement for PTY, SSH, rendering, input, or scheduling.
+cooperating native host. It carries the Rust-owned role/name/state snapshots
+and validated actions only; it does not include AccessKit, UIAutomation, or
+AT-SPI, claim physical OS or screen-reader support, or become a requirement for
+PTY, SSH, rendering, input, or scheduling. A cooperating host must provide its
+own platform bridge and evidence before making an OS accessibility claim.
 
 `createLineAccessibilityHost` adds a host-neutral newline-delimited adapter for
 controlled integrations and tests. Its injected `writeLine` callback receives

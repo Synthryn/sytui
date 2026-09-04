@@ -1,0 +1,493 @@
+//! Rust-owned semantic role and state policy used by every frontend projection.
+//!
+//! The accessibility snapshot remains the versioned wire shape.  This module
+//! owns the closed role vocabulary and its role-specific state policy; the
+//! TypeScript, Python, and Go files generated from
+//! `spec/sytui/semantic-contract.json` are projections, not alternate policy
+//! implementations.
+
+/// Accessibility contract revision represented by the semantic policy.
+pub const ACCESSIBILITY_CONTRACT_REVISION: &str = "0.4";
+
+/// State fields shared by semantic projections.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SemanticStateKey {
+    /// Checked state used by checkboxes, radios, and switches.
+    Checked,
+    /// Whether a semantic control is unavailable for interaction.
+    Disabled,
+    /// Expanded state used by disclosure and tree controls.
+    Expanded,
+    /// Selection state used by collection members.
+    Selected,
+}
+
+impl SemanticStateKey {
+    /// Return the stable schema spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Checked => "checked",
+            Self::Disabled => "disabled",
+            Self::Expanded => "expanded",
+            Self::Selected => "selected",
+        }
+    }
+}
+
+/// Whether a role supports one state field.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SemanticStateSupport {
+    /// The field is accepted when a component needs to expose it.
+    Optional,
+    /// The field is required for the role's canonical state.
+    Required,
+    /// The field is not part of the role's canonical state.
+    Unsupported,
+}
+
+impl SemanticStateSupport {
+    /// Return the stable schema spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Optional => "optional",
+            Self::Required => "required",
+            Self::Unsupported => "unsupported",
+        }
+    }
+}
+
+/// Default live-region announcement policy for a semantic role.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SemanticLive {
+    /// Announce the update immediately.
+    Assertive,
+    /// Do not announce updates by default.
+    Off,
+    /// Announce the update without interrupting the user.
+    Polite,
+}
+
+impl SemanticLive {
+    /// Return the stable schema spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Assertive => "assertive",
+            Self::Off => "off",
+            Self::Polite => "polite",
+        }
+    }
+}
+
+/// Closed role vocabulary shared by the scene and accessibility contracts.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SemanticRole {
+    Application,
+    Alert,
+    Button,
+    Checkbox,
+    Chart,
+    Cell,
+    ColumnHeader,
+    Combobox,
+    Dialog,
+    Document,
+    Form,
+    Grid,
+    Heading,
+    Link,
+    Listbox,
+    List,
+    ListItem,
+    Log,
+    Menu,
+    MenuItem,
+    Option,
+    Progressbar,
+    Radio,
+    Region,
+    Row,
+    Separator,
+    Status,
+    Switch,
+    Tab,
+    Tablist,
+    Tabpanel,
+    Textbox,
+    Toolbar,
+    Tree,
+    TreeItem,
+}
+
+impl SemanticRole {
+    /// Every admitted role in canonical artifact order.
+    pub const ALL: [Self; 35] = [
+        Self::Application,
+        Self::Alert,
+        Self::Button,
+        Self::Checkbox,
+        Self::Chart,
+        Self::Cell,
+        Self::ColumnHeader,
+        Self::Combobox,
+        Self::Dialog,
+        Self::Document,
+        Self::Form,
+        Self::Grid,
+        Self::Heading,
+        Self::Link,
+        Self::Listbox,
+        Self::List,
+        Self::ListItem,
+        Self::Log,
+        Self::Menu,
+        Self::MenuItem,
+        Self::Option,
+        Self::Progressbar,
+        Self::Radio,
+        Self::Region,
+        Self::Row,
+        Self::Separator,
+        Self::Status,
+        Self::Switch,
+        Self::Tab,
+        Self::Tablist,
+        Self::Tabpanel,
+        Self::Textbox,
+        Self::Toolbar,
+        Self::Tree,
+        Self::TreeItem,
+    ];
+
+    /// Return the stable role spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Application => "application",
+            Self::Alert => "alert",
+            Self::Button => "button",
+            Self::Checkbox => "checkbox",
+            Self::Chart => "chart",
+            Self::Cell => "cell",
+            Self::ColumnHeader => "columnheader",
+            Self::Combobox => "combobox",
+            Self::Dialog => "dialog",
+            Self::Document => "document",
+            Self::Form => "form",
+            Self::Grid => "grid",
+            Self::Heading => "heading",
+            Self::Link => "link",
+            Self::Listbox => "listbox",
+            Self::List => "list",
+            Self::ListItem => "listitem",
+            Self::Log => "log",
+            Self::Menu => "menu",
+            Self::MenuItem => "menuitem",
+            Self::Option => "option",
+            Self::Progressbar => "progressbar",
+            Self::Radio => "radio",
+            Self::Region => "region",
+            Self::Row => "row",
+            Self::Separator => "separator",
+            Self::Status => "status",
+            Self::Switch => "switch",
+            Self::Tab => "tab",
+            Self::Tablist => "tablist",
+            Self::Tabpanel => "tabpanel",
+            Self::Textbox => "textbox",
+            Self::Toolbar => "toolbar",
+            Self::Tree => "tree",
+            Self::TreeItem => "treeitem",
+        }
+    }
+
+    /// Parse one admitted role spelling.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "application" => Self::Application,
+            "alert" => Self::Alert,
+            "button" => Self::Button,
+            "checkbox" => Self::Checkbox,
+            "chart" => Self::Chart,
+            "cell" => Self::Cell,
+            "columnheader" => Self::ColumnHeader,
+            "combobox" => Self::Combobox,
+            "dialog" => Self::Dialog,
+            "document" => Self::Document,
+            "form" => Self::Form,
+            "grid" => Self::Grid,
+            "heading" => Self::Heading,
+            "link" => Self::Link,
+            "listbox" => Self::Listbox,
+            "list" => Self::List,
+            "listitem" => Self::ListItem,
+            "log" => Self::Log,
+            "menu" => Self::Menu,
+            "menuitem" => Self::MenuItem,
+            "option" => Self::Option,
+            "progressbar" => Self::Progressbar,
+            "radio" => Self::Radio,
+            "region" => Self::Region,
+            "row" => Self::Row,
+            "separator" => Self::Separator,
+            "status" => Self::Status,
+            "switch" => Self::Switch,
+            "tab" => Self::Tab,
+            "tablist" => Self::Tablist,
+            "tabpanel" => Self::Tabpanel,
+            "textbox" => Self::Textbox,
+            "toolbar" => Self::Toolbar,
+            "tree" => Self::Tree,
+            "treeitem" => Self::TreeItem,
+            _ => return None,
+        })
+    }
+
+    /// Return the canonical role-specific state and live policy.
+    #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "The closed role policy stays in one exhaustive match so new roles cannot inherit an accidental default."
+    )]
+    pub const fn policy(self) -> SemanticRolePolicy {
+        let unsupported = SemanticStateSupport::Unsupported;
+        let optional = SemanticStateSupport::Optional;
+        let required = SemanticStateSupport::Required;
+        match self {
+            Self::Alert => base_policy(self, SemanticLive::Assertive),
+            Self::Log | Self::Status => base_policy(self, SemanticLive::Polite),
+            Self::Application
+            | Self::Chart
+            | Self::ColumnHeader
+            | Self::Dialog
+            | Self::Document
+            | Self::Form
+            | Self::Grid
+            | Self::Heading
+            | Self::Link
+            | Self::List
+            | Self::Menu
+            | Self::Progressbar
+            | Self::Region
+            | Self::Separator
+            | Self::Tablist
+            | Self::Tabpanel
+            | Self::Toolbar
+            | Self::Tree => base_policy(self, SemanticLive::Off),
+            Self::Button | Self::MenuItem => {
+                state_policy(self, None, unsupported, optional, optional, optional)
+            }
+            Self::Checkbox | Self::Switch => SemanticRolePolicy::new(
+                self,
+                Some(SemanticStateKey::Checked),
+                required,
+                optional,
+                unsupported,
+                unsupported,
+                SemanticLive::Off,
+            ),
+            Self::Cell => SemanticRolePolicy::new(
+                self,
+                Some(SemanticStateKey::Selected),
+                unsupported,
+                optional,
+                unsupported,
+                optional,
+                SemanticLive::Off,
+            ),
+            Self::Combobox => SemanticRolePolicy::new(
+                self,
+                None,
+                unsupported,
+                optional,
+                required,
+                unsupported,
+                SemanticLive::Off,
+            ),
+            Self::Listbox => SemanticRolePolicy::new(
+                self,
+                None,
+                unsupported,
+                optional,
+                optional,
+                unsupported,
+                SemanticLive::Off,
+            ),
+            Self::ListItem => SemanticRolePolicy::new(
+                self,
+                Some(SemanticStateKey::Selected),
+                unsupported,
+                unsupported,
+                unsupported,
+                optional,
+                SemanticLive::Off,
+            ),
+            Self::Option | Self::Tab => state_policy(
+                self,
+                Some(SemanticStateKey::Selected),
+                unsupported,
+                optional,
+                unsupported,
+                required,
+            ),
+            Self::Radio => SemanticRolePolicy::new(
+                self,
+                Some(SemanticStateKey::Checked),
+                required,
+                optional,
+                unsupported,
+                optional,
+                SemanticLive::Off,
+            ),
+            Self::Row | Self::TreeItem => state_policy(
+                self,
+                Some(SemanticStateKey::Selected),
+                unsupported,
+                optional,
+                optional,
+                optional,
+            ),
+            Self::Textbox => {
+                state_policy(self, None, unsupported, optional, unsupported, unsupported)
+            }
+        }
+    }
+}
+
+const fn base_policy(role: SemanticRole, default_live: SemanticLive) -> SemanticRolePolicy {
+    SemanticRolePolicy::new(
+        role,
+        None,
+        SemanticStateSupport::Unsupported,
+        SemanticStateSupport::Unsupported,
+        SemanticStateSupport::Unsupported,
+        SemanticStateSupport::Unsupported,
+        default_live,
+    )
+}
+
+const fn state_policy(
+    role: SemanticRole,
+    primary_state: Option<SemanticStateKey>,
+    checked: SemanticStateSupport,
+    disabled: SemanticStateSupport,
+    expanded: SemanticStateSupport,
+    selected: SemanticStateSupport,
+) -> SemanticRolePolicy {
+    SemanticRolePolicy::new(
+        role,
+        primary_state,
+        checked,
+        disabled,
+        expanded,
+        selected,
+        SemanticLive::Off,
+    )
+}
+
+/// Canonical policy for one semantic role.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SemanticRolePolicy {
+    role: SemanticRole,
+    primary_state: Option<SemanticStateKey>,
+    checked: SemanticStateSupport,
+    disabled: SemanticStateSupport,
+    expanded: SemanticStateSupport,
+    selected: SemanticStateSupport,
+    default_live: SemanticLive,
+}
+
+impl SemanticRolePolicy {
+    const fn new(
+        role: SemanticRole,
+        primary_state: Option<SemanticStateKey>,
+        checked: SemanticStateSupport,
+        disabled: SemanticStateSupport,
+        expanded: SemanticStateSupport,
+        selected: SemanticStateSupport,
+        default_live: SemanticLive,
+    ) -> Self {
+        Self { role, primary_state, checked, disabled, expanded, selected, default_live }
+    }
+
+    /// Return the role represented by this policy.
+    #[must_use]
+    pub const fn role(self) -> SemanticRole {
+        self.role
+    }
+
+    /// Return the role's primary state field, if it has one.
+    #[must_use]
+    pub const fn primary_state(self) -> Option<SemanticStateKey> {
+        self.primary_state
+    }
+
+    /// Return support for the checked state field.
+    #[must_use]
+    pub const fn checked(self) -> SemanticStateSupport {
+        self.checked
+    }
+
+    /// Return support for the disabled state field.
+    #[must_use]
+    pub const fn disabled(self) -> SemanticStateSupport {
+        self.disabled
+    }
+
+    /// Return support for the expanded state field.
+    #[must_use]
+    pub const fn expanded(self) -> SemanticStateSupport {
+        self.expanded
+    }
+
+    /// Return support for the selected state field.
+    #[must_use]
+    pub const fn selected(self) -> SemanticStateSupport {
+        self.selected
+    }
+
+    /// Return the default live-region policy.
+    #[must_use]
+    pub const fn default_live(self) -> SemanticLive {
+        self.default_live
+    }
+
+    /// Return support for a state field.
+    #[must_use]
+    pub const fn state(self, key: SemanticStateKey) -> SemanticStateSupport {
+        match key {
+            SemanticStateKey::Checked => self.checked,
+            SemanticStateKey::Disabled => self.disabled,
+            SemanticStateKey::Expanded => self.expanded,
+            SemanticStateKey::Selected => self.selected,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn role_vocabulary_round_trips() {
+        for role in SemanticRole::ALL {
+            assert_eq!(SemanticRole::parse(role.as_str()), Some(role));
+            assert_eq!(role.policy().role(), role);
+        }
+    }
+
+    #[test]
+    fn canonical_control_policies_are_distinct() {
+        assert_eq!(
+            SemanticRole::Checkbox.policy().primary_state(),
+            Some(SemanticStateKey::Checked)
+        );
+        assert_eq!(SemanticRole::Option.policy().primary_state(), Some(SemanticStateKey::Selected));
+        assert_eq!(SemanticRole::Combobox.policy().expanded(), SemanticStateSupport::Required);
+        assert_eq!(SemanticRole::Alert.policy().default_live(), SemanticLive::Assertive);
+        assert_eq!(SemanticRole::Status.policy().default_live(), SemanticLive::Polite);
+    }
+}
