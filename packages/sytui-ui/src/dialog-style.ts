@@ -1,4 +1,4 @@
-import type { UISemantics, UIStyle } from "@sytui/jsx";
+import type { UIKey, UISemantics, UIStyle } from "@sytui/jsx";
 
 export function closedOverlayStyle(): UIStyle {
   return {
@@ -30,7 +30,16 @@ export function dialogSemantics(
   source: UISemantics | undefined,
   label: string,
   description: string | undefined,
+  invokerId?: UIKey | null,
 ): UISemantics {
+  const relationships = [...(source?.relationships ?? [])];
+  if (
+    invokerId !== undefined &&
+    invokerId !== null &&
+    !relationships.some((relationship) => String(relationship) === String(invokerId))
+  ) {
+    relationships.push(invokerId);
+  }
   return Object.freeze({
     role: "dialog",
     name: source?.name ?? label,
@@ -38,7 +47,9 @@ export function dialogSemantics(
       ? {}
       : { description: description ?? source?.description }),
     ...(source?.value === undefined ? {} : { value: source.value }),
-    ...(source?.relationships === undefined ? {} : { relationships: source.relationships }),
+    ...(source?.relationships === undefined && relationships.length === 0
+      ? {}
+      : { relationships: Object.freeze(relationships) }),
     ...(source?.live === undefined ? {} : { live: source.live }),
     ...(source?.sensitive === undefined ? {} : { sensitive: source.sensitive }),
     ...(source?.state === undefined ? {} : { state: source.state }),

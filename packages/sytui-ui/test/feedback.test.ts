@@ -100,6 +100,45 @@ describe("@sytui/ui feedback catalogue", () => {
     expect(toast.children.some((child) => child.props.text === "loading...")).toBe(true);
   });
 
+  it("applies replaceable feedback parts without changing dismissal identity", () => {
+    const toast = Toast({
+      id: "saved",
+      columns: 20,
+      message: "saved",
+      title: "done",
+      description: "ready",
+      partStyles: {
+        root: { className: "toast-root", style: { layout: { padding: 2 } } },
+        title: { className: "toast-title" },
+        message: { className: "toast-message" },
+        description: { className: "toast-description" },
+        dismiss: { className: "toast-dismiss" },
+      },
+    });
+
+    expect(toast.props.className).toContain("toast-root");
+    expect(toast.props.style).toMatchObject({ layout: { padding: 2 } });
+    expect(toast.children[0]?.props.className).toContain("toast-title");
+    expect(toast.children[1]?.props.className).toContain("toast-message");
+    expect(toast.children[2]?.props.className).toContain("toast-description");
+    expect(toast.children.at(-1)?.props).toMatchObject({
+      id: "saved:dismiss",
+      bindings: [{ commandId: "toast.dismiss" }],
+    });
+    expect(toast.children.at(-1)?.props.className).toContain("toast-dismiss");
+  });
+
+  it("keeps live announcements when reduced motion only changes presentation", () => {
+    expect(Toast({ message: "saved", reducedMotion: true }).props.semantics).toMatchObject({
+      role: "status",
+      live: "polite",
+    });
+    expect(Alert({ message: "failed", reducedMotion: true }).props.semantics).toMatchObject({
+      role: "alert",
+      live: "assertive",
+    });
+  });
+
   it("renders closed toasts as inert zero-sized surfaces", () => {
     expect(Toast({ open: false, message: "hidden" })).toMatchObject({
       kind: "view",

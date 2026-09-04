@@ -6,25 +6,36 @@ import {
   type UICommonProps,
   type UIElement,
   type UIKey,
+  type UIStyle,
 } from "@sytui/jsx";
 import { createActionBinding } from "./actions.ts";
 import {
   cells,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withRelationships,
   withRole,
 } from "./component-helpers.ts";
-import { cleanProps, scopedNodeId } from "./component-utils.ts";
+import {
+  applyPartStyle,
+  applyPartStyleToChild,
+  cleanProps,
+  scopedNodeId,
+} from "./component-utils.ts";
 import { Button, Text } from "./controls.ts";
 import { EmptyState } from "./states.ts";
 import { toastBody } from "./feedback.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
-import type { CatalogueComponent } from "./component-types.ts";
+import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 export const MAX_TOAST_STACK_ITEMS = 64;
 const COMPACT_STACK_THRESHOLD = 3;
+
+/** Caller-owned styling for the stack and its generated notification parts. */
+export type ToastStackPartStyles = UIPartStyles<"root" | "item" | "toast" | "content" | "dismiss">;
 
 export interface ToastStackProps extends UICommonProps {
   /** Controlled notifications used when no queue controller is supplied. */
@@ -37,6 +48,8 @@ export interface ToastStackProps extends UICommonProps {
   readonly emptyLabel?: string;
   readonly dismissCommandId?: string;
   readonly dismissLabel?: string;
+  readonly partStyles?: ToastStackPartStyles;
+  readonly reducedMotion?: boolean;
 }
 
 /**
@@ -59,6 +72,8 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
     emptyLabel = "no notifications",
     dismissCommandId = "toast-queue.dismiss",
     dismissLabel = "dismiss",
+    partStyles,
+    reducedMotion = false,
     bindings,
     id,
     ...rest
@@ -83,30 +98,18 @@ export const ToastStack: CatalogueComponent<ToastStackProps> = (
             compact,
             dismissCommandId,
             dismissLabel,
+            partStyles,
+            reducedMotion,
           }),
         );
+  const customChildren = applyPartStyleToChild(children, partStyles?.content);
   const surface = cleanProps({
     ...rest,
     ...(id === undefined ? {} : { id }),
-    children: children === undefined ? content : [...content, children],
+    children: customChildren === undefined ? content : [...content, customChildren],
     label,
-    style: {
-      ...mergeInteraction(
-        mergeLayout(rest.style, {
-          direction: "column",
-          gap: rest.style?.layout?.gap ?? 1,
-          overflow: rest.style?.layout?.overflow ?? "clip",
-          ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
-        }),
-        { disabled: rest.style?.interaction?.disabled === true, focusable: false },
-      ),
-      interaction: {
-        ...rest.style?.interaction,
-        disabled: rest.style?.interaction?.disabled === true,
-        focusable: false,
-        pointerEvents: "none",
-      },
-    },
+    className: mergeUIClassName(rest.className, partStyles?.root?.className),
+    style: stackStyle(mergeUIStyle(rest.style, partStyles?.root?.style), narrow),
     semantics: withRole(withRelationships(rest.semantics, childIds), "region", label),
     bindings,
   });
@@ -123,8 +126,20 @@ function renderToast(options: {
   readonly compact: boolean;
   readonly dismissCommandId: string;
   readonly dismissLabel: string;
+  readonly partStyles: ToastStackPartStyles | undefined;
+  readonly reducedMotion: boolean;
 }): UIElement {
-  const { item, id, columns, narrow, compact, dismissCommandId, dismissLabel } = options;
+  const {
+    item,
+    id,
+    columns,
+    narrow,
+    compact,
+    dismissCommandId,
+    dismissLabel,
+    partStyles,
+    reducedMotion,
+  } = options;
   const dismissible = item.dismissible !== false;
   const unavailable = item.loading === true;
   const binding = dismissible
@@ -150,6 +165,8 @@ function renderToast(options: {
         children: Text({ text: dismissLabel }),
       })
     : undefined;
+  const styledDismissButton =
+    dismissButton === undefined ? undefined : applyPartStyle(dismissButton, partStyles?.dismiss);
   return toastBody({
     id,
     label: item.title ?? item.id,
@@ -175,8 +192,33 @@ function renderToast(options: {
     open: true,
     dismissible: false,
     closeCommandId: dismissCommandId,
-    children: dismissButton,
+    reducedMotion,
+    partStyles: {
+      root: partStyles?.item ?? partStyles?.toast,
+    },
+    children: styledDismissButton,
   });
+}
+
+function stackStyle(style: UIStyle | undefined, narrow: boolean): UIStyle {
+  const layout = mergeLayout(style, {
+    direction: "column",
+    gap: style?.layout?.gap ?? 1,
+    overflow: style?.layout?.overflow ?? "clip",
+    ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
+  });
+  return {
+    ...mergeInteraction(layout, {
+      disabled: style?.interaction?.disabled === true,
+      focusable: false,
+    }),
+    interaction: {
+      ...style?.interaction,
+      disabled: style?.interaction?.disabled === true,
+      focusable: false,
+      pointerEvents: "none",
+    },
+  };
 }
 
 function toastDismissBinding(
