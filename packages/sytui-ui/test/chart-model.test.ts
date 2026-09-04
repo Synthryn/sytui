@@ -107,8 +107,31 @@ describe("chart series, domain, and scale model", () => {
     expect(model.truncated).toBe(true);
     expect(model.droppedSeries).toBe(2);
     expect(model.droppedPoints).toBe(
-      (MAX_CHART_SERIES + 2) * (MAX_CHART_POINTS_PER_SERIES + 2) - DEFAULT_CHART_LIMITS.maxPoints,
+      MAX_CHART_SERIES * (MAX_CHART_POINTS_PER_SERIES + 2) - DEFAULT_CHART_LIMITS.maxPoints,
     );
+  });
+
+  it("does not inspect excluded series when the series limit is reached", () => {
+    const admitted = Array.from({ length: MAX_CHART_SERIES }, (_series, index) => ({
+      id: `admitted-${String(index)}`,
+      kind: "line" as const,
+      points: [{ value: index }],
+    }));
+    const excluded = new Proxy(
+      { id: "excluded", kind: "line" as const, points: [{ value: Number.NaN }] },
+      {
+        get() {
+          throw new Error("excluded series was inspected");
+        },
+      },
+    );
+
+    const model = normalizeChart([...admitted, excluded]);
+
+    expect(model.series).toHaveLength(MAX_CHART_SERIES);
+    expect(model.droppedSeries).toBe(1);
+    expect(model.droppedPoints).toBe(0);
+    expect(model.truncated).toBe(true);
   });
 
   it("accepts smaller limits without allowing an unbounded request", () => {
@@ -135,7 +158,7 @@ describe("chart series, domain, and scale model", () => {
       { id: "first", label: "first ", x: 0, value: 1, state: "valid" },
       { id: "secon", label: "secon", x: 1, value: 2, state: "valid" },
     ]);
-    expect(model).toMatchObject({ truncated: true, droppedSeries: 1, droppedPoints: 2 });
+    expect(model).toMatchObject({ truncated: true, droppedSeries: 1, droppedPoints: 1 });
   });
 
   it("keeps scale transforms finite, clamped, and round-trippable", () => {

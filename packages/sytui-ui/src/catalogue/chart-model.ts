@@ -110,7 +110,8 @@ export const DEFAULT_CHART_LIMITS: Required<ChartModelLimits> = Object.freeze({
 /**
  * Normalize chart descriptors into immutable semantic data and bounded linear
  * scales. Invalid values remain represented as points, but never enter a
- * numeric domain or produce a non-finite transform.
+ * numeric domain or produce a non-finite transform. `droppedPoints` counts
+ * omitted points from admitted series only; excluded series are not inspected.
  */
 export function normalizeChart(
   input: ChartInput | readonly ChartSeriesInput[],
@@ -121,9 +122,7 @@ export function normalizeChart(
   const series = source.slice(0, limits.maxSeries);
   const normalized: ChartSeries[] = [];
   let remainingPoints = limits.maxPoints;
-  let droppedPoints = source
-    .slice(series.length)
-    .reduce((total, sourceSeries) => total + sourceSeries.points.length, 0);
+  let droppedPoints = 0;
   for (let seriesIndex = 0; seriesIndex < series.length; seriesIndex += 1) {
     const sourceSeries = series[seriesIndex];
     if (sourceSeries === undefined) continue;
