@@ -498,7 +498,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     { items: [], open: true, columns: 80 },
   ),
   component(Keymap, "Keymap", "navigation", KEYMAP_PROPS, collectionStates, KEYMAP_EXAMPLE),
-  component(KeyHint, "KeyHint", "navigation", KEY_HINT_PROPS, interactiveStates, {
+  component(KeyHint, "KeyHint", "navigation", KEY_HINT_PROPS, contentStates, {
     label: "Save",
     columns: 80,
   }),

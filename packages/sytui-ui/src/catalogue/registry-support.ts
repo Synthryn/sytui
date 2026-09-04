@@ -138,6 +138,7 @@ const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> =
   Sheet: ["open", "close", "focus"],
   Tooltip: ["open", "close", "focus"],
   CommandPalette: ["open", "close", "focus", "input", "change", "select", "activate"],
+  KeyHint: [],
   StatusBar: ["update", "activate"],
   StatusState: ["update"],
   ResizableRegion: ["focus", "blur", "change"],

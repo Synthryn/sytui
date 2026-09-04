@@ -217,6 +217,11 @@ describe("versioned component catalogue", () => {
       "listitem",
       "region",
     ]);
+    expect(getCatalogueContract("KeyHint")).toMatchObject({
+      states: ["default", "empty", "truncated"],
+      events: [],
+      semantics: ["status"],
+    });
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
       props: [
