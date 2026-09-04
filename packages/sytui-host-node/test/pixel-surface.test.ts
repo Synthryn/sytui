@@ -8,6 +8,7 @@ import {
   type CustomPaintNativeRegistryAdapter,
   type CustomPaintNode,
   type CustomPaintNodeInput,
+  type PixelSurfaceCapabilityWitness,
   type PixelSurfaceNativeRequest,
 } from "@sytui/core";
 import {
@@ -27,10 +28,23 @@ const fallback = Object.freeze({
   kind: "cell" as const,
 });
 const rgba = new Uint8Array([1, 2, 3, 255, 4, 5, 6, 255]);
+const capability: PixelSurfaceCapabilityWitness = Object.freeze({
+  cellHeight: 16,
+  cellWidth: 8,
+  columns: 80,
+  profile: "kitty",
+  resizeGeneration: "3",
+  routeGeneration: "kitty-route",
+  rows: 24,
+  sessionGeneration: "7",
+  state: "supported",
+  windowHeight: 384,
+  windowWidth: 640,
+});
 let nextResourceId = 1;
 
 interface TestDriver {
-  capability: { profile: string; state: string; sessionGeneration: string };
+  capability: unknown;
   maxResidentBytes: number;
   admit: (request: PixelSurfaceNativeRequest) => unknown;
   replace: (receipt: object, request: PixelSurfaceNativeRequest) => unknown;
@@ -118,8 +132,18 @@ function raster(request: PixelSurfaceNativeRequest): Record<string, unknown> {
     format: request.format,
     height: request.height,
     kind: "raster",
+    profile: request.profile,
     resource: request.resource,
+    routeGeneration: request.routeGeneration,
+    resizeGeneration: request.resizeGeneration,
+    rows: request.rows,
     sessionGeneration: request.sessionGeneration,
+    state: request.state,
+    cellHeight: request.cellHeight,
+    cellWidth: request.cellWidth,
+    columns: request.columns,
+    windowHeight: request.windowHeight,
+    windowWidth: request.windowWidth,
     width: request.width,
   };
 }
@@ -128,7 +152,7 @@ function driver(overrides: Partial<TestDriver> = {}): TestDriver {
   return {
     abort: () => undefined,
     admit: (request) => ({ output: raster(request), receipt: Object.freeze({}) }),
-    capability: { profile: "kitty", sessionGeneration: "7", state: "supported" },
+    capability,
     cleanup: () => Object.freeze({}),
     commitReplace: () => Object.freeze({ committed: true, prepared: true }),
     maxResidentBytes: 64,
@@ -157,7 +181,10 @@ function loaded(driverValue: TestDriver): NativeSessionHandle {
     pendingEvents: () => 0,
     pendingInputEvents: () => 0,
     pendingOutput: () => 0,
-    pixel_surface_capability: () => driverValue.capability,
+    pixel_surface_capability: () => {
+      if (driverValue.capability instanceof Error) throw driverValue.capability;
+      return driverValue.capability;
+    },
     pixel_surface_max_resident_bytes: () => driverValue.maxResidentBytes,
     prepare_replace_pixel_surface: (receipt: object, request: PixelSurfaceNativeRequest) =>
       driverValue.replace(receipt, request),
@@ -193,17 +220,33 @@ describe("native pixel-surface facade", () => {
 
   it("rejects forged Kitty evidence and generic profiles before any allocation", () => {
     const malformed = driver({
-      capability: { profile: "graphics", sessionGeneration: "7", state: "supported" },
+      capability: { ...capability, profile: "graphics" },
     });
     const malformedSession = loaded(malformed);
     expect(() => createNativePixelSurfaceSession(malformedSession)).toThrow(/exact Kitty/u);
     const value = surface();
     const native = loaded(driver());
     const session = createNativePixelSurfaceSession(native);
-    const forged = Object.freeze({ profile: "kitty", sessionGeneration: "7", state: "supported" });
-    expect(forged).toEqual({ profile: "kitty", sessionGeneration: "7", state: "supported" });
+    const forged = Object.freeze({ ...capability });
+    expect(forged).toEqual(capability);
     bindNativePixelSurface(value, session);
     expect(value.admit()).toMatchObject({ ok: true, value: { kind: "raster" } });
+  });
+
+  it("uses the declared fallback when the native route has no pixel authority", () => {
+    const value = surface();
+    const native = loaded(
+      driver({
+        capability: new Error(
+          "SYTUI_NAPI_UNSUPPORTED: pixel surface requires current composited Kitty evidence",
+        ),
+      }),
+    );
+    expect(admitNativePixelSurface(native, value)).toMatchObject({
+      ok: true,
+      value: { forcedCell: false, kind: "cell-fallback" },
+    });
+    expect(() => value.rgba).toThrow(/no longer retained/u);
   });
 
   it("rolls back malformed native output and releases transferred bytes", () => {
@@ -465,18 +508,22 @@ describe("native pixel-surface facade", () => {
     expect(nativePixelSurfaceResidentBytes(native.session)).toBe(8);
   });
 
-  it("rejects every operation after native generation rollover", () => {
+  it.each([
+    ["session", { sessionGeneration: "8" }],
+    ["route", { routeGeneration: "next-route" }],
+    ["geometry", { cellWidth: 10, windowWidth: 800 }],
+  ] as const)("rejects every operation after native %s rollover", (_kind, replacement) => {
     const value = surface();
     const native = bound(value);
     expect(value.admit()).toMatchObject({ ok: true });
-    native.driver.capability = { profile: "kitty", sessionGeneration: "8", state: "supported" };
+    native.driver.capability = { ...capability, ...replacement };
     expect(value.request()).toMatchObject({ ok: false });
     expect(
       value.replace({ frame: 2, resource: { generation: 2, id: value.resource.id }, rgba }),
     ).toMatchObject({
       ok: false,
     });
-    expect(value.dispose()).toMatchObject({ ok: false });
+    expect(value.dispose()).toMatchObject({ ok: true });
   });
 
   it("does not expose pixel binding, receipts, or lifecycle authority at the public host root", async () => {

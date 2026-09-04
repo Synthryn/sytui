@@ -14,7 +14,7 @@ import {
   type CustomPaintNodeInput,
   type PixelSurfaceNativeRequest,
 } from "@sytui/core";
-import { bindNativePixelSurface, createNativePixelSurfaceSession } from "../src/pixel-surface.ts";
+import { admitNativePixelSurface, createNativePixelSurfaceSession } from "../src/pixel-surface.ts";
 import { nativeSessionHandle } from "../src/native.ts";
 
 const artifactPath =
@@ -142,13 +142,15 @@ function nativePaintNode(input: CustomPaintNodeInput): Record<string, unknown> {
   };
 }
 
-function rawArtifactSession(): { readonly raw: NativeArtifactSession; readonly session: object } {
+function rawArtifactSession(): {
+  readonly raw: NativeArtifactSession;
+  readonly session: ReturnType<typeof nativeSessionHandle>;
+} {
   const candidate: unknown = createRequire(import.meta.url)(artifactPath);
   if (!isNativeArtifact(candidate)) throw new Error("native artifact is malformed");
   const value: unknown = candidate.create({ headless: true });
   if (!isNativeArtifactSession(value)) throw new Error("native artifact session is malformed");
-  const raw = nativeSessionHandle(value, artifactPath);
-  return { raw: value, session: createNativePixelSurfaceSession(raw) };
+  return { raw: value, session: nativeSessionHandle(value, artifactPath) };
 }
 
 function surface(): ReturnType<typeof requiredSurface> {
@@ -170,11 +172,7 @@ function requiredSurface(result: ReturnType<typeof createPixelSurface>) {
   return result.value;
 }
 
-function nativeRequestFor(
-  sessionGeneration: string,
-  generation: number,
-  frame: number,
-): PixelSurfaceNativeRequest {
+function nativeRequestFor(generation: number, frame: number): PixelSurfaceNativeRequest {
   return Object.freeze({
     bounds,
     contractId: "sytui.pixel-surface",
@@ -183,6 +181,9 @@ function nativeRequestFor(
     frame,
     height: 1,
     id: "artifact.pixel",
+    cellHeight: 16,
+    cellWidth: 8,
+    columns: 80,
     placementId: 1,
     profile: "kitty",
     resource: Object.freeze({ generation, id: 1 }),
@@ -194,41 +195,37 @@ function nativeRequestFor(
       searchText: "artifact pixel",
       semanticText: "artifact pixel",
     }),
-    sessionGeneration,
+    resizeGeneration: "1",
+    routeGeneration: "forged-headless-route",
+    rows: 24,
+    sessionGeneration: "1",
+    state: "supported",
     sourceOrder: 0,
     updateRate: 60,
     width: 2,
+    windowHeight: 384,
+    windowWidth: 640,
     zIndex: 0,
   });
 }
 
 artifactSuite("native pixel-surface artifact", () => {
-  it("keeps prepare and commit ownership native and cleanup replayable", () => {
-    const { raw } = rawArtifactSession();
-    const capability = raw.pixelSurfaceCapability();
-    const admitted = raw.admitPixelSurface(nativeRequestFor(capability.sessionGeneration, 1, 1));
-    const prepared = raw.prepareReplacePixelSurface(
-      admitted.receipt,
-      nativeRequestFor(capability.sessionGeneration, 2, 2),
-    );
-    expect(prepared.output.resource.generation).toBe(2);
-    expect(raw.commitPixelSurfaceReplacement(admitted.receipt, prepared.receipt)).toEqual({
-      committed: true,
-      prepared: true,
-    });
-    const cleanup = raw.cleanupPixelSurface(prepared.receipt);
-    expect(Object.keys(cleanup)).toHaveLength(0);
-    expect(Object.keys(raw.cleanupPixelSurface(prepared.receipt))).toHaveLength(0);
-    raw.dispose();
-
+  it("does not mint raster authority from a headless route", () => {
     const value = surface();
-    const { raw: hostRaw, session: hostSession } = rawArtifactSession();
-    bindNativePixelSurface(value, hostSession);
-    expect(value.admit()).toMatchObject({ ok: true, value: { kind: "raster" } });
-    expect(
-      value.replace({ frame: 2, resource: { generation: 2, id: value.resource.id }, rgba }),
-    ).toMatchObject({ ok: true, value: { kind: "raster" } });
-    expect(value.dispose()).toMatchObject({ ok: true });
-    hostRaw.dispose();
+    const { raw, session } = rawArtifactSession();
+    expect(() => raw.pixelSurfaceCapability()).toThrow(/current composited Kitty/u);
+    expect(() => raw.admitPixelSurface(nativeRequestFor(1, 1))).toThrow(
+      /current composited Kitty/u,
+    );
+    expect(() => raw.admitPixelSurface(nativeRequestFor(1, 1))).toThrow(
+      /current composited Kitty/u,
+    );
+    expect(() => createNativePixelSurfaceSession(session)).toThrow(/current composited Kitty/u);
+    expect(admitNativePixelSurface(session, value)).toMatchObject({
+      ok: true,
+      value: { forcedCell: false, kind: "cell-fallback" },
+    });
+    expect(() => value.rgba).toThrow(/no longer retained/u);
+    raw.dispose();
   });
 });

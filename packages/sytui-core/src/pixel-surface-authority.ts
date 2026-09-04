@@ -1,4 +1,9 @@
-import { MAX_PIXEL_SURFACE_BYTES, type PixelSurfaceNativeRequest } from "./pixel-surface-types.ts";
+import {
+  MAX_PIXEL_SURFACE_BYTES,
+  MAX_PIXEL_SURFACE_DIMENSION,
+  type PixelSurfaceCapabilityWitness,
+  type PixelSurfaceNativeRequest,
+} from "./pixel-surface-types.ts";
 
 const FREEZE = Object.freeze;
 const NATIVE_SURFACES = new WeakSet<object>();
@@ -45,11 +50,7 @@ export interface PixelSurfaceNativeSessionAdapter {
   ) => void;
 }
 
-export interface PixelSurfaceNativeCapability {
-  readonly profile: "kitty";
-  readonly state: "supported";
-  readonly sessionGeneration: string;
-}
+export type PixelSurfaceNativeCapability = PixelSurfaceCapabilityWitness;
 
 export interface PixelSurfaceNativeSessionBinding {
   readonly adapter: PixelSurfaceNativeSessionAdapter;
@@ -571,7 +572,15 @@ function sameCapability(
   return (
     left.profile === right.profile &&
     left.state === right.state &&
-    left.sessionGeneration === right.sessionGeneration
+    left.sessionGeneration === right.sessionGeneration &&
+    left.routeGeneration === right.routeGeneration &&
+    left.resizeGeneration === right.resizeGeneration &&
+    left.columns === right.columns &&
+    left.rows === right.rows &&
+    left.cellWidth === right.cellWidth &&
+    left.cellHeight === right.cellHeight &&
+    left.windowWidth === right.windowWidth &&
+    left.windowHeight === right.windowHeight
   );
 }
 
@@ -592,26 +601,64 @@ function exactCapability(value: unknown): PixelSurfaceNativeCapability {
   const profile = ownValue(value, "profile");
   const state = ownValue(value, "state");
   const sessionGeneration = ownValue(value, "sessionGeneration");
+  const routeGeneration = ownValue(value, "routeGeneration");
+  const resizeGeneration = ownValue(value, "resizeGeneration");
+  const columns = geometryDimension(value, "columns");
+  const rows = geometryDimension(value, "rows");
+  const cellWidth = geometryDimension(value, "cellWidth");
+  const cellHeight = geometryDimension(value, "cellHeight");
+  const windowWidth = geometryDimension(value, "windowWidth");
+  const windowHeight = geometryDimension(value, "windowHeight");
   if (
     profile !== "kitty" ||
     state !== "supported" ||
     typeof sessionGeneration !== "string" ||
     !isPositiveGeneration(sessionGeneration) ||
+    typeof routeGeneration !== "string" ||
+    !isRouteGeneration(routeGeneration) ||
+    typeof resizeGeneration !== "string" ||
+    !isGeneration(resizeGeneration, true) ||
+    columns * cellWidth !== windowWidth ||
+    rows * cellHeight !== windowHeight ||
     !hasExactCapabilityKeys(value)
   ) {
     throw new TypeError("pixel surface native capability evidence was not exact Kitty support");
   }
-  return FREEZE({ profile, sessionGeneration, state });
+  return FREEZE({
+    cellHeight,
+    cellWidth,
+    columns,
+    profile,
+    resizeGeneration,
+    routeGeneration,
+    rows,
+    sessionGeneration,
+    state,
+    windowHeight,
+    windowWidth,
+  });
 }
 
 function hasExactCapabilityKeys(value: Readonly<Record<string, unknown>>): boolean {
   const keys = Reflect.ownKeys(value);
   return (
-    keys.length === 3 &&
+    keys.length === 11 &&
     keys.every(
       (key) =>
         typeof key === "string" &&
-        (key === "profile" || key === "state" || key === "sessionGeneration"),
+        [
+          "profile",
+          "state",
+          "sessionGeneration",
+          "routeGeneration",
+          "resizeGeneration",
+          "columns",
+          "rows",
+          "cellWidth",
+          "cellHeight",
+          "windowWidth",
+          "windowHeight",
+        ].includes(key),
     )
   );
 }
@@ -625,7 +672,40 @@ function ownValue(value: Readonly<Record<string, unknown>>, key: string): unknow
 }
 
 function isPositiveGeneration(value: string): boolean {
-  return /^[1-9][0-9]{0,19}$/u.test(value);
+  return isGeneration(value, false);
+}
+
+function isGeneration(value: string, allowZero: boolean): boolean {
+  return (allowZero && value === "0") || /^[1-9][0-9]{0,19}$/u.test(value);
+}
+
+function isRouteGeneration(value: string): boolean {
+  return (
+    value.length > 0 &&
+    new TextEncoder().encode(value).byteLength <= 64 &&
+    !hasControlCharacter(value)
+  );
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
+}
+
+function geometryDimension(value: Readonly<Record<string, unknown>>, key: string): number {
+  const dimension = ownValue(value, key);
+  if (
+    typeof dimension !== "number" ||
+    !Number.isSafeInteger(dimension) ||
+    dimension < 1 ||
+    dimension > MAX_PIXEL_SURFACE_DIMENSION
+  ) {
+    throw new TypeError(`pixel surface capability ${key} was invalid`);
+  }
+  return dimension;
 }
 
 function hasExactKeys(

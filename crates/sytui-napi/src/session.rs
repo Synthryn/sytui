@@ -965,6 +965,7 @@ impl WakeNotifier {
 struct WorkerRuntime {
     engine: Engine,
     terminal: NativeTerminal,
+    pixel_surfaces: PixelSurfaceLedger,
     frame_columns: u16,
     frame_rows: u16,
     #[cfg(test)]
@@ -974,8 +975,16 @@ struct WorkerRuntime {
 }
 
 impl WorkerRuntime {
+    #[cfg_attr(
+        test,
+        expect(
+            clippy::too_many_arguments,
+            reason = "The test boundary carries the ledger and independent terminal fault hooks."
+        )
+    )]
     fn new(
         terminal_mode: NativeTerminalMode,
+        pixel_surfaces: PixelSurfaceLedger,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<&Arc<OutputDelayHook>>,
@@ -1023,16 +1032,27 @@ impl WorkerRuntime {
         .map_err(|error| {
             BindingError::internal(format!("native engine limits are invalid: {error}"))
         })?;
-        Ok(Self {
+        let runtime = Self {
             engine: Engine::with_limits(engine_limits),
             terminal,
+            pixel_surfaces,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             #[cfg(test)]
             render_delay_hook,
             #[cfg(test)]
             output_failure_hook,
-        })
+        };
+        runtime.refresh_pixel_surface_authority()?;
+        Ok(runtime)
+    }
+
+    fn suspend_pixel_surface_authority(&self) -> BindingResult<()> {
+        self.pixel_surfaces.suspend_authority()
+    }
+
+    fn refresh_pixel_surface_authority(&self) -> BindingResult<()> {
+        self.pixel_surfaces.update_authority(self.terminal.trusted_pixel_surface_geometry())
     }
 
     #[cfg(test)]
@@ -1071,6 +1091,7 @@ impl WorkerHandle {
         state: Arc<Mutex<SessionState>>,
         notifier: &WakeNotifier,
         terminal_mode: NativeTerminalMode,
+        pixel_surfaces: PixelSurfaceLedger,
         #[cfg(test)] render_delay_hook: Option<Arc<RenderDelayHook>>,
         #[cfg(test)] output_failure_hook: Option<Arc<OutputFailureHook>>,
         #[cfg(test)] output_delay_hook: Option<Arc<OutputDelayHook>>,
@@ -1090,6 +1111,7 @@ impl WorkerHandle {
         let join = std::thread::spawn(move || {
             let runtime = WorkerRuntime::new(
                 terminal_mode,
+                pixel_surfaces,
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]
@@ -1348,7 +1370,25 @@ fn worker_loop(
                     guard = next_guard;
                     if wait_result.timed_out() {
                         drop(guard);
+                        if let Err(error) = runtime.suspend_pixel_surface_authority() {
+                            publish_worker_outcome(
+                                state,
+                                signal,
+                                notifier,
+                                WorkerOutcome::Startup { error },
+                            );
+                            return;
+                        }
                         if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
+                            publish_worker_outcome(
+                                state,
+                                signal,
+                                notifier,
+                                WorkerOutcome::Startup { error },
+                            );
+                            return;
+                        }
+                        if let Err(error) = runtime.refresh_pixel_surface_authority() {
                             publish_worker_outcome(
                                 state,
                                 signal,
@@ -1371,6 +1411,15 @@ fn worker_loop(
             }
         };
 
+        let refresh_pixel_authority =
+            matches!(&work, PendingWork::Input(_) | PendingWork::Resize { .. });
+        if refresh_pixel_authority {
+            if let Err(error) = runtime.suspend_pixel_surface_authority() {
+                publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+                return;
+            }
+        }
+
         match work {
             PendingWork::Commit(pending) => {
                 execute_commit(state, signal, notifier, &mut runtime, pending, cancel);
@@ -1380,6 +1429,12 @@ fn worker_loop(
             }
             PendingWork::Resize { pending, columns, rows } => {
                 execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
+            }
+        }
+        if refresh_pixel_authority {
+            if let Err(error) = runtime.refresh_pixel_surface_authority() {
+                publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+                return;
             }
         }
     }
@@ -2387,11 +2442,13 @@ impl NativeSession {
             #[cfg(test)]
             hook: wake_dispatch_hook.clone(),
         };
+        let pixel_surfaces = PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id());
         Self {
             worker: WorkerHandle::start(
                 Arc::clone(&state),
                 &notifier,
                 terminal_mode,
+                pixel_surfaces.clone(),
                 #[cfg(test)]
                 render_delay_hook,
                 #[cfg(test)]
@@ -2406,7 +2463,7 @@ impl NativeSession {
                 trusted_graphics,
             ),
             state,
-            pixel_surfaces: PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id()),
+            pixel_surfaces,
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler,
             wake_dispatch,
@@ -2648,8 +2705,8 @@ impl NativeSession {
     pub(super) fn pixel_surface_capability_handle(
         &self,
     ) -> BindingResult<NativePixelSurfaceCapability> {
-        self.ensure_pixel_surface_available_handle()?;
-        Ok(self.pixel_surfaces.capability())
+        self.ensure_custom_paint_available_handle()?;
+        self.pixel_surfaces.capability()
     }
 
     pub(super) fn pixel_surface_max_resident_bytes_handle(&self) -> BindingResult<u32> {
@@ -2661,7 +2718,7 @@ impl NativeSession {
         &self,
         request: NativePixelSurfaceRequest,
     ) -> BindingResult<NativePixelSurfaceAdmission> {
-        self.ensure_pixel_surface_available_handle()?;
+        self.ensure_custom_paint_available_handle()?;
         self.pixel_surfaces.admit(request)
     }
 
@@ -2670,7 +2727,7 @@ impl NativeSession {
         current: &NativePixelSurfaceReceipt,
         request: NativePixelSurfaceRequest,
     ) -> BindingResult<NativePixelSurfaceAdmission> {
-        self.ensure_pixel_surface_available_handle()?;
+        self.ensure_custom_paint_available_handle()?;
         self.pixel_surfaces.prepare_replace(current, request)
     }
 
@@ -2679,7 +2736,7 @@ impl NativeSession {
         current: &NativePixelSurfaceReceipt,
         replacement: &NativePixelSurfaceReceipt,
     ) -> BindingResult<NativePixelSurfaceSwapAcknowledgement> {
-        self.ensure_pixel_surface_available_handle()?;
+        self.ensure_custom_paint_available_handle()?;
         self.pixel_surfaces.commit_replace(current, replacement)
     }
 
@@ -3049,6 +3106,9 @@ impl NativeSession {
             }
             (event_count, was_empty && event_count > 0, admission_id)
         };
+        if event_count > 0 {
+            self.pixel_surfaces.suspend_authority()?;
+        }
         self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -3140,6 +3200,7 @@ impl NativeSession {
             });
             (was_empty, sequence)
         };
+        self.pixel_surfaces.suspend_authority()?;
         self.worker.notify();
         if should_wake.0 {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -3260,6 +3321,9 @@ impl NativeSession {
             }
             (event_count, was_empty && event_count > 0, admission_id)
         };
+        if event_count > 0 {
+            self.pixel_surfaces.suspend_authority()?;
+        }
         self.worker.notify();
         if should_wake {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
@@ -4242,6 +4306,20 @@ mod viewport_tests {
             .expect("headless styled commit accepted");
         drain_ready_events(&session, 1);
         session.drain_output_handle(u32::MAX).expect("headless styled output")
+    }
+
+    #[test]
+    fn pixel_surface_capability_comes_from_the_live_terminal_route() {
+        let headless = NativeSession::new_headless_handle();
+        assert!(headless.pixel_surface_capability_handle().is_err());
+
+        let supported = NativeSession::with_event_limit_and_trusted_graphics(2);
+        let capability = supported.pixel_surface_capability_handle().expect("capability");
+        assert_eq!(capability.session_generation, "7");
+        assert_eq!(capability.route_generation, "kitty");
+        assert_eq!((capability.columns, capability.rows), (80, 24));
+        assert_eq!((capability.cell_width, capability.cell_height), (8, 16));
+        assert_eq!((capability.window_width, capability.window_height), (640, 384));
     }
 
     #[test]

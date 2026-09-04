@@ -19,6 +19,7 @@ import {
   PIXEL_SURFACE_CONTRACT_ID,
   PIXEL_SURFACE_FORMAT,
   type PixelSurfaceAdmission,
+  type PixelSurfaceCapabilityWitness,
   type PixelSurfaceFormat,
   type PixelSurfaceNativeRequest,
   type PixelSurfaceOptions,
@@ -247,7 +248,7 @@ export function nativeRequest(
   rgba: Uint8Array,
   resource: PixelSurfaceResourceIdentity,
   frame: number,
-  sessionGeneration: string,
+  capability: PixelSurfaceCapabilityWitness,
   copyPayload = false,
 ): PixelSurfaceNativeRequest {
   return FREEZE({
@@ -259,12 +260,11 @@ export function nativeRequest(
     height: options.height,
     id: options.id,
     placementId: options.placementId,
-    profile: "kitty",
     revision: CURRENT_PIXEL_SURFACE_REVISION,
     resource,
     rgba: copyPayload ? rgba.slice() : rgba,
     semantic: options.semantic,
-    sessionGeneration,
+    ...capability,
     sourceOrder: options.sourceOrder,
     updateRate: options.updateRate,
     width: options.width,
@@ -275,7 +275,7 @@ export function nativeRequest(
 export function normalizeNativeAdmission(
   value: unknown,
   options: CapturedPixelSurface,
-  sessionGeneration: string,
+  capability: PixelSurfaceCapabilityWitness,
 ): PixelSurfaceAdmission {
   if (!isRecord(value)) throw new TypeError("native pixel surface admission was malformed");
   for (const key of ["handle", "receipt", "rgba", "bytes", "data"] as const) {
@@ -327,9 +327,17 @@ export function normalizeNativeAdmission(
       "height",
       "bounds",
       "damage",
+      "profile",
+      "state",
       "sessionGeneration",
-      ...(hasOwnValue(value, "profile") ? ["profile"] : []),
-      ...(hasOwnValue(value, "state") ? ["state"] : []),
+      "routeGeneration",
+      "resizeGeneration",
+      "columns",
+      "rows",
+      "cellWidth",
+      "cellHeight",
+      "windowWidth",
+      "windowHeight",
     ])
   ) {
     throw new TypeError("native pixel surface raster had unexpected fields");
@@ -357,20 +365,9 @@ export function normalizeNativeAdmission(
   if (!sameRect(bounds, options.bounds) || !sameRect(damage, options.damage)) {
     throw new TypeError("native pixel surface geometry disagreed with its request");
   }
-  const returnedSessionGeneration = generationText(
-    ownValue(value, "sessionGeneration"),
-    "supported",
-  );
-  if (returnedSessionGeneration !== sessionGeneration) {
+  const returnedCapability = rasterCapability(value);
+  if (!sameCapability(returnedCapability, capability)) {
     throw new TypeError("native pixel surface capability generation was stale");
-  }
-  const profile = optionalOwnValue(value, "profile");
-  if (hasOwnValue(value, "profile") && profile !== "kitty") {
-    throw new TypeError("native pixel surface profile was unsupported");
-  }
-  const state = optionalOwnValue(value, "state");
-  if (hasOwnValue(value, "state") && state !== "supported") {
-    throw new TypeError("native pixel surface capability state was unsupported");
   }
   return FREEZE({
     kind: "raster",
@@ -381,10 +378,67 @@ export function normalizeNativeAdmission(
       height,
       kind: "raster",
       resource: normalizedResource,
-      sessionGeneration: returnedSessionGeneration,
+      ...returnedCapability,
       width,
     }),
   });
+}
+
+function rasterCapability(value: Readonly<Record<string, unknown>>): PixelSurfaceCapabilityWitness {
+  const profile = ownString(value, "profile");
+  const state = ownString(value, "state");
+  const sessionGeneration = generationText(ownValue(value, "sessionGeneration"), "session");
+  const routeGeneration = ownString(value, "routeGeneration");
+  const resizeGeneration = generationText(ownValue(value, "resizeGeneration"), "resize", true);
+  const columns = geometryDimension(value, "columns");
+  const rows = geometryDimension(value, "rows");
+  const cellWidth = geometryDimension(value, "cellWidth");
+  const cellHeight = geometryDimension(value, "cellHeight");
+  const windowWidth = geometryDimension(value, "windowWidth");
+  const windowHeight = geometryDimension(value, "windowHeight");
+  if (
+    profile !== "kitty" ||
+    state !== "supported" ||
+    routeGeneration.length === 0 ||
+    new TextEncoder().encode(routeGeneration).byteLength > 64 ||
+    hasControlCharacter(routeGeneration) ||
+    columns * cellWidth !== windowWidth ||
+    rows * cellHeight !== windowHeight
+  ) {
+    throw new TypeError("native pixel surface capability witness was malformed");
+  }
+  return FREEZE({
+    cellHeight,
+    cellWidth,
+    columns,
+    profile,
+    resizeGeneration,
+    routeGeneration,
+    rows,
+    sessionGeneration,
+    state,
+    windowHeight,
+    windowWidth,
+  });
+}
+
+function sameCapability(
+  left: PixelSurfaceCapabilityWitness,
+  right: PixelSurfaceCapabilityWitness,
+): boolean {
+  return (
+    left.profile === right.profile &&
+    left.state === right.state &&
+    left.sessionGeneration === right.sessionGeneration &&
+    left.routeGeneration === right.routeGeneration &&
+    left.resizeGeneration === right.resizeGeneration &&
+    left.columns === right.columns &&
+    left.rows === right.rows &&
+    left.cellWidth === right.cellWidth &&
+    left.cellHeight === right.cellHeight &&
+    left.windowWidth === right.windowWidth &&
+    left.windowHeight === right.windowHeight
+  );
 }
 
 export function fallbackAdmission(
@@ -572,6 +626,14 @@ function safeIntegerField(value: Readonly<Record<string, unknown>>, key: string)
   return safeInteger(ownValue(value, key), `native pixel surface ${key}`);
 }
 
+function geometryDimension(value: Readonly<Record<string, unknown>>, key: string): number {
+  return dimension(
+    ownValue(value, key),
+    MAX_PIXEL_SURFACE_DIMENSION,
+    `native pixel surface ${key}`,
+  );
+}
+
 function boundedPositive(value: unknown, maximum: number, label: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > maximum) {
     throw new RangeError(`${label} exceeded its native limit`);
@@ -680,11 +742,22 @@ function hasOnlyKeys(
   return Reflect.ownKeys(value).every((key) => typeof key === "string" && allowed.includes(key));
 }
 
-function generationText(value: unknown, label: string): string {
-  if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value)) {
+function generationText(value: unknown, label: string, allowZero = false): string {
+  if (
+    typeof value !== "string" ||
+    !((allowZero && value === "0") || /^[1-9][0-9]{0,19}$/u.test(value))
+  ) {
     throw new TypeError(`${label} was not a positive generation`);
   }
   return value;
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

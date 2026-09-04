@@ -57,6 +57,7 @@ export type {
   PixelSurfaceAdmission,
   PixelSurfaceAdmissionOptions,
   PixelSurfaceCapabilityName,
+  PixelSurfaceCapabilityWitness,
   PixelSurfaceDisposalReceipt,
   PixelSurfaceFormat,
   PixelSurfaceNativeAdmission,
@@ -194,7 +195,7 @@ class RetainedPixelSurface implements PixelSurface {
           this.#payload,
           this.#current.resource,
           this.#current.frame,
-          binding.capability.sessionGeneration,
+          binding.capability,
           true,
         ),
       );
@@ -245,7 +246,7 @@ class RetainedPixelSurface implements PixelSurface {
         payload,
         this.#current.resource,
         this.#current.frame,
-        binding.capability.sessionGeneration,
+        binding.capability,
       );
       let receipt: unknown;
       let record: PixelSurfaceNativeReceiptRecord | undefined;
@@ -258,11 +259,7 @@ class RetainedPixelSurface implements PixelSurface {
         if (record.bytes !== payload.byteLength)
           throw new RangeError("pixel surface receipt byte count disagreed with payload");
         this.#assertLiveBinding(binding);
-        const result = normalizeNativeAdmission(
-          record.output,
-          this.#current,
-          binding.capability.sessionGeneration,
-        );
+        const result = normalizeNativeAdmission(record.output, this.#current, binding.capability);
         if (result.kind !== "raster")
           throw new TypeError("exact Kitty admission returned a fallback");
         commitPixelSurfaceNativeReceipt(receipt, record);
@@ -331,7 +328,9 @@ class RetainedPixelSurface implements PixelSurface {
     try {
       const binding = pixelSurfaceNativeBinding(this);
       if (binding !== undefined) {
-        this.#assertLiveBinding(binding);
+        if (binding.adapter.isDisposed()) {
+          throw new TypeError("pixel surface native session was disposed");
+        }
         this.#recoverPending(binding);
       }
       if (this.#nativeReceipt !== null) {
@@ -352,13 +351,7 @@ class RetainedPixelSurface implements PixelSurface {
     next: CapturedPixelSurface,
     payload: Uint8Array,
   ): ContractResult<PixelSurfaceAdmission> {
-    const request = nativeRequest(
-      next,
-      payload,
-      next.resource,
-      next.frame,
-      binding.capability.sessionGeneration,
-    );
+    const request = nativeRequest(next, payload, next.resource, next.frame, binding.capability);
     let receipt: unknown;
     let record: PixelSurfaceNativeReceiptRecord | undefined;
     try {
@@ -369,11 +362,7 @@ class RetainedPixelSurface implements PixelSurface {
       if (record.bytes !== payload.byteLength)
         throw new RangeError("pixel surface receipt byte count disagreed with payload");
       this.#assertLiveBinding(binding);
-      const result = normalizeNativeAdmission(
-        record.output,
-        next,
-        binding.capability.sessionGeneration,
-      );
+      const result = normalizeNativeAdmission(record.output, next, binding.capability);
       if (result.kind !== "raster")
         throw new TypeError("exact Kitty admission returned a fallback");
       commitPixelSurfaceNativeReceipt(receipt, record);
@@ -397,13 +386,7 @@ class RetainedPixelSurface implements PixelSurface {
     const current = this.#nativeReceipt;
     if (current === null)
       return pixelSurfaceFailure(new TypeError("pixel surface native owner was missing"));
-    const request = nativeRequest(
-      next,
-      payload,
-      next.resource,
-      next.frame,
-      binding.capability.sessionGeneration,
-    );
+    const request = nativeRequest(next, payload, next.resource, next.frame, binding.capability);
     let receipt: unknown;
     let record: PixelSurfaceNativeReceiptRecord | undefined;
     try {
@@ -419,11 +402,7 @@ class RetainedPixelSurface implements PixelSurface {
       if (record.bytes !== payload.byteLength)
         throw new RangeError("pixel surface receipt byte count disagreed with payload");
       this.#assertLiveBinding(binding);
-      const result = normalizeNativeAdmission(
-        record.output,
-        next,
-        binding.capability.sessionGeneration,
-      );
+      const result = normalizeNativeAdmission(record.output, next, binding.capability);
       if (result.kind !== "raster")
         throw new TypeError("exact Kitty replacement returned a fallback");
       binding.adapter.commitReplace(current, receipt);

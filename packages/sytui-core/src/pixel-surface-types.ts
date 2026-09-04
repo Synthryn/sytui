@@ -28,6 +28,21 @@ export const MAX_PIXEL_SURFACE_SOURCE_ORDER = 65_536;
 export type PixelSurfaceFormat = typeof PIXEL_SURFACE_FORMAT;
 export type PixelSurfaceCapabilityName = "kitty";
 
+/** Exact terminal route and observed geometry that may admit a raster. */
+export interface PixelSurfaceCapabilityWitness {
+  readonly profile: "kitty";
+  readonly state: "supported";
+  readonly sessionGeneration: string;
+  readonly routeGeneration: string;
+  readonly resizeGeneration: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly windowWidth: number;
+  readonly windowHeight: number;
+}
+
 /** Numeric image identity retained by the Rust resource ledger. */
 export interface PixelSurfaceResourceIdentity {
   readonly id: number;
@@ -43,7 +58,7 @@ export interface PixelSurfaceSemanticSource {
 }
 
 /** Checked input handed to a private host-owned Rust custom-raster adapter. */
-export interface PixelSurfaceNativeRequest {
+export interface PixelSurfaceNativeRequest extends PixelSurfaceCapabilityWitness {
   readonly contractId: typeof PIXEL_SURFACE_CONTRACT_ID;
   readonly revision: typeof CURRENT_PIXEL_SURFACE_REVISION;
   readonly id: string;
@@ -60,12 +75,10 @@ export interface PixelSurfaceNativeRequest {
   readonly semantic: PixelSurfaceSemanticSource;
   readonly updateRate: number;
   readonly frame: number;
-  readonly profile: "kitty";
-  readonly sessionGeneration: string;
 }
 
 /** Native raster metadata after a host-issued receipt has been admitted. */
-export interface PixelSurfaceNativeRaster {
+export interface PixelSurfaceNativeRaster extends PixelSurfaceCapabilityWitness {
   readonly kind: "raster";
   readonly resource: PixelSurfaceResourceIdentity;
   readonly format: PixelSurfaceFormat;
@@ -73,7 +86,6 @@ export interface PixelSurfaceNativeRaster {
   readonly height: number;
   readonly bounds: CustomPaintRect;
   readonly damage: CustomPaintRect;
-  readonly sessionGeneration: string;
 }
 
 export type PixelSurfaceNativeAdmission =

@@ -207,7 +207,19 @@ export function admitNativePixelSurface(
   options: { readonly forceCell?: boolean } = {},
 ): ReturnType<PixelSurface["admit"]> {
   assertLoadedSession(session);
-  const host = hostSession(createNativePixelSurfaceSession(session));
+  if (session.isDisposed()) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native session is already disposed",
+    );
+  }
+  let host: HostPixelSurfaceSession;
+  try {
+    host = hostSession(createNativePixelSurfaceSession(session));
+  } catch (cause: unknown) {
+    if (isUnavailablePixelAuthority(cause)) return surface.admit(options);
+    throw cause;
+  }
   assertHostLive(host);
   const existing = pixelSurfaceNativeBinding(surface);
   if (existing === undefined) {
@@ -216,6 +228,13 @@ export function admitNativePixelSurface(
     throw new TypeError("pixel surface native session authority was already bound");
   }
   return surface.admit(options);
+}
+
+function isUnavailablePixelAuthority(cause: unknown): boolean {
+  return (
+    (cause instanceof NativeLoaderError && cause.code === "SYTUI_NATIVE_API_UNSUPPORTED") ||
+    (cause instanceof Error && cause.message.includes("SYTUI_NAPI_UNSUPPORTED:"))
+  );
 }
 
 function invokeNativeAdmission(
@@ -487,7 +506,15 @@ function sameCapability(
   return (
     left.profile === right.profile &&
     left.state === right.state &&
-    left.sessionGeneration === right.sessionGeneration
+    left.sessionGeneration === right.sessionGeneration &&
+    left.routeGeneration === right.routeGeneration &&
+    left.resizeGeneration === right.resizeGeneration &&
+    left.columns === right.columns &&
+    left.rows === right.rows &&
+    left.cellWidth === right.cellWidth &&
+    left.cellHeight === right.cellHeight &&
+    left.windowWidth === right.windowWidth &&
+    left.windowHeight === right.windowHeight
   );
 }
 

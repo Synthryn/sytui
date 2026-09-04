@@ -256,6 +256,7 @@ export type {
   PixelSurfaceAdmission,
   PixelSurfaceAdmissionOptions,
   PixelSurfaceCapabilityName,
+  PixelSurfaceCapabilityWitness,
   PixelSurfaceDisposalReceipt,
   PixelSurfaceFormat,
   PixelSurfaceNativeAdmission,

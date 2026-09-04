@@ -1,4 +1,8 @@
-import type { PixelSurfaceNativeRequest } from "@sytui/core";
+import {
+  MAX_PIXEL_SURFACE_DIMENSION,
+  type PixelSurfaceCapabilityWitness,
+  type PixelSurfaceNativeRequest,
+} from "@sytui/core";
 
 import type { NativeSessionValue } from "./native-session-types.ts";
 
@@ -6,11 +10,7 @@ const FREEZE = Object.freeze;
 const ADAPTERS = new WeakMap<object, NativePixelSurfaceSessionAdapter>();
 const RECOVERIES = new WeakMap<object, () => void>();
 
-export interface NativePixelSurfaceCapability {
-  readonly profile: "kitty";
-  readonly state: "supported";
-  readonly sessionGeneration: string;
-}
+export type NativePixelSurfaceCapability = PixelSurfaceCapabilityWitness;
 
 /** Native acknowledgement that a prepared replacement became the owner. */
 export interface NativePixelSurfaceSwapAcknowledgement {
@@ -168,25 +168,86 @@ function exactCapability(
   const profile = ownValue(value, "profile");
   const state = ownValue(value, "state");
   const sessionGeneration = ownValue(value, "sessionGeneration");
+  const routeGeneration = ownValue(value, "routeGeneration");
+  const resizeGeneration = ownValue(value, "resizeGeneration");
+  const columns = geometryDimension(value, "columns");
+  const rows = geometryDimension(value, "rows");
+  const cellWidth = geometryDimension(value, "cellWidth");
+  const cellHeight = geometryDimension(value, "cellHeight");
+  const windowWidth = geometryDimension(value, "windowWidth");
+  const windowHeight = geometryDimension(value, "windowHeight");
   const keys = Reflect.ownKeys(value);
   if (
-    keys.length !== 3 ||
+    keys.length !== 11 ||
     !keys.every(
       (key) =>
         typeof key === "string" &&
-        (key === "profile" || key === "state" || key === "sessionGeneration"),
+        [
+          "profile",
+          "state",
+          "sessionGeneration",
+          "routeGeneration",
+          "resizeGeneration",
+          "columns",
+          "rows",
+          "cellWidth",
+          "cellHeight",
+          "windowWidth",
+          "windowHeight",
+        ].includes(key),
     ) ||
     profile !== "kitty" ||
     state !== "supported" ||
     typeof sessionGeneration !== "string" ||
-    !/^[1-9][0-9]{0,19}$/u.test(sessionGeneration)
+    !/^[1-9][0-9]{0,19}$/u.test(sessionGeneration) ||
+    typeof routeGeneration !== "string" ||
+    routeGeneration.length === 0 ||
+    new TextEncoder().encode(routeGeneration).byteLength > 64 ||
+    hasControlCharacter(routeGeneration) ||
+    typeof resizeGeneration !== "string" ||
+    !/^(?:0|[1-9][0-9]{0,19})$/u.test(resizeGeneration) ||
+    columns * cellWidth !== windowWidth ||
+    rows * cellHeight !== windowHeight
   ) {
     throw invalidNativeArtifact(
       "the native pixel capability was not exact Kitty support",
       artifactPath,
     );
   }
-  return FREEZE({ profile, sessionGeneration, state });
+  return FREEZE({
+    cellHeight,
+    cellWidth,
+    columns,
+    profile,
+    resizeGeneration,
+    routeGeneration,
+    rows,
+    sessionGeneration,
+    state,
+    windowHeight,
+    windowWidth,
+  });
+}
+
+function geometryDimension(value: Readonly<Record<string, unknown>>, key: string): number {
+  const dimension = ownValue(value, key);
+  if (
+    typeof dimension !== "number" ||
+    !Number.isSafeInteger(dimension) ||
+    dimension < 1 ||
+    dimension > MAX_PIXEL_SURFACE_DIMENSION
+  ) {
+    throw new TypeError(`native pixel capability field ${key} was invalid`);
+  }
+  return dimension;
+}
+
+function hasControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 31 || code === 127) return true;
+  }
+  return false;
 }
 
 function nativeLimit(
