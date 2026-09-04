@@ -329,4 +329,23 @@ describe("ToastStack", () => {
     expect(childAt(stack, 0).props.id).toBe("notices:toast:key-notice-0");
     expect(childAt(stack, MAX_TOAST_STACK_ITEMS - 1).props.id).toBe("notices:toast:key-notice-63");
   });
+
+  it("allows stack and generated item parts to be replaced independently", () => {
+    const stack = ToastStack({
+      id: "notices",
+      items: [{ id: "saved", message: "saved" }],
+      partStyles: {
+        root: { className: "stack-root", style: { layout: { padding: 2 } } },
+        item: { className: "stack-item" },
+        dismiss: { className: "stack-dismiss" },
+      },
+    });
+
+    expect(stack.props.className).toBe("stack-root");
+    expect(stack.props.style).toMatchObject({ layout: { padding: 2 } });
+    expect(childAt(stack, 0).props.className).toContain("stack-item");
+    expect(findCommand(childAt(stack, 0), "toast-queue.dismiss")?.props.className).toContain(
+      "stack-dismiss",
+    );
+  });
 });

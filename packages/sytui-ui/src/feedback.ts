@@ -1,4 +1,4 @@
-import type { CatalogueComponent } from "./component-types.ts";
+import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import {
   Overlay as NativeOverlay,
   View as NativeView,
@@ -16,8 +16,14 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
 } from "./component-helpers.ts";
-import { cleanProps, dismissBindings } from "./component-utils.ts";
+import {
+  applyPartStyle,
+  applyPartStyleToChild,
+  cleanProps,
+  dismissBindings,
+} from "./component-utils.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
@@ -25,6 +31,13 @@ import { withResponsiveColumns } from "./responsive.ts";
 
 /** Semantic tones shared by transient and persistent feedback surfaces. */
 export type FeedbackTone = "info" | "success" | "warning" | "danger";
+
+/** Caller-owned overrides for the stable pieces of a feedback surface. */
+export type FeedbackPartStyles = UIPartStyles<
+  "root" | "content" | "title" | "message" | "description" | "dismiss"
+>;
+export type AlertPartStyles = FeedbackPartStyles;
+export type ToastPartStyles = FeedbackPartStyles;
 
 export interface AlertProps extends UICommonProps {
   readonly label?: string;
@@ -40,6 +53,10 @@ export interface AlertProps extends UICommonProps {
   readonly disabled?: boolean;
   /** Loading feedback remains visible but does not accept dismissal. */
   readonly loading?: boolean;
+  /** Overrides the root and generated feedback parts without changing behavior. */
+  readonly partStyles?: FeedbackPartStyles;
+  /** Advertise a static presentation when the host requests reduced motion. */
+  readonly reducedMotion?: boolean;
 }
 
 export interface ToastProps extends AlertProps {
@@ -107,6 +124,8 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
     closeCommandId = "alert.dismiss",
     disabled = false,
     loading = false,
+    partStyles,
+    reducedMotion = false,
     bindings,
     ...rest
   } = props;
@@ -115,7 +134,8 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
   const alertTitle = boundedOptional(title, MAX_FEEDBACK_LABEL);
   const alertDescription = boundedOptional(description, MAX_FEEDBACK_TEXT);
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
-  const unavailable = disabled || loading || rest.style?.interaction?.disabled === true;
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const unavailable = disabled || loading || rootStyle?.interaction?.disabled === true;
   const actions = feedbackBindings(
     bindings,
     dismissible,
@@ -140,15 +160,19 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
         closeCommandId,
         unavailable,
         label,
+        partStyles,
       }),
       className: mergeUIClassName(
-        rest.style?.recipe === undefined
-          ? feedbackClassName(tone, loading, unavailable)
-          : undefined,
-        sourceClassName,
+        mergeUIClassName(
+          rootStyle?.recipe === undefined
+            ? feedbackClassName(tone, loading, unavailable)
+            : undefined,
+          sourceClassName,
+        ),
+        partStyles?.root?.className,
       ),
       label,
-      style: feedbackStyle(rest.style, unavailable, actions !== undefined, narrow),
+      style: feedbackStyle(rootStyle, unavailable, actions !== undefined, narrow),
       semantics: feedbackSemantics(
         rest.semantics,
         label,
@@ -157,6 +181,7 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
         tone,
         unavailable,
         "alert",
+        reducedMotion,
       ),
       bindings: actions,
     }),
@@ -193,6 +218,8 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
     closeCommandId = "toast.dismiss",
     disabled = false,
     loading = false,
+    partStyles,
+    reducedMotion = false,
     bindings,
     ...rest
   } = props;
@@ -201,7 +228,8 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
   const toastTitle = boundedOptional(title, MAX_FEEDBACK_LABEL);
   const toastDescription = boundedOptional(description, MAX_FEEDBACK_TEXT);
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
-  const unavailable = disabled || loading || rest.style?.interaction?.disabled === true;
+  const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const unavailable = disabled || loading || rootStyle?.interaction?.disabled === true;
   const actions = feedbackBindings(
     bindings,
     dismissible,
@@ -232,29 +260,20 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
     closeCommandId,
     unavailable,
     label,
+    partStyles,
   });
-  const surfaceStyle = feedbackStyle(rest.style, unavailable, actions !== undefined, narrow);
+  const surfaceStyle = feedbackStyle(rootStyle, unavailable, actions !== undefined, narrow);
   const modal = overlay && layer === "modal";
   const surface = cleanProps({
     ...rest,
-    children: withModalBackdrop(
-      modal
-        ? NativeView({
-            children: content,
-            style: {
-              layout: {
-                direction: surfaceStyle.layout?.direction ?? "column",
-                gap: rest.style?.layout?.gap ?? 1,
-                overflow: surfaceStyle.layout?.overflow ?? "clip",
-              },
-            },
-          })
-        : content,
-      overlay ? layer : "system",
-    ),
-    className: mergeUIClassName(
-      rest.style?.recipe === undefined ? feedbackClassName(tone, loading, unavailable) : undefined,
+    children: toastSurfaceChildren(content, modal, surfaceStyle, rootStyle, overlay, layer),
+    className: feedbackSurfaceClassName(
+      rootStyle,
       sourceClassName,
+      partStyles?.root?.className,
+      tone,
+      loading,
+      unavailable,
     ),
     ...(overlay ? { layer } : {}),
     label,
@@ -267,10 +286,51 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
       tone,
       unavailable,
       "status",
+      reducedMotion,
     ),
     bindings: actions,
   });
   return overlay ? NativeOverlay(surface) : NativeView(surface);
+}
+
+function toastSurfaceChildren(
+  content: readonly UIChild[],
+  modal: boolean,
+  surfaceStyle: UIStyle,
+  sourceStyle: UIStyle | undefined,
+  overlay: boolean,
+  layer: ToastProps["layer"],
+): UIChild | undefined {
+  const body = modal
+    ? NativeView({
+        children: content,
+        style: {
+          layout: {
+            direction: surfaceStyle.layout?.direction ?? "column",
+            gap: sourceStyle?.layout?.gap ?? 1,
+            overflow: surfaceStyle.layout?.overflow ?? "clip",
+          },
+        },
+      })
+    : content;
+  return withModalBackdrop(body, overlay ? (layer ?? "system") : "system");
+}
+
+function feedbackSurfaceClassName(
+  rootStyle: UIStyle | undefined,
+  sourceClassName: UICommonProps["className"],
+  partClassName: UICommonProps["className"],
+  tone: FeedbackTone,
+  loading: boolean,
+  unavailable: boolean,
+): UICommonProps["className"] {
+  return mergeUIClassName(
+    mergeUIClassName(
+      rootStyle?.recipe === undefined ? feedbackClassName(tone, loading, unavailable) : undefined,
+      sourceClassName,
+    ),
+    partClassName,
+  );
 }
 
 /** A modal confirmation with explicit action state and invoker restoration metadata. */
@@ -465,40 +525,57 @@ interface FeedbackChildrenOptions {
   readonly closeCommandId: string;
   readonly unavailable: boolean;
   readonly label: string;
+  readonly partStyles: FeedbackPartStyles | undefined;
 }
 
 function feedbackChildren(options: FeedbackChildrenOptions): UIChild[] {
   const content: UIChild[] = [];
   if (options.title !== undefined)
-    content.push(Text({ text: options.title, tone: toneTextTone(options.tone) }));
-  content.push(Text({ text: options.message }));
+    content.push(
+      applyPartStyle(
+        Text({ text: options.title, tone: toneTextTone(options.tone) }),
+        options.partStyles?.title,
+      ),
+    );
+  content.push(applyPartStyle(Text({ text: options.message }), options.partStyles?.message));
   if (options.description !== undefined)
-    content.push(Text({ text: options.description, tone: "muted" }));
+    content.push(
+      applyPartStyle(
+        Text({ text: options.description, tone: "muted" }),
+        options.partStyles?.description,
+      ),
+    );
   if (options.loading) content.push(Text({ text: "loading...", tone: "muted" }));
-  if (options.children !== undefined) content.push(options.children);
+  if (options.children !== undefined) {
+    const child = applyPartStyleToChild(options.children, options.partStyles?.content);
+    if (child !== undefined) content.push(child);
+  }
   if (options.dismissible) {
     const label = boundedText(options.dismissLabel, MAX_FEEDBACK_LABEL, `dismiss ${options.label}`);
     content.push(
-      Button({
-        ...(options.ownerId === undefined ? {} : { id: suffixedId(options.ownerId, "dismiss") }),
-        label,
-        commandId: options.closeCommandId,
-        disabled: options.unavailable,
-        ...(options.narrow
-          ? {
-              style: {
-                layout: {
-                  width: { kind: "percent" as const, basisPoints: 10_000 },
-                  overflow: "clip" as const,
+      applyPartStyle(
+        Button({
+          ...(options.ownerId === undefined ? {} : { id: suffixedId(options.ownerId, "dismiss") }),
+          label,
+          commandId: options.closeCommandId,
+          disabled: options.unavailable,
+          ...(options.narrow
+            ? {
+                style: {
+                  layout: {
+                    width: { kind: "percent" as const, basisPoints: 10_000 },
+                    overflow: "clip" as const,
+                  },
                 },
-              },
-            }
-          : {}),
-        ...(options.ownerId === undefined
-          ? {}
-          : { semantics: { role: "button", relationships: [options.ownerId] } }),
-        children: Text({ text: label }),
-      }),
+              }
+            : {}),
+          ...(options.ownerId === undefined
+            ? {}
+            : { semantics: { role: "button", relationships: [options.ownerId] } }),
+          children: Text({ text: label }),
+        }),
+        options.partStyles?.dismiss,
+      ),
     );
   }
   return content;
@@ -586,6 +663,7 @@ function feedbackSemantics(
   tone: FeedbackTone,
   disabled: boolean,
   role: "alert" | "status",
+  reducedMotion: boolean,
 ): UISemantics {
   return {
     ...source,
@@ -596,8 +674,9 @@ function feedbackSemantics(
       ? {}
       : { description: description ?? source?.description }),
     state: { ...source?.state, disabled },
-    live:
-      role === "alert"
+    live: reducedMotion
+      ? "off"
+      : role === "alert"
         ? "assertive"
         : (source?.live ?? (tone === "danger" ? "assertive" : "polite")),
   };

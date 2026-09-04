@@ -5,6 +5,7 @@ import {
   invalidInput,
   isFiniteInteger,
   success,
+  MAX_CONTROLLER_ITEMS,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -20,6 +21,24 @@ export const MAX_TOAST_QUEUE_ID_LENGTH = 256;
 export const MAX_TOAST_QUEUE_TITLE_LENGTH = 4_096;
 export const MAX_TOAST_QUEUE_MESSAGE_LENGTH = 65_536;
 export const MAX_TOAST_QUEUE_DESCRIPTION_LENGTH = 65_536;
+export const MAX_TOAST_QUEUE_TIMEOUT_MS = 86_400_000;
+
+/** A cancellable timer supplied by a host or deterministic test scheduler. */
+export interface ToastQueueTimer {
+  cancel(): void;
+}
+
+/** Timer boundary used by auto-expiring queue entries. */
+export interface ToastQueueScheduler {
+  schedule(callback: () => void, delayMs: number): ToastQueueTimer;
+}
+
+const defaultScheduler: ToastQueueScheduler = Object.freeze({
+  schedule(callback: () => void, delayMs: number): ToastQueueTimer {
+    const handle = setTimeout(callback, delayMs);
+    return { cancel: () => clearTimeout(handle) };
+  },
+});
 
 /** A serializable notification that can be rendered by any toast surface. */
 export interface ToastQueueItem {
@@ -30,18 +49,28 @@ export interface ToastQueueItem {
   readonly tone?: ToastQueueTone;
   readonly dismissible?: boolean;
   readonly loading?: boolean;
+  /** Optional deterministic auto-dismiss delay in milliseconds. */
+  readonly timeoutMs?: number;
+  /** Duration spelling accepted by UI callers; timeoutMs takes precedence. */
+  readonly durationMs?: number;
 }
 
 export interface ToastQueueControllerOptions {
   readonly items?: readonly ToastQueueItem[];
   readonly maxItems?: number;
+  /** Scheduler used for auto-dismiss; inject a fake scheduler in tests. */
+  readonly scheduler?: ToastQueueScheduler;
+  /** Default auto-dismiss delay for entries without their own timeout. */
+  readonly timeoutMs?: number;
+  /** Alias for timeoutMs. */
+  readonly durationMs?: number;
 }
 
 export interface ToastQueueSnapshot extends ControllerSnapshot {
   readonly kind: "toast-queue";
   readonly items: readonly ToastQueueItem[];
   readonly maxItems: number;
-  /** Number of items removed explicitly since construction. */
+  /** Number of items removed since construction, including expiration. */
   readonly dismissed: number;
   /** Number of oldest items evicted to satisfy `maxItems`. */
   readonly evicted: number;
@@ -57,14 +86,19 @@ type ToastQueueCommand =
   | Readonly<{ readonly kind: "clear"; readonly commandId: string }>;
 
 /**
- * Bounded notification state with deterministic lifecycle operations.
- * Expiration is deliberately caller-owned so tests and hosts do not depend on
- * a wall clock; an app can call `dismiss` from its own timer or event loop.
+ * Bounded notification state with deterministic lifecycle operations. Hosts can
+ * inject a scheduler for automatic expiration; omitting a timeout leaves an
+ * item visible until an explicit dismissal.
  */
 export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
+  readonly #scheduler: ToastQueueScheduler;
+  readonly #defaultTimeoutMs: number | undefined;
+  readonly #timers = new Map<string, ToastQueueTimer>();
+
   constructor(options: ToastQueueControllerOptions = {}) {
     const maxItems = boundedMaximum(options.maxItems ?? DEFAULT_TOAST_QUEUE_ITEMS);
     const normalized = retainNewest(normalizeItems(options.items ?? []), maxItems);
+    const defaultTimeoutMs = optionalTimeout(options.timeoutMs ?? options.durationMs);
     super(
       Object.freeze({
         kind: "toast-queue" as const,
@@ -76,6 +110,9 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
         evicted: normalized.evicted,
       }),
     );
+    this.#scheduler = options.scheduler ?? defaultScheduler;
+    this.#defaultTimeoutMs = defaultTimeoutMs;
+    this.reconcileTimers();
   }
 
   /** Add one or more notifications, evicting the oldest items at capacity. */
@@ -100,7 +137,9 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
         this.snapshot.maxItems,
       );
       const evicted = this.snapshot.evicted + retained.evicted;
-      return this.commitSnapshot(retained.items, this.snapshot.dismissed, evicted);
+      const result = this.commitSnapshot(retained.items, this.snapshot.dismissed, evicted);
+      if (result.ok) this.reconcileTimers();
+      return result;
     } catch (cause: unknown) {
       return failure(
         invalidInput(
@@ -118,11 +157,17 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
     if (!active.ok) return active;
     try {
       const retained = retainNewest(normalizeItems(items), this.snapshot.maxItems);
-      return this.commitSnapshot(
+      const result = this.commitSnapshot(
         retained.items,
         this.snapshot.dismissed,
         this.snapshot.evicted + retained.evicted,
       );
+      if (result.ok) {
+        for (const timer of this.#timers.values()) timer.cancel();
+        this.#timers.clear();
+        this.reconcileTimers();
+      }
+      return result;
     } catch (cause: unknown) {
       return failure(
         invalidInput(
@@ -158,11 +203,19 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
     const active = this.active("toast-queue.clear");
     if (!active.ok) return active;
     if (this.snapshot.items.length === 0) return success(this.snapshot);
-    return this.commitSnapshot(
+    const result = this.commitSnapshot(
       [],
       this.snapshot.dismissed + this.snapshot.items.length,
       this.snapshot.evicted,
     );
+    if (result.ok) this.reconcileTimers();
+    return result;
+  }
+
+  override dispose(): ControllerResult<null> {
+    for (const timer of this.#timers.values()) timer.cancel();
+    this.#timers.clear();
+    return super.dispose();
   }
 
   dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<ToastQueueSnapshot>> {
@@ -205,8 +258,56 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
 
   private dismissIndex(index: number): ControllerResult<ToastQueueSnapshot> {
     const items = this.snapshot.items.slice();
+    const removed = items[index];
     items.splice(index, 1);
-    return this.commitSnapshot(items, this.snapshot.dismissed + 1, this.snapshot.evicted);
+    if (removed !== undefined) this.cancelTimer(removed.id);
+    const result = this.commitSnapshot(items, this.snapshot.dismissed + 1, this.snapshot.evicted);
+    if (result.ok) this.reconcileTimers();
+    return result;
+  }
+
+  private expire(id: string): void {
+    const index = this.snapshot.items.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    const items = this.snapshot.items.slice();
+    items.splice(index, 1);
+    this.commitSnapshot(items, this.snapshot.dismissed + 1, this.snapshot.evicted);
+    this.reconcileTimers();
+  }
+
+  private reconcileTimers(): void {
+    const activeIds = new Set(this.snapshot.items.map((item) => item.id));
+    for (const [id, timer] of this.#timers) {
+      if (!activeIds.has(id)) {
+        timer.cancel();
+        this.#timers.delete(id);
+      }
+    }
+    for (const item of this.snapshot.items) {
+      if (this.#timers.has(item.id) || item.loading === true) continue;
+      const timeoutMs = item.timeoutMs ?? item.durationMs ?? this.#defaultTimeoutMs;
+      if (timeoutMs === undefined) continue;
+      let scheduled: ToastQueueTimer | undefined;
+      const token: ToastQueueTimer = {
+        cancel: () => scheduled?.cancel(),
+      };
+      this.#timers.set(item.id, token);
+      scheduled = this.#scheduler.schedule(() => {
+        if (this.#timers.get(item.id) !== token) return;
+        this.#timers.delete(item.id);
+        this.expire(item.id);
+      }, timeoutMs);
+      // A synchronous scheduler may fire before schedule() returns. Do not
+      // retain a handle for an entry that already expired or was replaced.
+      if (this.#timers.get(item.id) !== token) scheduled.cancel();
+    }
+  }
+
+  private cancelTimer(id: string): void {
+    const timer = this.#timers.get(id);
+    if (timer === undefined) return;
+    timer.cancel();
+    this.#timers.delete(id);
   }
 
   private commitSnapshot(
@@ -232,8 +333,12 @@ function toastQueueCommand(input: ControllerInput): ControllerResult<ToastQueueC
       return success({ kind: "clear", commandId: input.commandId });
     }
     if (input.commandId === "toast-queue.dismiss" || input.commandId === "toast.dismiss") {
-      if (input.text !== undefined)
-        return success({ kind: "dismiss", commandId: input.commandId, id: input.text });
+      if (input.text !== undefined || input.itemId !== undefined)
+        return success({
+          kind: "dismiss",
+          commandId: input.commandId,
+          id: input.text ?? input.itemId,
+        });
       return success({ kind: "dismiss", commandId: input.commandId, index: input.index });
     }
     if (input.commandId === "toast-queue.dismiss-oldest") {
@@ -247,15 +352,25 @@ function toastQueueCommand(input: ControllerInput): ControllerResult<ToastQueueC
     return failure(invalidInput("toast-queue.keyboard", input.key, "Escape"));
   }
   if (input.gesture === "activate" || input.gesture === "context") {
-    return success({ kind: "dismiss", commandId: "toast-queue.dismiss", index: input.index });
+    return success({
+      kind: "dismiss",
+      commandId: "toast-queue.dismiss",
+      id: input.itemId,
+      index: input.itemId === undefined ? input.index : undefined,
+    });
   }
   return failure(invalidInput("toast-queue.pointer", input.gesture, "activate or context"));
 }
 
 function normalizeItems(items: readonly ToastQueueItem[]): readonly ToastQueueItem[] {
+  const raw: unknown = items;
+  if (!isReadonlyArray(raw)) throw new Error("toast items must be an array");
+  if (raw.length > MAX_CONTROLLER_ITEMS) {
+    throw new Error(`at most ${MAX_CONTROLLER_ITEMS} toast items are supported`);
+  }
   const normalized: ToastQueueItem[] = [];
   const ids = new Set<string>();
-  for (const item of items) {
+  for (const item of raw) {
     const candidate = normalizeItem(item);
     if (ids.has(candidate.id)) throw new Error("duplicate toast ID");
     ids.add(candidate.id);
@@ -264,51 +379,72 @@ function normalizeItems(items: readonly ToastQueueItem[]): readonly ToastQueueIt
   return Object.freeze(normalized);
 }
 
-function normalizeItem(item: ToastQueueItem): ToastQueueItem {
-  if (item === null || typeof item !== "object") throw new Error("toast must be an object");
-  if (
-    typeof item.id !== "string" ||
-    item.id.length === 0 ||
-    item.id.length > MAX_TOAST_QUEUE_ID_LENGTH
-  ) {
+function isReadonlyArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
+
+function normalizeItem(item: unknown): ToastQueueItem {
+  if (!isRecord(item)) throw new Error("toast must be an object");
+  const id = item.id;
+  if (typeof id !== "string" || id.length === 0 || id.length > MAX_TOAST_QUEUE_ID_LENGTH) {
     throw new Error("toast IDs must be non-empty and bounded");
   }
+  const message = item.message;
   if (
-    typeof item.message !== "string" ||
-    item.message.length === 0 ||
-    item.message.length > MAX_TOAST_QUEUE_MESSAGE_LENGTH
+    typeof message !== "string" ||
+    message.length === 0 ||
+    message.length > MAX_TOAST_QUEUE_MESSAGE_LENGTH
   ) {
     throw new Error("toast messages must be non-empty and bounded");
   }
+  const title = item.title;
   if (
-    item.title !== undefined &&
-    (typeof item.title !== "string" || item.title.length > MAX_TOAST_QUEUE_TITLE_LENGTH)
+    title !== undefined &&
+    (typeof title !== "string" || title.length > MAX_TOAST_QUEUE_TITLE_LENGTH)
   ) {
     throw new Error("toast titles must be bounded strings");
   }
+  const description = item.description;
   if (
-    item.description !== undefined &&
-    (typeof item.description !== "string" ||
-      item.description.length > MAX_TOAST_QUEUE_DESCRIPTION_LENGTH)
+    description !== undefined &&
+    (typeof description !== "string" || description.length > MAX_TOAST_QUEUE_DESCRIPTION_LENGTH)
   ) {
     throw new Error("toast descriptions must be bounded strings");
   }
-  if (item.tone !== undefined && !isTone(item.tone)) throw new Error("toast tone is not supported");
-  if (item.dismissible !== undefined && typeof item.dismissible !== "boolean") {
+  const tone = item.tone;
+  if (tone !== undefined && !isTone(tone)) throw new Error("toast tone is not supported");
+  const dismissible = item.dismissible;
+  if (dismissible !== undefined && typeof dismissible !== "boolean") {
     throw new Error("toast dismissible must be a boolean");
   }
-  if (item.loading !== undefined && typeof item.loading !== "boolean") {
+  const loading = item.loading;
+  if (loading !== undefined && typeof loading !== "boolean") {
     throw new Error("toast loading must be a boolean");
   }
+  const timeoutMs = optionalItemTimeout(item.timeoutMs, "timeoutMs");
+  const durationMs = optionalItemTimeout(item.durationMs, "durationMs");
   return Object.freeze({
-    id: item.id,
-    message: item.message,
-    ...(item.title === undefined ? {} : { title: item.title }),
-    ...(item.description === undefined ? {} : { description: item.description }),
-    ...(item.tone === undefined ? {} : { tone: item.tone }),
-    ...(item.dismissible === undefined ? {} : { dismissible: item.dismissible }),
-    ...(item.loading === undefined ? {} : { loading: item.loading }),
+    id,
+    message,
+    ...(title === undefined ? {} : { title }),
+    ...(description === undefined ? {} : { description }),
+    ...(tone === undefined ? {} : { tone }),
+    ...(dismissible === undefined ? {} : { dismissible }),
+    ...(loading === undefined ? {} : { loading }),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    ...(durationMs === undefined ? {} : { durationMs }),
   });
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function optionalItemTimeout(value: unknown, name: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number") throw new Error(`toast ${name} must be a number`);
+  validateTimeout(value);
+  return value;
 }
 
 function retainNewest(
@@ -327,6 +463,18 @@ function boundedMaximum(value: number): number {
     throw new Error(`maxItems must be between 1 and ${MAX_TOAST_QUEUE_ITEMS}`);
   }
   return value;
+}
+
+function optionalTimeout(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  validateTimeout(value);
+  return value;
+}
+
+function validateTimeout(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_TOAST_QUEUE_TIMEOUT_MS) {
+    throw new Error(`toast timeout must be between 0 and ${MAX_TOAST_QUEUE_TIMEOUT_MS}`);
+  }
 }
 
 function isTone(value: unknown): value is ToastQueueTone {
