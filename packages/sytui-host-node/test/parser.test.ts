@@ -508,6 +508,75 @@ describe("SyTUI bounded input parser", () => {
     ]);
   });
 
+  it("keeps bracketed paste opaque, Unicode-safe, and exactly once across byte splits", () => {
+    const input = new TextEncoder().encode(`${escape}[200~A\n${escape}[I👩‍💻e\u0301${escape}[201~`);
+    const expected = [
+      {
+        type: "paste" as const,
+        text: `A\n${escape}[I👩‍💻e\u0301`,
+        routeGeneration: "0",
+      },
+    ];
+
+    expect(new InputParser().feed(input, { atMs: 1 })).toEqual(expected);
+    expect(feedOneByteAtATime(input)).toEqual(expected);
+  });
+
+  it("rejects malformed and oversized paste without leaking bytes or state", () => {
+    const malformed = new InputParser();
+    const malformedInput = Uint8Array.from([
+      escape.charCodeAt(0),
+      0x5b,
+      0x32,
+      0x30,
+      0x30,
+      0x7e,
+      0xff,
+      escape.charCodeAt(0),
+      0x5b,
+      0x32,
+      0x30,
+      0x31,
+      0x7e,
+    ]);
+    expect(malformed.feed(malformedInput, { atMs: 1 })).toMatchObject([
+      { type: "error", code: "SYTUI_INPUT_MALFORMED_UTF8" },
+    ]);
+    expect(malformed.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
+    expect(malformed.feed("next", { atMs: 2 })).toEqual([
+      { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+
+    const oversized = new InputParser({ limits: { maxPasteBytes: 3 } });
+    expect(oversized.feed(`${escape}[200~abcd${escape}[201~`, { atMs: 1 })).toMatchObject([
+      { type: "error", code: "SYTUI_INPUT_LIMIT_EXCEEDED" },
+    ]);
+    expect(oversized.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
+    expect(oversized.feed("next", { atMs: 2 })).toEqual([
+      { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+  });
+
+  it("clears interrupted paste on timeout and route changes", () => {
+    const timedOut = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    expect(timedOut.feed(`${escape}[200~partial`, { atMs: 1 })).toEqual([]);
+    expect(errorCodes(timedOut.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
+    expect(timedOut.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
+    expect(timedOut.feed("next", { atMs: 12 })).toEqual([
+      { type: "text", text: "next", routeGeneration: "0" },
+    ]);
+
+    const routed = new InputParser({ routeGeneration: "old" });
+    expect(routed.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(routed.beginRoute("new", { atMs: 2 })).toEqual([]);
+    expect(routed.feed(`${escape}[201~`, { atMs: 3 })).toMatchObject([
+      { type: "control", kind: "csi", command: "201~", recognized: false },
+    ]);
+    expect(routed.feed(`${escape}[200~new${escape}[201~`, { atMs: 4 })).toEqual([
+      { type: "paste", text: "new", routeGeneration: "new" },
+    ]);
+  });
+
   it("consumes OSC, DCS, and APC strings as replies instead of text", () => {
     const parser = new InputParser();
     const stringTerminator = `${escape}${String.fromCharCode(0x5c)}`;

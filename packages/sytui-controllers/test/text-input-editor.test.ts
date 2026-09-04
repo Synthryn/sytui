@@ -184,6 +184,7 @@ describe("TextInputController editor movement and history", () => {
     command(controller, "input.select-right");
     expect(controller.snapshot.selectedText).toBe("A");
     command(controller, "input.insert", "x");
+    expect(controller.paste("x")).toMatchObject({ ok: true, value: { value: "A😀B" } });
     expect(controller.snapshot).toMatchObject({ value: "A😀B", selectedText: "A" });
     expect(controller.copy()).toEqual({ ok: true, value: "A" });
 
@@ -204,6 +205,7 @@ describe("TextInputController editor movement and history", () => {
     command(controller, "input.focus");
     command(controller, "input.insert", "x");
     command(controller, "input.select-all");
+    expect(controller.paste("x")).toMatchObject({ ok: true, value: { value: "draft" } });
     expect(controller.snapshot).toBe(before);
     expect(controller.setValue("updated")).toMatchObject({ ok: true });
     expect(controller.snapshot).toMatchObject({ value: "updated", disabled: true });

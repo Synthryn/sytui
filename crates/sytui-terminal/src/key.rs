@@ -2395,4 +2395,109 @@ mod tests {
         assert!(matches!(signal[0].event, InputEvent::Signal(TerminalSignal::Suspend)));
         assert_eq!(resize[0].route_generation, "next");
     }
+
+    #[test]
+    fn bracketed_paste_is_opaque_split_stable_and_exactly_once() {
+        let input = "\x1b[200~A\n\x1b[I👩‍💻e\u{301}\x1b[201~";
+        let mut parser = InputParser::new();
+        let result = parser.feed(input.as_bytes(), 1);
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }]
+                if text == "A\n\x1b[I👩‍💻e\u{301}"
+        ));
+        assert_eq!(parser.state(), InputParserState::Ground);
+
+        let mut split = InputParser::new();
+        let mut events = Vec::new();
+        for (index, byte) in input.as_bytes().iter().enumerate() {
+            events.extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+        }
+        assert_eq!(events, result.events);
+    }
+
+    #[test]
+    fn malformed_and_oversized_paste_are_bounded_and_recover() {
+        let mut malformed = InputParser::new();
+        let malformed_bytes =
+            [b'\x1b', b'[', b'2', b'0', b'0', b'~', 0xff, b'\x1b', b'[', b'2', b'0', b'1', b'~'];
+        let malformed_result = malformed.feed(&malformed_bytes, 1);
+        assert!(matches!(
+            malformed_result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::MalformedUtf8,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(malformed.state(), InputParserState::Ground);
+        assert!(matches!(
+            malformed.feed(b"next", 2).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
+        ));
+
+        let mut oversized = InputParser::with_limits(InputParserLimits {
+            max_paste_bytes: 3,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        let oversized_result = oversized.feed(b"\x1b[200~abcd\x1b[201~", 1);
+        assert!(matches!(
+            oversized_result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::LimitExceeded,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(oversized.state(), InputParserState::Ground);
+        assert!(matches!(
+            oversized.feed(b"next", 2).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
+        ));
+    }
+
+    #[test]
+    fn interrupted_paste_clears_on_timeout_and_route_change() {
+        let mut timed_out = InputParser::with_limits(InputParserLimits {
+            sequence_timeout_ms: 10,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        assert!(timed_out.feed(b"\x1b[200~partial", 1).events.is_empty());
+        assert!(matches!(
+            timed_out.advance(11).as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::SequenceTimeout,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(timed_out.state(), InputParserState::Ground);
+        assert!(matches!(
+            timed_out.feed(b"next", 12).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
+        ));
+
+        let mut routed = InputParser::new();
+        assert!(routed.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(routed.begin_route("next", 2).is_empty());
+        assert!(matches!(
+            routed.feed(b"\x1b[201~", 3).events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Control { kind: InputControlKind::Csi, command, recognized: false },
+                ..
+            }] if command == "201~"
+        ));
+        assert!(matches!(
+            routed.feed(b"\x1b[200~new\x1b[201~", 4).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == "new"
+        ));
+    }
 }
