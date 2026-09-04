@@ -7,7 +7,7 @@ import {
   type UIActionContext,
   type UIElement,
 } from "@sytui/jsx";
-import { TableController } from "@sytui/controllers";
+import { TableController } from "../../sytui-controllers/src/selection.ts";
 import { List, Table, Text } from "../src/index.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { tableControllerInput } from "../src/table-controller-target.ts";
