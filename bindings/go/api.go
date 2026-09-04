@@ -11,7 +11,7 @@ const (
 	// ABIMinMinor is the oldest C ABI minor revision accepted by the runtime.
 	ABIMinMinor uint16 = 1
 	// ABIMinor is the current C ABI minor revision.
-	ABIMinor uint16 = 1
+	ABIMinor uint16 = 2
 	// MaxBatchBytes is the maximum encoded mutation batch accepted by Rust.
 	MaxBatchBytes uint64 = NativeWireMaxBatchBytes
 )
@@ -49,6 +49,9 @@ var (
 	// ErrInvalidLimit identifies a caller-supplied limit outside the C ABI
 	// range.
 	ErrInvalidLimit = errors.New("sytui: invalid limit")
+	// ErrTransactionExhausted identifies a session that has no remaining
+	// monotonic transaction identity.
+	ErrTransactionExhausted = errors.New("sytui: transaction identity exhausted")
 )
 
 var statusNames = map[Status]string{

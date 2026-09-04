@@ -869,6 +869,8 @@ type preparedReconcile struct {
 	nextTransaction uint64
 	transaction     uint64
 	stats           ReconcileStats
+	batch           MutationBatch
+	handles         map[string]Handle
 	encoded         []byte
 }
 
@@ -1057,9 +1059,23 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 	if r == nil || r.disposed {
 		return ReconcileResult{}, ErrReconcilerClosed
 	}
+	transaction := r.nextTransaction
+	if r.session != nil {
+		if r.pending != nil {
+			// Keep a prepared transaction retryable; allocating another ID would
+			// make SubmitPrepared unable to acknowledge the same preparation.
+			transaction = r.pending.transaction
+		} else {
+			var err error
+			transaction, err = r.session.allocateTransaction()
+			if err != nil {
+				return ReconcileResult{}, err
+			}
+		}
+	}
 	allocation := struct {
 		node, generation, transaction uint64
-	}{r.nextNode, r.nextGeneration, r.nextTransaction}
+	}{r.nextNode, r.nextGeneration, transaction}
 	reconciliations := r.lastStats.Reconciliations
 	if r.pending != nil && r.pending.stats.Reconciliations > reconciliations {
 		reconciliations = r.pending.stats.Reconciliations
@@ -1104,6 +1120,8 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 		nextTransaction: allocation.transaction + 1,
 		transaction:     allocation.transaction,
 		stats:           stats,
+		batch:           MutationBatch{Revision: batch.Revision, Operations: cloneMutations(batch.Operations)},
+		handles:         cloneHandles(handles),
 		encoded:         append([]byte(nil), encoded...),
 	}
 	if r.session != nil {
@@ -1141,37 +1159,52 @@ func (r *Reconciler) Submit(root Node) (CommitReceipt, ReconcileResult, error) {
 	if err != nil {
 		return CommitReceipt{}, ReconcileResult{}, err
 	}
-	receipt, err := r.SubmitPrepared(result)
+	receipt, admitted, err := r.SubmitPrepared(result)
 	if err != nil {
 		return CommitReceipt{}, ReconcileResult{}, err
 	}
-	return receipt, result, nil
+	return receipt, admitted, nil
 }
 
-// SubmitPrepared submits the latest session-bound preparation and acknowledges
-// its identity only when the native session accepts the batch.
-func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, error) {
+// SubmitPrepared submits the latest session-bound preparation and returns the
+// batch actually admitted by the native session. If another session writer has
+// advanced the transaction baseline, the final commit is rebased while
+// holding the session admission lock.
+func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, ReconcileResult, error) {
 	if r == nil || r.session == nil {
-		return CommitReceipt{}, ErrNoSession
+		return CommitReceipt{}, ReconcileResult{}, ErrNoSession
 	}
 	if r.pending == nil || result.Transaction != r.pending.transaction ||
 		!bytes.Equal(result.Encoded, r.pending.encoded) || !bytes.Equal(result.Bytes, r.pending.encoded) {
-		return CommitReceipt{}, ErrPreparedStale
-	}
-	receipt, err := r.session.Submit(result.Encoded)
-	if err != nil {
-		return CommitReceipt{}, err
-	}
-	if !receipt.Accepted {
-		return receipt, nil
+		return CommitReceipt{}, ReconcileResult{}, ErrPreparedStale
 	}
 	prepared := r.pending
+	var admittedBatch MutationBatch
+	var admittedEncoded []byte
+	receipt, err := r.session.submitBuilt(prepared.transaction, false, func(transaction uint64) ([]byte, error) {
+		var encodeErr error
+		admittedBatch, admittedEncoded, encodeErr = mutationBatchAtTransaction(prepared.batch, transaction)
+		return admittedEncoded, encodeErr
+	})
+	if err != nil {
+		return CommitReceipt{}, ReconcileResult{}, err
+	}
+	if !receipt.Accepted {
+		return receipt, result, nil
+	}
 	r.records, r.order = prepared.records, prepared.order
 	r.nextNode, r.nextGeneration = prepared.nextNode, prepared.nextGeneration
 	r.nextTransaction, r.lastStats = prepared.nextTransaction, prepared.stats
 	r.pending = nil
 	r.syncCallbacks(r.records)
-	return receipt, nil
+	return receipt, ReconcileResult{
+		Batch:       MutationBatch{Revision: admittedBatch.Revision, Operations: cloneMutations(admittedBatch.Operations)},
+		Encoded:     append([]byte(nil), admittedEncoded...),
+		Bytes:       append([]byte(nil), admittedEncoded...),
+		Handles:     cloneHandles(prepared.handles),
+		Transaction: receipt.Transaction,
+		Stats:       prepared.stats,
+	}, nil
 }
 
 // EnqueueInput admits a semantic input event batch for registered callbacks.
@@ -1366,6 +1399,23 @@ func cloneMutations(operations []Mutation) []Mutation {
 		copyOperations[index] = cloneMutation(operation)
 	}
 	return copyOperations
+}
+
+func cloneHandles(handles map[string]Handle) map[string]Handle {
+	copyHandles := make(map[string]Handle, len(handles))
+	for identity, handle := range handles {
+		copyHandles[identity] = handle
+	}
+	return copyHandles
+}
+
+func mutationBatchAtTransaction(batch MutationBatch, transaction uint64) (MutationBatch, []byte, error) {
+	rebased := MutationBatch{Revision: batch.Revision, Operations: cloneMutations(batch.Operations)}
+	if len(rebased.Operations) > 0 {
+		rebased.Operations[len(rebased.Operations)-1].Transaction = transaction
+	}
+	encoded, err := EncodeMutationBatch(rebased)
+	return rebased, encoded, err
 }
 
 func nodeText(node Node) string {
