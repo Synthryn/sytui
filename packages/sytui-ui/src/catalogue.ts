@@ -5,7 +5,8 @@ export { Breadcrumb } from "./breadcrumb.ts";
 export type { BreadcrumbItem, BreadcrumbProps } from "./breadcrumb.ts";
 
 export { Chart } from "./catalogue/chart.ts";
-export type { ChartPoint, ChartProps } from "./catalogue/chart.ts";
+export type { ChartPartStyles, ChartPoint, ChartProps } from "./catalogue/chart.ts";
+export * from "./catalogue/chart-renderer.ts";
 
 export { CommandPalette } from "./catalogue/palette.ts";
 export type {

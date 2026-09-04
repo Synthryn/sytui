@@ -1,13 +1,14 @@
 import type { CatalogueComponent } from "../component-types.ts";
 import {
   View as NativeView,
+  customPaintValueFor,
   type UICommonProps,
   type UIElement,
   type UIKey,
   type UISemantics,
 } from "@sytui/jsx";
-import { mergeLayout, withRelationships, withRole } from "../component-helpers.ts";
-import { cleanProps, scopedNodeId, scopedView } from "../component-utils.ts";
+import { mergeLayout, mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
+import { applyPartStyle, cleanProps, scopedNodeId, scopedView } from "../component-utils.ts";
 import { Text } from "../controls.ts";
 import { boundedColumns, NARROW_COLUMNS } from "./shell-policy.ts";
 import { withResponsiveColumns } from "../responsive.ts";
@@ -17,11 +18,45 @@ import {
   sanitizeChartText,
   type ChartDataState,
   type ChartModel,
+  type ChartSeriesKind,
   type ChartSeriesInput,
   type ChartPoint as ChartModelPoint,
 } from "./chart-model.ts";
+import {
+  renderChartCells,
+  type ChartCellMode,
+  type ChartPartStyles,
+  type ChartProfile,
+  type ChartUnicodeProfile,
+} from "./chart-renderer.ts";
+import { mergeUIClassName } from "../theme.ts";
 export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
 export type { ChartTabularOptions } from "./chart-model.ts";
+export {
+  createChartPaintRenderer,
+  createChartRenderer,
+  renderChart,
+  renderChartCellFallback,
+  renderChartCells,
+  renderChartPaint,
+  renderChartPaintIR,
+  renderChartPaintNodes,
+  renderChartToPaint,
+} from "./chart-renderer.ts";
+export type {
+  ChartCellFrame,
+  ChartCellRenderOptions,
+  ChartPaintPalette,
+  ChartPaintPart,
+  ChartPaintPartNode,
+  ChartPaintRenderResult,
+  ChartPaintRendererOptions,
+  ChartProfile,
+  ChartRenderMode,
+  ChartRenderer,
+  ChartUnicodeProfile,
+} from "./chart-renderer.ts";
+export type { ChartPartStyles } from "./chart-renderer.ts";
 
 export interface ChartPoint {
   readonly id: UIKey;
@@ -36,6 +71,7 @@ export interface ChartProps extends UICommonProps {
   readonly model?: ChartModel;
   readonly label?: string;
   readonly columns?: number;
+  readonly height?: number;
   readonly width?: number;
   readonly maxValue?: number;
   readonly valueSuffix?: string;
@@ -45,6 +81,18 @@ export interface ChartProps extends UICommonProps {
   readonly maxInputPoints?: number;
   readonly maxOutputPoints?: number;
   readonly showValues?: boolean;
+  /** Render a supplied retained PaintIR node instead of the text rows. */
+  readonly customPaint?: UIElement | readonly UIElement[] | null;
+  /** Keep the deterministic cell route even when a PaintIR node is supplied. */
+  readonly forceCell?: boolean;
+  /** Explicit cell renderer profile; omitted preserves the compact legacy rows. */
+  readonly mode?: ChartCellMode;
+  readonly profile?: ChartProfile;
+  readonly unicodeProfile?: ChartUnicodeProfile;
+  readonly maxRows?: number;
+  readonly showAxes?: boolean;
+  readonly showLegend?: boolean;
+  readonly partStyles?: ChartPartStyles;
 }
 
 /** A text-first bar chart that switches to a linear value summary when narrow. */
@@ -59,6 +107,7 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
     model: sourceModel,
     label = "chart",
     columns,
+    height,
     width = 24,
     maxValue,
     valueSuffix = "",
@@ -68,6 +117,15 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
     maxInputPoints,
     maxOutputPoints,
     showValues = true,
+    customPaint,
+    forceCell = false,
+    mode,
+    profile,
+    unicodeProfile,
+    maxRows,
+    showAxes,
+    showLegend,
+    partStyles,
     ...rest
   } = props;
   const safeColumns = boundedColumns(columns);
@@ -83,43 +141,44 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
   const scale = Math.max(1, finiteValue(maxValue ?? observedMax));
   const compact = safeColumns < NARROW_COLUMNS;
   const barWidth = chartBarWidth(safeColumns, width);
-  const state = boundedModel.state ?? boundedModel.status;
-  const statusRows = chartStatusRows(state, safeEmptyLabel, safeInvalidLabel);
-  const rows =
-    statusRows ??
-    (normalized.length === 0
-      ? [Text({ text: safeEmptyLabel, tone: "muted" })]
-      : [
-          ...normalized.map((point, index) =>
-            chartPoint(point, {
-              compact,
-              barWidth,
-              scale,
-              valueSuffix: safeValueSuffix,
-              showValues,
-              ownerId: rest.id,
-              index,
-            }),
-          ),
-          ...(state === "filtered" ? [Text({ text: safeFilteredLabel, tone: "muted" })] : []),
-        ]);
-  const summary =
-    statusRows !== undefined
-      ? chartStatusText(state, safeEmptyLabel, safeInvalidLabel)
-      : normalized
-          .map((point) => `${point.label}: ${chartPointRenderText(point, safeValueSuffix)}`)
-          .concat(state === "filtered" ? [safeFilteredLabel] : [])
-          .join(", ");
+  const visual = chartVisual({
+    boundedModel,
+    barWidth,
+    compact,
+    customPaint,
+    emptyLabel: safeEmptyLabel,
+    filteredLabel: safeFilteredLabel,
+    forceCell,
+    height,
+    invalidLabel: safeInvalidLabel,
+    maxRows,
+    mode,
+    normalized,
+    ownerId: rest.id,
+    partStyles,
+    profile,
+    scale,
+    showAxes,
+    showLegend,
+    showValues,
+    unicodeProfile,
+    valueSuffix: safeValueSuffix,
+    width: safeColumns,
+  });
   return NativeView(
     cleanProps({
       ...rest,
-      children: children === undefined ? rows : [...rows, children],
+      children: children === undefined ? visual.rows : [...visual.rows, children],
       label: safeLabel,
-      style: mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
+      className: mergeUIClassName(rest.className, partStyles?.root?.className),
+      style: mergeUIStyle(
+        mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
+        partStyles?.root?.style,
+      ),
       semantics: chartSemantics(
         rest.semantics,
         safeLabel,
-        summary,
+        visual.summary,
         normalized
           .map((point, index) => scopedNodeId(rest.id, "chart-point", point.id, index))
           .filter((id): id is NonNullable<typeof id> => id !== undefined),
@@ -141,6 +200,7 @@ interface ChartPointRenderOptions {
 interface RenderPoint extends ChartPoint {
   readonly value: number;
   readonly state: ChartModelPoint["state"];
+  readonly kind: ChartSeriesKind;
 }
 
 function chartModel(
@@ -171,6 +231,7 @@ function renderPoints(model: ChartModel): readonly RenderPoint[] {
               label: point.label,
               value: point.value,
               state: point.state,
+              kind: series.kind,
               description: point.description,
             },
           ]
@@ -180,11 +241,144 @@ function renderPoints(model: ChartModel): readonly RenderPoint[] {
               label: point.label,
               value: finiteValue(point.value ?? 0),
               state: point.state,
+              kind: series.kind,
               description: point.description,
             },
           ],
     ),
   );
+}
+
+interface ChartVisualInput {
+  readonly boundedModel: ChartModel;
+  readonly barWidth: number;
+  readonly compact: boolean;
+  readonly customPaint: ChartProps["customPaint"];
+  readonly emptyLabel: string;
+  readonly filteredLabel: string;
+  readonly forceCell: boolean;
+  readonly height: number | undefined;
+  readonly invalidLabel: string;
+  readonly maxRows: number | undefined;
+  readonly mode: ChartCellMode | undefined;
+  readonly normalized: readonly RenderPoint[];
+  readonly ownerId: UIKey | undefined;
+  readonly partStyles: ChartPartStyles | undefined;
+  readonly profile: ChartProfile | undefined;
+  readonly scale: number;
+  readonly showAxes: boolean | undefined;
+  readonly showLegend: boolean | undefined;
+  readonly showValues: boolean;
+  readonly unicodeProfile: ChartUnicodeProfile | undefined;
+  readonly valueSuffix: string;
+  readonly width: number;
+}
+
+interface ChartVisual {
+  readonly rows: readonly UIElement[];
+  readonly summary: string;
+}
+
+function chartVisual(input: ChartVisualInput): ChartVisual {
+  const state = input.boundedModel.state ?? input.boundedModel.status;
+  const statusRows = chartStatusRows(state, input.emptyLabel, input.invalidLabel);
+  const cellOnly = input.forceCell || input.profile === "cell";
+  const acceptedPaint = cellOnly ? [] : acceptedCustomPaint(input.customPaint);
+  const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
+  const cellHeight = input.height ?? chartFallbackHeight(input.boundedModel, input.maxRows);
+  const cellFrame =
+    input.mode === undefined && acceptedPaint.length === 0 && !cellOnly && !hasPaintRequest
+      ? undefined
+      : renderChartCells(input.boundedModel, {
+          emptyLabel: input.emptyLabel,
+          filteredLabel: input.filteredLabel,
+          height: cellHeight,
+          invalidLabel: input.invalidLabel,
+          mode: cellOnly ? "table" : (input.mode ?? "table"),
+          profile:
+            input.profile === "ascii"
+              ? "ascii"
+              : input.profile !== "cell" && input.profile !== "paint" && input.profile !== "auto"
+                ? input.profile
+                : input.unicodeProfile,
+          showAxes: input.showAxes,
+          showLegend: input.showLegend,
+          valueSuffix: input.valueSuffix,
+          width: input.width,
+          maxRows: input.maxRows,
+        });
+  const legacyRows =
+    statusRows ??
+    (input.normalized.length === 0
+      ? [Text({ text: input.emptyLabel, tone: "muted" })]
+      : input.normalized.map((point, index) =>
+          applyPartStyle(
+            chartPoint(point, {
+              compact: input.compact,
+              barWidth: input.barWidth,
+              scale: input.scale,
+              valueSuffix: input.valueSuffix,
+              showValues: input.showValues,
+              ownerId: input.ownerId,
+              index,
+            }),
+            input.partStyles?.[point.kind],
+          ),
+        ));
+  const cellRows = (cellFrame?.rows ?? []).map((row) =>
+    applyPartStyle(Text({ text: row }), input.partStyles?.plot),
+  );
+  const rows =
+    acceptedPaint.length > 0
+      ? acceptedPaint.map((paint) => applyPartStyle(paint, input.partStyles?.plot))
+      : cellFrame !== undefined
+        ? cellRows
+        : [
+            ...legacyRows,
+            ...(state === "filtered" ? [Text({ text: input.filteredLabel, tone: "muted" })] : []),
+          ];
+  const summary =
+    statusRows !== undefined
+      ? chartStatusText(state, input.emptyLabel, input.invalidLabel)
+      : input.normalized
+          .map((point) => `${point.label}: ${chartPointRenderText(point, input.valueSuffix)}`)
+          .concat(state === "filtered" ? [input.filteredLabel] : [])
+          .join(", ");
+  return { rows, summary };
+}
+
+function acceptedCustomPaint(
+  value: UIElement | readonly UIElement[] | null | undefined,
+): readonly UIElement[] {
+  const candidates = customPaintCandidates(value);
+  return candidates.filter((candidate): candidate is UIElement => {
+    if (!isUIElement(candidate) || candidate.kind !== "custom-paint") return false;
+    try {
+      return customPaintValueFor(candidate) !== null;
+    } catch {
+      return false;
+    }
+  });
+}
+
+function customPaintCandidates(
+  value: UIElement | readonly UIElement[] | null | undefined,
+): readonly unknown[] {
+  if (value === undefined || value === null) return [];
+  if (isUIElement(value)) return [value];
+  return value;
+}
+
+function isUIElement(value: unknown): value is UIElement {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && "kind" in value;
+}
+
+function chartFallbackHeight(model: ChartModel, requested: number | undefined): number {
+  if (requested !== undefined && Number.isSafeInteger(requested)) {
+    return Math.max(1, Math.min(32_768, requested));
+  }
+  const points = model.series.reduce((count, series) => count + series.points.length, 0);
+  return Math.max(1, Math.min(256, points + (model.state === "filtered" ? 1 : 0)));
 }
 
 function chartStatusRows(
