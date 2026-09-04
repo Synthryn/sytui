@@ -585,6 +585,53 @@ describe("host identity reconciliation", () => {
     expect(failures).toEqual(["cleanup failed"]);
   });
 
+  it("reports disposal cleanup failures and retries them on repeated dispose", () => {
+    const attempts = { value: 0 };
+    const failures: string[] = [];
+    const child = retainElementUnmount(keyedText("child", "C"), () => {
+      cleanupAttempt(attempts);
+    });
+    const reconciler = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => failures.push(errorMessage(event.error)) },
+    });
+
+    reconciler.reconcile(rootWith([child]));
+    const first = reconciler.dispose();
+    expect(attempts.value).toBe(1);
+    expect(failures).toEqual(["cleanup failed"]);
+
+    const second = reconciler.dispose();
+    expect(second).toBe(first);
+    expect(attempts.value).toBe(2);
+    expect(failures).toEqual(["cleanup failed"]);
+  });
+
+  it("keeps retained cleanup retries isolated between reconcilers", () => {
+    const firstAttempts = { value: 0 };
+    const firstFailures: string[] = [];
+    const firstChild = retainElementUnmount(keyedText("first", "A"), () => {
+      cleanupAttempt(firstAttempts);
+    });
+    const first = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => firstFailures.push(errorMessage(event.error)) },
+    });
+    first.reconcile(rootWith([firstChild]));
+    first.reconcile(rootWith([]));
+
+    const secondFailures: string[] = [];
+    const second = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => secondFailures.push(errorMessage(event.error)) },
+    });
+    second.reconcile(rootWith([]));
+    expect(firstAttempts.value).toBe(1);
+    expect(firstFailures).toEqual(["cleanup failed"]);
+    expect(secondFailures).toEqual([]);
+
+    first.reconcile(rootWith([]));
+    expect(firstAttempts.value).toBe(2);
+    expect(firstFailures).toEqual(["cleanup failed"]);
+  });
+
   it("cleans nested retained records child before parent on removal and disposal", () => {
     const removedOrder: string[] = [];
     const removedChild = retainElementUnmount(keyedText("child", "C"), () =>

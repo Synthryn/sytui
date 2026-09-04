@@ -10,8 +10,9 @@ interface PendingElementUnmount {
   readonly report: (cause: unknown) => void;
 }
 
+export type ElementUnmountQueue = Map<UIElement, PendingElementUnmount>;
+
 const metadataByElement = new WeakMap<UIElement, ElementUnmountMetadata>();
-const pendingUnmounts = new Map<UIElement, PendingElementUnmount>();
 
 /** Retain one idempotent cleanup callback on an element outside serialized props. */
 export function retainElementUnmount(element: UIElement, cleanup: () => void): UIElement {
@@ -39,7 +40,7 @@ export function unmountElement(element: UIElement): void {
   metadataByElement.get(element)?.invoke();
 }
 
-export function retryPendingElementUnmounts(): void {
+export function retryPendingElementUnmounts(pendingUnmounts: ElementUnmountQueue): void {
   const pending = [...pendingUnmounts.values()];
   pendingUnmounts.clear();
   for (const record of pending) {
@@ -57,6 +58,7 @@ export function unmountReplacedElements<
 >(
   previous: ReadonlyMap<string, ElementRecord>,
   next: ReadonlyMap<string, ElementRecord>,
+  pendingUnmounts: ElementUnmountQueue,
   onUnmount?: (identity: string, record: ElementRecord) => void,
   onError?: (identity: string, record: ElementRecord, cause: unknown) => void,
 ): void {
@@ -66,7 +68,7 @@ export function unmountReplacedElements<
       try {
         unmountElement(record.element);
       } catch (cause: unknown) {
-        rememberPendingElementUnmount(identity, record.element, (error) =>
+        rememberPendingElementUnmount(pendingUnmounts, identity, record.element, (error) =>
           onError?.(identity, record, error),
         );
         onError?.(identity, record, cause);
@@ -80,6 +82,7 @@ export function unmountRecords<
   ElementRecord extends { readonly element: UIElement; readonly identity: string },
 >(
   records: Iterable<ElementRecord>,
+  pendingUnmounts: ElementUnmountQueue,
   onUnmount?: (record: ElementRecord) => void,
   onError?: (record: ElementRecord, cause: unknown) => void,
 ): void {
@@ -87,7 +90,7 @@ export function unmountRecords<
     try {
       unmountElement(record.element);
     } catch (cause: unknown) {
-      rememberPendingElementUnmount(record.identity, record.element, (error) =>
+      rememberPendingElementUnmount(pendingUnmounts, record.identity, record.element, (error) =>
         onError?.(record, error),
       );
       onError?.(record, cause);
@@ -97,6 +100,7 @@ export function unmountRecords<
 }
 
 function rememberPendingElementUnmount(
+  pendingUnmounts: ElementUnmountQueue,
   identity: string,
   element: UIElement,
   report: (cause: unknown) => void,

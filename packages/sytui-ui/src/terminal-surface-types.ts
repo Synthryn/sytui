@@ -84,7 +84,7 @@ export interface TerminalSurfaceControllerOptions {
   readonly onResize?: (size: TerminalSurfaceSize) => void;
   /** Optional caller-owned copy boundary. */
   readonly onCopy?: (selection: TerminalSurfaceSelection | null) => string;
-  /** Releases caller-owned child placement/process resources exactly once. */
+  /** Releases caller-owned child placement/process resources, retaining failures for retry. */
   readonly onCleanup?: () => void;
 }
 

@@ -106,14 +106,25 @@ function admittedFrame(): TerminalSurfaceFrame {
   return { ...frame(), cursor: null };
 }
 
-function requiredSurface(value: TerminalSurfaceFrame): CellSurface {
+function requiredSurface(value: TerminalSurfaceFrame, onDispose?: () => void): CellSurface {
   const result = createCellSurface({
     alt: "child",
     frame: value,
+    onDispose,
     protocol: "sytui.child-vt/0.1",
   });
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function failFirstCleanup(attempts: { value: number }): void {
+  attempts.value += 1;
+  if (attempts.value === 1) throw new Error("cleanup failed");
+}
+
+function requireError(value: unknown): Error {
+  if (!(value instanceof Error)) throw new Error("expected an Error");
+  return value;
 }
 
 function textOf(element: UIElement): string {
@@ -385,6 +396,45 @@ describe("TerminalSurface", () => {
     expect(childSurface.disposed).toBe(true);
     reconciler.dispose();
     expect(cleanups).toBe(1);
+  });
+
+  it("retains a failed controller cleanup for an explicit retry", () => {
+    const cleanups = { value: 0 };
+    const controller = new TerminalSurfaceController({
+      frame: admittedFrame(),
+      onCleanup: () => failFirstCleanup(cleanups),
+    });
+
+    expect(() => controller.dispose()).toThrow("cleanup failed");
+    expect(controller.snapshot.state).toBe("closed");
+    expect(() => controller.close()).not.toThrow();
+    expect(cleanups.value).toBe(2);
+  });
+
+  it("reports a failed child surface disposal and retries its stable error", () => {
+    const surface = requiredSurface(admittedFrame(), () => {
+      throw new Error("child surface cleanup failed");
+    });
+    const native = projectNativeTree(TerminalSurface({ surface, columns: 2, rows: 2 }));
+    const failures: unknown[] = [];
+    const reconciler = new HostIdentityReconciler({
+      lifecycle: { onError: (event) => failures.push(event.error) },
+    });
+
+    reconciler.reconcile(native);
+    reconciler.reconcile(createElement("view", {}));
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({
+      message: "terminal surface child cleanup failed: SYTUI_BOUNDARY_MALFORMED_VALUE",
+      cause: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+    });
+
+    reconciler.reconcile(createElement("view", {}));
+    expect(failures).toHaveLength(2);
+    expect(failures[1]).toMatchObject({
+      message: "terminal surface child cleanup failed: SYTUI_BOUNDARY_MALFORMED_VALUE",
+    });
+    expect(requireError(failures[1]).cause).toBe(requireError(failures[0]).cause);
   });
 
   it("fails closed instead of reconstructing a cursor-bearing frame in TypeScript", () => {

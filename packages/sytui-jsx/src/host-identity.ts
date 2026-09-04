@@ -11,6 +11,7 @@ import {
   retryPendingElementUnmounts,
   unmountRecords,
   unmountReplacedElements,
+  type ElementUnmountQueue,
 } from "./element-lifecycle.ts";
 import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
 import { appendCustomPaintMutation } from "./custom-paint.ts";
@@ -135,6 +136,7 @@ export class HostIdentityReconciler {
   #disposed = false;
   #disposalResult: HostIdentityResult | null = null;
   #lifecyclePublishing = false;
+  readonly #pendingUnmounts: ElementUnmountQueue = new Map();
   #stats: HostIdentityStats = emptyStats();
 
   constructor(options: HostIdentityOptions = {}) {
@@ -236,6 +238,7 @@ export class HostIdentityReconciler {
    */
   dispose(): HostIdentityResult {
     if (this.#disposalResult !== null) {
+      if (!this.#lifecyclePublishing) this.#assertLifecycleMutationAllowed("dispose");
       return this.#disposalResult;
     }
     this.#assertLifecycleMutationAllowed("dispose");
@@ -470,6 +473,7 @@ export class HostIdentityReconciler {
       unmountReplacedElements(
         previousRecords,
         nextRecords,
+        this.#pendingUnmounts,
         (identity, previous) => {
           if (lifecycle === undefined || previous.component === null) return;
           this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
@@ -506,7 +510,12 @@ export class HostIdentityReconciler {
   #publishDisposalLifecycle(previousRecords: ReadonlyMap<string, HostRecord>): void {
     const lifecycle = this.#lifecycle;
     if (lifecycle?.onUnmount === undefined) {
-      unmountRecords(previousRecords.values());
+      unmountRecords(
+        previousRecords.values(),
+        this.#pendingUnmounts,
+        undefined,
+        (previous, cause) => this.#reportError(cause, previous.element, previous.identity),
+      );
       return;
     }
 
@@ -514,6 +523,7 @@ export class HostIdentityReconciler {
     try {
       unmountRecords(
         previousRecords.values(),
+        this.#pendingUnmounts,
         (previous) => {
           if (previous.component !== null)
             this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
@@ -543,7 +553,7 @@ export class HostIdentityReconciler {
         "host-identity-invalid",
         `${operation} cannot run while lifecycle callbacks are publishing`,
       );
-    retryPendingElementUnmounts();
+    retryPendingElementUnmounts(this.#pendingUnmounts);
   }
 
   #reportError(cause: unknown, element: UIElement, identity: string | null = ROOT_IDENTITY): void {

@@ -360,7 +360,14 @@ function cleanupFor(
 ): (() => void) | undefined {
   if (controller?.unmount !== undefined) return () => void controller.unmount?.();
   if (surface === undefined) return undefined;
-  return () => void surface.dispose();
+  return () => {
+    const result = surface.dispose();
+    if (!result.ok) {
+      throw new Error(`terminal surface child cleanup failed: ${result.error.code}`, {
+        cause: result.error,
+      });
+    }
+  };
 }
 
 function surfaceContent(options: SurfaceOptions): readonly UIElement[] {

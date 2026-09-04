@@ -49,6 +49,8 @@ export class TerminalSurfaceController {
   #selection: TerminalSurfaceSelection | null;
   #focused: boolean;
   #capturedPointerIds = new Set<number>();
+  #surfaceCleanupComplete = false;
+  #callerCleanupComplete = false;
   #cleaned = false;
 
   constructor(options: TerminalSurfaceControllerOptions = {}) {
@@ -71,6 +73,8 @@ export class TerminalSurfaceController {
     this.#onResize = validateCallback(options.onResize, "onResize");
     this.#onCopy = validateCallback(options.onCopy, "onCopy");
     this.#onCleanup = validateCallback(options.onCleanup, "onCleanup");
+    this.#surfaceCleanupComplete = this.#surface === undefined;
+    this.#callerCleanupComplete = this.#onCleanup === undefined;
   }
 
   get snapshot(): TerminalSurfaceSnapshot {
@@ -268,24 +272,48 @@ export class TerminalSurfaceController {
     return this.snapshot;
   }
 
-  /** Release focus/capture and all child presentation state exactly once. */
+  /** Release focus/capture and all child presentation state, retaining failures for retry. */
   unmount(): TerminalSurfaceSnapshot {
-    if (this.#state === "closed") return this.snapshot;
-    this.#state = "closed";
-    this.#frame = null;
-    this.#scrollback = Object.freeze([]);
-    this.#selection = null;
-    this.#focused = false;
-    this.#capturedPointerIds.clear();
-    if (!this.#cleaned) {
-      this.#cleaned = true;
-      const surface = this.#surface;
-      this.#surface = undefined;
+    if (this.#cleaned) return this.snapshot;
+    this.#cleaned = true;
+    if (this.#state !== "closed") {
+      this.#state = "closed";
+      this.#frame = null;
+      this.#scrollback = Object.freeze([]);
+      this.#selection = null;
+      this.#focused = false;
+      this.#capturedPointerIds.clear();
+    }
+    const failures: unknown[] = [];
+    if (!this.#surfaceCleanupComplete) {
       try {
-        surface?.dispose();
-      } finally {
-        this.#onCleanup?.();
+        const result = this.#surface?.dispose();
+        if (result?.ok === true) {
+          this.#surface = undefined;
+          this.#surfaceCleanupComplete = true;
+        } else if (result !== undefined) {
+          failures.push(result.error);
+        }
+      } catch (cause: unknown) {
+        failures.push(cause);
       }
+    }
+    if (!this.#callerCleanupComplete) {
+      try {
+        this.#onCleanup?.();
+        this.#callerCleanupComplete = true;
+      } catch (cause: unknown) {
+        failures.push(cause);
+      }
+    }
+    if (failures.length > 0) {
+      this.#cleaned = false;
+      if (failures.length === 1) {
+        const [failure] = failures;
+        if (failure instanceof Error) throw failure;
+        throw new Error("terminal surface cleanup failed", { cause: failure });
+      }
+      throw new AggregateError(failures, "terminal surface cleanup failed");
     }
     return this.snapshot;
   }
