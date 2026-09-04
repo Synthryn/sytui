@@ -3,10 +3,15 @@
 //! Python owns only an opaque session object and bounded byte/metadata values.
 //! Scene semantics stay in `sytui-engine` and `sytui-protocol`.
 
+mod callbacks;
+
+use std::sync::Arc;
+
 use pyo3::{
     create_exception,
     exceptions::{PyRuntimeError, PyTypeError},
     prelude::*,
+    pyclass::{PyTraverseError, PyVisit},
     types::{PyAnyMethods, PyByteArray, PyByteArrayMethods, PyBytes, PyBytesMethods, PyMemoryView},
     wrap_pyfunction,
 };
@@ -15,11 +20,14 @@ use sytui_engine::{
     SessionHandle,
 };
 
+use callbacks::SharedCallbackState;
+pub use callbacks::{CallbackEvent, CallbackHandle, CallbackRegistry, DispatchReport};
+
 create_exception!(sytui, SytuiError, PyRuntimeError, "A SyTUI native runtime error.");
 
 const MAX_BATCH_BYTES: usize = sytui_engine::MAX_RUNTIME_OUTPUT_BYTES;
 
-enum BatchBytes<'py> {
+pub(crate) enum BatchBytes<'py> {
     Borrowed(&'py [u8]),
     Owned(Vec<u8>),
     Python(Bound<'py, PyBytes>),
@@ -35,17 +43,21 @@ impl AsRef<[u8]> for BatchBytes<'_> {
     }
 }
 
-fn oversized_batch(actual: usize) -> PyErr {
+fn oversized_bytes(actual: usize, maximum: usize, label: &str) -> PyErr {
     SytuiError::new_err(format!(
-        "runtime.protocol: mutation batch exceeds {MAX_BATCH_BYTES}-byte limit (got {actual})"
+        "runtime.protocol: {label} exceeds {maximum}-byte limit (got {actual})"
     ))
 }
 
-fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py>> {
+pub(crate) fn extract_bounded_bytes<'py>(
+    object: &'py Bound<'py, PyAny>,
+    maximum: usize,
+    label: &str,
+) -> PyResult<BatchBytes<'py>> {
     if let Ok(bytes) = object.cast::<PyBytes>() {
         let value = bytes.as_bytes();
-        return if value.len() > MAX_BATCH_BYTES {
-            Err(oversized_batch(value.len()))
+        return if value.len() > maximum {
+            Err(oversized_bytes(value.len(), maximum, label))
         } else {
             Ok(BatchBytes::Borrowed(value))
         };
@@ -53,8 +65,8 @@ fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py
 
     if let Ok(bytearray) = object.cast::<PyByteArray>() {
         let length = bytearray.len();
-        return if length > MAX_BATCH_BYTES {
-            Err(oversized_batch(length))
+        return if length > maximum {
+            Err(oversized_bytes(length, maximum, label))
         } else {
             Ok(BatchBytes::Owned(bytearray.to_vec()))
         };
@@ -62,8 +74,8 @@ fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py
 
     if let Ok(view) = PyMemoryView::from(object) {
         let length: usize = view.getattr("nbytes")?.extract()?;
-        if length > MAX_BATCH_BYTES {
-            return Err(oversized_batch(length));
+        if length > maximum {
+            return Err(oversized_bytes(length, maximum, label));
         }
         let bytes = view.call_method0("tobytes")?.cast_into::<PyBytes>()?;
         return Ok(BatchBytes::Python(bytes));
@@ -73,10 +85,14 @@ fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py
     // sequence can report a huge length; checking it before Vec allocation
     // prevents an abort in PyO3's generic sequence extractor.
     let reported = object.len()?;
-    if reported > MAX_BATCH_BYTES {
-        return Err(oversized_batch(reported));
+    if reported > maximum {
+        return Err(oversized_bytes(reported, maximum, label));
     }
-    Err(PyTypeError::new_err("mutation batch must be bytes or a buffer"))
+    Err(PyTypeError::new_err(format!("{label} must be bytes or a buffer")))
+}
+
+fn extract_batch<'py>(object: &'py Bound<'py, PyAny>) -> PyResult<BatchBytes<'py>> {
+    extract_bounded_bytes(object, MAX_BATCH_BYTES, "mutation batch")
 }
 
 #[expect(
@@ -158,6 +174,7 @@ pub struct Session {
     runtime: Option<Runtime>,
     domain: Option<DomainHandle>,
     session: Option<SessionHandle>,
+    callbacks: SharedCallbackState,
 }
 
 impl Session {
@@ -169,7 +186,12 @@ impl Session {
         let domain = runtime.create_domain()?;
         let options = RuntimeSessionOptions::new(columns).with_rows(rows);
         let session = runtime.create_session_with_options(domain, options)?;
-        Ok(Self { runtime: Some(runtime), domain: Some(domain), session: Some(session) })
+        Ok(Self {
+            runtime: Some(runtime),
+            domain: Some(domain),
+            session: Some(session),
+            callbacks: CallbackRegistry::new_for_session(),
+        })
     }
 
     fn active(&mut self) -> PyResult<(&mut Runtime, SessionHandle)> {
@@ -179,6 +201,7 @@ impl Session {
     }
 
     fn close_inner(&mut self) -> Result<(), RuntimeError> {
+        CallbackRegistry::close_state(&self.callbacks);
         let Some(runtime) = self.runtime.as_mut() else { return Ok(()) };
         if let Some(session) = self.session {
             runtime.close_session(session)?;
@@ -241,6 +264,83 @@ impl Session {
         self.submit_object(bytes)
     }
 
+    /// Return the Python-owned callback registry associated with this session.
+    #[getter]
+    fn callbacks(&self) -> CallbackRegistry {
+        CallbackRegistry::from_state(Arc::clone(&self.callbacks))
+    }
+
+    fn callback_registry(&self) -> CallbackRegistry {
+        CallbackRegistry::from_state(Arc::clone(&self.callbacks))
+    }
+
+    /// Register a callback for a semantic key or command event.
+    #[pyo3(signature = (callback, target=None))]
+    fn register_callback(
+        &self,
+        callback: &Bound<'_, PyAny>,
+        target: Option<(u64, u64, u64)>,
+    ) -> PyResult<CallbackHandle> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().register_from_session(callback, target)
+    }
+
+    #[pyo3(signature = (token, callback, target=None))]
+    fn register_callback_with_token(
+        &self,
+        token: u64,
+        callback: &Bound<'_, PyAny>,
+        target: Option<(u64, u64, u64)>,
+    ) -> PyResult<CallbackHandle> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().register_with_token_from_session(token, callback, target)
+    }
+
+    /// Remove a callback and any events waiting for it.
+    fn unregister_callback(&self, token: u64) -> bool {
+        self.callbacks().unregister_from_session(token)
+    }
+
+    /// Admit and dispatch one bounded semantic event batch on this thread.
+    #[pyo3(signature = (bytes, maximum=None))]
+    fn dispatch_events(
+        &self,
+        bytes: &Bound<'_, PyAny>,
+        maximum: Option<usize>,
+        py: Python<'_>,
+    ) -> PyResult<DispatchReport> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().dispatch_events_from_session(bytes, maximum, py)
+    }
+
+    /// Dispatch events previously admitted to the callback queue.
+    #[pyo3(signature = (maximum=None))]
+    fn dispatch_callbacks(
+        &self,
+        maximum: Option<usize>,
+        py: Python<'_>,
+    ) -> PyResult<DispatchReport> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().dispatch_from_session(py, maximum)
+    }
+
+    #[pyo3(signature = (maximum=None))]
+    fn drain_callback_events(
+        &self,
+        maximum: Option<usize>,
+        py: Python<'_>,
+    ) -> PyResult<DispatchReport> {
+        self.dispatch_callbacks(maximum, py)
+    }
+
     /// Drain completed commit metadata in submission order.
     #[pyo3(signature = (maximum=None))]
     fn drain_events(&mut self, maximum: Option<usize>) -> PyResult<Vec<CommitEvent>> {
@@ -269,6 +369,14 @@ impl Session {
         let (runtime, session) = self.active()?;
         runtime.pending_output(session).map_err(runtime_error)
     }
+
+    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+        callbacks::traverse_state(&self.callbacks, visit)
+    }
+
+    fn __clear__(&mut self) {
+        let _ = self.close_inner();
+    }
 }
 
 /// Create a headless native session.
@@ -284,6 +392,11 @@ fn sytui(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("SytuiError", m.py().get_type::<SytuiError>())?;
     m.add_class::<CommitReceipt>()?;
     m.add_class::<CommitEvent>()?;
+    m.add_class::<CallbackEvent>()?;
+    m.add("SemanticEvent", m.py().get_type::<CallbackEvent>())?;
+    m.add_class::<DispatchReport>()?;
+    m.add_class::<CallbackHandle>()?;
+    m.add_class::<CallbackRegistry>()?;
     m.add_class::<Session>()?;
     m.add_function(wrap_pyfunction!(create_session, m)?)?;
     Ok(())
@@ -340,8 +453,11 @@ mod tests {
             assert_eq!(receipt.transaction, 1);
             assert_eq!(session.pending_events().expect("events"), 1);
             assert!(session.pending_output().expect("output") > 0);
+            let callback = py.eval(c"lambda event: None", None, None).expect("callback");
+            let handle = session.register_callback(&callback, None).expect("callback registration");
             session.close().expect("close");
             assert!(session.closed());
+            assert!(handle.is_disposed());
             let empty = PyBytes::new(py, b"").into_any();
             assert!(session.submit(&empty).is_err());
         });
