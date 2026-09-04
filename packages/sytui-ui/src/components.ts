@@ -8,6 +8,8 @@ export type {
   ResizableRegionPartStyles,
   ResizableRegionProps,
 } from "./resizable-region.ts";
+export { ScrollBar, ScrollBarCorner } from "./scrollbar.ts";
+export type { ScrollBarOrientation, ScrollBarPartStyles, ScrollBarProps } from "./scrollbar.ts";
 export { Box, Column, Overlay, Row } from "./layout-primitives.ts";
 export type { BoxProps, ColumnProps, OverlayProps, RowProps } from "./layout-primitives.ts";
 export { Breadcrumb } from "./breadcrumb.ts";

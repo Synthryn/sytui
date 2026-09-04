@@ -17,6 +17,9 @@ export const MAX_SCROLL_OFFSET = 1_000_000;
 /** Keep scrollbar arithmetic comfortably inside the terminal-cell contract. */
 export const MAX_SCROLLBAR_TRACK = 32_768;
 
+/** Presentation policy for a scrollbar indicator. */
+export type ScrollBarVisibility = "always" | "auto" | "hidden" | "decorative";
+
 export interface ScrollBarGeometry {
   readonly contentSize: number;
   readonly viewportSize: number;
@@ -25,6 +28,11 @@ export interface ScrollBarGeometry {
   readonly thumbStart: number;
   readonly maxThumbStart: number;
   readonly maxOffset: number;
+  /** Whether the indicator occupies a visible cell track. */
+  readonly visible: boolean;
+  /** Whether pointer routes may change the logical scroll offset. */
+  readonly interactive: boolean;
+  readonly visibility: ScrollBarVisibility;
   /** Small viewports use a one-cell thumb and track clicks as a safe fallback. */
   readonly narrow: boolean;
 }
@@ -37,6 +45,14 @@ export interface ScrollBarModel {
   readonly maxOffset: number;
   readonly canScrollUp: boolean;
   readonly canScrollDown: boolean;
+  readonly visibility: ScrollBarVisibility;
+  /** Recompute extents while retaining the bounded logical offset. */
+  readonly resize: (
+    contentSize: number,
+    viewportSize: number,
+    trackSize?: number,
+  ) => ScrollBarModel;
+  readonly withVisibility: (visibility: ScrollBarVisibility) => ScrollBarModel;
   /** Return a new immutable model at a bounded logical offset. */
   readonly scrollTo: (offset: number) => ScrollBarModel;
   readonly scrollBy: (delta: number) => ScrollBarModel;
@@ -48,6 +64,8 @@ export interface ScrollBarModel {
   readonly trackPage: (trackPosition: number) => ScrollBarModel;
   /** Move the thumb while preserving the pointer's grab offset. */
   readonly dragThumb: (trackPosition: number, grabOffset?: number) => ScrollBarModel;
+  /** Return the grab offset when a track coordinate is inside the thumb. */
+  readonly thumbGrabOffset: (trackPosition: number) => number | null;
 }
 
 export interface ScrollBarOptions {
@@ -56,6 +74,49 @@ export interface ScrollBarOptions {
   readonly offset?: number;
   /** Defaults to viewportSize; callers can reserve a shorter visual track. */
   readonly trackSize?: number;
+  readonly visibility?: ScrollBarVisibility;
+}
+
+/** Derive deterministic cell geometry without creating a mutable controller. */
+export function createScrollBarGeometry(options: ScrollBarOptions): ScrollBarGeometry {
+  const contentSize = boundedDimension(options.contentSize);
+  const viewportSize = boundedDimension(options.viewportSize);
+  const trackSize = boundedTrack(options.trackSize ?? viewportSize);
+  const maxOffset = Math.max(0, contentSize - viewportSize);
+  const visibility = normalizedVisibility(options.visibility);
+  const visible =
+    trackSize > 0 &&
+    (visibility === "always" ||
+      visibility === "decorative" ||
+      (visibility === "auto" && maxOffset > 0));
+  const interactive = visible && visibility !== "decorative";
+  const narrow = trackSize > 0 && trackSize < 3;
+  const thumbSize =
+    trackSize === 0
+      ? 0
+      : maxOffset === 0
+        ? trackSize
+        : narrow
+          ? 1
+          : Math.max(1, Math.min(trackSize, Math.floor((trackSize * viewportSize) / contentSize)));
+  const maxThumbStart = Math.max(0, trackSize - thumbSize);
+  return Object.freeze({
+    contentSize,
+    viewportSize,
+    trackSize,
+    thumbSize,
+    thumbStart: offsetToThumbStart(
+      boundedScrollOffset(options.offset ?? 0, maxOffset),
+      maxOffset,
+      maxThumbStart,
+    ),
+    maxThumbStart,
+    maxOffset,
+    visible,
+    interactive,
+    visibility,
+    narrow,
+  });
 }
 
 /**
@@ -70,31 +131,15 @@ export function createScrollBarModel(options: ScrollBarOptions): ScrollBarModel 
   const trackSize = boundedTrack(options.trackSize ?? viewportSize);
   const maxOffset = Math.max(0, contentSize - viewportSize);
   const pageSize = Math.max(1, viewportSize);
+  const visibility = normalizedVisibility(options.visibility);
 
   const geometryFor = (offset: number): ScrollBarGeometry => {
-    const narrow = trackSize > 0 && trackSize < 3;
-    const thumbSize =
-      trackSize === 0
-        ? 0
-        : maxOffset === 0
-          ? trackSize
-          : narrow
-            ? 1
-            : Math.max(
-                1,
-                Math.min(trackSize, Math.floor((trackSize * viewportSize) / contentSize)),
-              );
-    const maxThumbStart = Math.max(0, trackSize - thumbSize);
-    const thumbStart = offsetToThumbStart(offset, maxOffset, maxThumbStart);
-    return Object.freeze({
+    return createScrollBarGeometry({
       contentSize,
       viewportSize,
+      offset,
       trackSize,
-      thumbSize,
-      thumbStart,
-      maxThumbStart,
-      maxOffset,
-      narrow,
+      visibility,
     });
   };
 
@@ -112,6 +157,23 @@ export function createScrollBarModel(options: ScrollBarOptions): ScrollBarModel 
       maxOffset,
       canScrollUp: boundedOffset > 0,
       canScrollDown: boundedOffset < maxOffset,
+      visibility,
+      resize: (nextContentSize, nextViewportSize, nextTrackSize = trackSize) =>
+        createScrollBarModel({
+          contentSize: nextContentSize,
+          viewportSize: nextViewportSize,
+          trackSize: nextTrackSize,
+          offset: boundedOffset,
+          visibility,
+        }),
+      withVisibility: (nextVisibility) =>
+        createScrollBarModel({
+          contentSize,
+          viewportSize,
+          trackSize,
+          offset: boundedOffset,
+          visibility: nextVisibility,
+        }),
       scrollTo: (nextOffset) => transition(nextOffset),
       scrollBy: (delta) => transition(stepOffset(boundedOffset, delta, maxOffset)),
       pageUp: () => transition(boundedOffset - pageSize),
@@ -119,6 +181,7 @@ export function createScrollBarModel(options: ScrollBarOptions): ScrollBarModel 
       home: () => transition(0),
       end: () => transition(maxOffset),
       trackPage: (trackPosition) =>
+        !geometry.interactive ||
         geometry.trackSize === 0 ||
         (trackPosition >= geometry.thumbStart &&
           trackPosition < geometry.thumbStart + geometry.thumbSize)
@@ -127,6 +190,7 @@ export function createScrollBarModel(options: ScrollBarOptions): ScrollBarModel 
             ? transition(boundedOffset - pageSize)
             : transition(boundedOffset + pageSize),
       dragThumb: (trackPosition, grabOffset = 0) => {
+        if (!geometry.interactive) return model;
         const boundedGrabOffset = Math.min(
           Math.max(0, Math.floor(grabOffset)),
           Math.max(0, geometry.thumbSize - 1),
@@ -134,11 +198,99 @@ export function createScrollBarModel(options: ScrollBarOptions): ScrollBarModel 
         const thumbStart = boundedTrackPosition(trackPosition) - boundedGrabOffset;
         return transition(thumbStartToOffset(thumbStart, geometry.maxThumbStart, maxOffset));
       },
+      thumbGrabOffset: (trackPosition) => {
+        if (
+          !geometry.interactive ||
+          trackPosition < geometry.thumbStart ||
+          trackPosition >= geometry.thumbStart + geometry.thumbSize
+        ) {
+          return null;
+        }
+        return Math.floor(trackPosition) - geometry.thumbStart;
+      },
     };
     return Object.freeze(model);
   };
 
   return create(options.offset ?? 0);
+}
+
+/**
+ * Immutable pointer lifecycle state for a scrollbar thumb. The host owns
+ * physical capture; this state only keeps the grab offset and scroll model in
+ * sync while a captured route is active.
+ */
+export interface ScrollBarPointerState {
+  readonly model: ScrollBarModel;
+  readonly initialModel: ScrollBarModel;
+  readonly pointerId: number | null;
+  readonly grabOffset: number;
+  readonly dragging: boolean;
+  readonly press: (pointerId: number, trackPosition: number) => ScrollBarPointerState;
+  readonly move: (pointerId: number, trackPosition: number) => ScrollBarPointerState;
+  readonly release: (pointerId: number) => ScrollBarPointerState;
+  readonly cancel: (pointerId?: number) => ScrollBarPointerState;
+  readonly routeChange: () => ScrollBarPointerState;
+  readonly unmount: () => ScrollBarPointerState;
+  /** Resize/route changes invalidate the capture before using the new model. */
+  readonly resize: (model: ScrollBarModel) => ScrollBarPointerState;
+}
+
+/** Create the small state machine used by thumb drag action handlers. */
+export function createScrollBarPointerState(model: ScrollBarModel): ScrollBarPointerState {
+  const create = (
+    nextModel: ScrollBarModel,
+    pointerId: number | null,
+    grabOffset: number,
+    initialModel: ScrollBarModel,
+  ): ScrollBarPointerState => {
+    const dragging = pointerId !== null;
+    const state: ScrollBarPointerState = {
+      model: nextModel,
+      initialModel,
+      pointerId,
+      grabOffset: dragging ? grabOffset : 0,
+      dragging,
+      press: (nextPointerId, trackPosition) => {
+        if (
+          dragging ||
+          !validPointerId(nextPointerId) ||
+          nextModel.thumbGrabOffset(trackPosition) === null
+        ) {
+          return state;
+        }
+        return create(
+          nextModel,
+          nextPointerId,
+          nextModel.thumbGrabOffset(trackPosition) ?? 0,
+          nextModel,
+        );
+      },
+      move: (nextPointerId, trackPosition) =>
+        dragging && nextPointerId === pointerId
+          ? create(
+              nextModel.dragThumb(trackPosition, grabOffset),
+              pointerId,
+              grabOffset,
+              initialModel,
+            )
+          : state,
+      release: (nextPointerId) =>
+        dragging && nextPointerId === pointerId ? create(nextModel, null, 0, nextModel) : state,
+      cancel: (nextPointerId) =>
+        nextPointerId === undefined || (dragging && nextPointerId === pointerId)
+          ? create(state.initialModel, null, 0, state.initialModel)
+          : state,
+      routeChange: () => create(nextModel, null, 0, nextModel),
+      unmount: () => create(nextModel, null, 0, nextModel),
+      resize: (resizedModel) =>
+        !dragging && resizedModel === nextModel
+          ? state
+          : create(resizedModel, null, 0, resizedModel),
+    };
+    return Object.freeze(state);
+  };
+  return create(model, null, 0, model);
 }
 
 /**
@@ -193,7 +345,7 @@ export interface ScrollAreaProps extends UICommonProps {
   /** Optional bounded scroll state; the snapshot is projected into offsets. */
   readonly controller?: VirtualizationController;
   /** Optional immutable scrollbar state for paging, Home/End, and thumb drag. */
-  readonly scrollbar?: ScrollBarModel;
+  readonly scrollbar?: ScrollBarModel | ScrollBarOptions;
   /** Command registered by the application for wheel and arrow scrolling. */
   readonly scrollCommandId?: string;
 }
@@ -213,15 +365,16 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
     bindings,
     ...rest
   } = props;
+  const scrollbarModel = normalizeScrollBar(scrollbar);
   const disabled = rest.style?.interaction?.disabled === true;
   const row =
     (controller !== undefined && !controllerDisposed(controller)
       ? controller.snapshot.offset
       : undefined) ??
-    scrollbar?.offset ??
+    scrollbarModel?.offset ??
     offsetRow;
   const routedBindings =
-    bindings ?? scrollBindings(scrollCommandId, label, scrollbar !== undefined);
+    bindings ?? scrollBindings(scrollCommandId, label, scrollbarModel !== undefined);
   return NativeScrollArea(
     cleanProps({
       ...rest,
@@ -239,7 +392,7 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
       semantics: withRole(
         {
           ...rest.semantics,
-          value: rest.semantics?.value ?? scrollValue(nonNegativeOffset(row), scrollbar),
+          value: rest.semantics?.value ?? scrollValue(nonNegativeOffset(row), scrollbarModel),
         },
         "region",
         label,
@@ -280,6 +433,21 @@ function scrollBindings(
   ]);
 }
 
+function normalizeScrollBar(
+  value: ScrollBarModel | ScrollBarOptions | undefined,
+): ScrollBarModel | undefined {
+  if (value === undefined) return undefined;
+  if (isScrollBarModel(value)) return value;
+  return createScrollBarModel(value);
+}
+
+function isScrollBarModel(value: ScrollBarModel | ScrollBarOptions): value is ScrollBarModel {
+  return (
+    typeof Reflect.get(value, "scrollTo") === "function" &&
+    typeof Reflect.get(value, "dragThumb") === "function"
+  );
+}
+
 function scrollValue(offset: number, scrollbar: ScrollBarModel | undefined): string {
   if (scrollbar === undefined) return `row ${String(offset)}`;
   return `row ${String(offset)} of ${String(scrollbar.contentSize)}`;
@@ -311,6 +479,14 @@ function stepOffset(current: number, delta: number, maxOffset: number): number {
 
 function boundedTrackPosition(value: number): number {
   return Number.isSafeInteger(value) ? Math.min(MAX_SCROLLBAR_TRACK, Math.max(0, value)) : 0;
+}
+
+function normalizedVisibility(value: ScrollBarVisibility | undefined): ScrollBarVisibility {
+  return value === "always" || value === "hidden" || value === "decorative" ? value : "auto";
+}
+
+function validPointerId(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 
 function offsetToThumbStart(offset: number, maxOffset: number, maxThumbStart: number): number {

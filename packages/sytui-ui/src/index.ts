@@ -45,6 +45,7 @@ import {
 import { Checkbox } from "./checkbox.ts";
 import { createVirtualizedList, VirtualizedList } from "./virtualized-list.ts";
 import { ScrollArea } from "./scroll-area.ts";
+import { ScrollBar, ScrollBarCorner } from "./scrollbar.ts";
 import { SegmentedControl } from "./segmented-control.ts";
 import { Select } from "./select.ts";
 import { Diff } from "./diff.ts";
@@ -282,6 +283,8 @@ export {
   ResizableRegion,
   Sidebar,
   ScrollArea,
+  ScrollBar,
+  ScrollBarCorner,
   SegmentedControl,
   Select,
   SecretInput,
@@ -479,11 +482,15 @@ export type {
 } from "./virtualized-list.ts";
 export { createScrollBarModel, MAX_SCROLLBAR_TRACK } from "./scroll-area.ts";
 export type {
+  ScrollBarPointerState,
   ScrollAreaProps,
   ScrollBarGeometry,
   ScrollBarModel,
   ScrollBarOptions,
+  ScrollBarVisibility,
 } from "./scroll-area.ts";
+export { createScrollBarGeometry, createScrollBarPointerState } from "./scroll-area.ts";
+export type { ScrollBarOrientation, ScrollBarPartStyles, ScrollBarProps } from "./scrollbar.ts";
 export {
   DEFAULT_SPLIT_PANE_BREAKPOINT,
   DEFAULT_SPLIT_PANE_COLUMNS,
