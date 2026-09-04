@@ -207,19 +207,19 @@ func DecodeEventBatch(bytes []byte) (EventBatch, error) {
 	if len(bytes) < 10 {
 		return EventBatch{}, truncated(0, 10, len(bytes))
 	}
-	if string(bytes[:4]) != "SYTE" {
+	if string(bytes[:4]) != EventMagic {
 		return EventBatch{}, eventError(EventInvalidMagic, "event batch magic is not SYTE")
 	}
 	revision := Version{
 		Major: binary.LittleEndian.Uint16(bytes[4:6]),
 		Minor: binary.LittleEndian.Uint16(bytes[6:8]),
 	}
-	if revision.Major != 0 || revision.Minor > 4 {
+	if revision.Major != ProtocolMajor || revision.Minor > ProtocolMinor {
 		return EventBatch{}, &EventDecodeError{
 			Code:    EventRevisionUnsupported,
 			Message: fmt.Sprintf("protocol revision %d.%d is not supported", revision.Major, revision.Minor),
 			Actual:  uint64(revision.Minor),
-			Maximum: 4,
+			Maximum: uint64(ProtocolMinor),
 		}
 	}
 	count := int(binary.LittleEndian.Uint16(bytes[8:10]))
@@ -360,7 +360,7 @@ func (r *eventReader) optionalText() (string, bool, int, error) {
 	switch present {
 	case 0:
 		return "", false, 0, nil
-	case 1:
+	case EventTagKey:
 		value, length, err := r.text()
 		return value, true, length, err
 	default:
@@ -483,7 +483,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 			return Event{}, 0, 0, err
 		}
 		event.Phase, err = readEnum(phase, map[byte]KeyPhase{0: KeyPress, 1: KeyRepeat, 2: KeyRelease}, "key phase")
-	case 2:
+	case EventTagPointer:
 		event.Kind = EventPointer
 		event.Target, err = r.optionalTarget()
 		if err != nil {
@@ -535,7 +535,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 		if err == nil && event.Modifiers&^uint16(0x0f) != 0 {
 			err = eventError(EventInvalidValue, "unknown modifier bits")
 		}
-	case 3:
+	case EventTagResize:
 		event.Kind = EventResize
 		event.Columns, err = r.u16()
 		if err != nil {
@@ -545,7 +545,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 		if err == nil && (event.Columns == 0 || event.Rows == 0) {
 			err = eventError(EventInvalidValue, "viewport dimensions must be positive")
 		}
-	case 4:
+	case EventTagFocus:
 		event.Kind = EventFocus
 		event.Target, err = r.optionalTarget()
 		if err == nil {
@@ -562,7 +562,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 				}
 			}
 		}
-	case 5:
+	case EventTagCommand:
 		event.Kind = EventCommand
 		event.Target, err = r.optionalTarget()
 		if err == nil {
@@ -584,7 +584,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 				event.Outcome, err = readEnum(outcome, map[byte]CommandOutcome{0: CommandAccepted, 1: CommandRejected, 2: CommandCancelled}, "command outcome")
 			}
 		}
-	case 6:
+	case EventTagDiagnostic:
 		event.Kind = EventDiagnostic
 		event.Target, err = r.optionalTarget()
 		if err == nil {
@@ -606,7 +606,7 @@ func (r *eventReader) readEvent() (Event, int, int, error) {
 			textBytes += detailBytes
 			diagnosticBytes = textBytes
 		}
-	case 7:
+	case EventTagLifecycle:
 		event.Kind = EventLifecycle
 		event.Session, err = r.u64()
 		if err == nil && event.Session == 0 {
