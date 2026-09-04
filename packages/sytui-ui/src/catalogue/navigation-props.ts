@@ -41,3 +41,22 @@ export const KEYMAP_PROPS = [
   "protocol",
 ] as const;
 export const KEYMAP_EXAMPLE = Object.freeze({ items: [], columns: 80 });
+export const KEY_HINT_PROPS = [
+  "route",
+  "routes",
+  "hints",
+  "commandId",
+  "label",
+  "description",
+  "protocol",
+  "platform",
+  "available",
+  "disabled",
+  "separator",
+  "unavailableLabel",
+  "maxRoutes",
+  "wrap",
+  "noColor",
+  "columns",
+  "partStyles",
+] as const;
