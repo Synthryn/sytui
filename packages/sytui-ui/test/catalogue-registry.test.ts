@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.11" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.12" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -142,6 +142,35 @@ describe("versioned component catalogue", () => {
       "noMotion",
     ]);
     expect(catalogueProps("Image")).toEqual(catalogueProps("Media"));
+    expect(catalogueProps("RichTextBlocks")).toEqual([
+      "blocks",
+      "label",
+      "selectable",
+      "selection",
+      "search",
+      "columns",
+      "gap",
+      "wrap",
+      "noColor",
+      "partStyles",
+    ]);
+    expect(catalogueProps("Sparkline")).toEqual([
+      "series",
+      "values",
+      "label",
+      "alt",
+      "description",
+      "columns",
+      "width",
+      "min",
+      "max",
+      "mode",
+      "emptyLabel",
+      "showSummary",
+      "customPaint",
+      "forceCell",
+      "partStyles",
+    ]);
   });
 
   it("publishes stable parts, state attributes, events, semantics, and recipe precedence", () => {

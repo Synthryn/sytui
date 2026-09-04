@@ -402,6 +402,10 @@ export * from "./media.ts";
 export type { RadioProps } from "./controls.ts";
 export type { RadioGroupItem, RadioGroupProps } from "./radio-group.ts";
 export * from "./rich-text.ts";
+export * from "./rich-text-blocks.ts";
+export * from "./rich-text-block-model.ts";
+export * from "./catalogue/sparkline.ts";
+export * from "./catalogue/chart-model.ts";
 export {
   commandPaletteItemsFromInspection,
   filterCommandPaletteItems,

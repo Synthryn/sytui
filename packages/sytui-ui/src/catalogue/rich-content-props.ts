@@ -98,3 +98,32 @@ export const GAUGE_PROPS = [
   "reducedMotion",
   "noMotion",
 ] as const;
+export const RICH_TEXT_BLOCK_PROPS = [
+  "blocks",
+  "label",
+  "selectable",
+  "selection",
+  "search",
+  "columns",
+  "gap",
+  "wrap",
+  "noColor",
+  "partStyles",
+] as const;
+export const SPARKLINE_PROPS = [
+  "series",
+  "values",
+  "label",
+  "alt",
+  "description",
+  "columns",
+  "width",
+  "min",
+  "max",
+  "mode",
+  "emptyLabel",
+  "showSummary",
+  "customPaint",
+  "forceCell",
+  "partStyles",
+] as const;

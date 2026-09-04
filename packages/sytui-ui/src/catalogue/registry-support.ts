@@ -75,6 +75,8 @@ const SEMANTICS: Readonly<
   LogViewer: ["log", "listitem", "status"],
   Media: ["region"],
   Gauge: ["progressbar"],
+  RichTextBlocks: ["document", "list", "listitem", "region"],
+  Sparkline: ["chart"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -112,6 +114,8 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   ScrollBar: ["root", "track", "thumb", "corner"],
   CodeBlock: ["root", "line", "lineNumber", "token"],
   Gauge: ["root"],
+  RichTextBlocks: ["root", "paragraph", "list", "item", "marker", "quote"],
+  Sparkline: ["root", "plot", "summary"],
 });
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({
