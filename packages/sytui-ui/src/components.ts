@@ -113,6 +113,7 @@ export type {
   ListPartStyles,
   ListItem,
   ListProps,
+  MenuPartStyles,
   NavbarProps,
   PanelProps,
   PopoverProps,

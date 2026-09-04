@@ -253,7 +253,7 @@ export function tooltipContentSemantics(options: TooltipContentSemanticsOptions)
     name: options.semantics?.name ?? `${options.label} details`,
     value: options.content,
     description: options.semantics?.description ?? TOOLTIP_DISMISSAL_DESCRIPTION,
-    live: options.semantics?.live ?? (options.reducedMotion === true ? "off" : "polite"),
+    live: options.semantics?.live ?? "polite",
     ...(relationships === undefined ? {} : { relationships }),
   };
 }

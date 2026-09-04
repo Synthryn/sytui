@@ -15,6 +15,12 @@ import { Text } from "./controls.ts";
 import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { Popover } from "./overlays.ts";
+import {
+  tooltipContentSemantics,
+  tooltipTriggerSemantics,
+  type TooltipTimingController,
+} from "./tooltip.ts";
 import {
   boundedCount,
   boundedDividerLength,
@@ -576,6 +582,8 @@ export interface TooltipProps extends UICommonProps {
   readonly content: string;
   readonly label?: string;
   readonly open?: boolean;
+  readonly controller?: TooltipTimingController;
+  readonly reducedMotion?: boolean;
   readonly openCommandId?: string;
   readonly closeCommandId?: string;
 }
@@ -588,6 +596,8 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
     content: sourceContent,
     label: sourceLabel = "tooltip",
     open = false,
+    controller,
+    reducedMotion,
     openCommandId = "tooltip.open",
     closeCommandId = "tooltip.close",
     bindings,
@@ -596,6 +606,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
   } = props;
   const label = boundedText(sourceLabel, MAX_PHASE2_LABEL_LENGTH, "tooltip");
   const content = boundedText(sourceContent, MAX_PHASE2_VALUE_LENGTH, "tooltip unavailable");
+  const resolvedOpen = controller?.snapshot.open ?? open;
   const contentId = id === undefined ? undefined : `${String(id)}:content`;
   const trigger = NativeView(
     cleanProps({
@@ -606,25 +617,18 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
         disabled: false,
         focusable: true,
       }),
-      semantics: withRole(
-        withRelationships(
-          withExpanded({ name: label }, open),
-          contentId === undefined ? [] : [contentId],
-        ),
-        "button",
-        label,
-      ),
+      semantics: tooltipTriggerSemantics({ label, contentId, open: resolvedOpen }),
       bindings:
         bindings ??
         actionBindings(
-          open ? closeCommandId : openCommandId,
-          `${open ? "close" : "show"} ${label}`,
+          resolvedOpen ? closeCommandId : openCommandId,
+          `${resolvedOpen ? "close" : "show"} ${label}`,
           false,
           ["Enter", " "],
         ),
     }),
   );
-  const contentSurface = open
+  const contentSurface = resolvedOpen
     ? NativeView(
         cleanProps({
           ...(contentId === undefined ? {} : { id: contentId }),
@@ -636,14 +640,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
             width: fraction(1),
             overflow: "clip",
           }),
-          semantics: withRole(
-            withRelationships(
-              { name: `${label} details`, value: content, live: "polite" },
-              id === undefined ? [] : [id],
-            ),
-            "status",
-            `${label} details`,
-          ),
+          semantics: tooltipContentSemantics({ label, content, triggerId: id, reducedMotion }),
           bindings: [
             createActionBinding({
               commandId: closeCommandId,
@@ -660,7 +657,20 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
   return NativeView(
     cleanProps({
       ...rest,
-      children: contentSurface === undefined ? trigger : [trigger, contentSurface],
+      children:
+        contentSurface === undefined
+          ? trigger
+          : [
+              trigger,
+              Popover({
+                open: true,
+                anchorId: id,
+                dismissible: false,
+                label: `${label} placement`,
+                style: { interaction: { focusable: false } },
+                children: contentSurface,
+              }),
+            ],
       label,
       style: mergeLayout(rest.style, {
         direction: "column",
