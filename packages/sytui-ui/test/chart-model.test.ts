@@ -417,6 +417,32 @@ describe("chart series, domain, and scale model", () => {
     expect(elementText(filtered)).toContain("more points omitted");
     expect(elementText(filtered).includes(String.fromCharCode(27))).toBe(false);
   });
+
+  it("sanitizes every tabular fragment, including ANSI, C0/C1, and bidi controls", () => {
+    const model = normalizeChart(
+      [
+        {
+          id: "series\u001b[31m",
+          label: "series\u001b[31m",
+          kind: "line",
+          points: [{ label: "point\n\u202e\u0000", value: 1 }],
+        },
+        { id: "other", label: "other", kind: "line", points: [{ value: 2 }] },
+      ],
+      { maxPoints: 1 },
+    );
+    const fallback = chartTabularFallback(model, {
+      valueSuffix: "\u009b31m",
+      filteredLabel: "filtered\n\u202e",
+    });
+
+    expect(fallback).toBe("series/point���: 1�31m\nfiltered��");
+    expect(fallback.split("\n").join("").split("").some(isUnsafeChartControl)).toBe(false);
+    expect(fallback).not.toContain("\u001b");
+    expect(chartTabularFallback(normalizeChart({ series: [] }), { emptyLabel: "\u001b[31m" })).toBe(
+      "no data",
+    );
+  });
 });
 
 function firstSeries(model: ReturnType<typeof normalizeChart>) {
@@ -428,4 +454,17 @@ function firstSeries(model: ReturnType<typeof normalizeChart>) {
 function elementText(element: UIElement): string {
   const own = typeof element.props.text === "string" ? element.props.text : "";
   return `${own}${element.children.map((child) => elementText(child)).join("")}`;
+}
+
+function isUnsafeChartControl(character: string): boolean {
+  const code = character.charCodeAt(0);
+  return (
+    code <= 0x1f ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x061c ||
+    code === 0x200e ||
+    code === 0x200f ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069)
+  );
 }

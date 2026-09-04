@@ -14,6 +14,7 @@ import { withResponsiveColumns } from "../responsive.ts";
 import {
   decimateChartModel,
   normalizeChart,
+  sanitizeChartText,
   type ChartDataState,
   type ChartModel,
   type ChartSeriesInput,
@@ -70,7 +71,12 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
     ...rest
   } = props;
   const safeColumns = boundedColumns(columns);
-  const model = chartModel(sourceModel, sourceSeries, sourcePoints, label, rest.id);
+  const safeLabel = sanitizeChartText(label, 256, "chart");
+  const safeValueSuffix = sanitizeChartText(valueSuffix, 256);
+  const safeEmptyLabel = sanitizeChartText(emptyLabel, 256, "no data");
+  const safeInvalidLabel = sanitizeChartText(invalidLabel, 256, "invalid data");
+  const safeFilteredLabel = sanitizeChartText(filteredLabel, 256, "filtered data");
+  const model = chartModel(sourceModel, sourceSeries, sourcePoints, safeLabel, rest.id);
   const boundedModel = decimateChartModel(model, { maxInputPoints, maxOutputPoints });
   const normalized = renderPoints(boundedModel);
   const observedMax = normalized.reduce((maximum, point) => Math.max(maximum, point.value), 0);
@@ -78,41 +84,41 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
   const compact = safeColumns < NARROW_COLUMNS;
   const barWidth = chartBarWidth(safeColumns, width);
   const state = boundedModel.state ?? boundedModel.status;
-  const statusRows = chartStatusRows(state, emptyLabel, invalidLabel);
+  const statusRows = chartStatusRows(state, safeEmptyLabel, safeInvalidLabel);
   const rows =
     statusRows ??
     (normalized.length === 0
-      ? [Text({ text: emptyLabel, tone: "muted" })]
+      ? [Text({ text: safeEmptyLabel, tone: "muted" })]
       : [
           ...normalized.map((point, index) =>
             chartPoint(point, {
               compact,
               barWidth,
               scale,
-              valueSuffix,
+              valueSuffix: safeValueSuffix,
               showValues,
               ownerId: rest.id,
               index,
             }),
           ),
-          ...(state === "filtered" ? [Text({ text: filteredLabel, tone: "muted" })] : []),
+          ...(state === "filtered" ? [Text({ text: safeFilteredLabel, tone: "muted" })] : []),
         ]);
   const summary =
     statusRows !== undefined
-      ? chartStatusText(state, emptyLabel, invalidLabel)
+      ? chartStatusText(state, safeEmptyLabel, safeInvalidLabel)
       : normalized
-          .map((point) => `${point.label}: ${chartPointRenderText(point, valueSuffix)}`)
-          .concat(state === "filtered" ? [filteredLabel] : [])
+          .map((point) => `${point.label}: ${chartPointRenderText(point, safeValueSuffix)}`)
+          .concat(state === "filtered" ? [safeFilteredLabel] : [])
           .join(", ");
   return NativeView(
     cleanProps({
       ...rest,
       children: children === undefined ? rows : [...rows, children],
-      label,
+      label: safeLabel,
       style: mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
       semantics: chartSemantics(
         rest.semantics,
-        label,
+        safeLabel,
         summary,
         normalized
           .map((point, index) => scopedNodeId(rest.id, "chart-point", point.id, index))

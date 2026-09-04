@@ -110,6 +110,15 @@ export interface ChartTabularOptions {
   readonly maxRows?: number;
 }
 
+/** Keep caller text printable before it enters a chart cell or semantic value. */
+export function sanitizeChartText(
+  value: string | undefined,
+  maximum = MAX_CHART_LABEL_LENGTH,
+  fallback = "",
+): string {
+  return boundedText(value, maximum, fallback);
+}
+
 export interface ChartModelLimits {
   readonly maxSeries?: number;
   readonly maxPointsPerSeries?: number;
@@ -305,10 +314,10 @@ export function chartTabularRows(
   model: ChartModel,
   options: ChartTabularOptions = {},
 ): readonly string[] {
-  const valueSuffix = options.valueSuffix ?? "";
-  const emptyLabel = options.emptyLabel ?? "no data";
-  const invalidLabel = options.invalidLabel ?? "invalid data";
-  const filteredLabel = options.filteredLabel ?? "filtered data";
+  const valueSuffix = boundedText(options.valueSuffix, MAX_CHART_LABEL_LENGTH, "");
+  const emptyLabel = boundedText(options.emptyLabel, MAX_CHART_LABEL_LENGTH, "no data");
+  const invalidLabel = boundedText(options.invalidLabel, MAX_CHART_LABEL_LENGTH, "invalid data");
+  const filteredLabel = boundedText(options.filteredLabel, MAX_CHART_LABEL_LENGTH, "filtered data");
   const maxRows = boundedRows(options.maxRows);
   if (model.state === "empty") return Object.freeze([emptyLabel]);
   if (model.state === "invalid") return Object.freeze([invalidLabel]);
@@ -318,7 +327,9 @@ export function chartTabularRows(
   for (const current of series) {
     for (const point of current.points) {
       if (rows.length >= maxRows) break;
-      const label = seriesCount > 1 ? `${current.label}/${point.label}` : point.label;
+      const seriesLabel = boundedText(current.label, MAX_CHART_LABEL_LENGTH, "series");
+      const pointLabel = boundedText(point.label, MAX_CHART_LABEL_LENGTH, "point");
+      const label = seriesCount > 1 ? `${seriesLabel}/${pointLabel}` : pointLabel;
       rows.push(`${label}: ${tabularPointText(point, valueSuffix)}`);
     }
     if (rows.length >= maxRows) break;
@@ -607,11 +618,62 @@ function boundedLimit(value: number | undefined, fallback: number, maximum: numb
 }
 
 function boundedText(value: string | undefined, maximum: number, fallback: string): string {
-  const source = value ?? fallback;
-  if (source.length <= maximum) return source;
-  const bounded = source.slice(0, maximum);
+  const source = sanitizeTerminalText(value ?? fallback);
+  const safe = source.length === 0 && value !== undefined ? sanitizeTerminalText(fallback) : source;
+  if (safe.length <= maximum) return safe;
+  const bounded = safe.slice(0, maximum);
   const code = bounded.charCodeAt(bounded.length - 1);
   return code >= 0xd800 && code <= 0xdbff ? bounded.slice(0, -1) : bounded;
+}
+
+function sanitizeTerminalText(value: string): string {
+  let output = "";
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x1b) {
+      const end = terminalEscapeEnd(value, index);
+      if (end !== null) {
+        index = end;
+        continue;
+      }
+      output += "�";
+      continue;
+    }
+    output += isTerminalControl(code) ? "�" : value.charAt(index);
+  }
+  return output;
+}
+
+function isTerminalControl(code: number): boolean {
+  return (
+    code <= 0x1f ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x061c ||
+    code === 0x200e ||
+    code === 0x200f ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069)
+  );
+}
+
+function terminalEscapeEnd(value: string, start: number): number | null {
+  const next = value.charCodeAt(start + 1);
+  if (next === 0x5b) {
+    for (let index = start + 2; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code >= 0x40 && code <= 0x7e) return index;
+    }
+    return null;
+  }
+  if (next === 0x5d || next === 0x50 || next === 0x58 || next === 0x5e || next === 0x5f) {
+    for (let index = start + 2; index < value.length; index += 1) {
+      const code = value.charCodeAt(index);
+      if (code === 0x07) return index;
+      if (code === 0x1b && value.charCodeAt(index + 1) === 0x5c) return index + 1;
+    }
+    return null;
+  }
+  return next >= 0x40 && next <= 0x5f ? start + 1 : null;
 }
 
 function finiteValue(value: ChartPointValue): number | null {
