@@ -419,6 +419,7 @@ class RetainedPixelSurface implements PixelSurface {
       );
       if (result.kind !== "raster")
         throw new TypeError("exact Kitty replacement returned a fallback");
+      binding.adapter.commitReplace(current, receipt);
       commitPixelSurfaceReplacement(this, binding, current, receipt, record);
       this.#nativeReceipt = receipt;
       this.#current = FREEZE({ ...next, rgba: null });

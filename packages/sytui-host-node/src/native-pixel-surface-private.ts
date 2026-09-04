@@ -12,6 +12,12 @@ export interface NativePixelSurfaceCapability {
   readonly sessionGeneration: string;
 }
 
+/** Native acknowledgement that a prepared replacement became the owner. */
+export interface NativePixelSurfaceSwapAcknowledgement {
+  readonly prepared: true;
+  readonly committed: true;
+}
+
 /** Adapter captured only while constructing a verified native session. */
 export interface NativePixelSurfaceSessionAdapter {
   readonly sessionIdentity: object;
@@ -20,6 +26,10 @@ export interface NativePixelSurfaceSessionAdapter {
   readonly isDisposed: () => boolean;
   readonly admit: (request: PixelSurfaceNativeRequest) => unknown;
   readonly replace: (receipt: object, request: PixelSurfaceNativeRequest) => unknown;
+  readonly commitReplace: (
+    receipt: object,
+    replacement: object,
+  ) => NativePixelSurfaceSwapAcknowledgement;
   readonly cleanup: (receipt: object) => unknown;
   readonly abort: (receipt: object) => void;
 }
@@ -39,15 +49,31 @@ export function createNativePixelSurfaceAdapter(
   invalidNativeArtifact: NativeArtifactFailure,
   disposedError: () => Error,
 ): NativePixelSurfaceSessionAdapter | undefined {
-  const capability = method(value, "pixel_surface_capability", "pixelSurfaceCapability");
-  const admit = method(value, "admit_pixel_surface", "admitPixelSurface");
-  const replace = method(value, "replace_pixel_surface", "replacePixelSurface");
-  const cleanup = method(value, "cleanup_pixel_surface", "cleanupPixelSurface");
-  const abort = method(value, "abort_pixel_surface", "abortPixelSurface");
+  const capability = firstMethod(value, ["pixel_surface_capability", "pixelSurfaceCapability"]);
+  const admit = firstMethod(value, ["admit_pixel_surface", "admitPixelSurface"]);
+  const replace = firstMethod(value, [
+    "prepare_replace_pixel_surface",
+    "prepareReplacePixelSurface",
+    "prepare_pixel_surface_replacement",
+    "preparePixelSurfaceReplacement",
+    "replace_pixel_surface",
+    "replacePixelSurface",
+  ]);
+  const commitReplace = firstMethod(value, [
+    "commit_pixel_surface_swap",
+    "commitPixelSurfaceSwap",
+    "commit_pixel_surface_replacement",
+    "commitPixelSurfaceReplacement",
+    "commit_replace_pixel_surface",
+    "commitReplacePixelSurface",
+  ]);
+  const cleanup = firstMethod(value, ["cleanup_pixel_surface", "cleanupPixelSurface"]);
+  const abort = firstMethod(value, ["abort_pixel_surface", "abortPixelSurface"]);
   if (
     !isFunction(capability) ||
     !isFunction(admit) ||
     !isFunction(replace) ||
+    !isFunction(commitReplace) ||
     !isFunction(cleanup) ||
     !isFunction(abort) ||
     sessionIdentity === undefined
@@ -88,6 +114,17 @@ export function createNativePixelSurfaceAdapter(
     replace: (receipt: object, request: PixelSurfaceNativeRequest): unknown => {
       if (isDisposed()) throw disposedError();
       return Reflect.apply(replace, value, [receipt, request]);
+    },
+    commitReplace: (
+      receipt: object,
+      replacement: object,
+    ): NativePixelSurfaceSwapAcknowledgement => {
+      if (isDisposed()) throw disposedError();
+      return exactSwapAcknowledgement(
+        Reflect.apply(commitReplace, value, [receipt, replacement]),
+        artifactPath,
+        invalidNativeArtifact,
+      );
     },
     sessionIdentity,
   });
@@ -159,11 +196,10 @@ function nativeLimit(
   artifactPath: string,
   invalidNativeArtifact: NativeArtifactFailure,
 ): number {
-  const candidate = method(
-    value,
+  const candidate = firstMethod(value, [
     "pixel_surface_max_resident_bytes",
     "pixelSurfaceMaxResidentBytes",
-  );
+  ]);
   const result = isFunction(candidate)
     ? Reflect.apply(candidate, value, [])
     : candidate === undefined
@@ -178,9 +214,12 @@ function nativeLimit(
   return result ?? 64 * 1024 * 1024;
 }
 
-function method(value: NativeSessionValue, key: string, alternate: string): unknown {
-  const first = ownValueOrUndefined(value, key);
-  return first === undefined ? ownValueOrUndefined(value, alternate) : first;
+function firstMethod(value: NativeSessionValue, keys: readonly string[]): unknown {
+  for (const key of keys) {
+    const candidate = ownValueOrUndefined(value, key);
+    if (candidate !== undefined) return candidate;
+  }
+  return undefined;
 }
 
 function ownValueOrUndefined(value: object, key: string): unknown {
@@ -211,6 +250,34 @@ function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown
 
 function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
   return typeof value === "function";
+}
+
+function exactSwapAcknowledgement(
+  value: unknown,
+  artifactPath: string,
+  invalidNativeArtifact: NativeArtifactFailure,
+): NativePixelSurfaceSwapAcknowledgement {
+  if (!isPlainRecord(value)) {
+    throw invalidNativeArtifact(
+      "the native pixel surface replacement acknowledgement was malformed",
+      artifactPath,
+    );
+  }
+  const keys = Reflect.ownKeys(value);
+  const prepared = ownValue(value, "prepared");
+  const committed = ownValue(value, "committed");
+  if (
+    keys.length !== 2 ||
+    !keys.every((key) => key === "prepared" || key === "committed") ||
+    prepared !== true ||
+    committed !== true
+  ) {
+    throw invalidNativeArtifact(
+      "the native pixel surface replacement acknowledgement was not a prepared committed swap",
+      artifactPath,
+    );
+  }
+  return FREEZE({ committed: true, prepared: true });
 }
 
 function isObjectLike(value: unknown): value is object {

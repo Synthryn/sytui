@@ -1,6 +1,7 @@
 import type { PixelSurface } from "@sytui/core";
 import {
   bindPixelSurfaceNativeSession,
+  commitPixelSurfaceCleanup,
   issuePixelSurfaceCleanupReceipt,
   issuePixelSurfaceNativeReceipt,
   isPixelSurfaceNativeReceiptFresh,
@@ -132,6 +133,9 @@ export function createNativePixelSurfaceSession(
       const current = requireHost(host);
       return cleanupNative(current, surface, receipt);
     },
+    commitReplace: (receipt, replacement): void => {
+      requireHost(host).native.commitReplace(receipt, replacement);
+    },
     currentCapability: (): NativePixelSurfaceCapability => native.currentCapability(),
     isDisposed: (): boolean => native.isDisposed() || session.isDisposed(),
     maxResidentBytes: native.maxResidentBytes,
@@ -172,7 +176,7 @@ export function createNativePixelSurfaceSession(
   };
   HOST_SESSIONS.set(token, host);
   NATIVE_SESSIONS.set(session, token);
-  bindNativePixelSurfaceRecovery(session, () => recoverPending(host));
+  bindNativePixelSurfaceRecovery(session, () => recoverPending(host, undefined, true));
   return token;
 }
 
@@ -287,7 +291,11 @@ function abortNative(
   }
 }
 
-function recoverPending(host: HostPixelSurfaceSession, surface?: object): void {
+function recoverPending(
+  host: HostPixelSurfaceSession,
+  surface?: object,
+  includeCleanups = false,
+): void {
   for (const pending of host.pending) {
     if (surface !== undefined && pending.surface !== surface) continue;
     try {
@@ -296,6 +304,19 @@ function recoverPending(host: HostPixelSurfaceSession, surface?: object): void {
       host.pending.delete(pending);
     } catch {
       throw new Error("native pixel surface rollback remains pending");
+    }
+  }
+  if (includeCleanups) recoverCleanups(host, surface);
+}
+
+function recoverCleanups(host: HostPixelSurfaceSession, surface?: object): void {
+  for (const cleanup of host.cleanups) {
+    if (surface !== undefined && cleanup.surface !== surface) continue;
+    try {
+      const token = cleanupNative(host, cleanup.surface, cleanup.receipt);
+      commitPixelSurfaceCleanup(token, cleanup.surface, cleanup.binding);
+    } catch {
+      throw new Error("native pixel surface cleanup remains pending");
     }
   }
 }

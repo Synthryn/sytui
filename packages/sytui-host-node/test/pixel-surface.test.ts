@@ -34,6 +34,7 @@ interface TestDriver {
   maxResidentBytes: number;
   admit: (request: PixelSurfaceNativeRequest) => unknown;
   replace: (receipt: object, request: PixelSurfaceNativeRequest) => unknown;
+  commitReplace: (receipt: object, replacement: object) => unknown;
   cleanup: (receipt: object) => unknown;
   abort: (receipt: object) => void;
 }
@@ -129,6 +130,7 @@ function driver(overrides: Partial<TestDriver> = {}): TestDriver {
     admit: (request) => ({ output: raster(request), receipt: Object.freeze({}) }),
     capability: { profile: "kitty", sessionGeneration: "7", state: "supported" },
     cleanup: () => Object.freeze({}),
+    commitReplace: () => Object.freeze({ committed: true, prepared: true }),
     maxResidentBytes: 64,
     replace: (_receipt, request) => ({ output: raster(request), receipt: Object.freeze({}) }),
     ...overrides,
@@ -142,6 +144,8 @@ function loaded(driverValue: TestDriver): NativeSessionHandle {
     abort_pixel_surface: (receipt: object) => driverValue.abort(receipt),
     admit_pixel_surface: (request: PixelSurfaceNativeRequest) => driverValue.admit(request),
     cleanup_pixel_surface: (receipt: object) => driverValue.cleanup(receipt),
+    commit_pixel_surface_replacement: (receipt: object, replacement: object) =>
+      driverValue.commitReplace(receipt, replacement),
     commit: () => acknowledgement,
     commit_custom_paint: () => acknowledgement,
     drainEvents: () => [],
@@ -326,6 +330,27 @@ describe("native pixel-surface facade", () => {
     expect(nativePixelSurfaceResidentBytes(limitedNative.session)).toBe(8);
   });
 
+  it("requires a native prepared and committed swap acknowledgement", () => {
+    const commitReplace = vi.fn<TestDriver["commitReplace"]>(() => ({
+      committed: false,
+      prepared: true,
+    }));
+    const abort = vi.fn<TestDriver["abort"]>();
+    const value = surface();
+    const native = bound(value, driver({ abort, commitReplace }));
+    expect(value.admit()).toMatchObject({ ok: true });
+    expect(
+      value.replace({ frame: 2, resource: { generation: 2, id: value.resource.id }, rgba }),
+    ).toMatchObject({ ok: false });
+    expect(commitReplace).toHaveBeenCalledTimes(1);
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(value.admitted).toMatchObject({
+      kind: "raster",
+      resource: { resource: { generation: 1 } },
+    });
+    expect(nativePixelSurfaceResidentBytes(native.session)).toBe(8);
+  });
+
   it("retains the old receipt while a replacement rollback is retried", () => {
     const abort = vi
       .fn<TestDriver["abort"]>()
@@ -400,6 +425,25 @@ describe("native pixel-surface facade", () => {
     expect(cleanup).toHaveBeenCalledTimes(2);
     expect(nativePixelSurfaceResidentBytes(native.session)).toBe(0);
   });
+
+  it.each(["close", "dispose"] as const)(
+    "retries failed cleanup before the native session %s",
+    (operation) => {
+      const cleanup = vi
+        .fn<TestDriver["cleanup"]>()
+        .mockImplementationOnce(() => {
+          throw new Error("cleanup unavailable");
+        })
+        .mockImplementationOnce(() => Object.freeze({}));
+      const value = surface();
+      const native = bound(value, driver({ cleanup }));
+      expect(value.admit()).toMatchObject({ ok: true });
+      expect(value.dispose()).toMatchObject({ ok: false });
+      native.native[operation]();
+      expect(cleanup).toHaveBeenCalledTimes(2);
+      expect(native.native.isDisposed()).toBe(true);
+    },
+  );
 
   it("counts pending reservations during reentrant admission", () => {
     const second = surface();
