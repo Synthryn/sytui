@@ -3,7 +3,7 @@
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "59769c885bbc6e3ccb178e2b6b69d8f5fda47dc6bb4fc012ad5e3bbf148fac8f",
+  "lockfileSha256": "a4063817475e9ca216e9fae81151d9a514e91786c9175e8d9dcaf03f517470cf",
   "licenseSourceManifest": {
     "path": "packages/sytui-host-node/native-license-sources.json",
     "sha256": "401350a0e0a48de9716153e2c2268f29ab4c68fc1b9452ab18c4ffa0c609b62a",
@@ -282,7 +282,7 @@
       "authors": [],
       "repository": "https://github.com/rust-lang/libc",
       "dependencies": [],
-      "features": ["std"],
+      "features": ["default", "std"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -734,7 +734,8 @@
         "full",
         "parsing",
         "printing",
-        "proc-macro"
+        "proc-macro",
+        "visit-mut"
       ],
       "licenseFiles": [
         {
@@ -937,5 +938,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "8b1117ae6b2c5707c9aa5bf5fd3b1d84084c5bb3e8daa71231300e535b16ab5a"
+  "inventorySha256": "4055682114c94885fa1755728625068d755e6365a8baa646f31158cc6c81e5a1"
 }

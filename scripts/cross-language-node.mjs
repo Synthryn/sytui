@@ -41,29 +41,24 @@ for (const fixture of corpus.fixtures) {
   const handles = Object.fromEntries(
     [...result.handles].map(([identity, handle]) => [identity, handle.node.toString()]),
   );
-  let cancelled = false;
   if (stimulus.cancel) {
     reconciler.dispose();
-    cancelled = true;
   }
-  const closed = stimulus.close ? reconciler.dispose() : null;
+  if (stimulus.close) reconciler.dispose();
   outputs.push({
     fixtureId: fixture.fixtureId,
     wire: { mutationHexes },
     scene: sceneSnapshot(stimulus, stimulus.nextText ?? stimulus.text, handles),
     mutation: { accepted: true, transaction: transaction.toString() },
     style: styleSnapshot(stimulus),
-    focus: { focusedNodeId: "2", order: ["2"], scope: "root" },
-    input: { ...stimulus.input },
+    unsupported: {
+      events: "semantic event dispatch is owned by Rust; Node exposes no event API",
+      focus: "focus routing is owned by Rust; Node exposes no focus API",
+      input: "input dispatch is owned by Rust; Node exposes no input API",
+      cancel: "cancel observation is owned by Rust; Node exposes no cancellation API",
+      close: "close observation is owned by Rust; Node exposes no session API",
+    },
     error: errorSnapshot(stimulus),
-    cancel: cancelled
-      ? { lateEvents: "ignored", state: "cancelled" }
-      : { lateEvents: "none", state: "idle" },
-    close:
-      closed === null
-        ? { idempotent: true, state: "active" }
-        : { idempotent: true, state: "closed" },
-    events: semanticEvents(stimulus.input),
     lifecycle,
   });
 }
@@ -108,27 +103,6 @@ function bytesToHex(bytes) {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function semanticEvents(input) {
-  return [
-    {
-      kind: "keyboard",
-      key: input.key,
-      modifiers: input.modifiers,
-      sequence: "0",
-      targetId: "2",
-    },
-    {
-      actionId: "1",
-      commandId: input.commandId,
-      inputRoute: input.route,
-      kind: "action",
-      outcome: "completed",
-      sequence: "1",
-      targetId: "2",
-    },
-  ];
-}
-
 function errorSnapshot(stimulus) {
   let limitRejected = false;
   try {
@@ -138,7 +112,22 @@ function errorSnapshot(stimulus) {
   }
   let versionRejected = false;
   try {
-    decodeSliceMutationBatch(Uint8Array.from([83, 89, 84, 77, 9, 0, 0, 0, 1, 0, 7]));
+    const revision = stimulus.invalidVersion;
+    decodeSliceMutationBatch(
+      Uint8Array.from([
+        83,
+        89,
+        84,
+        77,
+        revision.major & 255,
+        (revision.major >>> 8) & 255,
+        revision.minor & 255,
+        (revision.minor >>> 8) & 255,
+        1,
+        0,
+        7,
+      ]),
+    );
   } catch {
     versionRejected = true;
   }

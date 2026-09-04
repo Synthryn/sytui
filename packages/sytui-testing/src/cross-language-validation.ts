@@ -29,8 +29,12 @@ import {
 import type { ScenarioRunnerResult } from "./types.ts";
 
 interface CanonicalOutput {
-  readonly hashes: Readonly<Record<CrossLanguageField, string>>;
+  readonly hashes: Readonly<Record<CrossLanguageField, string | null>>;
 }
+
+const MAX_JSON_NODES = 65_536;
+const MAX_JSON_UTF8_BYTES = 4 * 1_048_576;
+const MAX_JSON_STRING_BYTES = 1_048_576;
 
 export function validateCrossLanguageCorpus(
   value: unknown,
@@ -119,9 +123,9 @@ export function canonicalOutput(
   if (!hasExactKeys(value, CROSS_LANGUAGE_FIELDS)) {
     return malformedCorpus("adapter output contains unknown or missing artifacts");
   }
-  const hashes: Record<string, string> = {};
+  const hashes: Record<string, string | null> = {};
   for (const field of CROSS_LANGUAGE_FIELDS) {
-    const artifact = canonicalValue(value[field], field);
+    const artifact = canonicalValue(value[field], field, true);
     if (!artifact.ok) return artifact;
     hashes[field] = artifact.value;
   }
@@ -131,10 +135,30 @@ export function canonicalOutput(
 export function canonicalExpected(
   value: CrossLanguageExpected,
 ): ScenarioRunnerResult<CanonicalOutput> {
-  return canonicalOutput(value);
+  if (!isRecord(value)) return malformedCorpus("expected output must be an object");
+  if (!hasExactKeys(value, CROSS_LANGUAGE_FIELDS)) {
+    return malformedCorpus("expected output contains unknown or missing artifacts");
+  }
+  const hashes: Record<string, string | null> = {};
+  for (const field of CROSS_LANGUAGE_FIELDS) {
+    const artifact = canonicalValue(value[field], field, false);
+    if (!artifact.ok) return artifact;
+    hashes[field] = artifact.value;
+  }
+  return scenarioSuccess(Object.freeze({ hashes: Object.freeze(hashes) }));
 }
 
-function canonicalValue(value: unknown, field: CrossLanguageField): ScenarioRunnerResult<string> {
+function canonicalValue(
+  value: unknown,
+  field: CrossLanguageField,
+  allowUnsupported: boolean,
+): ScenarioRunnerResult<string | null> {
+  if (!boundedJson(value)) return malformedCorpus(`adapter artifact ${field} exceeds bounds`);
+  if (isUnsupportedArtifact(value)) {
+    return allowUnsupported
+      ? scenarioSuccess(null)
+      : malformedCorpus(`expected artifact ${field} cannot be unsupported`);
+  }
   const normalized = normalizeJsonValue(value);
   if (!normalized.ok) return malformedCorpus(`adapter artifact ${field} is not JSON-compatible`);
   if (!boundedJson(normalized.value))
@@ -672,34 +696,66 @@ function utf8Bytes(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function boundedJson(
+function isUnsupportedArtifact(
   value: unknown,
-  depth = 24,
-  budget = 65_536,
-  active = new WeakSet<object>(),
+): value is Readonly<{ readonly reason: string; readonly unsupported: true }> {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["reason", "unsupported"]) &&
+    value.unsupported === true &&
+    typeof value.reason === "string" &&
+    value.reason.length > 0 &&
+    utf8Bytes(value.reason) <= 256
+  );
+}
+
+function boundedJson(value: unknown): boolean {
+  return visitBoundedJson(
+    value,
+    24,
+    {
+      nodes: MAX_JSON_NODES,
+      utf8Bytes: MAX_JSON_UTF8_BYTES,
+    },
+    new WeakSet<object>(),
+  );
+}
+
+function visitBoundedJson(
+  value: unknown,
+  depth: number,
+  budget: { nodes: number; utf8Bytes: number },
+  active: WeakSet<object>,
 ): boolean {
-  if (depth < 0 || budget <= 0) return false;
+  if (depth < 0 || budget.nodes <= 0) return false;
+  budget.nodes -= 1;
   if (value === null || typeof value === "boolean" || typeof value === "number") return true;
-  if (typeof value === "string") return utf8Bytes(value) <= 1_048_576;
+  if (typeof value === "string") {
+    const bytes = utf8Bytes(value);
+    if (bytes > MAX_JSON_STRING_BYTES || bytes > budget.utf8Bytes) return false;
+    budget.utf8Bytes -= bytes;
+    return true;
+  }
   if (Array.isArray(value)) {
-    if (value.length > 4_096) return false;
-    if (active.has(value)) return false;
+    if (value.length > 4_096 || active.has(value)) return false;
     active.add(value);
     try {
-      return value.every((entry) => boundedJson(entry, depth - 1, budget - 1, active));
+      return value.every((entry) => visitBoundedJson(entry, depth - 1, budget, active));
     } finally {
       active.delete(value);
     }
   }
   if (!isRecord(value)) return false;
   const keys = Object.keys(value);
-  if (keys.length > 256) return false;
-  if (active.has(value)) return false;
+  if (keys.length > 256 || active.has(value)) return false;
   active.add(value);
   try {
-    return keys.every(
-      (key) => utf8Bytes(key) <= 256 && boundedJson(value[key], depth - 1, budget - 1, active),
-    );
+    return keys.every((key) => {
+      const keyBytes = utf8Bytes(key);
+      if (keyBytes > 256 || keyBytes > budget.utf8Bytes) return false;
+      budget.utf8Bytes -= keyBytes;
+      return visitBoundedJson(value[key], depth - 1, budget, active);
+    });
   } finally {
     active.delete(value);
   }

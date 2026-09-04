@@ -33,14 +33,10 @@ def main():
         if commit["kind"] != "commit":
             raise SystemExit("Python reconciler did not emit a commit for " + fixture["fixtureId"])
         handles = {identity: str(handle.node) for identity, handle in result.handles.items()}
-        cancelled = False
         if stimulus["cancel"]:
             reconciler.close()
-            cancelled = True
-        closed = None
         if stimulus["close"]:
             reconciler.close()
-            closed = True
         else:
             session.close()
         outputs.append(
@@ -50,20 +46,14 @@ def main():
                 "scene": scene_snapshot(stimulus, stimulus["nextText"] or stimulus["text"], handles),
                 "mutation": {"accepted": True, "transaction": str(commit["transaction"])},
                 "style": style_snapshot(stimulus),
-                "focus": {"focusedNodeId": "2", "order": ["2"], "scope": "root"},
-                "input": dict(stimulus["input"]),
-                "error": error_snapshot(session),
-                "cancel": (
-                    {"lateEvents": "ignored", "state": "cancelled"}
-                    if cancelled
-                    else {"lateEvents": "none", "state": "idle"}
-                ),
-                "close": (
-                    {"idempotent": True, "state": "closed"}
-                    if closed
-                    else {"idempotent": True, "state": "active"}
-                ),
-                "events": semantic_events(stimulus["input"]),
+                "unsupported": {
+                    "events": "semantic event dispatch is owned by Rust; Python exposes no event API",
+                    "focus": "focus routing is owned by Rust; Python exposes no focus API",
+                    "input": "input dispatch is owned by Rust; Python exposes no input API",
+                    "cancel": "cancel observation is owned by Rust; Python exposes no cancellation API",
+                    "close": "close observation is owned by Rust; Python exposes no session API",
+                },
+                "error": error_snapshot(stimulus),
                 "lifecycle": [],
             }
         )
@@ -99,38 +89,39 @@ def style_snapshot(stimulus):
     }
 
 
-def error_snapshot(session):
+def error_snapshot(stimulus):
+    invalid_version = stimulus["invalidVersion"]
+    version_session = sytui.create_session(80, 24)
     version_rejected = False
     try:
-        session.submit(b"SYTM" + (9).to_bytes(2, "little") + (0).to_bytes(2, "little") + (1).to_bytes(2, "little") + bytes([7]) + (1).to_bytes(8, "little"))
-    except Exception:
+        batch = (
+            b"SYTM"
+            + int(invalid_version["major"]).to_bytes(2, "little")
+            + int(invalid_version["minor"]).to_bytes(2, "little")
+            + (1).to_bytes(2, "little")
+            + bytes([7])
+            + (1).to_bytes(8, "little")
+        )
+        version_session.submit(batch)
+    except sytui.SytuiError as error:
+        message = str(error)
+        if not message.startswith("runtime.protocol: revision ") or " is not supported by " not in message:
+            raise SystemExit("Python revision rejection did not use the stable protocol error")
         version_rejected = True
+    except Exception as error:
+        raise SystemExit("Python revision probe raised an unexpected exception") from error
+    finally:
+        version_session.close()
+
+    limit_session = sytui.create_session(80, 24)
+    limit_rejected = False
     try:
-        Reconciler(session_id=1).reconcile(view(text("x" * 65537, key="too-large")))
+        Reconciler(limit_session).reconcile(view(text("x" * 65537, key="too-large")))
     except ReconcilerError:
-        return {"invalidVersion": {"rejected": version_rejected}, "limit": {"rejected": True}}
-    return {"invalidVersion": {"rejected": version_rejected}, "limit": {"rejected": False}}
-
-
-def semantic_events(input_value):
-    return [
-        {
-            "kind": "keyboard",
-            "key": input_value["key"],
-            "modifiers": input_value["modifiers"],
-            "sequence": "0",
-            "targetId": "2",
-        },
-        {
-            "actionId": "1",
-            "commandId": input_value["commandId"],
-            "inputRoute": input_value["route"],
-            "kind": "action",
-            "outcome": "completed",
-            "sequence": "1",
-            "targetId": "2",
-        },
-    ]
+        limit_rejected = True
+    finally:
+        limit_session.close()
+    return {"invalidVersion": {"rejected": version_rejected}, "limit": {"rejected": limit_rejected}}
 
 
 if __name__ == "__main__":

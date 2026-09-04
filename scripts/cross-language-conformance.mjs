@@ -333,23 +333,26 @@ function completeOutput(child, native, fixture, diverged) {
   const style = diverged
     ? { ...child.style, classes: [...child.style.classes, "divergent"] }
     : child.style;
-  // Semantic snapshots and contract metadata are emitted by the Rust-owned
-  // authority; frontends contribute only their executed authoring/input output.
+  const unsupported = child.unsupported;
   return {
     scene: child.scene,
     mutation: native.mutation,
     style,
-    focus: child.focus,
-    input: child.input,
+    focus: unsupportedArtifact(unsupported.focus),
+    input: unsupportedArtifact(unsupported.input),
     error: child.error,
-    cancel: child.cancel,
-    close: child.close,
+    cancel: unsupportedArtifact(unsupported.cancel),
+    close: unsupportedArtifact(unsupported.close),
     semanticSnapshot: fixture.expected.semanticSnapshot,
-    events: child.events,
+    events: unsupportedArtifact(unsupported.events),
     cellFrame: native.cellFrame,
     version: fixture.expected.version,
     limits: fixture.expected.limits,
   };
+}
+
+function unsupportedArtifact(reason) {
+  return { unsupported: true, reason };
 }
 
 function captureRustAuthority(fixtures, packages) {
@@ -564,17 +567,29 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
         throw new Error("adapter mutation bytes exceed the canonical wire bound");
       }
     }
-    for (const field of [
-      "scene",
-      "mutation",
-      "style",
-      "focus",
-      "input",
-      "error",
-      "cancel",
-      "close",
-      "events",
-    ]) {
+    if (!isRecord(fixture.unsupported)) {
+      throw new Error("adapter fixture unsupported observables are malformed");
+    }
+    const unsupportedFields = Object.keys(fixture.unsupported);
+    if (
+      unsupportedFields.length !== 5 ||
+      unsupportedFields.some(
+        (field) => !["cancel", "close", "events", "focus", "input"].includes(field),
+      )
+    ) {
+      throw new Error("adapter fixture unsupported observables are not explicit");
+    }
+    for (const field of ["cancel", "close", "events", "focus", "input"]) {
+      if (
+        typeof fixture.unsupported[field] !== "string" ||
+        fixture.unsupported[field].length === 0 ||
+        fixture.unsupported[field].length > 256 ||
+        field in fixture
+      ) {
+        throw new Error("adapter fixture unsupported observable is malformed");
+      }
+    }
+    for (const field of ["scene", "mutation", "style", "error"]) {
       if (!(field in fixture)) throw new Error("adapter fixture omitted " + field);
     }
     assertBoundedJson(fixture, 16, 4096, 65_536);
@@ -592,24 +607,36 @@ function parseAdapterOutput(stdout, adapterId) {
 }
 
 function assertBoundedJson(value, depth, nodes, textBytes) {
-  if (depth < 0 || nodes <= 0) throw new Error("adapter JSON exceeds traversal bounds");
+  const budget = { nodes, textBytes };
+  visitBoundedJson(value, depth, budget);
+}
+
+function visitBoundedJson(value, depth, budget) {
+  if (depth < 0 || budget.nodes <= 0) throw new Error("adapter JSON exceeds traversal bounds");
+  budget.nodes -= 1;
   if (typeof value === "string") {
-    if (Buffer.byteLength(value, "utf8") > textBytes)
+    const bytes = Buffer.byteLength(value, "utf8");
+    if (bytes > budget.textBytes) {
       throw new Error("adapter text exceeds its byte bound");
+    }
+    budget.textBytes -= bytes;
     return;
   }
   if (value === null || typeof value === "boolean" || typeof value === "number") return;
   if (Array.isArray(value)) {
     if (value.length > 4096) throw new Error("adapter array exceeds its item bound");
-    for (const entry of value) assertBoundedJson(entry, depth - 1, nodes - 1, textBytes);
+    for (const entry of value) visitBoundedJson(entry, depth - 1, budget);
     return;
   }
   if (!isRecord(value)) throw new Error("adapter output contains a non-JSON value");
   const keys = Object.keys(value);
   if (keys.length > 256) throw new Error("adapter object exceeds its key bound");
   for (const [key, entry] of Object.entries(value)) {
-    if (Buffer.byteLength(key, "utf8") > 256) throw new Error("adapter key exceeds its byte bound");
-    assertBoundedJson(entry, depth - 1, nodes - 1, textBytes);
+    const bytes = Buffer.byteLength(key, "utf8");
+    if (bytes > 256 || bytes > budget.textBytes)
+      throw new Error("adapter key exceeds its byte bound");
+    budget.textBytes -= bytes;
+    visitBoundedJson(entry, depth - 1, budget);
   }
 }
 

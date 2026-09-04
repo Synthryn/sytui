@@ -90,25 +90,17 @@ func main() {
 		for identity, handle := range result.Handles {
 			handles[identity] = fmt.Sprintf("%d", handle.Node)
 		}
-		cancelled := false
 		if boolValue(stimulus["cancel"]) {
 			if err := session.Close(); err != nil {
 				fatal("cancel %s: %v", fixtureID, err)
 			}
-			cancelled = true
 		}
-		closed := false
 		if boolValue(stimulus["close"]) {
 			if err := session.Close(); err != nil {
 				fatal("close %s: %v", fixtureID, err)
 			}
-			closed = true
 		}
 		_ = runtimeOwner.Close()
-		inputValue, ok := stimulus["input"].(map[string]any)
-		if !ok {
-			fatal("input stimulus is malformed for %s", fixtureID)
-		}
 		outputs = append(outputs, map[string]any{
 			"fixtureId": fixtureID,
 			"wire": map[string]any{
@@ -120,16 +112,14 @@ func main() {
 				"transaction": fmt.Sprintf("%d", commit.Transaction),
 			},
 			"style": styleSnapshot(stimulus),
-			"focus": map[string]any{
-				"focusedNodeId": "2",
-				"order":         []string{"2"},
-				"scope":         "root",
+			"unsupported": map[string]any{
+				"events": "semantic event dispatch is owned by Rust; Go exposes no event API",
+				"focus":  "focus routing is owned by Rust; Go exposes no focus API",
+				"input":  "input dispatch is owned by Rust; Go exposes no input API",
+				"cancel": "cancel observation is owned by Rust; Go exposes no cancellation API",
+				"close":  "close observation is owned by Rust; Go exposes no session API",
 			},
-			"input":  copyMap(inputValue),
-			"error":  errorSnapshot(),
-			"cancel": cancelSnapshot(cancelled),
-			"close":  closeSnapshot(closed),
-			"events": semanticEvents(inputValue),
+			"error": errorSnapshot(stimulus),
 		})
 	}
 	encode(map[string]any{"adapterId": "go", "language": "go", "fixtures": outputs})
@@ -172,9 +162,13 @@ func styleSnapshot(stimulus map[string]any) map[string]any {
 	}
 }
 
-func errorSnapshot() map[string]any {
+func errorSnapshot(stimulus map[string]any) map[string]any {
+	invalidVersion := stimulus["invalidVersion"].(map[string]any)
 	_, versionErr := sytui.EncodeMutationBatch(sytui.MutationBatch{
-		Revision:   sytui.Version{Major: 9, Minor: 0},
+		Revision: sytui.Version{
+			Major: uint16(numberValue(invalidVersion["major"])),
+			Minor: uint16(numberValue(invalidVersion["minor"])),
+		},
 		Operations: []sytui.Mutation{{Kind: sytui.MutationTagCommit, Transaction: 1}},
 	})
 	reconciler, err := sytui.NewReconciler(sytui.ReconcilerOptions{SessionID: 1})
@@ -189,41 +183,6 @@ func errorSnapshot() map[string]any {
 	}
 }
 
-func semanticEvents(input map[string]any) []map[string]any {
-	return []map[string]any{
-		{
-			"kind":      "keyboard",
-			"key":       stringValue(input["key"]),
-			"modifiers": input["modifiers"],
-			"sequence":  "0",
-			"targetId":  "2",
-		},
-		{
-			"actionId":   "1",
-			"commandId":  stringValue(input["commandId"]),
-			"inputRoute": stringValue(input["route"]),
-			"kind":       "action",
-			"outcome":    "completed",
-			"sequence":   "1",
-			"targetId":   "2",
-		},
-	}
-}
-
-func cancelSnapshot(cancelled bool) map[string]any {
-	if cancelled {
-		return map[string]any{"lateEvents": "ignored", "state": "cancelled"}
-	}
-	return map[string]any{"lateEvents": "none", "state": "idle"}
-}
-
-func closeSnapshot(closed bool) map[string]any {
-	if closed {
-		return map[string]any{"idempotent": true, "state": "closed"}
-	}
-	return map[string]any{"idempotent": true, "state": "active"}
-}
-
 func merge(defaults, overrides map[string]any) map[string]any {
 	result := make(map[string]any, len(defaults)+len(overrides))
 	for key, value := range defaults {
@@ -235,20 +194,20 @@ func merge(defaults, overrides map[string]any) map[string]any {
 	return result
 }
 
-func copyMap(value map[string]any) map[string]any {
-	result := make(map[string]any, len(value))
-	for key, entry := range value {
-		result[key] = entry
-	}
-	return result
-}
-
 func stringValue(value any) string {
 	text, ok := value.(string)
 	if !ok {
 		return ""
 	}
 	return text
+}
+
+func numberValue(value any) float64 {
+	number, ok := value.(float64)
+	if !ok {
+		return 0
+	}
+	return number
 }
 
 func nullableString(value any) *string {

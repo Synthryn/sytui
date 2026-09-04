@@ -274,7 +274,7 @@ export function defaultAuthority(): CrossLanguageAuthority {
 }
 
 interface CanonicalOutput {
-  readonly hashes: Readonly<Record<string, string>>;
+  readonly hashes: Readonly<Record<string, string | null>>;
 }
 
 function collectAdapterOutputs(
@@ -363,7 +363,7 @@ function appendDifferences(
   for (const field of CROSS_LANGUAGE_FIELDS) {
     const expectedHash = expected.hashes[field];
     const receivedHash = received.hashes[field];
-    if (expectedHash === receivedHash) continue;
+    if (receivedHash === null || expectedHash === null || expectedHash === receivedHash) continue;
     target.push(
       Object.freeze({
         adapterId,

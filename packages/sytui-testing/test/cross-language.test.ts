@@ -11,6 +11,7 @@ import {
   type CrossLanguageCorpus,
   type CrossLanguageExpected,
 } from "../src/index.ts";
+import { canonicalOutput } from "../src/cross-language-validation.ts";
 
 const corpusUrl = new URL("../../../spec/sytui/cross-language-corpus.json", import.meta.url);
 
@@ -122,6 +123,26 @@ describe("cross-language conformance corpus", () => {
     const result = runCrossLanguageConformance([adapter("rust", "rust")], corpus.fixtures, {
       authority: { ...corpus.authority, coreRevision: "0.9" },
     });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_SCENARIO_INVALID" },
+    });
+  });
+
+  it("rejects wide sibling trees before canonical hashing", () => {
+    const corpus = readCorpus();
+    const wide = Array.from({ length: 4_096 }, () => Array.from({ length: 16 }, () => null));
+    const result = canonicalOutput({ ...corpus.defaults, events: wide });
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_SCENARIO_INVALID" },
+    });
+  });
+
+  it("rejects aggregate UTF-8 bytes even when each sibling is bounded", () => {
+    const corpus = readCorpus();
+    const wide = Array.from({ length: 4_096 }, () => "x".repeat(1_025));
+    const result = canonicalOutput({ ...corpus.defaults, events: wide });
     expect(result).toMatchObject({
       ok: false,
       error: { code: "SYTUI_SCENARIO_INVALID" },
