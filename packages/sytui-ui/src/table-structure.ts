@@ -1,4 +1,9 @@
-import { View as NativeView, type UIElement, type UIKey } from "@sytui/jsx";
+import {
+  ScrollArea as NativeScrollArea,
+  View as NativeView,
+  type UIElement,
+  type UIKey,
+} from "@sytui/jsx";
 
 import {
   cells,
@@ -26,6 +31,9 @@ export interface TableBodyOptions {
   readonly surfaceDisabled: boolean;
   readonly visibleRows: readonly TableProps["rows"][number][];
   readonly visibleSeparators: readonly UIElement[];
+  readonly offsetColumn: number;
+  readonly offsetRow: number;
+  readonly scrollable: boolean;
 }
 
 export function tableBody(options: TableBodyOptions): UIElement {
@@ -40,6 +48,9 @@ export function tableBody(options: TableBodyOptions): UIElement {
     surfaceDisabled,
     visibleRows,
     visibleSeparators,
+    offsetColumn,
+    offsetRow,
+    scrollable,
   } = options;
   const rowIds = visibleRows
     .map((row, offset) => scopedNodeId(ownerId, "table-row", row.id, rangeStart + offset))
@@ -50,26 +61,43 @@ export function tableBody(options: TableBodyOptions): UIElement {
   const lifecycleIds = lifecycle
     .map((state) => elementId(state))
     .filter((id): id is NonNullable<typeof id> => id !== undefined);
-  return NativeView(
+  const props = cleanProps({
+    ...(bodyId === undefined ? {} : { id: bodyId }),
+    label: `${label} body`,
+    className: partStyles?.body?.className,
+    children:
+      rowChildren.length === 0
+        ? lifecycle
+        : [...tableBodyRows(rowChildren, visibleSeparators), ...lifecycle],
+    style: mergeInteraction(
+      mergeUIStyle(
+        mergeLayout(undefined, { direction: "column", overflow: "clip" }),
+        partStyles?.body?.style,
+      ),
+      { disabled: surfaceDisabled, focusable: false },
+    ),
+    semantics: withRole(
+      withRelationships(undefined, [...rowIds, ...separatorIds, ...lifecycleIds]),
+      "region",
+      `${label} body`,
+    ),
+  });
+  if (!scrollable) return NativeView(props);
+  return NativeScrollArea(
     cleanProps({
-      ...(bodyId === undefined ? {} : { id: bodyId }),
-      label: `${label} body`,
-      className: partStyles?.body?.className,
-      children:
-        rowChildren.length === 0
-          ? lifecycle
-          : [...tableBodyRows(rowChildren, visibleSeparators), ...lifecycle],
+      ...props,
+      offsetColumn,
+      offsetRow,
       style: mergeInteraction(
         mergeUIStyle(
-          mergeLayout(undefined, { direction: "column", overflow: "clip" }),
+          mergeLayout(undefined, {
+            direction: "column",
+            height: fraction(1),
+            overflow: "scroll",
+          }),
           partStyles?.body?.style,
         ),
         { disabled: surfaceDisabled, focusable: false },
-      ),
-      semantics: withRole(
-        withRelationships(undefined, [...rowIds, ...separatorIds, ...lifecycleIds]),
-        "region",
-        `${label} body`,
       ),
     }),
   );
@@ -96,6 +124,11 @@ export function elementId(element: UIElement): UIKey | undefined {
     : undefined;
 }
 
+export function boundedTableOffset(value: number): number {
+  if (!Number.isSafeInteger(value)) return 0;
+  return Math.min(1_000_000, Math.max(0, value));
+}
+
 export interface TableSeparatorOptions {
   readonly label: string;
   readonly ownerId: UIKey;
@@ -103,10 +136,11 @@ export interface TableSeparatorOptions {
   readonly rows: readonly TableProps["rows"][number][];
   readonly rangeStart: number;
   readonly partStyles: TablePartStyles | undefined;
+  readonly width?: ReturnType<typeof cells> | ReturnType<typeof fraction>;
 }
 
 export function tableSeparators(options: TableSeparatorOptions): readonly UIElement[] {
-  const { label, ownerId, headerId, rows, rangeStart, partStyles } = options;
+  const { label, ownerId, headerId, rows, rangeStart, partStyles, width } = options;
   if (rows.length === 0) return [];
   const separators: UIElement[] = [
     tableSeparator(
@@ -117,6 +151,7 @@ export function tableSeparators(options: TableSeparatorOptions): readonly UIElem
       headerId,
       scopedNodeId(ownerId, "table-row", rows[0]?.id, rangeStart),
       partStyles,
+      width,
     ),
   ];
   for (let offset = 1; offset < rows.length; offset += 1) {
@@ -132,6 +167,7 @@ export function tableSeparators(options: TableSeparatorOptions): readonly UIElem
         scopedNodeId(ownerId, "table-row", previous.id, rangeStart + offset - 1),
         scopedNodeId(ownerId, "table-row", current.id, rangeStart + offset),
         partStyles,
+        width,
       ),
     );
   }
@@ -146,6 +182,7 @@ function tableSeparator(
   previousId: UIKey | undefined,
   nextId: UIKey | undefined,
   partStyles: TablePartStyles | undefined,
+  width: ReturnType<typeof cells> | ReturnType<typeof fraction> | undefined,
 ): UIElement {
   const id = scopedNodeId(ownerId, "table-separator", identity, index);
   const relationships = [previousId, nextId].filter(
@@ -159,7 +196,7 @@ function tableSeparator(
     className: partStyles?.separator?.className,
     style: mergeUIStyle(
       mergeLayout(undefined, {
-        width: fraction(1),
+        width: width ?? fraction(1),
         height: cells(0),
         overflow: "clip",
       }),
