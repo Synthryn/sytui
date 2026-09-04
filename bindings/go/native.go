@@ -292,6 +292,43 @@ func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
 	}, nil
 }
 
+// SubmitCellFrame submits one complete external cell-frame snapshot. The
+// frame bytes are borrowed only for the duration of this call and cross cgo
+// once as one coarse buffer.
+func (s *Session) SubmitCellFrame(frame []byte) (CommitReceipt, error) {
+	if uint64(len(frame)) > MaxCellFrameBytes {
+		return CommitReceipt{}, invalidLimit(uint64(len(frame)), MaxCellFrameBytes)
+	}
+	if s == nil {
+		return CommitReceipt{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ptr, err := s.active()
+	if err != nil {
+		return CommitReceipt{}, err
+	}
+	var receipt C.SytuiCommitReceipt
+	var value C.SytuiError
+	status := C.sytui_session_submit_cell_frame(
+		ptr,
+		bytesPointer(frame),
+		C.uint64_t(len(frame)),
+		&receipt,
+		&value,
+	)
+	runtime.KeepAlive(frame)
+	if err := statusError(status, value); err != nil {
+		return CommitReceipt{}, err
+	}
+	return CommitReceipt{
+		Accepted:    receipt.accepted != 0,
+		Woke:        receipt.woke != 0,
+		Queued:      uint32(receipt.queued),
+		Transaction: uint64(receipt.transaction),
+	}, nil
+}
+
 // SubmitBatch is an explicit alias for Submit.
 func (s *Session) SubmitBatch(batch []byte) (CommitReceipt, error) { return s.Submit(batch) }
 
@@ -382,6 +419,35 @@ func (s *Session) DrainOutput(maximum ...uint64) (Output, error) {
 	var output C.SytuiOutput
 	var value C.SytuiError
 	status := C.sytui_session_drain_output(ptr, C.uint64_t(max), &output, &value)
+	if err := statusError(status, value); err != nil {
+		return Output{}, err
+	}
+	result, copyErr := copyOutput(output)
+	releaseErr := releaseOutput(&output)
+	if copyErr != nil {
+		return Output{}, copyErr
+	}
+	if releaseErr != nil {
+		return Output{}, releaseErr
+	}
+	return result, nil
+}
+
+// DrainCellFrame copies the latest retained external cell frame and releases
+// its Rust-owned storage before returning.
+func (s *Session) DrainCellFrame() (Output, error) {
+	if s == nil {
+		return Output{}, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ptr, err := s.active()
+	if err != nil {
+		return Output{}, err
+	}
+	var output C.SytuiOutput
+	var value C.SytuiError
+	status := C.sytui_session_drain_cell_frame(ptr, &output, &value)
 	if err := statusError(status, value); err != nil {
 		return Output{}, err
 	}

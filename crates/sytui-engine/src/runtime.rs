@@ -3,7 +3,8 @@
 //! The facade owns domains and sessions, while [`Engine`] remains the only
 //! retained-scene implementation.  It deliberately has no terminal, binding,
 //! or framework dependency; callers submit the same revisioned protocol
-//! batches used by the existing native boundary.
+//! batches used by the existing native boundary, or a bounded external cell
+//! panel through the separate frame queue.
 //!
 //! ```
 //! use sytui_engine::{Runtime, RuntimeResult};
@@ -519,6 +520,9 @@ struct SessionState {
     events: VecDeque<RuntimeEvent>,
     output: VecDeque<QueuedOutput>,
     output_bytes: usize,
+    cell_frames: VecDeque<QueuedCellFrame>,
+    cell_frame_bytes: usize,
+    last_cell_frame_transaction: Option<TransactionId>,
 }
 
 impl SessionState {
@@ -531,6 +535,9 @@ impl SessionState {
             events: VecDeque::new(),
             output: VecDeque::new(),
             output_bytes: 0,
+            cell_frames: VecDeque::new(),
+            cell_frame_bytes: 0,
+            last_cell_frame_transaction: None,
         }
     }
 }
@@ -542,11 +549,17 @@ struct QueuedOutput {
     offset: usize,
 }
 
+#[derive(Debug)]
+struct QueuedCellFrame {
+    bytes: Vec<u8>,
+    transaction: TransactionId,
+}
+
 /// Direct, synchronous Rust runtime over the retained engine.
 ///
 /// `Runtime` is intentionally synchronous: a successful submission applies
-/// one complete protocol batch, builds its frame, and publishes one event and
-/// output record in order.  This gives Rust callers the same semantic commit
+/// one complete protocol batch or admits one complete external cell frame,
+/// then publishes one event in order. This gives Rust callers the same commit
 /// boundary as the asynchronous Node session without introducing a second
 /// renderer or a binding-owned worker.
 #[derive(Debug)]
@@ -816,6 +829,65 @@ impl Runtime {
         self.submit_batch(session, &batch)
     }
 
+    /// Admit one complete external cell-panel frame without applying it to
+    /// the retained semantic scene.
+    ///
+    /// The caller validates the frame wire before this method is reached. The
+    /// runtime still owns bounded queue admission, transaction ordering, and
+    /// completion metadata so external panels observe the same commit
+    /// boundary as semantic mutation batches.
+    ///
+    /// # Errors
+    ///
+    /// Returns a structured error when the session is stale, the transaction
+    /// is not increasing, the event queue is full, or retained frame bytes
+    /// exceed the output-memory bound.
+    pub fn submit_cell_frame(
+        &mut self,
+        session: SessionHandle,
+        transaction: TransactionId,
+        revision: u64,
+        columns: u16,
+        rows: u16,
+        bytes: &[u8],
+    ) -> RuntimeResult<RuntimeCommitReceipt> {
+        if columns == 0 || rows == 0 {
+            return Err(RuntimeError::InvalidInput("cell frame dimensions must be positive"));
+        }
+        if bytes.is_empty() || bytes.len() > MAX_RUNTIME_OUTPUT_BYTES {
+            return Err(RuntimeError::InvalidInput(
+                "cell frame bytes are outside the runtime bound",
+            ));
+        }
+        let state = self.session_mut(session)?;
+        if state.last_cell_frame_transaction.is_some_and(|last| last >= transaction) {
+            return Err(RuntimeError::InvalidInput("cell frame transaction must increase"));
+        }
+        let maximum_events = usize::from(state.options.limits.max_pending_commits());
+        if state.events.len() >= maximum_events {
+            return Err(RuntimeError::EventQueueFull { maximum: maximum_events });
+        }
+        let actual = state.cell_frame_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
+        if actual > MAX_RUNTIME_OUTPUT_BYTES {
+            return Err(RuntimeError::OutputQueueFull {
+                actual,
+                maximum: MAX_RUNTIME_OUTPUT_BYTES,
+            });
+        }
+        let frame_bytes = bytes.to_vec();
+        let woke = state.events.is_empty();
+        let frame = RuntimeFrame { revision, columns, rows, output_bytes: 0, noop: false };
+        state.cell_frame_bytes = actual;
+        state.cell_frames.push_back(QueuedCellFrame { bytes: frame_bytes, transaction });
+        state.last_cell_frame_transaction = Some(transaction);
+        state.events.push_back(RuntimeEvent {
+            transaction,
+            node_count: state.engine.node_count(),
+            frame,
+        });
+        Ok(RuntimeCommitReceipt { accepted: true, transaction, queued: state.events.len(), woke })
+    }
+
     /// Drain at most `maximum` completed commit events in submission order.
     ///
     /// A zero maximum is a non-consuming empty drain, matching the native
@@ -831,6 +903,27 @@ impl Runtime {
     ) -> RuntimeResult<Vec<RuntimeEvent>> {
         let state = self.session_mut(session)?;
         Ok(state.events.drain(..maximum.min(state.events.len())).collect())
+    }
+
+    /// Drain one complete external cell-panel frame in submission order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError::InvalidSession`] for a stale or unknown handle.
+    pub fn drain_cell_frame(
+        &mut self,
+        session: SessionHandle,
+    ) -> RuntimeResult<Option<RuntimeOutputChunk>> {
+        let state = self.session_mut(session)?;
+        let Some(frame) = state.cell_frames.pop_front() else { return Ok(None) };
+        state.cell_frame_bytes = state.cell_frame_bytes.saturating_sub(frame.bytes.len());
+        let total = frame.bytes.len();
+        Ok(Some(RuntimeOutputChunk {
+            bytes: frame.bytes,
+            transaction: frame.transaction,
+            offset: 0,
+            total,
+        }))
     }
 
     /// Drain at most `maximum` output bytes in transaction order.
