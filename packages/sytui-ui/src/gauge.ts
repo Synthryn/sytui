@@ -103,8 +103,9 @@ export const Gauge: CatalogueComponent<GaugeProps> = (props: GaugeProps): UIElem
     requestedRange === undefined ? [normalized.value, normalized.value] : requestedRange;
   const lower = normalizeValueRange(values[0], normalized.min, normalized.max);
   const upper = normalizeValueRange(values[1], normalized.min, normalized.max);
-  const startRatio = Math.min(lower.ratio, upper.ratio);
-  const endRatio = Math.max(lower.ratio, upper.ratio);
+  const startRatio = requestedRange === undefined ? 0 : Math.min(lower.ratio, upper.ratio);
+  const endRatio =
+    requestedRange === undefined ? normalized.ratio : Math.max(lower.ratio, upper.ratio);
   const safeColumns = boundedColumns(columns);
   const compact = responsiveMode(safeColumns) === "narrow";
   const trackWidthValue = trackWidth(safeColumns, width, compact, showValue);
@@ -115,6 +116,7 @@ export const Gauge: CatalogueComponent<GaugeProps> = (props: GaugeProps): UIElem
       ? formatNumber(normalized.value)
       : `${formatNumber(Math.min(lower.value, upper.value))}–${formatNumber(Math.max(lower.value, upper.value))}`;
   const track = gaugeTrack({
+    compact,
     endRatio,
     noColor,
     orientation,
@@ -143,7 +145,7 @@ export const Gauge: CatalogueComponent<GaugeProps> = (props: GaugeProps): UIElem
           ? {
               direction: "column",
               width: cells(1),
-              height: cells(trackWidthValue),
+              height: cells(track.length),
               overflow: "clip",
             }
           : {
@@ -174,6 +176,7 @@ function gaugeContent(
 }
 
 function gaugeTrack(options: {
+  readonly compact: boolean;
   readonly endRatio: number;
   readonly noColor: boolean;
   readonly orientation: GaugeOrientation;
@@ -188,12 +191,15 @@ function gaugeTrack(options: {
   const lines = Array.from({ length: options.width }, (_, index) =>
     index >= start && index < end ? "#" : ".",
   );
-  const marker = options.noColor && options.tone !== "default" ? ` [${options.tone}]` : "";
+  const marker =
+    options.noColor && !options.compact && options.tone !== "default" ? ` [${options.tone}]` : "";
   if (options.orientation === "vertical") {
     const output = lines.toReversed();
     return marker.length === 0 ? output : [...output, marker];
   }
-  return [`${lines.join("")}${options.showValue ? ` ${options.valueLabel}` : ""}${marker}`];
+  return [
+    `${lines.join("")}${options.showValue && !options.compact ? ` ${options.valueLabel}` : ""}${marker}`,
+  ];
 }
 
 function gaugeDescription(

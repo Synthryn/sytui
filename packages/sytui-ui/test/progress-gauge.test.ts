@@ -51,7 +51,7 @@ describe("Progress and Gauge primitives", () => {
         { value: 75, tone: "danger" },
       ],
       noColor: true,
-      columns: 20,
+      columns: 80,
       label: "memory",
     });
 
@@ -66,6 +66,26 @@ describe("Progress and Gauge primitives", () => {
         description: "20–80 of 0–100; thresholds: warning at 60, danger at 75",
       },
     });
+  });
+
+  it("fills a scalar gauge from the range origin", () => {
+    const gauge = Gauge({ value: 50, min: 0, max: 100, width: 10, columns: 80 });
+    expect(textContent(gauge)).toBe("#####..... 50");
+  });
+
+  it("omits wide suffixes and markers from compact cell tracks", () => {
+    const gauge = Gauge({
+      value: 50,
+      max: 100,
+      width: 20,
+      columns: 20,
+      noColor: true,
+      tone: "danger",
+    });
+    const progress = Progress({ value: 50, width: 20, columns: 20 });
+
+    expect(textContent(gauge)).toHaveLength(20);
+    expect(textContent(progress)).toHaveLength(20);
   });
 
   it("uses vertical cell dimensions and remains bounded at tiny widths", () => {

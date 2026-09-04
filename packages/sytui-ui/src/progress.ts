@@ -113,6 +113,7 @@ export const Progress: CatalogueComponent<ProgressProps> = (props: ProgressProps
   const valueLabel = indeterminate ? "indeterminate" : `${String(Math.round(range.ratio * 100))}%`;
   const track = progressTrack({
     animated: animated && !reducedMotion && !noMotion,
+    compact,
     frame,
     indeterminate,
     orientation,
@@ -136,7 +137,7 @@ export const Progress: CatalogueComponent<ProgressProps> = (props: ProgressProps
           ? {
               direction: "column",
               width: cells(1),
-              height: cells(trackWidthValue),
+              height: cells(track.length),
               overflow: "clip",
             }
           : {
@@ -170,6 +171,7 @@ function progressContent(
 
 function progressTrack(options: {
   readonly animated: boolean;
+  readonly compact: boolean;
   readonly frame: number;
   readonly indeterminate: boolean;
   readonly orientation: ProgressOrientation;
@@ -180,7 +182,7 @@ function progressTrack(options: {
 }): readonly string[] {
   if (options.indeterminate) {
     const track = indeterminateTrack(options.width, options.frame, options.animated);
-    const value = options.showValue ? ` ${options.valueLabel}` : "";
+    const value = options.showValue && !options.compact ? ` ${options.valueLabel}` : "";
     return options.orientation === "vertical"
       ? Array.from(track).concat(options.showValue ? [options.valueLabel] : [])
       : [`${track}${value}`];
@@ -189,7 +191,7 @@ function progressTrack(options: {
   const lines = Array.from({ length: options.width }, (_, index) => (index < filled ? "#" : "."));
   if (options.orientation === "vertical") return lines.toReversed();
   const track = lines.join("");
-  return [`${track}${options.showValue ? ` ${options.valueLabel}` : ""}`];
+  return [`${track}${options.showValue && !options.compact ? ` ${options.valueLabel}` : ""}`];
 }
 
 function indeterminateTrack(width: number, frame: number, animated: boolean): string {
