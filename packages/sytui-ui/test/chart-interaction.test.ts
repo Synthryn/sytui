@@ -474,7 +474,9 @@ function isPropArray(value: UIPropValue | undefined): value is readonly UIPropVa
 }
 
 function propRecord(value: UIPropValue | undefined): Readonly<Record<string, UIPropValue>> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
+  return value !== undefined && typeof value === "object" && value !== null && !isPropArray(value)
+    ? value
+    : null;
 }
 
 function requireLastChild(element: UIElement): UIElement {
