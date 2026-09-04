@@ -37,6 +37,10 @@ use sytui_terminal::{
 };
 
 use crate::custom_paint::NativeCustomPaintMutation;
+use crate::pixel_surface::{
+    NativePixelSurfaceAdmission, NativePixelSurfaceCapability, NativePixelSurfaceReceipt,
+    NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement, PixelSurfaceLedger,
+};
 #[cfg(test)]
 use crate::terminal::OutputDelayHook;
 use crate::terminal::{
@@ -2279,6 +2283,7 @@ fn error_class_name(class: InputErrorClass) -> String {
 #[napi]
 pub struct NativeSession {
     pub(super) state: Arc<Mutex<SessionState>>,
+    pub(super) pixel_surfaces: PixelSurfaceLedger,
     worker: WorkerHandle,
     wake_count: Arc<AtomicU64>,
     pub(super) wake_handler: Arc<Mutex<Option<WakeHandler>>>,
@@ -2401,6 +2406,7 @@ impl NativeSession {
                 trusted_graphics,
             ),
             state,
+            pixel_surfaces: PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id()),
             wake_count: Arc::new(AtomicU64::new(0)),
             wake_handler,
             wake_dispatch,
@@ -2615,6 +2621,7 @@ impl NativeSession {
         }
         self.wake_count.store(0, Ordering::Release);
         self.wake_cleanup_complete.store(true, Ordering::Release);
+        self.pixel_surfaces.clear()?;
         Ok(())
     }
 
@@ -2636,6 +2643,71 @@ impl NativeSession {
         }
         state.ensure_worker_available()?;
         state.ensure_output_synchronized()
+    }
+
+    pub(super) fn pixel_surface_capability_handle(
+        &self,
+    ) -> BindingResult<NativePixelSurfaceCapability> {
+        self.ensure_pixel_surface_available_handle()?;
+        Ok(self.pixel_surfaces.capability())
+    }
+
+    pub(super) fn pixel_surface_max_resident_bytes_handle(&self) -> BindingResult<u32> {
+        self.ensure_pixel_surface_available_handle()?;
+        Ok(self.pixel_surfaces.max_resident_bytes())
+    }
+
+    pub(super) fn admit_pixel_surface_handle(
+        &self,
+        request: NativePixelSurfaceRequest,
+    ) -> BindingResult<NativePixelSurfaceAdmission> {
+        self.ensure_pixel_surface_available_handle()?;
+        self.pixel_surfaces.admit(request)
+    }
+
+    pub(super) fn prepare_replace_pixel_surface_handle(
+        &self,
+        current: &NativePixelSurfaceReceipt,
+        request: NativePixelSurfaceRequest,
+    ) -> BindingResult<NativePixelSurfaceAdmission> {
+        self.ensure_pixel_surface_available_handle()?;
+        self.pixel_surfaces.prepare_replace(current, request)
+    }
+
+    pub(super) fn commit_pixel_surface_replacement_handle(
+        &self,
+        current: &NativePixelSurfaceReceipt,
+        replacement: &NativePixelSurfaceReceipt,
+    ) -> BindingResult<NativePixelSurfaceSwapAcknowledgement> {
+        self.ensure_pixel_surface_available_handle()?;
+        self.pixel_surfaces.commit_replace(current, replacement)
+    }
+
+    pub(super) fn cleanup_pixel_surface_handle(
+        &self,
+        receipt: &NativePixelSurfaceReceipt,
+    ) -> BindingResult<NativePixelSurfaceReceipt> {
+        self.ensure_pixel_surface_available_handle()?;
+        self.pixel_surfaces.cleanup(receipt)
+    }
+
+    pub(super) fn abort_pixel_surface_handle(
+        &self,
+        receipt: &NativePixelSurfaceReceipt,
+    ) -> BindingResult<()> {
+        self.ensure_pixel_surface_available_handle()?;
+        self.pixel_surfaces.abort(receipt)
+    }
+
+    fn ensure_pixel_surface_available_handle(&self) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        state.ensure_worker_available()
     }
 
     pub(super) fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {

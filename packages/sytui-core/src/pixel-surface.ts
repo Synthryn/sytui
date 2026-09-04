@@ -89,6 +89,7 @@ class RetainedPixelSurface implements PixelSurface {
   #admission: PixelSurfaceAdmission | null = null;
   #nativeReceipt: object | null = null;
   #pendingRollback: PendingPixelSurfaceRollback | null = null;
+  #cleanupPending = false;
   #disposed = false;
   #cleanupInvoked = false;
 
@@ -289,6 +290,9 @@ class RetainedPixelSurface implements PixelSurface {
       const binding = pixelSurfaceNativeBinding(this);
       if (binding !== undefined) this.#assertLiveBinding(binding);
       if (binding !== undefined) this.#recoverPending(binding);
+      if (this.#cleanupPending) {
+        return pixelSurfaceFailure(new TypeError("pixel surface cleanup is pending"));
+      }
       if (this.#current.forceCell || binding === undefined) {
         if (this.#nativeReceipt !== null) {
           if (binding === undefined)
@@ -436,11 +440,17 @@ class RetainedPixelSurface implements PixelSurface {
   #cleanupNative(binding: PixelSurfaceNativeSessionBinding): void {
     const current = this.#nativeReceipt;
     if (current === null) return;
-    const cleanup = binding.adapter.cleanup(this, current);
-    if (!isObjectLike(cleanup)) throw new TypeError("pixel surface cleanup receipt was malformed");
-    commitPixelSurfaceCleanup(cleanup, this, binding);
-    this.#nativeReceipt = null;
-    this.#cleanupInvoked = true;
+    try {
+      const cleanup = binding.adapter.cleanup(this, current);
+      if (!isObjectLike(cleanup)) throw new TypeError("pixel surface cleanup receipt was malformed");
+      commitPixelSurfaceCleanup(cleanup, this, binding);
+      this.#nativeReceipt = null;
+      this.#cleanupInvoked = true;
+      this.#cleanupPending = false;
+    } catch (cause: unknown) {
+      this.#cleanupPending = true;
+      throw cause;
+    }
   }
 
   #abortPending(

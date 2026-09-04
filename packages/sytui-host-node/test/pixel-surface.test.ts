@@ -435,10 +435,15 @@ describe("native pixel-surface facade", () => {
           throw new Error("cleanup unavailable");
         })
         .mockImplementationOnce(() => Object.freeze({}));
+      const replace = vi.fn<TestDriver["replace"]>();
       const value = surface();
-      const native = bound(value, driver({ cleanup }));
+      const native = bound(value, driver({ cleanup, replace }));
       expect(value.admit()).toMatchObject({ ok: true });
       expect(value.dispose()).toMatchObject({ ok: false });
+      expect(
+        value.replace({ frame: 2, resource: { generation: 2, id: value.resource.id }, rgba }),
+      ).toMatchObject({ ok: false });
+      expect(replace).not.toHaveBeenCalled();
       native.native[operation]();
       expect(cleanup).toHaveBeenCalledTimes(2);
       expect(native.native.isDisposed()).toBe(true);
