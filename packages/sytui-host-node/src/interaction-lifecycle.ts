@@ -33,7 +33,7 @@ import {
   isKeyRelease,
   keyTextReceipt,
 } from "./interaction-keyboard.ts";
-import { failure, success } from "./interaction-dispatch-support.ts";
+import { createCommandContext, failure, success } from "./interaction-dispatch-support.ts";
 import type {
   InputInteractionAsyncCompositionHandler,
   InputInteractionAsyncCommandHandler,
@@ -466,9 +466,13 @@ export function dispatchInteractionText(
     asyncHandlerConfigured,
     context.focus.state.focusedNodeId,
     context.receipt,
-    context.keyboard.hasCompositeRoutes,
+    (text) => canReplayPrintableBurst(context, text),
+    context.isCurrent,
   );
-  if (result.ok) updateCompositionState(context, event);
+  if (result.ok) {
+    if (!context.isCurrent()) return context.receipt(event, "ignored", false, null, null, null);
+    updateCompositionState(context, event);
+  }
   return result;
 }
 
@@ -495,13 +499,21 @@ export async function dispatchInteractionTextAsync(
     context.focus.state.focusedNodeId,
     context.receipt,
     context.lifecycle,
-    context.keyboard.hasCompositeRoutes,
+    (text) => canReplayPrintableBurst(context, text),
+    context.isCurrent,
   );
   if (!result.ok) return result;
   const afterHandler = assertCurrent(context);
-  if (!afterHandler.ok) return result;
+  if (!afterHandler.ok) return context.receipt(event, "ignored", false, null, null, null);
   updateCompositionState(context, event);
   return result;
+}
+
+function canReplayPrintableBurst(context: LifecycleContext, text: string): boolean {
+  return context.keyboard.canConsumePrintableBurst(
+    Array.from(text).map((key) => ({ key })),
+    createCommandContext(context.focus, "keyboard"),
+  );
 }
 
 export function dispatchInteractionKey(

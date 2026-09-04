@@ -140,17 +140,20 @@ export function dispatchTextEvent(
   asyncHandlerConfigured: boolean,
   focusedNodeId: bigint | null,
   receipt: InteractionReceipt<InputInteractionReceipt>,
-  dispatchPrintableKeys = false,
+  shouldReplayPrintableKeys: (text: string) => boolean = () => false,
+  isCurrent: () => boolean = () => true,
 ): InteractionResult<InputInteractionReceipt> {
   if (!focusedTextInput && event.composition === undefined) {
     const characters = printableCharacters(event.text);
-    if (characters !== null && (dispatchPrintableKeys || characters.length === 1)) {
+    if (characters !== null && (characters.length === 1 || shouldReplayPrintableKeys(event.text))) {
       // Classic terminals coalesce adjacent printable bytes; replay them as
       // strokes only when a composite route can consume the burst.
       let unhandled = "";
       let handledKeyboard: InteractionResult<InputInteractionReceipt> | undefined;
       for (const character of characters) {
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
         const keyboard = dispatchKey(printableKeyEvent({ ...event, text: character }));
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
         if (!keyboard.ok) return keyboard;
         if (keyboard.value.handled) handledKeyboard = keyboard;
         else unhandled += character;
@@ -164,6 +167,7 @@ export function dispatchTextEvent(
           asyncHandlerConfigured,
         );
         if (!handled.ok) return handled;
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
         return receipt(event, "text", handled.value, focusedNodeId, null, null);
       }
     }
@@ -181,15 +185,18 @@ export async function dispatchTextEventAsync(
   focusedNodeId: bigint | null,
   receipt: InteractionReceipt<InputInteractionReceipt>,
   lifecycle?: InputInteractionLifecycle,
-  dispatchPrintableKeys = false,
+  shouldReplayPrintableKeys: (text: string) => boolean = () => false,
+  isCurrent: () => boolean = () => true,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
   if (!focusedTextInput && event.composition === undefined) {
     const characters = printableCharacters(event.text);
-    if (characters !== null && (dispatchPrintableKeys || characters.length === 1)) {
+    if (characters !== null && (characters.length === 1 || shouldReplayPrintableKeys(event.text))) {
       let unhandled = "";
       let handledKeyboard: InteractionResult<InputInteractionReceipt> | undefined;
       for (const character of characters) {
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
         const keyboard = await dispatchKey(printableKeyEvent({ ...event, text: character }));
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
         if (!keyboard.ok) return keyboard;
         if (keyboard.value.handled) handledKeyboard = keyboard;
         else unhandled += character;
@@ -203,6 +210,7 @@ export async function dispatchTextEventAsync(
           lifecycle,
         );
         if (!handled.ok) return handled;
+        if (!isCurrent()) return receipt(event, "ignored", false, null, null, null);
         return receipt(event, "text", handled.value, focusedNodeId, null, null);
       }
     }

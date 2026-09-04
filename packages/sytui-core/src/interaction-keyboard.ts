@@ -119,8 +119,6 @@ export class KeyboardRouter {
   readonly #dispatcher: EventDispatcher;
   readonly #composite: CompositeKeyRouter | null;
   #compositeRevision = -1;
-  #compositeRouteRevision = -1;
-  #hasCompositeRoute = false;
   #compositeScopeKey: string | null = null;
 
   constructor(
@@ -133,21 +131,42 @@ export class KeyboardRouter {
     this.#composite = composite ?? null;
   }
 
-  /** Whether printable text may contain strokes for a composite route. */
-  get hasCompositeRoutes(): boolean {
-    const revision = this.#commands.revision;
-    if (this.#compositeRouteRevision === revision) return this.#hasCompositeRoute;
-    this.#compositeRouteRevision = revision;
-    this.#hasCompositeRoute =
-      this.#composite !== null &&
-      this.#commands
-        .list()
-        .some((definition) =>
-          definition.keyboardRoutes?.some(
-            (route) => (route.sequence ?? route.keys ?? []).length > 1,
-          ),
-        );
-    return this.#hasCompositeRoute;
+  /** Whether the current context has a modifier-free composite route for a burst. */
+  canConsumePrintableBurst(sequence: readonly KeyStroke[], context: CommandContext): boolean {
+    if (
+      this.#composite === null ||
+      sequence.length === 0 ||
+      !this.focusedTargetAvailable(context.focusedNodeId)
+    ) {
+      return false;
+    }
+    const requested = keySignature(sequence);
+    if (!requested.ok) return false;
+    const keyboardContext: CommandContext = { ...context, inputRoute: "keyboard" };
+    for (const definition of this.#commands.list()) {
+      if (!keyboardCommandAllowed(definition, keyboardContext)) continue;
+      for (const binding of definition.keyboardRoutes ?? []) {
+        const route = bindingSequence(binding);
+        if (route.length <= 1) continue;
+        const signature = keySignature(route);
+        if (!signature.ok) continue;
+        if (
+          signature.value !== requested.value &&
+          !signature.value.startsWith(`${requested.value}>`)
+        ) {
+          continue;
+        }
+        if (definition.contextPredicate !== undefined) {
+          try {
+            if (!definition.contextPredicate(keyboardContext)) continue;
+          } catch {
+            continue;
+          }
+        }
+        return true;
+      }
+    }
+    return false;
   }
 
   dispatch(
