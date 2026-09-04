@@ -597,7 +597,7 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
       if (
         typeof fixture.unsupported[field] !== "string" ||
         fixture.unsupported[field].length === 0 ||
-        fixture.unsupported[field].length > 256 ||
+        Buffer.byteLength(fixture.unsupported[field], "utf8") > 256 ||
         field in fixture
       ) {
         throw new Error("adapter fixture unsupported observable is malformed");
