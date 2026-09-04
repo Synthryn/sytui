@@ -5,8 +5,9 @@
 
 use sytui_protocol::{KeyPhase, Modifiers, PointerButton, PointerPhase, SessionId};
 use sytui_terminal::{
-    EventAssemblyError, InputEvent, Key, KeyEvent, TerminalEventAssembler, TerminalInputEvent,
-    TerminalSize,
+    AssembledInput, CellDimensions, EventAssemblyError, InputEvent, Key, KeyEvent, MouseEncoding,
+    ProbeGeneration, TerminalEventAssembler, TerminalInputEvent, TerminalSize,
+    parse_mouse_with_encoding,
 };
 
 fn assembler() -> TerminalEventAssembler {
@@ -68,6 +69,48 @@ fn assembled_sgr_wheel_matches_the_host_direction_and_button_contract() {
         (down_phase, down_button, down_delta),
         (PointerPhase::Wheel, PointerButton::None, 1)
     );
+}
+
+#[test]
+fn pixel_mouse_assembly_converts_current_geometry_and_rejects_stale_geometry() {
+    let mut event_assembler = assembler();
+    event_assembler.set_mouse_geometry(
+        ProbeGeneration::new(0, "0").expect("generation"),
+        CellDimensions::new(8, 16),
+    );
+    let pixel = parse_mouse_with_encoding(b"\x1b[<0;241;129M", MouseEncoding::SgrPixels)
+        .expect("pixel mouse");
+    let input_result = event_assembler
+        .assemble(TerminalInputEvent {
+            session_generation: 0,
+            route_generation: String::from("0"),
+            event: InputEvent::Mouse(pixel),
+        })
+        .expect("pixel event");
+    let AssembledInput::Protocol(events) = input_result else { panic!("expected protocol event") };
+    assert!(matches!(
+        events.as_slice(),
+        [sytui_protocol::SemanticEvent::Pointer { column: 30, row: 8, .. }]
+    ));
+
+    event_assembler.resize_size(TerminalSize::new(80, 24)).expect("resize");
+    let stale = event_assembler.assemble(TerminalInputEvent {
+        session_generation: 0,
+        route_generation: String::from("0"),
+        event: InputEvent::Mouse(pixel),
+    });
+    assert_eq!(stale, Err(EventAssemblyError::PixelGeometryUnavailable));
+
+    event_assembler.set_mouse_geometry(
+        ProbeGeneration::new(1, "0").expect("resized generation"),
+        CellDimensions::new(8, 16),
+    );
+    let resized = event_assembler.assemble(TerminalInputEvent {
+        session_generation: 1,
+        route_generation: String::from("0"),
+        event: InputEvent::Mouse(pixel),
+    });
+    assert!(resized.is_ok());
 }
 
 #[test]
