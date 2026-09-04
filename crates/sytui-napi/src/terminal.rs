@@ -2717,17 +2717,23 @@ mod tests {
         let _ = terminal.take_output(usize::MAX).expect("initial output");
         assert!(
             ledger
-                .publish_authority(commit_epoch, terminal.trusted_pixel_surface_geometry())
+                .complete_authority_operation(
+                    commit_epoch,
+                    terminal.trusted_pixel_surface_geometry(),
+                )
                 .expect("commit publication")
         );
         assert!(ledger.capability().is_ok());
 
-        ledger.clear_authority().expect("timeout invalidation");
+        let timeout_epoch = ledger.invalidate_authority(1).expect("timeout invalidation");
         terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
         terminal.poll_runtime_kitty_replies_now().expect("required reply timeout poll");
         assert!(
             ledger
-                .publish_authority(commit_epoch, terminal.trusted_pixel_surface_geometry())
+                .complete_authority_operation(
+                    timeout_epoch,
+                    terminal.trusted_pixel_surface_geometry(),
+                )
                 .expect("timeout publication")
         );
         assert!(ledger.capability().is_err());

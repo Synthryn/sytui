@@ -1,6 +1,6 @@
 //! Native ownership for capability-gated RGBA pixel surfaces.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, atomic::AtomicU64};
 
 use napi::bindgen_prelude::{ExternalRef, Uint8Array};
@@ -188,6 +188,7 @@ struct PixelSurfaceState {
     next_token: u64,
     resident_bytes: usize,
     authority_epoch: u64,
+    outstanding_authority_operations: BTreeSet<u64>,
     authority: Option<PixelSurfaceAuthority>,
     entries: BTreeMap<u64, SurfaceEntry>,
     cleanup_tombstones: VecDeque<(u64, u64)>,
@@ -208,6 +209,7 @@ impl PixelSurfaceLedger {
                 next_token: 1,
                 resident_bytes: 0,
                 authority_epoch: 0,
+                outstanding_authority_operations: BTreeSet::new(),
                 authority: None,
                 entries: BTreeMap::new(),
                 cleanup_tombstones: VecDeque::new(),
@@ -238,9 +240,11 @@ impl PixelSurfaceLedger {
         let first = state.authority_epoch.checked_add(1).ok_or_else(|| {
             BindingError::invalid_state("pixel surface authority epoch was exhausted")
         })?;
-        state.authority_epoch = state.authority_epoch.checked_add(count).ok_or_else(|| {
+        let last = state.authority_epoch.checked_add(count).ok_or_else(|| {
             BindingError::invalid_state("pixel surface authority epoch was exhausted")
         })?;
+        state.authority_epoch = last;
+        state.outstanding_authority_operations.extend(first..=last);
         state.authority = None;
         Ok(first)
     }
@@ -250,7 +254,7 @@ impl PixelSurfaceLedger {
         Ok(())
     }
 
-    pub(crate) fn publish_authority(
+    pub(crate) fn complete_authority_operation(
         &self,
         epoch: u64,
         geometry: Option<KittyFrameGeometry>,
@@ -259,7 +263,12 @@ impl PixelSurfaceLedger {
         let authority =
             geometry.and_then(|geometry| PixelSurfaceAuthority::try_from(geometry).ok());
         let mut state = self.lock_state()?;
-        if state.authority_epoch != epoch {
+        if !state.outstanding_authority_operations.remove(&epoch) {
+            return Err(BindingError::invalid_state(
+                "pixel surface authority operation was stale or already completed",
+            ));
+        }
+        if !state.outstanding_authority_operations.is_empty() {
             return Ok(false);
         }
         state.authority = authority;
@@ -272,13 +281,18 @@ impl PixelSurfaceLedger {
         geometry: Option<KittyFrameGeometry>,
     ) -> BindingResult<()> {
         let epoch = self.invalidate_authority(1)?;
-        let _ = self.publish_authority(epoch, geometry)?;
+        let _ = self.complete_authority_operation(epoch, geometry)?;
         Ok(())
     }
 
     #[cfg(test)]
     pub(crate) fn authority_epoch_for_test(&self) -> BindingResult<u64> {
         Ok(self.lock_state()?.authority_epoch)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn outstanding_authority_operations_for_test(&self) -> BindingResult<usize> {
+        Ok(self.lock_state()?.outstanding_authority_operations.len())
     }
 
     pub(crate) const fn max_resident_bytes(&self) -> u32 {
@@ -512,6 +526,7 @@ impl PixelSurfaceLedger {
         let mut state = self.lock_state()?;
         state.resident_bytes = 0;
         state.authority = None;
+        state.outstanding_authority_operations.clear();
         state.entries.clear();
         state.cleanup_tombstones.clear();
         Ok(())
@@ -1000,23 +1015,32 @@ mod tests {
     }
 
     #[test]
-    fn stale_authority_epochs_cannot_republish_evidence() {
+    fn authority_publishes_only_after_all_operations_execute() {
         let ledger = PixelSurfaceLedger::new(7);
         let commit = ledger.invalidate_authority(1).expect("commit epoch");
-        assert!(ledger.publish_authority(commit, Some(geometry())).expect("initial publication"));
         let queued = ledger.invalidate_authority(3).expect("queued epochs");
         assert!(
-            !ledger.publish_authority(commit, Some(geometry())).expect("stale commit publication")
+            !ledger
+                .complete_authority_operation(commit, Some(geometry()))
+                .expect("commit publication")
         );
         assert!(
-            !ledger.publish_authority(queued + 1, Some(geometry())).expect("middle publication")
+            !ledger
+                .complete_authority_operation(queued + 2, Some(geometry()))
+                .expect("out-of-order recovery publication")
         );
         assert!(
-            ledger.publish_authority(queued + 2, Some(geometry())).expect("latest publication")
+            !ledger
+                .complete_authority_operation(queued, Some(geometry()))
+                .expect("first queued publication")
         );
-        ledger.clear_authority().expect("stale operation invalidation");
-        assert!(!ledger.publish_authority(queued + 1, Some(geometry())).expect("stale operation"));
-        assert!(ledger.capability().is_err());
+        assert!(
+            ledger
+                .complete_authority_operation(queued + 1, Some(geometry()))
+                .expect("last executed publication")
+        );
+        assert!(ledger.capability().is_ok());
+        assert!(ledger.complete_authority_operation(queued + 1, Some(geometry())).is_err());
     }
 
     #[test]
