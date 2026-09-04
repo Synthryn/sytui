@@ -460,9 +460,16 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     collectionStates,
     { items: [] },
   ),
-  component(Menu, "Menu", "navigation", ["items", "selectedId", "role"], collectionStates, {
-    items: [],
-  }),
+  component(
+    Menu,
+    "Menu",
+    "navigation",
+    ["items", "selectedId", "role", "maxVisibleItems"],
+    collectionStates,
+    {
+      items: [],
+    },
+  ),
   component(
     ContextMenu,
     "ContextMenu",
