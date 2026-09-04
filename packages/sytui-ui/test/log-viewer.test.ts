@@ -58,6 +58,7 @@ describe("LogViewer", () => {
     expect(surface.children[0]?.props.semantics).toMatchObject({
       state: { selected: true },
     });
+    expect(surface.children[0]?.children[0]?.props).toMatchObject({ selectable: true });
   });
 
   it("bounds a forced large materialization and preserves row identity on replacement", () => {

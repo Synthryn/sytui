@@ -182,6 +182,10 @@ const DEFAULT_PALETTE: Required<ChartPaintPalette> = FREEZE({
 
 export const DEFAULT_CHART_PAINT_PALETTE = DEFAULT_PALETTE;
 
+/** PaintIR text is not terminal-selectable; keep its semantic route explicit. */
+export const CHART_PAINT_TEXT_DISCLOSURE =
+  "chart text is rasterized; use the semantic chart summary for copy and search";
+
 /** Render retained PaintIR nodes, or the same deterministic cell fallback. */
 export function renderChartPaint(
   model: ChartModel,
@@ -607,6 +611,19 @@ function paintText(input: TextPaintInput): PaintOutput {
 
 function createPainter(input: PaintInput, payload: "path" | "text" | "solid"): CustomPaintPainter {
   if (input.registry === undefined) throw new TypeError("chart PaintIR registry was unavailable");
+  const text =
+    payload === "text" && "text" in input && typeof input.text === "string"
+      ? input.text
+      : undefined;
+  const semantics =
+    text !== undefined
+      ? {
+          description: CHART_PAINT_TEXT_DISCLOSURE,
+          label: input.label,
+          role: "text" as const,
+          value: text,
+        }
+      : { label: input.label, role: "graphic" as const };
   return createCustomPainter({
     bounds: input.bounds,
     damage: input.damage ?? input.bounds,
@@ -615,7 +632,7 @@ function createPainter(input: PaintInput, payload: "path" | "text" | "solid"): C
     payload,
     registry: input.registry,
     revision: input.revision,
-    semantics: { label: input.label, role: "graphic" },
+    semantics,
   });
 }
 

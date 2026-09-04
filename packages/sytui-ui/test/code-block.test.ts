@@ -85,6 +85,7 @@ describe("SyTUI CodeBlock surface", () => {
     expect(firstLine?.children.some((child) => child.props.className === "fg-accent bold")).toBe(
       true,
     );
+    expect(firstLine?.children.some((child) => child.props.selectable === true)).toBe(true);
     expect(
       surface.children[1]?.children.some((child) => child.props.className === "fg-success"),
     ).toBe(true);

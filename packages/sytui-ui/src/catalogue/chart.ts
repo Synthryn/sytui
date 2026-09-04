@@ -23,6 +23,7 @@ import {
   type ChartPoint as ChartModelPoint,
 } from "./chart-model.ts";
 import {
+  CHART_PAINT_TEXT_DISCLOSURE,
   padChartText,
   renderChartCells,
   truncateChartText,
@@ -184,6 +185,7 @@ export const Chart: CatalogueComponent<ChartProps> = (props: ChartProps): UIElem
         rest.semantics,
         safeLabel,
         visual.summary,
+        visual.disclosure,
         visual.pointRelationships
           ? normalized
               .map((point, index) => scopedNodeId(rest.id, "chart-point", point.id, index))
@@ -284,6 +286,7 @@ interface ChartVisualInput {
 }
 
 interface ChartVisual {
+  readonly disclosure: string | undefined;
   readonly rows: readonly UIElement[];
   readonly summary: string;
   readonly pointRelationships: boolean;
@@ -296,6 +299,7 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
   );
   const cellOnly = input.forceCell || input.profile === "cell";
   const acceptedPaint = cellOnly ? [] : acceptedCustomPaint(input.customPaint);
+  const disclosure = customPaintTextDisclosure(acceptedPaint);
   const hasPaintRequest = input.customPaint !== undefined && input.customPaint !== null;
   const cellHeight = input.height ?? chartFallbackHeight(input.boundedModel, input.maxRows);
   const cellFrame =
@@ -370,10 +374,24 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
           .concat(state === "filtered" ? [input.filteredLabel] : [])
           .join(", ");
   return {
+    disclosure,
     pointRelationships: acceptedPaint.length === 0 && cellFrame === undefined,
     rows,
     summary,
   };
+}
+
+function customPaintTextDisclosure(value: readonly UIElement[]): string | undefined {
+  for (const candidate of value) {
+    try {
+      if (customPaintValueFor(candidate)?.payload.kind === "text") {
+        return CHART_PAINT_TEXT_DISCLOSURE;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
 }
 
 function acceptedCustomPaint(
@@ -500,6 +518,7 @@ function chartSemantics(
   source: UISemantics | undefined,
   label: string,
   summary: string,
+  disclosure: string | undefined,
   pointIds: readonly UIKey[],
 ): UISemantics {
   return {
@@ -507,6 +526,9 @@ function chartSemantics(
     role: "chart",
     name: source?.name ?? label,
     value: source?.value ?? summary,
+    ...(source?.description === undefined && disclosure === undefined
+      ? {}
+      : { description: source?.description ?? disclosure }),
     relationships: appendRelationships(source?.relationships, pointIds),
   };
 }

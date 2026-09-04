@@ -20,6 +20,7 @@ const MAX_LABEL_LENGTH = 128;
 const MAX_VALUE_LENGTH = 512;
 const MAX_DESCRIPTION_LENGTH = 512;
 const DEFAULT_REDACTED_LABEL = "[redacted]";
+const SENSITIVE_VALUE_DISCLOSURE = "sensitive value hidden by policy";
 
 export const MAX_INSPECTOR_ITEMS = MAX_ITEMS;
 export const MAX_INSPECTOR_SECTIONS = MAX_SECTIONS;
@@ -27,6 +28,7 @@ export const MAX_INSPECTOR_DEPTH = MAX_DEPTH;
 export const MAX_INSPECTOR_LABEL_LENGTH = MAX_LABEL_LENGTH;
 export const MAX_INSPECTOR_VALUE_LENGTH = MAX_VALUE_LENGTH;
 export const MAX_INSPECTOR_DESCRIPTION_LENGTH = MAX_DESCRIPTION_LENGTH;
+export const INSPECTOR_SENSITIVE_VALUE_DISCLOSURE = SENSITIVE_VALUE_DISCLOSURE;
 
 export type InspectorValue = string | number | bigint | boolean | null;
 
@@ -90,7 +92,7 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
     sections: boundedCount(maxSections, MAX_SECTIONS),
     depth: boundedCount(maxDepth, MAX_DEPTH),
   };
-  const budget: RenderBudget = { items: 0, sections: 0 };
+  const budget: RenderBudget = { hiddenValues: 0, items: 0, sections: 0 };
   const safeColumns = boundedColumns(columns);
   const mode = responsiveMode(safeColumns);
   const renderOptions: RenderOptions = {
@@ -119,7 +121,13 @@ export const Inspector: CatalogueComponent<InspectorProps> = (props: InspectorPr
       label: safeLabel,
       children: content,
       style: mergeLayout(rest.style, { direction: "column", overflow: "clip" }),
-      semantics: inspectorSemantics(rest.semantics, safeLabel, budget.items, budget.sections),
+      semantics: inspectorSemantics(
+        rest.semantics,
+        safeLabel,
+        budget.items,
+        budget.sections,
+        budget.hiddenValues,
+      ),
     }),
   );
 };
@@ -131,6 +139,7 @@ interface RenderLimits {
 }
 
 interface RenderBudget {
+  hiddenValues: number;
   items: number;
   sections: number;
 }
@@ -166,6 +175,7 @@ function renderItems(
   const rendered: UIElement[] = [];
   for (const [index, item] of [...essential, ...ordinary].entries()) {
     if (budget.items >= options.limits.items) break;
+    if (isHiddenSensitiveValue(item, options.sensitiveValuePolicy)) budget.hiddenValues += 1;
     rendered.push(renderItem(item, options, 0, ownerId, index));
     budget.items += 1;
   }
@@ -301,7 +311,13 @@ function renderItem(
         ...(descriptionText === undefined ? [] : [descriptionText]),
       ],
       style: mergeLayout(undefined, { direction: "column", overflow: "clip" }),
-      semantics: itemSemantics(item, label, value, description),
+      semantics: itemSemantics(
+        item,
+        label,
+        value,
+        description,
+        isHiddenSensitiveValue(item, options.sensitiveValuePolicy),
+      ),
     }),
     ownerId,
     "inspector-item",
@@ -315,14 +331,25 @@ function itemSemantics(
   label: string,
   value: string,
   description: string | undefined,
+  hidden: boolean,
 ): UISemantics {
+  const disclosure = hidden ? SENSITIVE_VALUE_DISCLOSURE : undefined;
   return {
     role: "listitem",
     name: label,
     value,
-    ...(description === undefined ? {} : { description }),
+    ...(description === undefined && disclosure === undefined
+      ? {}
+      : { description: [description, disclosure].filter(isText).join("; ") }),
     ...(item.sensitive === true ? { sensitive: true } : {}),
   };
+}
+
+function isHiddenSensitiveValue(
+  item: InspectorItem,
+  policy: InspectorSensitiveValuePolicy,
+): boolean {
+  return item.sensitive === true && policy !== "show";
 }
 
 function displayValue(item: InspectorItem, options: RenderOptions): string {
@@ -340,13 +367,20 @@ function inspectorSemantics(
   label: string,
   itemCount: number,
   sectionCount: number,
+  hiddenValues: number,
 ): UISemantics {
   const empty = itemCount === 0 && sectionCount === 0;
+  const disclosure =
+    hiddenValues === 0
+      ? undefined
+      : `${String(hiddenValues)} ${hiddenValues === 1 ? "sensitive value" : "sensitive values"} hidden by policy`;
+  const description = [source?.description, disclosure].filter(isText).join("; ");
   return {
     ...source,
     role: "list",
     name: source?.name ?? label,
     value: source?.value ?? (empty ? "no properties" : `${String(itemCount)} properties`),
+    ...(description.length === 0 ? {} : { description }),
   };
 }
 
@@ -383,7 +417,19 @@ function boundText(value: string, maximum: number): string {
 
 function isControlCharacter(value: string): boolean {
   const codePoint = value.codePointAt(0) ?? 0;
-  return codePoint <= 0x1f || codePoint === 0x7f;
+  return (
+    codePoint <= 0x1f ||
+    (codePoint >= 0x7f && codePoint <= 0x9f) ||
+    codePoint === 0x061c ||
+    codePoint === 0x200e ||
+    codePoint === 0x200f ||
+    (codePoint >= 0x202a && codePoint <= 0x202e) ||
+    (codePoint >= 0x2066 && codePoint <= 0x2069)
+  );
+}
+
+function isText(value: string | undefined): value is string {
+  return value !== undefined && value.length > 0;
 }
 
 function childrenToElement(value: UIChild): UIElement {

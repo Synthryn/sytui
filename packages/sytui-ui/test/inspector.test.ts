@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   Inspector,
+  INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
   MAX_INSPECTOR_DEPTH,
   MAX_INSPECTOR_ITEMS,
   type InspectorSection,
@@ -94,6 +95,45 @@ describe("@sytui/ui Inspector", () => {
       true,
     );
     expect(projectUi(shown).nodes.some((node) => node.semantics?.value === secret)).toBe(true);
+  });
+
+  it("keeps ordinary values selectable and discloses hidden sensitive values", () => {
+    const inspector = Inspector({
+      items: [
+        { id: "runtime", label: "runtime", value: "node" },
+        { id: "token", label: "token", value: "secret", sensitive: true },
+      ],
+    });
+    const item = childAt(inspector, 1);
+    const value = item.children[0]?.children[1];
+
+    expect(value?.props).toMatchObject({ selectable: true, text: "[redacted]" });
+    expect(item.props.semantics).toMatchObject({
+      description: INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
+      sensitive: true,
+    });
+    expect(inspector.props.semantics).toMatchObject({
+      description: "1 sensitive value hidden by policy",
+    });
+  });
+
+  it("strips terminal control and bidi characters from inspector disclosures", () => {
+    const inspector = Inspector({
+      items: [
+        {
+          id: "unsafe",
+          label: "na\u009dme\u202E",
+          value: "va\u009d\u2066lue",
+          description: "desc\u0085ription",
+        },
+      ],
+    });
+
+    expect(JSON.stringify(inspector)).not.toMatch(
+      /[\u0080-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u,
+    );
+    expect(JSON.stringify(inspector)).toContain("name");
+    expect(JSON.stringify(inspector)).toContain("value");
   });
 
   it("bounds nested sections and keeps essential items in the bounded projection", () => {

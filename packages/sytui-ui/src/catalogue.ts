@@ -31,6 +31,7 @@ export type { TreeItem, TreeItemState, TreePartStyles, TreeProps } from "./catal
 
 export {
   Inspector,
+  INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
   MAX_INSPECTOR_DEPTH,
   MAX_INSPECTOR_DESCRIPTION_LENGTH,
   MAX_INSPECTOR_ITEMS,

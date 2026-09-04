@@ -53,6 +53,7 @@ describe("Transcript", () => {
     expect(rows(updated).some((row) => row.children.some((child) => child.kind === "text"))).toBe(
       true,
     );
+    expect(rows(updated)[1]?.children[0]?.props.selectable).toBe(true);
     expect(textOf(updated)).toContain("after");
   });
 
