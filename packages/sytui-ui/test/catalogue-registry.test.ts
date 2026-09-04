@@ -222,6 +222,24 @@ describe("versioned component catalogue", () => {
       events: [],
       semantics: ["status"],
     });
+    expect(getCatalogueContract("Chart")).toMatchObject({
+      parts: [
+        "root",
+        "plot",
+        "axes",
+        "axis",
+        "ticks",
+        "tick",
+        "line",
+        "bar",
+        "area",
+        "series",
+        "legend",
+        "summary",
+        "fallback",
+      ],
+      semantics: ["chart", "listitem", "status"],
+    });
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
       props: [
