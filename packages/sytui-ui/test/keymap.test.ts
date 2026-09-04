@@ -6,9 +6,14 @@ import {
   filterKeymapItems,
   formatKeyHint,
   Keymap,
+  keymapItemsFromInspection,
+  MAX_KEYMAP_CONFLICTS,
+  MAX_KEYMAP_KEYWORDS,
+  MAX_KEYMAP_TEXT_LENGTH,
+  type KeymapItem,
   type KeymapInspection,
 } from "../src/keymap.ts";
-import { projectUi } from "./helpers.ts";
+import { childAt, projectUi, semanticRole } from "./helpers.ts";
 
 const context = {
   focusedNodeId: null,
@@ -113,6 +118,18 @@ describe("@sytui/ui Keymap", () => {
     expect(rows.every((node) => node.bindings.length === 0)).toBe(true);
   });
 
+  it("keeps the help region and its grouped rows in a dedicated list hierarchy", () => {
+    const keymap = Keymap({ columns: 80, inspection: inspectionForContext() });
+    const list = keymap.children[1];
+
+    expect(keymap.props.semantics).toMatchObject({ role: "region", name: "keymap help" });
+    expect(list?.props.semantics).toMatchObject({ role: "list", name: "keymap help shortcuts" });
+    expect(list?.children.every((child) => child.props.semantics?.role === "region")).toBe(true);
+    expect(
+      projectUi(keymap).nodes.filter((node) => node.semantics?.role === "listitem"),
+    ).toHaveLength(3);
+  });
+
   it("searches all semantic metadata and marks context-unavailable rows explicitly", () => {
     const keymap = Keymap({
       columns: 80,
@@ -137,6 +154,129 @@ describe("@sytui/ui Keymap", () => {
     expect(
       projectUi(activeOnly).nodes.filter((node) => node.semantics?.role === "listitem"),
     ).toHaveLength(2);
+  });
+
+  it("marks per-command conflict overflow without dropping the command row", () => {
+    const route = {
+      signature: "x",
+      display: "X",
+      sequence: [{ key: "x", modifiers: [] as const }],
+      multiStroke: false,
+    };
+    const inspection: KeymapInspection = {
+      revision: 1,
+      truncated: false,
+      legend: [
+        {
+          commandId: "save",
+          label: "Save",
+          source: "application",
+          layer: "File",
+          targetId: undefined,
+          disabled: false,
+          active: true,
+          routes: [route],
+        },
+      ],
+      diagnostics: Array.from({ length: MAX_KEYMAP_CONFLICTS + 3 }, (_, index) => ({
+        input: "keyboard" as const,
+        signature: `x-${String(index)}`,
+        winner: "save",
+        loser: `other-${String(index)}`,
+        winnerSource: "application" as const,
+        loserSource: "library" as const,
+        kind: "exact" as const,
+      })),
+    };
+
+    const items = keymapItemsFromInspection(inspection, "enhanced");
+    expect(items).toHaveLength(1);
+    expect(items[0]?.conflicts).toHaveLength(MAX_KEYMAP_CONFLICTS + 1);
+    const conflicts = items[0]?.conflicts;
+    expect(conflicts?.[conflicts.length - 1]).toBe("conflicts omitted");
+    expect(
+      projectUi(Keymap({ columns: 80, inspection })).nodes.some(
+        (node) => node.semantics?.name === "Save",
+      ),
+    ).toBe(true);
+  });
+
+  it("bounds hostile caller metadata before filtering, joining, and semantics", () => {
+    const hostile: KeymapItem = {
+      id: "hostile",
+      label: "Hostile",
+      keys: ["Ctrl+H"],
+      context: "context ".repeat(2_000),
+      keywords: Array.from({ length: MAX_KEYMAP_KEYWORDS + 20 }, (_, index) => `keyword-${index}`),
+      conflicts: Array.from(
+        { length: MAX_KEYMAP_CONFLICTS + 20 },
+        (_, index) => `conflict-${index}`,
+      ),
+    };
+    const keymap = Keymap({ columns: 20, items: [hostile], query: "conflict" });
+    const row = projectUi(keymap).nodes.find((node) => node.semantics?.name === "Hostile");
+
+    expect(row?.semantics?.description?.length).toBeLessThanOrEqual(MAX_KEYMAP_TEXT_LENGTH);
+    expect(filterKeymapItems([hostile], "conflict")).toHaveLength(1);
+    expect(keymap.children.every((child) => child.props.semantics?.role !== "listitem")).toBe(true);
+  });
+
+  it("exposes semantic empty and truncation statuses", () => {
+    const keymap = Keymap({
+      columns: 80,
+      inspection: { legend: [], truncated: true },
+    });
+    const list = childAt(keymap, 1);
+    expect(list.children.map(semanticRole)).toEqual(["status", "status"]);
+    expect(list.children[0]?.props.semantics).toMatchObject({
+      name: "keymap help status",
+      value: "no shortcuts",
+    });
+    expect(list.children[1]?.props.semantics).toMatchObject({
+      value: "some shortcuts omitted",
+    });
+  });
+
+  it("reports globally bounded conflict input without hiding displayed commands", () => {
+    const keymap = Keymap({
+      columns: 80,
+      inspection: {
+        legend: [
+          {
+            commandId: "save",
+            label: "Save",
+            source: "application",
+            layer: "File",
+            targetId: undefined,
+            disabled: false,
+            routes: [
+              {
+                signature: "s",
+                display: "S",
+                sequence: [{ key: "s", modifiers: [] }],
+                multiStroke: false,
+              },
+            ],
+          },
+        ],
+        truncated: false,
+        diagnostics: Array.from({ length: 513 }, (_, index) => ({
+          input: "keyboard" as const,
+          signature: `s-${String(index)}`,
+          winner: "save",
+          loser: `other-${String(index)}`,
+          winnerSource: "application" as const,
+          loserSource: "library" as const,
+        })),
+      },
+    });
+    const list = childAt(keymap, 1);
+
+    expect(projectUi(keymap).nodes.some((node) => node.semantics?.name === "Save")).toBe(true);
+    expect(list.children.at(-1)?.props.semantics).toMatchObject({
+      role: "status",
+      value: "some shortcuts omitted",
+    });
   });
 
   it.each([1, 20, 40, 80])("stays cell-safe at %i columns", (columns) => {

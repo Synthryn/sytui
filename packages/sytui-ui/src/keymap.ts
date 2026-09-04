@@ -13,6 +13,7 @@ import {
   fraction,
   mergeInteraction,
   mergeLayout,
+  withRelationships,
   withRole,
   withSelection,
 } from "./component-helpers.ts";
@@ -20,13 +21,15 @@ import { cleanProps, scopedView } from "./component-utils.ts";
 import type { CatalogueComponent } from "./component-types.ts";
 import { filterCommandPaletteItems, type CommandPaletteItem } from "./catalogue/palette.ts";
 import { View as NativeView, type UICommonProps, type UIElement, type UIKey } from "@sytui/jsx";
-import { responsiveMode, boundedColumns } from "./catalogue/shell-policy.ts";
+import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 
 export const DEFAULT_KEYMAP_COLUMNS = 80;
 export const MAX_KEYMAP_COLUMNS = 32_768;
 export const MAX_KEYMAP_ITEMS = 512;
 export const MAX_KEYMAP_ROUTES = 8;
+export const MAX_KEYMAP_CONFLICTS = 8;
+export const MAX_KEYMAP_KEYWORDS = 32;
 export const MAX_KEYMAP_TEXT_LENGTH = 4_096;
 export const MAX_KEYMAP_QUERY_LENGTH = 512;
 export const MAX_KEYMAP_RESULTS = 256;
@@ -142,6 +145,7 @@ export const Keymap: CatalogueComponent<KeymapProps> = (props: KeymapProps): UIE
     ...rest
   } = props;
   const inspection = sourceInspection ?? commandRegistry?.inspect(commandContext);
+  const truncated = inspection !== undefined && inspectionIsTruncated(inspection);
   const sourceRows = mergeKeymapItems(
     items,
     inspection === undefined ? [] : keymapItemsFromInspection(inspection, protocol),
@@ -155,56 +159,163 @@ export const Keymap: CatalogueComponent<KeymapProps> = (props: KeymapProps): UIE
   const safeColumns = boundedKeymapColumns(columns);
   const mode = responsiveMode(safeColumns);
   const safeLabel = boundedText(sourceLabel, MAX_KEYMAP_TEXT_LENGTH, "keymap help");
+  const safeDescription = boundedOptionalText(description, MAX_KEYMAP_TEXT_LENGTH);
   const safeQueryLabel = boundedText(queryLabel, MAX_KEYMAP_TEXT_LENGTH, "keymap search");
   const safePlaceholder = boundedText(placeholder, MAX_KEYMAP_TEXT_LENGTH, "search shortcuts");
+  const listLabel = boundedText(
+    `${safeLabel} shortcuts`,
+    MAX_KEYMAP_TEXT_LENGTH,
+    "keymap shortcuts",
+  );
   const rows = visibleRows.map((item, index) =>
     keymapRow(item, mode, safeColumns, showContext, index),
   );
-  const renderedRows = showGroups ? groupedRows(rows, visibleRows) : rows;
-  if (renderedRows.length === 0) renderedRows.push(Text({ text: "no shortcuts", tone: "muted" }));
-  if (inspection?.truncated === true) {
-    renderedRows.push(Text({ text: "some shortcuts omitted", tone: "muted" }));
+  return renderKeymap({
+    boundedQuery,
+    children,
+    controllerQuery,
+    description: safeDescription,
+    truncated,
+    listLabel,
+    placeholder: safePlaceholder,
+    queryController,
+    queryLabel: safeQueryLabel,
+    rest,
+    rows,
+    safeLabel,
+    showGroups,
+    visibleRows,
+  });
+};
+
+interface KeymapRenderOptions {
+  readonly boundedQuery: string;
+  readonly children: KeymapProps["children"];
+  readonly controllerQuery: string | undefined;
+  readonly description: string | undefined;
+  readonly listLabel: string;
+  readonly placeholder: string;
+  readonly queryController: TextInputController | undefined;
+  readonly queryLabel: string;
+  readonly rest: UICommonProps;
+  readonly rows: readonly UIElement[];
+  readonly safeLabel: string;
+  readonly showGroups: boolean;
+  readonly truncated: boolean;
+  readonly visibleRows: readonly KeymapItem[];
+}
+
+function renderKeymap(options: KeymapRenderOptions): UIElement {
+  const renderedRows = options.showGroups
+    ? groupedRows(options.rows, options.visibleRows)
+    : [...options.rows];
+  if (renderedRows.length === 0) renderedRows.push(statusText(options.safeLabel, "no shortcuts"));
+  if (options.truncated) {
+    renderedRows.push(statusText(options.safeLabel, "some shortcuts omitted"));
   }
-  const root = NativeView(
+  const listId = suffixedId(options.rest.id, "list");
+  const queryId = suffixedId(options.rest.id, "query");
+  const list = NativeView(
     cleanProps({
-      ...rest,
+      id: listId,
+      label: options.listLabel,
+      children: renderedRows,
+      style: mergeLayout(undefined, { direction: "column", overflow: "clip" }),
+      semantics: withRole(
+        withRelationships(
+          {
+            value: `${String(options.visibleRows.length)} shortcuts${options.truncated ? "; some omitted" : ""}`,
+          },
+          [queryId].filter(isDefined),
+        ),
+        "list",
+        options.listLabel,
+      ),
+    }),
+  );
+  return NativeView(
+    cleanProps({
+      ...options.rest,
       children: [
         Input({
-          id: rest.id === undefined ? undefined : `${String(rest.id)}:query`,
-          label: safeQueryLabel,
-          value: boundedQuery,
-          placeholder: safePlaceholder,
+          id: queryId,
+          label: options.queryLabel,
+          value: options.boundedQuery,
+          placeholder: options.placeholder,
           controller:
-            controllerQuery === undefined || controllerQuery === boundedQuery
-              ? queryController
+            options.controllerQuery === undefined ||
+            options.controllerQuery === options.boundedQuery
+              ? options.queryController
               : undefined,
-          semantics: withRole({}, "textbox", safeQueryLabel),
+          semantics: withRole(
+            withRelationships({}, [listId].filter(isDefined)),
+            "textbox",
+            options.queryLabel,
+          ),
           style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
         }),
-        ...renderedRows,
-        ...(children === undefined ? [] : [children]),
+        list,
+        ...(options.children === undefined ? [] : [options.children]),
       ],
-      label: safeLabel,
-      style: mergeLayout(rest.style, {
+      label: options.safeLabel,
+      style: mergeLayout(options.rest.style, {
         direction: "column",
-        width: rest.style?.layout?.width ?? fraction(1),
+        width: options.rest.style?.layout?.width ?? fraction(1),
         overflow: "clip",
       }),
       semantics: withRole(
         {
-          ...rest.semantics,
-          value: `${String(visibleRows.length)} shortcuts`,
-          ...(description.length === 0
-            ? {}
-            : { description: boundedText(description, MAX_KEYMAP_TEXT_LENGTH, "") }),
+          ...options.rest.semantics,
+          value: `${String(options.visibleRows.length)} shortcuts`,
+          ...(options.description === undefined ? {} : { description: options.description }),
         },
-        "list",
-        safeLabel,
+        "region",
+        options.safeLabel,
       ),
     }),
   );
-  return root;
-};
+}
+
+function isDefined(value: UIKey | undefined): value is UIKey {
+  return value !== undefined;
+}
+
+function statusText(label: string, value: "no shortcuts" | "some shortcuts omitted"): UIElement {
+  return Text({
+    text: value,
+    tone: "muted",
+    semantics: {
+      role: "status",
+      name: boundedText(`${label} status`, MAX_KEYMAP_TEXT_LENGTH, "keymap status"),
+      value,
+      live: "polite",
+    },
+  });
+}
+
+function inspectionIsTruncated(inspection: KeymapInspection): boolean {
+  if (inspection.truncated) return true;
+  if (boundedLengthExceeds(inspection.legend.length, MAX_KEYMAP_ITEMS)) return true;
+  if (
+    inspection.diagnostics !== undefined &&
+    boundedLengthExceeds(inspection.diagnostics.length, MAX_KEYMAP_ITEMS)
+  ) {
+    return true;
+  }
+  for (const layer of (inspection.layers ?? []).slice(0, MAX_KEYMAP_ITEMS + 1)) {
+    if (
+      boundedLengthExceeds(layer.commandIds.length, MAX_KEYMAP_ITEMS) ||
+      boundedLengthExceeds(layer.bindings.length, MAX_KEYMAP_ITEMS)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function boundedLengthExceeds(value: number, maximum: number): boolean {
+  return !Number.isSafeInteger(value) || value > maximum;
+}
 
 type SearchItem = CommandPaletteItem & {
   readonly source: KeymapItem;
@@ -218,24 +329,25 @@ function searchItem(item: KeymapItem): SearchItem {
   const keys = item.keys
     ?.slice(0, MAX_KEYMAP_ROUTES)
     .map((key) => boundedText(key, MAX_KEYMAP_TEXT_LENGTH, "unbound"));
-  const conflicts = item.conflicts
-    ?.slice(0, MAX_KEYMAP_ROUTES)
-    .map((conflict) => boundedText(conflict, MAX_KEYMAP_TEXT_LENGTH, "conflict"));
+  const conflicts = boundedUniqueTexts(item.conflicts, MAX_KEYMAP_CONFLICTS, "conflicts omitted");
+  const keywords = boundedUniqueTexts(
+    [
+      item.commandId ?? String(item.id),
+      ...(group === undefined ? [] : [group]),
+      ...(context === undefined ? [] : [context]),
+      ...(conflicts ?? []),
+      ...(item.keywords ?? []),
+    ],
+    MAX_KEYMAP_KEYWORDS,
+    "keywords omitted",
+  );
   return {
     id: item.id,
     label,
     ...(description === undefined ? {} : { description }),
     ...(group === undefined ? {} : { group }),
     keys,
-    keywords: [
-      ...(item.keywords ?? [])
-        .slice(0, MAX_KEYMAP_ROUTES)
-        .map((keyword) => boundedText(keyword, MAX_KEYMAP_TEXT_LENGTH, "keyword")),
-      boundedText(item.commandId ?? String(item.id), MAX_KEYMAP_TEXT_LENGTH, "command"),
-      ...(group === undefined ? [] : [group]),
-      ...(context === undefined ? [] : [context]),
-      ...(conflicts ?? []),
-    ],
+    keywords,
     conflicts,
     selected: item.active,
     disabled: item.disabled,
@@ -248,6 +360,28 @@ function boundedOptionalText(value: string | undefined, maximum: number): string
   if (value === undefined) return undefined;
   const bounded = boundedText(value, maximum, "");
   return bounded.length === 0 ? undefined : bounded;
+}
+
+function boundedUniqueTexts(
+  values: readonly string[] | undefined,
+  maximum: number,
+  marker: string,
+): readonly string[] | undefined {
+  if (values === undefined) return undefined;
+  const output: string[] = [];
+  const seen = new Set<string>();
+  const length = Number.isSafeInteger(values.length) ? values.length : maximum + 1;
+  const count = Math.min(Math.max(0, length), maximum);
+  for (let index = 0; index < count; index += 1) {
+    const value = values[index];
+    if (value === undefined) continue;
+    const bounded = boundedOptionalText(value, MAX_KEYMAP_TEXT_LENGTH);
+    if (bounded === undefined || seen.has(bounded)) continue;
+    seen.add(bounded);
+    output.push(bounded);
+  }
+  if (length > maximum) output.push(marker);
+  return Object.freeze(output);
 }
 
 /** Filter bounded keymap rows while retaining their caller-owned identities. */
@@ -302,7 +436,11 @@ export function keymapItemsFromInspection(
       disabled: entry.disabled || active === false,
       context,
       ...(entryConflicts === undefined ? {} : { conflicts: entryConflicts }),
-      keywords: [entry.commandId, entry.layer, context, ...keys],
+      keywords: boundedUniqueTexts(
+        [entry.commandId, entry.layer, context, ...keys],
+        MAX_KEYMAP_KEYWORDS,
+        "keywords omitted",
+      ),
     });
   }
   return Object.freeze(items);
@@ -320,9 +458,13 @@ function conflictsByCommand(
     );
     for (const commandId of [diagnostic.winner, diagnostic.loser]) {
       const current = output.get(commandId);
-      if (current === undefined) output.set(commandId, [summary]);
-      else if (current.length < MAX_KEYMAP_ROUTES && !current.includes(summary))
-        current.push(summary);
+      if (current === undefined) {
+        output.set(commandId, [summary]);
+        continue;
+      }
+      if (current.includes(summary) || current.includes("conflicts omitted")) continue;
+      if (current.length < MAX_KEYMAP_CONFLICTS) current.push(summary);
+      else current.push("conflicts omitted");
     }
   }
   return output;
@@ -332,7 +474,7 @@ function mergeKeymapItems(
   callerItems: readonly KeymapItem[],
   inspectedItems: readonly KeymapItem[],
 ): readonly KeymapItem[] {
-  const merged = callerItems.slice(0, MAX_KEYMAP_ITEMS).map((item) => ({ ...item }));
+  const merged = callerItems.slice(0, MAX_KEYMAP_ITEMS).map(normalizeKeymapItem);
   const indexById = new Map<string, number>();
   for (let index = 0; index < merged.length; index += 1) {
     const item = merged[index];
@@ -346,7 +488,7 @@ function mergeKeymapItems(
     if (index === undefined) {
       if (merged.length >= MAX_KEYMAP_ITEMS) break;
       indexById.set(key, merged.length);
-      merged.push({ ...inspected });
+      merged.push(normalizeKeymapItem(inspected));
       continue;
     }
     const current = merged[index];
@@ -359,8 +501,18 @@ function mergeKeymapItems(
       category: current.category ?? inspected.category,
       context: current.context ?? inspected.context,
       keys: current.keys ?? inspected.keys,
-      conflicts: mergeStrings(current.conflicts, inspected.conflicts),
-      keywords: mergeStrings(current.keywords, inspected.keywords),
+      conflicts: mergeKeymapStrings(
+        current.conflicts,
+        inspected.conflicts,
+        MAX_KEYMAP_CONFLICTS,
+        "conflicts omitted",
+      ),
+      keywords: mergeKeymapStrings(
+        current.keywords,
+        inspected.keywords,
+        MAX_KEYMAP_KEYWORDS,
+        "keywords omitted",
+      ),
       active: current.active ?? inspected.active,
       disabled: current.disabled === true || inspected.disabled === true,
       commandId: current.commandId ?? inspected.commandId,
@@ -369,15 +521,41 @@ function mergeKeymapItems(
   return merged;
 }
 
-function mergeStrings(
+function normalizeKeymapItem(item: KeymapItem): KeymapItem {
+  const description = boundedOptionalText(item.description, MAX_KEYMAP_TEXT_LENGTH);
+  const group = boundedOptionalText(item.group, MAX_KEYMAP_TEXT_LENGTH);
+  const category = boundedOptionalText(item.category, MAX_KEYMAP_TEXT_LENGTH);
+  const context = boundedOptionalText(item.context, MAX_KEYMAP_TEXT_LENGTH);
+  const keys = item.keys
+    ?.slice(0, MAX_KEYMAP_ROUTES)
+    .map((key) => boundedText(key, MAX_KEYMAP_TEXT_LENGTH, "unbound"));
+  const conflicts = boundedUniqueTexts(item.conflicts, MAX_KEYMAP_CONFLICTS, "conflicts omitted");
+  const keywords = boundedUniqueTexts(item.keywords, MAX_KEYMAP_KEYWORDS, "keywords omitted");
+  return {
+    id: item.id,
+    label: boundedText(item.label, MAX_KEYMAP_TEXT_LENGTH, "shortcut"),
+    ...(item.commandId === undefined ? {} : { commandId: item.commandId }),
+    ...(description === undefined ? {} : { description }),
+    ...(group === undefined ? {} : { group }),
+    ...(category === undefined ? {} : { category }),
+    ...(context === undefined ? {} : { context }),
+    ...(keys === undefined ? {} : { keys }),
+    ...(keywords === undefined ? {} : { keywords }),
+    ...(conflicts === undefined ? {} : { conflicts }),
+    ...(item.active === undefined ? {} : { active: item.active }),
+    ...(item.disabled === undefined ? {} : { disabled: item.disabled }),
+  };
+}
+
+function mergeKeymapStrings(
   first: readonly string[] | undefined,
   second: readonly string[] | undefined,
+  maximum: number,
+  marker: string,
 ): readonly string[] | undefined {
   if (first === undefined) return second;
   if (second === undefined) return first;
-  const merged = [...first];
-  for (const value of second) if (!merged.includes(value)) merged.push(value);
-  return merged;
+  return boundedUniqueTexts([...first, ...second], maximum, marker);
 }
 
 function keymapRow(
@@ -393,13 +571,30 @@ function keymapRow(
     .map((key) => boundedText(key, MAX_KEYMAP_TEXT_LENGTH, "unbound"));
   const available =
     keys !== undefined && keys.length > 0 && item.active !== false && item.disabled !== true;
-  const hint = keys === undefined || keys.length === 0 ? "unavailable" : keys.join(" / ");
-  const context = item.context ?? (available ? "available" : "unavailable in current context");
-  const conflictText = item.conflicts?.slice(0, MAX_KEYMAP_ROUTES).join("; ");
+  const hint = boundedText(
+    keys === undefined || keys.length === 0 ? "unavailable" : keys.join(" / "),
+    MAX_KEYMAP_TEXT_LENGTH,
+    "unavailable",
+  );
+  const context = boundedText(
+    item.context ?? (available ? "available" : "unavailable in current context"),
+    MAX_KEYMAP_TEXT_LENGTH,
+    "context not evaluated",
+  );
+  const conflictSource = item.conflicts?.slice(0, MAX_KEYMAP_CONFLICTS + 1).join("; ");
+  const conflictText =
+    conflictSource === undefined || conflictSource.length === 0
+      ? undefined
+      : boundedText(conflictSource, MAX_KEYMAP_TEXT_LENGTH, "conflict");
   const metadata = [showContext || !available ? context : undefined, conflictText].filter(
     (value): value is string => value !== undefined && value.length > 0,
   );
-  const value = metadata.length === 0 ? hint : `${hint} · ${metadata.join(" · ")}`;
+  const metadataText = boundedText(metadata.join(" · "), MAX_KEYMAP_TEXT_LENGTH, "");
+  const value = boundedText(
+    metadataText.length === 0 ? hint : `${hint} · ${metadataText}`,
+    MAX_KEYMAP_TEXT_LENGTH,
+    "unavailable",
+  );
   const keyText = Text({
     text: hint,
     tone: available ? "accent" : "muted",
@@ -420,7 +615,7 @@ function keymapRow(
       : [
           labelText,
           keyText,
-          ...(metadata.length > 0 ? [Text({ text: metadata.join(" · "), tone: "muted" })] : []),
+          ...(metadataText.length > 0 ? [Text({ text: metadataText, tone: "muted" })] : []),
         ];
   return scopedView(
     cleanProps({
@@ -434,7 +629,7 @@ function keymapRow(
         withSelection(
           {
             value: boundedText(value, MAX_KEYMAP_TEXT_LENGTH, "unavailable"),
-            ...(metadata.length > 0 ? { description: metadata.join("; ") } : {}),
+            ...(metadataText.length > 0 ? { description: metadataText } : {}),
           },
           item.active === true,
           !available,
@@ -472,7 +667,14 @@ function groupedRows(rows: readonly UIElement[], items: readonly KeymapItem[]): 
         cleanProps({
           label: group,
           children: [
-            Text({ text: `${group} (${String(groupRows.length)})`, tone: "accent" }),
+            Text({
+              text: boundedText(
+                `${group} (${String(groupRows.length)})`,
+                MAX_KEYMAP_TEXT_LENGTH,
+                group,
+              ),
+              tone: "accent",
+            }),
             ...groupRows,
           ],
           style: mergeLayout(undefined, { direction: "column", overflow: "clip" }),
