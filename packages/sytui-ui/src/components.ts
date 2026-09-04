@@ -99,7 +99,7 @@ export type {
   TreePartStyles,
   TreeProps,
 } from "./catalogue.ts";
-export type { FormFieldProps, FormProps } from "./forms.ts";
+export type { FormFieldPartStyles, FormFieldProps, FormProps } from "./forms.ts";
 
 export type {
   ButtonPartStyles,
@@ -125,8 +125,12 @@ export type {
   TabsPartStyles,
   TableCell,
   TableColumn,
+  TableColumnAlign,
+  TableColumnSticky,
+  TableColumnWidth,
   TablePartStyles,
   TableProps,
+  TableRichCell,
   TableRow,
   TabsProps,
   TextProps,
