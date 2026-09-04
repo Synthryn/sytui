@@ -49,6 +49,20 @@ import {
 } from "./table-input.ts";
 import { TableControllerCore } from "./table-core.ts";
 
+function unchangedTableDispatch(
+  commandId: string,
+  snapshot: TableSnapshot,
+): ControllerResult<TableDispatch> {
+  return success(
+    Object.freeze({
+      commandId,
+      changed: false,
+      activated: false,
+      snapshot,
+    }),
+  );
+}
+
 export class TableController extends TableControllerCore {
   focusCell(cell: TableCellAddress): ControllerResult<TableSnapshot> {
     const active = this.active("table.focus-cell");
@@ -70,6 +84,7 @@ export class TableController extends TableControllerCore {
   ): ControllerResult<TableSnapshot> {
     const active = this.active("table.select-cell");
     if (!active.ok) return active;
+    if (this.snapshot.cursorType === "none") return success(this.snapshot);
     try {
       const target = requireCell(this.snapshot, cell, "table.select-cell");
       const action = selectionAction(options);
@@ -93,6 +108,7 @@ export class TableController extends TableControllerCore {
   ): ControllerResult<TableSnapshot> {
     const active = this.active("table.select-column");
     if (!active.ok) return active;
+    if (this.snapshot.cursorType === "none") return success(this.snapshot);
     try {
       const index = resolveColumn(this.snapshot, column);
       const target = this.snapshot.columns[index];
@@ -116,6 +132,7 @@ export class TableController extends TableControllerCore {
   selectRow(row: string | number, options?: TableSelectionAction): ControllerResult<TableSnapshot> {
     const active = this.active("table.select-row");
     if (!active.ok) return active;
+    if (this.snapshot.cursorType === "none") return success(this.snapshot);
     try {
       const index = resolveRow(this.snapshot, row);
       const action = selectionAction(options);
@@ -292,6 +309,9 @@ export class TableController extends TableControllerCore {
   private selectTarget(
     operation: Extract<TableOperation, { readonly kind: "select" }>,
   ): ControllerResult<TableDispatch> {
+    if (this.snapshot.cursorType === "none") {
+      return unchangedTableDispatch(operation.commandId, this.snapshot);
+    }
     const targetType = operation.targetType ?? this.snapshot.cursorType;
     const target = resolveTarget(this.snapshot, operation.target);
     if (!target.ok) return target;
@@ -343,6 +363,9 @@ export class TableController extends TableControllerCore {
   }
 
   private selectAll(commandId: string): ControllerResult<TableDispatch> {
+    if (this.snapshot.cursorType === "none") {
+      return unchangedTableDispatch(commandId, this.snapshot);
+    }
     if (this.snapshot.cursorType === "row")
       return tableDispatch(
         super.dispatch({ kind: "command", commandId: "selection.select-all" }),
@@ -350,10 +373,21 @@ export class TableController extends TableControllerCore {
       );
     if (this.snapshot.cursorType === "column")
       return this.selectColumnIds(
-        enabledColumns(this.snapshot.columns).map((column) => column.id),
+        this.snapshot.selectionMode === "single"
+          ? this.snapshot.activeColumnId === null
+            ? []
+            : [this.snapshot.activeColumnId]
+          : enabledColumns(this.snapshot.columns).map((column) => column.id),
         commandId,
       );
     const all = allCells(this.snapshot);
+    if (this.snapshot.selectionMode === "single") {
+      return this.selectCells(
+        this.snapshot.activeCell === null ? [] : [this.snapshot.activeCell],
+        this.snapshot.activeCell,
+        commandId,
+      );
+    }
     return all.ok ? this.selectCells(all.value, this.snapshot.activeCell, commandId) : all;
   }
 

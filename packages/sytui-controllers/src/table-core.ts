@@ -28,7 +28,6 @@ import type {
 import {
   activeCellForCommit,
   asTableSnapshot,
-  cellWithColumn,
   hasTableSelectionState,
   initialActiveCell,
   initialSelectedCells,
@@ -482,12 +481,26 @@ function stateActiveCell(
   state: TableSelectionState,
 ): TableCellAddress | null {
   const requested = state.activeCell !== undefined ? state.activeCell : state.focusedCell;
-  if (requested === undefined) {
-    return state.activeColumnId === undefined
-      ? snapshot.activeCell
-      : cellWithColumn(snapshot, state.activeColumnId);
+  if (requested !== undefined) {
+    return requested === null ? null : requireCell(snapshot, requested, "table.set-state");
   }
-  return requested === null ? null : requireCell(snapshot, requested, "table.set-state");
+
+  const hasRowAlias = state.activeId !== undefined || state.activeRowId !== undefined;
+  const hasColumnAlias = state.activeColumnId !== undefined;
+  if (!hasRowAlias && !hasColumnAlias) return snapshot.activeCell;
+
+  const rowId = hasRowAlias
+    ? state.activeId !== undefined
+      ? validateOptionalTargetId(snapshot.items, state.activeId, "table.set-state")
+      : validateOptionalTargetId(snapshot.items, state.activeRowId ?? null, "table.set-state")
+    : (snapshot.activeCell?.rowId ?? snapshot.activeId);
+  const columnId = hasColumnAlias
+    ? state.activeColumnId === null
+      ? null
+      : requireColumn(snapshot.columns, state.activeColumnId, "table.set-state").id
+    : snapshot.activeCell?.columnId;
+  if (rowId === null || columnId === undefined || columnId === null) return null;
+  return requireCell(snapshot, { rowId, columnId }, "table.set-state");
 }
 
 function stateActiveRow(
@@ -495,10 +508,13 @@ function stateActiveRow(
   state: TableSelectionState,
   activeCell: TableCellAddress | null,
 ): string | null {
+  const hasExplicitCell = state.activeCell !== undefined || state.focusedCell !== undefined;
+  if (hasExplicitCell) return activeCell?.rowId ?? null;
+  if (state.activeColumnId === null) return null;
+  if (activeCell !== null) return activeCell.rowId;
   if (state.activeId !== undefined) {
     return validateOptionalTargetId(snapshot.items, state.activeId, "table.set-state");
   }
-  if (activeCell !== null) return activeCell.rowId;
   if (state.activeRowId !== undefined) {
     return validateOptionalTargetId(snapshot.items, state.activeRowId, "table.set-state");
   }

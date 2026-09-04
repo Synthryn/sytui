@@ -548,6 +548,7 @@ function selectionCommand(
       "table.select-row",
       "table.select-cell",
       "table.select-column",
+      "selection.select",
       "table.toggle",
       "table.toggle-select",
     ].includes(input.commandId)
@@ -590,14 +591,21 @@ export function tableTargetForCommand(
   snapshot: TableSnapshot,
 ): TableTarget {
   const rowId = input.itemId ?? input.sourceId;
+  const stableColumn = tableColumnIdIndex(input.targetId, snapshot);
   const rowIndex =
-    rowId === undefined ? input.index : snapshot.items.findIndex((item) => item.id === rowId);
+    rowId === undefined
+      ? input.commandId === "table.select-column"
+        ? undefined
+        : input.index
+      : snapshot.items.findIndex((item) => item.id === rowId);
   const columnIndex =
-    input.commandId === "table.select-column"
-      ? (input.index ?? input.amount)
-      : input.commandId === "table.select-cell"
-        ? input.amount
-        : undefined;
+    stableColumn !== undefined
+      ? stableColumn
+      : input.commandId === "table.select-column"
+        ? (input.index ?? input.amount)
+        : input.commandId === "table.select-cell"
+          ? input.amount
+          : undefined;
   return {
     ...(rowIndex === undefined ? {} : { rowIndex }),
     ...(columnIndex === undefined ? {} : { columnIndex }),
@@ -640,6 +648,11 @@ function tableTargetRowIndex(
 ): number | undefined {
   const rowId = input.itemId ?? input.sourceId;
   if (rowId !== undefined) return snapshot.items.findIndex((item) => item.id === rowId);
+  if (
+    tableColumnIdIndex(input.targetId, snapshot) !== undefined ||
+    (input.kind === "command" && input.commandId === "table.select-column")
+  )
+    return undefined;
   if (coordinates && input.kind === "pointer" && input.row !== undefined) {
     if (!isFiniteInteger(input.row) || input.row < 0 || input.row >= snapshot.viewport.rowCount)
       return input.row;
@@ -653,6 +666,8 @@ function tableTargetColumnIndex(
   snapshot: TableSnapshot,
   coordinates: boolean,
 ): number | undefined {
+  const stableColumn = tableColumnIdIndex(input.targetId, snapshot);
+  if (stableColumn !== undefined) return stableColumn;
   if (coordinates && input.kind === "pointer" && input.column !== undefined) {
     if (
       !isFiniteInteger(input.column) ||
@@ -666,6 +681,15 @@ function tableTargetColumnIndex(
   if (input.commandId === "table.select-cell") return input.amount;
   if (input.commandId === "table.select-column") return input.index ?? input.amount;
   return undefined;
+}
+
+function tableColumnIdIndex(
+  targetId: string | undefined,
+  snapshot: TableSnapshot,
+): number | undefined {
+  if (targetId === undefined) return undefined;
+  const index = snapshot.columns.findIndex((column) => column.id === targetId);
+  return index < 0 ? undefined : index;
 }
 
 export function resolveTarget(

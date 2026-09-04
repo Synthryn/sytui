@@ -145,4 +145,132 @@ describe("TableController", () => {
     expect(moved).toMatchObject({ snapshot: { activeId: "two", activeIndex: 1 } });
     expect(moved.snapshot.activeCell).toEqual({ rowId: "two", columnId: "name" });
   });
+
+  it("prefers stable row and column identities over absolute pointer coordinates", () => {
+    const controller = new TableController({
+      items: rows,
+      columns,
+      cursorType: "cell",
+      activeCell: { rowId: "one", columnId: "name" },
+      viewport: { rowOffset: 1, columnOffset: 1, rowCount: 1, columnCount: 1 },
+    });
+
+    const result = value(
+      controller.dispatch({
+        kind: "pointer",
+        gesture: "activate",
+        itemId: "two",
+        targetId: "age",
+        index: 1,
+        row: 99,
+        column: 99,
+      }),
+    );
+
+    expect(result.snapshot.activeCell).toEqual({ rowId: "two", columnId: "age" });
+    expect(result.snapshot.selectedCells).toEqual([{ rowId: "two", columnId: "age" }]);
+  });
+
+  it("uses the active row when a stable column header has no row target", () => {
+    const controller = new TableController({
+      items: rows,
+      columns,
+      cursorType: "column",
+      activeCell: { rowId: "two", columnId: "state" },
+      viewport: { rowOffset: 1, columnOffset: 0, rowCount: 1, columnCount: 1 },
+    });
+
+    const result = value(
+      controller.dispatch({
+        kind: "pointer",
+        gesture: "activate",
+        targetId: "age",
+        column: 99,
+        row: 99,
+      }),
+    );
+
+    expect(result.snapshot.activeCell).toEqual({ rowId: "two", columnId: "age" });
+    expect(result.snapshot.selectedColumnIds).toEqual(["age"]);
+  });
+
+  it("keeps single selection cardinality across initial state and select-all", () => {
+    const cell = new TableController({
+      items: rows,
+      columns,
+      cursorType: "cell",
+      selectionMode: "single",
+      selectedCells: [
+        { rowId: "two", columnId: "state" },
+        { rowId: "three", columnId: "age" },
+      ],
+      activeCell: { rowId: "two", columnId: "state" },
+    });
+    expect(cell.snapshot.selectedCells).toEqual([{ rowId: "two", columnId: "state" }]);
+    expect(
+      value(cell.dispatch({ kind: "command", commandId: "table.select-all" })).snapshot
+        .selectedCells,
+    ).toEqual([{ rowId: "two", columnId: "state" }]);
+
+    const column = new TableController({
+      items: rows,
+      columns,
+      cursorType: "column",
+      selectionMode: "single",
+      selectedColumnIds: ["state", "age"],
+      activeCell: { rowId: "one", columnId: "state" },
+    });
+    expect(column.snapshot.selectedColumnIds).toEqual(["state"]);
+    expect(
+      value(column.dispatch({ kind: "command", commandId: "table.select-all" })).snapshot
+        .selectedColumnIds,
+    ).toEqual(["state"]);
+  });
+
+  it("derives a consistent focused row and cell from controlled aliases", () => {
+    const controller = new TableController({
+      items: rows,
+      columns,
+      cursorType: "cell",
+      activeRowId: "one",
+      activeCell: { rowId: "two", columnId: "state" },
+    });
+    expect(controller.snapshot.activeId).toBe("two");
+    expect(controller.snapshot.activeCell).toEqual({ rowId: "two", columnId: "state" });
+
+    value(controller.setState({ activeRowId: "three" }));
+    expect(controller.snapshot.activeId).toBe("three");
+    expect(controller.snapshot.activeCell).toEqual({ rowId: "three", columnId: "state" });
+
+    value(controller.setState({ activeColumnId: null }));
+    expect(controller.snapshot.activeId).toBeNull();
+    expect(controller.snapshot.activeCell).toBeNull();
+
+    value(controller.setState({ activeCell: null, activeRowId: "one" }));
+    expect(controller.snapshot.activeId).toBeNull();
+    expect(controller.snapshot.activeCell).toBeNull();
+  });
+
+  it("never creates selection for a none cursor", () => {
+    const controller = new TableController({
+      items: rows,
+      columns,
+      cursorType: "none",
+      activeCell: { rowId: "two", columnId: "state" },
+    });
+
+    expect(controller.snapshot.selectedIds).toEqual([]);
+    expect(controller.snapshot.selectedCells).toEqual([]);
+    expect(controller.snapshot.selectedColumnIds).toEqual([]);
+    expect(value(controller.dispatch({ kind: "keyboard", key: " " }))).toMatchObject({
+      changed: false,
+      snapshot: { selectedIds: [], selectedCells: [], selectedColumnIds: [] },
+    });
+    expect(
+      value(controller.dispatch({ kind: "command", commandId: "table.select-all" })),
+    ).toMatchObject({
+      changed: false,
+      snapshot: { selectedIds: [], selectedCells: [], selectedColumnIds: [] },
+    });
+  });
 });

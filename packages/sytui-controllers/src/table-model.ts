@@ -33,13 +33,24 @@ export function tableSelectionOptions(options: TableControllerOptions): Selectio
   }
   const items = normalizeTableRows(options.items ?? options.rows ?? []);
   const selectionMode = rowSelectionMode(options);
+  const cursorType = tableCursorType(options);
   const selectedCells = initialOptionCells(options);
   const selectedIds =
-    options.selectedIds ??
-    options.selectedRowIds ??
-    (selectedCells === undefined ? undefined : rowIds(selectedCells));
-  const activeId = options.activeId ?? options.activeRowId ?? options.activeCell?.rowId;
-  const anchorId = options.selectionAnchorId ?? options.selectionAnchorCell?.rowId;
+    cursorType === "none"
+      ? []
+      : (options.selectedIds ??
+        options.selectedRowIds ??
+        (selectedCells === undefined ? undefined : rowIds(selectedCells)));
+  const activeId =
+    options.activeCell !== undefined
+      ? (options.activeCell?.rowId ?? null)
+      : options.focusedCell !== undefined
+        ? (options.focusedCell?.rowId ?? null)
+        : (options.activeId ?? options.activeRowId);
+  const anchorId =
+    options.selectionAnchorCell !== undefined
+      ? (options.selectionAnchorCell?.rowId ?? null)
+      : options.selectionAnchorId;
   return {
     items,
     ...(activeId === undefined ? {} : { activeId }),
@@ -179,9 +190,10 @@ export function initialActiveCell(
   columns: readonly TableColumnItem[],
   activeId: string | null,
 ): TableCellAddress | null {
-  if (options.activeCell === null || options.focusedCell === null) return null;
-  const requested = options.activeCell ?? options.focusedCell;
-  if (requested !== undefined) return requireInitialCell(requested, items, columns);
+  const requested = options.activeCell !== undefined ? options.activeCell : options.focusedCell;
+  if (requested !== undefined) {
+    return requested === null ? null : requireInitialCell(requested, items, columns);
+  }
   const rowId = activeId ?? firstEnabledRowItem(items)?.id;
   const columnId = options.activeColumnId ?? firstEnabledColumnItem(columns)?.id;
   return rowId === undefined || columnId === undefined
@@ -196,6 +208,7 @@ export function initialSelectedCells(
   activeCell: TableCellAddress | null,
   cursorType: TableCursorType,
 ): readonly TableCellAddress[] {
+  if (cursorType === "none") return Object.freeze([]);
   const requested =
     options.selectedCells ??
     (options.selectedCell === undefined
@@ -203,7 +216,10 @@ export function initialSelectedCells(
       : options.selectedCell === null
         ? []
         : [options.selectedCell]);
-  if (requested !== undefined) return normalizeInitialCells(requested, items, columns);
+  if (requested !== undefined) {
+    const normalized = normalizeInitialCells(requested, items, columns);
+    return rowSelectionMode(options) === "single" ? normalized.slice(0, 1) : normalized;
+  }
   return cursorType === "cell" && activeCell !== null ? [activeCell] : Object.freeze([]);
 }
 
@@ -213,8 +229,12 @@ export function initialSelectedColumns(
   activeCell: TableCellAddress | null,
   cursorType: TableCursorType,
 ): readonly string[] {
+  if (cursorType === "none") return Object.freeze([]);
   const requested = options.selectedColumnIds ?? options.selectedColumns;
-  if (requested !== undefined) return normalizeInitialColumnIds(requested, columns);
+  if (requested !== undefined) {
+    const normalized = normalizeInitialColumnIds(requested, columns);
+    return rowSelectionMode(options) === "single" ? normalized.slice(0, 1) : normalized;
+  }
   return cursorType === "column" && activeCell !== null ? [activeCell.columnId] : Object.freeze([]);
 }
 
@@ -289,16 +309,37 @@ export function makeTableSnapshot(
   viewport: TableViewport,
   revision = base.revision,
 ): TableSnapshot {
+  const normalizedSelectedColumns =
+    cursorType === "none"
+      ? []
+      : base.selectionMode === "single"
+        ? selectedColumns.slice(0, 1)
+        : selectedColumns;
+  const normalizedSelectedCells =
+    cursorType === "none"
+      ? []
+      : base.selectionMode === "single"
+        ? selectedCells.slice(0, 1)
+        : selectedCells;
   const activeColumnIndex =
     activeCell === null ? -1 : columns.findIndex((column) => column.id === activeCell.columnId);
-  const selectedColumnIndices = selectedColumns.flatMap((id) => {
+  const selectedColumnIndices = normalizedSelectedColumns.flatMap((id) => {
     const index = columns.findIndex((column) => column.id === id);
     return index < 0 ? [] : [index];
   });
-  const cells = Object.freeze(selectedCells.map((cell) => Object.freeze({ ...cell })));
+  const cells = Object.freeze(normalizedSelectedCells.map((cell) => Object.freeze({ ...cell })));
+  const selectedRows =
+    cursorType === "none" ? Object.freeze([]) : Object.freeze([...base.selectedIds]);
+  const selectedRowIndices = cursorType === "none" ? Object.freeze([]) : base.selectedIndices;
   return Object.freeze({
     ...base,
     revision,
+    activeIndex: base.activeIndex,
+    selectedIndices: selectedRowIndices,
+    selectedId: selectedRows[0] ?? null,
+    selectedIds: selectedRows,
+    selectedRowIds: selectedRows,
+    selectionAnchorId: cursorType === "none" ? null : base.selectionAnchorId,
     columns: Object.freeze(columns),
     cursorType,
     selectionTarget: cursorType,
@@ -306,10 +347,9 @@ export function makeTableSnapshot(
     focusedCell: activeCell === null ? null : Object.freeze({ ...activeCell }),
     activeColumnId: activeCell?.columnId ?? null,
     activeColumnIndex,
-    selectedColumnIds: Object.freeze([...selectedColumns]),
+    selectedColumnIds: Object.freeze([...normalizedSelectedColumns]),
     selectedColumnIndices: Object.freeze(selectedColumnIndices),
     selectedCells: cells,
-    selectedRowIds: Object.freeze([...base.selectedIds]),
     selectedCellIds: Object.freeze(cells.map(cellKey)),
     selectionAnchorCell: anchorCell === null ? null : Object.freeze({ ...anchorCell }),
     selectionAnchorColumnId: anchorColumn,
@@ -553,15 +593,13 @@ export function retainedTableCell(
 
 export function activeCellForCommit(
   candidate: TableSnapshot,
-  previous: TableSnapshot,
+  _previous: TableSnapshot,
 ): TableCellAddress | null {
-  if (candidate.activeCell === null) return null;
+  if (candidate.activeCell === null || candidate.activeId === null) return null;
   const requested =
-    candidate.activeId !== previous.activeId &&
-    candidate.activeCell?.rowId === previous.activeId &&
-    candidate.activeId !== null
-      ? { rowId: candidate.activeId, columnId: candidate.activeCell.columnId }
-      : candidate.activeCell;
+    candidate.activeCell.rowId === candidate.activeId
+      ? candidate.activeCell
+      : { rowId: candidate.activeId, columnId: candidate.activeCell.columnId };
   return retainedTableCell(requested, candidate.activeId, candidate.items, candidate.columns);
 }
 
