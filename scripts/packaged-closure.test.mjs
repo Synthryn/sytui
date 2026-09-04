@@ -21,6 +21,11 @@ function windowsFixture({ symlinkPath, reparsePath, reparseTarget, available = n
     if (parent === current) break;
     current = parent;
   }
+  files.set(execPath, {
+    isDirectory: () => false,
+    isFile: () => true,
+    isSymbolicLink: () => false,
+  });
   return {
     lstat(path) {
       const metadata = files.get(path);
@@ -61,6 +66,22 @@ void test("resolves a trusted Windows npm CLI with path spaces on non-Windows ho
   assert.equal(seen.includes("npm-cli.js"), false);
 });
 
+void test("canonicalizes a symlinked Windows Node installation before locating npm", () => {
+  const linkedExecPath = "C:\\nvm4w\\nodejs\\node.exe";
+  const canonicalExecPath = "C:\\Users\\schup\\AppData\\Local\\nvm\\v22.23.2\\node.exe";
+  const canonicalNpmCli =
+    "C:\\Users\\schup\\AppData\\Local\\nvm\\v22.23.2\\node_modules\\npm\\bin\\npm-cli.js";
+  const invocation = windowsInvocation({
+    execPath: linkedExecPath,
+    fixture: {
+      available: canonicalNpmCli,
+      reparsePath: linkedExecPath,
+      reparseTarget: canonicalExecPath,
+    },
+  });
+
+  assert.deepEqual(invocation, { command: canonicalExecPath, args: [canonicalNpmCli] });
+});
 void test("keeps the npm command fallback for direct non-Windows invocation", () => {
   for (const platform of ["darwin", "linux"]) {
     assert.deepEqual(resolveNpmInvocation({ platform }), { command: "npm", args: [] });

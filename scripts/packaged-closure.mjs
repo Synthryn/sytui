@@ -78,8 +78,12 @@ export function resolveNpmInvocation({
   if (platform !== "win32") return Object.freeze({ command: "npm", args: [] });
   try {
     if (typeof execPath !== "string" || !win32.isAbsolute(execPath)) throw new Error();
+    const canonicalExecPath = realpath(execPath);
+    if (typeof canonicalExecPath !== "string" || !win32.isAbsolute(canonicalExecPath)) {
+      throw new Error();
+    }
     const bundledCli = win32.resolve(
-      win32.dirname(execPath),
+      win32.dirname(canonicalExecPath),
       "node_modules",
       "npm",
       "bin",
@@ -88,7 +92,7 @@ export function resolveNpmInvocation({
     if (!win32.isAbsolute(bundledCli) || !isTrustedWindowsNpmCli(bundledCli, lstat, realpath)) {
       throw new Error();
     }
-    return Object.freeze({ command: execPath, args: [bundledCli] });
+    return Object.freeze({ command: canonicalExecPath, args: [bundledCli] });
   } catch (error) {
     throw new Error("packaged closure npm CLI is unavailable", { cause: error });
   }
