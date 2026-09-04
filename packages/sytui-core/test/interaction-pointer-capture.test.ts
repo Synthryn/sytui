@@ -57,4 +57,38 @@ describe("pointer capture eligibility", () => {
       error: { code: "interaction-pointer-invalid" },
     });
   });
+
+  it("dispatches cancellation even after target authorization is revoked", () => {
+    const hitTester = new HitTester();
+    const dispatcher = new EventDispatcher();
+    expect(dispatcher.registerTarget(target(1n)).ok).toBe(true);
+    expect(hitTester.replace([region(1n)])).toMatchObject({ ok: true });
+    let allowed = true;
+    const router = new PointerRouter(hitTester, dispatcher, {
+      isTargetAllowed: () => allowed,
+    });
+    expect(
+      router.press({
+        kind: "pointer",
+        pointerId: 1,
+        phase: "press",
+        column: 0,
+        row: 0,
+        gesture: "drag",
+        button: "primary",
+      }),
+    ).toMatchObject({ ok: true });
+    expect(router.capture(1, 1n)).toEqual({ ok: true, value: true });
+    allowed = false;
+    expect(router.cancel(1)).toMatchObject({
+      ok: true,
+      value: {
+        targetId: 1n,
+        cancelled: true,
+        captured: true,
+        event: { event: { kind: "pointer" } },
+      },
+    });
+    expect(router.isCaptured(1)).toBe(false);
+  });
 });

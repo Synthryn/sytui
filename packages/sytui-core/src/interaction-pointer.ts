@@ -498,17 +498,21 @@ export class PointerRouter {
     return success(true);
   }
 
+  isCaptured(pointerId: number): boolean {
+    const state = this.#pointers.get(pointerId);
+    return state !== undefined && state.capturedTargetId !== null;
+  }
+
   cancel(pointerId: number): InteractionResult<PointerOutcome> {
     if (!validPointerId(pointerId)) return failure(this.pointerError("cancel", String(pointerId)));
     const state = this.#pointers.get(pointerId);
     if (state === undefined) return success(this.emptyPointerOutcome(true));
     this.#pointers.delete(pointerId);
-    if (
-      !this.#isTargetAllowed(state.capturedTargetId ?? state.pressedTargetId, state.pressedOwnerId)
-    ) {
+    const targetId = state.capturedTargetId ?? state.pressedTargetId;
+    if (this.#dispatcher.getTarget(targetId) === undefined) {
       return success(this.emptyPointerOutcome(true));
     }
-    const event = this.#dispatcher.dispatch(state.capturedTargetId ?? state.pressedTargetId, {
+    const event = this.#dispatcher.dispatch(targetId, {
       kind: "pointer",
       pointerId,
       phase: "cancel",
@@ -520,7 +524,7 @@ export class PointerRouter {
     if (!event.ok) return event;
     return success(
       Object.freeze({
-        targetId: state.capturedTargetId ?? state.pressedTargetId,
+        targetId,
         ownerId: state.pressedOwnerId,
         activated: false,
         cancelled: true,

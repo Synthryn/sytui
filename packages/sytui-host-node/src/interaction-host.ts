@@ -26,6 +26,7 @@ import type {
   InputTextEvent,
 } from "./index.ts";
 import {
+  isCompleteArtifactSnapshot,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifacts,
@@ -37,6 +38,7 @@ import {
 } from "./interaction-handlers.ts";
 import type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
+import { cancelPointerBeforePublication } from "./interaction-pointer-publication.ts";
 import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { type ActivePointerState } from "./interaction-pointer-state.ts";
@@ -432,6 +434,8 @@ export class InputInteractionHost {
    * unexpectedly rejects after preparation.
    */
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
+    const cancelled = this.cancelPointerBeforePublication(preparation.artifacts);
+    if (!cancelled.ok) return cancelled;
     return this.#publication.commitArtifacts(preparation);
   }
 
@@ -751,7 +755,30 @@ export class InputInteractionHost {
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
+    if (isCompleteArtifactSnapshot(artifacts)) {
+      const preparation = this.#publication.prepareArtifacts(artifacts);
+      if (!preparation.ok) return preparation;
+      const cancelled = this.cancelPointerBeforePublication(preparation.value.artifacts);
+      if (!cancelled.ok) return cancelled;
+      return this.#publication.commitArtifacts(preparation.value);
+    }
+    const cancelled = this.cancelPointerBeforePublication(artifacts);
+    if (!cancelled.ok) return cancelled;
     return this.#publication.replaceArtifacts(artifacts);
+  }
+
+  private cancelPointerBeforePublication(
+    artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
+  ): InteractionResult<boolean> {
+    return cancelPointerBeforePublication({
+      activePointer: this.#activePointer,
+      artifacts,
+      cancel: () => this.cancelPointer(),
+      dispatcher: this.#dispatcher,
+      focus: this.#focus,
+      hitTester: this.#hitTester,
+      pointer: this.#pointer,
+    });
   }
 
   private dispatchKey(event: InputKeyEvent): InteractionResult<InputInteractionReceipt> {
