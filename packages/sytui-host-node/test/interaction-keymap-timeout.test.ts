@@ -161,6 +161,10 @@ describe("SyTUI live composite-key timeout", () => {
 
   it.each([
     ["modified", { route: [{ key: "g", modifiers: ["control"] }, { key: "g" }] }],
+    [
+      "modified suffix",
+      { route: [{ key: "g" }, { key: "g" }, { key: "x", modifiers: ["control"] }] },
+    ],
     ["disabled", { disabled: true }],
     ["different target", { targetId: 3n }],
     ["different focus scope", { focusScopeId: "other" }],

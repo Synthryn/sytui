@@ -148,6 +148,7 @@ export class KeyboardRouter {
       for (const binding of definition.keyboardRoutes ?? []) {
         const route = bindingSequence(binding);
         if (route.length <= 1) continue;
+        if (route.some((stroke) => (stroke.modifiers?.length ?? 0) > 0)) continue;
         const signature = keySignature(route);
         if (!signature.ok) continue;
         if (
