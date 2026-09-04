@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { VirtualizationController } from "@sytui/controllers";
+import { View, type UIElement } from "@sytui/jsx";
 import {
   ScrollBar,
   createScrollBarGeometry,
   createScrollBarModel,
   createScrollBarPointerState,
 } from "../src/index.ts";
-import type { UIElement } from "@sytui/jsx";
 import { childAt, projectUi } from "./helpers.ts";
 
 function byId(element: UIElement, id: string): UIElement {
@@ -19,6 +19,25 @@ function byId(element: UIElement, id: string): UIElement {
     queue.push(...current.children);
   }
   throw new Error(`missing ${id}`);
+}
+
+function byName(element: UIElement, name: string): UIElement {
+  const queue = [...element.children];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (current === undefined) continue;
+    const semantics = current.props.semantics;
+    if (
+      semantics !== null &&
+      typeof semantics === "object" &&
+      !Array.isArray(semantics) &&
+      semantics.name === name
+    ) {
+      return current;
+    }
+    queue.push(...current.children);
+  }
+  throw new Error(`missing ${name}`);
 }
 
 describe("ScrollBar geometry and lifecycle", () => {
@@ -188,7 +207,7 @@ describe("ScrollBar presentation", () => {
         height: { kind: "cells", value: 1 },
       },
     });
-    expect(byId(bar, "scrollbar:thumb").props.style).toMatchObject({
+    expect(byName(bar, "scrollbar thumb").props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 2 }, height: { kind: "cells", value: 1 } },
     });
   });
@@ -200,10 +219,24 @@ describe("ScrollBar presentation", () => {
       offset: 20,
     });
     const bar = ScrollBar({ controller, visibility: "always" });
-    const thumb = byId(bar, "scrollbar:thumb");
+    const thumb = byName(bar, "scrollbar thumb");
 
     expect(bar.props.semantics).toMatchObject({ value: "20 of 100" });
     expect(thumb.props.semantics).toMatchObject({ value: "20 of 100" });
     expect(controller.dispose()).toMatchObject({ ok: true });
+  });
+
+  it("derives path identities for multiple ID-less bars", () => {
+    const scene = projectUi(
+      View({
+        children: [
+          ScrollBar({ contentSize: 40, viewportSize: 4, visibility: "always" }),
+          ScrollBar({ contentSize: 80, viewportSize: 8, visibility: "always" }),
+        ],
+      }),
+    );
+    const ids = scene.nodes.map((node) => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(scene.nodes.filter((node) => node.semantics?.name === "scrollbar")).toHaveLength(2);
   });
 });

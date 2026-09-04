@@ -35,6 +35,7 @@ import { QuestionQueue } from "../question-queue.ts";
 import { RadioGroup } from "../radio-group.ts";
 import { RichText } from "../rich-text.ts";
 import { ScrollArea } from "../scroll-area.ts";
+import { ScrollBar } from "../scrollbar.ts";
 import { SecretInput } from "../secret-input.ts";
 import { SegmentedControl } from "../segmented-control.ts";
 import { Select } from "../select.ts";
@@ -182,6 +183,38 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["children", "offsetRow", "offsetColumn"],
     layoutStates,
     { children: sampleText },
+  ),
+  component(
+    ScrollBar,
+    "ScrollBar",
+    "layout",
+    [
+      "label",
+      "model",
+      "scrollbar",
+      "controller",
+      "contentSize",
+      "viewportSize",
+      "offset",
+      "trackSize",
+      "columns",
+      "rows",
+      "orientation",
+      "visibility",
+      "disabled",
+      "scrollCommandId",
+      "trackCommandId",
+      "dragCommandId",
+      "showCorner",
+      "partStyles",
+    ],
+    ["default", "focused", "dragging", "disabled"],
+    {
+      contentSize: 100,
+      viewportSize: 10,
+      trackSize: 10,
+      visibility: "always",
+    },
   ),
   component(
     SplitPane,

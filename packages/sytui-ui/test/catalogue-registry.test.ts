@@ -105,6 +105,35 @@ describe("versioned component catalogue", () => {
       parts: ["root", "tablist", "tab", "tabpanel"],
       semantics: ["region", "tablist", "tab", "tabpanel"],
     });
+    expect(getCatalogueComponent("ScrollBar")).toMatchObject({
+      name: "ScrollBar",
+      props: [
+        "label",
+        "model",
+        "scrollbar",
+        "controller",
+        "contentSize",
+        "viewportSize",
+        "offset",
+        "trackSize",
+        "columns",
+        "rows",
+        "orientation",
+        "visibility",
+        "disabled",
+        "scrollCommandId",
+        "trackCommandId",
+        "dragCommandId",
+        "showCorner",
+        "partStyles",
+      ],
+      states: ["default", "focused", "dragging", "disabled"],
+    });
+    expect(getCatalogueContract("ScrollBar")).toMatchObject({
+      parts: ["root", "track", "thumb", "corner"],
+      events: ["focus", "blur", "change", "scroll"],
+      semantics: ["region", "separator"],
+    });
     expect(getCatalogueContract("DocumentEditorView")).toBe(getCatalogueContract("DocumentEditor"));
   });
 });

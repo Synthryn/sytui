@@ -68,7 +68,7 @@ export const ScrollBar: CatalogueComponent<ScrollBarProps> = (props: ScrollBarPr
   const options = normalizeOptions(props);
   const model = modelFor(options);
   const geometry = model.geometry;
-  const baseId = boundedComponentId(String(options.id ?? "scrollbar"));
+  const baseId = options.id === undefined ? undefined : boundedComponentId(String(options.id));
   const showCorner = options.showCorner && geometry.trackSize > 0;
   const rootStyle = mergeUIStyle(options.style, options.partStyles?.root?.style);
   const unavailable =
@@ -77,9 +77,9 @@ export const ScrollBar: CatalogueComponent<ScrollBarProps> = (props: ScrollBarPr
     rootStyle?.interaction?.pointerEvents === "none";
   const interactive = geometry.interactive && !unavailable;
   const length = geometry.visible ? geometry.trackSize + (showCorner ? 1 : 0) : 0;
-  const trackId = `${baseId}:track`;
-  const thumbId = `${baseId}:thumb`;
-  const cornerId = `${baseId}:corner`;
+  const trackId = childId(baseId, "track");
+  const thumbId = childId(baseId, "thumb");
+  const cornerId = childId(baseId, "corner");
   const track = renderTrack({
     baseId,
     geometry,
@@ -122,7 +122,9 @@ export const ScrollBar: CatalogueComponent<ScrollBarProps> = (props: ScrollBarPr
               options.semantics?.description ??
               `${options.label} ${geometry.visibility} indicator; keyboard and wheel scrolling remain on the ScrollArea`,
           },
-          [trackId, ...(corner === undefined ? [] : [cornerId])],
+          [trackId, ...(corner === undefined ? [] : [cornerId])].filter(
+            (id): id is string => id !== undefined,
+          ),
         ),
         "region",
         options.label,
@@ -342,14 +344,14 @@ function rootLayout(
 }
 
 function renderTrack(options: {
-  readonly baseId: string;
+  readonly baseId: string | undefined;
   readonly geometry: ScrollBarGeometry;
-  readonly id: string;
+  readonly id: string | undefined;
   readonly label: string;
   readonly model: ScrollBarModel;
   readonly options: NormalizedOptions;
   readonly partStyle: ScrollBarPartStyles["track"];
-  readonly thumbId: string;
+  readonly thumbId: string | undefined;
   readonly interactive: boolean;
 }): UIElement {
   const { geometry, model } = options;
@@ -417,7 +419,7 @@ function renderTrack(options: {
 
 function renderThumb(options: {
   readonly geometry: ScrollBarGeometry;
-  readonly id: string;
+  readonly id: string | undefined;
   readonly label: string;
   readonly model: ScrollBarModel;
   readonly options: NormalizedOptions;
@@ -478,7 +480,7 @@ function renderThumb(options: {
 }
 
 function renderCorner(options: {
-  readonly id: string;
+  readonly id: string | undefined;
   readonly label: string;
   readonly partStyle: ScrollBarPartStyles["corner"];
   readonly visible: boolean;
@@ -509,18 +511,24 @@ function renderCorner(options: {
 }
 
 function spacer(
-  baseId: string,
+  baseId: string | undefined,
   edge: "before" | "after",
   length: number,
   orientation: ScrollBarOrientation,
 ): UIElement {
-  return NativeView({
-    id: `${baseId}:${edge}`,
-    style: {
-      layout: trackLayout(orientation, length, length > 0),
-      interaction: { disabled: true, focusable: false, pointerEvents: "none" },
-    },
-  });
+  return NativeView(
+    cleanProps({
+      id: childId(baseId, edge),
+      style: {
+        layout: trackLayout(orientation, length, length > 0),
+        interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+      },
+    }),
+  );
+}
+
+function childId(ownerId: string | undefined, part: string): string | undefined {
+  return ownerId === undefined ? undefined : boundedComponentId(`${ownerId}:${part}`);
 }
 
 function trackLayout(
