@@ -399,4 +399,62 @@ describe("SyTUI Diff surface", () => {
     expect(textOf(required(surface.children[0]))).toHaveLength(MAX_DIFF_LINE_LENGTH + 1);
     expect(textOf(required(surface.children[0]))).not.toContain("hidden");
   });
+
+  it("pairs replacement rows in side-by-side mode without relying on color", () => {
+    const surface = Diff({
+      before: "old",
+      after: "new",
+      view: "split",
+      noColor: true,
+      columns: 80,
+    });
+
+    expect(surface.children).toHaveLength(1);
+    expect(required(surface.children[0]).children).toHaveLength(2);
+    expect(textOf(surface)).toContain("-");
+    expect(textOf(surface)).toContain("old");
+    expect(textOf(surface)).toContain("+");
+    expect(textOf(surface)).toContain("new");
+    expect(surface.children[0]?.props.semantics).toMatchObject({
+      role: "listitem",
+      name: "changed lines",
+    });
+  });
+
+  it("keeps diff text selectable and publishes copy plus hunk navigation routes", () => {
+    const surface = Diff({
+      source: ["@@ -1 +1 @@ first", "-old", "+new", "@@ -4 +4 @@ second", "-before", "+after"].join(
+        "\n",
+      ),
+      selectable: true,
+      columns: 80,
+    });
+
+    const bindings = surface.props.bindings;
+    expect(bindings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: "diff.copy" }),
+        expect.objectContaining({ commandId: "diff.previous-hunk" }),
+        expect.objectContaining({ commandId: "diff.next-hunk" }),
+      ]),
+    );
+    const selectable = surface.children
+      .flatMap((row) => row.children)
+      .filter((child) => child.props.text !== undefined);
+    expect(selectable.some((child) => child.props.selectable === true)).toBe(true);
+  });
+
+  it("uses a bounded navigable window for large structured diffs", () => {
+    const lines = Array.from({ length: 100 }, (_, index) => ({
+      id: `line-${String(index)}`,
+      kind: "context" as const,
+      content: `line ${String(index)}`,
+    }));
+    const surface = Diff({ lines, maxLines: 5, offsetRow: 50, intraline: false });
+
+    expect(surface.children).toHaveLength(5);
+    expect(textOf(surface)).toContain("line 50");
+    expect(textOf(surface)).not.toContain("line 0");
+    expect(textOf(surface)).toContain("diff truncated");
+  });
 });
