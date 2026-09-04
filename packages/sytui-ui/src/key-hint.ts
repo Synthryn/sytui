@@ -261,12 +261,10 @@ function hintAvailability(options: {
   readonly routeLimit: number;
 }): boolean {
   if (options.disabled || options.sourceAvailable === false) return false;
-  if (options.sourceAvailable === true) return true;
   if (options.hints !== undefined) {
-    return (
-      options.hints.length > 0 &&
-      options.hints.slice(0, options.routeLimit).every((hint) => hint.available)
-    );
+    return options.hints
+      .slice(0, options.routeLimit)
+      .some((hint) => hint.available && usableHintText(hint.display));
   }
   return options.routeSource.some(isKeyHintRoute);
 }
@@ -299,7 +297,10 @@ function hintChildren(options: {
   ]);
   if (options.truncated) {
     children.push(
-      applyPartStyle(Text({ text: " …", tone: "muted" }), options.partStyles?.separator),
+      applyPartStyle(
+        Text({ text: " …", tone: options.noColor ? "default" : "muted" }),
+        options.partStyles?.separator,
+      ),
     );
   }
   return children;
@@ -316,13 +317,27 @@ function formatRoute(
 }
 
 function isKeyHintRoute(value: KeyHintRoute): value is KeyHintRoute {
+  const sequence: unknown = value?.sequence;
   return (
     value !== null &&
     typeof value === "object" &&
     typeof value.display === "string" &&
-    Array.isArray(value.sequence) &&
+    Array.isArray(sequence) &&
+    sequence.length > 0 &&
+    sequence.every(isUsableKeyStroke) &&
     typeof value.multiStroke === "boolean"
   );
+}
+
+function isUsableKeyStroke(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  if (!("key" in value)) return false;
+  const key = value.key;
+  return typeof key === "string" && key.length > 0;
+}
+
+function usableHintText(value: string): boolean {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 function platformModifiers(platform: KeyHintPlatform): Readonly<{

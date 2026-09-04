@@ -88,6 +88,23 @@ describe("@sytui/ui KeyHint", () => {
     expect(hint.props).not.toHaveProperty("bindings");
   });
 
+  it("does not treat an explicit available flag as proof of a usable route", () => {
+    const missing = KeyHint({ columns: 20, available: true });
+    const empty = KeyHint({
+      columns: 20,
+      available: true,
+      route: { display: "", sequence: [], multiStroke: false },
+    });
+
+    for (const hint of [missing, empty]) {
+      expect(textContent(hint)).toBe("unavailable");
+      expect(hint.props).toMatchObject({
+        style: { interaction: { disabled: true, focusable: false } },
+        semantics: { state: { disabled: true } },
+      });
+    }
+  });
+
   it("bounds alternatives, preserves part styling, and remains cell-safe", () => {
     const hint = KeyHint({
       columns: 1,
@@ -108,6 +125,7 @@ describe("@sytui/ui KeyHint", () => {
     expect(textContent(hint)).toBe("Ctrl+K P …");
     expect(hint.props.semantics).toMatchObject({ value: "Ctrl+K P …" });
     expect(hint.children[0]?.props.className).toBe("hint-key");
+    expect(hint.children.every((child) => child.props.style === undefined)).toBe(true);
 
     expect(KeyHint({ columns: 1, route }).props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 }, overflow: "clip" },
