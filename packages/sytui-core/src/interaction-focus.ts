@@ -120,8 +120,8 @@ export class FocusManager {
   /**
    * Validate and atomically replace the focus scopes emitted by a scene.
    * Stable scope IDs retain modal, selection, and focus state when their node
-   * remains available; removed nodes fall back to the first node in the active
-   * scope instead of leaving an invalid focus target behind.
+   * remains available; replaced nodes retain their position when possible and
+   * otherwise fall back to the first node in the active scope.
    */
   replaceScopes(scopes: readonly FocusScopeDefinition[]): InteractionResult<boolean> {
     const currentRoot = this.#scopes.get(this.#rootScopeId);
@@ -182,16 +182,14 @@ export class FocusManager {
         ? this.#activeScopeId
         : (this.scopeForNodeIn(checked.value, this.#focusedNodeId)?.id ?? this.#rootScopeId));
     const activeScope = checked.value.get(activeScopeId) ?? checked.value.get(this.#rootScopeId);
-    const focusedNodeId =
-      activeScope !== undefined &&
-      this.#focusedNodeId !== null &&
-      activeScope.nodeIds.includes(this.#focusedNodeId)
-        ? this.#focusedNodeId
-        : activeScope !== undefined &&
-            previousInvoker !== null &&
-            activeScope.nodeIds.includes(previousInvoker)
-          ? previousInvoker
-          : (activeScope?.nodeIds[0] ?? null);
+    const focusedNodeId = focusedNodeForReplacement(
+      activeScope,
+      activeScopeId,
+      this.#activeScopeId,
+      this.#focusedNodeId,
+      previousActiveScope,
+      previousInvoker,
+    );
     const available = new Set<string>();
     for (const scope of checked.value.values()) {
       for (const nodeId of scope.nodeIds) available.add(decimalId(nodeId));
@@ -513,4 +511,28 @@ export class FocusManager {
       "register the semantic focus scope before changing focus",
     );
   }
+}
+
+function focusedNodeForReplacement(
+  activeScope: FocusScopeDefinition | undefined,
+  activeScopeId: string,
+  previousActiveScopeId: string,
+  focusedNodeId: NodeId | null,
+  previousActiveScope: FocusScopeDefinition | undefined,
+  previousInvoker: NodeId | null,
+): NodeId | null {
+  if (activeScope === undefined) return null;
+  if (focusedNodeId !== null && activeScope.nodeIds.includes(focusedNodeId)) return focusedNodeId;
+  if (previousInvoker !== null && activeScope.nodeIds.includes(previousInvoker)) {
+    return previousInvoker;
+  }
+  if (activeScopeId === previousActiveScopeId && focusedNodeId !== null) {
+    const previousFocusIndex = previousActiveScope?.nodeIds.indexOf(focusedNodeId) ?? -1;
+    if (previousFocusIndex >= 0) {
+      return (
+        activeScope.nodeIds[Math.min(previousFocusIndex, activeScope.nodeIds.length - 1)] ?? null
+      );
+    }
+  }
+  return activeScope.nodeIds[0] ?? null;
 }

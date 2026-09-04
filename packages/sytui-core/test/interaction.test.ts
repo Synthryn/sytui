@@ -2163,6 +2163,10 @@ describe("SyTUI interaction kernel", () => {
       activeScopeId: "root",
       modalScopeIds: [],
     });
+    expect(focus.replaceScopes([{ id: "root", nodeIds: [1n, 4n, 3n] }])).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(4n);
   });
 
   it("hits only visible owner spans in final layer/paint order and activates on matching release", () => {
