@@ -516,27 +516,62 @@ impl RatatuiCellFrameAdapter {
     }
 
     /// Set the fallback cursor shape.
-    pub fn set_cursor_shape(&mut self, shape: CursorShape) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the next checked frame identity is exhausted;
+    /// the shape remains unchanged in that case.
+    pub fn set_cursor_shape(&mut self, shape: CursorShape) -> Result<(), RatatuiAdapterError> {
+        self.advance_frame_id()?;
         self.cursor_shape = shape;
+        Ok(())
     }
 
-    /// Update the frame identity.
+    /// Override the caller-owned frame-ID baseline.
+    ///
+    /// This explicit baseline override does not allocate a fresh identity;
+    /// subsequent captured-state mutations use checked allocation from it.
     pub fn set_frame_id(&mut self, frame_id: u64) {
         self.metadata.set_frame_id(frame_id);
     }
 
     /// Update the scene revision.
-    pub fn set_scene_revision(&mut self, scene_revision: u64) {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the next checked frame identity is exhausted;
+    /// the revision remains unchanged in that case.
+    pub fn set_scene_revision(&mut self, scene_revision: u64) -> Result<(), RatatuiAdapterError> {
+        self.advance_frame_id()?;
         self.metadata.set_scene_revision(scene_revision);
+        Ok(())
     }
 
     /// Update Unicode and theme profile digests.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the next checked frame identity is exhausted;
+    /// the profile digests remain unchanged in that case.
     pub fn set_profile_hashes(
         &mut self,
         unicode_profile_hash: [u8; 32],
         theme_profile_hash: [u8; 32],
-    ) {
+    ) -> Result<(), RatatuiAdapterError> {
+        self.advance_frame_id()?;
         self.metadata.set_profile_hashes(unicode_profile_hash, theme_profile_hash);
+        Ok(())
+    }
+
+    fn advance_frame_id(&mut self) -> Result<(), RatatuiAdapterError> {
+        let next = self.metadata.frame_id().checked_add(1).ok_or_else(|| {
+            RatatuiAdapterError::new(
+                CellSurfaceErrorKind::LimitExceeded,
+                "CellFrame frame identity is exhausted",
+            )
+        })?;
+        self.metadata.set_frame_id(next);
+        Ok(())
     }
 
     /// Translate one complete Ratatui buffer in one batch.
@@ -787,23 +822,38 @@ impl RatatuiBackend {
     }
 
     /// Set the scene revision used by the next capture.
-    pub fn set_scene_revision(&mut self, scene_revision: u64) {
-        self.adapter.set_scene_revision(scene_revision);
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the next checked frame identity is exhausted;
+    /// the revision remains unchanged in that case.
+    pub fn set_scene_revision(&mut self, scene_revision: u64) -> Result<(), RatatuiAdapterError> {
+        self.adapter.set_scene_revision(scene_revision)
     }
 
     /// Set Unicode and theme profile digests used by the next capture.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the next checked frame identity is exhausted;
+    /// the profile digests remain unchanged in that case.
     pub fn set_profile_hashes(
         &mut self,
         unicode_profile_hash: [u8; 32],
         theme_profile_hash: [u8; 32],
-    ) {
-        self.adapter.set_profile_hashes(unicode_profile_hash, theme_profile_hash);
+    ) -> Result<(), RatatuiAdapterError> {
+        self.adapter.set_profile_hashes(unicode_profile_hash, theme_profile_hash)
     }
 
     /// Set the fallback cursor shape (Ratatui exposes position/visibility but
     /// no shape in its backend contract).
-    pub fn set_cursor_shape(&mut self, shape: CursorShape) {
-        self.adapter.set_cursor_shape(shape);
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the next checked frame identity is exhausted;
+    /// the shape remains unchanged in that case.
+    pub fn set_cursor_shape(&mut self, shape: CursorShape) -> Result<(), RatatuiAdapterError> {
+        self.adapter.set_cursor_shape(shape)
     }
 
     /// Resize and clear the retained frame before a subsequent draw.
@@ -853,14 +903,7 @@ impl RatatuiBackend {
     }
 
     fn advance_frame_id(&mut self) -> Result<(), RatatuiAdapterError> {
-        let next = self.adapter.metadata().frame_id().checked_add(1).ok_or_else(|| {
-            RatatuiAdapterError::new(
-                CellSurfaceErrorKind::LimitExceeded,
-                "CellFrame frame identity is exhausted",
-            )
-        })?;
-        self.adapter.set_frame_id(next);
-        Ok(())
+        self.adapter.advance_frame_id()
     }
 }
 
@@ -1326,6 +1369,21 @@ mod tests {
     }
 
     #[test]
+    fn adapter_metadata_mutations_get_fresh_checked_frame_ids() {
+        let mut adapter = adapter();
+        adapter.set_scene_revision(10).expect("scene revision");
+        assert_eq!(adapter.metadata().frame_id(), 8);
+        assert_eq!(adapter.metadata().scene_revision(), 10);
+        adapter.set_profile_hashes([0xcc; 32], [0xdd; 32]).expect("profile hashes");
+        assert_eq!(adapter.metadata().frame_id(), 9);
+        assert_eq!(adapter.metadata().unicode_profile_hash(), [0xcc; 32]);
+        assert_eq!(adapter.metadata().theme_profile_hash(), [0xdd; 32]);
+        adapter.set_cursor_shape(CursorShape::Bar).expect("cursor shape");
+        assert_eq!(adapter.metadata().frame_id(), 10);
+        assert_eq!(adapter.cursor_shape(), CursorShape::Bar);
+    }
+
+    #[test]
     fn representative_widget_buffer_matches_cell_golden() {
         let area = Rect::new(0, 0, 12, 3);
         let mut buffer = Buffer::empty(area);
@@ -1435,7 +1493,7 @@ mod tests {
     #[test]
     fn cursor_visibility_position_and_shape_round_trip() {
         let mut backend = RatatuiBackend::new(4, 2).expect("backend");
-        backend.set_cursor_shape(CursorShape::Underline);
+        backend.set_cursor_shape(CursorShape::Underline).expect("shape");
         backend.show_cursor().expect("show");
         backend.set_cursor_position(Position { x: 3, y: 1 }).expect("position");
         let frame = backend.frame().expect("cursor frame");
@@ -1466,6 +1524,22 @@ mod tests {
     }
 
     #[test]
+    fn backend_metadata_mutations_get_fresh_checked_frame_ids() {
+        let mut backend = RatatuiBackend::new(2, 1).expect("backend");
+        backend.set_scene_revision(4).expect("scene revision");
+        let frame = backend.frame().expect("scene frame");
+        assert_eq!(frame.frame_id(), "1");
+        assert_eq!(frame.scene_revision(), "4");
+        backend.set_profile_hashes([0xcc; 32], [0xdd; 32]).expect("profile hashes");
+        let frame = backend.frame().expect("profile frame");
+        assert_eq!(frame.frame_id(), "2");
+        assert_eq!(frame.unicode_profile_hash(), &"cc".repeat(32));
+        assert_eq!(frame.theme_profile_hash(), &"dd".repeat(32));
+        backend.set_cursor_shape(CursorShape::Underline).expect("cursor shape");
+        assert_eq!(backend.frame().expect("shape frame").frame_id(), "3");
+    }
+
+    #[test]
     fn frame_id_exhaustion_rolls_back_the_requested_mutation() {
         let mut backend = RatatuiBackend::new(1, 1).expect("backend");
         backend.set_frame_id(u64::MAX);
@@ -1476,6 +1550,19 @@ mod tests {
             .expect_err("exhausted frame IDs must fail");
         assert_eq!(error.kind(), io::ErrorKind::Other);
         assert_eq!(backend.frame().expect("rollback frame"), before);
+    }
+
+    #[test]
+    fn metadata_mutation_id_exhaustion_rolls_back_every_public_setter() {
+        let mut backend = RatatuiBackend::new(1, 1).expect("backend");
+        backend.set_frame_id(u64::MAX);
+        let before = backend.frame().expect("baseline");
+        assert!(backend.set_scene_revision(3).is_err());
+        assert_eq!(backend.frame().expect("scene rollback"), before);
+        assert!(backend.set_profile_hashes([0xcc; 32], [0xdd; 32]).is_err());
+        assert_eq!(backend.frame().expect("profile rollback"), before);
+        assert!(backend.set_cursor_shape(CursorShape::Bar).is_err());
+        assert_eq!(backend.frame().expect("shape rollback"), before);
     }
 
     #[test]

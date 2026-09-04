@@ -41,3 +41,8 @@ buffer and cursor so no stale coordinates cross the boundary. Input remains a
 Ratatui/application concern and is intentionally not exposed by this crate.
 Unsupported backend operations such as `append_lines` return an I/O
 `Unsupported` error. `clear` only resets the captured cell buffer.
+
+Changing scene revision, profile hashes, or cursor shape allocates a fresh
+checked frame identity before changing the observable metadata. Exhausted
+identity space rejects the mutation without changing state. `set_frame_id` is
+the explicit caller-owned baseline override for the next mutation.
