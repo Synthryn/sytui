@@ -458,7 +458,7 @@ function controllerInput(
     return pointerControllerInput(context, options, target);
   }
   if (context.inputRoute === "keyboard") {
-    return keyboardControllerInput(snapshot, context, target);
+    return keyboardControllerInput(snapshot, context, options, target);
   }
   return commandControllerInput(snapshot, context, options, target);
 }
@@ -499,11 +499,12 @@ function pointerControllerInput(
     dragging && pointer?.phase !== "press" && pointer?.phase !== "cancel"
       ? target.treeItemId
       : undefined;
+  const commandId = options.commandId ?? context.commandId;
   return {
     kind: "pointer",
-    commandId: context.commandId,
+    commandId,
     gesture: context.gesture ?? "activate",
-    ...(context.gesture === "context" ? { sourceId: context.nodeId } : {}),
+    ...(commandId === "context-menu.open" ? { sourceId: context.nodeId } : {}),
     ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(target.treeItemId === undefined || draggingTarget !== undefined
       ? {}
@@ -525,10 +526,19 @@ function pointerControllerInput(
 function keyboardControllerInput(
   snapshot: ControllerSnapshot,
   context: UIActionContext,
+  options: ControllerActionOptions,
   target: ControllerInputTarget,
 ): ControllerInput {
   const stroke = context.sequence?.at(-1);
   const key = controllerKeyName(context.key ?? stroke?.key ?? "");
+  const modifiers = controllerModifiers(context.modifiers, stroke?.modifiers);
+  const commandId = options.commandId ?? context.commandId;
+  if (
+    commandId === "context-menu.open" &&
+    (key === "ContextMenu" || (key === "F10" && modifiers?.includes("shift") === true))
+  ) {
+    return { kind: "command", commandId, sourceId: context.nodeId };
+  }
   if (
     isSelectionOrTreeSnapshot(snapshot) &&
     target.actionIndex !== undefined &&
@@ -549,7 +559,7 @@ function keyboardControllerInput(
   return {
     kind: "keyboard",
     key,
-    modifiers: controllerModifiers(context.modifiers, stroke?.modifiers),
+    modifiers,
   };
 }
 
@@ -559,13 +569,15 @@ function commandControllerInput(
   options: ControllerActionOptions,
   target: ControllerInputTarget,
 ): ControllerInput {
+  const commandId = controllerCommandId(
+    options.commandId ?? context.commandId,
+    snapshot,
+    target.actionIndex,
+  );
   return {
     kind: "command",
-    commandId: controllerCommandId(
-      options.commandId ?? context.commandId,
-      snapshot,
-      target.actionIndex,
-    ),
+    commandId,
+    ...(commandId === "context-menu.open" ? { sourceId: context.nodeId } : {}),
     ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     ...(options.delta === undefined ? {} : { amount: options.delta }),

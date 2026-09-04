@@ -62,7 +62,7 @@ export class ContextMenuController extends MenuController {
   setOpen(
     open: boolean,
     invokerId = this.#invokerId,
-    invocation = this.#invocation,
+    invocation: ContextMenuInvocation | null = null,
   ): ControllerResult<ContextMenuSnapshot> {
     if (typeof open !== "boolean") {
       return failure(invalidInput("context-menu.set-open", String(open), "a boolean open state"));
@@ -80,6 +80,10 @@ export class ContextMenuController extends MenuController {
     const result = this.dispatch({
       kind: "command",
       commandId: open ? "context-menu.open" : "context-menu.close",
+      ...(open && validInvoker.value !== null ? { sourceId: validInvoker.value } : {}),
+      ...(open && validInvocation.value !== null
+        ? { column: validInvocation.value.column, row: validInvocation.value.row }
+        : {}),
     });
     if (!result.ok) {
       this.#invokerId = previousInvoker;
@@ -106,6 +110,15 @@ export class ContextMenuController extends MenuController {
         default:
           break;
       }
+    }
+    if (input.kind === "pointer" && input.commandId === "context-menu.close") {
+      return this.updateOpen(false, input.commandId, input);
+    }
+    if (input.kind === "pointer" && input.commandId === "context-menu.open") {
+      return this.updateOpen(true, input.commandId, input);
+    }
+    if (input.kind === "pointer" && input.commandId === "context-menu.toggle") {
+      return this.updateOpen(!this.#open, input.commandId, input);
     }
     if (input.kind === "pointer" && input.gesture === "context") {
       return this.updateOpen(true, "context-menu.open", input);
@@ -160,6 +173,8 @@ export class ContextMenuController extends MenuController {
     commandId: string,
     input?: ControllerInput,
   ): ControllerResult<ControllerDispatch<ContextMenuSnapshot>> {
+    const active = this.active(`context-menu.${open ? "open" : "close"}`);
+    if (!active.ok) return failure(active.error);
     const nextInvokerId = open ? invocationInvoker(input, this.#invokerId) : this.#invokerId;
     const nextInvocation = open ? invocationPoint(input, this.#invocation) : this.#invocation;
     if (
@@ -176,12 +191,20 @@ export class ContextMenuController extends MenuController {
         }),
       );
     }
+    const previousOpen = this.#open;
+    const previousInvokerId = this.#invokerId;
+    const previousInvocation = this.#invocation;
     this.#open = open;
     this.#invokerId = nextInvokerId;
     this.#invocation = nextInvocation;
     const previousRevision = this.snapshot.revision;
     const committed = this.commitSelectionSnapshot();
-    if (!committed.ok) return failure(committed.error);
+    if (!committed.ok) {
+      this.#open = previousOpen;
+      this.#invokerId = previousInvokerId;
+      this.#invocation = previousInvocation;
+      return failure(committed.error);
+    }
     return success(
       Object.freeze({
         commandId,
@@ -275,9 +298,13 @@ function invocationPoint(
   input: ControllerInput | undefined,
   fallback: ContextMenuInvocation | null,
 ): ContextMenuInvocation | null {
+  if (input?.kind === "keyboard") return null;
+  if (input?.kind === "command" && input.column === undefined && input.row === undefined) {
+    return null;
+  }
   const column = input?.kind === "command" || input?.kind === "pointer" ? input.column : undefined;
   const row = input?.kind === "command" || input?.kind === "pointer" ? input.row : undefined;
-  if (column === undefined && row === undefined) return fallback;
+  if (input === undefined || (column === undefined && row === undefined)) return fallback;
   if (!isCellCoordinate(column) || !isCellCoordinate(row)) return null;
   return Object.freeze({ column, row });
 }

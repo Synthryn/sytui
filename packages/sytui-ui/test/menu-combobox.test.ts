@@ -5,10 +5,12 @@ import {
   MenuController,
   type ControllerItem,
 } from "@sytui/controllers";
+import type { UIActionContext, UIPointerActionMetadata } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import { Combobox } from "../src/combobox.ts";
 import { ContextMenu } from "../src/context-menu.ts";
+import { dispatchControllerAction } from "../src/controllers.ts";
 import { Menu } from "../src/menu.ts";
 
 const items = [
@@ -22,6 +24,32 @@ function controllerItems(): readonly ControllerItem[] {
     if (item.id === "disabled") return { id: item.id, label: item.label, disabled: true };
     return { id: item.id, label: item.label };
   });
+}
+
+function pointerContext(
+  nodeId: string,
+  commandId: string,
+  gesture: "activate" | "context",
+  x: number,
+  y: number,
+): UIActionContext {
+  const pointer: UIPointerActionMetadata = {
+    phase: "press",
+    x,
+    y,
+    dx: 0,
+    dy: 0,
+    modifiers: [],
+  };
+  return {
+    nodeId,
+    actionId: commandId,
+    commandId,
+    inputRoute: "pointer",
+    gesture,
+    button: gesture === "context" ? "secondary" : "primary",
+    pointer,
+  };
 }
 
 describe("navigation catalogue", () => {
@@ -412,5 +440,113 @@ describe("navigation catalogue", () => {
       expect(rendered.cellFrame.columns).toBe(columns);
       expect(rendered.cellFrame.cells).toHaveLength(columns * 8);
     }
+  });
+
+  it("routes pointer, keyboard, and programmatic invocations through one context controller", () => {
+    const controller = new ContextMenuController({ items: controllerItems() });
+    const element = ContextMenu({
+      id: "context",
+      children: "README.md",
+      items,
+      controller,
+    });
+    expect(element.children[0]?.props.id).toBe("context:trigger");
+
+    expect(
+      dispatchControllerAction(
+        controller,
+        pointerContext("context:trigger", "context-menu.open", "activate", 4, 2),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        snapshot: {
+          open: true,
+          invokerId: "context:trigger",
+          invocation: { column: 4, row: 2 },
+        },
+      },
+    });
+    expect(
+      dispatchControllerAction(
+        controller,
+        pointerContext("context:close", "context-menu.close", "context", 9, 6),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        snapshot: {
+          open: false,
+          invokerId: "context:trigger",
+          invocation: { column: 4, row: 2 },
+        },
+      },
+    });
+
+    expect(
+      dispatchControllerAction(controller, {
+        nodeId: "context:trigger",
+        actionId: "context-menu.open",
+        commandId: "context-menu.open",
+        inputRoute: "keyboard",
+        key: "ContextMenu",
+        modifiers: [],
+        sequence: [{ key: "ContextMenu", modifiers: [] }],
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { snapshot: { open: true, invokerId: "context:trigger", invocation: null } },
+    });
+    expect(
+      dispatchControllerAction(controller, {
+        nodeId: "context:trigger",
+        actionId: "context-menu.open",
+        commandId: "context-menu.open",
+        inputRoute: "keyboard",
+        key: "F10",
+        modifiers: [],
+        sequence: [{ key: "F10", modifiers: ["shift"] }],
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { snapshot: { open: true, invokerId: "context:trigger", invocation: null } },
+    });
+    expect(
+      dispatchControllerAction(
+        controller,
+        {
+          nodeId: "context:programmatic",
+          actionId: "context-menu.open",
+          commandId: "context-menu.open",
+          inputRoute: "programmatic",
+        },
+        { column: 12, row: 7 },
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        snapshot: {
+          open: true,
+          invokerId: "context:programmatic",
+          invocation: { column: 12, row: 7 },
+        },
+      },
+    });
+  });
+
+  it("keeps a disposed context menu lifecycle snapshot unchanged", () => {
+    const controller = new ContextMenuController({ items: controllerItems() });
+    expect(
+      controller.dispatch({ kind: "pointer", gesture: "context", column: 2, row: 1 }),
+    ).toMatchObject({ ok: true });
+    const beforeDispose = controller.snapshot;
+    expect(controller.dispose()).toMatchObject({ ok: true });
+    expect(controller.dispatch({ kind: "command", commandId: "context-menu.close" })).toMatchObject(
+      {
+        ok: false,
+        error: { code: "controller-disposed" },
+      },
+    );
+    expect(controller.snapshot).toEqual(beforeDispose);
   });
 });
