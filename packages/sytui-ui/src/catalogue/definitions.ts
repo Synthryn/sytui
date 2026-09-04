@@ -673,7 +673,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     "feedback",
     ["content", "label", "open", "controller", "reducedMotion", "children"],
     interactiveStates,
-    { content: "Help", open: true, children: sampleText },
+    { id: "tooltip-example", content: "Help", open: true, children: sampleText },
   ),
   component(
     AgentStream,

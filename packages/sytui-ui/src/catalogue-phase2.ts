@@ -578,7 +578,8 @@ function accordionBindings(commandId: string, label: string, disabled: boolean) 
   ]);
 }
 
-export interface TooltipProps extends UICommonProps {
+export interface TooltipProps extends Omit<UICommonProps, "id"> {
+  readonly id: UIKey;
   readonly content: string;
   readonly label?: string;
   readonly open?: boolean;
@@ -618,14 +619,23 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
         focusable: true,
       }),
       semantics: tooltipTriggerSemantics({ label, contentId, open: resolvedOpen }),
-      bindings:
-        bindings ??
-        actionBindings(
+      bindings: bindings ?? [
+        ...actionBindings(
           resolvedOpen ? closeCommandId : openCommandId,
           `${resolvedOpen ? "close" : "show"} ${label}`,
           false,
           ["Enter", " "],
         ),
+        ...(resolvedOpen
+          ? [
+              createActionBinding({
+                commandId: closeCommandId,
+                title: `close ${label}`,
+                keyboardRoutes: Object.freeze([Object.freeze({ keys: Object.freeze(["Escape"]) })]),
+              }),
+            ]
+          : []),
+      ],
     }),
   );
   const contentSurface = resolvedOpen

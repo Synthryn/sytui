@@ -289,7 +289,7 @@ const componentRecipes: readonly UIElement[] = [
           label: "Details",
           items: [{ id: "details", label: "Details", content: Text({ text: "ready" }) }],
         }),
-        Tooltip({ label: "Hint", content: "ready" }),
+        Tooltip({ id: "hint", label: "Hint", content: "ready" }),
         SplitPane({
           label: "Preview",
           panes: [Text({ text: "left" }), Text({ text: "right" })],
