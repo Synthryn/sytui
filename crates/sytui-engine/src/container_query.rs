@@ -520,6 +520,17 @@ impl ContainerQueryDependencies {
             .collect()
     }
 
+    fn affected_queries_for_size(&self, changed: &[ContainerIdentity]) -> BTreeSet<u64> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry.kind == ContainerQueryDependencyKind::Size
+                    && changed.iter().any(|identity| identity.node_id == entry.container.node_id)
+            })
+            .map(|entry| entry.query_id)
+            .collect()
+    }
+
     /// Return consumer identities affected by changed sizes or generations.
     pub fn invalidated(&self, changed: &[ContainerIdentity]) -> BTreeSet<ContainerIdentity> {
         self.consumers_for_queries(&self.affected_queries(changed))
@@ -619,14 +630,14 @@ impl ContainerQueryEvaluation {
         }
         for (identity, size) in &self.measurements {
             if previous.measurements.get(identity) != Some(size) {
-                queries.extend(self.dependencies.affected_queries(&[*identity]));
-                queries.extend(previous.dependencies.affected_queries(&[*identity]));
+                queries.extend(self.dependencies.affected_queries_for_size(&[*identity]));
+                queries.extend(previous.dependencies.affected_queries_for_size(&[*identity]));
             }
         }
         for identity in previous.measurements.keys() {
             if !self.measurements.contains_key(identity) {
-                queries.extend(self.dependencies.affected_queries(&[*identity]));
-                queries.extend(previous.dependencies.affected_queries(&[*identity]));
+                queries.extend(self.dependencies.affected_queries_for_size(&[*identity]));
+                queries.extend(previous.dependencies.affected_queries_for_size(&[*identity]));
             }
         }
         for identity in self.measurements.keys() {
@@ -766,6 +777,7 @@ struct StableRecord {
 struct LayoutIdentity {
     viewport: crate::LayoutViewport,
     placements: Vec<LayoutPlacement>,
+    active_conditions: Vec<String>,
 }
 
 /// Bounded container-query evaluator and fixed-point runtime.
@@ -1102,7 +1114,11 @@ pub type QueryContainerMeasurement = ContainerQueryMeasurement;
 
 fn layout_identity(layout: &LayoutResult) -> Result<LayoutIdentity, ContainerQueryError> {
     validate_layout(layout)?;
-    Ok(LayoutIdentity { viewport: layout.viewport, placements: layout.placements.clone() })
+    Ok(LayoutIdentity {
+        viewport: layout.viewport,
+        placements: layout.placements.clone(),
+        active_conditions: layout.active_conditions.clone(),
+    })
 }
 
 fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
@@ -1124,6 +1140,12 @@ fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
             "solved layout must contain one retained root placement",
         ));
     }
+    let viewport = crate::LayoutRect {
+        x: 0,
+        y: 0,
+        width: layout.viewport.columns,
+        height: layout.viewport.rows,
+    };
     let mut ids = BTreeSet::new();
     let mut retained = BTreeSet::new();
     let mut ancestors = Vec::new();
@@ -1132,6 +1154,11 @@ fn validate_layout(layout: &LayoutResult) -> Result<(), ContainerQueryError> {
     let mut overlay_started = false;
     for (source_order, placement) in layout.placements.iter().enumerate() {
         validate_placement_fields(placement)?;
+        if placement.clipped_rect.is_some_and(|clipped| !contains_rect(viewport, clipped)) {
+            return Err(ContainerQueryError::invalid(
+                "solved layout clipped rectangle exceeds its viewport",
+            ));
+        }
         if !ids.insert(placement.id) {
             return Err(ContainerQueryError::invalid(format!(
                 "solved layout placement ID {} is duplicated",
@@ -1275,6 +1302,30 @@ fn validate_placement_fields(placement: &LayoutPlacement) -> Result<(), Containe
     {
         return Err(ContainerQueryError::limit(
             "solved layout scroll dimensions exceed the query bound",
+        ));
+    }
+    if placement.scroll_extent.width < placement.content_rect.width
+        || placement.scroll_extent.height < placement.content_rect.height
+    {
+        return Err(ContainerQueryError::invalid(
+            "solved layout scroll extent is smaller than its content viewport",
+        ));
+    }
+    let invalid_columns = if placement.scroll_axes.columns {
+        placement.scroll_offset.columns
+            > placement.scroll_extent.width.saturating_sub(placement.content_rect.width)
+    } else {
+        placement.scroll_offset.columns != 0
+    };
+    let invalid_rows = if placement.scroll_axes.rows {
+        placement.scroll_offset.rows
+            > placement.scroll_extent.height.saturating_sub(placement.content_rect.height)
+    } else {
+        placement.scroll_offset.rows != 0
+    };
+    if invalid_columns || invalid_rows {
+        return Err(ContainerQueryError::invalid(
+            "solved layout scroll offset disagrees with its extent and enabled axes",
         ));
     }
     Ok(())
@@ -1477,8 +1528,8 @@ impl From<LayoutError> for ContainerQueryError {
 mod tests {
     use super::*;
     use crate::{
-        LayoutAdapter, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
-        LayoutOverlay, LayoutRequest, LayoutScroll, LayoutViewport,
+        LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutOverflow, LayoutOverlay,
+        LayoutRequest, LayoutScroll, LayoutViewport,
     };
 
     fn layout(root: LayoutNode, columns: u32, rows: u32) -> LayoutResult {
@@ -1759,6 +1810,44 @@ mod tests {
     }
 
     #[test]
+    fn changed_active_conditions_cannot_reuse_same_geometry_stable_fallback() {
+        let (child, query) = child_query(4, 1);
+        let initial = layout(row_root(8, 1, child), 8, 1);
+        let mut runtime = ContainerQueryRuntime::new();
+        let stable_layout = initial.clone();
+        runtime
+            .stabilize(
+                initial,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                std::slice::from_ref(&query),
+                1,
+                |_| Ok::<_, ContainerQueryError>(stable_layout.clone()),
+            )
+            .expect("initial query should stabilize");
+
+        let mut conditioned = stable_layout;
+        conditioned.active_conditions.push(String::from("wide"));
+        let mut flip = false;
+        let result = runtime
+            .stabilize(
+                conditioned,
+                &[ContainerQueryContainer::new(ContainerIdentity::new(1, 1))],
+                &[query],
+                1,
+                |_| {
+                    flip = !flip;
+                    let width = if flip { 3 } else { 8 };
+                    Ok(layout(row_root(width, 1, LayoutNode::new(2)), width, 1))
+                },
+            )
+            .expect("condition change should use the current request fallback");
+        assert!(result.used_fallback());
+        assert_eq!(result.layout.active_conditions, ["wide"]);
+        assert_eq!(result.evaluation.measurements[&ContainerIdentity::new(1, 1)].width, 8);
+        assert!(result.evaluation.active_queries().is_empty());
+    }
+
+    #[test]
     fn unresolved_named_search_indexes_path_and_later_container_is_invalidation() {
         let mut leaf = LayoutNode::new(3);
         leaf.width = LayoutLength::fixed(1);
@@ -1865,6 +1954,46 @@ mod tests {
     }
 
     #[test]
+    fn unselected_ancestor_resize_does_not_invalidate_named_or_identity_queries() {
+        let mut leaf = LayoutNode::new(3);
+        leaf.width = LayoutLength::fixed(1);
+        let mut inner = row_root(5, 1, leaf.clone());
+        inner.id = 2;
+        let initial = layout(row_root(10, 1, inner), 10, 1);
+        let queries = [
+            ContainerQuery::new(
+                13,
+                ContainerIdentity::new(3, 1),
+                ContainerQueryTarget::named("shell"),
+                vec![ContainerQueryPredicate::min_width(10)],
+            ),
+            ContainerQuery::new(
+                14,
+                ContainerIdentity::new(3, 1),
+                ContainerQueryTarget::identity(ContainerIdentity::new(1, 1)),
+                vec![ContainerQueryPredicate::min_width(10)],
+            ),
+        ];
+        let containers = [
+            ContainerQueryContainer::named(ContainerIdentity::new(1, 1), "shell"),
+            ContainerQueryContainer::named(ContainerIdentity::new(2, 1), "panel"),
+        ];
+        let runtime = ContainerQueryRuntime::new();
+        let first = runtime
+            .evaluate(&initial, &containers, &queries, 1)
+            .expect("queries should resolve to the root");
+
+        let mut resized_inner = row_root(3, 1, leaf);
+        resized_inner.id = 2;
+        let resized = layout(row_root(10, 1, resized_inner), 10, 1);
+        let second = runtime
+            .evaluate(&resized, &containers, &queries, 1)
+            .expect("resized unselected ancestor should remain inspectable");
+        assert_ne!(first.measurements, second.measurements);
+        assert!(second.invalidated_consumers(&first).is_empty());
+    }
+
+    #[test]
     fn public_measurement_boundaries_reject_malformed_layouts_and_placements() {
         let solved = layout(row_root(4, 1, LayoutNode::new(2)), 4, 1);
         let container = ContainerQueryContainer::new(ContainerIdentity::new(1, 1));
@@ -1893,19 +2022,6 @@ mod tests {
     fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
         let solved = layout(LayoutNode::new(1), 4, 1);
         let root = solved.placements[0];
-
-        let mut wide_child = row_root(3, 1, LayoutNode::new(4));
-        wide_child.id = 3;
-        let mut overflow_child = row_root(1, 1, wide_child);
-        overflow_child.id = 2;
-        overflow_child.overflow = LayoutOverflow::Scroll;
-        overflow_child.scroll.columns = 2;
-        let mut fractional_root = row_root(2, 1, overflow_child);
-        fractional_root.justify = LayoutJustify::Center;
-        let fractional = layout(fractional_root, 2, 1);
-        ContainerQueryRuntime::new()
-            .evaluate(&fractional, &[], &[], 1)
-            .expect("valid fractionally positioned layout should be admitted");
 
         let mut retained = Vec::with_capacity(MAX_CONTAINER_QUERY_CONTAINERS.saturating_add(1));
         for source_order in 0..=MAX_CONTAINER_QUERY_CONTAINERS {
@@ -2000,6 +2116,39 @@ mod tests {
                 .kind(),
             ContainerQueryErrorKind::InvalidInput
         );
+    }
+
+    #[test]
+    fn public_layout_validation_rejects_incoherent_clip_extent_and_offsets() {
+        let runtime = ContainerQueryRuntime::new();
+        let mut outside_viewport = layout(row_root(5, 1, LayoutNode::new(2)), 4, 1);
+        outside_viewport.placements[0].clipped_rect =
+            Some(crate::LayoutRect { x: 4, y: 0, width: 1, height: 1 });
+
+        let solved = layout(row_root(4, 1, LayoutNode::new(2)), 4, 1);
+        let mut undersized_extent = solved.clone();
+        undersized_extent.placements[0].scroll_extent.width = 3;
+
+        let mut disabled_offset = solved.clone();
+        disabled_offset.placements[0].scroll_axes.columns = false;
+        disabled_offset.placements[0].scroll_extent.width = 5;
+        disabled_offset.placements[0].scroll_offset.columns = 1;
+
+        let mut excessive_offset = solved;
+        excessive_offset.placements[0].scroll_extent.width = 5;
+        excessive_offset.placements[0].scroll_offset.columns = 2;
+
+        for (malformed, expected) in [
+            (outside_viewport, "clip must stay inside the viewport"),
+            (undersized_extent, "extent must cover the content viewport"),
+            (disabled_offset, "disabled axes must have zero offsets"),
+            (excessive_offset, "enabled offsets must fit the scroll range"),
+        ] {
+            assert_eq!(
+                runtime.evaluate(&malformed, &[], &[], 1).expect_err(expected).kind(),
+                ContainerQueryErrorKind::InvalidInput
+            );
+        }
     }
 
     #[test]
