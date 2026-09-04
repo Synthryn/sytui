@@ -175,7 +175,7 @@ function renderDataGrid(props: DataGridProps): UIElement {
       state: filterSortState,
     }),
   );
-  const displayState = dataGridDisplayState(query, filterSortState);
+  const displayState = dataGridDisplayState(query, filterSortState, columns);
   return renderDataGridContent({
     children,
     columns,
@@ -187,9 +187,8 @@ function renderDataGrid(props: DataGridProps): UIElement {
     offsetColumn,
     rest,
     rowCommandId,
-    sortColumnId: displayState.sortColumnId,
+    sorts: displayState.sorts,
     sortCommandId,
-    sortDirection: displayState.sortDirection,
     state,
     bindings,
     requestedRows,
@@ -200,8 +199,8 @@ function renderDataGrid(props: DataGridProps): UIElement {
     errorLabel,
     filterContent,
     renderFilter,
-    filterState: filterSortState,
-    sourceRowCount: suppliedRows?.length,
+    filterState: displayState.state,
+    sourceRowCount: suppliedRows?.length ?? source?.count ?? dataSource?.count,
   });
 }
 
@@ -262,9 +261,8 @@ interface DataGridContentOptions {
   readonly offsetColumn: number;
   readonly rest: UICommonProps;
   readonly rowCommandId: string;
-  readonly sortColumnId: string | undefined;
+  readonly sorts: DataGridState["sorts"];
   readonly sortCommandId: string;
-  readonly sortDirection: "ascending" | "descending" | undefined;
   readonly state: DataGridRowsState;
   readonly bindings: DataGridProps["bindings"];
   readonly requestedRows: number | undefined;
@@ -291,9 +289,8 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     offsetColumn,
     rest,
     rowCommandId,
-    sortColumnId,
     sortCommandId,
-    sortDirection,
+    sorts,
     state,
     bindings,
     requestedRows,
@@ -318,8 +315,7 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     columns,
     compact,
     headerId,
-    sortColumnId,
-    sortDirection,
+    sorts,
     sortCommandId,
     surfaceDisabled,
   );
@@ -327,7 +323,7 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     filterContent,
     renderFilter,
     filterState,
-    state.visibleSourceRows.length,
+    filterState.filters.length > 0 ? state.totalCount : (sourceRowCount ?? state.totalCount),
     sourceRowCount ?? state.totalCount,
   );
   const rowChildren = dataGridRows({
@@ -483,6 +479,7 @@ function dataGridFilterPresentation(
     presentation.push(
       renderFilter({
         columnIds: state.filter?.columnIds ?? [],
+        filters: state.filters,
         matchingRowCount,
         query: state.filter?.query,
         state,
@@ -633,18 +630,17 @@ function dataGridHeaderCell(
   id: UIKey | undefined,
   layout: ReturnType<typeof cellLayout>,
   headerId: UIKey | undefined,
-  sortColumnId: string | undefined,
-  sortDirection: "ascending" | "descending" | undefined,
+  sorts: DataGridState["sorts"],
   sortCommandId: string,
   surfaceDisabled: boolean,
 ): UIElement {
   const sortable = column.sortable !== false && !surfaceDisabled;
-  const sorted = sortColumnId === column.id && sortDirection !== undefined;
-  const sortLabel = sorted ? `${column.label} [${sortDirection}]` : column.label;
+  const sort = sorts.find((descriptor) => descriptor.columnId === column.id);
+  const sortLabel = sort === undefined ? column.label : `${column.label} [${sort.direction}]`;
   const semantics = withRole(
     withRelationships(
       {
-        ...(!sorted ? {} : { value: `sorted ${sortDirection}` }),
+        ...(sort === undefined ? {} : { value: `sorted ${sort.direction}` }),
         ...(surfaceDisabled ? { state: { disabled: true } } : {}),
       },
       headerId === undefined ? [] : [headerId],
@@ -679,8 +675,7 @@ function dataGridHeader(
   columns: readonly DataGridColumn[],
   compact: boolean,
   headerId: UIKey | undefined,
-  sortColumnId: string | undefined,
-  sortDirection: "ascending" | "descending" | undefined,
+  sorts: DataGridState["sorts"],
   sortCommandId: string,
   surfaceDisabled: boolean,
 ): UIElement {
@@ -699,8 +694,7 @@ function dataGridHeader(
             headerCellIds[columnIndex],
             cellLayoutForColumn(column, columns.length, false),
             headerId,
-            sortColumnId,
-            sortDirection,
+            sorts,
             sortCommandId,
             surfaceDisabled,
           ),
@@ -720,8 +714,7 @@ function dataGridHeader(
       headerCellIds[columnIndex],
       cellLayoutForColumn(column, 1, true),
       headerId,
-      sortColumnId,
-      sortDirection,
+      sorts,
       sortCommandId,
       surfaceDisabled,
     ),

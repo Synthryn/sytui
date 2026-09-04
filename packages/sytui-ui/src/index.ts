@@ -103,6 +103,8 @@ export type {
   DataGridQueryReader,
   DataGridQueryRequest,
   DataGridQueryResult,
+  DataGridQueryFilterDescriptor,
+  DataGridQuerySortDescriptor,
   DataGridSortDirection,
   DataGridSource,
   DataGridSourceOptions,

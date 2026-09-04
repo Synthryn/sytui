@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyDataGridState,
   createDataGridState,
+  createDataGridSource,
   DataGrid,
   reconcileDataGridState,
   type DataGridState,
+  type DataGridFilterRenderContext,
   type DataGridRow,
 } from "../src/index.ts";
 import { Text } from "../src/controls.ts";
@@ -148,5 +150,133 @@ describe("DataGrid sort/filter state", () => {
         }),
       ]),
     );
+  });
+
+  it("keeps compound filters, sorts, and indicators aligned for eager and source rows", () => {
+    const controlledState = {
+      filters: [
+        { query: "ready", columnIds: ["state"] },
+        { query: "a", columnIds: ["name"] },
+      ],
+      sorts: [
+        { columnId: "score", direction: "descending" as const },
+        { columnId: "name", direction: "ascending" as const },
+      ],
+    };
+    const sourceRows: readonly DataGridRow[] = [
+      { id: "alpha-low", cells: ["alpha", "ready", 1] },
+      { id: "beta-high", cells: ["beta", "ready", 2] },
+      { id: "alpha-high", cells: ["alpha", "ready", 2] },
+      { id: "alpha-busy", cells: ["alpha", "busy", 3] },
+    ];
+    const sourceColumns = [
+      { id: "name", label: "Name" },
+      { id: "state", label: "State" },
+      { id: "score", label: "Score" },
+    ] as const;
+    const eager = DataGrid({
+      id: "eager-parity",
+      columns: sourceColumns,
+      rows: sourceRows,
+      state: controlledState,
+      maxMaterializedRows: 8,
+      viewportColumns: 80,
+    });
+    const source = createDataGridSource({
+      count: sourceRows.length,
+      query: (request) => {
+        const queriedState = createDataGridState(
+          { filters: request.filters, sorts: request.sorts },
+          sourceColumns,
+        );
+        const queriedRows = applyDataGridState(sourceRows, sourceColumns, queriedState);
+        return {
+          totalCount: queriedRows.length,
+          start: request.offset,
+          rows: queriedRows.slice(request.offset, request.offset + request.limit),
+        };
+      },
+    });
+    const lazy = DataGrid({
+      id: "lazy-parity",
+      columns: sourceColumns,
+      source,
+      state: controlledState,
+      maxMaterializedRows: 8,
+      viewportColumns: 80,
+    });
+
+    expect(eager.children.slice(1).map((row) => row.props.label)).toEqual([
+      "row alpha-high",
+      "row beta-high",
+      "row alpha-low",
+    ]);
+    expect(lazy.children.slice(1).map((row) => row.props.label)).toEqual([
+      "row alpha-high",
+      "row beta-high",
+      "row alpha-low",
+    ]);
+    expect(eager.children[0]?.children.map((header) => header.props.text)).toEqual([
+      "Name [ascending]",
+      "State",
+      "Score [descending]",
+    ]);
+    expect(lazy.children[0]?.children.map((header) => header.props.text)).toEqual([
+      "Name [ascending]",
+      "State",
+      "Score [descending]",
+    ]);
+  });
+
+  it("reports the full matching total instead of the materialized window", () => {
+    const eagerRows = [
+      ...Array.from({ length: 10 }, (_, index) => ({
+        id: `ready-${String(index)}`,
+        cells: ["ready"],
+      })),
+      ...Array.from({ length: 10 }, (_, index) => ({
+        id: `busy-${String(index)}`,
+        cells: ["busy"],
+      })),
+    ];
+    let eagerContext: DataGridFilterRenderContext | undefined;
+    DataGrid({
+      id: "eager-count",
+      columns: [{ id: "state", label: "State" }],
+      rows: eagerRows,
+      filter: { query: "ready", columnIds: ["state"] },
+      maxMaterializedRows: 2,
+      renderFilter: (context) => {
+        eagerContext = context;
+        return Text({ text: "filter" });
+      },
+      viewportColumns: 80,
+    });
+
+    expect(eagerContext).toMatchObject({ matchingRowCount: 10, totalRowCount: 20 });
+
+    let sourceContext: DataGridFilterRenderContext | undefined;
+    const source = createDataGridSource({
+      count: 100,
+      query: () => ({
+        totalCount: 10,
+        start: 0,
+        rows: eagerRows.slice(0, 2),
+      }),
+    });
+    DataGrid({
+      id: "source-count",
+      columns: [{ id: "state", label: "State" }],
+      source,
+      filter: { query: "ready", columnIds: ["state"] },
+      maxMaterializedRows: 2,
+      renderFilter: (context) => {
+        sourceContext = context;
+        return Text({ text: "filter" });
+      },
+      viewportColumns: 80,
+    });
+
+    expect(sourceContext).toMatchObject({ matchingRowCount: 10, totalRowCount: 100 });
   });
 });

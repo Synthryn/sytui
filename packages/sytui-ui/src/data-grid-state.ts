@@ -80,6 +80,8 @@ export interface DataGridState {
 export interface DataGridFilterRenderContext {
   readonly query: string | undefined;
   readonly columnIds: readonly string[];
+  /** All active filters in application order; scalar fields remain aliases. */
+  readonly filters: readonly DataGridFilterDescriptor[];
   readonly matchingRowCount: number;
   readonly totalRowCount: number;
   readonly state: DataGridState;
@@ -238,12 +240,14 @@ export function dataGridRowsInput(options: DataGridRowsInputOptions) {
     dataSource: options.dataSource,
     filterColumnIds: sourceOwned ? options.filterIds : undefined,
     filterQuery: sourceOwned ? options.filterQuery : undefined,
+    filters: sourceOwned ? options.state.filters : undefined,
     activeId: options.activeId ?? state.activeId ?? undefined,
     activeRowId: options.activeRowId ?? state.activeId ?? undefined,
     selectedId: options.selectedId ?? state.selectedId ?? undefined,
     rows: options.rows,
     sortColumnId: sourceOwned ? options.sortColumn : undefined,
     sortDirection: sourceOwned ? options.sortDirection : undefined,
+    sorts: sourceOwned ? options.state.sorts : undefined,
     source: options.source,
     querySnapshot,
     materializedRows: options.materializedRows,
@@ -254,28 +258,66 @@ export function dataGridRowsInput(options: DataGridRowsInputOptions) {
 
 export interface DataGridDisplayState {
   readonly filterQuery: string | undefined;
+  readonly filters: readonly DataGridFilterDescriptor[];
   readonly selectedId: UIKey | undefined;
   readonly sortColumnId: string | undefined;
   readonly sortDirection: DataGridSortDirection | undefined;
+  readonly sorts: readonly DataGridSortDescriptor[];
+  readonly state: DataGridState;
 }
 
 export function dataGridDisplayState(
   query: DataGridQuerySnapshot["query"],
   state: DataGridState,
+  columns: readonly DataGridColumn[] = [],
 ): DataGridDisplayState {
   if (query === undefined) {
     return {
       filterQuery: state.filter?.query,
+      filters: state.filters,
       selectedId: state.selectedId ?? undefined,
       sortColumnId: state.sort?.columnId,
       sortDirection: normalizeSortDirection(state.sort?.direction),
+      sorts: state.sorts,
+      state,
     };
   }
+  const queryState = normalizeDataGridState(
+    {
+      activeId: query.activeId,
+      activeRowId: query.activeRowId,
+      ...(query.filters !== undefined
+        ? { filters: query.filters }
+        : query.filterQuery === undefined
+          ? {}
+          : {
+              filter: {
+                columnIds: query.filterColumnIds,
+                query: query.filterQuery,
+              },
+            }),
+      selectedId: query.selectedId,
+      ...(query.sorts !== undefined
+        ? { sorts: query.sorts }
+        : query.sortColumnId === undefined || query.sortDirection === undefined
+          ? {}
+          : {
+              sort: {
+                columnId: query.sortColumnId,
+                direction: query.sortDirection,
+              },
+            }),
+    },
+    columns,
+  );
   return {
-    filterQuery: query.filterQuery,
-    selectedId: query.selectedId,
-    sortColumnId: query.sortColumnId,
-    sortDirection: normalizeSortDirection(query.sortDirection),
+    filterQuery: queryState.filter?.query,
+    filters: queryState.filters,
+    selectedId: queryState.selectedId ?? undefined,
+    sortColumnId: queryState.sort?.columnId,
+    sortDirection: normalizeSortDirection(queryState.sort?.direction),
+    sorts: queryState.sorts,
+    state: queryState,
   };
 }
 

@@ -18,8 +18,22 @@ export const MAX_DATA_GRID_QUERY_ROWS = 512;
 
 const MAX_DATA_GRID_QUERY_LENGTH = 4_096;
 const MAX_DATA_GRID_QUERY_COLUMNS = 256;
+const MAX_DATA_GRID_QUERY_DESCRIPTORS = 16;
 
 export type DataGridSortDirection = "ascending" | "descending";
+
+/** A source-owned ordering choice, including the public scalar aliases. */
+export interface DataGridQuerySortDescriptor {
+  readonly columnId: string;
+  readonly direction: DataGridSortDirection | "asc" | "desc";
+}
+
+/** A source-owned filter, optionally scoped to one or more columns. */
+export interface DataGridQueryFilterDescriptor {
+  readonly query: string;
+  readonly columnIds?: readonly string[];
+  readonly columnId?: string;
+}
 
 /**
  * A bounded query request supplied to a source-owned index.
@@ -32,6 +46,10 @@ export interface DataGridQueryRequest {
   readonly filterColumnIds?: readonly string[];
   readonly sortColumnId?: string;
   readonly sortDirection?: DataGridSortDirection;
+  /** All active filters, in application order; scalar fields remain aliases. */
+  readonly filters?: readonly DataGridQueryFilterDescriptor[];
+  /** All active sorts, with the first descriptor as the primary order. */
+  readonly sorts?: readonly DataGridQuerySortDescriptor[];
   readonly offset: number;
   readonly limit: number;
   readonly activeId?: UIKey;
@@ -161,6 +179,8 @@ export function queryDataGridSource(
       filterColumnIds: readDataGridProperty(properties, "filterColumnIds"),
       sortColumnId: readDataGridProperty(properties, "sortColumnId"),
       sortDirection: readDataGridProperty(properties, "sortDirection"),
+      filters: readDataGridProperty(properties, "filters"),
+      sorts: readDataGridProperty(properties, "sorts"),
       offset: readDataGridProperty(properties, "offset"),
       limit: readDataGridProperty(properties, "limit"),
       activeId: readDataGridProperty(properties, "activeId"),
@@ -244,18 +264,15 @@ function normalizeRequest(request: unknown, count: number): DataGridQueryRequest
   const filterColumnIds = normalizeRequestColumnIds(
     readDataGridProperty(properties, "filterColumnIds"),
   );
+  const filters = normalizeDataGridQueryFilterDescriptors(
+    readDataGridProperty(properties, "filters"),
+  );
   const sortColumnId = normalizeDataGridIdentifier(
     readDataGridProperty(properties, "sortColumnId"),
     "DataGrid query sortColumnId",
   );
-  const sortDirection = readDataGridProperty(properties, "sortDirection");
-  if (
-    sortDirection !== undefined &&
-    sortDirection !== "ascending" &&
-    sortDirection !== "descending"
-  ) {
-    throw new TypeError("DataGrid query sortDirection is invalid");
-  }
+  const sortDirection = normalizeSortDirection(readDataGridProperty(properties, "sortDirection"));
+  const sorts = normalizeDataGridQuerySortDescriptors(readDataGridProperty(properties, "sorts"));
   const signal = readDataGridProperty(properties, "signal");
   if (!(signal instanceof AbortSignal)) {
     throw new TypeError("DataGrid query signal must be an AbortSignal");
@@ -267,8 +284,10 @@ function normalizeRequest(request: unknown, count: number): DataGridQueryRequest
   return Object.freeze({
     ...(filterQuery === undefined ? {} : { filterQuery }),
     ...(filterColumnIds === undefined ? {} : { filterColumnIds }),
+    ...(filters === undefined ? {} : { filters }),
     ...(sortColumnId === undefined ? {} : { sortColumnId }),
     ...(sortDirection === undefined ? {} : { sortDirection }),
+    ...(sorts === undefined ? {} : { sorts }),
     offset,
     limit,
     signal,
@@ -312,6 +331,117 @@ function normalizeRequestColumnIds(value: unknown): readonly string[] | undefine
     columns.push(normalized);
   }
   return Object.freeze(columns);
+}
+
+export function normalizeDataGridQueryFilterDescriptors(
+  value: unknown,
+): readonly DataGridQueryFilterDescriptor[] | undefined {
+  if (value === undefined) return undefined;
+  const length = readBoundedDataGridArrayLength(
+    value,
+    "DataGrid query filters",
+    MAX_DATA_GRID_QUERY_DESCRIPTORS,
+  );
+  const filters: DataGridQueryFilterDescriptor[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const path = `DataGrid query filters[${String(index)}]`;
+    const descriptor = readDataGridArrayElement(value, index, "DataGrid query filters");
+    if (typeof descriptor !== "object" || descriptor === null || isDataGridArray(descriptor)) {
+      throw new TypeError(`${path} must be a record`);
+    }
+    const properties = readBoundedDataGridProperties(descriptor, path, 4);
+    if (properties.some(([key]) => !["query", "columnIds", "columnId"].includes(key))) {
+      throw new TypeError(`${path} contains unknown fields`);
+    }
+    const rawQuery = readDataGridProperty(properties, "query");
+    if (rawQuery === undefined) throw new TypeError(`${path}.query must be text`);
+    const query = normalizeFilterQuery(rawQuery);
+    if (query === undefined) continue;
+    const columnIds = normalizeDescriptorColumnIds(properties, path);
+    filters.push(
+      Object.freeze({
+        query,
+        ...(columnIds === undefined ? {} : { columnIds }),
+      }),
+    );
+  }
+  return Object.freeze(filters);
+}
+
+function normalizeDescriptorColumnIds(
+  properties: readonly (readonly [string, unknown])[],
+  path: string,
+): readonly string[] | undefined {
+  const columnIds = readDataGridProperty(properties, "columnIds");
+  if (columnIds !== undefined) {
+    return normalizeRequestColumnIdsAtPath(columnIds, `${path}.columnIds`);
+  }
+  const columnId = readDataGridProperty(properties, "columnId");
+  if (columnId === undefined) return undefined;
+  const normalized = normalizeDataGridIdentifier(columnId, `${path}.columnId`);
+  if (normalized === undefined) throw new TypeError(`${path}.columnId must be text`);
+  return Object.freeze([normalized]);
+}
+
+function normalizeRequestColumnIdsAtPath(value: unknown, path: string): readonly string[] {
+  const length = readBoundedDataGridArrayLength(value, path, MAX_DATA_GRID_QUERY_COLUMNS);
+  const columns: string[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const normalized = normalizeDataGridIdentifier(
+      readDataGridArrayElement(value, index, path),
+      `${path}[${String(index)}]`,
+    );
+    if (normalized === undefined) throw new TypeError(`${path}[${String(index)}] must be text`);
+    columns.push(normalized);
+  }
+  return Object.freeze(columns);
+}
+
+export function normalizeDataGridQuerySortDescriptors(
+  value: unknown,
+): readonly DataGridQuerySortDescriptor[] | undefined {
+  if (value === undefined) return undefined;
+  const length = readBoundedDataGridArrayLength(
+    value,
+    "DataGrid query sorts",
+    MAX_DATA_GRID_QUERY_DESCRIPTORS,
+  );
+  const sorts: DataGridQuerySortDescriptor[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const path = `DataGrid query sorts[${String(index)}]`;
+    const descriptor = readDataGridArrayElement(value, index, "DataGrid query sorts");
+    if (typeof descriptor !== "object" || descriptor === null || isDataGridArray(descriptor)) {
+      throw new TypeError(`${path} must be a record`);
+    }
+    const properties = readBoundedDataGridProperties(descriptor, path, 2);
+    if (properties.some(([key]) => !["columnId", "direction"].includes(key))) {
+      throw new TypeError(`${path} contains unknown fields`);
+    }
+    const columnId = normalizeDataGridIdentifier(
+      readDataGridProperty(properties, "columnId"),
+      `${path}.columnId`,
+    );
+    if (columnId === undefined) throw new TypeError(`${path}.columnId must be text`);
+    const direction = normalizeSortDirection(readDataGridProperty(properties, "direction"));
+    if (direction === undefined) throw new TypeError(`${path}.direction is required`);
+    sorts.push(Object.freeze({ columnId, direction }));
+  }
+  return Object.freeze(sorts);
+}
+
+function normalizeSortDirection(value: unknown): DataGridSortDirection | undefined {
+  switch (value) {
+    case "ascending":
+    case "asc":
+      return "ascending";
+    case "descending":
+    case "desc":
+      return "descending";
+    case undefined:
+      return undefined;
+    default:
+      throw new TypeError("DataGrid query sortDirection is invalid");
+  }
 }
 
 function normalizeQueryResult(
