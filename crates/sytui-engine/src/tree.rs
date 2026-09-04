@@ -687,11 +687,11 @@ impl Engine {
         self.state.hit_test.active_modal_scope()
     }
 
-    /// Captures one pointer/contact to a live generation-checked target.
+    /// Captures one pointer/contact to a current eligible hit target.
     ///
     /// # Errors
     ///
-    /// Returns an error when the pointer or target is invalid.
+    /// Returns an error when the pointer, target, or current hit eligibility is invalid.
     pub fn capture_pointer(&mut self, pointer_id: u64, target: HostHandle) -> EngineResult<()> {
         self.state.capture_pointer(pointer_id, target)
     }

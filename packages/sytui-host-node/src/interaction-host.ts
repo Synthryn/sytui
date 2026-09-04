@@ -59,6 +59,7 @@ import {
   dispatchInteractionKey,
   dispatchInteractionKeyAsync,
   dispatchInteractionResize,
+  dispatchInteractionResizeAsync,
   dispatchInteractionSignal,
   dispatchInteractionSignalAsync,
   dispatchInteractionText,
@@ -527,7 +528,7 @@ export class InputInteractionHost {
         case "focus":
           return this.dispatchFocusAsync(event, dispatchGeneration);
         case "resize":
-          return this.dispatchResize(event);
+          return dispatchInteractionResizeAsync(this.lifecycleContext(dispatchGeneration), event);
         case "text":
           return this.dispatchTextAsync(event, dispatchGeneration);
         case "paste":

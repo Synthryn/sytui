@@ -417,6 +417,24 @@ export function dispatchInteractionResize(
   context: LifecycleContext,
   event: InputResizeEvent,
 ): InteractionResult<InputInteractionReceipt> {
+  const cancelled = context.cancelPointer();
+  if (!cancelled.ok) return failure(cancelled.error);
+  try {
+    context.onResize?.(event);
+  } catch (cause: unknown) {
+    return failure(handlerError("resize", cause));
+  }
+  context.setViewport(Object.freeze({ columns: event.columns, rows: event.rows }));
+  return context.receipt(event, "resize", true, context.focus.state.focusedNodeId, null, null);
+}
+
+export async function dispatchInteractionResizeAsync(
+  context: LifecycleContext,
+  event: InputResizeEvent,
+): Promise<InteractionResult<InputInteractionReceipt>> {
+  const cancelled = await context.cancelPointerAsync();
+  if (!cancelled.ok) return failure(cancelled.error);
+  if (!context.isCurrent()) return failure(ASYNC_INTERACTION_ABORTED);
   try {
     context.onResize?.(event);
   } catch (cause: unknown) {

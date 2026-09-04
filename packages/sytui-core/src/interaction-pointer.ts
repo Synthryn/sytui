@@ -272,6 +272,37 @@ export class HitTester {
           }),
     );
   }
+
+  /** Whether a target has a visible, non-empty pointer region in this frame. */
+  isCaptureEligible(targetId: NodeId): boolean {
+    return this.#regions.some((region) => {
+      if (
+        region.targetId !== targetId ||
+        !region.visible ||
+        region.pointerEvents === "none" ||
+        region.disabled === true
+      ) {
+        return false;
+      }
+      const translated =
+        region.scrollOffset === undefined
+          ? region.rect
+          : translateRect(region.rect, region.scrollOffset);
+      let visibleRect =
+        region.clipRect === null || region.clipRect === undefined
+          ? translated
+          : intersectRect(translated, region.clipRect);
+      if (region.ownerSpan !== null && region.ownerSpan !== undefined) {
+        visibleRect = intersectRect(visibleRect, region.ownerSpan);
+      }
+      return (
+        visibleRect.width > 0 &&
+        visibleRect.height > 0 &&
+        visibleRect.column + visibleRect.width > 0 &&
+        visibleRect.row + visibleRect.height > 0
+      );
+    });
+  }
 }
 
 export interface PointerOutcome {
@@ -449,7 +480,8 @@ export class PointerRouter {
     const state = validPointerId(pointerId) ? this.#pointers.get(pointerId) : undefined;
     if (
       state === undefined ||
-      this.#dispatcher.getTarget(targetId) === undefined ||
+      !pointerTargetEnabled(this.#dispatcher.getTarget(targetId)) ||
+      !this.#hitTester.isCaptureEligible(targetId) ||
       !this.#isTargetAllowed(targetId, state.pressedOwnerId)
     ) {
       return failure(this.pointerError("capture", "missing pointer or target"));

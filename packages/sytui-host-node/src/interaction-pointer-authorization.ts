@@ -5,6 +5,7 @@ import {
   type FocusScopeDefinition,
   type InteractionTarget,
 } from "@sytui/core";
+import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
 type FocusLookup = Pick<FocusManager, "allowsNode" | "state">;
 type TargetLookup = Pick<EventDispatcher, "getTarget">;
@@ -30,7 +31,14 @@ export function isPointerTargetAllowed(
   ownerId: bigint,
   scopes?: PointerAuthorizationScopes,
 ): boolean {
-  if (dispatcher.getTarget(targetId) === undefined || dispatcher.getTarget(ownerId) === undefined) {
+  const target = dispatcher.getTarget(targetId);
+  const owner = dispatcher.getTarget(ownerId);
+  if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) return false;
+  if (
+    scopes !== undefined &&
+    (!scopedTargetEnabled(scopes.targets, targetId) ||
+      !scopedTargetEnabled(scopes.targets, ownerId))
+  ) {
     return false;
   }
   if (!isOwnerForTarget(dispatcher, targetId, ownerId)) return false;
@@ -46,6 +54,11 @@ export function isPointerTargetAllowed(
     isInActiveModalTree(focus, dispatcher, targetId) &&
     isInActiveModalTree(focus, dispatcher, ownerId)
   );
+}
+
+function scopedTargetEnabled(targets: readonly InteractionTarget[], nodeId: bigint): boolean {
+  const target = targets.find((candidate) => candidate.nodeId === nodeId);
+  return target !== undefined && pointerTargetEnabled(target);
 }
 
 function activeModalTree(
