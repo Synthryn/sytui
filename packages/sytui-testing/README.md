@@ -109,3 +109,12 @@ npm run test:fast
 npm run test:stress
 npm test
 ```
+
+The cross-language corpus runs the Rust, Node, Python, and Go adapter proofs
+with one canonical fixture set. Missing or incompatible toolchains are printed
+as `unavailable`; CI uses the strict form to require every toolchain:
+
+```sh
+npm run test:conformance
+npm run test:conformance:strict
+```

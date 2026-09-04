@@ -1,0 +1,359 @@
+{
+  "authority": {
+    "contractId": "sytui.native.slice",
+    "coreRevision": "0.10",
+    "language": "rust",
+    "manifestDigest": "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
+    "protocolRevision": {
+      "major": 0,
+      "minor": 4
+    },
+    "specRevision": "0.10",
+    "wireRevision": "0.5"
+  },
+  "defaults": {
+    "cancel": {
+      "lateEvents": "ignored",
+      "state": "cancelled"
+    },
+    "cellFrame": {
+      "cells": [
+        {
+          "kind": "head",
+          "spanId": "1"
+        },
+        {
+          "headOffset": 1,
+          "kind": "continuation",
+          "spanId": "1"
+        },
+        {
+          "headOffset": 2,
+          "kind": "continuation",
+          "spanId": "1"
+        },
+        {
+          "headOffset": 3,
+          "kind": "continuation",
+          "spanId": "1"
+        },
+        {
+          "headOffset": 4,
+          "kind": "continuation",
+          "spanId": "1"
+        }
+      ],
+      "columns": 5,
+      "cursor": null,
+      "frameHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "frameId": "1",
+      "links": [],
+      "rows": 1,
+      "sceneRevision": "1",
+      "spans": [
+        {
+          "hitOwner": null,
+          "id": "1",
+          "linkId": null,
+          "row": 0,
+          "semanticOwner": "2",
+          "sourceEnd": null,
+          "sourceStart": null,
+          "startColumn": 0,
+          "styleId": "0",
+          "text": "ready",
+          "width": 5
+        }
+      ],
+      "spec": {
+        "contractId": "CellFrame",
+        "revision": "0.2"
+      },
+      "styles": [
+        {
+          "attributes": [],
+          "background": "default",
+          "foreground": "default",
+          "id": "0"
+        }
+      ],
+      "themeProfileHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "unicodeProfileHash": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "close": {
+      "idempotent": true,
+      "state": "closed"
+    },
+    "error": {
+      "invalidVersion": {
+        "class": "invalid-input",
+        "code": "SYTUI_PROTOCOL_VERSION_MISMATCH"
+      },
+      "limit": {
+        "class": "invalid-input",
+        "code": "SYTUI_PROTOCOL_LIMIT_EXCEEDED"
+      }
+    },
+    "events": [
+      {
+        "kind": "keyboard",
+        "key": "Enter",
+        "modifiers": [],
+        "sequence": "0",
+        "targetId": "2"
+      },
+      {
+        "actionId": "1",
+        "commandId": "shell.activate",
+        "inputRoute": "keyboard",
+        "kind": "action",
+        "outcome": "completed",
+        "sequence": "1",
+        "targetId": "2"
+      }
+    ],
+    "focus": {
+      "focusedNodeId": "2",
+      "order": ["2"],
+      "scope": "root"
+    },
+    "input": {
+      "commandId": "shell.activate",
+      "key": "Enter",
+      "modifiers": [],
+      "outcome": "completed",
+      "route": "keyboard"
+    },
+    "limits": {
+      "maxBatchBytes": 1048576,
+      "maxDiagnosticBytes": 16384,
+      "maxEventBytes": 262144,
+      "maxPendingCommits": 256,
+      "maxRecords": 4096,
+      "maxTextBytes": 65536
+    },
+    "mutation": {
+      "accepted": true,
+      "transaction": "1",
+      "wireVectorId": null
+    },
+    "scene": {
+      "nodes": [
+        {
+          "children": ["2"],
+          "id": "1",
+          "kind": "view"
+        },
+        {
+          "children": [],
+          "id": "2",
+          "kind": "text",
+          "text": "ready"
+        }
+      ],
+      "rootId": "1"
+    },
+    "semanticSnapshot": {
+      "focusedNodeId": "2",
+      "nodes": [
+        {
+          "actionIds": ["1"],
+          "id": "1",
+          "parentId": null,
+          "semantics": {
+            "description": null,
+            "live": "off",
+            "name": "app",
+            "relationships": [],
+            "role": "application",
+            "sensitive": false,
+            "state": {
+              "checked": null,
+              "disabled": false,
+              "expanded": null,
+              "selected": false
+            },
+            "value": null
+          }
+        },
+        {
+          "actionIds": ["1"],
+          "id": "2",
+          "parentId": "1",
+          "semantics": {
+            "description": null,
+            "live": "off",
+            "name": "ready",
+            "relationships": [],
+            "role": "button",
+            "sensitive": false,
+            "state": {
+              "checked": null,
+              "disabled": false,
+              "expanded": null,
+              "selected": false
+            },
+            "value": "ready"
+          }
+        }
+      ],
+      "revision": "1",
+      "selectedNodeIds": [],
+      "sessionGeneration": "1",
+      "spec": {
+        "contractId": "events",
+        "revision": "0.4"
+      },
+      "trace": [
+        {
+          "key": "Enter",
+          "kind": "keyboard",
+          "modifiers": [],
+          "sequence": "0",
+          "targetId": "2"
+        },
+        {
+          "actionId": "1",
+          "commandId": "shell.activate",
+          "inputRoute": "keyboard",
+          "kind": "action",
+          "outcome": "completed",
+          "sequence": "1",
+          "targetId": "2"
+        },
+        {
+          "kind": "lifecycle",
+          "outcome": "completed",
+          "sequence": "2",
+          "state": "active"
+        }
+      ]
+    },
+    "style": {
+      "classes": ["col", "gap-1", "fg-text", "bg-canvas"],
+      "variables": {}
+    },
+    "version": {
+      "cellFrame": "0.2",
+      "core": "0.10",
+      "events": "0.4",
+      "nativeWire": "0.5",
+      "protocol": {
+        "major": 0,
+        "minor": 4
+      }
+    }
+  },
+  "fixtures": [
+    {
+      "description": "mount a view and text node through the shared mutation wire",
+      "expected": {
+        "mutation": {
+          "accepted": true,
+          "transaction": "1",
+          "wireVectorId": "mutation-commit"
+        }
+      },
+      "fixtureId": "scene-mount"
+    },
+    {
+      "description": "update a keyed text node without replacing its semantic owner",
+      "expected": {
+        "scene": {
+          "nodes": [
+            {
+              "children": ["2"],
+              "id": "1",
+              "kind": "view"
+            },
+            {
+              "children": [],
+              "id": "2",
+              "kind": "text",
+              "text": "updated"
+            }
+          ],
+          "rootId": "1"
+        },
+        "mutation": {
+          "accepted": true,
+          "transaction": "2",
+          "wireVectorId": null
+        }
+      },
+      "fixtureId": "mutation-update"
+    },
+    {
+      "description": "retain the canonical utility class list at the style boundary",
+      "expected": {
+        "mutation": {
+          "accepted": true,
+          "transaction": "1",
+          "wireVectorId": "mutation-style-classes"
+        }
+      },
+      "fixtureId": "style-classes"
+    },
+    {
+      "description": "move focus through the same semantic target and action route",
+      "expected": {
+        "focus": {
+          "focusedNodeId": "2",
+          "order": ["2"],
+          "scope": "root"
+        }
+      },
+      "fixtureId": "focus-route"
+    },
+    {
+      "description": "dispatch a keyboard activation and publish its semantic event",
+      "expected": {
+        "input": {
+          "commandId": "shell.activate",
+          "key": "Enter",
+          "modifiers": [],
+          "outcome": "completed",
+          "route": "keyboard"
+        }
+      },
+      "fixtureId": "input-keyboard"
+    },
+    {
+      "description": "reject a stale protocol revision before mutating retained state",
+      "expected": {
+        "error": {
+          "invalidVersion": {
+            "class": "invalid-input",
+            "code": "SYTUI_PROTOCOL_VERSION_MISMATCH"
+          },
+          "limit": {
+            "class": "invalid-input",
+            "code": "SYTUI_PROTOCOL_VERSION_MISMATCH"
+          }
+        }
+      },
+      "fixtureId": "error-version"
+    },
+    {
+      "description": "cancel an in-flight callback without accepting a late event",
+      "expected": {
+        "cancel": {
+          "lateEvents": "ignored",
+          "state": "cancelled"
+        }
+      },
+      "fixtureId": "cancel-late-event"
+    },
+    {
+      "description": "close a frontend twice while preserving the terminal closed state",
+      "expected": {
+        "close": {
+          "idempotent": true,
+          "state": "closed"
+        }
+      },
+      "fixtureId": "close-idempotent"
+    }
+  ],
+  "revision": "0.1"
+}

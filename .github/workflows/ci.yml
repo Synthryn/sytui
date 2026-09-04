@@ -65,6 +65,48 @@ jobs:
           CARGO_NET_OFFLINE: "false"
         run: npm run check:rust
 
+  cross-language-conformance:
+    name: Cross-language conformance corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.85.0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+      - name: Cache Cargo registry and git data
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Fetch locked native dependencies
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: cargo fetch --locked
+      - name: Build TypeScript packages
+        run: npm run build:typescript
+      - name: Run hermetic conformance corpus
+        run: node scripts/cross-language-conformance.mjs --strict
+
   rust-sanitizer:
     name: Rust AddressSanitizer linkable corpus
     runs-on: ubuntu-latest
