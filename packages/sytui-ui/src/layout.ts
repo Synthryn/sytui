@@ -73,7 +73,10 @@ export const Navbar: CatalogueComponent<NavbarProps> = (props: NavbarProps): UIE
               width: { kind: "percent", basisPoints: 10_000 },
               overflow: rest.style?.layout?.overflow ?? "clip",
             }
-          : { height: cells(1) }),
+          : {
+              height: cells(1),
+              overflow: rest.style?.layout?.overflow ?? "scroll",
+            }),
       }),
       semantics: withRole(rest.semantics, "application", label),
     }),

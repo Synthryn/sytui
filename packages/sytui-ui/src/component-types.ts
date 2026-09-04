@@ -136,6 +136,8 @@ export interface TabsProps extends UICommonProps {
   readonly label?: string;
   readonly items: readonly TabItem[];
   readonly activeId?: UIKey;
+  /** Terminal width used to keep the active tab in a horizontally clipped strip. */
+  readonly columns?: number;
   readonly emptyLabel?: string;
   /** Optional headless selection state used when item identity matches. */
   readonly controller?: TabsController;

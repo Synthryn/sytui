@@ -10,7 +10,7 @@ import {
 } from "@sytui/jsx";
 import type { VirtualizationController } from "@sytui/controllers";
 import { createActionBinding } from "./actions.ts";
-import { disableBindings } from "./component-helpers.ts";
+import { disableBindings, fraction } from "./component-helpers.ts";
 
 /** Scene scroll coordinates use the contract's bounded cell dimension. */
 export const MAX_SCROLL_OFFSET = 1_000_000;
@@ -383,7 +383,11 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
       offsetRow: nonNegativeOffset(row),
       label,
       style: mergeInteraction(
-        mergeLayout(rest.style, { direction: "column", overflow: "scroll" }),
+        mergeLayout(rest.style, {
+          direction: "column",
+          width: rest.style?.layout?.width ?? fraction(1),
+          overflow: "scroll",
+        }),
         {
           disabled,
           focusable: rest.style?.interaction?.focusable ?? !disabled,

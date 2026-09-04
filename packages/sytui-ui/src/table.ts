@@ -34,7 +34,13 @@ import {
   compositeWindowRange,
   type CompositeWindowRange,
 } from "./composite-window.ts";
-import { boundedColumns, responsiveMode, suffixedId } from "./catalogue/shell-policy.ts";
+import {
+  boundedColumns,
+  boundedRows,
+  DEFAULT_ROWS,
+  responsiveMode,
+  suffixedId,
+} from "./catalogue/shell-policy.ts";
 import { boundedCompositeActiveOffset } from "./scroll-area.ts";
 import type { CatalogueComponent, TablePartStyles, TableProps } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
@@ -71,27 +77,33 @@ type TableRenderProps = TableProps;
 /** A responsive table; caller bindings follow its single active row. */
 export const Table: CatalogueComponent<TableProps> = (props: TableProps): UIElement => {
   const ownerId = tableOwnerId(props);
-  const renderProps = props;
-  if (props.viewportColumns === undefined) {
-    const fallback = renderTable(
-      { ...renderProps, viewportColumns: boundedColumns(undefined) },
-      ownerId,
-    );
-    return createViewportElement(
-      ({ viewport }) => renderTable({ ...renderProps, viewportColumns: viewport.columns }, ownerId),
-      undefined,
-      fallback.key,
-      fallback,
-    );
-  }
-  return renderTable(renderProps, ownerId);
+  const fallback = renderTable(
+    { ...props, viewportColumns: props.viewportColumns ?? boundedColumns(undefined) },
+    ownerId,
+    DEFAULT_ROWS,
+  );
+  return createViewportElement(
+    ({ viewport }) =>
+      renderTable(
+        { ...props, viewportColumns: props.viewportColumns ?? viewport.columns },
+        ownerId,
+        viewport.rows,
+      ),
+    undefined,
+    fallback.key,
+    fallback,
+  );
 };
 
-function renderTable(props: TableRenderProps, ownerId: UIKey): UIElement {
-  return renderTableInput(normalizeTableProps(props), ownerId);
+function renderTable(props: TableRenderProps, ownerId: UIKey, viewportRows: number): UIElement {
+  return renderTableInput(normalizeTableProps(props), ownerId, viewportRows);
 }
 
-function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElement {
+function renderTableInput(
+  input: NormalizedTableProps,
+  ownerId: UIKey,
+  viewportRows: number,
+): UIElement {
   // A repeated row key would make the row and its cells collide during scene
   // admission. Keep the first occurrence so every action target is unique.
   const uniqueRows = uniqueTableRows(input.rows);
@@ -180,6 +192,7 @@ function renderTableInput(input: NormalizedTableProps, ownerId: UIKey): UIElemen
       (selection !== undefined && input.maxVisibleItems === undefined ? 0 : undefined),
     stickyHeader: input.stickyHeader,
     separatorWidth: tableTrackLength(stickyRegions.totalWidth, viewportWidth),
+    viewportRows,
   });
   const { body, bodyId, scrollOffset } = bodyState;
   const selectedRowLabel = selectedTableRowLabel(uniqueRows, selection, input.selectedId);
@@ -246,6 +259,7 @@ interface TableBodyStateOptions {
   readonly offsetRow: number | undefined;
   readonly stickyHeader: boolean;
   readonly separatorWidth: ReturnType<typeof tableTrackLength>;
+  readonly viewportRows: number;
 }
 
 function tableBodyState(options: TableBodyStateOptions) {
@@ -270,6 +284,7 @@ function tableBodyState(options: TableBodyStateOptions) {
     offsetRow,
     stickyHeader,
     separatorWidth,
+    viewportRows,
   } = options;
   const visibleSeparators = tableSeparators({
     label,
@@ -299,6 +314,7 @@ function tableBodyState(options: TableBodyStateOptions) {
     columnCount,
     maxVisibleItems,
     stickyHeader,
+    viewportRows,
   );
   const body = tableBody({
     bodyId,
@@ -387,6 +403,7 @@ function renderTableSurface(options: TableSurfaceOptions): UIElement {
       mergeUIStyle(
         mergeLayout(rest.style, {
           direction: "column",
+          width: rest.style?.layout?.width ?? fraction(1),
           ...(stickyHeader ? { height: fraction(1) } : {}),
           overflow: stickyHeader ? "clip" : "scroll",
         }),
@@ -762,17 +779,22 @@ function tableActiveScrollOffset(
   columnCount: number,
   revealWhenAllMaterialized: boolean,
   stickyHeader = false,
+  viewportRows = DEFAULT_ROWS,
 ): number {
   const rowHeight = compact ? Math.max(1, columnCount) : 1;
-  return boundedCompositeActiveOffset(
+  const leadingRows = stickyHeader ? 0 : compact ? Math.max(1, columnCount) : 1;
+  const activeTop = boundedCompositeActiveOffset(
     totalRows,
     start,
     end,
     activeIndex,
     rowHeight,
-    stickyHeader ? 0 : compact ? Math.max(1, columnCount) : 1,
-    revealWhenAllMaterialized,
+    leadingRows,
+    true,
   );
+  if (revealWhenAllMaterialized || start !== 0 || end !== totalRows) return activeTop;
+  if (activeTop + rowHeight <= boundedRows(viewportRows)) return 0;
+  return Math.max(0, activeTop + rowHeight - boundedRows(viewportRows));
 }
 
 function selectedTableRowLabel(

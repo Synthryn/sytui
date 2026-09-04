@@ -335,6 +335,23 @@ describe("@sytui/ui responsive table", () => {
     expect(scene.nodes.filter((node) => node.semantics?.role === "columnheader")).toHaveLength(5);
   });
 
+  it("reveals a selected stacked record when the narrow viewport is short", () => {
+    const table = Table({
+      columns: ["name", "status", "owner", "age", "action"].map((id) => ({ id, label: id })),
+      rows: [
+        { id: "first", cells: ["sytui", "ready", "platform", "2m", "promote"] },
+        { id: "active", cells: ["sytui", "ready", "platform", "2m", "promote"] },
+      ],
+      selectedId: "active",
+    });
+    const rendered = renderAt(table, 20, 8);
+    const active = rendered.scene.nodes.find((node) => node.semantics?.name === "row active");
+    expect(active).toBeDefined();
+    expect(
+      rendered.result.layout.placements.find((placement) => placement.id === active?.id)?.visible,
+    ).toBe(true);
+  });
+
   it("bounds hostile column declarations before scene admission", () => {
     const columns = Array.from({ length: 1_000 }, (_, index) => ({
       id: `field-${String(index)}`,
