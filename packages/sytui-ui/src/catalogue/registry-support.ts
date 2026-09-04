@@ -79,6 +79,7 @@ const SEMANTICS: Readonly<
   Gauge: ["progressbar"],
   RichTextBlocks: ["document", "list", "listitem", "region"],
   Sparkline: ["chart"],
+  Chart: ["chart", "listitem", "status"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
@@ -119,6 +120,21 @@ const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freez
   Gauge: ["root"],
   RichTextBlocks: ["root", "paragraph", "list", "item", "marker", "quote"],
   Sparkline: ["root", "plot", "summary"],
+  Chart: [
+    "root",
+    "plot",
+    "axes",
+    "axis",
+    "ticks",
+    "tick",
+    "line",
+    "bar",
+    "area",
+    "series",
+    "legend",
+    "summary",
+    "fallback",
+  ],
 });
 
 const EVENTS: Readonly<Partial<Record<string, readonly CatalogueEventName[]>>> = Object.freeze({

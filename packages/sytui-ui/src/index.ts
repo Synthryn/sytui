@@ -302,6 +302,7 @@ export type {
   BreadcrumbItem,
   BreadcrumbProps,
   CatalogueTone,
+  ChartPartStyles,
   ChartPoint,
   ChartProps,
   CommandPaletteItem,
@@ -407,6 +408,7 @@ export * from "./rich-text-block-model.ts";
 export * from "./catalogue/sparkline.ts";
 export * from "./catalogue/chart-model.ts";
 export * from "./catalogue/chart-axes.ts";
+export * from "./catalogue/chart-renderer.ts";
 export {
   commandPaletteItemsFromInspection,
   filterCommandPaletteItems,

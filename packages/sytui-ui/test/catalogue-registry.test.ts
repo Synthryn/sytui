@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.15" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.16" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -221,6 +221,24 @@ describe("versioned component catalogue", () => {
       states: ["default", "empty", "truncated"],
       events: [],
       semantics: ["status"],
+    });
+    expect(getCatalogueContract("Chart")).toMatchObject({
+      parts: [
+        "root",
+        "plot",
+        "axes",
+        "axis",
+        "ticks",
+        "tick",
+        "line",
+        "bar",
+        "area",
+        "series",
+        "legend",
+        "summary",
+        "fallback",
+      ],
+      semantics: ["chart", "listitem", "status"],
     });
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
