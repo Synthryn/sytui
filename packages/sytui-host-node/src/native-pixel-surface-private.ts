@@ -1,0 +1,218 @@
+import type { PixelSurfaceNativeRequest } from "@sytui/core";
+
+import type { NativeSessionValue } from "./native-session-types.ts";
+
+const FREEZE = Object.freeze;
+const ADAPTERS = new WeakMap<object, NativePixelSurfaceSessionAdapter>();
+const RECOVERIES = new WeakMap<object, () => void>();
+
+export interface NativePixelSurfaceCapability {
+  readonly profile: "kitty";
+  readonly state: "supported";
+  readonly sessionGeneration: string;
+}
+
+/** Adapter captured only while constructing a verified native session. */
+export interface NativePixelSurfaceSessionAdapter {
+  readonly sessionIdentity: object;
+  readonly currentCapability: () => NativePixelSurfaceCapability;
+  readonly maxResidentBytes: number;
+  readonly isDisposed: () => boolean;
+  readonly admit: (request: PixelSurfaceNativeRequest) => unknown;
+  readonly replace: (receipt: object, request: PixelSurfaceNativeRequest) => unknown;
+  readonly cleanup: (receipt: object) => unknown;
+  readonly abort: (receipt: object) => void;
+}
+
+type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
+
+/**
+ * Build a pixel adapter from methods on the already checked N-API session.
+ * Pixel resources are intentionally unavailable when either the live Kitty
+ * witness or the matching custom-Paint session is missing.
+ */
+export function createNativePixelSurfaceAdapter(
+  value: NativeSessionValue,
+  artifactPath: string,
+  sessionIdentity: object | undefined,
+  isDisposed: () => boolean,
+  invalidNativeArtifact: NativeArtifactFailure,
+  disposedError: () => Error,
+): NativePixelSurfaceSessionAdapter | undefined {
+  const capability = method(value, "pixel_surface_capability", "pixelSurfaceCapability");
+  const admit = method(value, "admit_pixel_surface", "admitPixelSurface");
+  const replace = method(value, "replace_pixel_surface", "replacePixelSurface");
+  const cleanup = method(value, "cleanup_pixel_surface", "cleanupPixelSurface");
+  const abort = method(value, "abort_pixel_surface", "abortPixelSurface");
+  if (
+    !isFunction(capability) ||
+    !isFunction(admit) ||
+    !isFunction(replace) ||
+    !isFunction(cleanup) ||
+    !isFunction(abort) ||
+    sessionIdentity === undefined
+  ) {
+    return undefined;
+  }
+  if (!isObjectLike(sessionIdentity) || !Object.isFrozen(sessionIdentity)) {
+    throw invalidNativeArtifact(
+      "the native pixel adapter had no frozen custom-Paint identity",
+      artifactPath,
+    );
+  }
+  const currentCapability = (): NativePixelSurfaceCapability =>
+    exactCapability(Reflect.apply(capability, value, []), artifactPath, invalidNativeArtifact);
+  const maxResidentBytes = nativeLimit(value, artifactPath, invalidNativeArtifact);
+  // Capability is read when the host asks to mint authority. Keeping the
+  // adapter on an unsupported session leaves the rest of the native session
+  // usable while still preventing any pixel authority from being issued.
+  return FREEZE({
+    abort: (receipt: object): void => {
+      if (isDisposed()) throw disposedError();
+      const result = Reflect.apply(abort, value, [receipt]);
+      if (result !== undefined && result !== true) {
+        throw new TypeError("native pixel surface rollback acknowledgement was malformed");
+      }
+    },
+    admit: (request: PixelSurfaceNativeRequest): unknown => {
+      if (isDisposed()) throw disposedError();
+      return Reflect.apply(admit, value, [request]);
+    },
+    cleanup: (receipt: object): unknown => {
+      if (isDisposed()) throw disposedError();
+      return Reflect.apply(cleanup, value, [receipt]);
+    },
+    currentCapability,
+    isDisposed,
+    maxResidentBytes,
+    replace: (receipt: object, request: PixelSurfaceNativeRequest): unknown => {
+      if (isDisposed()) throw disposedError();
+      return Reflect.apply(replace, value, [receipt, request]);
+    },
+    sessionIdentity,
+  });
+}
+
+/** Bind the immutable adapter to one exact loaded native session handle. */
+export function bindNativePixelSurfaceAdapter(
+  session: object,
+  adapter: NativePixelSurfaceSessionAdapter,
+): void {
+  const existing = ADAPTERS.get(session);
+  if (existing !== undefined && existing !== adapter) {
+    throw new TypeError("native pixel adapter was already bound to this session");
+  }
+  ADAPTERS.set(session, adapter);
+}
+
+/** Read the adapter by exact loaded native session identity. */
+export function nativePixelSurfaceAdapter(
+  session: unknown,
+): NativePixelSurfaceSessionAdapter | undefined {
+  return isObjectLike(session) ? ADAPTERS.get(session) : undefined;
+}
+
+/** Install cleanup recovery before the native session is closed. */
+export function bindNativePixelSurfaceRecovery(session: object, recover: () => void): void {
+  RECOVERIES.set(session, recover);
+}
+
+/** Retry unresolved pixel rollback/cleanup before native session disposal. */
+export function recoverNativePixelSurfaceSession(session: object | undefined): void {
+  if (session !== undefined) RECOVERIES.get(session)?.();
+}
+
+function exactCapability(
+  value: unknown,
+  artifactPath: string,
+  invalidNativeArtifact: NativeArtifactFailure,
+): NativePixelSurfaceCapability {
+  if (!isPlainRecord(value)) {
+    throw invalidNativeArtifact("the native pixel capability witness was malformed", artifactPath);
+  }
+  const profile = ownValue(value, "profile");
+  const state = ownValue(value, "state");
+  const sessionGeneration = ownValue(value, "sessionGeneration");
+  const keys = Reflect.ownKeys(value);
+  if (
+    keys.length !== 3 ||
+    !keys.every(
+      (key) =>
+        typeof key === "string" &&
+        (key === "profile" || key === "state" || key === "sessionGeneration"),
+    ) ||
+    profile !== "kitty" ||
+    state !== "supported" ||
+    typeof sessionGeneration !== "string" ||
+    !/^[1-9][0-9]{0,19}$/u.test(sessionGeneration)
+  ) {
+    throw invalidNativeArtifact(
+      "the native pixel capability was not exact Kitty support",
+      artifactPath,
+    );
+  }
+  return FREEZE({ profile, sessionGeneration, state });
+}
+
+function nativeLimit(
+  value: NativeSessionValue,
+  artifactPath: string,
+  invalidNativeArtifact: NativeArtifactFailure,
+): number {
+  const candidate = method(
+    value,
+    "pixel_surface_max_resident_bytes",
+    "pixelSurfaceMaxResidentBytes",
+  );
+  const result = isFunction(candidate)
+    ? Reflect.apply(candidate, value, [])
+    : candidate === undefined
+      ? undefined
+      : candidate;
+  if (
+    result !== undefined &&
+    (typeof result !== "number" || !Number.isSafeInteger(result) || result < 1)
+  ) {
+    throw invalidNativeArtifact("the native pixel resident-byte limit was malformed", artifactPath);
+  }
+  return result ?? 64 * 1024 * 1024;
+}
+
+function method(value: NativeSessionValue, key: string, alternate: string): unknown {
+  const first = ownValueOrUndefined(value, key);
+  return first === undefined ? ownValueOrUndefined(value, alternate) : first;
+}
+
+function ownValueOrUndefined(value: object, key: string): unknown {
+  let current: object | null = value;
+  while (current !== null) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, key);
+    if (descriptor !== undefined) {
+      return "value" in descriptor ? descriptor.value : undefined;
+    }
+    current = Reflect.getPrototypeOf(current);
+  }
+  return undefined;
+}
+
+function ownValue(value: Readonly<Record<string, unknown>>, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (descriptor === undefined || !("value" in descriptor)) {
+    throw new TypeError(`native pixel capability field ${key} was missing or accessor-backed`);
+  }
+  return descriptor.value;
+}
+
+function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Reflect.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
+  return typeof value === "function";
+}
+
+function isObjectLike(value: unknown): value is object {
+  return value !== null && (typeof value === "object" || typeof value === "function");
+}

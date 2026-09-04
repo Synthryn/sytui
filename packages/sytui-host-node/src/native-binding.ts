@@ -15,6 +15,11 @@ import {
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
 import {
+  bindNativePixelSurfaceAdapter,
+  nativePixelSurfaceAdapter,
+  recoverNativePixelSurfaceSession,
+} from "./native-pixel-surface-private.ts";
+import {
   nativeSessionHandle,
   NativeLoaderError,
   registerLoadedNativeSession,
@@ -96,8 +101,14 @@ function installLoadedSessionDelegates(
   handle: NativeSessionHandle,
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
-  defineLoadedSessionMethod(target, "dispose", receiverGuard, () => handle.dispose());
-  defineLoadedSessionMethod(target, "close", receiverGuard, () => handle.close());
+  defineLoadedSessionMethod(target, "dispose", receiverGuard, () => {
+    recoverNativePixelSurfaceSession(target);
+    handle.dispose();
+  });
+  defineLoadedSessionMethod(target, "close", receiverGuard, () => {
+    recoverNativePixelSurfaceSession(target);
+    handle.close();
+  });
   defineLoadedSessionMethod(target, "isDisposed", receiverGuard, () => handle.isDisposed());
   defineLoadedSessionMethod(target, "commit", receiverGuard, (bytes: Uint8Array) =>
     handle.commit(bytes),
@@ -198,6 +209,10 @@ export function loadedNativeSession(
       const customPaintAdapter = nativeCustomPaintSession(handle);
       if (customPaintAdapter !== undefined) {
         bindNativeCustomPaintSession(this, customPaintAdapter);
+      }
+      const pixelSurfaceAdapter = nativePixelSurfaceAdapter(handle);
+      if (pixelSurfaceAdapter !== undefined) {
+        bindNativePixelSurfaceAdapter(this, pixelSurfaceAdapter);
       }
       defineProperty(this, "artifactIdentity", {
         configurable: false,

@@ -52,6 +52,29 @@ export interface CapturedPixelSurface {
 
 export function capture(options: PixelSurfaceOptions): CapturedPixelSurface {
   if (!isDataRecord(options)) throw new TypeError("pixel surface options were malformed");
+  if (
+    !hasOnlyKeys(options, [
+      "node",
+      "resource",
+      "width",
+      "height",
+      "rgba",
+      "bytes",
+      "format",
+      "bounds",
+      "damage",
+      "semantic",
+      "updateRate",
+      "sourceOrder",
+      "placementId",
+      "zIndex",
+      "frame",
+      "fallback",
+      "forceCell",
+    ])
+  ) {
+    throw new TypeError("pixel surface options had unexpected fields");
+  }
   const node = options.node;
   validateNode(node);
   const identity = captureIdentity(options, node);
@@ -154,6 +177,20 @@ export function captureReplacement(
   replacement: PixelSurfaceReplacement,
 ): CapturedPixelSurface {
   if (!isDataRecord(replacement)) throw new TypeError("pixel surface replacement was malformed");
+  if (
+    !hasOnlyKeys(replacement, [
+      "resource",
+      "rgba",
+      "bytes",
+      "width",
+      "height",
+      "damage",
+      "updateRate",
+      "frame",
+    ])
+  ) {
+    throw new TypeError("pixel surface replacement had unexpected fields");
+  }
   const resource = resourceIdentity(replacement.resource);
   if (resource.id !== base.resource.id || resource.generation <= base.resource.generation) {
     throw new RangeError("pixel surface replacement resource generation was stale");
@@ -249,6 +286,9 @@ export function normalizeNativeAdmission(
   const kind = ownString(value, "kind");
   const semantic = options.semantic;
   if (kind === "cell-fallback") {
+    if (!hasExactKeys(value, ["kind", "fallback"])) {
+      throw new TypeError("native pixel surface cell fallback had unexpected fields");
+    }
     const fallback = ownValue(value, "fallback");
     if (!isCellFallback(fallback)) {
       throw new TypeError("native pixel surface cell fallback was malformed");
@@ -264,6 +304,9 @@ export function normalizeNativeAdmission(
     });
   }
   if (kind === "semantic-fallback") {
+    if (!hasExactKeys(value, ["kind", "requiredCapability"])) {
+      throw new TypeError("native pixel surface semantic fallback had unexpected fields");
+    }
     if (ownValue(value, "requiredCapability") !== "kitty") {
       throw new TypeError("native pixel surface required capability was unsupported");
     }
@@ -275,6 +318,22 @@ export function normalizeNativeAdmission(
     });
   }
   if (kind !== "raster") throw new TypeError("native pixel surface admission kind was unsupported");
+  if (
+    !hasExactKeys(value, [
+      "kind",
+      "resource",
+      "format",
+      "width",
+      "height",
+      "bounds",
+      "damage",
+      "sessionGeneration",
+      ...(hasOwnValue(value, "profile") ? ["profile"] : []),
+      ...(hasOwnValue(value, "state") ? ["state"] : []),
+    ])
+  ) {
+    throw new TypeError("native pixel surface raster had unexpected fields");
+  }
   const resource = ownValue(value, "resource");
   if (!isRecord(resource))
     throw new TypeError("native pixel surface resource identity was malformed");
@@ -612,6 +671,13 @@ function hasExactKeys(
     keys.length === expected.length &&
     keys.every((key) => typeof key === "string" && expected.includes(key))
   );
+}
+
+function hasOnlyKeys(
+  value: Readonly<Record<string, unknown>>,
+  allowed: readonly string[],
+): boolean {
+  return Reflect.ownKeys(value).every((key) => typeof key === "string" && allowed.includes(key));
 }
 
 function generationText(value: unknown, label: string): string {

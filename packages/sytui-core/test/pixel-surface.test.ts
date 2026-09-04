@@ -170,4 +170,12 @@ describe("pixel surface facade", () => {
       }),
     ).toMatchObject({ ok: false });
   });
+
+  it("does not accept caller-supplied native authority fields", () => {
+    const forged = Object.assign(baseOptions(), {
+      adapter: Object.freeze({ capability: "kitty" }),
+      resource: { generation: 1, id: 15 },
+    });
+    expect(createPixelSurface(forged)).toMatchObject({ ok: false });
+  });
 });

@@ -5,9 +5,13 @@ import {
   commitPixelSurfaceCleanup,
   commitPixelSurfaceNativeReceipt,
   commitPixelSurfaceReplacement,
+  currentPixelSurfaceNativeCapability,
   discardPixelSurfaceNativeReceipt,
   pixelSurfaceNativeBinding,
+  releasePixelSurfaceNativeReceiptOutput,
   registerPixelSurface,
+  reservePixelSurfaceNativeAdmission,
+  reservePixelSurfaceNativeReplacement,
   takePixelSurfaceNativeReceipt,
   type PixelSurfaceNativeSessionBinding,
   type PixelSurfaceNativeReceiptRecord,
@@ -84,6 +88,7 @@ class RetainedPixelSurface implements PixelSurface {
   #payload: Uint8Array | null;
   #admission: PixelSurfaceAdmission | null = null;
   #nativeReceipt: object | null = null;
+  #pendingRollback: PendingPixelSurfaceRollback | null = null;
   #disposed = false;
   #cleanupInvoked = false;
 
@@ -174,6 +179,11 @@ class RetainedPixelSurface implements PixelSurface {
       const binding = pixelSurfaceNativeBinding(this);
       if (binding === undefined)
         return pixelSurfaceFailure(new TypeError("pixel surface host authority was missing"));
+      this.#assertLiveBinding(binding);
+      this.#recoverPending(binding);
+      if (this.#pendingRollback !== null) {
+        return pixelSurfaceFailure(new TypeError("pixel surface rollback is pending"));
+      }
       if (this.#payload === null) {
         return pixelSurfaceFailure(new TypeError("pixel surface bytes were already transferred"));
       }
@@ -204,12 +214,16 @@ class RetainedPixelSurface implements PixelSurface {
     try {
       if (this.#disposed) return disposedFailure();
       const forcedCell = options.forceCell ?? this.#current.forceCell;
+      const binding = pixelSurfaceNativeBinding(this);
+      if (binding !== undefined) {
+        this.#assertLiveBinding(binding);
+        this.#recoverPending(binding);
+      }
       if (this.#admission !== null) {
         if (forcedCell === (this.#admission.kind !== "raster"))
           return contractSuccess(this.#admission);
         return staleFailure();
       }
-      const binding = pixelSurfaceNativeBinding(this);
       if (forcedCell || binding === undefined) {
         this.#releasePayload();
         this.#admission = fallbackAdmission(
@@ -232,12 +246,14 @@ class RetainedPixelSurface implements PixelSurface {
       let receipt: unknown;
       let record: PixelSurfaceNativeReceiptRecord | undefined;
       try {
-        receipt = binding.adapter.admit(this, request);
+        const reservation = reservePixelSurfaceNativeAdmission(this, binding, payload.byteLength);
+        receipt = binding.adapter.admit(this, request, reservation);
         if (!isObjectLike(receipt))
           throw new TypeError("pixel surface native receipt was malformed");
         record = takePixelSurfaceNativeReceipt(this, binding, receipt);
         if (record.bytes !== payload.byteLength)
           throw new RangeError("pixel surface receipt byte count disagreed with payload");
+        this.#assertLiveBinding(binding);
         const result = normalizeNativeAdmission(
           record.output,
           this.#current,
@@ -271,6 +287,8 @@ class RetainedPixelSurface implements PixelSurface {
       const payload = next.rgba;
       if (payload === null) throw new TypeError("pixel surface replacement bytes were missing");
       const binding = pixelSurfaceNativeBinding(this);
+      if (binding !== undefined) this.#assertLiveBinding(binding);
+      if (binding !== undefined) this.#recoverPending(binding);
       if (this.#current.forceCell || binding === undefined) {
         if (this.#nativeReceipt !== null) {
           if (binding === undefined)
@@ -305,6 +323,10 @@ class RetainedPixelSurface implements PixelSurface {
     }
     try {
       const binding = pixelSurfaceNativeBinding(this);
+      if (binding !== undefined) {
+        this.#assertLiveBinding(binding);
+        this.#recoverPending(binding);
+      }
       if (this.#nativeReceipt !== null) {
         if (binding === undefined)
           throw new TypeError("pixel surface native authority was missing");
@@ -333,11 +355,13 @@ class RetainedPixelSurface implements PixelSurface {
     let receipt: unknown;
     let record: PixelSurfaceNativeReceiptRecord | undefined;
     try {
-      receipt = binding.adapter.admit(this, request);
+      const reservation = reservePixelSurfaceNativeAdmission(this, binding, payload.byteLength);
+      receipt = binding.adapter.admit(this, request, reservation);
       if (!isObjectLike(receipt)) throw new TypeError("pixel surface native receipt was malformed");
       record = takePixelSurfaceNativeReceipt(this, binding, receipt);
       if (record.bytes !== payload.byteLength)
         throw new RangeError("pixel surface receipt byte count disagreed with payload");
+      this.#assertLiveBinding(binding);
       const result = normalizeNativeAdmission(
         record.output,
         next,
@@ -376,11 +400,18 @@ class RetainedPixelSurface implements PixelSurface {
     let receipt: unknown;
     let record: PixelSurfaceNativeReceiptRecord | undefined;
     try {
-      receipt = binding.adapter.replace(this, current, request);
+      const reservation = reservePixelSurfaceNativeReplacement(
+        this,
+        binding,
+        current,
+        payload.byteLength,
+      );
+      receipt = binding.adapter.replace(this, current, request, reservation);
       if (!isObjectLike(receipt)) throw new TypeError("pixel surface native receipt was malformed");
       record = takePixelSurfaceNativeReceipt(this, binding, receipt);
       if (record.bytes !== payload.byteLength)
         throw new RangeError("pixel surface receipt byte count disagreed with payload");
+      this.#assertLiveBinding(binding);
       const result = normalizeNativeAdmission(
         record.output,
         next,
@@ -418,15 +449,44 @@ class RetainedPixelSurface implements PixelSurface {
   ): void {
     if (!isObjectLike(receipt)) return;
     try {
-      binding.adapter.abort(this, receipt);
-    } finally {
+      binding.adapter.abort(this, receipt, record.reservation);
       discardPixelSurfaceNativeReceipt(receipt, record);
+      if (this.#pendingRollback?.receipt === receipt) this.#pendingRollback = null;
+    } catch (cause: unknown) {
+      this.#pendingRollback = { binding, receipt, record };
+      releasePixelSurfaceNativeReceiptOutput(receipt, record);
+      throw new Error("pixel surface native rollback is pending", { cause });
     }
+  }
+
+  #recoverPending(binding: PixelSurfaceNativeSessionBinding): void {
+    const pending = this.#pendingRollback;
+    if (pending === null) {
+      binding.adapter.recover(this);
+      return;
+    }
+    if (pending.binding !== binding) {
+      throw new TypeError("pixel surface rollback belonged to another native session");
+    }
+    this.#abortPending(binding, pending.receipt, pending.record);
+  }
+
+  #assertLiveBinding(binding: PixelSurfaceNativeSessionBinding): void {
+    if (binding.adapter.isDisposed()) {
+      throw new TypeError("pixel surface native session was disposed");
+    }
+    currentPixelSurfaceNativeCapability(binding);
   }
 
   #releasePayload(): void {
     this.#payload = null;
   }
+}
+
+interface PendingPixelSurfaceRollback {
+  readonly binding: PixelSurfaceNativeSessionBinding;
+  readonly receipt: object;
+  readonly record: PixelSurfaceNativeReceiptRecord;
 }
 
 function isObjectLike(value: unknown): value is object {

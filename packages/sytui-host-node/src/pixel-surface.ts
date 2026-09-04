@@ -1,169 +1,220 @@
-import {
-  MAX_PIXEL_SURFACE_BYTES,
-  type PixelSurface,
-  type PixelSurfaceNativeRequest,
-} from "@sytui/core";
+import type { PixelSurface } from "@sytui/core";
 import {
   bindPixelSurfaceNativeSession,
   issuePixelSurfaceCleanupReceipt,
   issuePixelSurfaceNativeReceipt,
+  isPixelSurfaceNativeReceiptFresh,
+  pixelSurfaceNativeBinding,
   registerPixelSurfaceNativeSession,
+  releasePixelSurfaceNativeReservation,
+  type PixelSurfaceNativeReservation,
   type PixelSurfaceNativeSessionAdapter,
   type PixelSurfaceNativeSessionBinding,
 } from "@sytui/core/_private/pixel-surface";
 
-const FREEZE = Object.freeze;
-const HOST_SESSIONS = new WeakMap<object, PixelSurfaceNativeSessionBinding>();
-const CLEANUPS = new WeakMap<object, { attempts: number; token?: object; terminal?: Error }>();
-const ABORTED = new WeakSet<object>();
-const MAX_CLEANUP_ATTEMPTS = 3;
+import {
+  bindNativePixelSurfaceRecovery,
+  nativePixelSurfaceAdapter,
+  type NativePixelSurfaceCapability,
+  type NativePixelSurfaceSessionAdapter,
+} from "./native-pixel-surface-private.ts";
+import { isLoadedNativeSession, NativeLoaderError, type NativeSessionHandle } from "./native.ts";
+import { nativeCustomPaintSession } from "./native-custom-paint-private.ts";
 
-/** Exact native result paired with a receipt issued by the loaded engine. */
-export interface NativePixelSurfaceAdmission {
+const FREEZE = Object.freeze;
+const HOST_SESSIONS = new WeakMap<object, HostPixelSurfaceSession>();
+const NATIVE_SESSIONS = new WeakMap<object, object>();
+const ABORTS = new WeakMap<object, AbortState>();
+const CLEANUPS = new WeakMap<object, CleanupState>();
+
+interface NativePixelSurfaceAdmission {
   readonly receipt: object;
   readonly output: unknown;
 }
 
-/** Native resource driver owned by one loaded session, never one surface. */
-export interface NativePixelSurfaceDriver {
-  readonly sessionIdentity: object;
-  readonly capability: NativePixelSurfaceCapability;
-  readonly maxResidentBytes?: number;
-  readonly admit: (request: PixelSurfaceNativeRequest) => unknown;
-  readonly replace: (receipt: object, request: PixelSurfaceNativeRequest) => unknown;
-  readonly cleanup: (receipt: object) => unknown;
-  readonly abort: (receipt: object) => void;
-}
-
-/** Exact host-issued Kitty profile and state required for raster admission. */
-export interface NativePixelSurfaceCapability {
-  readonly profile: "kitty";
-  readonly state: "supported";
-  readonly sessionGeneration: string;
-}
-
-/** Opaque host session identity used to bind pixel surfaces. */
+/** Opaque host token; binding and receipt authority never becomes public data. */
 export type NativePixelSurfaceSession = object;
 
-/** Register one exact Kitty-capable native driver for a session. */
-export function createNativePixelSurfaceSession(
-  driver: NativePixelSurfaceDriver,
-): NativePixelSurfaceSession {
-  const session = FREEZE({});
-  let binding: PixelSurfaceNativeSessionBinding | undefined;
-  const adapter: PixelSurfaceNativeSessionAdapter = {
-    abort: (_surface, receipt): void => {
-      if (ABORTED.has(receipt)) return;
-      ABORTED.add(receipt);
-      driver.abort(receipt);
-    },
-    admit: (surface, request): unknown => {
-      const result = callNativeAdmission(driver, () => driver.admit(request));
-      if (ABORTED.has(result.receipt)) {
-        throw new TypeError("native pixel surface receipt was replayed after rollback");
-      }
-      return issuePixelSurfaceNativeReceipt(
-        surface,
-        requireBinding(binding),
-        result.output,
-        request.rgba.byteLength,
-        result.receipt,
-      );
-    },
-    capability: driver.capability,
-    cleanup: (surface, receipt): unknown => {
-      const state = CLEANUPS.get(receipt) ?? { attempts: 0 };
-      if (state.token !== undefined) return state.token;
-      if (state.terminal !== undefined) throw state.terminal;
-      if (state.attempts >= MAX_CLEANUP_ATTEMPTS) {
-        state.terminal = new Error("native pixel surface cleanup retry limit reached");
-        CLEANUPS.set(receipt, state);
-        throw state.terminal;
-      }
-      state.attempts += 1;
-      let nativeCleanupCompleted = false;
-      try {
-        const nativeReceipt = nativeObject(driver.cleanup(receipt));
-        nativeCleanupCompleted = true;
-        const token = issuePixelSurfaceCleanupReceipt(
-          surface,
-          requireBinding(binding),
-          receipt,
-          nativeReceipt,
-        );
-        state.token = token;
-        CLEANUPS.set(receipt, state);
-        return token;
-      } catch (cause: unknown) {
-        const error = new Error("native pixel surface cleanup failed", { cause });
-        if (nativeCleanupCompleted || state.attempts >= MAX_CLEANUP_ATTEMPTS) {
-          state.terminal = error;
-        }
-        CLEANUPS.set(receipt, state);
-        throw error;
-      }
-    },
-    maxResidentBytes: driver.maxResidentBytes ?? MAX_PIXEL_SURFACE_BYTES,
-    replace: (surface, receipt, request): unknown => {
-      const result = callNativeAdmission(driver, () => driver.replace(receipt, request));
-      if (ABORTED.has(result.receipt)) {
-        throw new TypeError("native pixel surface receipt was replayed after rollback");
-      }
-      return issuePixelSurfaceNativeReceipt(
-        surface,
-        requireBinding(binding),
-        result.output,
-        request.rgba.byteLength,
-        result.receipt,
-      );
-    },
-    sessionIdentity: driver.sessionIdentity,
-  };
-  binding = registerPixelSurfaceNativeSession(adapter);
-  HOST_SESSIONS.set(session, binding);
-  return session;
+interface HostPixelSurfaceSession {
+  readonly adapter: PixelSurfaceNativeSessionAdapter;
+  readonly binding: PixelSurfaceNativeSessionBinding;
+  readonly native: NativePixelSurfaceSessionAdapter;
+  readonly nativeSession: Pick<NativeSessionHandle, "isDisposed">;
+  readonly pending: Set<PendingRecovery>;
+  readonly cleanups: Set<CleanupState>;
+  readonly token: object;
 }
 
-/** Bind a core pixel surface to one host-issued native session authority. */
+interface PendingRecovery {
+  readonly native: NativePixelSurfaceSessionAdapter;
+  readonly receipt: object;
+  readonly reservation: PixelSurfaceNativeReservation;
+  readonly surface: object;
+}
+
+interface AbortState {
+  status: "in-progress" | "failed" | "completed";
+  error?: Error;
+}
+
+interface CleanupState {
+  readonly binding: PixelSurfaceNativeSessionBinding;
+  readonly native: NativePixelSurfaceSessionAdapter;
+  readonly nativeSession: HostPixelSurfaceSession;
+  readonly receipt: object;
+  readonly surface: object;
+  status: "in-progress" | "failed" | "completed";
+  nativeReceipt?: object;
+  token?: object;
+  error?: Error;
+}
+
+/**
+ * Create a host token from a loaded native session. The core authority is
+ * minted only after the session's live pixel and custom-Paint adapters have
+ * proved the same session identity.
+ */
+export function createNativePixelSurfaceSession(
+  session: Pick<NativeSessionHandle, "isDisposed">,
+): NativePixelSurfaceSession {
+  assertLoadedSession(session);
+  const existing = NATIVE_SESSIONS.get(session);
+  if (existing !== undefined) return existing;
+  const native = nativePixelSurfaceAdapter(session);
+  const customPaint = nativeCustomPaintSession(session);
+  if (native === undefined || customPaint === undefined) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the loaded native session does not expose Kitty pixel and custom-Paint support",
+    );
+  }
+  if (native.sessionIdentity !== customPaint.sessionIdentity) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native pixel and custom-Paint adapters did not share one session identity",
+    );
+  }
+  if (session.isDisposed()) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native session is already disposed",
+    );
+  }
+  const capability = native.currentCapability();
+  let host: HostPixelSurfaceSession | undefined;
+  let binding: PixelSurfaceNativeSessionBinding | undefined;
+  const adapter: PixelSurfaceNativeSessionAdapter = {
+    abort: (surface, receipt, reservation): void => {
+      const current = requireHost(host);
+      abortNative(current, receipt, reservation, surface);
+    },
+    admit: (surface, request, reservation): unknown => {
+      const current = requireHost(host);
+      const result = invokeNativeAdmission(current, surface, reservation, () =>
+        native.admit(request),
+      );
+      try {
+        return issuePixelSurfaceNativeReceipt(
+          surface,
+          requireBinding(binding),
+          result.output,
+          request.rgba.byteLength,
+          result.receipt,
+          reservation,
+        );
+      } catch (cause: unknown) {
+        rollbackNative(current, surface, result.receipt, reservation);
+        throw cause;
+      }
+    },
+    capability,
+    cleanup: (surface, receipt): unknown => {
+      const current = requireHost(host);
+      return cleanupNative(current, surface, receipt);
+    },
+    currentCapability: (): NativePixelSurfaceCapability => native.currentCapability(),
+    isDisposed: (): boolean => native.isDisposed() || session.isDisposed(),
+    maxResidentBytes: native.maxResidentBytes,
+    recover: (surface): void => {
+      recoverPending(requireHost(host), surface);
+    },
+    replace: (surface, receipt, request, reservation): unknown => {
+      const current = requireHost(host);
+      const result = invokeNativeAdmission(current, surface, reservation, () =>
+        native.replace(receipt, request),
+      );
+      try {
+        return issuePixelSurfaceNativeReceipt(
+          surface,
+          requireBinding(binding),
+          result.output,
+          request.rgba.byteLength,
+          result.receipt,
+          reservation,
+        );
+      } catch (cause: unknown) {
+        rollbackNative(current, surface, result.receipt, reservation);
+        throw cause;
+      }
+    },
+    sessionIdentity: native.sessionIdentity,
+  };
+  binding = registerPixelSurfaceNativeSession(adapter);
+  const token = FREEZE({});
+  host = {
+    adapter,
+    binding,
+    cleanups: new Set(),
+    native,
+    nativeSession: session,
+    pending: new Set(),
+    token,
+  };
+  HOST_SESSIONS.set(token, host);
+  NATIVE_SESSIONS.set(session, token);
+  bindNativePixelSurfaceRecovery(session, () => recoverPending(host));
+  return token;
+}
+
+/** Bind a core-created surface to one host-issued token. */
 export function bindNativePixelSurface(
   surface: PixelSurface,
   session: NativePixelSurfaceSession,
 ): void {
-  if (!isObjectLike(session)) throw new TypeError("pixel surface native session was malformed");
-  const binding = HOST_SESSIONS.get(session);
-  if (binding === undefined) throw new TypeError("pixel surface native session was not issued");
-  bindPixelSurfaceNativeSession(surface, binding);
+  const host = hostSession(session);
+  assertHostLive(host);
+  bindPixelSurfaceNativeSession(surface, host.binding);
 }
 
-/** Return the current aggregate native allocation for one opaque session. */
+/** Return committed native bytes; pending reservations are intentionally omitted. */
 export function nativePixelSurfaceResidentBytes(session: NativePixelSurfaceSession): number {
-  if (!isObjectLike(session)) throw new TypeError("pixel surface native session was malformed");
-  const binding = HOST_SESSIONS.get(session);
-  if (binding === undefined) throw new TypeError("pixel surface native session was not issued");
-  return binding.residentBytes();
+  const host = hostSession(session);
+  assertHostLive(host);
+  return host.binding.residentBytes();
 }
 
-/** Admit one bound surface through its session-owned driver. */
+/** Admit one bound surface through the loaded native session. */
 export function admitNativePixelSurface(
+  session: Pick<NativeSessionHandle, "isDisposed">,
   surface: PixelSurface,
   options: { readonly forceCell?: boolean } = {},
 ): ReturnType<PixelSurface["admit"]> {
+  assertLoadedSession(session);
+  const host = hostSession(createNativePixelSurfaceSession(session));
+  assertHostLive(host);
+  const existing = pixelSurfaceNativeBinding(surface);
+  if (existing === undefined) {
+    bindPixelSurfaceNativeSession(surface, host.binding);
+  } else if (existing !== host.binding) {
+    throw new TypeError("pixel surface native session authority was already bound");
+  }
   return surface.admit(options);
 }
 
-/** Keep native output receipts structurally closed before core admission. */
-function nativeAdmission(value: unknown): NativePixelSurfaceAdmission {
-  if (!isRecord(value)) throw new TypeError("native pixel surface admission was malformed");
-  const receipt = ownValue(value, "receipt");
-  const output = ownValue(value, "output");
-  if (!isObjectLike(receipt) || output === undefined) {
-    throw new TypeError("native pixel surface admission receipt was malformed");
-  }
-  return FREEZE({ output, receipt });
-}
-
-function callNativeAdmission(
-  driver: NativePixelSurfaceDriver,
+function invokeNativeAdmission(
+  host: HostPixelSurfaceSession,
+  surface: object,
+  reservation: PixelSurfaceNativeReservation,
   call: () => unknown,
 ): NativePixelSurfaceAdmission {
   let value: unknown;
@@ -172,30 +223,181 @@ function callNativeAdmission(
     return nativeAdmission(value);
   } catch (cause: unknown) {
     const receipt = receiptFrom(value);
-    if (receipt === undefined || ABORTED.has(receipt)) {
+    if (receipt === undefined) {
+      // A native call that produced no receipt did not transfer ownership.
+      releasePixelSurfaceNativeReservation(reservation);
       throw new Error("native pixel surface admission failed", { cause });
     }
-    ABORTED.add(receipt);
-    try {
-      driver.abort(receipt);
-    } catch (abortCause: unknown) {
-      throw new Error("native pixel surface admission rollback failed", { cause: abortCause });
-    }
+    rollbackNative(host, surface, receipt, reservation);
     throw new Error("native pixel surface admission failed", { cause });
   }
 }
 
-function receiptFrom(value: unknown): object | undefined {
-  if (!isRecord(value)) return undefined;
-  const receipt = Object.getOwnPropertyDescriptor(value, "receipt");
-  if (receipt === undefined || !("value" in receipt)) return undefined;
-  return isObjectLike(receipt.value) ? receipt.value : undefined;
+function rollbackNative(
+  host: HostPixelSurfaceSession,
+  surface: object,
+  receipt: object,
+  reservation: PixelSurfaceNativeReservation,
+): void {
+  if (!isPixelSurfaceNativeReceiptFresh(receipt)) {
+    releasePixelSurfaceNativeReservation(reservation);
+    return;
+  }
+  try {
+    abortNative(host, receipt, reservation, surface);
+    releasePixelSurfaceNativeReservation(reservation);
+  } catch (abortCause: unknown) {
+    rememberRecovery(host, { native: host.native, receipt, reservation, surface });
+    throw new Error("native pixel surface rollback failed", {
+      cause: abortCause,
+    });
+  }
 }
 
-function nativeObject(value: unknown): object {
-  if (!isObjectLike(value))
-    throw new TypeError("native pixel surface cleanup receipt was malformed");
-  return value;
+function abortNative(
+  host: HostPixelSurfaceSession,
+  receipt: unknown,
+  reservation: PixelSurfaceNativeReservation | undefined,
+  surface: object,
+): void {
+  if (!isObjectLike(receipt)) throw new TypeError("native pixel surface receipt was malformed");
+  const state = ABORTS.get(receipt);
+  if (state?.status === "completed") {
+    if (reservation !== undefined) releasePixelSurfaceNativeReservation(reservation);
+    return;
+  }
+  if (state?.status === "in-progress") {
+    throw new Error("native pixel surface rollback is already in progress");
+  }
+  const next: AbortState = { status: "in-progress" };
+  ABORTS.set(receipt, next);
+  try {
+    host.native.abort(receipt);
+    next.status = "completed";
+    next.error = undefined;
+    if (reservation !== undefined) releasePixelSurfaceNativeReservation(reservation);
+    removeRecovery(host, receipt);
+  } catch (cause: unknown) {
+    next.status = "failed";
+    next.error = toError(cause, "native pixel surface rollback failed");
+    if (reservation !== undefined) {
+      rememberRecovery(host, { native: host.native, receipt, reservation, surface });
+    }
+    throw next.error;
+  }
+}
+
+function recoverPending(host: HostPixelSurfaceSession, surface?: object): void {
+  for (const pending of host.pending) {
+    if (surface !== undefined && pending.surface !== surface) continue;
+    try {
+      abortNative(host, pending.receipt, pending.reservation, pending.surface);
+      releasePixelSurfaceNativeReservation(pending.reservation);
+      host.pending.delete(pending);
+    } catch {
+      throw new Error("native pixel surface rollback remains pending");
+    }
+  }
+}
+
+function cleanupNative(host: HostPixelSurfaceSession, surface: object, receipt: object): object {
+  const binding = host.binding;
+  let state = CLEANUPS.get(receipt);
+  if (state !== undefined) {
+    if (state.nativeSession !== host)
+      throw new TypeError("native cleanup belonged to another session");
+    if (state.status === "completed") {
+      if (state.token === undefined) throw new TypeError("native cleanup token was missing");
+      return state.token;
+    }
+    if (state.status === "in-progress") {
+      throw new Error("native pixel surface cleanup is already in progress");
+    }
+  } else {
+    state = {
+      binding,
+      native: host.native,
+      nativeSession: host,
+      receipt,
+      surface,
+      status: "in-progress",
+    };
+    CLEANUPS.set(receipt, state);
+    host.cleanups.add(state);
+  }
+  state.status = "in-progress";
+  try {
+    const nativeReceipt =
+      state.nativeReceipt ?? nativeObject(host.native.cleanup(receipt), "native cleanup receipt");
+    state.nativeReceipt = nativeReceipt;
+    const token = issuePixelSurfaceCleanupReceipt(surface, binding, receipt, nativeReceipt);
+    state.token = token;
+    state.status = "completed";
+    state.error = undefined;
+    host.cleanups.delete(state);
+    return token;
+  } catch (cause: unknown) {
+    state.status = "failed";
+    state.error = toError(cause, "native pixel surface cleanup failed");
+    throw state.error;
+  }
+}
+
+function rememberRecovery(host: HostPixelSurfaceSession, pending: PendingRecovery): void {
+  for (const existing of host.pending) {
+    if (existing.receipt === pending.receipt) return;
+  }
+  host.pending.add(pending);
+}
+
+function removeRecovery(host: HostPixelSurfaceSession, receipt: object): void {
+  for (const pending of host.pending) {
+    if (pending.receipt === receipt) host.pending.delete(pending);
+  }
+}
+
+function assertLoadedSession(session: Pick<NativeSessionHandle, "isDisposed">): void {
+  if (!isLoadedNativeSession(session)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "pixel surface helpers require a session created by the loaded native binding",
+    );
+  }
+}
+
+function assertHostLive(host: HostPixelSurfaceSession): void {
+  if (host.nativeSession.isDisposed() || host.native.isDisposed()) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native session is already disposed",
+    );
+  }
+  const current = host.native.currentCapability();
+  if (!sameCapability(current, host.binding.capability)) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native pixel capability generation is stale",
+    );
+  }
+  const customPaint = nativeCustomPaintSession(host.nativeSession);
+  if (customPaint === undefined || customPaint.sessionIdentity !== host.binding.sessionIdentity) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_API_UNSUPPORTED",
+      "the native custom-Paint authority is stale",
+    );
+  }
+}
+
+function hostSession(session: NativePixelSurfaceSession): HostPixelSurfaceSession {
+  if (!isObjectLike(session)) throw new TypeError("pixel surface native session was malformed");
+  const host = HOST_SESSIONS.get(session);
+  if (host === undefined) throw new TypeError("pixel surface native session was not issued");
+  return host;
+}
+
+function requireHost(host: HostPixelSurfaceSession | undefined): HostPixelSurfaceSession {
+  if (host === undefined) throw new TypeError("pixel surface native session was not initialized");
+  return host;
 }
 
 function requireBinding(
@@ -204,6 +406,46 @@ function requireBinding(
   if (binding === undefined)
     throw new TypeError("pixel surface native session was not initialized");
   return binding;
+}
+
+function nativeAdmission(value: unknown): NativePixelSurfaceAdmission {
+  if (!isRecord(value)) throw new TypeError("native pixel surface admission was malformed");
+  if (!hasExactKeys(value, ["receipt", "output"])) {
+    throw new TypeError("native pixel surface admission had unexpected fields");
+  }
+  const receipt = ownValue(value, "receipt");
+  const output = ownValue(value, "output");
+  if (!isObjectLike(receipt) || output === undefined) {
+    throw new TypeError("native pixel surface admission receipt was malformed");
+  }
+  return FREEZE({ output, receipt });
+}
+
+function receiptFrom(value: unknown): object | undefined {
+  if (!isRecord(value)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(value, "receipt");
+  if (descriptor === undefined || !("value" in descriptor)) return undefined;
+  return isObjectLike(descriptor.value) ? descriptor.value : undefined;
+}
+
+function nativeObject(value: unknown, label: string): object {
+  if (!isObjectLike(value)) throw new TypeError(`${label} was malformed`);
+  return value;
+}
+
+function toError(value: unknown, message: string): Error {
+  return value instanceof Error ? value : new Error(message, { cause: value });
+}
+
+function sameCapability(
+  left: NativePixelSurfaceCapability,
+  right: NativePixelSurfaceCapability,
+): boolean {
+  return (
+    left.profile === right.profile &&
+    left.state === right.state &&
+    left.sessionGeneration === right.sessionGeneration
+  );
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -222,6 +464,17 @@ function ownValue(value: Readonly<Record<string, unknown>>, key: string): unknow
     throw new TypeError(`native pixel surface ${key} was missing or accessor-backed`);
   }
   return descriptor.value;
+}
+
+function hasExactKeys(
+  value: Readonly<Record<string, unknown>>,
+  expected: readonly string[],
+): boolean {
+  const keys = Reflect.ownKeys(value);
+  return (
+    keys.length === expected.length &&
+    keys.every((key) => typeof key === "string" && expected.includes(key))
+  );
 }
 
 function isObjectLike(value: unknown): value is object {
