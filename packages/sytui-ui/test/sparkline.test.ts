@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import type { UIElement } from "@sytui/jsx";
+import {
+  CustomPaint,
+  clearCustomPaintReferences,
+  createCustomPaintReference,
+  createElement,
+  releaseCustomPaintReference,
+  type UIElement,
+} from "@sytui/jsx";
+import type { CustomPaintNode } from "@sytui/core";
 import {
   Sparkline,
   downsampleSparkline,
@@ -15,6 +23,8 @@ function textContent(element: UIElement): string {
 }
 
 describe("Sparkline", () => {
+  afterEach(() => clearCustomPaintReferences());
+
   it("keeps missing samples as gaps and sanitizes non-finite values", () => {
     expect(
       normalizeSparklineSeries([1, Number.NaN, Number.POSITIVE_INFINITY, null, { value: -2 }, {}]),
@@ -77,4 +87,51 @@ describe("Sparkline", () => {
       semantics: { value: "waiting for telemetry", description: "waiting for telemetry" },
     });
   });
+
+  it("accepts only retained CustomPaint references and falls back on stale or malformed input", () => {
+    const node = customPaintNode();
+    const valid = CustomPaint({ node });
+    const staleReference = createCustomPaintReference({
+      ...node,
+      id: "charts.sparkline.stale",
+    });
+    expect(releaseCustomPaintReference(staleReference)).toBe(true);
+    const stale = createElement("custom-paint", { reference: staleReference });
+    const malformed = createElement("custom-paint", {
+      reference: { id: "sparkline", revision: 1 },
+    });
+
+    expect(Sparkline({ columns: 20, customPaint: valid, series: [1, 2] }).children[0]).toBe(valid);
+    expect(Sparkline({ columns: 20, customPaint: stale, series: [1, 2] }).children[0]?.kind).toBe(
+      "text",
+    );
+    expect(
+      Sparkline({ columns: 20, customPaint: malformed, series: [1, 2] }).children[0]?.kind,
+    ).toBe("text");
+    expect(
+      Sparkline({ columns: 20, customPaint: valid, forceCell: true, series: [1, 2] }).children[0]
+        ?.kind,
+    ).toBe("text");
+  });
 });
+
+function customPaintNode(): CustomPaintNode {
+  const color = { red: 1, green: 2, blue: 3 };
+  return {
+    bounds: { height: 1, width: 2, x: 0, y: 0 },
+    clip: { height: 1, width: 2, x: 0, y: 0 },
+    contractId: "sytui.custom-paint",
+    damage: { height: 1, width: 2, x: 0, y: 0 },
+    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
+    id: "charts.sparkline.test",
+    kind: "custom-paint",
+    payload: { color, kind: "solid" },
+    payloadKind: "solid",
+    requiredCapability: null,
+    registered: true,
+    revision: "0.1",
+    semantics: { label: "sparkline", role: "graphic" },
+    usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 9, textBytes: 0 },
+    visibleBounds: { height: 1, width: 2, x: 0, y: 0 },
+  };
+}

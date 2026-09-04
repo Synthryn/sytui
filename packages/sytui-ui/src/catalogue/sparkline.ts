@@ -1,5 +1,6 @@
 import {
   View as NativeView,
+  customPaintValueFor,
   type UICommonProps,
   type UIElement,
   type UISemantics,
@@ -275,8 +276,13 @@ function brailleMask(value: number, dots: readonly number[]): number {
 function acceptedCustomPaint(value: UIElement | null | undefined): UIElement | undefined {
   if (value === null || value === undefined) return undefined;
   if ((value.kind as string) !== "custom-paint") return undefined;
-  const reference = value.props.reference;
-  return reference !== null && reference !== undefined ? value : undefined;
+  try {
+    return customPaintValueFor(value) === null ? undefined : value;
+  } catch (_cause: unknown) {
+    // Malformed or released references are not renderable; use the cell fallback.
+    void _cause;
+    return undefined;
+  }
 }
 
 function sparklineSemantics(
