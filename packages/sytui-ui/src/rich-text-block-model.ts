@@ -1,9 +1,11 @@
+import { graphemeMetrics } from "@sytui/controllers";
 import type { StyleClassName, UICommonProps, UIKey, UIStyle } from "@sytui/jsx";
 import type { UIPartStyles } from "./component-types.ts";
 import {
   copyRichText,
   createRichTextModel,
   MAX_RICH_TEXT_LENGTH,
+  MAX_RICH_TEXT_RUNS,
   type RichTextModel,
   type RichTextModelSpan,
   type RichTextRun,
@@ -205,6 +207,53 @@ export function itemSearchableText(item: RichTextBlockModelItem): string {
     .join("\n");
 }
 
+/** Split inline spans at canonical grapheme-width boundaries without losing metadata. */
+export function wrapRichTextModel(model: RichTextModel, width: number): readonly RichTextModel[] {
+  const columns = Math.max(1, Number.isFinite(width) ? Math.floor(width) : 1);
+  const rows: RichTextRun[][] = [[]];
+  let rowWidth = 0;
+  let rowSpanIndex = -1;
+  for (let spanIndex = 0; spanIndex < model.spans.length; spanIndex += 1) {
+    const span = model.spans[spanIndex];
+    if (span === undefined) continue;
+    const metrics = graphemeMetrics(span.text);
+    for (let index = 0; index < metrics.widths.length; index += 1) {
+      const start = metrics.boundaries[index] ?? span.text.length;
+      const end = metrics.boundaries[index + 1] ?? span.text.length;
+      const text = span.text.slice(start, end);
+      if (isHardBreak(text)) {
+        const row = rows.at(-1);
+        if (row !== undefined) row.push(splitSpan(span, start, end, text));
+        rows.push([]);
+        rowWidth = 0;
+        rowSpanIndex = -1;
+        continue;
+      }
+      const clusterWidth = metrics.widths[index] ?? 1;
+      if (rows.at(-1)?.length !== 0 && rowWidth + clusterWidth > columns) {
+        rows.push([]);
+        rowWidth = 0;
+        rowSpanIndex = -1;
+      }
+      const row = rows.at(-1);
+      if (row === undefined) continue;
+      const part = splitSpan(span, start, end, text);
+      const previous = row.at(-1);
+      if (previous !== undefined && rowSpanIndex === spanIndex) {
+        row[row.length - 1] = mergeWrappedSpan(previous, part);
+      } else {
+        row.push(part);
+      }
+      rowSpanIndex = spanIndex;
+      rowWidth += clusterWidth;
+    }
+  }
+  return Object.freeze(rows.map((row) => createRichTextModel(row)));
+}
+
+/** Familiar alias for callers that describe wrapped output as lines. */
+export const wrapRichTextLines = wrapRichTextModel;
+
 function normalizeBlockList(
   blocks: readonly RichTextBlock[],
   state: NormalizationState,
@@ -339,6 +388,9 @@ function normalizeInline(
   let runs: readonly RichTextRun[];
   if (source !== undefined) {
     if (!Array.isArray(source)) throw new TypeError("RichText inline content must be an array");
+    if (source.length > MAX_RICH_TEXT_RUNS) {
+      throw new RangeError(`RichText accepts at most ${MAX_RICH_TEXT_RUNS} runs`);
+    }
     if (source.length > 0 && !source.every(isRichTextRun)) {
       throw new TypeError("RichText inline content must contain text runs");
     }
@@ -480,6 +532,45 @@ function blockSpans(block: RichTextBlockModelNode): readonly RichTextModelSpan[]
     ]),
     ...block.blocks.flatMap((child) => blockSpans(child)),
   ];
+}
+
+function splitSpan(span: RichTextModelSpan, start: number, end: number, text: string): RichTextRun {
+  const sourceLength = span.sourceEnd - span.sourceStart;
+  const range =
+    sourceLength === span.text.length
+      ? { start: span.sourceStart + start, end: span.sourceStart + end }
+      : { start: span.sourceStart, end: span.sourceEnd };
+  const copyText =
+    span.copyText.length === span.text.length
+      ? span.copyText.slice(start, end)
+      : start === 0
+        ? span.copyText
+        : "";
+  return {
+    ...span,
+    text,
+    sourceRange: range,
+    sourceStart: undefined,
+    sourceEnd: undefined,
+    copyText,
+  };
+}
+
+function mergeWrappedSpan(left: RichTextRun, right: RichTextRun): RichTextRun {
+  const leftRange = left.sourceRange;
+  const rightRange = right.sourceRange;
+  return {
+    ...left,
+    text: left.text + right.text,
+    ...(leftRange === undefined || rightRange === undefined
+      ? {}
+      : { sourceRange: { start: leftRange.start, end: rightRange.end } }),
+    copyText: (left.copyText ?? "") + (right.copyText ?? ""),
+  };
+}
+
+function isHardBreak(value: string): boolean {
+  return /^(?:\r\n|[\r\n\u0085\u2028\u2029])$/u.test(value);
 }
 
 function incrementNode(state: NormalizationState): void {

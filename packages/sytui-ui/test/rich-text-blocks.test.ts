@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { resolveViewportElement, type UIElement } from "@sytui/jsx";
 import {
+  MAX_RICH_TEXT_BLOCKS,
+  MAX_RICH_TEXT_BLOCK_ITEMS,
   RichTextBlocks,
   copyRichTextBlocks,
   createRichTextBlocksModel,
 } from "../src/rich-text-blocks.ts";
+import { MAX_RICH_TEXT_RUNS } from "../src/rich-text.ts";
 
 function textOf(element: UIElement): string {
   const text = element.props.text;
@@ -82,6 +85,25 @@ describe("RichText block flow", () => {
     });
   });
 
+  it("wraps grapheme widths within paragraph, list, and quote content", () => {
+    const surface = RichTextBlocks({
+      columns: 4,
+      blocks: [
+        { kind: "paragraph", spans: [{ text: "a界😀b" }] },
+        { kind: "list", ordered: true, items: [{ text: "ab" }] },
+        { kind: "quote", text: "abc" },
+      ],
+    });
+
+    expect(textOf(surface)).toBe("a界😀b1. ab│ abc");
+    const paragraph = surface.children[0];
+    const listItemBody = surface.children[1]?.children[0]?.children[1];
+    const quoteContent = surface.children[2]?.children[0]?.children[1];
+    expect(paragraph?.children.map(textOf)).toEqual(["a界", "😀b"]);
+    expect(listItemBody?.children[0]?.children.map(textOf)).toEqual(["a", "b"]);
+    expect(quoteContent?.children.map(textOf)).toEqual(["ab", "c"]);
+  });
+
   it("supports replaceable parts, no-color markers, and responsive resolution", () => {
     const responsive = RichTextBlocks({
       noColor: true,
@@ -108,5 +130,11 @@ describe("RichText block flow", () => {
     expect(() => {
       Reflect.apply(createRichTextBlocksModel, undefined, [[{ kind: "list", items: "bad" }]]);
     }).toThrow(/items must be an array/u);
+    const emptyRuns = Array.from({ length: MAX_RICH_TEXT_RUNS + 1 }, () => ({ text: "" }));
+    expect(() => createRichTextBlocksModel([{ kind: "paragraph", runs: emptyRuns }])).toThrow(
+      /at most 512 runs/u,
+    );
+    expect(MAX_RICH_TEXT_BLOCKS).toBeGreaterThan(0);
+    expect(MAX_RICH_TEXT_BLOCK_ITEMS).toBeGreaterThan(0);
   });
 });
