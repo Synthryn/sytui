@@ -210,6 +210,19 @@ describe("@sytui/ui command palette", () => {
     );
   });
 
+  it("does not expose Escape dismissal from non-dismissible rich results", () => {
+    const palette = CommandPalette({
+      open: true,
+      dismissible: false,
+      items: [{ id: "save", label: "Save", shortcut: "Ctrl+S" }],
+    });
+    const save = childAt(childAt(palette, 0), 1).children[0];
+
+    expect(save?.props.bindings).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ keyboardRoutes: [{ keys: ["Escape"] }] })]),
+    );
+  });
+
   it("routes a local command palette item through the same keyboard and pointer action", async () => {
     const palette = CommandPalette({
       id: "palette",

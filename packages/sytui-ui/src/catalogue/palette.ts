@@ -409,6 +409,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     loadingLabel,
     errorLabel,
     closeCommandId,
+    dismissible,
     maxVisibleItems,
     partStyles,
   });
@@ -473,6 +474,7 @@ function paletteResult(options: {
   readonly loadingLabel: string;
   readonly errorLabel: string;
   readonly closeCommandId: string;
+  readonly dismissible: boolean;
   readonly maxVisibleItems: number | undefined;
   readonly partStyles: CommandPalettePartStyles | undefined;
 }): UIElement {
@@ -536,6 +538,7 @@ function richPaletteResults(options: {
   readonly queryId: UIKey | undefined;
   readonly label: string;
   readonly closeCommandId: string;
+  readonly dismissible: boolean;
   readonly maxVisibleItems: number | undefined;
   readonly partStyles: CommandPalettePartStyles | undefined;
 }): UIElement {
@@ -552,6 +555,7 @@ function richPaletteResults(options: {
     items: paletteMenuItems(renderedItems),
     selectedId: options.selectedId,
     closeCommandId: options.closeCommandId,
+    dismissible: options.dismissible,
     role: "listbox",
     partStyles:
       options.partStyles === undefined

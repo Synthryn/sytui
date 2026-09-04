@@ -241,6 +241,8 @@ export interface MenuProps extends UICommonProps {
   readonly controller?: SelectionController;
   readonly selectCommandId?: string;
   readonly closeCommandId?: string;
+  /** Adds Escape and secondary-click dismissal to the active item. */
+  readonly dismissible?: boolean;
   readonly submenuCommandId?: string;
   readonly submenuCloseCommandId?: string;
   /** Advertise printable-key routes on the active item. */

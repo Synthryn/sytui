@@ -17,6 +17,7 @@ const MAX_SCENE_NODE_ID = 18_446_744_073_709_551_615n;
 const MAX_ATTACHMENT_FAILURES = 16;
 const ATTACHMENT_CLEANUP_FAILURE_MESSAGE = "SyTUI input attachment cleanup failed";
 const ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE = "SyTUI input attachment notification failed";
+const ATTACHMENT_PROVENANCE = Symbol("sytui.inputAttachment.provenance");
 
 /** Controller contract required by the facade-owned attachment lifecycle. */
 export interface SytuiInputAttachmentController extends SytuiTextInputController {
@@ -44,6 +45,7 @@ interface AttachmentRecord {
   readonly attachment: SytuiInputAttachment;
   readonly controller: SytuiInputAttachmentController;
   readonly nodeId: bigint;
+  readonly provenance: object;
   readonly multiline: boolean | undefined;
 }
 
@@ -54,10 +56,7 @@ interface DiscoveredAttachment {
 
 const attachmentByElement = new WeakMap<UIElement, AttachmentRecord>();
 const recordByAttachment = new WeakMap<SytuiInputAttachment, AttachmentRecord>();
-const recordByNodeId = new Map<bigint, WeakRef<AttachmentRecord>>();
-const attachmentFinalizer = new FinalizationRegistry<bigint>((nodeId) => {
-  if (recordByNodeId.get(nodeId)?.deref() === undefined) recordByNodeId.delete(nodeId);
-});
+const recordByProvenance = new WeakMap<object, AttachmentRecord>();
 let nextAttachmentNodeId = ATTACHMENT_NODE_ID_START;
 
 /** Create a facade-owned reference for one controlled Input, Editor, or composite input. */
@@ -66,6 +65,7 @@ export function createInputAttachment(
   options: SytuiInputAttachmentOptions = {},
 ): SytuiInputAttachment {
   const nodeId = allocateAttachmentNodeId();
+  const provenance = Object.freeze({});
   let attachment: SytuiInputAttachment;
   const record: AttachmentRecord = {
     get attachment(): SytuiInputAttachment {
@@ -73,6 +73,7 @@ export function createInputAttachment(
     },
     controller,
     nodeId,
+    provenance,
     multiline: options.multiline,
   };
   attachment = Object.freeze({
@@ -81,8 +82,7 @@ export function createInputAttachment(
     attach: (element: UIElement): UIElement => attachElement(element, record),
   });
   recordByAttachment.set(attachment, record);
-  recordByNodeId.set(nodeId, new WeakRef(record));
-  attachmentFinalizer.register(attachment, nodeId);
+  recordByProvenance.set(provenance, record);
   return attachment;
 }
 
@@ -156,9 +156,16 @@ function attachElement(element: UIElement, record: AttachmentRecord): UIElement 
   if (target.element.props.id !== undefined) {
     throw new TypeError("input attachments own the scene ID; remove id from the input element");
   }
+  const attachedProps = { ...target.element.props, id: record.nodeId };
+  Object.defineProperty(attachedProps, ATTACHMENT_PROVENANCE, {
+    configurable: false,
+    enumerable: true,
+    value: record.provenance,
+    writable: false,
+  });
   const attachedTarget = Object.freeze({
     ...target.element,
-    props: Object.freeze({ ...target.element.props, id: record.nodeId }),
+    props: Object.freeze(attachedProps),
   });
   retainInputControllerMetadata(
     attachedTarget,
@@ -493,9 +500,34 @@ function collectRecords(
 
 function attachmentRecordFor(element: UIElement): AttachmentRecord | undefined {
   const retained = attachmentByElement.get(element);
-  if (retained !== undefined || element.kind !== "input") return retained;
-  const nodeId = element.props.id;
-  return typeof nodeId === "bigint" ? recordByNodeId.get(nodeId)?.deref() : undefined;
+  if (element.kind !== "input") return retained;
+  const provenance = attachmentProvenanceFor(element);
+  const identified = provenance === undefined ? undefined : recordByProvenance.get(provenance);
+  if (provenance !== undefined && identified === undefined) {
+    throw new TypeError("input attachment provenance is invalid");
+  }
+  if (retained !== undefined && identified !== undefined && retained !== identified) {
+    throw new TypeError("input attachment provenance conflicts with the retained element");
+  }
+  const record = retained ?? identified;
+  if (record === undefined) return undefined;
+  if (element.props.id !== record.nodeId) {
+    throw new TypeError("input attachment provenance conflicts with the scene ID");
+  }
+  const metadata = inputControllerMetadataFor(element);
+  if (metadata !== undefined && metadata.controller !== record.controller) {
+    throw new TypeError("input attachment provenance conflicts with retained controller metadata");
+  }
+  return record;
+}
+
+function attachmentProvenanceFor(element: UIElement): object | undefined {
+  const value: unknown = Reflect.get(element.props, ATTACHMENT_PROVENANCE);
+  if (value === undefined) return undefined;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("input attachment provenance is invalid");
+  }
+  return value;
 }
 
 function duplicateAttachmentError(): TypeError {
