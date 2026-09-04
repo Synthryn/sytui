@@ -96,6 +96,7 @@ export type {
   InspectorSensitiveValuePolicy,
   InspectorValue,
   StatusBarItem,
+  StatusBarRegion,
   StatusBarProps,
   TreeItem,
   TreePartStyles,

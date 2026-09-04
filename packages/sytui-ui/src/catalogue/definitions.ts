@@ -78,6 +78,7 @@ import {
   KEYMAP_EXAMPLE,
   KEYMAP_PROPS,
 } from "./navigation-props.ts";
+import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -280,14 +281,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Diff, "Diff", "content", ["source", "label", "maxLines"], contentStates, {
     source: "",
   }),
-  component(
-    Transcript,
-    "Transcript",
-    "content",
-    ["entries", "status", "followTail"],
-    contentStates,
-    { entries: [] },
-  ),
+  component(Transcript, "Transcript", "content", TRANSCRIPT_PROPS, contentStates, { entries: [] }),
   ...richContentDefinitions(contentStates),
   component(Inspector, "Inspector", "content", ["items", "sections", "columns"], contentStates, {
     items: [],
@@ -380,7 +374,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     interactiveStates,
     { label: "Name", children: sampleText },
   ),
-  component(Checkbox, "Checkbox", "forms", ["label", "checked", "disabled"], interactiveStates, {
+  component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",
   }),
   component(Radio, "Radio", "forms", ["label", "checked", "disabled"], interactiveStates, {
@@ -396,7 +390,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(SecretInput, "SecretInput", "forms", ["label", "value", "reveal"], interactiveStates, {
     label: "Token",
   }),
-  component(Select, "Select", "forms", ["items", "selectedId", "open"], collectionStates, {
+  component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
     items: [],
   }),
   component(Combobox, "Combobox", "forms", ["items", "query", "open"], collectionStates, {
@@ -601,16 +595,9 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     columns: 80,
   }),
   component(Gauge, "Gauge", "feedback", GAUGE_PROPS, feedbackStates, { value: 50, columns: 80 }),
-  component(
-    StatusBar,
-    "StatusBar",
-    "feedback",
-    ["items", "compact", "separator", "partStyles"],
-    feedbackStates,
-    {
-      items: [],
-    },
-  ),
+  component(StatusBar, "StatusBar", "feedback", STATUS_BAR_PROPS, feedbackStates, {
+    items: [],
+  }),
   component(
     StatusState,
     "StatusState",
