@@ -257,7 +257,14 @@ function parseConptyModeEvidence(output) {
     const input = match[2];
     const outputMode = match[3];
     if (label === undefined || input === undefined || outputMode === undefined) continue;
-    if (evidence.has(label)) throw new Error(`ConPTY emitted duplicate ${label} mode evidence`);
+    // ConPTY may repaint identical pre-alternate-screen evidence on teardown.
+    const previous = evidence.get(label);
+    if (previous !== undefined) {
+      if (previous.input !== input || previous.output !== outputMode) {
+        throw new Error(`ConPTY emitted conflicting ${label} mode evidence`);
+      }
+      continue;
+    }
     evidence.set(label, Object.freeze({ input, output: outputMode }));
   }
   const before = evidence.get("BEFORE");

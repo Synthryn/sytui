@@ -14,6 +14,7 @@ import {
 import { Button, createActionBinding, Stack, Text } from "sytui/ui";
 
 const INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
+const CONPTY_BUILD = Object.freeze({ major: 10, minor: 0, build: 17_763 });
 const ROOT_STYLE = Object.freeze({
   layout: Object.freeze({
     direction: "column" as const,
@@ -145,6 +146,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
     source,
     actions,
     advanced: {
+      ...(process.platform === "win32" ? { environment: { conptyBuild: CONPTY_BUILD } } : {}),
       onRead: (receipt: SytuiInputReadReceipt): void => {
         if (
           receipt.events.some(
