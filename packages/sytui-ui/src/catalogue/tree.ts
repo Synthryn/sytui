@@ -45,9 +45,10 @@ const MAX_TREE_SCAN = 65_536;
 const MAX_TREE_DEPTH = 64;
 const MAX_TREE_INDENT_COLUMNS = 16;
 const TREE_TYPEAHEAD_KEYS = Object.freeze(
-  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("").map((key) => ({
-    keys: [key],
-  })),
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    .split("")
+    .filter((key) => key.toLowerCase() !== "j" && key.toLowerCase() !== "k")
+    .map((key) => ({ keys: [key] })),
 );
 
 export interface TreeItem {

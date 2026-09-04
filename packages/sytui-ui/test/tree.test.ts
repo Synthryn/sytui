@@ -650,6 +650,51 @@ describe("@sytui/ui tree", () => {
     );
   });
 
+  it("keeps rendered j and k routes distinct from typeahead", async () => {
+    const items = [
+      { id: "first", label: "First" },
+      { id: "branch", label: "Branch" },
+      { id: "last", label: "Last" },
+    ] as const;
+    const controller = new TreeController({ items });
+    const registry = createActionRegistry();
+    const commands: string[] = [];
+    for (const commandId of ["tree.previous", "tree.next", "tree.typeahead"]) {
+      expect(
+        registry.register(commandId, (context) => {
+          dispatchTreeOrThrow(controller, context);
+          commands.push(context.commandId);
+        }),
+      ).toMatchObject({ ok: true });
+    }
+
+    let scene = projectTree(controller, items, 80);
+    let active = requireActiveTreeItem(scene.nodes);
+    const typeaheadBinding = requireTreeBinding(active, "tree.typeahead");
+    expect(typeaheadBinding.keyboardRoutes).not.toEqual(
+      expect.arrayContaining([{ keys: ["j"] }, { keys: ["k"] }]),
+    );
+    await expect(
+      registry.dispatch(scene, active.id, { kind: "keyboard", key: "j" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "tree.next" } });
+    expect(controller.snapshot.activeId).toBe("branch");
+
+    scene = projectTree(controller, items, 80);
+    active = requireActiveTreeItem(scene.nodes);
+    await expect(
+      registry.dispatch(scene, active.id, { kind: "keyboard", key: "k" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "tree.previous" } });
+    expect(controller.snapshot.activeId).toBe("first");
+
+    scene = projectTree(controller, items, 80);
+    active = requireActiveTreeItem(scene.nodes);
+    await expect(
+      registry.dispatch(scene, active.id, { kind: "keyboard", key: "b" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "tree.typeahead" } });
+    expect(controller.snapshot.activeId).toBe("branch");
+    expect(commands).toEqual(["tree.next", "tree.previous", "tree.typeahead"]);
+  });
+
   it("projects lazy error messages into the cell and semantic fallback", () => {
     const tree = Tree({
       items: [
