@@ -13,6 +13,7 @@ import (
 	"errors"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -173,9 +174,10 @@ func NewSession(runtimeOwner *Runtime, dimensions ...uint16) (*Session, error) {
 
 // Session owns one Rust retained scene and its Go callback registry.
 type Session struct {
-	mu        sync.Mutex
-	ptr       *C.SytuiSession
-	callbacks *CallbackRegistry
+	mu           sync.Mutex
+	ptr          *C.SytuiSession
+	callbacks    *CallbackRegistry
+	transactions atomic.Uint64
 }
 
 func (s *Session) finalize() {
@@ -256,6 +258,39 @@ func bytesPointer(bytes []byte) *C.uint8_t {
 	return (*C.uint8_t)(unsafe.Pointer(&bytes[0]))
 }
 
+func (s *Session) allocateTransaction() (uint64, error) {
+	if s == nil {
+		return 0, &Error{Code: StatusInvalidHandle}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.active(); err != nil {
+		return 0, err
+	}
+	for {
+		current := s.transactions.Load()
+		if current == ^uint64(0) {
+			return 0, ErrTransactionExhausted
+		}
+		next := current + 1
+		if s.transactions.CompareAndSwap(current, next) {
+			return next, nil
+		}
+	}
+}
+
+func (s *Session) observeTransactionLocked(transaction uint64) {
+	if transaction == 0 {
+		return
+	}
+	for {
+		current := s.transactions.Load()
+		if transaction <= current || s.transactions.CompareAndSwap(current, transaction) {
+			return
+		}
+	}
+}
+
 // Submit submits one complete encoded semantic mutation batch. The byte slice
 // is borrowed only for the duration of this call.
 func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
@@ -284,6 +319,7 @@ func (s *Session) Submit(batch []byte) (CommitReceipt, error) {
 	if err := statusError(status, value); err != nil {
 		return CommitReceipt{}, err
 	}
+	s.observeTransactionLocked(uint64(receipt.transaction))
 	return CommitReceipt{
 		Accepted:    receipt.accepted != 0,
 		Woke:        receipt.woke != 0,
@@ -321,6 +357,7 @@ func (s *Session) SubmitCellFrame(frame []byte) (CommitReceipt, error) {
 	if err := statusError(status, value); err != nil {
 		return CommitReceipt{}, err
 	}
+	s.observeTransactionLocked(uint64(receipt.transaction))
 	return CommitReceipt{
 		Accepted:    receipt.accepted != 0,
 		Woke:        receipt.woke != 0,

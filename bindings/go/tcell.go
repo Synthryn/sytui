@@ -515,13 +515,20 @@ func (adapter *TcellScreenAdapter) Screen() tcell.Screen {
 	return adapter.screen
 }
 
-// SetFrameID sets the caller-owned baseline used by the next Commit.
+// SetFrameID sets the caller-owned baseline used by capture-only adapters. For
+// a session-bound adapter it also advances the session transaction baseline;
+// the next Commit uses the next shared transaction identity.
 func (adapter *TcellScreenAdapter) SetFrameID(frameID uint64) {
 	if adapter == nil {
 		return
 	}
 	adapter.mu.Lock()
 	adapter.frameID = frameID
+	if adapter.session != nil {
+		adapter.session.mu.Lock()
+		adapter.session.observeTransactionLocked(frameID)
+		adapter.session.mu.Unlock()
+	}
 	adapter.mu.Unlock()
 }
 
@@ -592,11 +599,15 @@ func (adapter *TcellScreenAdapter) SetCursor(column, row uint16, visible bool) e
 	}
 	adapter.mu.Lock()
 	defer adapter.mu.Unlock()
-	if visible {
-		columns, rows := adapter.screen.Size()
-		if columns <= 0 || rows <= 0 || int(column) >= columns || int(row) >= rows {
-			return cellFrameError("cursor is outside the screen")
-		}
+	columns, rows := adapter.screen.Size()
+	if columns <= 0 || rows <= 0 {
+		return cellFrameError("screen dimensions are invalid")
+	}
+	if visible && (int(column) >= columns || int(row) >= rows) {
+		return cellFrameError("cursor is outside the screen")
+	}
+	if !visible && (int(column) >= columns || int(row) >= rows) {
+		column, row = 0, 0
 	}
 	adapter.cursor = &TcellCursor{Column: column, Row: row, Visible: visible, Shape: adapter.cursorShape}
 	return nil
@@ -604,18 +615,25 @@ func (adapter *TcellScreenAdapter) SetCursor(column, row uint16, visible bool) e
 
 // ShowCursor updates the underlying tcell screen and records its cursor.
 func (adapter *TcellScreenAdapter) ShowCursor(column, row int) error {
-	if column < 0 || row < 0 || column > int(^uint16(0)) || row > int(^uint16(0)) {
-		return cellFrameError("cursor coordinate is out of range")
-	}
 	if adapter == nil {
 		return cellFrameError("adapter is nil")
 	}
-	if err := adapter.SetCursor(uint16(column), uint16(row), true); err != nil {
-		return err
-	}
 	adapter.mu.Lock()
+	defer adapter.mu.Unlock()
+	if column < 0 || row < 0 || column > int(^uint16(0)) || row > int(^uint16(0)) {
+		return cellFrameError("cursor coordinate is out of range")
+	}
+	columns, rows := adapter.screen.Size()
+	if columns <= 0 || rows <= 0 || column >= columns || row >= rows {
+		return cellFrameError("cursor is outside the screen")
+	}
 	adapter.screen.ShowCursor(column, row)
-	adapter.mu.Unlock()
+	adapter.cursor = &TcellCursor{
+		Column:  uint16(column),
+		Row:     uint16(row),
+		Visible: true,
+		Shape:   adapter.cursorShape,
+	}
 	return nil
 }
 
@@ -626,10 +644,14 @@ func (adapter *TcellScreenAdapter) HideCursor() {
 		return
 	}
 	adapter.mu.Lock()
+	columns, rows := adapter.screen.Size()
 	adapter.screen.HideCursor()
 	column, row := uint16(0), uint16(0)
 	if adapter.cursor != nil {
 		column, row = adapter.cursor.Column, adapter.cursor.Row
+	}
+	if columns <= 0 || rows <= 0 || int(column) >= columns || int(row) >= rows {
+		column, row = 0, 0
 	}
 	adapter.cursor = &TcellCursor{Column: column, Row: row, Shape: adapter.cursorShape}
 	adapter.mu.Unlock()
@@ -662,13 +684,21 @@ func (adapter *TcellScreenAdapter) Commit() (CommitReceipt, TcellFrame, error) {
 	if adapter.session == nil {
 		return CommitReceipt{}, TcellFrame{}, ErrNoSession
 	}
-	nextID := adapter.frameID + 1
-	if nextID == 0 {
+	previewID := adapter.frameID + 1
+	if previewID == 0 {
 		return CommitReceipt{}, TcellFrame{}, cellFrameError("frame identity is exhausted")
 	}
-	frame, err := adapter.captureLocked(nextID)
+	frame, err := adapter.captureLocked(previewID)
 	if err != nil {
 		return CommitReceipt{}, TcellFrame{}, err
+	}
+	nextID := previewID
+	if adapter.session != nil {
+		nextID, err = adapter.session.allocateTransaction()
+		if err != nil {
+			return CommitReceipt{}, TcellFrame{}, err
+		}
+		frame.FrameID = nextID
 	}
 	encoded, err := EncodeCellFrame(frame)
 	if err != nil {

@@ -1057,9 +1057,23 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 	if r == nil || r.disposed {
 		return ReconcileResult{}, ErrReconcilerClosed
 	}
+	transaction := r.nextTransaction
+	if r.session != nil {
+		if r.pending != nil {
+			// Keep a prepared transaction retryable; allocating another ID would
+			// make SubmitPrepared unable to acknowledge the same preparation.
+			transaction = r.pending.transaction
+		} else {
+			var err error
+			transaction, err = r.session.allocateTransaction()
+			if err != nil {
+				return ReconcileResult{}, err
+			}
+		}
+	}
 	allocation := struct {
 		node, generation, transaction uint64
-	}{r.nextNode, r.nextGeneration, r.nextTransaction}
+	}{r.nextNode, r.nextGeneration, transaction}
 	reconciliations := r.lastStats.Reconciliations
 	if r.pending != nil && r.pending.stats.Reconciliations > reconciliations {
 		reconciliations = r.pending.stats.Reconciliations

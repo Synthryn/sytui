@@ -49,6 +49,9 @@ var (
 	// ErrInvalidLimit identifies a caller-supplied limit outside the C ABI
 	// range.
 	ErrInvalidLimit = errors.New("sytui: invalid limit")
+	// ErrTransactionExhausted identifies a session that has no remaining
+	// monotonic transaction identity.
+	ErrTransactionExhausted = errors.New("sytui: transaction identity exhausted")
 )
 
 var statusNames = map[Status]string{

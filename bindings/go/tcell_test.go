@@ -2,6 +2,7 @@ package sytui
 
 import (
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
@@ -200,6 +201,95 @@ func TestCellFrameAndSemanticCommitsShareTransactionAuthority(t *testing.T) {
 	third, err := session.DrainCellFrame()
 	if err != nil || third.Transaction != 3 {
 		t.Fatalf("third frame drain: %+v, %v", third, err)
+	}
+}
+
+func TestReconcilerAndTcellAdapterShareSessionTransactions(t *testing.T) {
+	screen := simulationScreen(t, 4, 2)
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	t.Cleanup(func() { _ = runtimeOwner.Close() })
+	session, err := runtimeOwner.OpenSession(4, 2)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	reconciler, err := NewReconcilerForSession(session)
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	adapter, err := NewTcellScreenAdapter(screen, session)
+	if err != nil {
+		t.Fatalf("new adapter: %v", err)
+	}
+	nativeReceipt, _, err := reconciler.Submit(Text("native"))
+	if err != nil || nativeReceipt.Transaction != 1 {
+		t.Fatalf("native commit: %+v, %v", nativeReceipt, err)
+	}
+	frameReceipt, frame, err := adapter.Commit()
+	if err != nil || frameReceipt.Transaction != 2 || frame.FrameID != 2 {
+		t.Fatalf("tcell commit: receipt=%+v frame=%+v err=%v", frameReceipt, frame, err)
+	}
+	updatedReceipt, _, err := reconciler.Submit(Text("native again"))
+	if err != nil || updatedReceipt.Transaction != 3 {
+		t.Fatalf("second native commit: %+v, %v", updatedReceipt, err)
+	}
+	events, err := session.DrainEvents(3)
+	if err != nil || len(events) != 3 || events[0].Transaction != 1 || events[1].Transaction != 2 || events[2].Transaction != 3 {
+		t.Fatalf("shared transaction events: %+v, %v", events, err)
+	}
+	frameOutput, err := session.DrainCellFrame()
+	if err != nil || frameOutput.Transaction != 2 {
+		t.Fatalf("shared transaction frame: %+v, %v", frameOutput, err)
+	}
+}
+
+func TestShowCursorAndSetCursorKeepFrameStateValidDuringInterleave(t *testing.T) {
+	screen := simulationScreen(t, 3, 2)
+	adapter, err := NewTcellScreenAdapter(screen, nil)
+	if err != nil {
+		t.Fatalf("new adapter: %v", err)
+	}
+	if err := adapter.ShowCursor(1, 1); err != nil {
+		t.Fatalf("show cursor: %v", err)
+	}
+	start := make(chan struct{})
+	var wait sync.WaitGroup
+	wait.Add(2)
+	var invalid error
+	go func() {
+		defer wait.Done()
+		<-start
+		invalid = adapter.ShowCursor(3, 1)
+	}()
+	go func() {
+		defer wait.Done()
+		<-start
+		for index := 0; index < 64; index++ {
+			frame, captureErr := adapter.Capture()
+			if captureErr != nil || frame.Cursor == nil || frame.Cursor.Column >= frame.Columns || frame.Cursor.Row >= frame.Rows {
+				t.Errorf("invalid concurrent cursor frame: %+v, %v", frame.Cursor, captureErr)
+				return
+			}
+		}
+	}()
+	close(start)
+	wait.Wait()
+	if invalid == nil {
+		t.Fatal("out-of-bounds cursor update was accepted")
+	}
+	frame, err := adapter.Capture()
+	if err != nil || frame.Cursor == nil || frame.Cursor.Column != 1 || frame.Cursor.Row != 1 {
+		t.Fatalf("failed cursor update poisoned state: %+v, %v", frame.Cursor, err)
+	}
+	if err := adapter.SetCursor(99, 99, false); err != nil {
+		t.Fatalf("hidden cursor normalization: %v", err)
+	}
+	frame, err = adapter.Capture()
+	if err != nil || frame.Cursor == nil || frame.Cursor.Column != 0 || frame.Cursor.Row != 0 || frame.Cursor.Visible {
+		t.Fatalf("hidden cursor was not normalized: %+v, %v", frame.Cursor, err)
 	}
 }
 
