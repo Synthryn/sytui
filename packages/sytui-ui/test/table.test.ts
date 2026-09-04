@@ -10,6 +10,7 @@ import {
 import { TableController } from "@sytui/controllers";
 import { List, Table, Text } from "../src/index.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
+import { tableControllerInput } from "../src/table-controller-target.ts";
 
 const VIEWPORTS = [20, 40] as const;
 const RICH_VIEWPORT_COLUMNS = { wide: 80, compact: 20 } as const;
@@ -879,6 +880,52 @@ describe("@sytui/ui responsive table", () => {
         },
       },
     });
+  });
+
+  it("keeps legacy selection-index fallback for table action routing", () => {
+    const controller = new TableController({
+      items: [
+        { id: "one", label: "one" },
+        { id: "two", label: "two" },
+      ],
+      columns: [{ id: "name", label: "name" }],
+      cursorType: "row",
+    });
+    const context: UIActionContext = {
+      nodeId: "legacy-table-row",
+      actionId: "two",
+      commandId: "table.select",
+      inputRoute: "pointer",
+      gesture: "activate",
+      button: "primary",
+    };
+
+    expect(dispatchControllerAction(controller, context)).toMatchObject({
+      ok: true,
+      value: { snapshot: { activeIndex: 1, activeId: "two" } },
+    });
+  });
+
+  it("retains the pointer command ID on the extracted table route", () => {
+    const controller = new TableController({
+      items: [{ id: "row", label: "row" }],
+      columns: [{ id: "name", label: "name" }],
+      cursorType: "cell",
+    });
+    const input = tableControllerInput(
+      controller.snapshot,
+      {
+        nodeId: "table-cell",
+        actionId: "unknown-action",
+        commandId: "table.select-cell",
+        inputRoute: "pointer",
+        gesture: "activate",
+        button: "primary",
+      },
+      {},
+    );
+
+    expect(input).toMatchObject({ kind: "pointer", commandId: "table.select-cell" });
   });
 
   it("projects column selection onto headers and cells with stable dispatch targets", () => {

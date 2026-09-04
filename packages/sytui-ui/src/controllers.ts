@@ -445,9 +445,9 @@ function controllerInput(
   if (approvalInput !== undefined) return approvalInput;
   const queueInput = toastQueueInput(snapshot, context, options);
   if (queueInput !== undefined) return queueInput;
-  const tableInput = tableControllerInput(snapshot, context, options);
-  if (tableInput !== undefined) return tableInput;
   const target = controllerInputTarget(snapshot, context, options);
+  const tableInput = tableControllerInput(snapshot, context, options, target.actionIndex);
+  if (tableInput !== undefined) return tableInput;
   if (context.inputRoute === "pointer") {
     return pointerControllerInput(context, options, target);
   }

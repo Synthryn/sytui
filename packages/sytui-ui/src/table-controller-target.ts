@@ -93,9 +93,12 @@ export function tableControllerInput(
   snapshot: ControllerSnapshot,
   context: UIActionContext,
   options: TableControllerActionOptions,
+  legacyIndex?: number,
 ): ControllerInput | undefined {
   if (!isTableSnapshot(snapshot)) return undefined;
-  const target = tableTargetForAction(snapshot, context.actionId, context.nodeId);
+  const target =
+    tableTargetForAction(snapshot, context.actionId, context.nodeId) ??
+    (legacyIndex === undefined ? undefined : { rowIndex: legacyIndex });
   if (context.inputRoute === "pointer") return tablePointerInput(context, options, target);
   if (context.inputRoute === "keyboard") return tableKeyboardInput(context, target);
   return tableCommandInput(context, options, target);
@@ -109,8 +112,10 @@ function tablePointerInput(
   const pointer = context.pointer;
   const index = options.index ?? target?.rowIndex;
   const delta = tablePointerDelta(context, options);
+  const commandId = options.commandId ?? context.commandId;
   return {
     kind: "pointer",
+    commandId,
     gesture: context.gesture ?? "activate",
     ...(index === undefined ? {} : { index }),
     ...(target?.columnIndex === undefined ? {} : { column: target.columnIndex }),
