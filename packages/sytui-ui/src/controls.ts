@@ -93,7 +93,8 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
 };
 
 export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement => {
-  const { tone = "default", ...rest } = props;
+  // Catalogue text is content by default; chrome callers opt out explicitly.
+  const { tone = "default", selectable = true, ...rest } = props;
   const style =
     tone === "muted"
       ? mergePaint(rest.style, {
@@ -111,7 +112,7 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
                   : undefined;
           return foreground === undefined ? rest.style : mergePaint(rest.style, { foreground });
         })();
-  return NativeText(cleanProps({ ...rest, style }));
+  return NativeText(cleanProps({ ...rest, selectable, style }));
 };
 
 export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElement => {
