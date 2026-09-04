@@ -83,6 +83,7 @@ import { shellStyle } from "./shell-render-helpers.ts";
 import { registerCatalogueComponents } from "./catalogue/registry.ts";
 export type { DialogProps } from "./dialog.ts";
 export type * from "./data-grid.ts";
+export * from "./data-grid-columns.ts";
 export {
   createDataGridDataSource,
   createDataGridSource,

@@ -25,9 +25,13 @@ export interface DataGridCellRenderOptions {
   readonly row: DataGridRow;
   readonly column: DataGridColumn;
   readonly columnIndex: number;
+  /** Position in the original column declaration, before state reordering. */
+  readonly sourceIndex?: number;
   readonly columnCount: number;
   readonly compact: boolean;
   readonly compactWidth: number;
+  /** Resolved physical width from the column state model. */
+  readonly resolvedWidth?: number;
   readonly selected: boolean;
   readonly ids: readonly (UIKey | undefined)[];
   readonly rowNodeId: UIKey | undefined;
@@ -60,20 +64,22 @@ export function renderDataGridRowCell(options: DataGridCellRenderOptions): UIEle
     row,
     column,
     columnIndex,
+    sourceIndex,
     columnCount,
     compact,
     compactWidth,
+    resolvedWidth,
     selected,
     ids,
     rowNodeId,
     renderer,
     rowIndex,
   } = options;
-  const value = dataGridCellAt(row.cells, column.id, columnIndex);
+  const value = dataGridCellAt(row.cells, column.id, sourceIndex ?? columnIndex);
   const textValue = dataGridCellText(value);
   const text = compact ? `${column.label}: ${textValue}` : textValue;
   const id = ids[columnIndex];
-  const style = cellLayoutForColumn(column, columnCount, compact);
+  const style = cellLayoutForColumn(column, columnCount, compact, resolvedWidth);
   const context: DataGridCellContext = {
     row,
     column,
@@ -348,8 +354,14 @@ export function cellLayoutForColumn(
   column: DataGridColumn,
   columnCount: number,
   compact: boolean,
+  resolvedWidth?: number,
 ): ReturnType<typeof cellLayout> {
   if (compact) return cellLayout(1);
-  const width = boundedColumnWidth(column.width);
+  const width =
+    resolvedWidth === undefined
+      ? typeof column.width === "number"
+        ? boundedColumnWidth(column.width)
+        : undefined
+      : Math.max(1, Math.floor(resolvedWidth));
   return width === undefined ? cellLayout(columnCount) : { width: cells(width), overflow: "clip" };
 }

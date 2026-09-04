@@ -70,6 +70,27 @@ describe("DataGrid column state", () => {
     expect(model.regions.totalWidth).toBe(18);
   });
 
+  it("measures content columns against source cells after reordering", () => {
+    const resolved = resolveDataGridColumns(
+      [
+        { id: "name", label: "Name", width: "flex" },
+        { id: "owner", label: "Owner", width: "content" },
+      ],
+      {
+        rows: [{ id: "one", cells: ["a", "long-owner"] }],
+        state: { order: ["owner", "name"] },
+        viewportColumns: 20,
+      },
+    );
+
+    expect(
+      resolved.map(({ id, sourceIndex, resolvedWidth }) => [id, sourceIndex, resolvedWidth]),
+    ).toEqual([
+      ["owner", 1, 10],
+      ["name", 0, 10],
+    ]);
+  });
+
   it("retains uncontrolled resize state through pointer, keyboard, and data refresh", () => {
     const model = createDataGridColumnModel({
       columns,

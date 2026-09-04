@@ -1,7 +1,16 @@
-import { renderNative, requireRender } from "./helpers.ts";
+import { projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import { DataGrid, RichText, Text, type DataGridProps, type DataGridRow } from "../src/index.ts";
+import {
+  DataGrid,
+  RichText,
+  Text,
+  createActionRegistry,
+  createDataGridColumnModel,
+  type DataGridColumnDefinition,
+  type DataGridProps,
+  type DataGridRow,
+} from "../src/index.ts";
 import { type UIElement } from "@sytui/jsx";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
@@ -50,7 +59,121 @@ function childAt(element: UIElement, index: number): UIElement {
   return child;
 }
 
+function resizeHandle(scene: ReturnType<typeof projectUi>) {
+  const handle = scene.nodes.find((node) => node.semantics?.role === "separator");
+  if (handle === undefined) throw new Error("missing data-grid resize handle");
+  return handle;
+}
+
 describe("@sytui/ui DataGrid", () => {
+  it("routes public column state and keyboard/pointer resize through one model", async () => {
+    const columns: readonly DataGridColumnDefinition[] = [
+      { id: "name", label: "name", width: 8, resizable: true },
+      { id: "state", label: "state", width: "content" },
+    ];
+    const rows: readonly DataGridRow[] = [{ id: "build", cells: ["build", "ready"] }];
+    const model = createDataGridColumnModel({
+      columns,
+      rows,
+      viewportColumns: 80,
+      initialState: { order: ["state", "name"] },
+    });
+    const render = () =>
+      DataGrid({
+        id: "stateful-grid",
+        label: "stateful",
+        columns,
+        rows,
+        columnModel: model,
+        viewportColumns: 80,
+      });
+
+    const initial = render();
+    expect(initial.children[1]?.children.map((cell) => cell.props.text)).toEqual([
+      "ready",
+      "build",
+    ]);
+    const scene = projectUi(initial);
+    const handle = resizeHandle(scene);
+    expect(handle?.bindings).toContainEqual(
+      expect.objectContaining({
+        commandId: "data-grid.column.resize",
+        keyboardRoutes: [
+          { keys: ["ArrowLeft"] },
+          { keys: ["ArrowRight"] },
+          { keys: ["Home"] },
+          { keys: ["Escape"] },
+          { keys: ["Enter"] },
+        ],
+        pointerRoutes: [{ gesture: "drag", button: "primary" }],
+      }),
+    );
+    const registry = createActionRegistry();
+    expect(
+      registry.register("data-grid.column.resize", (context) => {
+        model.resize("name", context);
+      }).ok,
+    ).toBe(true);
+    await expect(
+      registry.dispatch(scene, handle.id, { kind: "keyboard", key: "ArrowRight" }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "data-grid.column.resize", inputRoute: "keyboard" },
+    });
+    expect(model.state.widths).toEqual({ name: 9 });
+
+    const movedScene = projectUi(render());
+    const movedHandle = resizeHandle(movedScene);
+    await expect(
+      registry.dispatch(movedScene, movedHandle.id, {
+        kind: "pointer",
+        gesture: "drag",
+        button: "primary",
+        pointer: { phase: "press", x: 10, y: 0, dx: 0, dy: 0, modifiers: [] },
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      value: { commandId: "data-grid.column.resize", inputRoute: "pointer" },
+    });
+    await registry.dispatch(movedScene, movedHandle.id, {
+      kind: "pointer",
+      gesture: "drag",
+      button: "primary",
+      pointer: { phase: "move", x: 13, y: 0, dx: 3, dy: 0, modifiers: [] },
+    });
+    await registry.dispatch(movedScene, movedHandle.id, {
+      kind: "pointer",
+      gesture: "drag",
+      button: "primary",
+      pointer: { phase: "release", x: 13, y: 0, dx: 0, dy: 0, modifiers: [] },
+    });
+    expect(model.state.widths).toEqual({ name: 12 });
+    expect(render().children[0]?.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 12 } },
+    });
+  });
+
+  it("keeps resizable columns usable in the forced-cell projection", () => {
+    const element = grid({
+      viewportColumns: 20,
+      columns: [{ id: "name", label: "name", width: 8, resizable: true }],
+      rows: [{ id: "build", cells: ["build"] }],
+    });
+    const header = childAt(element, 0);
+
+    expect(header.props).toMatchObject({
+      label: "jobs records",
+      style: { layout: { direction: "column" } },
+    });
+    expect(header.children[0]?.props).toMatchObject({
+      text: "name",
+      style: { layout: { width: { kind: "fraction" } } },
+    });
+    expect(projectUi(element).nodes.some((node) => node.semantics?.role === "separator")).toBe(
+      false,
+    );
+  });
+
   it("exposes grid relationships and keeps active and selected rows distinct", () => {
     const element = grid({ activeId: "build" });
     const header = childAt(element, 0);

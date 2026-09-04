@@ -39,8 +39,8 @@ export type DataGridCellRenderer = (value: DataGridCell, context: DataGridCellCo
 export interface DataGridColumn {
   readonly id: string;
   readonly label: string;
-  /** Fixed terminal-cell width for wide layouts; omitted columns share space. */
-  readonly width?: number;
+  /** Fixed, content-derived, or flexible terminal-cell width for wide layouts. */
+  readonly width?: number | "auto" | "content" | "flex";
   /** Visual alignment is retained by the cell seam for host-specific styles. */
   readonly align?: "left" | "center" | "right";
   /** Disable the header sort route for columns that are not orderable. */

@@ -1,26 +1,13 @@
-import {
-  View as NativeView,
-  type UIActionContext,
-  type UICommonProps,
-  type UIElement,
-  type UIStyle,
-} from "@sytui/jsx";
+import type { UIActionContext, UIStyle } from "@sytui/jsx";
 import { graphemeMetrics } from "@sytui/controllers";
 
-import { createActionBinding } from "./actions.ts";
-import {
-  cells,
-  mergeInteraction,
-  mergeLayout,
-  withRelationships,
-  withRole,
-} from "./component-helpers.ts";
-import { cleanProps, boundedComponentId } from "./component-utils.ts";
-import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { cells, mergeLayout } from "./component-helpers.ts";
+import { boundedColumns } from "./catalogue/shell-policy.ts";
 import { dataGridCellAt, dataGridCellText } from "./data-grid-helpers.ts";
 import type { DataGridColumn, DataGridRow } from "./data-grid-types.ts";
-import { ResizableRegion } from "./resizable-region.ts";
-import { Text } from "./controls.ts";
+
+export { DataGridColumnHeader } from "./data-grid-column-header.ts";
+export type { DataGridColumnHeaderProps } from "./data-grid-column-header.ts";
 
 /** A column is either outside scrolling on the left/right or scrollable. */
 export type DataGridColumnPin = "left" | "right" | null;
@@ -331,10 +318,19 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     columns: readonly DataGridColumnDefinition[],
     rows: readonly DataGridRow[] = this.#rows,
   ): DataGridColumnState {
-    this.#columns = uniqueColumns(columns).map(({ column }) => column);
+    const nextColumns = uniqueColumns(columns).map(({ column }) => column);
+    const columnsChanged =
+      nextColumns.length !== this.#columns.length ||
+      nextColumns.some((column, index) => column !== this.#columns[index]);
+    if (!columnsChanged && rows === this.#rows) return this.#state;
+    if (!columnsChanged) {
+      this.#rows = rows;
+      return this.#state;
+    }
+    this.#columns = nextColumns;
     this.#rows = rows;
     this.#state = reconcileDataGridColumnState(this.#state, this.#columns);
-    this.#drag = undefined;
+    if (columnsChanged) this.#drag = undefined;
     return this.#state;
   }
 
@@ -348,43 +344,50 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     const context = resizeContext(input);
     const column = this.#columns.find((entry) => entry.id === columnId);
     if (column === undefined) return this.#state;
+    if (context.inputRoute === "pointer" || context.pointer !== undefined)
+      return this.resizePointer(columnId, column, context);
+    return this.applyResize(
+      columnId,
+      input,
+      context.inputRoute === "programmatic" || typeof input === "number"
+        ? "programmatic"
+        : "keyboard",
+    );
+  }
+
+  private resizePointer(
+    columnId: string,
+    column: DataGridColumnDefinition,
+    context: DataGridColumnResizeContext,
+  ): DataGridColumnState {
     const pointer = context.pointer;
     const phase = pointer?.phase ?? context.phase;
-    if (context.inputRoute === "pointer" || pointer !== undefined) {
-      if (phase === "cancel") {
-        const restored = this.#drag?.columnId === columnId ? this.#drag.width : undefined;
-        this.#drag = undefined;
-        return restored === undefined
-          ? this.#state
-          : this.applyWidth(columnId, restored, "pointer");
-      }
-      if (phase === "press") {
-        const current = this.currentWidth(column);
-        this.#drag = {
-          columnId,
-          width: current,
-          ...(pointer?.x === undefined ? {} : { x: pointer.x }),
-        };
-      }
-      const pointerDelta =
-        pointer?.x !== undefined && this.#drag?.x !== undefined
-          ? pointer.x - this.#drag.x
-          : undefined;
-      const delta = pointer?.dx ?? pointer?.deltaColumn ?? context.delta ?? pointerDelta;
-      const width = context.width;
-      const next =
-        width === undefined && delta === undefined
-          ? this.#state
-          : width !== undefined
-            ? this.applyWidth(columnId, width, "pointer")
-            : this.applyWidth(columnId, this.currentWidth(column) + (delta ?? 0), "pointer");
-      if (phase === "release") this.#drag = undefined;
-      else if (pointer?.x !== undefined && this.#drag !== undefined) {
-        this.#drag = { ...this.#drag, x: pointer.x };
-      }
-      return next;
+    if (phase === "cancel") {
+      const restored = this.#drag?.columnId === columnId ? this.#drag.width : undefined;
+      this.#drag = undefined;
+      return restored === undefined ? this.#state : this.applyWidth(columnId, restored, "pointer");
     }
-    return this.applyResize(columnId, input, "keyboard");
+    if (phase === "press") {
+      const current = this.currentWidth(column);
+      this.#drag = {
+        columnId,
+        width: current,
+        ...(pointer?.x === undefined ? {} : { x: pointer.x }),
+      };
+    }
+    const pointerDelta =
+      pointer?.x !== undefined && this.#drag?.x !== undefined
+        ? pointer.x - this.#drag.x
+        : undefined;
+    const delta = pointer?.dx ?? pointer?.deltaColumn ?? context.delta ?? pointerDelta;
+    let next = this.#state;
+    if (context.width !== undefined) next = this.applyWidth(columnId, context.width, "pointer");
+    else if (delta !== undefined)
+      next = this.applyWidth(columnId, this.currentWidth(column) + delta, "pointer");
+    if (phase === "release") this.#drag = undefined;
+    else if (pointer?.x !== undefined && this.#drag !== undefined)
+      this.#drag = { ...this.#drag, x: pointer.x };
+    return next;
   }
 
   setOrder(order: readonly string[]): DataGridColumnState {
@@ -435,8 +438,10 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
   private currentWidth(column: DataGridColumnDefinition): number {
     const explicit = this.#state.widths[column.id];
     if (explicit !== undefined) return explicit;
-    const sourceIndex = this.#columns.findIndex((entry) => entry.id === column.id);
-    return sourceColumnWidth(column, this.#rows, 1, Math.max(0, sourceIndex));
+    const sourceIndex = uniqueColumns(this.#columns).find(
+      (entry) => entry.column.id === column.id,
+    )?.sourceIndex;
+    return sourceColumnWidth(column, this.#rows, 1, sourceIndex ?? 0);
   }
 
   private commit(
@@ -448,127 +453,6 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     if (!this.controlled) this.#state = next;
     return next;
   }
-}
-
-export interface DataGridColumnHeaderProps extends UICommonProps {
-  readonly column: DataGridColumnLayout | DataGridColumnDefinition;
-  readonly viewportColumns?: number;
-  readonly compact?: boolean;
-  readonly disabled?: boolean;
-  readonly resizeCommandId?: string;
-  readonly resizeStep?: number;
-  readonly label?: string;
-}
-
-/** Render one column header with a stable, ResizableRegion-backed handle. */
-export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElement {
-  const {
-    children,
-    column: sourceColumn,
-    viewportColumns,
-    compact = responsiveMode(boundedColumns(viewportColumns)) === "narrow",
-    disabled = false,
-    label,
-    resizeCommandId = "data-grid.column.resize",
-    resizeStep = 1,
-    ...rest
-  } = props;
-  const column = isColumnLayout(sourceColumn)
-    ? sourceColumn
-    : (resolveDataGridColumns([sourceColumn], { viewportColumns })[0] ??
-      fallbackColumnLayout(sourceColumn));
-  const definition = column.column;
-  const width = compact ? 1 : column.resolvedWidth;
-  const resizable = !compact && definition.resizable === true && width > 1;
-  const headerId = rest.id;
-  const baseId = boundedComponentId(String(headerId ?? `data-grid-column:${column.id}`));
-  const handle = resizable
-    ? columnResizeHandle({
-        id: `${baseId}:resize`,
-        label: `${label ?? column.column.label} column`,
-        commandId: definition.resizeCommandId ?? resizeCommandId,
-        resizeStep: definition.resizeStep ?? resizeStep,
-        disabled,
-      })
-    : undefined;
-  const content = children ?? Text({ text: column.column.label, label: column.column.label });
-  const contentWidth = Math.max(1, width - (handle === undefined ? 0 : 1));
-  const contentSurface = NativeView(
-    cleanProps({
-      children: content,
-      style: mergeLayout(undefined, {
-        width: cells(contentWidth),
-        height: cells(1),
-        overflow: "clip",
-      }),
-    }),
-  );
-  const headerChildren = handle === undefined ? [contentSurface] : [contentSurface, handle];
-  const handleId = handle === undefined ? undefined : `${baseId}:resize:handle`;
-  const relationships = handleId === undefined || handleId.length === 0 ? [] : [handleId];
-  return NativeView(
-    cleanProps({
-      ...rest,
-      children: headerChildren,
-      style: mergeInteraction(
-        mergeLayout(rest.style, {
-          direction: "row",
-          width: cells(width),
-          height: cells(1),
-          overflow: "clip",
-        }),
-        { disabled, focusable: false },
-      ),
-      semantics: withRole(
-        withRelationships(
-          { ...rest.semantics, state: { ...rest.semantics?.state, disabled } },
-          relationships,
-        ),
-        "columnheader",
-        label ?? column.column.label,
-      ),
-    }),
-  );
-}
-
-function columnResizeHandle(options: {
-  readonly id: string;
-  readonly label: string;
-  readonly commandId: string;
-  readonly resizeStep: number;
-  readonly disabled: boolean;
-}): UIElement | undefined {
-  const step = boundedStep(options.resizeStep);
-  const actionId = boundedComponentId(`${options.id}:action`);
-  const region = ResizableRegion({
-    id: options.id,
-    label: options.label,
-    axis: "horizontal",
-    columns: 2,
-    rows: 1,
-    size: 1,
-    minSize: 1,
-    maxSize: 1,
-    disabled: options.disabled,
-    children: Text({ text: "" }),
-    handleBindings: [
-      createActionBinding({
-        actionId,
-        commandId: options.commandId,
-        title: `resize ${options.label} by ${String(step)} cells`,
-        disabled: options.disabled,
-        keyboardRoutes: [
-          { keys: ["ArrowLeft"] },
-          { keys: ["ArrowRight"] },
-          { keys: ["Home"] },
-          { keys: ["Escape"] },
-          { keys: ["Enter"] },
-        ],
-        pointerRoutes: [{ gesture: "drag", button: "primary" }],
-      }),
-    ],
-  });
-  return region.children[1];
 }
 
 function uniqueColumns(columns: readonly DataGridColumnDefinition[]): readonly ColumnEntry[] {
@@ -650,7 +534,7 @@ function columnLayout(
   const minimum = columnMinimum(column);
   const maximum = columnMaximum(column, minimum);
   const stateWidth = state.widths[column.id];
-  const requested = stateWidth ?? sourceColumnWidth(column, rows, minimum);
+  const requested = stateWidth ?? sourceColumnWidth(column, rows, minimum, entry.sourceIndex);
   const sizing =
     stateWidth !== undefined || typeof column.width === "number"
       ? "fixed"
@@ -850,34 +734,6 @@ function resizePointer(
 
 function isResizePhase(value: unknown): value is NonNullable<DataGridColumnResizeContext["phase"]> {
   return value === "cancel" || value === "move" || value === "press" || value === "release";
-}
-
-function isColumnLayout(
-  column: DataGridColumnLayout | DataGridColumnDefinition,
-): column is DataGridColumnLayout {
-  return "resolvedWidth" in column && "column" in column;
-}
-
-function fallbackColumnLayout(column: DataGridColumnDefinition): DataGridColumnLayout {
-  const minimum = columnMinimum(column);
-  const maximum = columnMaximum(column, minimum);
-  const width = clampWidth(sourceColumnWidth(column, [], minimum), minimum, maximum);
-  const pin = columnPin(column);
-  return {
-    id: column.id,
-    column,
-    sourceIndex: 0,
-    index: 0,
-    visible: column.visible !== false,
-    sizing: "fixed",
-    width,
-    resolvedWidth: width,
-    flex: boundedFlex(column.flex),
-    minWidth: minimum,
-    maxWidth: maximum,
-    pin,
-    sticky: pin,
-  };
 }
 
 function regionWidth(columns: readonly DataGridColumnLayout[]): number {
