@@ -607,8 +607,10 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
   retained.reverse();
   const entries: LogViewerEntry[] = [];
   const decoders = new Map<string, TextDecoder>();
-  const lastEntryByStream = new Map<string, number>();
-  const lastChunkByStream = new Map<string, ProcessSessionOutputChunk>();
+  const lastChunkByStream = new Map<
+    string,
+    Readonly<{ readonly chunk: ProcessSessionOutputChunk; readonly index: number }>
+  >();
   for (const item of retained) {
     const entry = item.item.entry;
     if (entry !== undefined) {
@@ -620,7 +622,7 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
     const streamKey = `${chunk.generation.toString(10)}:${chunk.stream}`;
     const decoder = decoders.get(streamKey) ?? new TextDecoder();
     decoders.set(streamKey, decoder);
-    lastChunkByStream.set(streamKey, chunk);
+    lastChunkByStream.set(streamKey, { chunk, index: item.item.index });
     const text = decoder.decode(item.bytes, { stream: true });
     if (text.length === 0) continue;
     entries.push({
@@ -629,27 +631,26 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
       level: chunk.stream === "stderr" ? "error" : "info",
       stream: chunk.stream,
     });
-    lastEntryByStream.set(streamKey, entries.length - 1);
   }
+  const tails: Array<{
+    readonly chunk: ProcessSessionOutputChunk;
+    readonly index: number;
+    readonly text: string;
+  }> = [];
   for (const [streamKey, decoder] of decoders) {
     const tail = decoder.decode();
     if (tail.length === 0) continue;
-    const index = lastEntryByStream.get(streamKey);
-    if (index !== undefined) {
-      const entry = entries[index];
-      if (entry !== undefined)
-        entries[index] = { ...entry, message: `${entry.message ?? ""}${tail}` };
-      continue;
-    }
-    const chunk = lastChunkByStream.get(streamKey);
-    if (chunk !== undefined) {
-      entries.push({
-        id: outputChunkId(chunk, 0),
-        message: tail,
-        level: chunk.stream === "stderr" ? "error" : "info",
-        stream: chunk.stream,
-      });
-    }
+    const lastChunk = lastChunkByStream.get(streamKey);
+    if (lastChunk !== undefined) tails.push({ ...lastChunk, text: tail });
+  }
+  tails.sort((left, right) => left.index - right.index);
+  for (const tail of tails) {
+    entries.push({
+      id: outputChunkId(tail.chunk, tail.index),
+      message: tail.text,
+      level: tail.chunk.stream === "stderr" ? "error" : "info",
+      stream: tail.chunk.stream,
+    });
   }
   return Object.freeze({ entries: Object.freeze(entries), omitted });
 }

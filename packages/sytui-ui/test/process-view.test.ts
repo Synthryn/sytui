@@ -185,6 +185,24 @@ describe("ProcessView", () => {
     expect(text).not.toContain("�");
   });
 
+  it("keeps incomplete stream tails after interleaved output", () => {
+    const view = ProcessView({
+      outputChunks: [
+        { generation: 1n, stream: "stdout", bytes: new TextEncoder().encode("before") },
+        { generation: 1n, stream: "stderr", bytes: new TextEncoder().encode("error") },
+        { generation: 1n, stream: "stdout", bytes: new Uint8Array([0xf0]) },
+      ],
+      columns: 80,
+    });
+    const rows = childAt(view, 2).children;
+
+    expect(rows.map(textOf)).toEqual([
+      "[stdout] INFO before",
+      "[stderr] ERROR error",
+      "[stdout] INFO �",
+    ]);
+  });
+
   it("keeps the omission receipt before retained output", () => {
     const chunks = Array.from({ length: 8_193 }, (_, index) => ({
       generation: 1n,
