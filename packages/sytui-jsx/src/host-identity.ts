@@ -190,13 +190,9 @@ export class HostIdentityReconciler {
     root: UIElement,
     callbackTokens: ReadonlyMap<string, bigint> = new Map(),
   ): HostIdentityResult {
-    if (this.#disposed) {
-      throw new HostIdentityError(
-        "host-identity-disposed",
-        "cannot reconcile a disposed host identity table",
-      );
-    }
+    assertHostIdentityActive(this.#disposed);
     this.#assertLifecycleMutationAllowed("reconcile");
+    assertHostIdentityActive(this.#disposed);
     if (typeof callbackTokens.get !== "function") {
       throw new HostIdentityError("host-identity-invalid", "callback tokens must be map-like");
     }
@@ -237,10 +233,9 @@ export class HostIdentityReconciler {
    * same batch so callers can safely retry submission without reallocating IDs.
    */
   dispose(): HostIdentityResult {
-    if (this.#disposalResult !== null) {
-      if (!this.#lifecyclePublishing) this.#assertLifecycleMutationAllowed("dispose");
-      return this.#disposalResult;
-    }
+    if (this.#disposalResult !== null && !this.#lifecyclePublishing)
+      this.#assertLifecycleMutationAllowed("dispose");
+    if (this.#disposalResult !== null) return this.#disposalResult;
     this.#assertLifecycleMutationAllowed("dispose");
     const allocation: AllocationState = {
       nextNode: this.#nextNode,
@@ -509,13 +504,10 @@ export class HostIdentityReconciler {
 
   #publishDisposalLifecycle(previousRecords: ReadonlyMap<string, HostRecord>): void {
     const lifecycle = this.#lifecycle;
+    const onError = (previous: HostRecord, cause: unknown): void =>
+      this.#reportError(cause, previous.element, previous.identity);
     if (lifecycle?.onUnmount === undefined) {
-      unmountRecords(
-        previousRecords.values(),
-        this.#pendingUnmounts,
-        undefined,
-        (previous, cause) => this.#reportError(cause, previous.element, previous.identity),
-      );
+      unmountRecords(previousRecords.values(), this.#pendingUnmounts, undefined, onError);
       return;
     }
 
@@ -528,7 +520,7 @@ export class HostIdentityReconciler {
           if (previous.component !== null)
             this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
         },
-        (previous, cause) => this.#reportError(cause, previous.element, previous.identity),
+        onError,
       );
     } finally {
       this.#lifecyclePublishing = false;
@@ -553,7 +545,12 @@ export class HostIdentityReconciler {
         "host-identity-invalid",
         `${operation} cannot run while lifecycle callbacks are publishing`,
       );
-    retryPendingElementUnmounts(this.#pendingUnmounts);
+    this.#lifecyclePublishing = true;
+    try {
+      retryPendingElementUnmounts(this.#pendingUnmounts);
+    } finally {
+      this.#lifecyclePublishing = false;
+    }
   }
 
   #reportError(cause: unknown, element: UIElement, identity: string | null = ROOT_IDENTITY): void {
@@ -793,6 +790,14 @@ function textValue(element: UIElement): string | null {
 
 function maxBigInt(first: bigint, second: bigint): bigint {
   return first > second ? first : second;
+}
+
+function assertHostIdentityActive(disposed: boolean): void {
+  if (!disposed) return;
+  throw new HostIdentityError(
+    "host-identity-disposed",
+    "cannot reconcile a disposed host identity table",
+  );
 }
 
 interface MutableHostIdentityStats {
