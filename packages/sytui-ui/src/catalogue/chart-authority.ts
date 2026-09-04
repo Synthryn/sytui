@@ -6,6 +6,7 @@ import {
   type ChartInteractionModel,
   type ChartInteractionSelectionState,
   type ChartInteractionSnapshot,
+  type ChartPointPosition,
 } from "./chart-interaction.ts";
 import type { ChartModel } from "./chart-model.ts";
 import type { ChartPartStyles, ChartProps } from "./chart.ts";
@@ -21,6 +22,7 @@ export interface ChartAuthorityOptions {
   readonly interactive: boolean;
   readonly maxRows: number | undefined;
   readonly partStyles: ChartPartStyles | undefined;
+  readonly pointerOrigin: ChartPointPosition | undefined;
   readonly selectedId: UIKey | null | undefined;
   readonly selectedIds: readonly UIKey[] | undefined;
   readonly selection: ChartProps["selection"];
@@ -67,6 +69,7 @@ export function chartAuthority(options: ChartAuthorityOptions): ChartAuthority {
           focusedId: preferredInteraction(state?.focusedId, options.focusedId),
           height,
           hoveredId: state?.hoveredId,
+          pointerOrigin: options.pointerOrigin,
           selectedId: preferredInteraction(state?.selectedId, options.selectedId),
           selectedIds: preferredInteraction(state?.selectedIds, options.selectedIds),
           selection: options.selection,
@@ -104,6 +107,7 @@ interface ChartInteractionRenderOptions extends ChartInteractionSelectionState {
   readonly disabled: boolean;
   readonly height: number;
   readonly requested: boolean;
+  readonly pointerOrigin: ChartPointPosition | undefined;
   readonly selection: ChartProps["selection"];
   readonly tooltip: ChartProps["tooltip"];
   readonly valueSuffix: string;
@@ -122,6 +126,7 @@ function chartInteractionModelFor(
     focusedId: options.focusedId === undefined ? selection.focusedId : options.focusedId,
     height: options.height,
     hoveredId: options.hoveredId,
+    pointerOrigin: options.pointerOrigin,
     selectedId: options.selectedId === undefined ? selection.selectedId : options.selectedId,
     selectedIds: options.selectedIds === undefined ? selection.selectedIds : options.selectedIds,
     tooltip: options.tooltip,

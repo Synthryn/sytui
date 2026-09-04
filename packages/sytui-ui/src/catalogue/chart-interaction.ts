@@ -168,6 +168,8 @@ export interface ChartPointer {
 export interface ChartInteractionOptions
   extends ChartGeometryOptions, ChartInteractionSelectionState, ChartHitTargetOptions {
   readonly geometry?: ChartGeometry;
+  /** Scene origin used to translate host pointer coordinates into chart-local cells. */
+  readonly pointerOrigin?: ChartPointPosition;
   readonly disabled?: boolean;
   readonly valueSuffix?: string;
   readonly tooltip?: boolean | ChartTooltipOptions;
@@ -188,6 +190,7 @@ export interface ChartInteractionModel {
   readonly hitTargets: readonly ChartHitTarget[];
   readonly disabled: boolean;
   readonly loop: boolean;
+  readonly pointerOrigin: ChartPointPosition;
   readonly activeId: string | null;
   readonly focusedId: string | null;
   readonly hoveredId: string | null;
@@ -209,6 +212,7 @@ export interface ChartInteractionSnapshot extends ControllerSnapshot {
   readonly hitTargets: readonly ChartHitTarget[];
   readonly disabled: boolean;
   readonly loop: boolean;
+  readonly pointerOrigin: ChartPointPosition;
   readonly activeId: string | null;
   readonly focusedId: string | null;
   readonly hoveredId: string | null;
@@ -252,14 +256,20 @@ export function createChartInteractionModel(
     datums.filter((datum) => !datum.disabled && datum.position !== null).map((datum) => datum.id),
   );
   const selectedIds = normalizeDatumIds(datums, options.selectedIds ?? selectedInput(options));
-  const activeId = preferredDatumId(datums, options.activeId, focusOrder, selectedIds[0]);
-  const focusedId =
-    options.focusedId === undefined && options.activeId === null
-      ? null
-      : preferredDatumId(datums, options.focusedId, focusOrder, activeId);
+  const focusedId = preferredDatumId(
+    datums,
+    options.focusedId === undefined ? options.activeId : options.focusedId,
+    focusOrder,
+    selectedIds[0],
+  );
+  const activeId = focusedId;
   const hoveredId = requestedDatumId(datums, options.hoveredId);
   const bounds = chartBounds(geometry);
   const hitTargets = createChartHitTargetsFromDatums(datums, geometry, options);
+  const pointerOrigin = pointerCoordinates(options.pointerOrigin ?? { x: 0, y: 0 }) ?? {
+    x: 0,
+    y: 0,
+  };
   const tooltipDatum = resolveChartDatumById(datums, hoveredId ?? focusedId ?? selectedIds[0]);
   const tooltipOptions = tooltipOptionsFor(options.tooltip, valueSuffix);
   const tooltip = createChartTooltipState(tooltipDatum, {
@@ -279,6 +289,7 @@ export function createChartInteractionModel(
     geometry,
     hitTargets,
     loop: options.loop === true,
+    pointerOrigin: Object.freeze(pointerOrigin),
     hoveredId,
     kind: "chart-interaction-model",
     model,

@@ -477,7 +477,7 @@ function controllerInputTarget(
   const selectionIndex = isSelectionSnapshot(snapshot)
     ? selectionIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
-  const chartIndex = chartInteractionIndexForAction(snapshot, context.actionId);
+  const chartIndex = chartInteractionIndexForAction(snapshot, context.actionId, context.nodeId);
   const treeIndex = isTreeSnapshot(snapshot)
     ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;

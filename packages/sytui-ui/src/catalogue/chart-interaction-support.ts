@@ -54,7 +54,7 @@ export function createDatums(
       if (datums.length >= MAX_CHART_POINTS) return Object.freeze(datums);
       const point = series.points[pointIndex];
       if (point === undefined) continue;
-      const id = uniqueDatumId(multipleSeries ? `${series.id}:${point.id}` : point.id, used);
+      const id = chartDatumId(series.id, point.id, multipleSeries, used);
       const position = projectPoint(point, model, geometry);
       const disabled =
         chartDisabled || point.disabled === true || point.state !== "valid" || position === null;
@@ -92,6 +92,18 @@ export function createDatums(
     }
   }
   return Object.freeze(datums);
+}
+
+export function createChartDatumIds(model: ChartModel): readonly string[] {
+  const ids: string[] = [];
+  const used = new Set<string>();
+  const multipleSeries = model.series.length > 1;
+  for (const series of model.series) {
+    for (const point of series.points) {
+      ids.push(chartDatumId(series.id, point.id, multipleSeries, used));
+    }
+  }
+  return Object.freeze(ids);
 }
 
 function projectPoint(
@@ -308,6 +320,11 @@ export function pointerCoordinates(
   return { x: Math.trunc(x), y: Math.trunc(y) };
 }
 
+export function chartLocalPointer(pointer: ChartPointer, origin: ChartPointPosition): ChartPointer {
+  const point = pointerCoordinates(pointer);
+  return point === null ? pointer : { x: point.x - origin.x, y: point.y - origin.y };
+}
+
 export function anchorForDatum(
   datum: ChartInteractionDatum | null | undefined,
   targets: readonly ChartHitTarget[],
@@ -389,10 +406,11 @@ export function tooltipBounds(
     ),
   );
   const height = 1;
-  const preferredLeft = anchor.left + Math.floor((anchor.width - width) / 2);
-  const left = Math.min(Math.max(viewport.left, preferredLeft), viewport.right - width + 1);
-  const above = anchor.top - offset - height >= viewport.top;
-  const preferredTop = above ? anchor.top - offset - height : anchor.bottom + offset;
+  const left = Math.min(Math.max(viewport.left, anchor.left), viewport.right - width + 1);
+  const below = anchor.bottom + offset;
+  const above = anchor.top - offset - height;
+  const preferredTop =
+    below + height - 1 <= viewport.bottom ? below : above >= viewport.top ? above : below;
   const top = Math.min(Math.max(viewport.top, preferredTop), viewport.bottom - height + 1);
   return { bottom: top, height, left, right: left + width - 1, top, width };
 }
@@ -457,6 +475,15 @@ export function sameInteractionSnapshot(
 
 function sameIds(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+function chartDatumId(
+  seriesId: string,
+  pointId: string,
+  multipleSeries: boolean,
+  used: Set<string>,
+): string {
+  return uniqueDatumId(multipleSeries ? `${seriesId}:${pointId}` : pointId, used);
 }
 
 function uniqueDatumId(source: string, used: Set<string>): string {
@@ -550,7 +577,10 @@ export function chartRootBindings(
       commandId,
       disabled,
       keyboardRoutes: keys.map((key) => ({ keys: [key] })),
-      pointerRoutes: [],
+      pointerRoutes:
+        commandId === "chart.inspect"
+          ? [{ gesture: "activate" as const, button: "primary" as const }]
+          : [],
       title,
     }),
   );
