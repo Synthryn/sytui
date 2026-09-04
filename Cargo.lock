@@ -356,6 +356,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sytui-cabi"
+version = "0.0.0"
+dependencies = [
+ "sytui-engine",
+ "sytui-protocol",
+]
+
+[[package]]
 name = "sytui-engine"
 version = "0.0.0"
 dependencies = [

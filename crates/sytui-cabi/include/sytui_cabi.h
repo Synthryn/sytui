@@ -1,0 +1,156 @@
+#ifndef SYTUI_CABI_H
+#define SYTUI_CABI_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SYTUI_C_ABI_MAJOR UINT16_C(0)
+#define SYTUI_C_ABI_MINOR UINT16_C(1)
+
+typedef uint32_t SytuiStatus;
+
+#define SYTUI_STATUS_OK UINT32_C(0)
+#define SYTUI_STATUS_INVALID_ARGUMENT UINT32_C(1)
+#define SYTUI_STATUS_INVALID_HANDLE UINT32_C(2)
+#define SYTUI_STATUS_INCOMPATIBLE_VERSION UINT32_C(3)
+#define SYTUI_STATUS_INVALID_BUFFER UINT32_C(4)
+#define SYTUI_STATUS_PROTOCOL_ERROR UINT32_C(5)
+#define SYTUI_STATUS_RUNTIME_ERROR UINT32_C(6)
+#define SYTUI_STATUS_QUEUE_FULL UINT32_C(7)
+#define SYTUI_STATUS_ALLOCATION_FAILED UINT32_C(8)
+#define SYTUI_STATUS_INTERNAL_ERROR UINT32_C(9)
+#define SYTUI_STATUS_PANIC UINT32_C(10)
+
+typedef struct SytuiVersion {
+    uint16_t major;
+    uint16_t minor;
+} SytuiVersion;
+
+typedef struct SytuiError {
+    SytuiStatus code;
+    uint32_t reserved;
+    uint64_t detail;
+    uint64_t expected;
+    uint64_t actual;
+} SytuiError;
+
+typedef struct SytuiCommitReceipt {
+    uint8_t accepted;
+    uint8_t woke;
+    uint16_t reserved;
+    uint32_t queued;
+    uint64_t transaction;
+} SytuiCommitReceipt;
+
+typedef struct SytuiEvent {
+    uint64_t transaction;
+    uint64_t node_count;
+    uint64_t revision;
+    uint16_t columns;
+    uint16_t rows;
+    uint8_t noop;
+    uint8_t reserved;
+    uint64_t output_bytes;
+} SytuiEvent;
+
+typedef struct SytuiEventDrain {
+    SytuiEvent *events;
+    uint32_t len;
+} SytuiEventDrain;
+
+typedef struct SytuiOutput {
+    uint8_t *bytes;
+    uint64_t len;
+    uint64_t transaction;
+    uint64_t offset;
+    uint64_t total;
+} SytuiOutput;
+
+typedef struct SytuiRuntime SytuiRuntime;
+typedef struct SytuiSession SytuiSession;
+
+/* The error pointer is optional. A non-null pointer is overwritten on every
+ * call and contains only fixed-width fields. */
+SytuiStatus sytui_abi_version(SytuiVersion *out, SytuiError *error);
+SytuiStatus sytui_abi_negotiate(
+    SytuiVersion requested,
+    SytuiVersion *out,
+    SytuiError *error
+);
+const char *sytui_status_message(SytuiStatus status);
+const uint8_t *sytui_status_message_bytes(SytuiStatus status, uint32_t *length);
+
+SytuiStatus sytui_runtime_create(SytuiRuntime **out, SytuiError *error);
+SytuiStatus sytui_runtime_create_with_version(
+    SytuiVersion requested,
+    SytuiRuntime **out,
+    SytuiError *error
+);
+SytuiStatus sytui_runtime_release(SytuiRuntime **runtime, SytuiError *error);
+
+SytuiStatus sytui_runtime_open_session(
+    SytuiRuntime *runtime,
+    SytuiSession **out,
+    SytuiError *error
+);
+SytuiStatus sytui_runtime_open_session_with_size(
+    SytuiRuntime *runtime,
+    uint16_t columns,
+    uint16_t rows,
+    SytuiSession **out,
+    SytuiError *error
+);
+SytuiStatus sytui_session_close(SytuiSession *session, SytuiError *error);
+SytuiStatus sytui_session_release(SytuiSession **session, SytuiError *error);
+
+/* `batch` is borrowed for the duration of this synchronous call. */
+SytuiStatus sytui_session_submit(
+    SytuiSession *session,
+    const uint8_t *batch,
+    uint64_t batch_len,
+    SytuiCommitReceipt *out,
+    SytuiError *error
+);
+
+/* The returned event array is Rust-owned until sytui_event_drain_release. */
+SytuiStatus sytui_session_drain_events(
+    SytuiSession *session,
+    uint32_t maximum,
+    SytuiEventDrain *out,
+    SytuiError *error
+);
+SytuiStatus sytui_event_drain_release(SytuiEventDrain *drain, SytuiError *error);
+
+/* The returned output bytes are Rust-owned until sytui_output_release. */
+SytuiStatus sytui_session_drain_output(
+    SytuiSession *session,
+    uint64_t maximum,
+    SytuiOutput *out,
+    SytuiError *error
+);
+SytuiStatus sytui_output_release(SytuiOutput *output, SytuiError *error);
+
+SytuiStatus sytui_error_clear(SytuiError *error);
+
+#if defined(__cplusplus)
+static_assert(sizeof(SytuiVersion) == 4, "SytuiVersion ABI drift");
+static_assert(sizeof(SytuiError) == 32, "SytuiError ABI drift");
+static_assert(sizeof(SytuiCommitReceipt) == 16, "SytuiCommitReceipt ABI drift");
+static_assert(sizeof(SytuiEvent) == 40, "SytuiEvent ABI drift");
+static_assert(sizeof(SytuiOutput) == 40, "SytuiOutput ABI drift");
+#else
+_Static_assert(sizeof(SytuiVersion) == 4, "SytuiVersion ABI drift");
+_Static_assert(sizeof(SytuiError) == 32, "SytuiError ABI drift");
+_Static_assert(sizeof(SytuiCommitReceipt) == 16, "SytuiCommitReceipt ABI drift");
+_Static_assert(sizeof(SytuiEvent) == 40, "SytuiEvent ABI drift");
+_Static_assert(sizeof(SytuiOutput) == 40, "SytuiOutput ABI drift");
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

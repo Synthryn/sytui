@@ -5,6 +5,7 @@ members = [
     "crates/sytui-terminal",
     "crates/sytui-napi",
     "crates/sytui-pyo3",
+    "crates/sytui-cabi",
 ]
 resolver = "3"
 
