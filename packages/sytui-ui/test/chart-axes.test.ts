@@ -31,6 +31,17 @@ describe("chart axes and geometry", () => {
     expect(formatChartValue(Number.NaN)).toBe("?");
   });
 
+  it("distinguishes close finite values at large magnitudes", () => {
+    const ticks = createChartTicks(
+      { min: 1_000_000_000_000_000, max: 1_000_000_000_000_010 },
+      { tickCount: 3, length: 80 },
+    );
+
+    expect(new Set(ticks.map(({ label }) => label)).size).toBe(ticks.length);
+    expect(ticks.map(({ label }) => label)).toEqual(["1e+15", "+5", "+10"]);
+    expect(formatChartValue(1_000_000_000_000_005, { step: 5 })).toBe("1.000000000000005e+15");
+  });
+
   it("marks colliding horizontal labels instead of overlapping them", () => {
     const ticks = createChartTicks(
       { min: 0, max: 4 },
@@ -126,7 +137,7 @@ describe("chart legend identity and updates", () => {
   it("keeps entirely empty legends explicit and bounds entries", () => {
     const empty = normalizeChart([
       { id: "missing", kind: "line", points: [{ value: null }] },
-      { id: "invalid", kind: "bar", points: [{ value: Number.NaN }] },
+      { id: "also-missing", kind: "bar", points: [{ value: null }] },
     ]);
     const legend = createChartLegend(empty, { maxEntries: 1 });
 
@@ -134,6 +145,29 @@ describe("chart legend identity and updates", () => {
     expect(legend.entries).toHaveLength(1);
     expect(legend.entries[0]).toMatchObject({ id: "missing", empty: true, pointCount: 0 });
     expect(createChartLegend(empty, { includeEmpty: false }).entries).toEqual([]);
+  });
+
+  it("reports invalid raw and model series while preserving valid readiness", () => {
+    const mixed = normalizeChart([
+      {
+        id: "mixed",
+        kind: "line",
+        points: [{ value: null }, { value: Number.NaN }],
+      },
+    ]);
+    const validAndInvalid = normalizeChart([
+      {
+        id: "partial",
+        kind: "line",
+        points: [{ value: 1 }, { value: Number.NaN }],
+      },
+    ]);
+    const stateful = { ...mixed, status: "ready" as const, state: "invalid" as const };
+
+    expect(createChartLegend(mixed).status).toBe("invalid");
+    expect(createChartLegend(mixed.series).status).toBe("invalid");
+    expect(createChartLegend(stateful).status).toBe("invalid");
+    expect(createChartLegend(validAndInvalid).status).toBe("ready");
   });
 
   it("disambiguates duplicate IDs deterministically", () => {

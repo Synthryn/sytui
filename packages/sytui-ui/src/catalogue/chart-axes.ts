@@ -2,7 +2,6 @@ import { graphemeMetrics } from "@sytui/controllers";
 import {
   invertChartValue,
   type ChartIdentity,
-  type ChartDataState,
   type ChartModel,
   type ChartNumericDomain,
   type ChartScale,
@@ -123,6 +122,8 @@ export interface ChartNumericDomainPair {
 export interface ChartNumberFormatOptions {
   /** Tick interval used to choose a stable decimal precision. */
   readonly step?: number;
+  /** Requested significant digits for scientific labels. */
+  readonly significantDigits?: number;
   readonly maximumFractionDigits?: number;
 }
 
@@ -153,11 +154,13 @@ export interface ChartLegendEntry {
 
 export interface ChartLegend {
   readonly entries: readonly ChartLegendEntry[];
-  readonly status: ChartDataState;
+  readonly status: ChartLegendStatus;
   readonly truncated: boolean;
   readonly hiddenCount: number;
   readonly emptyCount: number;
 }
+
+export type ChartLegendStatus = "ready" | "empty" | "invalid" | "filtered";
 
 /**
  * Build bounded numeric ticks. Values include both domain endpoints, while
@@ -181,15 +184,13 @@ export function createChartTicks(
   const values = tickValues(domain, count, maxTicks);
   const step = tickStep(values, domain);
   const formatter = options.formatter ?? options.labelFormatter;
+  const labels = labelsForTicks(values, step, labelWidth, formatter);
   const ticks = values.map((value, index) => {
     const ratio = ratioFor(value, domain);
     const position = Math.round((orientation === "y" ? 1 - ratio : ratio) * (length - 1));
-    const sourceLabel =
-      formatter === undefined ? formatChartValue(value, { step }) : formatter(value, index, step);
-    const label = boundedLabel(sourceLabel, labelWidth);
     return {
       value,
-      label,
+      label: labels[index] ?? "?",
       ratio,
       position,
       index,
@@ -389,12 +390,7 @@ export function createChartLegend(
   }
   const hiddenCount = entries.filter((entry) => entry.hidden).length;
   const emptyCount = entries.filter((entry) => entry.empty).length;
-  const status =
-    "status" in source
-      ? source.status
-      : candidates.some((candidate) => candidate.candidate.validPointCount > 0)
-        ? "ready"
-        : "empty";
+  const status = legendStatus(source, series);
   return Object.freeze({
     entries: Object.freeze(entries),
     status,
@@ -428,9 +424,10 @@ export function formatChartValue(value: number, options: ChartNumberFormatOption
     requestedDigits ?? (step === undefined ? 3 : fractionDigits(step)),
   );
   if (absolute >= 1e12 || absolute < 1e-6) {
-    const exponential = value
-      .toExponential(Math.min(6, Math.max(3, digits)))
-      .replace(/e\+?(-?)0+(\d+)/u, "e$1$2");
+    const significant = boundedSignificantDigits(
+      options.significantDigits ?? significantDigits(value, step),
+    );
+    const exponential = value.toExponential(significant - 1).replace(/e\+?(-?)0+(\d+)/u, "e$1$2");
     const separator = exponential.indexOf("e");
     if (separator < 0) return exponential;
     const mantissa = Number(exponential.slice(0, separator));
@@ -439,6 +436,79 @@ export function formatChartValue(value: number, options: ChartNumberFormatOption
   const fixed = value.toFixed(digits);
   const normalized = Number(fixed);
   return Object.is(normalized, -0) || normalized === 0 ? "0" : normalized.toString();
+}
+
+function labelsForTicks(
+  values: readonly number[],
+  step: number,
+  maximumWidth: number,
+  formatter: ChartTickFormatter | undefined,
+): readonly string[] {
+  const labels = values.map((value, index) =>
+    boundedLabel(
+      formatter === undefined ? formatChartValue(value, { step }) : formatter(value, index, step),
+      maximumWidth,
+    ),
+  );
+  if (formatter !== undefined || !hasDistinctValueLabelCollision(values, labels)) return labels;
+  const anchor = values[0] ?? 0;
+  const relative = values.map((value, index) => {
+    if (index === 0) return labels[index] ?? "?";
+    const offset = value - anchor;
+    if (!Number.isFinite(offset) || offset === 0) return labels[index] ?? "?";
+    const sign = offset > 0 ? "+" : "";
+    return boundedLabel(`${sign}${formatChartValue(offset, { step })}`, maximumWidth);
+  });
+  if (!hasDistinctValueLabelCollision(values, relative)) return relative;
+  return uniqueLabels(relative, maximumWidth);
+}
+
+function hasDistinctValueLabelCollision(
+  values: readonly number[],
+  labels: readonly string[],
+): boolean {
+  for (let left = 0; left < labels.length; left += 1) {
+    for (let right = left + 1; right < labels.length; right += 1) {
+      if (labels[left] === labels[right] && values[left] !== values[right]) return true;
+    }
+  }
+  return false;
+}
+
+function uniqueLabels(labels: readonly string[], maximumWidth: number): readonly string[] {
+  const used = new Set<string>();
+  return labels.map((label, index) => {
+    if (!used.has(label)) {
+      used.add(label);
+      return label;
+    }
+    const suffix = index.toString(36);
+    const candidate = boundedLabel(`${label}~${suffix}`, maximumWidth);
+    if (!used.has(candidate)) {
+      used.add(candidate);
+      return candidate;
+    }
+    const fallback = prefixByCells(suffix, maximumWidth);
+    used.add(fallback);
+    return fallback;
+  });
+}
+
+function legendStatus(
+  source: ChartModel | readonly ChartSeries[],
+  series: readonly ChartSeries[],
+): ChartLegendStatus {
+  if ("series" in source) {
+    if ("state" in source) {
+      const state = source.state;
+      if (state === "ready" || state === "empty" || state === "invalid" || state === "filtered")
+        return state;
+    }
+    if (source.status !== "empty") return source.status;
+  }
+  if (series.some((candidate) => candidate.validPointCount > 0)) return "ready";
+  if (series.some((candidate) => candidate.invalidPointCount > 0)) return "invalid";
+  return "empty";
 }
 
 function chartDomain(
@@ -695,6 +765,17 @@ function fractionDigits(value: number): number {
     if (Number.isFinite(scaled) && Math.abs(scaled - Math.round(scaled)) < 1e-9) return digits;
   }
   return 3;
+}
+
+function significantDigits(value: number, step: number | undefined): number {
+  if (step === undefined || !Number.isFinite(step) || step === 0) return 3;
+  const ratio = Math.abs(value) / Math.abs(step);
+  if (!Number.isFinite(ratio) || ratio <= 1) return 3;
+  return Math.ceil(Math.log10(ratio)) + 1;
+}
+
+function boundedSignificantDigits(value: number): number {
+  return Number.isSafeInteger(value) ? Math.max(1, Math.min(16, value)) : 3;
 }
 
 function boundedFractionDigits(value: number): number {
