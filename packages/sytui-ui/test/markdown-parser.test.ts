@@ -54,6 +54,30 @@ describe("bounded Markdown parser and projector", () => {
     expect(surface.props.semantics).toMatchObject({ role: "document", name: "markdown" });
   });
 
+  it("maps inline Markdown onto selectable RichText spans", () => {
+    const surface = Markdown({ source: "A **bold** [docs](https://example.test/docs)" });
+    const paragraph = surface.children[0];
+    const link = paragraph?.children.find((child) => child.props.kind === "link");
+
+    expect(paragraph?.props.semantics).toMatchObject({ role: "document" });
+    expect(paragraph?.children.map((child) => child.props.text)).toEqual([
+      "A ",
+      "bold",
+      " ",
+      "docs",
+    ]);
+    expect(paragraph?.children[1]?.props).toMatchObject({
+      kind: "emphasis",
+      selectable: true,
+    });
+    expect(link?.props).toMatchObject({
+      kind: "link",
+      href: "https://example.test/docs",
+      selectable: true,
+      bindings: [{ commandId: "markdown.open-link" }],
+    });
+  });
+
   it("renders table and list accessibility roles at narrow widths", () => {
     const surface = Markdown({
       source:
@@ -114,5 +138,13 @@ describe("bounded Markdown parser and projector", () => {
     expect(source).toHaveLength(MAX_MARKDOWN_SOURCE_LENGTH);
     expect(parseInline(source, metrics)).toEqual([{ kind: "text", text: source }]);
     expect(metrics.scanWork).toBeLessThanOrEqual(source.length * 4);
+  });
+
+  it("keeps malformed and unsupported links as literal readable text", () => {
+    const source =
+      "[**unsafe**](javascript:alert(1)) ![**image**](https://example.test/image) " +
+      "[unclosed](https://example.test/docs";
+
+    expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
   });
 });

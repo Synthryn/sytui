@@ -7,6 +7,7 @@ import {
   type StyleClassName,
   type UICommonProps,
   type UIElement,
+  type UIKey,
   type UIStyle,
 } from "@sytui/jsx";
 
@@ -87,6 +88,10 @@ export interface RichTextRun {
   readonly selectable?: boolean;
   /** Strong emphasis uses bold; ordinary emphasis uses italic. */
   readonly strong?: boolean;
+  /** Optional action namespace used by composed content surfaces. */
+  readonly linkCommandId?: string;
+  /** Optional stable action identity used by composed content surfaces. */
+  readonly linkActionId?: UIKey;
 }
 
 /** Alias used by callers that prefer the inline-span vocabulary. */
@@ -338,6 +343,20 @@ function validateRichTextRun(run: RichTextRun, index: number): void {
   if (run.strong !== undefined && typeof run.strong !== "boolean") {
     throw new TypeError(`RichText run ${String(index)} strong flag must be boolean`);
   }
+  if (run.linkCommandId !== undefined && typeof run.linkCommandId !== "string") {
+    throw new TypeError(`RichText run ${String(index)} link command must be text`);
+  }
+  if (run.linkCommandId !== undefined && run.linkCommandId.length > 256) {
+    throw new RangeError(`RichText run ${String(index)} link command is too long`);
+  }
+  if (
+    run.linkActionId !== undefined &&
+    typeof run.linkActionId !== "string" &&
+    typeof run.linkActionId !== "number" &&
+    typeof run.linkActionId !== "bigint"
+  ) {
+    throw new TypeError(`RichText run ${String(index)} link action ID is invalid`);
+  }
   if (run.copyText !== undefined && typeof run.copyText !== "string") {
     throw new TypeError(`RichText run ${String(index)} copyText must be text`);
   }
@@ -437,11 +456,11 @@ function renderSpan(
           style: mergeInteraction(style, { disabled: false, focusable: true }),
           semantics: { role: "link" as const, name: span.text, value: link },
           bindings: actionBindings(
-            "rich-text.open-link",
+            span.linkCommandId ?? "rich-text.open-link",
             `open ${span.text}`,
             false,
             ["Enter", " "],
-            richTextLinkActionId(span, index),
+            linkActionIdForSpan(span, index),
           ),
         }),
   });
@@ -610,7 +629,19 @@ function wordCharacter(value: number | undefined): boolean {
 }
 
 function richTextLinkActionId(span: RichTextModelSpan, index: number): bigint {
-  const source = `${String(index)}\u0000${String(span.sourceStart)}\u0000${span.text}\u0000${span.href ?? ""}`;
+  return hashLinkActionId(
+    `${String(index)}\u0000${String(span.sourceStart)}\u0000${span.text}\u0000${span.href ?? ""}`,
+  );
+}
+
+function linkActionIdForSpan(span: RichTextModelSpan, index: number): UIKey {
+  if (span.linkActionId === undefined) return richTextLinkActionId(span, index);
+  return hashLinkActionId(
+    `${String(span.linkActionId)}\u0000${String(span.sourceStart)}\u0000${String(span.sourceEnd)}\u0000${String(index)}`,
+  );
+}
+
+function hashLinkActionId(source: string): bigint {
   let hash = 14_695_981_039_346_656_037n;
   for (let offset = 0; offset < source.length; offset += 1) {
     hash ^= BigInt(source.charCodeAt(offset));

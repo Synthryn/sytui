@@ -16,6 +16,7 @@ interface LinkSpan {
   readonly label: string;
   readonly labelOffset: number;
   readonly labelEnd: number;
+  readonly safe: boolean;
   readonly start: number;
 }
 
@@ -41,7 +42,8 @@ export function parseInline(source: string, metrics?: InlineParseMetrics): reado
       break;
     }
     if (next.start > cursor) appendText(tokens, source.slice(cursor, next.start));
-    tokens.push(next.token);
+    if (next.token.kind === "text") appendText(tokens, next.token.text);
+    else tokens.push(next.token);
     cursor = next.end;
   }
   if (cursor < source.length && tokens.length >= MAX_MARKDOWN_INLINE_NODES) {
@@ -65,6 +67,16 @@ function nextToken(
   for (let index = linkStart; index < links.length; index += 1) {
     const link = links[index];
     if (link === undefined) break;
+    if (!link.safe) {
+      const blocked: { readonly end: number; readonly start: number; readonly token: InlineToken } =
+        {
+          end: link.end,
+          start: link.start,
+          token: { kind: "text", text: source.slice(link.start, link.end) },
+        };
+      best = earlierToken(best, blocked);
+      break;
+    }
     const token = materializeLink(source, link);
     if (token !== null) {
       best = { end: link.end, start: link.start, token };
@@ -80,6 +92,13 @@ function nextToken(
     if (emphasis !== null && (best === null || emphasis.start < best.start)) best = emphasis;
   }
   return best;
+}
+
+function earlierToken(
+  current: { readonly end: number; readonly start: number; readonly token: InlineToken } | null,
+  candidate: { readonly end: number; readonly start: number; readonly token: InlineToken },
+): { readonly end: number; readonly start: number; readonly token: InlineToken } {
+  return current === null || candidate.start < current.start ? candidate : current;
 }
 
 function firstLinkAtOrAfter(links: readonly LinkSpan[], from: number): number {
@@ -164,14 +183,16 @@ function addLinkSpans(
   if (starts.length === 0) return;
   const hrefStart = labelEnd + 2;
   const lower = nextLower[hrefStart] ?? -1;
-  if (lower < 0) return;
-  const end = lower - 1;
-  if (end <= hrefStart) return;
-  const href = trimmedSpan(source, hrefStart, end, metrics);
-  if (href === null) return;
-  account(metrics, href.end - href.start);
-  if (!isSafeHyperlinkUri(source.slice(href.start, href.end))) return;
-
+  const closed = lower > hrefStart && source[lower - 1] === ")";
+  const end = closed ? lower - 1 : source.length;
+  const spanEnd = closed ? lower : source.length;
+  const href = end <= hrefStart ? null : trimmedSpan(source, hrefStart, end, metrics);
+  const safeHref =
+    closed &&
+    href !== null &&
+    isSafeHyperlinkUri(source.slice(href.start, href.end)) &&
+    href.end > href.start;
+  if (href !== null) account(metrics, href.end - href.start);
   const cleaned = cleanedParts.join("");
   if (cleaned.length !== cleanedLength) return;
   const safety = createLabelSafetyIndex(cleaned, metrics);
@@ -179,15 +200,16 @@ function addLinkSpans(
     const start = starts[index];
     const offset = offsets[index];
     account(metrics);
-    if (start === undefined || offset === undefined || source[start - 1] === "!") continue;
-    if (!safeLabelAt(cleaned, safety, offset)) continue;
+    if (start === undefined || offset === undefined) continue;
+    const image = source[start - 1] === "!";
     links.push({
-      end: end + 1,
-      hrefEnd: href.end,
-      hrefStart: href.start,
+      end: spanEnd,
+      hrefEnd: href?.end ?? hrefStart,
+      hrefStart: href?.start ?? hrefStart,
       label: cleaned,
       labelEnd,
       labelOffset: offset,
+      safe: !image && safeHref && safeLabelAt(cleaned, safety, offset),
       start,
     });
   }

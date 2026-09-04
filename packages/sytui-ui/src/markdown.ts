@@ -1,19 +1,23 @@
 import type { CatalogueComponent } from "./component-types.ts";
 import {
+  createElement,
+  createViewportElement,
   jsx,
   Text as NativeText,
   View as NativeView,
   type UICommonProps,
   type UIElement,
-  type UIStyle,
 } from "@sytui/jsx";
-import { fraction, mergeInteraction, mergeLayout } from "./component-helpers.ts";
-import { actionBindings, cleanProps } from "./component-utils.ts";
+import { fraction, mergeLayout } from "./component-helpers.ts";
+import { cleanProps } from "./component-utils.ts";
 import { CodeBlock as CanonicalCodeBlock, type CodeHighlighter } from "./code-block.ts";
 import { Text } from "./controls.ts";
+import { RichText, type RichTextRun } from "./rich-text.ts";
+import { RichTextBlocks, type RichTextBlock } from "./rich-text-blocks.ts";
 import { Table } from "./table.ts";
 import { parseMarkdown } from "./markdown-parser.ts";
 import { parseInline, plainInlineText, type InlineToken } from "./markdown-inline.ts";
+import { withResponsiveStyle } from "./responsive.ts";
 import {
   MAX_MARKDOWN_LABEL_LENGTH,
   MAX_MARKDOWN_SOURCE_LENGTH,
@@ -225,22 +229,10 @@ function renderBlock(
   }
   if (block.kind === "quote") {
     const tokens = parseInline(block.source);
-    return jsx(
-      NativeView,
-      {
-        children: renderInline(tokens, index),
-        style: mergeLayout(undefined, {
-          direction: "row",
-          width: fraction(1),
-          overflow: "clip",
-        }),
-        semantics: {
-          role: "region",
-          name: "quote",
-          value: plainInlineText(tokens),
-        },
-      },
+    return responsiveRichTextBlocks(
+      [{ kind: "quote", runs: richTextRuns(tokens, index) }],
       key,
+      "quote",
     );
   }
   if (block.kind === "thematic") {
@@ -259,7 +251,7 @@ function renderBlock(
     return jsx(
       NativeView,
       {
-        children: renderInline(tokens, index),
+        children: [renderInline(tokens, index)],
         style: mergeLayout(undefined, {
           direction: "row",
           width: fraction(1),
@@ -274,18 +266,7 @@ function renderBlock(
       key,
     );
   }
-  return jsx(
-    NativeView,
-    {
-      children: renderInline(tokens, index),
-      style: mergeLayout(undefined, {
-        direction: "row",
-        width: fraction(1),
-        overflow: "clip",
-      }),
-    },
-    key,
-  );
+  return renderInline(tokens, index, key);
 }
 
 function renderList(
@@ -293,90 +274,80 @@ function renderList(
   key: string,
   blockIndex: number,
 ): UIElement {
-  const items = block.items.map((item, itemIndex) => {
-    const listMarker = block.ordered ? `${String(itemIndex + 1)}. ` : "- ";
-    const marker =
-      item.checked === undefined ? listMarker : `${listMarker}[${item.checked ? "x" : " "}] `;
-    const tokens = parseInline(item.source);
-    const text = `${marker}${plainInlineText(tokens)}`;
-    return jsx(
-      NativeView,
+  return responsiveRichTextBlocks(
+    [
       {
-        children: [
-          NativeText({ text: marker }),
-          ...renderInline(tokens, blockIndex * 4_096 + itemIndex),
-        ],
-        style: mergeLayout(undefined, {
-          direction: "row",
-          width: fraction(1),
-          overflow: "clip",
-        }),
-        semantics: { role: "listitem", name: text, value: text },
+        kind: "list",
+        ordered: block.ordered,
+        items: block.items.map((item, itemIndex) => ({
+          runs: richTextRuns(parseInline(item.source), blockIndex * 4_096 + itemIndex),
+          ...(item.checked === undefined ? {} : { checked: item.checked }),
+        })),
       },
-      `markdown-list-item:${String(itemIndex)}`,
-    );
-  });
-  return jsx(
-    NativeView,
-    {
-      children: items,
-      style: mergeLayout(undefined, {
-        direction: "column",
-        width: fraction(1),
-        overflow: "clip",
-      }),
-      semantics: {
-        role: "list",
-        name: block.ordered ? "ordered list" : "list",
-        value: block.items
-          .map((item, itemIndex) => {
-            const listMarker = block.ordered ? `${String(itemIndex + 1)}. ` : "- ";
-            const marker =
-              item.checked === undefined
-                ? listMarker
-                : `${listMarker}[${item.checked ? "x" : " "}] `;
-            return `${marker}${plainInlineText(parseInline(item.source))}`;
-          })
-          .join(" "),
-      },
-    },
+    ],
     key,
   );
 }
 
-function renderInline(tokens: readonly InlineToken[], blockIndex: number): readonly UIElement[] {
+function responsiveRichTextBlocks(
+  blocks: readonly RichTextBlock[],
+  key: string,
+  label?: string,
+): UIElement {
+  const props = { blocks, ...(label === undefined ? {} : { label }) };
+  const fallback = withElementKey(
+    RichTextBlocks({
+      ...props,
+      columns: 80,
+      style: withResponsiveStyle(undefined, { columns: 80, rows: 24 }),
+    }),
+    key,
+  );
+  return createViewportElement(
+    ({ viewport }) =>
+      withElementKey(
+        RichTextBlocks({
+          ...props,
+          columns: viewport.columns,
+          style: withResponsiveStyle(undefined, viewport),
+        }),
+        key,
+      ),
+    undefined,
+    key,
+    fallback,
+  );
+}
+
+function withElementKey(element: UIElement, key: string): UIElement {
+  return element.key === key
+    ? element
+    : createElement(element.kind, element.props, element.children, key);
+}
+
+function renderInline(tokens: readonly InlineToken[], blockIndex: number, key?: string): UIElement {
+  return jsx(RichText, { runs: richTextRuns(tokens, blockIndex), selectable: true }, key);
+}
+
+function richTextRuns(tokens: readonly InlineToken[], blockIndex: number): readonly RichTextRun[] {
   return tokens.map((token, index) => {
     if (token.kind === "link") {
-      return NativeText({
+      return {
         text: token.text,
-        style: mergeInteraction(linkStyle(), { disabled: false, focusable: true }),
-        semantics: {
-          role: "link",
-          name: token.text,
-          value: token.href,
-        },
-        bindings: actionBindings(
-          "markdown.open-link",
-          `open ${token.text}`,
-          false,
-          ["Enter", " "],
-          linkActionId(token, blockIndex, index),
-        ),
-      });
+        kind: "link",
+        href: token.href,
+        linkCommandId: "markdown.open-link",
+        linkActionId: linkActionId(token, blockIndex, index),
+      };
     }
     if (token.kind === "emphasis") {
-      return NativeText({
-        text: token.text,
-        style: emphasisStyle(token.strong),
-      });
+      return { text: token.text, kind: "emphasis", strong: token.strong };
     }
-    if (token.kind === "code") {
-      return NativeText({ text: token.text, style: { paint: { emphasis: ["dim"] } } });
-    }
+    if (token.kind === "code") return { text: token.text, kind: "code" };
     if (token.kind === "strike") {
-      return NativeText({ text: token.text, style: { paint: { emphasis: ["dim"] } } });
+      return { text: token.text, style: { paint: { emphasis: ["dim"] } } };
     }
-    return NativeText({ text: token.text });
+    return { text: token.text };
   });
 }
 
@@ -548,12 +519,4 @@ function linkActionId(
     hash = (hash * 1_099_511_628_211n) & 18_446_744_073_709_551_615n;
   }
   return hash === 0n || hash === 1n ? 2n : hash;
-}
-
-function emphasisStyle(strong: boolean): UIStyle {
-  return { paint: { emphasis: strong ? ["bold"] : ["italic"] } };
-}
-
-function linkStyle(): UIStyle {
-  return { paint: { foreground: "accent", emphasis: ["underline"] } };
 }
