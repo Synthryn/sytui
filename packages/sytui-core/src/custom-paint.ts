@@ -11,6 +11,10 @@ const MAX_CUSTOM_PAINT_ID_BYTES = 128;
 const MAX_CUSTOM_PAINT_TEXT_BYTES = 4_096;
 const MAX_CUSTOM_PAINT_PATH_COMMANDS = 4_096;
 const MAX_CUSTOM_PAINT_SEMANTIC_BYTES = 16_384;
+const CUSTOM_PAINT_REGISTRY_REGISTRATIONS = new WeakMap<
+  object,
+  Map<string, CustomPaintRegistration>
+>();
 
 /** Stable identity for the typed custom PaintIR contract. */
 export const CUSTOM_PAINT_CONTRACT_ID = "sytui.custom-paint" as const;
@@ -179,7 +183,7 @@ export function createCustomPaintRegistry(
     }
   };
   const registrations = new Map<string, CustomPaintRegistration>();
-  return FREEZE({
+  const registry = FREEZE({
     instantiate: (request: CustomPaintNodeInput): ContractResult<CustomPaintNode> =>
       nodeOperation(adapter.instantiate, request, registrations.get(request.id)),
     node: (request: CustomPaintNodeInput): ContractResult<CustomPaintNode> =>
@@ -198,9 +202,18 @@ export function createCustomPaintRegistry(
       return result;
     },
   });
+  CUSTOM_PAINT_REGISTRY_REGISTRATIONS.set(registry, registrations);
+  return registry;
 }
 
 export const createCustomPaintRegistryExtension = createCustomPaintRegistry;
+
+export function customPaintRegistrationFor(
+  registry: object,
+  id: string,
+): CustomPaintRegistration | undefined {
+  return CUSTOM_PAINT_REGISTRY_REGISTRATIONS.get(registry)?.get(id);
+}
 
 function nativeRegistrationInput(
   registration: CustomPaintRegistrationInput,

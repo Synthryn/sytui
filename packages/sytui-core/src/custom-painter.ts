@@ -3,9 +3,9 @@ import { contractSuccess, type ContractResult } from "@sytui/spec";
 import {
   CURRENT_CUSTOM_PAINT_REVISION,
   CUSTOM_PAINT_CONTRACT_ID,
+  customPaintRegistrationFor,
   type CustomPaintColor,
   type CustomPaintFallback,
-  type CustomPaintNode,
   type CustomPaintPathCommand,
   type CustomPaintPayload,
   type CustomPaintPayloadKind,
@@ -15,6 +15,14 @@ import {
   type CustomPaintSemanticRole,
   type CustomPaintSemantics,
 } from "./custom-paint.ts";
+import type {
+  CustomPaintPainter,
+  CustomPaintPainterInvalidation,
+  CustomPaintPainterInvalidationReason,
+  CustomPaintPainterNode,
+  CustomPaintPainterOptions,
+  CustomPaintPainterProvenance,
+} from "./custom-painter-types.ts";
 import {
   MAX_CUSTOM_PAINT_CLIP_DEPTH,
   MAX_CUSTOM_PAINT_ID_BYTES,
@@ -33,15 +41,23 @@ import {
   painterPoint,
   painterRect,
   painterSemantics,
+  painterText,
   pointInPainterRect,
   requiredPainterText,
   sameValue,
   validatePainterPath,
-  utf8Bytes,
   clonePathCommand,
 } from "./custom-painter-validation.ts";
 
 const FREEZE = Object.freeze;
+
+interface PainterRegistrationSchema {
+  readonly revision: string;
+  readonly payload: CustomPaintPayloadKind;
+  readonly fallback: CustomPaintFallback;
+}
+
+const PAINTER_REGISTRATIONS = new WeakMap<object, Map<string, PainterRegistrationSchema>>();
 
 /** Maximum number of retained clip scopes for one painter. */
 export const MAX_CUSTOM_PAINT_PAINTER_CLIP_DEPTH = MAX_CUSTOM_PAINT_CLIP_DEPTH;
@@ -51,137 +67,6 @@ export const MAX_CUSTOM_PAINT_PAINTER_INVALIDATIONS = MAX_CUSTOM_PAINT_INVALIDAT
 export const MAX_CUSTOM_PAINT_PAINTER_COMMANDS = MAX_CUSTOM_PAINT_PATH_COMMANDS;
 /** Maximum number of retained painter state changes. */
 export const MAX_CUSTOM_PAINT_PAINTER_OPERATIONS = MAX_CUSTOM_PAINT_OPERATIONS;
-
-export type CustomPaintPainterInvalidationReason = "draw" | "clip" | "semantics" | "explicit";
-
-/** One bounded repaint request emitted by a retained painter. */
-export interface CustomPaintPainterInvalidation {
-  readonly kind: "custom-paint-invalidation";
-  readonly painterId: string;
-  readonly revision: string;
-  readonly rect: CustomPaintRect;
-  readonly reason: CustomPaintPainterInvalidationReason;
-  readonly sequence: number;
-}
-
-/** Stable, payload-free provenance for one painter snapshot. */
-export interface CustomPaintPainterProvenance {
-  readonly contractId: typeof CUSTOM_PAINT_CONTRACT_ID;
-  readonly painterId: string;
-  readonly revision: string;
-  readonly operationCount: number;
-  readonly invalidationEpoch: string;
-}
-
-/** A PaintIR node emitted by a retained TypeScript painter. */
-export type CustomPaintPainterNode = CustomPaintNode & {
-  readonly provenance: CustomPaintPainterProvenance;
-};
-
-/** Configuration for one retained, registry-backed painter. */
-export interface CustomPaintPainterOptions {
-  readonly registry: CustomPaintRegistry;
-  readonly id: string;
-  readonly revision?: string;
-  readonly bounds: CustomPaintRect;
-  readonly clip?: CustomPaintRect | null;
-  readonly damage?: CustomPaintRect;
-  readonly fallback: CustomPaintFallback;
-  readonly semantics?: CustomPaintSemantics;
-  /** Select a payload schema before the first draw operation. */
-  readonly payload?: CustomPaintPayloadKind;
-}
-
-/** Retained Canvas-like command recorder for one custom PaintIR node. */
-export interface CustomPaintPainter {
-  readonly id: string;
-  readonly revision: string;
-  readonly bounds: CustomPaintRect;
-  readonly clip: CustomPaintRect | null;
-  readonly damage: CustomPaintRect;
-  readonly fallback: CustomPaintFallback;
-  readonly semantics: CustomPaintSemantics;
-  readonly payloadKind: CustomPaintPayloadKind | null;
-  readonly dirty: boolean;
-  readonly invalidationEpoch: bigint;
-  readonly invalidations: readonly CustomPaintPainterInvalidation[];
-  readonly operations: number;
-  readonly provenance: CustomPaintPainterProvenance;
-  clear(): CustomPaintPainter;
-  fillRect(rect: CustomPaintRect, color: CustomPaintColor): CustomPaintPainter;
-  fillRect(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    color: CustomPaintColor,
-  ): CustomPaintPainter;
-  drawRect(rect: CustomPaintRect, color: CustomPaintColor): CustomPaintPainter;
-  drawRect(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    color: CustomPaintColor,
-  ): CustomPaintPainter;
-  drawLine(
-    from: CustomPaintPoint,
-    to: CustomPaintPoint,
-    color: CustomPaintColor,
-  ): CustomPaintPainter;
-  solid(color: CustomPaintColor): CustomPaintPainter;
-  drawText(text: string, point?: CustomPaintPoint): CustomPaintPainter;
-  drawText(text: string, x: number, y: number): CustomPaintPainter;
-  fillText(text: string, point?: CustomPaintPoint): CustomPaintPainter;
-  fillText(text: string, x: number, y: number): CustomPaintPainter;
-  setText(text: string): CustomPaintPainter;
-  beginPath(): CustomPaintPainter;
-  moveTo(point: CustomPaintPoint): CustomPaintPainter;
-  lineTo(point: CustomPaintPoint): CustomPaintPainter;
-  quadTo(control: CustomPaintPoint, to: CustomPaintPoint): CustomPaintPainter;
-  quadraticCurveTo(control: CustomPaintPoint, to: CustomPaintPoint): CustomPaintPainter;
-  cubicTo(
-    controlA: CustomPaintPoint,
-    controlB: CustomPaintPoint,
-    to: CustomPaintPoint,
-  ): CustomPaintPainter;
-  bezierCurveTo(
-    controlA: CustomPaintPoint,
-    controlB: CustomPaintPoint,
-    to: CustomPaintPoint,
-  ): CustomPaintPainter;
-  closePath(): CustomPaintPainter;
-  drawPath(commands: readonly CustomPaintPathCommand[], fill: CustomPaintColor): CustomPaintPainter;
-  fillPath(commands: readonly CustomPaintPathCommand[], fill: CustomPaintColor): CustomPaintPainter;
-  fill(color?: CustomPaintColor): CustomPaintPainter;
-  pushClip(rect: CustomPaintRect): CustomPaintPainter;
-  clipRect(rect: CustomPaintRect): CustomPaintPainter;
-  save(): CustomPaintPainter;
-  popClip(): CustomPaintPainter;
-  restore(): CustomPaintPainter;
-  setSemantics(semantics: CustomPaintSemantics): CustomPaintPainter;
-  setTextMetadata(metadata: {
-    readonly label: string;
-    readonly value?: string;
-    readonly description?: string;
-    readonly role?: CustomPaintSemanticRole;
-  }): CustomPaintPainter;
-  invalidate(
-    rect?: CustomPaintRect,
-    reason?: CustomPaintPainterInvalidationReason,
-  ): CustomPaintPainterInvalidation;
-  drainInvalidations(): readonly CustomPaintPainterInvalidation[];
-  /** Return the current validated node; repeat calls are stable. */
-  paint(): ContractResult<CustomPaintPainterNode>;
-  render(): ContractResult<CustomPaintPainterNode>;
-  toNode(): ContractResult<CustomPaintPainterNode>;
-  toPaintIR(): ContractResult<CustomPaintPainterNode>;
-  snapshot(): ContractResult<CustomPaintPainterNode>;
-  /** Return a node only when changes are pending; idle painters emit null. */
-  flush(): ContractResult<CustomPaintPainterNode | null>;
-  build(): ContractResult<CustomPaintPainterNode>;
-  fallbackValue(): CustomPaintFallback;
-}
 
 interface CapturedPainterOptions {
   readonly registry: CustomPaintRegistry;
@@ -267,11 +152,14 @@ class RetainedPainter implements CustomPaintPainter {
   #pendingPath: CustomPaintPathCommand[] = [];
   #pathFill: CustomPaintColor | null = null;
   #text = "";
+  #textBytes = 0;
   #semantics: CustomPaintSemantics;
   #clipStack: Array<CustomPaintRect | null>;
   #registeredKind: CustomPaintPayloadKind | null = null;
   #cachedNode: CustomPaintPainterNode | null = null;
   #dirty = true;
+  #removalPending = false;
+  #hasVisualOutput = false;
   #operationCount = 0;
   #invalidationEpoch = 0n;
   #nextInvalidationSequence = 0;
@@ -331,13 +219,17 @@ class RetainedPainter implements CustomPaintPainter {
   }
 
   clear(): CustomPaintPainter {
+    this.#reserveOperation();
     this.#committedPath = [];
     this.#pendingPath = [];
     this.#pathFill = null;
     this.#text = "";
+    this.#textBytes = 0;
     this.#payloadKind = this.#registeredKind ?? this.#options.payload;
     this.#cachedNode = null;
-    return this.#mark();
+    this.#removalPending = true;
+    this.#hasVisualOutput = false;
+    return this;
   }
 
   fillRect(rect: CustomPaintRect, color: CustomPaintColor): CustomPaintPainter;
@@ -384,7 +276,7 @@ class RetainedPainter implements CustomPaintPainter {
       ],
       color,
     );
-    return this.#mark();
+    return this;
   }
 
   drawRect(rect: CustomPaintRect, color: CustomPaintColor): CustomPaintPainter;
@@ -426,57 +318,58 @@ class RetainedPainter implements CustomPaintPainter {
       ],
       color,
     );
-    return this.#mark();
+    return this;
   }
 
   solid(color: CustomPaintColor): CustomPaintPainter {
     const next = painterColor(color);
+    this.#checkKind("solid");
+    this.#reserveOperation();
     this.#choose("solid");
     this.#pathFill = next;
-    return this.#mark();
+    this.#removalPending = false;
+    this.#hasVisualOutput = true;
+    return this;
   }
 
-  drawText(value: string, point?: CustomPaintPoint): CustomPaintPainter;
-  drawText(value: string, x: number, y: number): CustomPaintPainter;
-  drawText(value: string, pointOrX?: CustomPaintPoint | number, y?: number): CustomPaintPainter {
-    const text = requiredPainterText(value, MAX_CUSTOM_PAINT_TEXT_BYTES, "custom paint text");
-    const point = typeof pointOrX === "number" ? { x: pointOrX, y: y ?? 0 } : pointOrX;
-    if (
-      point !== undefined &&
-      !pointInPainterRect(painterPoint(point, "custom paint text position"), this.#options.bounds)
-    ) {
-      throw new RangeError("custom paint painter text position escaped assigned bounds");
-    }
-    if (utf8Bytes(this.#text) + utf8Bytes(text) > MAX_CUSTOM_PAINT_TEXT_BYTES) {
+  drawText(value: string): CustomPaintPainter {
+    const textValue = painterText(value, MAX_CUSTOM_PAINT_TEXT_BYTES, "custom paint text");
+    const text = textValue.value;
+    const textBytes = textValue.bytes;
+    if (this.#textBytes + textBytes > MAX_CUSTOM_PAINT_TEXT_BYTES) {
       throw new RangeError(
         `custom paint painter text exceeds maximum ${MAX_CUSTOM_PAINT_TEXT_BYTES}`,
       );
     }
+    this.#checkKind("text");
+    this.#reserveOperation();
     this.#choose("text");
     this.#text += text;
-    return this.#mark();
+    this.#textBytes += textBytes;
+    this.#removalPending = false;
+    this.#hasVisualOutput = true;
+    return this;
   }
 
-  fillText(value: string, point?: CustomPaintPoint): CustomPaintPainter;
-  fillText(value: string, x: number, y: number): CustomPaintPainter;
-  fillText(value: string, pointOrX?: CustomPaintPoint | number, y?: number): CustomPaintPainter {
-    return typeof pointOrX === "number"
-      ? this.drawText(value, pointOrX, y ?? 0)
-      : this.drawText(value, pointOrX);
+  fillText(value: string): CustomPaintPainter {
+    return this.drawText(value);
   }
 
   setText(value: string): CustomPaintPainter {
-    const previous = this.#text;
-    this.#text = "";
-    try {
-      return this.drawText(value);
-    } catch (cause: unknown) {
-      this.#text = previous;
-      throw cause;
-    }
+    const next = painterText(value, MAX_CUSTOM_PAINT_TEXT_BYTES, "custom paint text");
+    this.#checkKind("text");
+    this.#reserveOperation();
+    this.#choose("text");
+    this.#text = next.value;
+    this.#textBytes = next.bytes;
+    this.#removalPending = false;
+    this.#hasVisualOutput = true;
+    return this;
   }
 
   beginPath(): CustomPaintPainter {
+    this.#checkKind("path");
+    this.#reserveOperation();
     this.#choose("path");
     this.#pendingPath = [];
     return this;
@@ -523,7 +416,7 @@ class RetainedPainter implements CustomPaintPainter {
     fill: CustomPaintColor,
   ): CustomPaintPainter {
     this.#commitPath(commands, fill);
-    return this.#mark();
+    return this;
   }
 
   drawPath(
@@ -537,10 +430,13 @@ class RetainedPainter implements CustomPaintPainter {
     if (this.#pendingPath.length === 0)
       return color === undefined ? this.solid({ red: 0, green: 0, blue: 0 }) : this.solid(color);
     this.#commitPath(this.#pendingPath, color ?? this.#pathFill ?? { red: 0, green: 0, blue: 0 });
-    return this.#mark();
+    return this;
   }
 
   pushClip(rect: CustomPaintRect): CustomPaintPainter {
+    if (this.#hasVisualOutput) {
+      throw new TypeError("custom paint painter clips are immutable after drawing");
+    }
     if (this.#clipStack.length >= MAX_CUSTOM_PAINT_CLIP_DEPTH) {
       throw new RangeError(
         `custom paint painter clip depth exceeds maximum ${MAX_CUSTOM_PAINT_CLIP_DEPTH}`,
@@ -549,9 +445,10 @@ class RetainedPainter implements CustomPaintPainter {
     const next = painterRect(rect, "custom paint painter clip");
     const current = this.#clipStack[this.#clipStack.length - 1];
     const clipped = current === null ? null : intersectPainterRect(current, next);
-    this.#clipStack.push(clipped);
     if (sameValue(current, clipped)) return this;
-    return this.#mark();
+    this.#reserveOperation();
+    this.#clipStack.push(clipped);
+    return this;
   }
 
   clipRect(rect: CustomPaintRect): CustomPaintPainter {
@@ -559,22 +456,28 @@ class RetainedPainter implements CustomPaintPainter {
   }
 
   save(): CustomPaintPainter {
+    if (this.#hasVisualOutput) {
+      throw new TypeError("custom paint painter clips are immutable after drawing");
+    }
     if (this.#clipStack.length >= MAX_CUSTOM_PAINT_CLIP_DEPTH) {
       throw new RangeError(
         `custom paint painter clip depth exceeds maximum ${MAX_CUSTOM_PAINT_CLIP_DEPTH}`,
       );
     }
-    this.#clipStack.push(this.clip);
+    this.#reserveOperation();
+    this.#clipStack.push(this.#clipStack[this.#clipStack.length - 1]);
     return this;
   }
 
   popClip(): CustomPaintPainter {
+    if (this.#hasVisualOutput) {
+      throw new TypeError("custom paint painter clips are immutable after drawing");
+    }
     if (this.#clipStack.length === 1)
       throw new RangeError("custom paint painter clip stack is empty");
-    const previous = this.#clipStack[this.#clipStack.length - 1];
+    this.#reserveOperation();
     this.#clipStack.pop();
-    if (sameValue(previous, this.clip)) return this;
-    return this.#mark();
+    return this;
   }
 
   restore(): CustomPaintPainter {
@@ -582,8 +485,10 @@ class RetainedPainter implements CustomPaintPainter {
   }
 
   setSemantics(value: CustomPaintSemantics): CustomPaintPainter {
-    this.#semantics = painterSemantics(value);
-    return this.#mark();
+    const next = painterSemantics(value);
+    this.#reserveOperation();
+    this.#semantics = next;
+    return this;
   }
 
   setTextMetadata(value: {
@@ -616,6 +521,7 @@ class RetainedPainter implements CustomPaintPainter {
     if (!containsPainterRect(this.#options.bounds, next)) {
       throw new RangeError("custom paint painter invalidation escaped assigned bounds");
     }
+    this.#reserveOperation();
     this.#invalidationEpoch += 1n;
     this.#nextInvalidationSequence += 1;
     const request = FREEZE({
@@ -632,6 +538,8 @@ class RetainedPainter implements CustomPaintPainter {
   }
 
   drainInvalidations(): readonly CustomPaintPainterInvalidation[] {
+    if (this.#invalidations.length === 0) return FREEZE([]);
+    this.#reserveOperation(false);
     const result = FREEZE(this.#invalidations.slice());
     this.#invalidations = [];
     return result;
@@ -661,12 +569,19 @@ class RetainedPainter implements CustomPaintPainter {
   flush(): ContractResult<CustomPaintPainterNode | null> {
     if (
       !this.#dirty ||
+      this.#removalPending ||
       this.#payloadKind === null ||
       this.clip === null ||
       (this.#payloadKind === "path" && this.#committedPath.length === 0) ||
       (this.#payloadKind === "text" && this.#text.length === 0)
-    )
+    ) {
+      if (this.#dirty) {
+        this.#cachedNode = null;
+        this.#removalPending = false;
+        this.#dirty = false;
+      }
       return contractSuccess(null);
+    }
     return this.paint();
   }
 
@@ -679,8 +594,12 @@ class RetainedPainter implements CustomPaintPainter {
   }
 
   #choose(kind: CustomPaintPayloadKind): void {
+    this.#checkKind(kind);
     if (this.#payloadKind === null) this.#payloadKind = kind;
-    if (this.#payloadKind !== kind) {
+  }
+
+  #checkKind(kind: CustomPaintPayloadKind): void {
+    if (this.#payloadKind !== null && this.#payloadKind !== kind) {
       throw new TypeError(
         `custom paint painter cannot mix ${this.#payloadKind} and ${kind} payloads`,
       );
@@ -690,15 +609,14 @@ class RetainedPainter implements CustomPaintPainter {
     }
   }
 
-  #mark(): CustomPaintPainter {
+  #reserveOperation(markDirty = true): void {
     if (this.#operationCount >= MAX_CUSTOM_PAINT_OPERATIONS) {
       throw new RangeError(
         `custom paint painter operations exceed maximum ${MAX_CUSTOM_PAINT_OPERATIONS}`,
       );
     }
-    this.#dirty = true;
+    if (markDirty) this.#dirty = true;
     this.#operationCount += 1;
-    return this;
   }
 
   #addPath(command: CustomPaintPathCommand, label: string): CustomPaintPainter {
@@ -730,9 +648,12 @@ class RetainedPainter implements CustomPaintPainter {
         `custom paint painter path commands exceed maximum ${MAX_CUSTOM_PAINT_PATH_COMMANDS}`,
       );
     }
+    const copy = clonePathCommand(next);
+    this.#checkKind("path");
+    this.#reserveOperation();
     this.#choose("path");
-    this.#pendingPath.push(clonePathCommand(next));
-    return this.#mark();
+    this.#pendingPath.push(copy);
+    return this;
   }
 
   #pathPoint(point: CustomPaintPoint, label: string): CustomPaintPoint {
@@ -755,10 +676,16 @@ class RetainedPainter implements CustomPaintPainter {
         `custom paint painter path commands exceed maximum ${MAX_CUSTOM_PAINT_PATH_COMMANDS}`,
       );
     }
+    const copies: CustomPaintPathCommand[] = [];
+    for (const command of commands) copies.push(clonePathCommand(command));
+    this.#checkKind("path");
+    this.#reserveOperation();
     this.#choose("path");
     this.#pathFill = normalized;
-    this.#committedPath.push(...commands.map(clonePathCommand));
+    this.#committedPath.push(...copies);
     this.#pendingPath = [];
+    this.#removalPending = false;
+    this.#hasVisualOutput = true;
   }
 
   #build(): ContractResult<CustomPaintPainterNode> {
@@ -782,16 +709,8 @@ class RetainedPainter implements CustomPaintPainter {
           : kind === "text"
             ? { kind, text: this.#text }
             : { color: this.#pathFill ?? { red: 0, green: 0, blue: 0 }, kind };
-      if (this.#registeredKind === null) {
-        const registration = this.#options.registry.register({
-          fallback: this.#options.fallback,
-          id: this.#options.id,
-          payload: kind,
-          revision: this.#options.revision,
-        });
-        if (!registration.ok) return { error: registration.error, ok: false };
-        this.#registeredKind = kind;
-      }
+      const registration = this.#ensureRegistration(kind);
+      if (!registration.ok) return { error: registration.error, ok: false };
       const result = this.#options.registry.node({
         bounds: this.#options.bounds,
         clip: sameValue(clip, this.#options.bounds) ? null : clip,
@@ -809,6 +728,46 @@ class RetainedPainter implements CustomPaintPainter {
     } catch (cause: unknown) {
       return customPaintFailure(cause);
     }
+  }
+
+  #ensureRegistration(kind: CustomPaintPayloadKind): ContractResult<true> {
+    const schema = FREEZE({
+      fallback: this.#options.fallback,
+      payload: kind,
+      revision: this.#options.revision,
+    });
+    let registrations = PAINTER_REGISTRATIONS.get(this.#options.registry);
+    if (registrations === undefined) {
+      registrations = new Map();
+      PAINTER_REGISTRATIONS.set(this.#options.registry, registrations);
+    }
+    const existing =
+      registrations.get(this.#options.id) ??
+      customPaintRegistrationFor(this.#options.registry, this.#options.id);
+    if (existing !== undefined) {
+      if (
+        existing.revision !== schema.revision ||
+        existing.payload !== schema.payload ||
+        !sameValue(existing.fallback, schema.fallback)
+      ) {
+        const failure = customPaintFailure(
+          new TypeError("custom paint painter registration conflicts with an existing schema"),
+        );
+        if (!failure.ok) return { error: failure.error, ok: false };
+      }
+      this.#registeredKind = kind;
+      return contractSuccess(true);
+    }
+    const registration = this.#options.registry.register({
+      fallback: schema.fallback,
+      id: this.#options.id,
+      payload: kind,
+      revision: this.#options.revision,
+    });
+    if (!registration.ok) return { error: registration.error, ok: false };
+    registrations.set(this.#options.id, schema);
+    this.#registeredKind = kind;
+    return contractSuccess(true);
   }
 }
 

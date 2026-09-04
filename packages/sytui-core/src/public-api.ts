@@ -205,7 +205,7 @@ export type {
   CustomPaintPainterNode,
   CustomPaintPainterOptions,
   CustomPaintPainterProvenance,
-} from "./custom-painter.ts";
+} from "./custom-painter-types.ts";
 export type {
   CustomSurface,
   CustomSurfaceCell,

@@ -7,10 +7,12 @@ import {
   createCustomPaintRegistry,
   MAX_CUSTOM_PAINT_PAINTER_COMMANDS,
   MAX_CUSTOM_PAINT_PAINTER_INVALIDATIONS,
+  MAX_CUSTOM_PAINT_PAINTER_OPERATIONS,
   type CustomPaintNativeRegistryAdapter,
   type CustomPaintNodeInput,
   type CustomPaintPainter,
   type CustomPaintPainterNode,
+  type CustomPaintRegistry,
 } from "../src/index.ts";
 
 const color = Object.freeze({ red: 1, green: 2, blue: 3 });
@@ -70,11 +72,49 @@ function node(result: ReturnType<CustomPaintPainter["paint"]>): CustomPaintPaint
   return result.value;
 }
 
+function requiredPainter(
+  options: Parameters<typeof createCustomPaintPainter>[0],
+): CustomPaintPainter {
+  const result = createCustomPaintPainter(options);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+interface RegistryState {
+  registerCalls: number;
+  nodeCalls: number;
+  failNode: boolean;
+}
+
+function sharedRegistry(state: RegistryState): CustomPaintRegistry {
+  return createCustomPaintRegistry({
+    instantiate: nativeNode,
+    node: (request) => {
+      state.nodeCalls += 1;
+      if (state.failNode) {
+        state.failNode = false;
+        throw new Error("transient native node failure");
+      }
+      return nativeNode(request);
+    },
+    register: (request) => {
+      state.registerCalls += 1;
+      return {
+        contractId: CUSTOM_PAINT_CONTRACT_ID,
+        fallback: request.fallback ?? fallback,
+        id: request.id,
+        payload: request.payload,
+        revision: request.revision,
+      };
+    },
+  });
+}
+
 describe("retained custom paint painter", () => {
   it("emits a bounded path node with deterministic cached output and provenance", () => {
     const value = painter();
-    value.fillRect({ height: 2, width: 4, x: 1, y: 2 }, color);
     value.pushClip({ height: 1, width: 2, x: 2, y: 2 });
+    value.fillRect({ height: 2, width: 4, x: 1, y: 2 }, color);
 
     const first = node(value.paint());
     const second = node(value.paint());
@@ -138,7 +178,7 @@ describe("retained custom paint painter", () => {
 
   it("supports semantic text as a separate bounded payload mode", () => {
     const value = painter();
-    value.drawText("ready", { x: 0, y: 0 });
+    value.drawText("ready");
     const result = node(value.paint());
     expect(result.payload).toEqual({ kind: "text", text: "ready" });
     expect(result.semantics.label).toBe("charts.scene");
@@ -149,7 +189,79 @@ describe("retained custom paint painter", () => {
     value.save().clipRect({ height: 2, width: 4, x: 2, y: 2 });
     value.fillRect(2, 2, 2, 1, color);
     expect(node(value.paint()).clip).toEqual({ height: 2, width: 4, x: 2, y: 2 });
-    value.restore();
-    expect(value.clip).toEqual({ height: 8, width: 12, x: 0, y: 0 });
+    expect(() => value.restore()).toThrow(/immutable/u);
+    expect(value.clip).toEqual({ height: 2, width: 4, x: 2, y: 2 });
+  });
+
+  it("rejects clip changes after drawing so node-wide clipping cannot reorder output", () => {
+    const value = painter();
+    value.pushClip({ height: 2, width: 4, x: 2, y: 2 });
+    value.fillRect({ height: 1, width: 2, x: 2, y: 2 }, color);
+    expect(() => value.restore()).toThrow(/immutable/u);
+    expect(() => value.popClip()).toThrow(/immutable/u);
+    expect(value.clip).toEqual({ height: 2, width: 4, x: 2, y: 2 });
+  });
+
+  it("shares exact registrations by registry and retries a node after native failure", () => {
+    const state: RegistryState = { failNode: true, nodeCalls: 0, registerCalls: 0 };
+    const registry = sharedRegistry(state);
+    const options = {
+      bounds: { height: 8, width: 12, x: 0, y: 0 },
+      fallback,
+      id: "charts.shared",
+      registry,
+      revision: CURRENT_CUSTOM_PAINT_REVISION,
+    } as const;
+    const first = requiredPainter(options);
+    first.fillRect({ height: 2, width: 4, x: 0, y: 0 }, color);
+    expect(first.paint()).toMatchObject({ ok: false });
+
+    const second = requiredPainter(options);
+    second.fillRect({ height: 2, width: 4, x: 0, y: 0 }, color);
+    expect(second.paint()).toMatchObject({ ok: true });
+    expect(state.registerCalls).toBe(1);
+    expect(state.nodeCalls).toBe(2);
+
+    const conflict = requiredPainter({
+      ...options,
+      fallback: { cell: { color: { red: 9, green: 9, blue: 9 }, kind: "solid" }, kind: "cell" },
+    });
+    conflict.fillRect({ height: 2, width: 4, x: 0, y: 0 }, color);
+    expect(conflict.paint()).toMatchObject({ ok: false });
+    expect(state.registerCalls).toBe(1);
+  });
+
+  it("consumes clear and fully-clipped removal flushes and stays idle", () => {
+    const value = painter();
+    value.fillRect({ height: 2, width: 4, x: 0, y: 0 }, color);
+    expect(value.paint()).toMatchObject({ ok: true });
+    value.clear();
+    expect(value.dirty).toBe(true);
+    expect(value.flush()).toMatchObject({ ok: true, value: null });
+    expect(value.dirty).toBe(false);
+    expect(value.flush()).toMatchObject({ ok: true, value: null });
+
+    const clipped = painter();
+    clipped.pushClip({ height: 1, width: 1, x: 20, y: 20 });
+    expect(clipped.flush()).toMatchObject({ ok: true, value: null });
+    expect(clipped.dirty).toBe(false);
+    expect(clipped.flush()).toMatchObject({ ok: true, value: null });
+  });
+
+  it("reserves the operation budget before mutating rejected state", () => {
+    const value = painter();
+    value.solid(color);
+    while (value.operations < MAX_CUSTOM_PAINT_PAINTER_OPERATIONS) value.solid(color);
+    const before = {
+      dirty: value.dirty,
+      operations: value.operations,
+      payloadKind: value.payloadKind,
+      provenance: value.provenance,
+    };
+    expect(() => value.solid({ red: 4, green: 5, blue: 6 })).toThrow(/maximum/u);
+    expect(value.dirty).toBe(before.dirty);
+    expect(value.operations).toBe(before.operations);
+    expect(value.payloadKind).toBe(before.payloadKind);
+    expect(value.provenance).toEqual(before.provenance);
   });
 });

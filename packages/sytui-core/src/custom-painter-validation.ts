@@ -21,6 +21,7 @@ export const MAX_CUSTOM_PAINT_INVALIDATIONS = 64;
 export const MAX_CUSTOM_PAINT_OPERATIONS = 65_536;
 
 const TEXT_ENCODER = new TextEncoder();
+const TEXT_SCRATCH = new Uint8Array(MAX_CUSTOM_PAINT_SEMANTIC_BYTES + 1);
 const FREEZE = Object.freeze;
 
 type CustomPaintFailureError = Extract<ContractResult<never>, { readonly ok: false }>["error"];
@@ -102,8 +103,7 @@ export function painterFallback(value: CustomPaintFallback): CustomPaintFallback
 }
 
 export function painterSemantics(value: CustomPaintSemantics): CustomPaintSemantics {
-  preflightSemantics(value);
-  const label = requiredPainterText(
+  const labelText = painterText(
     value.label,
     MAX_CUSTOM_PAINT_TEXT_BYTES,
     "custom paint semantic label",
@@ -112,20 +112,20 @@ export function painterSemantics(value: CustomPaintSemantics): CustomPaintSemant
   if (role !== "graphic" && role !== "text" && role !== "status" && role !== "image") {
     throw new TypeError("custom paint semantic role was unsupported");
   }
-  const optional = (text: string | undefined, field: string): string | undefined =>
-    text === undefined ? undefined : requiredPainterText(text, MAX_CUSTOM_PAINT_TEXT_BYTES, field);
+  const optional = (text: string | undefined, field: string): BoundedPainterText | undefined =>
+    text === undefined ? undefined : painterText(text, MAX_CUSTOM_PAINT_TEXT_BYTES, field);
   const description = optional(value.description, "custom paint semantic description");
   const semanticValue = optional(value.value, "custom paint semantic value");
   const semantics = {
-    ...(description === undefined ? {} : { description }),
-    label,
+    ...(description === undefined ? {} : { description: description.value }),
+    label: labelText.value,
     role,
-    ...(semanticValue === undefined ? {} : { value: semanticValue }),
+    ...(semanticValue === undefined ? {} : { value: semanticValue.value }),
   };
   const bytes =
-    utf8Bytes(label) +
-    (semanticValue === undefined ? 0 : utf8Bytes(semanticValue)) +
-    (description === undefined ? 0 : utf8Bytes(description));
+    labelText.bytes +
+    (semanticValue === undefined ? 0 : semanticValue.bytes) +
+    (description === undefined ? 0 : description.bytes);
   if (bytes > MAX_CUSTOM_PAINT_SEMANTIC_BYTES) {
     throw new RangeError("custom paint painter semantic metadata exceeded its limit");
   }
@@ -133,16 +133,29 @@ export function painterSemantics(value: CustomPaintSemantics): CustomPaintSemant
 }
 
 export function requiredPainterText(value: string, maximum: number, label: string): string {
+  return painterText(value, maximum, label).value;
+}
+
+interface BoundedPainterText {
+  readonly value: string;
+  readonly bytes: number;
+}
+
+export function painterText(value: string, maximum: number, label: string): BoundedPainterText {
   const bytes = preflightText(value, maximum, label);
   if (bytes === 0) throw new TypeError(`${label} must not be empty`);
   for (let index = 0; index < value.length; index += 1) {
     if (value.charCodeAt(index) < 32) throw new TypeError(`${label} contains a control character`);
   }
-  return value;
+  return FREEZE({ bytes, value });
 }
 
-export function utf8Bytes(value: string): number {
-  return TEXT_ENCODER.encode(value).byteLength;
+export function boundedUtf8Bytes(value: string, maximum: number): number {
+  if (maximum < 0 || maximum >= TEXT_SCRATCH.length) {
+    throw new RangeError("custom paint text bound was unsupported");
+  }
+  const result = TEXT_ENCODER.encodeInto(value, TEXT_SCRATCH);
+  return result.read === value.length && result.written <= maximum ? result.written : maximum + 1;
 }
 
 export function containsPainterRect(outer: CustomPaintRect, inner: CustomPaintRect): boolean {
@@ -281,7 +294,7 @@ function preflightRect(rect: CustomPaintRect): void {
 
 function preflightText(value: string, maximum: number, label: string): number {
   if (typeof value !== "string") throw new TypeError(`${label} was not a string`);
-  const bytes = utf8Bytes(value);
+  const bytes = boundedUtf8Bytes(value, maximum);
   if (bytes > maximum) throw new RangeError(`${label} exceeded maximum ${maximum}`);
   return bytes;
 }
@@ -302,33 +315,6 @@ function preflightFallback(fallback: CustomPaintFallback): void {
     preflightColor(fallback.cell.foreground);
     preflightColor(fallback.cell.background);
   } else throw new TypeError("custom paint cell fallback was unsupported");
-}
-
-function preflightSemantics(semantics: CustomPaintSemantics): void {
-  if (!isRecord(semantics)) throw new TypeError("custom paint semantics were malformed");
-  preflightText(semantics.role, MAX_CUSTOM_PAINT_ID_BYTES, "custom paint semantic role");
-  let bytes = preflightText(
-    semantics.label,
-    MAX_CUSTOM_PAINT_TEXT_BYTES,
-    "custom paint semantic label",
-  );
-  if (semantics.value !== undefined) {
-    bytes += preflightText(
-      semantics.value,
-      MAX_CUSTOM_PAINT_TEXT_BYTES,
-      "custom paint semantic value",
-    );
-  }
-  if (semantics.description !== undefined) {
-    bytes += preflightText(
-      semantics.description,
-      MAX_CUSTOM_PAINT_TEXT_BYTES,
-      "custom paint semantic description",
-    );
-  }
-  if (bytes > MAX_CUSTOM_PAINT_SEMANTIC_BYTES) {
-    throw new RangeError("custom paint semantic metadata exceeded its limit");
-  }
 }
 
 export function customPaintFailure(cause: unknown): ContractResult<never> {
