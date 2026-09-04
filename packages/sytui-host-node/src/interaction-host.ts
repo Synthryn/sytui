@@ -479,11 +479,11 @@ export class InputInteractionHost {
       case "mouse":
         return this.dispatchMouse(event);
       case "focus":
-        return this.dispatchFocus(event);
+        return dispatchInteractionFocus(this.lifecycleContext(), event);
       case "resize":
-        return this.dispatchResize(event);
+        return dispatchInteractionResize(this.lifecycleContext(), event);
       case "text":
-        return this.dispatchText(event);
+        return dispatchInteractionText(this.lifecycleContext(), event);
       case "paste":
         return this.dispatchPaste(event);
       case "control":
@@ -496,7 +496,7 @@ export class InputInteractionHost {
           const cancelled = this.cancelPointer();
           if (!cancelled.ok) return failure(cancelled.error);
         }
-        return this.dispatchSignal(event);
+        return dispatchInteractionSignal(this.lifecycleContext(), event);
     }
   }
 
@@ -841,10 +841,6 @@ export class InputInteractionHost {
     };
   }
 
-  private dispatchFocus(event: InputFocusEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionFocus(this.lifecycleContext(), event);
-  }
-
   private dispatchFocusAsync(
     event: InputFocusEvent,
     dispatchGeneration = this.#dispatchGeneration,
@@ -852,23 +848,11 @@ export class InputInteractionHost {
     return dispatchInteractionFocusAsync(this.lifecycleContext(dispatchGeneration), event);
   }
 
-  private dispatchSignal(event: InputSignalEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionSignal(this.lifecycleContext(), event);
-  }
-
   private dispatchSignalAsync(
     event: InputSignalEvent,
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     return dispatchInteractionSignalAsync(this.lifecycleContext(dispatchGeneration), event);
-  }
-
-  private dispatchResize(event: InputResizeEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionResize(this.lifecycleContext(), event);
-  }
-
-  private dispatchText(event: InputTextEvent): InteractionResult<InputInteractionReceipt> {
-    return dispatchInteractionText(this.lifecycleContext(), event);
   }
 
   private dispatchTextAsync(
