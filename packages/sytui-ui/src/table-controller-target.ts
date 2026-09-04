@@ -1,5 +1,5 @@
-import type { ControllerSnapshot, SelectionSnapshot } from "@sytui/controllers";
-import type { UIKey } from "@sytui/jsx";
+import type { ControllerInput, ControllerSnapshot, SelectionSnapshot } from "@sytui/controllers";
+import type { UIActionContext, UIKey } from "@sytui/jsx";
 import { collectionActionMatches } from "./collection-action-matching.ts";
 import { isTableSelectionSnapshot, type TableSelectionSnapshot } from "./table-selection-types.ts";
 
@@ -79,4 +79,140 @@ export function matchingSelectionSnapshot<Snapshot extends SelectionSnapshot>(
 
 function isSelectionSnapshot(snapshot: ControllerSnapshot): snapshot is SelectionSnapshot {
   return "kind" in snapshot && snapshot.kind === "selection";
+}
+
+interface TableControllerActionOptions {
+  readonly index?: number;
+  readonly delta?: number;
+  readonly text?: string;
+  readonly commandId?: string;
+}
+
+/** Converts a table action before generic collection adapters see coordinates. */
+export function tableControllerInput(
+  snapshot: ControllerSnapshot,
+  context: UIActionContext,
+  options: TableControllerActionOptions,
+): ControllerInput | undefined {
+  if (!isTableSnapshot(snapshot)) return undefined;
+  const target = tableTargetForAction(snapshot, context.actionId, context.nodeId);
+  if (context.inputRoute === "pointer") return tablePointerInput(context, options, target);
+  if (context.inputRoute === "keyboard") return tableKeyboardInput(context, target);
+  return tableCommandInput(context, options, target);
+}
+
+function tablePointerInput(
+  context: UIActionContext,
+  options: TableControllerActionOptions,
+  target: TableActionTarget | undefined,
+): ControllerInput {
+  const pointer = context.pointer;
+  const index = options.index ?? target?.rowIndex;
+  const delta = tablePointerDelta(context, options);
+  return {
+    kind: "pointer",
+    gesture: context.gesture ?? "activate",
+    ...(index === undefined ? {} : { index }),
+    ...(target?.columnIndex === undefined ? {} : { column: target.columnIndex }),
+    ...(target?.rowId === undefined ? {} : { itemId: target.rowId }),
+    ...(target?.columnId === undefined ? {} : { targetId: target.columnId }),
+    ...(delta === undefined ? {} : { delta }),
+    ...(pointer === undefined
+      ? {}
+      : {
+          phase: pointer.phase,
+          modifiers: pointer.modifiers,
+          ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
+        }),
+  };
+}
+
+function tablePointerDelta(
+  context: UIActionContext,
+  options: TableControllerActionOptions,
+): number | undefined {
+  if (context.gesture !== "scroll") return options.delta;
+  if (options.delta !== undefined) return options.delta;
+  const pointer = context.pointer;
+  if (pointer === undefined) return undefined;
+  if (pointer.axis !== undefined && pointer.axis !== "vertical") return undefined;
+  if (pointer.deltaColumn !== undefined && Math.trunc(pointer.deltaColumn) !== 0) return undefined;
+  const raw = pointer.deltaRow ?? pointer.dy;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return undefined;
+  const delta = Math.trunc(raw);
+  return delta === 0 ? undefined : Math.min(65_536, Math.max(-65_536, delta));
+}
+
+function tableKeyboardInput(
+  context: UIActionContext,
+  target: TableActionTarget | undefined,
+): ControllerInput | undefined {
+  const key = context.key ?? context.sequence?.at(-1)?.key ?? "";
+  if (!isActivationKey(key) || target === undefined) return undefined;
+  if (target.cellColumnIndex !== undefined && target.rowId !== undefined) {
+    return {
+      kind: "command",
+      commandId:
+        context.commandId === "table.select-column" ? "table.select-column" : "table.select-cell",
+      index: target.rowIndex,
+      amount: target.cellColumnIndex,
+      itemId: target.rowId,
+      ...(target.columnId === undefined ? {} : { targetId: target.columnId }),
+    };
+  }
+  if (target.columnIndex !== undefined) {
+    return { kind: "command", commandId: "table.select-column", index: target.columnIndex };
+  }
+  if (target.rowIndex !== undefined) {
+    return {
+      kind: "command",
+      commandId: "selection.select",
+      index: target.rowIndex,
+      ...(target.rowId === undefined ? {} : { itemId: target.rowId }),
+    };
+  }
+  return undefined;
+}
+
+function tableCommandInput(
+  context: UIActionContext,
+  options: TableControllerActionOptions,
+  target: TableActionTarget | undefined,
+): ControllerInput {
+  const rawCommandId = options.commandId ?? context.commandId;
+  const commandId = tableCommandId(rawCommandId, target);
+  const index = target?.columnIndex ?? options.index ?? target?.rowIndex;
+  return {
+    kind: "command",
+    commandId,
+    ...(index === undefined ? {} : { index }),
+    ...(target?.cellColumnIndex === undefined
+      ? {}
+      : { amount: options.delta ?? target.cellColumnIndex }),
+    ...(target?.rowId === undefined ? {} : { itemId: target.rowId }),
+    ...(target?.columnId === undefined ? {} : { targetId: target.columnId }),
+    ...(options.delta === undefined ? {} : { amount: options.delta }),
+    ...(options.text === undefined ? {} : { text: options.text }),
+  };
+}
+
+function tableCommandId(commandId: string, target: TableActionTarget | undefined): string {
+  switch (commandId) {
+    case "table.select":
+      return "selection.select";
+    case "table.select-cell":
+    case "table.select-column":
+    case "table.select-row":
+    case "table.toggle":
+    case "table.toggle-select":
+      return commandId;
+    default:
+      return target?.rowIndex !== undefined || target?.columnIndex !== undefined
+        ? "selection.select"
+        : commandId;
+  }
+}
+
+function isActivationKey(key: string): boolean {
+  return key === "Enter" || key === "enter" || key === " " || key === "space";
 }

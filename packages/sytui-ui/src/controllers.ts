@@ -156,7 +156,7 @@ import {
 import type { UIActionContext, UIKey } from "@sytui/jsx";
 import { collectionItemKeys } from "./component-utils.ts";
 import { collectionActionMatches } from "./collection-action-matching.ts";
-import { isTableSnapshot, tableTargetForAction } from "./table-controller-target.ts";
+import { tableControllerInput } from "./table-controller-target.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const DECIMAL_IDENTIFIER = /^(?:0|[1-9][0-9]*)$/u;
@@ -445,9 +445,11 @@ function controllerInput(
   if (approvalInput !== undefined) return approvalInput;
   const queueInput = toastQueueInput(snapshot, context, options);
   if (queueInput !== undefined) return queueInput;
+  const tableInput = tableControllerInput(snapshot, context, options);
+  if (tableInput !== undefined) return tableInput;
   const target = controllerInputTarget(snapshot, context, options);
   if (context.inputRoute === "pointer") {
-    return pointerControllerInput(context, options, target, isTableSnapshot(snapshot));
+    return pointerControllerInput(context, options, target);
   }
   if (context.inputRoute === "keyboard") {
     return keyboardControllerInput(snapshot, context, options, target);
@@ -458,10 +460,6 @@ function controllerInput(
 interface ControllerInputTarget {
   readonly actionIndex: number | undefined;
   readonly treeItemId: string | undefined;
-  readonly tableRowId: string | undefined;
-  readonly tableColumnId: string | undefined;
-  readonly tableColumnIndex: number | undefined;
-  readonly tableCellColumnIndex: number | undefined;
 }
 
 function controllerInputTarget(
@@ -469,9 +467,6 @@ function controllerInputTarget(
   context: UIActionContext,
   options: ControllerActionOptions,
 ): ControllerInputTarget {
-  const tableTarget = isTableSnapshot(snapshot)
-    ? tableTargetForAction(snapshot, context.actionId, context.nodeId)
-    : undefined;
   const selectionIndex = isSelectionSnapshot(snapshot)
     ? selectionIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
@@ -479,14 +474,10 @@ function controllerInputTarget(
     ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
   return {
-    actionIndex: options.index ?? tableTarget?.rowIndex ?? selectionIndex ?? treeIndex,
+    actionIndex: options.index ?? selectionIndex ?? treeIndex,
     treeItemId: isTreeSnapshot(snapshot)
       ? treeItemIdForAction(snapshot, context.actionId, context.nodeId)
       : undefined,
-    tableRowId: tableTarget?.rowId,
-    tableColumnId: tableTarget?.columnId,
-    tableColumnIndex: tableTarget?.columnIndex,
-    tableCellColumnIndex: tableTarget?.cellColumnIndex,
   };
 }
 
@@ -494,7 +485,6 @@ function pointerControllerInput(
   context: UIActionContext,
   options: ControllerActionOptions,
   target: ControllerInputTarget,
-  tableInput = false,
 ): ControllerInput {
   const pointerDelta = pointerDeltaForContext(context, options);
   const pointer = context.pointer;
@@ -510,9 +500,6 @@ function pointerControllerInput(
     gesture: context.gesture ?? "activate",
     ...(commandId === "context-menu.open" ? { sourceId: context.nodeId } : {}),
     ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
-    ...(target.tableColumnIndex === undefined ? {} : { column: target.tableColumnIndex }),
-    ...(target.tableRowId === undefined ? {} : { itemId: target.tableRowId }),
-    ...(target.tableColumnId === undefined ? {} : { targetId: target.tableColumnId }),
     ...(target.treeItemId === undefined || draggingTarget !== undefined
       ? {}
       : { itemId: target.treeItemId }),
@@ -522,8 +509,8 @@ function pointerControllerInput(
       ? {}
       : {
           phase: pointer.phase,
-          ...(!tableInput && target.tableColumnIndex === undefined ? { column: pointer.x } : {}),
-          ...(!tableInput && target.tableRowId === undefined ? { row: pointer.y } : {}),
+          column: pointer.x,
+          row: pointer.y,
           modifiers: pointer.modifiers,
           ...(pointer.pointerId === undefined ? {} : { pointerId: pointer.pointerId }),
         }),
@@ -545,28 +532,6 @@ function keyboardControllerInput(
     (key === "ContextMenu" || (key === "F10" && modifiers?.includes("shift") === true))
   ) {
     return { kind: "command", commandId, sourceId: context.nodeId };
-  }
-  if (
-    isActivationKey(key) &&
-    target.tableCellColumnIndex !== undefined &&
-    target.tableRowId !== undefined
-  ) {
-    return {
-      kind: "command",
-      commandId:
-        context.commandId === "table.select-column" ? "table.select-column" : "table.select-cell",
-      index: target.actionIndex,
-      amount: target.tableCellColumnIndex,
-      itemId: target.tableRowId,
-      ...(target.tableColumnId === undefined ? {} : { targetId: target.tableColumnId }),
-    };
-  }
-  if (isActivationKey(key) && target.tableColumnIndex !== undefined) {
-    return {
-      kind: "command",
-      commandId: "table.select-column",
-      index: target.tableColumnIndex,
-    };
   }
   if (
     isSelectionOrTreeSnapshot(snapshot) &&
@@ -608,20 +573,11 @@ function commandControllerInput(
     commandId: controllerCommandId(
       options.commandId ?? context.commandId,
       snapshot,
-      target.actionIndex ?? target.tableColumnIndex,
+      target.actionIndex,
     ),
     ...(commandId === "context-menu.open" ? { sourceId: context.nodeId } : {}),
-    ...(target.tableColumnIndex === undefined
-      ? target.actionIndex === undefined
-        ? {}
-        : { index: target.actionIndex }
-      : { index: target.tableColumnIndex }),
-    ...(target.tableCellColumnIndex === undefined
-      ? {}
-      : { amount: options.delta ?? target.tableCellColumnIndex }),
-    ...(target.tableRowId === undefined ? {} : { itemId: target.tableRowId }),
-    ...(target.tableColumnId === undefined ? {} : { targetId: target.tableColumnId }),
     ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
+    ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(options.delta === undefined ? {} : { amount: options.delta }),
     ...(options.text === undefined ? {} : { text: options.text }),
     ...(options.column === undefined ? {} : { column: options.column }),
@@ -756,12 +712,6 @@ function controllerCommandId(
     case "list.select":
     case "table.select":
       return "selection.select";
-    case "table.select-cell":
-    case "table.select-column":
-    case "table.select-row":
-    case "table.toggle":
-    case "table.toggle-select":
-      return commandId;
     default:
       if (isSelectionSnapshot(snapshot) && actionIndex !== undefined) return "selection.select";
       if (isTreeSnapshot(snapshot) && actionIndex !== undefined && !commandId.startsWith("tree.")) {
@@ -769,6 +719,10 @@ function controllerCommandId(
       }
       return commandId;
   }
+}
+
+function isActivationKey(key: string): boolean {
+  return key === "Enter" || key === "enter" || key === " " || key === "space";
 }
 
 function isSelectionSnapshot(snapshot: ControllerSnapshot): snapshot is SelectionSnapshot {
@@ -838,10 +792,6 @@ function treeItemIdForAction(
     }
   }
   return undefined;
-}
-
-function isActivationKey(key: string): boolean {
-  return key === "Enter" || key === "enter" || key === " " || key === "space";
 }
 
 function controllerKeyName(key: string): string {
