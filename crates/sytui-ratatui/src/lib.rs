@@ -484,6 +484,10 @@ impl fmt::Display for RatatuiAdapterError {
 
 impl std::error::Error for RatatuiAdapterError {}
 
+fn io_error(error: RatatuiAdapterError) -> io::Error {
+    io::Error::new(io::ErrorKind::Other, error)
+}
+
 /// A stateless complete-buffer translator with caller-supplied frame metadata.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RatatuiCellFrameAdapter {
@@ -775,6 +779,9 @@ impl RatatuiBackend {
     }
 
     /// Set the frame identity used by the next capture.
+    ///
+    /// This is a caller-owned baseline. Successful backend state mutations
+    /// allocate the next identity with checked arithmetic.
     pub fn set_frame_id(&mut self, frame_id: u64) {
         self.adapter.set_frame_id(frame_id);
     }
@@ -819,6 +826,7 @@ impl RatatuiBackend {
                 "backend exceeds the CellFrame cell limit",
             ));
         }
+        self.advance_frame_id()?;
         self.buffer.resize(Rect::new(0, 0, columns, rows));
         self.buffer.reset();
         self.cursor_position = None;
@@ -843,6 +851,17 @@ impl RatatuiBackend {
         });
         self.adapter.translate(&self.buffer, cursor)
     }
+
+    fn advance_frame_id(&mut self) -> Result<(), RatatuiAdapterError> {
+        let next = self.adapter.metadata().frame_id().checked_add(1).ok_or_else(|| {
+            RatatuiAdapterError::new(
+                CellSurfaceErrorKind::LimitExceeded,
+                "CellFrame frame identity is exhausted",
+            )
+        })?;
+        self.adapter.set_frame_id(next);
+        Ok(())
+    }
 }
 
 impl Backend for RatatuiBackend {
@@ -855,6 +874,33 @@ impl Backend for RatatuiBackend {
             if cell.skip {
                 continue;
             }
+            let width = cell.symbol().width();
+            if width > usize::from(self.buffer.area.width).saturating_sub(usize::from(column)) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Ratatui wide cell exceeds the capture buffer",
+                ));
+            }
+            if width > 1 {
+                for offset in 0..width {
+                    let target_column = usize::from(column)
+                        .checked_add(offset)
+                        .and_then(|value| u16::try_from(value).ok());
+                    let Some(target_column) = target_column else {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "Ratatui wide cell exceeds the capture buffer",
+                        ));
+                    };
+                    let Some(target) = next.cell_mut((target_column, row)) else {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "Ratatui wide cell exceeds the capture buffer",
+                        ));
+                    };
+                    target.reset();
+                }
+            }
             let target = next.cell_mut((column, row)).ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -863,8 +909,8 @@ impl Backend for RatatuiBackend {
             })?;
             *target = cell.clone();
         }
+        self.advance_frame_id().map_err(io_error)?;
         self.buffer = next;
-        self.adapter.set_frame_id(self.adapter.metadata().frame_id().saturating_add(1));
         Ok(())
     }
 
@@ -876,11 +922,13 @@ impl Backend for RatatuiBackend {
     }
 
     fn hide_cursor(&mut self) -> io::Result<()> {
+        self.advance_frame_id().map_err(io_error)?;
         self.cursor_visible = false;
         Ok(())
     }
 
     fn show_cursor(&mut self) -> io::Result<()> {
+        self.advance_frame_id().map_err(io_error)?;
         self.cursor_visible = true;
         Ok(())
     }
@@ -897,11 +945,13 @@ impl Backend for RatatuiBackend {
                 "cursor coordinate is outside the capture buffer",
             ));
         }
+        self.advance_frame_id().map_err(io_error)?;
         self.cursor_position = Some(position);
         Ok(())
     }
 
     fn clear(&mut self) -> io::Result<()> {
+        self.advance_frame_id().map_err(io_error)?;
         self.buffer.reset();
         Ok(())
     }
@@ -1330,7 +1380,7 @@ mod tests {
             })
             .expect("draw");
         let frame = terminal.backend().frame().expect("captured frame");
-        assert_eq!(frame.frame_id(), "1");
+        assert_eq!(frame.frame_id(), "3");
         assert_eq!(
             frame.spans().iter().map(OwnerSpan::text).collect::<Vec<_>>()[..5],
             ["h", "e", "l", "l", "o"]
@@ -1351,6 +1401,23 @@ mod tests {
         let frame = terminal.backend().frame().expect("captured frame");
         assert_eq!(frame.spans()[0].text(), "x");
         assert!(matches!(frame.cells()[1], FrameCell::Empty { .. }));
+    }
+
+    #[test]
+    fn terminal_diff_replaces_narrow_cells_before_installing_a_wide_grapheme() {
+        let backend = RatatuiBackend::new(4, 1).expect("backend");
+        let mut terminal = Terminal::new(backend).expect("terminal");
+        terminal
+            .draw(|frame| frame.render_widget(Paragraph::new("ab"), frame.area()))
+            .expect("narrow draw");
+        terminal
+            .draw(|frame| frame.render_widget(Paragraph::new("界"), frame.area()))
+            .expect("wide draw");
+        let frame = terminal.backend().frame().expect("captured frame");
+        assert_eq!(frame.spans()[0].text(), "界");
+        assert_eq!(frame.spans()[0].width(), 2);
+        assert!(matches!(frame.cells()[1], FrameCell::Continuation { .. }));
+        assert!(frame.validate().is_ok());
     }
 
     #[test]
@@ -1378,6 +1445,51 @@ mod tests {
             backend.frame().expect("hidden cursor frame").cursor().map(CursorIntent::visible),
             Some(false)
         );
+    }
+
+    #[test]
+    fn every_successful_backend_state_mutation_gets_a_fresh_frame_id() {
+        let mut backend = RatatuiBackend::new(4, 2).expect("backend");
+        assert_eq!(backend.frame().expect("initial frame").frame_id(), "0");
+        backend.draw(std::iter::empty()).expect("draw");
+        assert_eq!(backend.frame().expect("draw frame").frame_id(), "1");
+        backend.clear().expect("clear");
+        assert_eq!(backend.frame().expect("clear frame").frame_id(), "2");
+        backend.show_cursor().expect("show");
+        assert_eq!(backend.frame().expect("show frame").frame_id(), "3");
+        backend.set_cursor_position(Position { x: 1, y: 1 }).expect("position");
+        assert_eq!(backend.frame().expect("position frame").frame_id(), "4");
+        backend.hide_cursor().expect("hide");
+        assert_eq!(backend.frame().expect("hide frame").frame_id(), "5");
+        backend.resize(2, 1).expect("resize");
+        assert_eq!(backend.frame().expect("resize frame").frame_id(), "6");
+    }
+
+    #[test]
+    fn frame_id_exhaustion_rolls_back_the_requested_mutation() {
+        let mut backend = RatatuiBackend::new(1, 1).expect("backend");
+        backend.set_frame_id(u64::MAX);
+        let before = backend.frame().expect("baseline");
+        let cell = Cell::new("x");
+        let error = backend
+            .draw(std::iter::once((0, 0, &cell)))
+            .expect_err("exhausted frame IDs must fail");
+        assert_eq!(error.kind(), io::ErrorKind::Other);
+        assert_eq!(backend.frame().expect("rollback frame"), before);
+    }
+
+    #[test]
+    fn rejected_wide_draw_rolls_back_covered_cells_and_frame_identity() {
+        let mut backend = RatatuiBackend::new(2, 1).expect("backend");
+        let narrow = Cell::new("a");
+        backend.draw(std::iter::once((0, 0, &narrow))).expect("narrow draw");
+        let before = backend.frame().expect("baseline");
+        let wide = Cell::new("界");
+        let error = backend
+            .draw(std::iter::once((1, 0, &wide)))
+            .expect_err("wide draw must fit before installation");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(backend.frame().expect("rollback frame"), before);
     }
 
     #[test]
