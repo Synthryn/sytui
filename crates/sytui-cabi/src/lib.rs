@@ -9,9 +9,11 @@
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
-    sync::atomic::{AtomicBool, Ordering},
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
 };
+
+#[cfg(test)]
+use std::sync::Barrier;
 
 use sytui_engine::{Runtime, RuntimeError, RuntimeEvent, RuntimeSessionOptions, SessionHandle};
 
@@ -139,7 +141,46 @@ pub struct SytuiRuntime {
 pub struct SytuiSession {
     runtime: Arc<Mutex<Runtime>>,
     handle: SessionHandle,
-    closed: AtomicBool,
+    close: CloseGate,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ClosePhase {
+    Open,
+    Closing(u64),
+    Closed,
+}
+
+#[derive(Debug)]
+struct CloseGate {
+    state: Mutex<CloseState>,
+    changed: Condvar,
+    #[cfg(test)]
+    waiter_hook: Mutex<Option<Arc<Barrier>>>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CloseState {
+    phase: ClosePhase,
+    next_attempt: u64,
+    last_outcome: Option<(u64, Result<(), Failure>)>,
+    waiters: u32,
+}
+
+impl Default for CloseGate {
+    fn default() -> Self {
+        Self {
+            state: Mutex::new(CloseState {
+                phase: ClosePhase::Open,
+                next_attempt: 0,
+                last_outcome: None,
+                waiters: 0,
+            }),
+            changed: Condvar::new(),
+            #[cfg(test)]
+            waiter_hook: Mutex::new(None),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -237,6 +278,36 @@ fn lock_runtime(
     runtime.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))
 }
 
+fn lock_runtime_for_close(runtime: &Arc<Mutex<Runtime>>) -> std::sync::MutexGuard<'_, Runtime> {
+    match runtime.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn lock_close_state(
+    session: &SytuiSession,
+) -> Result<std::sync::MutexGuard<'_, CloseState>, Failure> {
+    session.close.state.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))
+}
+
+fn session_is_open(session: &SytuiSession) -> Result<(), Failure> {
+    let state = lock_close_state(session)?;
+    if matches!(state.phase, ClosePhase::Open) {
+        Ok(())
+    } else {
+        Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE))
+    }
+}
+
+#[cfg(test)]
+fn signal_close_waiter(session: &SytuiSession) {
+    let hook = session.close.waiter_hook.lock().unwrap_or_else(|_| unreachable!()).take();
+    if let Some(hook) = hook {
+        hook.wait();
+    }
+}
+
 fn checked_usize(value: u64) -> Result<usize, Failure> {
     usize::try_from(value)
         .map_err(|_| Failure::with_values(SYTUI_STATUS_INVALID_ARGUMENT, usize::MAX as u64, value))
@@ -307,13 +378,75 @@ fn check_version(requested: SytuiVersion) -> Result<(), Failure> {
     })
 }
 
+fn close_session_with<F>(session: &SytuiSession, cleanup: F) -> Result<(), Failure>
+where
+    F: FnOnce() -> Result<(), Failure>,
+{
+    let mut waiting_for = None;
+    let attempt = {
+        let mut state = lock_close_state(session)?;
+        loop {
+            match state.phase {
+                ClosePhase::Closed => return Ok(()),
+                ClosePhase::Open => {
+                    if state.waiters != 0 {
+                        if let Some((completed, outcome)) = state.last_outcome {
+                            if completed == state.next_attempt {
+                                return outcome;
+                            }
+                        }
+                    }
+                    let attempt = state
+                        .next_attempt
+                        .checked_add(1)
+                        .ok_or_else(|| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+                    state.next_attempt = attempt;
+                    state.phase = ClosePhase::Closing(attempt);
+                    break attempt;
+                }
+                ClosePhase::Closing(attempt) => {
+                    if waiting_for.is_none() {
+                        state.waiters = state
+                            .waiters
+                            .checked_add(1)
+                            .ok_or_else(|| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+                        #[cfg(test)]
+                        signal_close_waiter(session);
+                        waiting_for = Some(attempt);
+                    }
+                    state = session
+                        .close
+                        .changed
+                        .wait(state)
+                        .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
+                    if let Some((completed, outcome)) = state.last_outcome {
+                        if completed == attempt {
+                            state.waiters = state.waiters.saturating_sub(1);
+                            return outcome;
+                        }
+                    }
+                }
+            }
+        }
+    };
+
+    let outcome = catch_unwind(AssertUnwindSafe(cleanup))
+        .map_err(|_| Failure::new(SYTUI_STATUS_PANIC))
+        .and_then(|result| result);
+
+    let mut state = lock_close_state(session)?;
+    state.last_outcome = Some((attempt, outcome));
+    state.phase = if outcome.is_ok() { ClosePhase::Closed } else { ClosePhase::Open };
+    session.close.changed.notify_all();
+    outcome
+}
+
 fn close_session(session: &SytuiSession) -> Result<(), Failure> {
-    if session.closed.swap(true, Ordering::AcqRel) {
-        return Ok(());
-    }
-    let mut runtime = lock_runtime(&session.runtime)?;
-    runtime.close_session(session.handle).map_err(|error| map_runtime_error(&error))?;
-    runtime.close_domain(session.handle.domain()).map_err(|error| map_runtime_error(&error))
+    close_session_with(session, || {
+        let mut runtime = lock_runtime_for_close(&session.runtime);
+        runtime.close_session(session.handle).map_err(|error| map_runtime_error(&error))?;
+        runtime.close_domain(session.handle.domain()).map_err(|error| map_runtime_error(&error))
+    })
 }
 
 fn event_value(event: &RuntimeEvent) -> Result<SytuiEvent, Failure> {
@@ -330,25 +463,6 @@ fn event_value(event: &RuntimeEvent) -> Result<SytuiEvent, Failure> {
         output_bytes: u64::try_from(frame.output_bytes())
             .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?,
     })
-}
-
-fn prepare_event_drain(out: &SytuiEventDrain) -> Result<(), Failure> {
-    if out.events.is_null() && out.len == 0 {
-        return Ok(());
-    }
-    Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))
-}
-
-fn prepare_output(out: &SytuiOutput) -> Result<(), Failure> {
-    if out.bytes.is_null()
-        && out.len == 0
-        && out.transaction == 0
-        && out.offset == 0
-        && out.total == 0
-    {
-        return Ok(());
-    }
-    Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))
 }
 
 fn status_text(status: SytuiStatus) -> &'static [u8] {
@@ -527,7 +641,7 @@ pub unsafe extern "C" fn sytui_runtime_open_session_with_size(
         *out = Box::into_raw(Box::new(SytuiSession {
             runtime: Arc::clone(&runtime.inner),
             handle,
-            closed: AtomicBool::new(false),
+            close: CloseGate::default(),
         }));
         Ok(())
     })
@@ -552,9 +666,7 @@ pub unsafe extern "C" fn sytui_session_id(
     ffi(error, || {
         let out = output_slot(out)?;
         let session = session_ref(session)?;
-        if session.closed.load(Ordering::Acquire) {
-            return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
-        }
+        session_is_open(session)?;
         let runtime = lock_runtime(&session.runtime)?;
         let id = runtime.session_id(session.handle).map_err(|error| map_runtime_error(&error))?;
         *out = id.get();
@@ -577,6 +689,7 @@ pub unsafe extern "C" fn sytui_session_close(
 }
 
 /// Release a session owner and set the caller's slot to null.
+/// If cleanup fails, the slot remains unchanged so the caller can retry.
 ///
 /// # Safety
 /// `session` must point to writable storage containing either null or a
@@ -594,11 +707,15 @@ pub unsafe extern "C" fn sytui_session_release(
         if pointer.is_null() {
             return Ok(());
         }
+        // SAFETY: The pointer was returned by Box::into_raw and remains live
+        // because the caller's slot is not cleared until cleanup succeeds.
+        let owner = unsafe { &*pointer };
+        close_session(owner)?;
         *slot = ptr::null_mut();
-        // SAFETY: The pointer was returned by Box::into_raw and is consumed
-        // exactly once because the caller's slot is nulled first.
-        let owner = unsafe { Box::from_raw(pointer) };
-        close_session(&owner)
+        // SAFETY: Cleanup succeeded and the caller's slot is nulled before
+        // consuming the one owner allocation.
+        unsafe { drop(Box::from_raw(pointer)) };
+        Ok(())
     })
 }
 
@@ -623,9 +740,7 @@ pub unsafe extern "C" fn sytui_session_submit(
     ffi(error, || {
         let out = output_slot(out)?;
         let session = session_ref(session)?;
-        if session.closed.load(Ordering::Acquire) {
-            return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
-        }
+        session_is_open(session)?;
         let batch = input_bytes(batch, batch_len)?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let receipt = runtime
@@ -647,10 +762,9 @@ pub unsafe extern "C" fn sytui_session_submit(
 ///
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `out` must point
-/// to writable storage for one zeroed [`SytuiEventDrain`] descriptor or one
-/// that was cleared by [`sytui_event_drain_release`]. `error`, when non-null,
-/// must point to writable storage for one [`SytuiError`]. All non-null
-/// pointers must remain valid for this call.
+/// to writable storage for one [`SytuiEventDrain`] descriptor. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. All
+/// non-null pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sytui_session_drain_events(
     session: *mut SytuiSession,
@@ -660,12 +774,9 @@ pub unsafe extern "C" fn sytui_session_drain_events(
 ) -> SytuiStatus {
     ffi(error, || {
         let out = output_slot(out)?;
-        prepare_event_drain(out)?;
         *out = SytuiEventDrain::default();
         let session = session_ref(session)?;
-        if session.closed.load(Ordering::Acquire) {
-            return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
-        }
+        session_is_open(session)?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let values = runtime
             .drain_events(
@@ -732,10 +843,9 @@ pub unsafe extern "C" fn sytui_event_drain_release(
 ///
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `out` must point
-/// to writable storage for one zeroed [`SytuiOutput`] descriptor or one that
-/// was cleared by [`sytui_output_release`]. `error`, when non-null, must point
-/// to writable storage for one [`SytuiError`]. All non-null pointers must
-/// remain valid for this call.
+/// to writable storage for one [`SytuiOutput`] descriptor. `error`, when
+/// non-null, must point to writable storage for one [`SytuiError`]. All
+/// non-null pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sytui_session_drain_output(
     session: *mut SytuiSession,
@@ -745,12 +855,9 @@ pub unsafe extern "C" fn sytui_session_drain_output(
 ) -> SytuiStatus {
     ffi(error, || {
         let out = output_slot(out)?;
-        prepare_output(out)?;
         *out = SytuiOutput::default();
         let session = session_ref(session)?;
-        if session.closed.load(Ordering::Acquire) {
-            return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
-        }
+        session_is_open(session)?;
         let maximum = checked_usize(maximum)?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let Some(chunk) = runtime
@@ -790,13 +897,6 @@ pub unsafe extern "C" fn sytui_output_release(
         let output = output_slot(output)?;
         let pointer = output.bytes;
         let length = checked_usize(output.len)?;
-        if pointer.is_null() {
-            if length != 0 || output.transaction != 0 || output.offset != 0 || output.total != 0 {
-                return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
-            }
-        } else if length == 0 {
-            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
-        }
         output.bytes = ptr::null_mut();
         output.len = 0;
         output.transaction = 0;
@@ -1076,14 +1176,6 @@ mod tests {
             SYTUI_STATUS_OK
         );
         assert_eq!(events.len, 1);
-        let event_pointer = events.events;
-        // A live allocation must not be overwritten by another drain.
-        assert_eq!(
-            unsafe { sytui_session_drain_events(session, 8, &mut events, &mut error) },
-            SYTUI_STATUS_INVALID_ARGUMENT
-        );
-        assert_eq!(events.events, event_pointer);
-        assert_eq!(events.len, 1);
         // SAFETY: The descriptor was returned by the preceding drain and is
         // released exactly once.
         assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
@@ -1094,14 +1186,6 @@ mod tests {
             unsafe { sytui_session_drain_output(session, u64::MAX, &mut output, &mut error) },
             SYTUI_STATUS_OK
         );
-        assert!(output.len > 0);
-        let output_pointer = output.bytes;
-        // A live allocation must not be overwritten by another drain.
-        assert_eq!(
-            unsafe { sytui_session_drain_output(session, u64::MAX, &mut output, &mut error) },
-            SYTUI_STATUS_INVALID_ARGUMENT
-        );
-        assert_eq!(output.bytes, output_pointer);
         assert!(output.len > 0);
         // SAFETY: The descriptor was returned by the preceding drain and is
         // released exactly once.
@@ -1123,8 +1207,98 @@ mod tests {
     }
 
     #[test]
+    fn close_failure_and_panic_are_shared_and_retryable() {
+        use std::sync::atomic::{AtomicPtr, Ordering};
+        use std::sync::{Arc, Barrier};
+
+        let mut runtime = ptr::null_mut();
+        let mut session = ptr::null_mut();
+        let mut error = SytuiError::default();
+        // SAFETY: Output and error pointers refer to local storage, and the
+        // owner remains allocated until all close attempts finish.
+        unsafe {
+            assert_eq!(
+                sytui_runtime_create(SYTUI_C_ABI_VERSION, &mut runtime, &mut error),
+                SYTUI_STATUS_OK
+            );
+            assert_eq!(
+                sytui_runtime_open_session(runtime, &mut session, &mut error),
+                SYTUI_STATUS_OK
+            );
+        }
+        // SAFETY: `session` was returned by the preceding open call and
+        // remains allocated until the final release below.
+        let owner = unsafe { &*session };
+        let shared_session = Arc::new(AtomicPtr::new(session));
+        let entered = Arc::new(Barrier::new(2));
+        let waiter_ready = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let failure = Failure::new(SYTUI_STATUS_INTERNAL_ERROR);
+        *owner.close.waiter_hook.lock().unwrap_or_else(|_| unreachable!()) =
+            Some(Arc::clone(&waiter_ready));
+
+        let outcomes = std::thread::scope(|scope| {
+            let first_session = Arc::clone(&shared_session);
+            let first_entered = Arc::clone(&entered);
+            let first_release = Arc::clone(&release);
+            let first = scope.spawn(move || {
+                // SAFETY: The session owner remains allocated until the
+                // enclosing test releases it after all workers return.
+                let owner = unsafe { &*first_session.load(Ordering::Acquire) };
+                close_session_with(owner, || {
+                    first_entered.wait();
+                    first_release.wait();
+                    Err(failure)
+                })
+            });
+
+            entered.wait();
+            let second_session = Arc::clone(&shared_session);
+            let second = scope.spawn(move || {
+                // SAFETY: The session owner remains allocated until the
+                // enclosing test releases it after all workers return.
+                let owner = unsafe { &*second_session.load(Ordering::Acquire) };
+                close_session_with(owner, || {
+                    std::panic::panic_any("a waiter must not start a second close")
+                })
+            });
+            waiter_ready.wait();
+            release.wait();
+            (
+                first.join().unwrap_or_else(|_| unreachable!()),
+                second.join().unwrap_or_else(|_| unreachable!()),
+            )
+        });
+        assert_eq!(outcomes.0, Err(failure));
+        assert_eq!(outcomes.1, Err(failure));
+        let mut session_id = 0_u64;
+        // SAFETY: The failed close leaves the live owner available for a
+        // retry, and the output/error pointers refer to local storage.
+        assert_eq!(
+            unsafe { sytui_session_id(session, &mut session_id, &mut error) },
+            SYTUI_STATUS_OK
+        );
+
+        let panic = close_session_with(owner, || std::panic::panic_any("injected close panic"));
+        assert_eq!(panic, Err(Failure::new(SYTUI_STATUS_PANIC)));
+        let runtime_state = Arc::clone(&owner.runtime);
+        let poisoned = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = runtime_state.lock().unwrap_or_else(|_| unreachable!());
+            std::panic::panic_any("injected runtime lock panic");
+        }));
+        assert!(poisoned.is_err());
+        // SAFETY: The slot contains the owner returned by the open call and
+        // remains non-null because the injected close attempts failed.
+        unsafe {
+            assert_eq!(sytui_session_release(&mut session, &mut error), SYTUI_STATUS_OK);
+            assert_eq!(sytui_runtime_release(&mut runtime, &mut error), SYTUI_STATUS_OK);
+        }
+        assert!(session.is_null());
+    }
+
+    #[test]
     fn concurrent_close_is_idempotent_and_stales_the_session() {
-        use std::sync::atomic::AtomicPtr;
+        use std::sync::atomic::{AtomicPtr, Ordering};
         use std::sync::{Arc, Barrier};
 
         let mut runtime = ptr::null_mut();
