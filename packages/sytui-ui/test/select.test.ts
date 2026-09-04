@@ -246,6 +246,29 @@ describe("@sytui/ui select", () => {
     expect(list.children).toHaveLength(3);
   });
 
+  it("keeps rich grouped multi-select windows bounded around the active option", () => {
+    const select = Select({
+      id: "large-rich",
+      items: Array.from({ length: 100 }, (_, index) => ({
+        id: `option-${index}`,
+        label: `Option ${index}`,
+        group: "Options",
+      })),
+      selectedIds: ["option-50"],
+      multiple: true,
+      typeahead: true,
+      maxVisibleItems: 3,
+      open: true,
+    });
+    const scene = projectUi(select);
+    const options = scene.nodes.filter((node) => node.semantics?.role === "option");
+    expect(options).toHaveLength(3);
+    expect(options.filter((node) => node.semantics?.state.selected)).toHaveLength(1);
+    expect(
+      options.find((node) => node.semantics?.name === "Option 50")?.style.interaction.focusable,
+    ).toBe(true);
+  });
+
   it.each([20, 40, 80, 120])("keeps the select render bounded at %i columns", (columns) => {
     const rendered = requireRender(
       renderNative(

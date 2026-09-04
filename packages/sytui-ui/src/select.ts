@@ -110,6 +110,7 @@ interface SelectModel {
   readonly items: readonly NormalizedSelectItem[];
   readonly listItems: ListProps["items"];
   readonly menuItems: readonly MenuItem[];
+  readonly activeId: UIKey | undefined;
   readonly selectedId: UIKey | undefined;
   readonly selectedIds: readonly string[];
   readonly selectionMode: "single" | "multiple";
@@ -215,6 +216,7 @@ function selectModel(options: {
       options.selectCommandId,
       selectionMode === "multiple",
     ),
+    activeId: selection?.activeId ?? effectiveSelectedIds[0],
     selectedId: effectiveSelectedIds[0],
     selectedIds: effectiveSelectedIds,
     selectionMode,
@@ -425,6 +427,7 @@ function renderOptions(
           controller,
           emptyLabel,
           navigation: true,
+          maxVisibleItems: model.maxVisibleItems,
           typeahead: model.typeahead,
           role: "listbox",
           partStyles: {

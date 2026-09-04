@@ -235,6 +235,8 @@ export interface MenuProps extends UICommonProps {
   readonly loading?: boolean;
   /** Adds arrow/Home/End routes to the active menu item. */
   readonly navigation?: boolean;
+  /** Maximum number of actionable rows materialized around the active item. */
+  readonly maxVisibleItems?: number;
   /** Optional headless menu selection state. */
   readonly controller?: SelectionController;
   readonly selectCommandId?: string;
