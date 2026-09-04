@@ -25,6 +25,25 @@ interface LabelSafetyIndex {
   readonly visible: Uint32Array;
 }
 
+interface LinkCollection {
+  readonly links: readonly LinkSpan[];
+  readonly remainderStart?: number;
+}
+
+interface LinkCollectionState {
+  readonly links: LinkSpan[];
+  readonly starts: number[];
+  readonly offsets: number[];
+  readonly cleanedParts: string[];
+  cleanedLength: number;
+  remainderStart: number | undefined;
+}
+
+interface ParenthesisIndex {
+  readonly nextLower: Int32Array;
+  readonly overflow: boolean;
+}
+
 /** Optional deterministic accounting for the bounded link-index construction. */
 export interface InlineParseMetrics {
   scanWork: number;
@@ -32,11 +51,11 @@ export interface InlineParseMetrics {
 
 /** Parse inline Markdown in one bounded source scan plus bounded token materialization. */
 export function parseInline(source: string, metrics?: InlineParseMetrics): readonly InlineToken[] {
-  const links = collectLinkSpans(source, metrics);
+  const collected = collectLinkSpans(source, metrics);
   const tokens: InlineToken[] = [];
   let cursor = 0;
   while (cursor < source.length && tokens.length < MAX_MARKDOWN_INLINE_NODES) {
-    const next = nextToken(source, cursor, links);
+    const next = nextToken(source, cursor, collected.links, collected.remainderStart);
     if (next === null) {
       appendText(tokens, source.slice(cursor));
       break;
@@ -60,6 +79,7 @@ function nextToken(
   source: string,
   from: number,
   links: readonly LinkSpan[],
+  remainderStart: number | undefined,
 ): { readonly end: number; readonly start: number; readonly token: InlineToken } | null {
   let best: { readonly end: number; readonly start: number; readonly token: InlineToken } | null =
     null;
@@ -82,6 +102,13 @@ function nextToken(
       best = { end: link.end, start: link.start, token };
       break;
     }
+  }
+  if (remainderStart !== undefined && remainderStart >= from && remainderStart < source.length) {
+    best = earlierToken(best, {
+      end: source.length,
+      start: remainderStart,
+      token: { kind: "text", text: source.slice(remainderStart) },
+    });
   }
   const code = delimitedAt(source, from, "`");
   if (code !== null && (best === null || code.start < best.start)) best = code;
@@ -123,64 +150,65 @@ function materializeLink(source: string, link: LinkSpan): InlineToken | null {
   };
 }
 
-function collectLinkSpans(
-  source: string,
-  metrics: InlineParseMetrics | undefined,
-): readonly LinkSpan[] {
-  if (!source.includes("[") || !source.includes("](")) return [];
-  const nextLower = buildNextLowerParenIndex(source);
-  const links: LinkSpan[] = [];
-  const starts: number[] = [];
-  const offsets: number[] = [];
-  const cleanedParts: string[] = [];
-  let cleanedLength = 0;
+function collectLinkSpans(source: string, metrics: InlineParseMetrics | undefined): LinkCollection {
+  if (!source.includes("[") || !source.includes("](")) return { links: [] };
+  const parenthesis = buildNextLowerParenIndex(source, metrics);
+  if (parenthesis.overflow) {
+    return { links: [], remainderStart: 0 };
+  }
+  const state: LinkCollectionState = {
+    links: [],
+    starts: [],
+    offsets: [],
+    cleanedParts: [],
+    cleanedLength: 0,
+    remainderStart: undefined,
+  };
 
   for (let index = 0; index < source.length; index += 1) {
     account(metrics);
     const character = source[index] ?? "";
     if (character === "]" && source[index + 1] === "(") {
-      addLinkSpans(
-        source,
-        index,
-        nextLower,
-        starts,
-        offsets,
-        cleanedParts,
-        cleanedLength,
-        links,
-        metrics,
-      );
-      starts.length = 0;
-      offsets.length = 0;
-      cleanedParts.length = 0;
-      cleanedLength = 0;
+      addLinkSpans(source, index, parenthesis.nextLower, state, metrics);
+      if (state.remainderStart !== undefined) break;
+      state.starts.length = 0;
+      state.offsets.length = 0;
+      state.cleanedParts.length = 0;
+      state.cleanedLength = 0;
       index += 1;
       continue;
     }
     if (character === "[") {
-      starts.push(index);
-      offsets.push(cleanedLength + 1);
+      if (state.starts.length >= MAX_MARKDOWN_INLINE_NODES) {
+        state.remainderStart = index;
+        break;
+      }
+      state.starts.push(index);
+      state.offsets.push(state.cleanedLength + 1);
     }
-    if (starts.length > 0 && !isLabelMarker(character)) {
-      cleanedParts.push(character);
-      cleanedLength += 1;
+    if (state.starts.length > 0 && !isLabelMarker(character)) {
+      if (state.cleanedParts.length >= MAX_MARKDOWN_INLINE_NODES) {
+        state.remainderStart = state.starts[0] ?? index;
+        break;
+      }
+      state.cleanedParts.push(character);
+      state.cleanedLength += 1;
     }
   }
-  return Object.freeze(links);
+  return {
+    links: Object.freeze(state.links),
+    ...(state.remainderStart === undefined ? {} : { remainderStart: state.remainderStart }),
+  };
 }
 
 function addLinkSpans(
   source: string,
   labelEnd: number,
   nextLower: Int32Array,
-  starts: readonly number[],
-  offsets: readonly number[],
-  cleanedParts: readonly string[],
-  cleanedLength: number,
-  links: LinkSpan[],
+  state: LinkCollectionState,
   metrics: InlineParseMetrics | undefined,
 ): void {
-  if (starts.length === 0) return;
+  if (state.starts.length === 0) return;
   const hrefStart = labelEnd + 2;
   const lower = nextLower[hrefStart] ?? -1;
   const closed = lower > hrefStart && source[lower - 1] === ")";
@@ -193,16 +221,20 @@ function addLinkSpans(
     isSafeHyperlinkUri(source.slice(href.start, href.end)) &&
     href.end > href.start;
   if (href !== null) account(metrics, href.end - href.start);
-  const cleaned = cleanedParts.join("");
-  if (cleaned.length !== cleanedLength) return;
+  const cleaned = state.cleanedParts.join("");
+  if (cleaned.length !== state.cleanedLength) return;
   const safety = createLabelSafetyIndex(cleaned, metrics);
-  for (let index = 0; index < starts.length; index += 1) {
-    const start = starts[index];
-    const offset = offsets[index];
+  for (let index = 0; index < state.starts.length; index += 1) {
+    const start = state.starts[index];
+    const offset = state.offsets[index];
     account(metrics);
     if (start === undefined || offset === undefined) continue;
     const image = source[start - 1] === "!";
-    links.push({
+    if (state.links.length >= MAX_MARKDOWN_INLINE_NODES) {
+      state.remainderStart = start;
+      return;
+    }
+    state.links.push({
       end: spanEnd,
       hrefEnd: href?.end ?? hrefStart,
       hrefStart: href?.start ?? hrefStart,
@@ -212,10 +244,14 @@ function addLinkSpans(
       safe: !image && safeHref && safeLabelAt(cleaned, safety, offset),
       start,
     });
+    if (state.links.length >= MAX_MARKDOWN_INLINE_NODES) {
+      state.remainderStart = spanEnd;
+      return;
+    }
   }
 }
 
-function buildNextLowerParenIndex(source: string, metrics?: InlineParseMetrics): Int32Array {
+function buildNextLowerParenIndex(source: string, metrics?: InlineParseMetrics): ParenthesisIndex {
   const balances = new Int32Array(source.length + 1);
   let balance = 0;
   for (let index = 0; index < source.length; index += 1) {
@@ -236,18 +272,26 @@ function buildNextLowerParenIndex(source: string, metrics?: InlineParseMetrics):
 
   const nextLower = new Int32Array(source.length + 1);
   nextLower.fill(-1);
-  const stack: number[] = [];
+  const stack = new Int32Array(MAX_MARKDOWN_INLINE_NODES);
+  let stackLength = 0;
+  let overflow = false;
   for (let index = source.length; index >= 0; index -= 1) {
     account(metrics);
-    while (stack.length > 0) {
-      const top = stack.at(-1);
+    if (overflow) continue;
+    while (stackLength > 0) {
+      const top = stack[stackLength - 1];
       if (top === undefined || balances[top] < balances[index]) break;
-      stack.pop();
+      stackLength -= 1;
     }
-    nextLower[index] = stack.at(-1) ?? -1;
-    stack.push(index);
+    nextLower[index] = stackLength === 0 ? -1 : (stack[stackLength - 1] ?? -1);
+    if (stackLength >= stack.length) {
+      overflow = true;
+      continue;
+    }
+    stack[stackLength] = index;
+    stackLength += 1;
   }
-  return nextLower;
+  return { nextLower, overflow };
 }
 
 function trimmedSpan(

@@ -5,7 +5,11 @@ import { type UIElement, type UIPropValue } from "@sytui/jsx";
 import { Markdown } from "../src/markdown.ts";
 import { parseInline } from "../src/markdown-inline.ts";
 import { parseMarkdown } from "../src/markdown-parser.ts";
-import { MAX_MARKDOWN_SOURCE_LENGTH, MarkdownController } from "../src/markdown-stream.ts";
+import {
+  MAX_MARKDOWN_INLINE_NODES,
+  MAX_MARKDOWN_SOURCE_LENGTH,
+  MarkdownController,
+} from "../src/markdown-stream.ts";
 
 function renderAt(element: UIElement, columns: number) {
   const rendered = renderNative(element, {
@@ -146,5 +150,19 @@ describe("bounded Markdown parser and projector", () => {
       "[unclosed](https://example.test/docs";
 
     expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
+  });
+
+  it("bounds link candidates and keeps the unindexed remainder literal", () => {
+    const source = Array.from(
+      { length: 300 },
+      (_, index) => "[x" + String(index) + "](https://example.test/" + String(index) + ")",
+    ).join("");
+    const metrics = { scanWork: 0 };
+    const tokens = parseInline(source, metrics);
+
+    expect(tokens.filter((token) => token.kind === "link")).toHaveLength(MAX_MARKDOWN_INLINE_NODES);
+    expect(tokens.at(-1)?.kind).toBe("text");
+    expect(tokens.at(-1)?.text).toContain("[x256]");
+    expect(metrics.scanWork).toBeGreaterThanOrEqual(source.length * 2);
   });
 });
