@@ -6,6 +6,7 @@ import {
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
+import { graphemeMetrics } from "@sytui/controllers";
 import { createActionBinding } from "./actions.ts";
 import {
   cells,
@@ -232,7 +233,9 @@ function boundedInteger(value: number | undefined, fallback: number): number {
 }
 
 function boundedTextWidth(value: string): number {
-  return Math.min(MAX_TABLE_COLUMN_WIDTH, Math.max(1, value.length));
+  const metrics = graphemeMetrics(value);
+  const width = metrics.widths.reduce((sum, clusterWidth) => sum + clusterWidth, 0);
+  return Math.min(MAX_TABLE_COLUMN_WIDTH, Math.max(1, width));
 }
 
 export function tableTrackLength(
@@ -247,19 +250,28 @@ function tableResolvedWidths(
   viewportWidth: number,
 ): readonly number[] {
   const fixed = columns.reduce((sum, entry) => sum + (entry.layout.width ?? 0), 0);
-  const flex = columns.reduce(
-    (sum, entry) => sum + (entry.layout.width === undefined ? entry.layout.flex : 0),
-    0,
-  );
   const remainder = Math.max(0, viewportWidth - fixed);
-  const unit = flex > 0 ? Math.floor(remainder / flex) : 0;
-  let extra = flex > 0 ? remainder - unit * flex : 0;
-  return columns.map((entry) => {
-    if (entry.layout.width !== undefined) return entry.layout.width;
-    const width = Math.max(1, unit * entry.layout.flex + (extra > 0 ? 1 : 0));
-    if (extra > 0) extra -= entry.layout.flex;
-    return width;
+  const flexible = columns
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.layout.width === undefined);
+  if (flexible.length === 0) return columns.map((entry) => entry.layout.width ?? 0);
+  const totalWeight = flexible.reduce((sum, { entry }) => sum + entry.layout.flex, 0);
+  const allocations = new Map<number, number>();
+  let allocated = 0;
+  const ranked = flexible.map(({ entry, index }) => {
+    const exact = (remainder * entry.layout.flex) / totalWeight;
+    const whole = Math.floor(exact);
+    allocations.set(index, whole);
+    allocated += whole;
+    return { fraction: exact - whole, index };
   });
+  ranked.sort((left, right) => right.fraction - left.fraction || left.index - right.index);
+  for (let index = 0; index < remainder - allocated; index += 1) {
+    const target = ranked[index % ranked.length];
+    if (target !== undefined)
+      allocations.set(target.index, (allocations.get(target.index) ?? 0) + 1);
+  }
+  return columns.map((entry, index) => entry.layout.width ?? allocations.get(index) ?? 0);
 }
 
 export function tableStickyRegions(
@@ -392,8 +404,8 @@ export function tableRowCell(
             )
           : selectionCell(text, cellLabel, style, id, rowNodeId === undefined ? [] : [rowNodeId])
         : tableSelectionCell(
-            tableCellChild(value, text, compact, column.label),
-            text,
+            tableCellChild(value, text),
+            isRichTableCell(value) ? tableCellText(value) : text,
             cellLabel,
             style,
             compact ? compactWidth : layout.resolvedWidth,
@@ -403,7 +415,7 @@ export function tableRowCell(
           );
     return applyPartStyle(selectedCell, cellPartStyle);
   }
-  const cell = tableCellChild(value, text, compact, column.label);
+  const cell = tableCellChild(value, text);
   if (layout.align === "left" && !isRichTableCell(value)) {
     return Text({
       ...(id === undefined ? {} : { id }),
@@ -485,21 +497,16 @@ function isTableRichCell(value: TableCell): value is TableRichCell {
   );
 }
 
-export function tableCellChild(
-  value: TableCell,
-  fallback: string,
-  compact = false,
-  label = "cell",
-): UIChild {
+export function tableCellChild(value: TableCell, fallback: string): UIChild {
   if (!isRichTableCell(value)) return fallback;
   if (isTableRichCell(value)) {
     const content = value.content;
-    if (content !== undefined) return compact ? [Text({ text: `${label}:` }), content] : content;
+    if (content !== undefined) return content;
     const explicit = value.text ?? value.value;
     const text = explicit === undefined || explicit === null ? fallback : String(explicit);
-    return compact ? `${label}: ${text}` : text;
+    return text;
   }
-  return compact ? [Text({ text: `${label}:` }), value] : value;
+  return value;
 }
 
 function alignedTableText(text: UIElement, align: "left" | "center" | "right"): UIElement {
@@ -539,15 +546,17 @@ function tableSelectionCell(
       : isRichTableCell(content)
         ? NativeView(
             cleanProps({
-              children: [Text({ text: `${label}:` }), content],
+              children: content,
               style: { layout: { direction: "row", width: cells(contentWidth), overflow: "clip" } },
             }),
           )
         : Text({ text, label, style: { layout: { width: cells(contentWidth) } } });
+  const alignedContent =
+    align === "left" ? selectedContent : alignedTableChild(selectedContent, align);
   return NativeView(
     cleanProps({
       ...(id === undefined ? {} : { id }),
-      children: [selectionMarker(), alignedTableChild(selectedContent, align)],
+      children: [selectionMarker(), alignedContent],
       style: mergeLayout(undefined, { ...style, direction: "row", height: cells(1) }),
       semantics: withRole(withRelationships(undefined, relationships), "cell", label),
     }),

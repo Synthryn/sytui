@@ -5,6 +5,7 @@ import { resolveViewportElement, type UIElement } from "@sytui/jsx";
 import { List, Table, Text } from "../src/index.ts";
 
 const VIEWPORTS = [20, 40] as const;
+const RICH_VIEWPORT_COLUMNS = { wide: 80, compact: 20 } as const;
 const EXPECTED_LIVE_LAYOUT: Readonly<
   Record<
     (typeof VIEWPORTS)[number],
@@ -49,6 +50,18 @@ function childAt(element: UIElement, index: number): UIElement {
 
 function tableBodyAt(element: UIElement): UIElement {
   return childAt(element, 1);
+}
+
+function textValues(element: UIElement): readonly string[] {
+  const value = element.props.text;
+  return [
+    ...(typeof value === "string" ? [value] : []),
+    ...element.children.flatMap((child) => textValues(child)),
+  ];
+}
+
+function includesElement(root: UIElement, target: UIElement): boolean {
+  return root === target || root.children.some((child) => includesElement(child, target));
 }
 
 function tableRowAt(element: UIElement, index: number): UIElement {
@@ -471,6 +484,51 @@ describe("@sytui/ui responsive table", () => {
     });
   });
 
+  it("allocates weighted flex tracks proportionally and consumes the viewport remainder", () => {
+    const table = Table({
+      id: "weighted-table",
+      viewportColumns: 42,
+      stickyHeader: true,
+      stickyColumns: 1,
+      columns: [
+        { id: "wide", label: "wide", flex: 2 },
+        { id: "narrow", label: "narrow", flex: 1 },
+      ],
+      rows: [{ id: "row", cells: ["wide", "narrow"] }],
+    });
+    const header = childAt(table, 0);
+    expect(header.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 28 } },
+    });
+    expect(header.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 14 } },
+    });
+    expect([28, 14].reduce((sum, width) => sum + width, 0)).toBe(42);
+  });
+
+  it("derives content widths from grapheme cell widths", () => {
+    const table = Table({
+      id: "unicode-table",
+      viewportColumns: 80,
+      columns: [
+        { id: "combining", label: "a", width: "content" },
+        { id: "cjk", label: "b", width: "content" },
+        { id: "emoji", label: "c", width: "content" },
+      ],
+      rows: [{ id: "row", cells: ["e\u0301", "界", "👩‍💻"] }],
+    });
+    const row = tableRowAt(table, 0);
+    expect(row.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+    expect(row.children[1]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+    expect(row.children[2]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+  });
+
   it("uses grow spacers for deterministic center and right alignment", () => {
     const table = Table({
       id: "aligned-table",
@@ -627,6 +685,24 @@ describe("@sytui/ui responsive table", () => {
     });
     expect(cell?.children[0]?.children[0]?.props.text).toBe("rich value");
   });
+
+  it.each(["wide", "compact"] as const)(
+    "keeps selected rich cells free of synthesized labels in %s layouts",
+    (mode) => {
+      const rich = Text({ text: "rich" });
+      const table = Table({
+        id: `selected-rich-${mode}`,
+        viewportColumns: RICH_VIEWPORT_COLUMNS[mode],
+        selectedId: "row",
+        columns: [{ id: "name", label: "name", width: 12 }],
+        rows: [{ id: "row", cells: [rich] }],
+      });
+      const cell = childAt(tableRowAt(table, 0), 0);
+      expect(textValues(cell)).not.toContain("name:");
+      expect(textValues(cell)).toContain("rich");
+      expect(includesElement(cell, rich)).toBe(true);
+    },
+  );
 
   it("defers omitted width to the renderer-owned viewport factory", () => {
     const table = Table({
