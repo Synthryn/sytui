@@ -28,3 +28,18 @@ registry.dispatch_events(encoded_events)
 handle.cancel()  # also removes queued events for this token
 registry.close()
 ```
+
+An optional asyncio wake path schedules the same bounded FIFO drain on a
+running loop. The loop thread remains the only callback thread; producers may
+enqueue from another Python thread. `disable_asyncio()` cancels a queued wake,
+and omitting it leaves the synchronous `dispatch`/`drain` path unchanged.
+
+```python
+import asyncio
+
+async def consume():
+    registry.enable_asyncio()
+    registry.enqueue(encoded_events)
+    await asyncio.sleep(0)  # the scheduled bounded drain runs here
+    registry.disable_asyncio()
+```

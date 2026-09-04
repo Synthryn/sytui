@@ -202,6 +202,15 @@ impl Session {
 
     fn close_inner(&mut self) -> Result<(), RuntimeError> {
         CallbackRegistry::close_state(&self.callbacks);
+        self.close_runtime()
+    }
+
+    fn close_inner_with_python(&mut self, py: Python<'_>) -> Result<(), RuntimeError> {
+        CallbackRegistry::close_state_with_python(&self.callbacks, py);
+        self.close_runtime()
+    }
+
+    fn close_runtime(&mut self) -> Result<(), RuntimeError> {
         let Some(runtime) = self.runtime.as_mut() else { return Ok(()) };
         if let Some(session) = self.session {
             runtime.close_session(session)?;
@@ -238,8 +247,8 @@ impl Session {
     }
 
     /// Close the session and release its retained scene and pending output.
-    fn close(&mut self) -> PyResult<()> {
-        self.close_inner().map_err(runtime_error)
+    fn close(&mut self, py: Python<'_>) -> PyResult<()> {
+        self.close_inner_with_python(py).map_err(runtime_error)
     }
 
     /// Return whether this session has been closed.
@@ -272,6 +281,36 @@ impl Session {
 
     fn callback_registry(&self) -> CallbackRegistry {
         CallbackRegistry::from_state(Arc::clone(&self.callbacks))
+    }
+
+    /// Attach callback drains to a running asyncio event loop.
+    #[pyo3(signature = (r#loop=None))]
+    fn enable_asyncio(&self, r#loop: Option<&Bound<'_, PyAny>>, py: Python<'_>) -> PyResult<()> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().enable_asyncio_from_session(r#loop, py)
+    }
+
+    /// Stop callback drains previously attached to asyncio.
+    fn disable_asyncio(&self, py: Python<'_>) -> PyResult<bool> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().disable_asyncio_from_session(py)
+    }
+
+    #[getter]
+    fn asyncio_enabled(&self) -> PyResult<bool> {
+        self.callbacks().asyncio_enabled_from_session()
+    }
+
+    #[pyo3(signature = (maximum=None))]
+    fn schedule_asyncio(&self, maximum: Option<usize>, py: Python<'_>) -> PyResult<bool> {
+        if self.session.is_none() {
+            return Err(closed_error());
+        }
+        self.callbacks().schedule_asyncio_from_session(maximum, py)
     }
 
     /// Register a callback for a semantic key or command event.
@@ -374,8 +413,8 @@ impl Session {
         callbacks::traverse_state(&self.callbacks, visit)
     }
 
-    fn __clear__(&mut self) {
-        let _ = self.close_inner();
+    fn __clear__(&mut self, py: Python<'_>) {
+        let _ = self.close_inner_with_python(py);
     }
 }
 
@@ -455,7 +494,7 @@ mod tests {
             assert!(session.pending_output().expect("output") > 0);
             let callback = py.eval(c"lambda event: None", None, None).expect("callback");
             let handle = session.register_callback(&callback, None).expect("callback registration");
-            session.close().expect("close");
+            session.close(py).expect("close");
             assert!(session.closed());
             assert!(handle.is_disposed());
             let empty = PyBytes::new(py, b"").into_any();
