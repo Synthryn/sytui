@@ -128,14 +128,14 @@ describe("@sytui/ui feedback catalogue", () => {
     expect(toast.children.at(-1)?.props.className).toContain("toast-dismiss");
   });
 
-  it("turns off live announcements for explicitly reduced-motion feedback", () => {
+  it("keeps live announcements when reduced motion only changes presentation", () => {
     expect(Toast({ message: "saved", reducedMotion: true }).props.semantics).toMatchObject({
       role: "status",
-      live: "off",
+      live: "polite",
     });
     expect(Alert({ message: "failed", reducedMotion: true }).props.semantics).toMatchObject({
       role: "alert",
-      live: "off",
+      live: "assertive",
     });
   });
 

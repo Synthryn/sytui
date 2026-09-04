@@ -137,8 +137,10 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
         this.snapshot.maxItems,
       );
       const evicted = this.snapshot.evicted + retained.evicted;
+      const timerPlan = this.prepareTimers(retained.items, false);
       const result = this.commitSnapshot(retained.items, this.snapshot.dismissed, evicted);
-      if (result.ok) this.reconcileTimers();
+      if (result.ok) this.installTimers(timerPlan.timers);
+      else this.cancelCreatedTimers(timerPlan);
       return result;
     } catch (cause: unknown) {
       return failure(
@@ -157,16 +159,15 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
     if (!active.ok) return active;
     try {
       const retained = retainNewest(normalizeItems(items), this.snapshot.maxItems);
+      const timerPlan = this.prepareTimers(retained.items, true);
       const result = this.commitSnapshot(
         retained.items,
         this.snapshot.dismissed,
         this.snapshot.evicted + retained.evicted,
       );
       if (result.ok) {
-        for (const timer of this.#timers.values()) timer.cancel();
-        this.#timers.clear();
-        this.reconcileTimers();
-      }
+        this.installTimers(timerPlan.timers);
+      } else this.cancelCreatedTimers(timerPlan);
       return result;
     } catch (cause: unknown) {
       return failure(
@@ -301,6 +302,57 @@ export class ToastQueueController extends ControllerBase<ToastQueueSnapshot> {
       // retain a handle for an entry that already expired or was replaced.
       if (this.#timers.get(item.id) !== token) scheduled.cancel();
     }
+  }
+
+  private prepareTimers(
+    items: readonly ToastQueueItem[],
+    reset: boolean,
+  ): {
+    readonly timers: ReadonlyMap<string, ToastQueueTimer>;
+    readonly created: readonly ToastQueueTimer[];
+  } {
+    const timers = new Map<string, ToastQueueTimer>();
+    const created: ToastQueueTimer[] = [];
+    try {
+      for (const item of items) {
+        if (item.loading === true) continue;
+        const timeoutMs = item.timeoutMs ?? item.durationMs ?? this.#defaultTimeoutMs;
+        if (timeoutMs === undefined) continue;
+        const existing = reset ? undefined : this.#timers.get(item.id);
+        if (existing !== undefined) {
+          timers.set(item.id, existing);
+          continue;
+        }
+        let scheduled: ToastQueueTimer | undefined;
+        const token: ToastQueueTimer = {
+          cancel: () => scheduled?.cancel(),
+        };
+        timers.set(item.id, token);
+        scheduled = this.#scheduler.schedule(() => {
+          if (this.#timers.get(item.id) !== token) return;
+          this.#timers.delete(item.id);
+          this.expire(item.id);
+        }, timeoutMs);
+        created.push(token);
+      }
+    } catch (cause: unknown) {
+      this.cancelCreatedTimers({ created });
+      throw cause;
+    }
+    return { timers, created: Object.freeze(created) };
+  }
+
+  private installTimers(timers: ReadonlyMap<string, ToastQueueTimer>): void {
+    const retained = new Set(timers.keys());
+    for (const [id, timer] of this.#timers) {
+      if (!retained.has(id)) timer.cancel();
+    }
+    this.#timers.clear();
+    for (const [id, timer] of timers) this.#timers.set(id, timer);
+  }
+
+  private cancelCreatedTimers(plan: { readonly created: readonly ToastQueueTimer[] }): void {
+    for (const timer of plan.created) timer.cancel();
   }
 
   private cancelTimer(id: string): void {

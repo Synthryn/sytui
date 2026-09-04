@@ -55,7 +55,7 @@ export interface AlertProps extends UICommonProps {
   readonly loading?: boolean;
   /** Overrides the root and generated feedback parts without changing behavior. */
   readonly partStyles?: FeedbackPartStyles;
-  /** Advertise a static presentation when the host requests reduced motion. */
+  /** Host presentation hint; reduced motion never suppresses live feedback. */
   readonly reducedMotion?: boolean;
 }
 
@@ -125,7 +125,7 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
     disabled = false,
     loading = false,
     partStyles,
-    reducedMotion = false,
+    reducedMotion: _reducedMotion,
     bindings,
     ...rest
   } = props;
@@ -181,7 +181,6 @@ export const Alert: CatalogueComponent<AlertProps> = (props: AlertProps): UIElem
         tone,
         unavailable,
         "alert",
-        reducedMotion,
       ),
       bindings: actions,
     }),
@@ -219,7 +218,7 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
     disabled = false,
     loading = false,
     partStyles,
-    reducedMotion = false,
+    reducedMotion: _reducedMotion,
     bindings,
     ...rest
   } = props;
@@ -286,7 +285,6 @@ function toastSurface(props: ToastProps, overlay: boolean): UIElement {
       tone,
       unavailable,
       "status",
-      reducedMotion,
     ),
     bindings: actions,
   });
@@ -663,7 +661,6 @@ function feedbackSemantics(
   tone: FeedbackTone,
   disabled: boolean,
   role: "alert" | "status",
-  reducedMotion: boolean,
 ): UISemantics {
   return {
     ...source,
@@ -674,9 +671,8 @@ function feedbackSemantics(
       ? {}
       : { description: description ?? source?.description }),
     state: { ...source?.state, disabled },
-    live: reducedMotion
-      ? "off"
-      : role === "alert"
+    live:
+      role === "alert"
         ? "assertive"
         : (source?.live ?? (tone === "danger" ? "assertive" : "polite")),
   };

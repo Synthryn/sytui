@@ -28,6 +28,21 @@ function fakeScheduler() {
   };
 }
 
+function throwingScheduler(failAt: number) {
+  const clock = fakeScheduler();
+  let calls = 0;
+  return {
+    ...clock,
+    scheduler: {
+      schedule(callback: () => void, delayMs: number) {
+        calls += 1;
+        if (calls === failAt) throw new Error("scheduler unavailable");
+        return clock.scheduler.schedule(callback, delayMs);
+      },
+    },
+  };
+}
+
 describe("ToastQueueController", () => {
   it("retains newest notifications at a bounded capacity", () => {
     const controller = new ToastQueueController({ maxItems: 2 });
@@ -152,5 +167,45 @@ describe("ToastQueueController", () => {
     expect(() => new ToastQueueController({ timeoutMs: Number.POSITIVE_INFINITY })).toThrow(
       "toast timeout",
     );
+  });
+
+  it("keeps enqueue atomic when timer scheduling fails", () => {
+    const clock = throwingScheduler(2);
+    const controller = new ToastQueueController({ scheduler: clock.scheduler });
+    expect(controller.enqueue({ id: "first", message: "first", timeoutMs: 10 })).toMatchObject({
+      ok: true,
+    });
+    const before = controller.snapshot;
+    const oldTimer = clock.entries[0];
+    expect(controller.enqueue({ id: "second", message: "second", timeoutMs: 20 })).toMatchObject({
+      ok: false,
+      error: { operation: "toast-queue.enqueue", code: "controller-invalid-input" },
+    });
+    expect(controller.snapshot).toBe(before);
+    expect(controller.snapshot.items.map((item) => item.id)).toEqual(["first"]);
+    expect(oldTimer?.cancelled).toBe(false);
+  });
+
+  it("keeps replacement atomic and rolls back timers created before failure", () => {
+    const clock = throwingScheduler(3);
+    const controller = new ToastQueueController({ scheduler: clock.scheduler });
+    expect(controller.enqueue({ id: "old", message: "old", timeoutMs: 10 })).toMatchObject({
+      ok: true,
+    });
+    const before = controller.snapshot;
+    const oldTimer = clock.entries[0];
+    expect(
+      controller.replace([
+        { id: "new-a", message: "new a", timeoutMs: 20 },
+        { id: "new-b", message: "new b", timeoutMs: 30 },
+      ]),
+    ).toMatchObject({
+      ok: false,
+      error: { operation: "toast-queue.replace", code: "controller-invalid-input" },
+    });
+    expect(controller.snapshot).toBe(before);
+    expect(controller.snapshot.items.map((item) => item.id)).toEqual(["old"]);
+    expect(oldTimer?.cancelled).toBe(false);
+    expect(clock.entries[1]?.cancelled).toBe(true);
   });
 });
