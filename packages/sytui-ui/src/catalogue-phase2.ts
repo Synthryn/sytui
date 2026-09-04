@@ -16,7 +16,6 @@ import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import {
-  badgeClassName,
   boundedCount,
   boundedDividerLength,
   boundedIndex,
@@ -34,46 +33,19 @@ import {
   pageTokens,
 } from "./catalogue-phase2-shared.ts";
 
+export {
+  Badge,
+  DEFAULT_BADGE_MAX_COUNT,
+  MAX_BADGE_COUNT,
+  MAX_BADGE_LABEL_LENGTH,
+} from "./badge.ts";
+export type { BadgePartStyles, BadgeProps, BadgeStatus, BadgeVariant } from "./badge.ts";
+
 const MAX_PHASE2_LABEL_LENGTH = 4_096;
 const MAX_PHASE2_VALUE_LENGTH = 4_096;
 const MAX_PHASE2_PAGES = 256;
 const DEFAULT_METER_WIDTH = 24;
 export const MAX_ACCORDION_ITEMS = 256;
-
-/** A small, non-interactive status pill that survives no-colour terminals. */
-export interface BadgeProps extends UICommonProps {
-  readonly label?: string;
-  readonly tone?: "default" | "accent" | "success" | "warning" | "danger";
-}
-
-export const Badge: CatalogueComponent<BadgeProps> = (props: BadgeProps): UIElement => {
-  const {
-    children,
-    className: sourceClassName,
-    label: sourceLabel = "badge",
-    tone = "default",
-    ...rest
-  } = props;
-  const label = boundedText(sourceLabel, MAX_PHASE2_LABEL_LENGTH, "badge");
-  const content = children === undefined ? Text({ text: label }) : children;
-  return NativeView(
-    cleanProps({
-      ...rest,
-      children: content,
-      className: mergeUIClassName(badgeClassName(tone), sourceClassName),
-      label,
-      style: mergeLayout(rest.style, {
-        direction: "row",
-        overflow: rest.style?.layout?.overflow ?? "clip",
-      }),
-      semantics: withRole(
-        { ...rest.semantics, value: rest.semantics?.value ?? label },
-        "status",
-        label,
-      ),
-    }),
-  );
-};
 
 /** A semantic visual rule that is bounded in both orientations. */
 export interface DividerProps extends UICommonProps {
