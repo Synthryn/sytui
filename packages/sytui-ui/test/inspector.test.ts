@@ -198,6 +198,31 @@ describe("@sytui/ui Inspector", () => {
     }
   });
 
+  it("deduplicates embedded hidden-value disclosures", () => {
+    const inspector = Inspector({
+      items: [
+        {
+          id: "token",
+          label: "token",
+          value: "secret",
+          sensitive: true,
+          description: `caller ${INSPECTOR_SENSITIVE_VALUE_DISCLOSURE} note`,
+        },
+      ],
+      semantics: {
+        description: `caller ${INSPECTOR_SENSITIVE_VALUE_DISCLOSURE} note`,
+        role: "list",
+      },
+    });
+
+    expect(semanticRecord(inspector).description).toBe(
+      "caller note; 1 sensitive value hidden by policy",
+    );
+    expect(semanticRecord(childAt(inspector, 0)).description).toBe(
+      `caller note; ${INSPECTOR_SENSITIVE_VALUE_DISCLOSURE}`,
+    );
+  });
+
   it("bounds nested sections and keeps essential items in the bounded projection", () => {
     const sections: InspectorSection[] = [];
     let nested: InspectorSection = { id: "deep", label: "deep", items: [] };

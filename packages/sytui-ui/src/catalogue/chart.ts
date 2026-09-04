@@ -587,10 +587,17 @@ function boundedChartDescription(
   value: unknown,
   disclosure: string | undefined,
 ): string | undefined {
-  const authored = chartDescriptionParts(
-    boundedChartSemanticText(value, MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH, ""),
-  );
+  const authoredValue = boundedChartSemanticText(value, MAX_CHART_SEMANTIC_DESCRIPTION_LENGTH, "");
   const generated = chartDescriptionParts(disclosure);
+  const occurrences = [
+    ...(disclosure?.includes(CHART_PAINT_TEXT_DISCLOSURE) === true
+      ? [CHART_PAINT_TEXT_DISCLOSURE]
+      : []),
+    ...(disclosure?.includes(CHART_SEMANTIC_TRUNCATION_DISCLOSURE) === true
+      ? [CHART_SEMANTIC_TRUNCATION_DISCLOSURE]
+      : []),
+  ];
+  const authored = chartDescriptionParts(removeDisclosureOccurrences(authoredValue, occurrences));
   const generatedSet = new Set(generated);
   const authoredText = authored.filter((part) => !generatedSet.has(part)).join("; ");
   const generatedText = generated.join("; ");
@@ -612,6 +619,19 @@ function chartDescriptionParts(value: string | undefined): string[] {
     .split(";")
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
+}
+
+function removeDisclosureOccurrences(value: string, disclosures: readonly string[]): string {
+  let result = value;
+  for (const disclosure of disclosures) {
+    if (disclosure.length === 0) continue;
+    result = result.replace(new RegExp(`\\s*${escapeRegExp(disclosure)}\\s*`, "gu"), " ");
+  }
+  return result;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 function chartDisclosures(...values: readonly (string | undefined)[]): string | undefined {

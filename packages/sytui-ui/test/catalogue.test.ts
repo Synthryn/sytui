@@ -405,12 +405,24 @@ describe("@sytui/ui component catalogue", () => {
       points: [{ id: "one", label: "one", value: 1 }],
       semantics: { description: CHART_PAINT_TEXT_DISCLOSURE, role: "chart" },
     });
+    const embedded = Chart({
+      columns: 20,
+      customPaint: paint,
+      points: [{ id: "one", label: "one", value: 1 }],
+      semantics: {
+        description: `caller ${CHART_PAINT_TEXT_DISCLOSURE} note`,
+        role: "chart",
+      },
+    });
 
     expect(requireText(semanticRecord(described).description, "chart disclosure is missing")).toBe(
       `caller chart description; ${CHART_PAINT_TEXT_DISCLOSURE}`,
     );
     expect(requireText(semanticRecord(duplicate).description, "chart disclosure is missing")).toBe(
       CHART_PAINT_TEXT_DISCLOSURE,
+    );
+    expect(requireText(semanticRecord(embedded).description, "chart disclosure is missing")).toBe(
+      `caller note; ${CHART_PAINT_TEXT_DISCLOSURE}`,
     );
   });
 });

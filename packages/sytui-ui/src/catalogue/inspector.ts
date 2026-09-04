@@ -409,7 +409,10 @@ function safeSemanticText(value: unknown, maximum: number, fallback: string): st
 }
 
 function boundedDescription(value: unknown, disclosure: string | undefined): string | undefined {
-  const authored = descriptionParts(boundText(value, MAX_DESCRIPTION_LENGTH));
+  const occurrences = disclosure === undefined ? [] : [disclosure, SENSITIVE_VALUE_DISCLOSURE];
+  const authored = descriptionParts(
+    removeDisclosureOccurrences(boundText(value, MAX_DESCRIPTION_LENGTH), occurrences),
+  );
   const generated = descriptionParts(disclosure);
   const generatedSet = new Set(generated);
   const authoredText = authored.filter((part) => !generatedSet.has(part)).join("; ");
@@ -430,6 +433,19 @@ function descriptionParts(value: string | undefined): string[] {
     .split(";")
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
+}
+
+function removeDisclosureOccurrences(value: string, disclosures: readonly string[]): string {
+  let result = value;
+  for (const disclosure of disclosures) {
+    if (disclosure.length === 0) continue;
+    result = result.replace(new RegExp(`\\s*${escapeRegExp(disclosure)}\\s*`, "gu"), " ");
+  }
+  return result;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 function boundText(value: unknown, maximum: number): string {
