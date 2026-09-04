@@ -142,6 +142,35 @@ describe("versioned component catalogue", () => {
       "noMotion",
     ]);
     expect(catalogueProps("Image")).toEqual(catalogueProps("Media"));
+    expect(catalogueProps("RichTextBlocks")).toEqual([
+      "blocks",
+      "label",
+      "selectable",
+      "selection",
+      "search",
+      "columns",
+      "gap",
+      "wrap",
+      "noColor",
+      "partStyles",
+    ]);
+    expect(catalogueProps("Sparkline")).toEqual([
+      "series",
+      "values",
+      "label",
+      "alt",
+      "description",
+      "columns",
+      "width",
+      "min",
+      "max",
+      "mode",
+      "emptyLabel",
+      "showSummary",
+      "customPaint",
+      "forceCell",
+      "partStyles",
+    ]);
   });
 
   it("publishes stable parts, state attributes, events, semantics, and recipe precedence", () => {

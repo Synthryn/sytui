@@ -76,7 +76,7 @@ const SEMANTICS: Readonly<
   Media: ["region"],
   Gauge: ["progressbar"],
   RichTextBlocks: ["document", "list", "listitem", "region"],
-  Sparkline: ["chart", "status"],
+  Sparkline: ["chart"],
 });
 
 const PARTS: Readonly<Partial<Record<string, readonly string[]>>> = Object.freeze({
