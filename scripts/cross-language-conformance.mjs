@@ -372,10 +372,15 @@ function captureAdapterAuthority(probe, fixtures, packages) {
   for (const fixture of fixtures) {
     const record = records.get(fixture.fixtureId);
     if (record === undefined) throw new Error(probe.adapterId + " omitted " + fixture.fixtureId);
-    outputs.set(
-      fixture.fixtureId,
-      captureRustSequence(record.wire.mutationHexes.map(decodeHex), packages),
-    );
+    const captured = captureRustSequence(record.wire.mutationHexes.map(decodeHex), packages);
+    if (
+      !isRecord(record.mutation) ||
+      record.mutation.accepted !== captured.mutation.accepted ||
+      record.mutation.transaction !== captured.mutation.transaction
+    ) {
+      throw new Error(probe.adapterId + " mutation receipt diverges from Rust acknowledgement");
+    }
+    outputs.set(fixture.fixtureId, captured);
   }
   return outputs;
 }
