@@ -686,6 +686,22 @@ export class InputInteractionHost {
 
   /** Apply a host-owned focus transition supplied by native focus evidence. */
   focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
+    if (nodeId !== null) {
+      const target = this.#dispatcher.getTarget(nodeId);
+      if (target === undefined || !target.visible || !target.focusable || target.disabled) {
+        return failure(
+          Object.freeze({
+            code: "interaction-focus-invalid" as const,
+            operation: "interaction.focus.set",
+            expected: Object.freeze(["a visible, enabled, focusable target"]),
+            received: Object.freeze([nodeId.toString(10)]),
+            remedy: "publish current focusable target evidence before changing focus",
+            severity: "error" as const,
+            redacted: true as const,
+          }),
+        );
+      }
+    }
     const composition = cancelInteractionComposition(this.lifecycleContext());
     if (!composition.ok) return failure(composition.error);
     const cancelled = this.cancelPointer();
