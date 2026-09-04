@@ -201,7 +201,7 @@ export function runCrossLanguageConformance(
   for (const fixture of fixtures) {
     const fixtureExpected = canonicalExpected(fixture.expected);
     if (!fixtureExpected.ok) return fixtureExpected;
-    const collected = collectAdapterOutputs(adapters, fixture);
+    const collected = collectAdapterOutputs(adapters, fixture, authority);
     const outputs = collected.outputs;
     const adapterResults = collected.adapterResults;
     const differences: CrossLanguageDifference[] = [];
@@ -280,6 +280,7 @@ interface CanonicalOutput {
 function collectAdapterOutputs(
   adapters: readonly CrossLanguageAdapter[],
   fixture: CrossLanguageFixture,
+  authority: CrossLanguageAuthority,
 ): {
   readonly outputs: ReadonlyMap<string, CanonicalOutput>;
   readonly adapterResults: readonly CrossLanguageAdapterFixtureResult[];
@@ -336,6 +337,21 @@ function collectAdapterOutputs(
           status: "failed",
           hashes: emptyHashes(),
           reason: canonical.error.code,
+        }),
+      );
+      continue;
+    }
+    if (
+      adapter.language === authority.language &&
+      Object.values(canonical.value.hashes).some((hash) => hash === null)
+    ) {
+      adapterResults.push(
+        Object.freeze({
+          adapterId: adapter.adapterId,
+          language: adapter.language,
+          status: "failed",
+          hashes: emptyHashes(),
+          reason: "Rust authority cannot omit an observable artifact",
         }),
       );
       continue;
