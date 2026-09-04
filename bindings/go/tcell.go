@@ -526,7 +526,7 @@ func (adapter *TcellScreenAdapter) SetFrameID(frameID uint64) {
 	adapter.frameID = frameID
 	if adapter.session != nil {
 		adapter.session.mu.Lock()
-		adapter.session.observeTransactionLocked(frameID)
+		adapter.session.reserveTransactionLocked(frameID)
 		adapter.session.mu.Unlock()
 	}
 	adapter.mu.Unlock()

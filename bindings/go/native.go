@@ -174,10 +174,11 @@ func NewSession(runtimeOwner *Runtime, dimensions ...uint16) (*Session, error) {
 
 // Session owns one Rust retained scene and its Go callback registry.
 type Session struct {
-	mu           sync.Mutex
-	ptr          *C.SytuiSession
-	callbacks    *CallbackRegistry
-	transactions atomic.Uint64
+	mu                      sync.Mutex
+	ptr                     *C.SytuiSession
+	callbacks               *CallbackRegistry
+	transactions            atomic.Uint64
+	lastAdmittedTransaction uint64
 }
 
 func (s *Session) finalize() {
@@ -281,6 +282,13 @@ func (s *Session) nextTransactionLocked() (uint64, error) {
 }
 
 func (s *Session) observeTransactionLocked(transaction uint64) {
+	s.reserveTransactionLocked(transaction)
+	if transaction > s.lastAdmittedTransaction {
+		s.lastAdmittedTransaction = transaction
+	}
+}
+
+func (s *Session) reserveTransactionLocked(transaction uint64) {
 	if transaction == 0 {
 		return
 	}
@@ -361,7 +369,7 @@ func (s *Session) submitBuilt(reserved uint64, cellFrame bool, build func(uint64
 		return CommitReceipt{}, err
 	}
 	transaction := reserved
-	if transaction == 0 || transaction != s.transactions.Load() {
+	if transaction == 0 || transaction != s.transactions.Load() || transaction <= s.lastAdmittedTransaction {
 		var err error
 		transaction, err = s.nextTransactionLocked()
 		if err != nil {

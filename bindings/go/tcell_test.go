@@ -1,6 +1,7 @@
 package sytui
 
 import (
+	"bytes"
 	"errors"
 	"sync"
 	"testing"
@@ -274,9 +275,9 @@ func TestPreparedReconciliationRebasesAfterTcellOvertake(t *testing.T) {
 	if err != nil || !frameReceipt.Accepted || frameReceipt.Transaction != 2 || frame.FrameID != 2 {
 		t.Fatalf("overtaking tcell commit: receipt=%+v frame=%+v err=%v", frameReceipt, frame, err)
 	}
-	receipt, err := reconciler.SubmitPrepared(prepared)
-	if err != nil || !receipt.Accepted || receipt.Transaction != 3 {
-		t.Fatalf("rebased prepared commit: %+v, %v", receipt, err)
+	receipt, admitted, err := reconciler.SubmitPrepared(prepared)
+	if err != nil || !receipt.Accepted || receipt.Transaction != 3 || admitted.Transaction != 3 {
+		t.Fatalf("rebased prepared commit: receipt=%+v admitted=%+v err=%v", receipt, admitted, err)
 	}
 	events, err := session.DrainEvents(2)
 	if err != nil || len(events) != 2 || events[0].Transaction != 2 || events[1].Transaction != 3 {
@@ -285,6 +286,89 @@ func TestPreparedReconciliationRebasesAfterTcellOvertake(t *testing.T) {
 	frameOutput, err := session.DrainCellFrame()
 	if err != nil || frameOutput.Transaction != frameReceipt.Transaction {
 		t.Fatalf("rebased transaction frame: %+v, %v", frameOutput, err)
+	}
+}
+
+func TestPreparedReconciliationRebasesAfterDirectAdmission(t *testing.T) {
+	tests := []struct {
+		name   string
+		admit  func(*Session) (CommitReceipt, error)
+		queued bool
+	}{
+		{
+			name: "semantic",
+			admit: func(session *Session) (CommitReceipt, error) {
+				batch, err := EncodeMutationBatch(MutationBatch{
+					Revision: NativeProtocolVersion,
+					Operations: []Mutation{{
+						Kind:        MutationTagCommit,
+						Transaction: 1,
+					}},
+				})
+				if err != nil {
+					return CommitReceipt{}, err
+				}
+				return session.Submit(batch)
+			},
+		},
+		{
+			name: "cell frame",
+			admit: func(session *Session) (CommitReceipt, error) {
+				frame, err := EncodeCellFrame(oneCellFrame(1))
+				if err != nil {
+					return CommitReceipt{}, err
+				}
+				return session.SubmitCellFrame(frame)
+			},
+			queued: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			runtimeOwner, err := NewRuntime()
+			if err != nil {
+				t.Fatalf("new runtime: %v", err)
+			}
+			t.Cleanup(func() { _ = runtimeOwner.Close() })
+			session, err := runtimeOwner.OpenSession(4, 2)
+			if err != nil {
+				t.Fatalf("open session: %v", err)
+			}
+			t.Cleanup(func() { _ = session.Close() })
+			reconciler, err := NewReconcilerForSession(session)
+			if err != nil {
+				t.Fatalf("new reconciler: %v", err)
+			}
+			prepared, err := reconciler.Reconcile(Text("prepared"))
+			if err != nil || prepared.Transaction != 1 {
+				t.Fatalf("prepare reconciled tree: %+v, %v", prepared, err)
+			}
+			direct, err := test.admit(session)
+			if err != nil || !direct.Accepted || direct.Transaction != 1 {
+				t.Fatalf("direct admission: %+v, %v", direct, err)
+			}
+			receipt, admitted, err := reconciler.SubmitPrepared(prepared)
+			if err != nil || !receipt.Accepted || receipt.Transaction != 2 {
+				t.Fatalf("rebased prepared admission: receipt=%+v admitted=%+v err=%v", receipt, admitted, err)
+			}
+			if admitted.Transaction != receipt.Transaction || len(admitted.Batch.Operations) == 0 || admitted.Batch.Operations[len(admitted.Batch.Operations)-1].Transaction != receipt.Transaction {
+				t.Fatalf("rebased result transaction: receipt=%+v admitted=%+v", receipt, admitted)
+			}
+			expected, err := EncodeMutationBatch(admitted.Batch)
+			if err != nil || !bytes.Equal(admitted.Encoded, expected) || !bytes.Equal(admitted.Bytes, expected) {
+				t.Fatalf("rebased result bytes: encoded=%x bytes=%x expected=%x err=%v", admitted.Encoded, admitted.Bytes, expected, err)
+			}
+			events, err := session.DrainEvents(2)
+			if err != nil || len(events) != 2 || events[0].Transaction != 1 || events[1].Transaction != 2 {
+				t.Fatalf("direct/rebased events: %+v, %v", events, err)
+			}
+			if test.queued {
+				frame, err := session.DrainCellFrame()
+				if err != nil || frame.Transaction != direct.Transaction {
+					t.Fatalf("direct frame provenance: %+v, %v", frame, err)
+				}
+			}
+		})
 	}
 }
 
@@ -318,8 +402,13 @@ func TestConcurrentPreparedAndTcellSubmissionsRemainOrdered(t *testing.T) {
 		frame   TcellFrame
 		err     error
 	}
+	type nativeResult struct {
+		receipt  CommitReceipt
+		admitted ReconcileResult
+		err      error
+	}
 	tcellDone := make(chan tcellResult, 1)
-	nativeDone := make(chan error, 1)
+	nativeDone := make(chan nativeResult, 1)
 	go func() {
 		<-start
 		receipt, frame, commitErr := adapter.Commit()
@@ -327,16 +416,20 @@ func TestConcurrentPreparedAndTcellSubmissionsRemainOrdered(t *testing.T) {
 	}()
 	go func() {
 		<-start
-		_, submitErr := reconciler.SubmitPrepared(prepared)
-		nativeDone <- submitErr
+		receipt, admitted, submitErr := reconciler.SubmitPrepared(prepared)
+		nativeDone <- nativeResult{receipt: receipt, admitted: admitted, err: submitErr}
 	}()
 	close(start)
 	tcell := <-tcellDone
 	if tcell.err != nil || !tcell.receipt.Accepted || tcell.receipt.Transaction == 0 || tcell.frame.FrameID != tcell.receipt.Transaction {
 		t.Fatalf("concurrent tcell commit: %+v, %v", tcell, tcell.err)
 	}
-	if submitErr := <-nativeDone; submitErr != nil {
-		t.Fatalf("concurrent prepared commit: %v", submitErr)
+	native := <-nativeDone
+	if native.err != nil {
+		t.Fatalf("concurrent prepared commit: %v", native.err)
+	}
+	if !native.receipt.Accepted || native.receipt.Transaction != native.admitted.Transaction {
+		t.Fatalf("concurrent prepared provenance: receipt=%+v admitted=%+v", native.receipt, native.admitted)
 	}
 	events, err := session.DrainEvents(2)
 	if err != nil || len(events) != 2 || events[0].Transaction == 0 || events[1].Transaction <= events[0].Transaction {
