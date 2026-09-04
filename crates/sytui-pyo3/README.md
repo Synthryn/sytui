@@ -43,3 +43,16 @@ async def consume():
     await asyncio.sleep(0)  # the scheduled bounded drain runs here
     registry.disable_asyncio()
 ```
+
+The optional `sytui_reconciler` package is a small authoring proof. Components,
+state, and callbacks stay in Python; reconciliation emits the same bounded
+mutation bytes consumed by the native session. Layout, styles, input routing,
+and cell/frame behavior remain Rust-owned:
+
+```python
+from sytui_reconciler import Reconciler, State, small_scene
+
+state = State("ready")
+reconciler = Reconciler(session)
+reconciler.reconcile(small_scene(state.value))
+```
