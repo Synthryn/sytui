@@ -606,15 +606,14 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
   }
   retained.reverse();
   const entries: LogViewerEntry[] = [];
+  const sourceIndices: number[] = [];
   const decoders = new Map<string, TextDecoder>();
-  const lastChunkByStream = new Map<
-    string,
-    Readonly<{ readonly chunk: ProcessSessionOutputChunk; readonly index: number }>
-  >();
+  const lastChunkByStream = new Map<string, readonly [ProcessSessionOutputChunk, number]>();
   for (const item of retained) {
     const entry = item.item.entry;
     if (entry !== undefined) {
       entries.push(entry);
+      sourceIndices.push(item.item.index);
       continue;
     }
     const chunk = item.item.chunk;
@@ -622,37 +621,47 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
     const streamKey = `${chunk.generation.toString(10)}:${chunk.stream}`;
     const decoder = decoders.get(streamKey) ?? new TextDecoder();
     decoders.set(streamKey, decoder);
-    lastChunkByStream.set(streamKey, { chunk, index: item.item.index });
+    lastChunkByStream.set(streamKey, [chunk, item.item.index]);
     const text = decoder.decode(item.bytes, { stream: true });
     if (text.length === 0) continue;
-    entries.push({
-      id: outputChunkId(chunk, item.item.index),
-      message: text,
-      level: chunk.stream === "stderr" ? "error" : "info",
-      stream: chunk.stream,
-    });
+    entries.push(outputChunkEntry(chunk, item.item.index, text));
+    sourceIndices.push(item.item.index);
   }
-  const tails: Array<{
-    readonly chunk: ProcessSessionOutputChunk;
-    readonly index: number;
-    readonly text: string;
-  }> = [];
   for (const [streamKey, decoder] of decoders) {
     const tail = decoder.decode();
     if (tail.length === 0) continue;
     const lastChunk = lastChunkByStream.get(streamKey);
-    if (lastChunk !== undefined) tails.push({ ...lastChunk, text: tail });
-  }
-  tails.sort((left, right) => left.index - right.index);
-  for (const tail of tails) {
-    entries.push({
-      id: outputChunkId(tail.chunk, tail.index),
-      message: tail.text,
-      level: tail.chunk.stream === "stderr" ? "error" : "info",
-      stream: tail.chunk.stream,
-    });
+    if (lastChunk === undefined) continue;
+    const [chunk, index] = lastChunk;
+    const id = outputChunkId(chunk, index);
+    const existing = entries.findIndex(
+      (entry, entryIndex) => sourceIndices[entryIndex] === index && entry.id === id,
+    );
+    if (existing >= 0) {
+      const entry = entries[existing];
+      if (entry !== undefined)
+        entries[existing] = { ...entry, message: `${entry.message ?? ""}${tail}` };
+      continue;
+    }
+    const insertion = sourceIndices.findIndex((sourceIndex) => sourceIndex > index);
+    const position = insertion < 0 ? entries.length : insertion;
+    entries.splice(position, 0, outputChunkEntry(chunk, index, tail));
+    sourceIndices.splice(position, 0, index);
   }
   return Object.freeze({ entries: Object.freeze(entries), omitted });
+}
+
+function outputChunkEntry(
+  chunk: ProcessSessionOutputChunk,
+  index: number,
+  text: string,
+): LogViewerEntry {
+  return {
+    id: outputChunkId(chunk, index),
+    message: text,
+    level: chunk.stream === "stderr" ? "error" : "info",
+    stream: chunk.stream,
+  };
 }
 
 function isOutputChunk(value: ProcessViewOutput): value is ProcessSessionOutputChunk {

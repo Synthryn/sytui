@@ -185,22 +185,34 @@ describe("ProcessView", () => {
     expect(text).not.toContain("�");
   });
 
-  it("keeps incomplete stream tails after interleaved output", () => {
+  it("places incomplete stream tails before later interleaved output", () => {
     const view = ProcessView({
       outputChunks: [
-        { generation: 1n, stream: "stdout", bytes: new TextEncoder().encode("before") },
+        { generation: 1n, stream: "stdout", bytes: new Uint8Array([0x61, 0xf0]) },
         { generation: 1n, stream: "stderr", bytes: new TextEncoder().encode("error") },
-        { generation: 1n, stream: "stdout", bytes: new Uint8Array([0xf0]) },
       ],
       columns: 80,
     });
     const rows = childAt(view, 2).children;
 
-    expect(rows.map(textOf)).toEqual([
-      "[stdout] INFO before",
-      "[stderr] ERROR error",
-      "[stdout] INFO �",
-    ]);
+    expect(rows.map(textOf)).toEqual(["[stdout] INFO a�", "[stderr] ERROR error"]);
+  });
+
+  it("merges a flushed tail with same-chunk text before lowering", () => {
+    const view = ProcessView({
+      outputChunks: [{ generation: 1n, stream: "stdout", bytes: new Uint8Array([0x61, 0xf0]) }],
+      columns: 80,
+    });
+
+    expect(childAt(view, 2).children.map(textOf)).toEqual(["[stdout] INFO a�"]);
+    expect(
+      lowerSemanticTree(view, {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 80, rows: 5 },
+      }),
+    ).toMatchObject({ ok: true });
   });
 
   it("keeps the omission receipt before retained output", () => {
