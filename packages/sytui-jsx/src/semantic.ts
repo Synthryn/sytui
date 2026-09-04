@@ -28,6 +28,7 @@ import type { InputSelection } from "./input-selection.ts";
 
 import { resolveViewportElement } from "./elements.ts";
 import { customPaintSemanticSource } from "./custom-paint.ts";
+import { primitiveKind } from "./semantic-primitive-kind.ts";
 import { compileUIStyle, type UIElement, type UIPropValue, type RenderContext } from "./types.ts";
 import { nativeElementForDraft, nativeElementForHostIdentity } from "./semantic-native.ts";
 import { inputNodeIdsFor } from "./semantic-inputs.ts";
@@ -397,27 +398,6 @@ function emptyElement(kind: "view"): UIElement {
 
 function childHostIdentity(parentIdentity: string, child: UIElement, index: number): string {
   return `${parentIdentity}/${child.key === null ? `index:${index}` : `key:${encodeURIComponent(child.key)}`}`;
-}
-
-function primitiveKind(element: UIElement): SceneNode["kind"] {
-  switch (element.kind) {
-    case "custom-surface":
-      return "CustomSurface";
-    case "input":
-      return "Input";
-    case "overlay":
-      return "Overlay";
-    case "portal":
-      return "Portal";
-    case "scroll-area":
-      return "ScrollArea";
-    case "text":
-      return "Text";
-    case "custom-paint":
-    case "fragment":
-    case "view":
-      return "View";
-  }
 }
 
 function primitiveProps(element: UIElement, columns: number): PrimitiveProps {

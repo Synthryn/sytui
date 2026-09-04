@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   CustomPaint,
@@ -6,6 +6,12 @@ import {
   View,
   createCustomPaintReference,
   createElement,
+  clearCustomPaintReferences,
+  customPaintReferenceFor,
+  customPaintValueForReference,
+  hideNativeOverlayRoots,
+  MAX_CUSTOM_PAINT_REFERENCES,
+  releaseCustomPaintReference,
   jsx,
   lowerSemanticTreeWithMetadata,
   projectNativeTree,
@@ -71,7 +77,23 @@ function requiredPaintOperation(
   return operation;
 }
 
+function jsonReference(value: string): { readonly id: string; readonly revision: string } {
+  const match = /\{"id":"([A-Za-z0-9._:/-]+)","revision":"(0|[1-9]\d*)\.(0|[1-9]\d*)"\}/u.exec(
+    value,
+  );
+  if (
+    match === null ||
+    match[1] === undefined ||
+    match[2] === undefined ||
+    match[3] === undefined
+  ) {
+    throw new Error("invalid custom paint reference JSON");
+  }
+  return { id: match[1], revision: `${match[2]}.${match[3]}` };
+}
+
 describe("JSX CustomPaint projection", () => {
+  afterEach(() => clearCustomPaintReferences());
   it("keeps a serializable reference in props and emits tag-19 operations", () => {
     const firstNode = node();
     const firstElement = jsx(CustomPaint, { node: firstNode }, "paint");
@@ -87,6 +109,7 @@ describe("JSX CustomPaint projection", () => {
     expect(paint).toMatchObject({ kind: "set-custom-paint", value: { id: firstNode.id } });
 
     const secondNode = node({
+      id: "charts.sparkline.updated",
       clip: { x: 0, y: 0, width: 3, height: 2 },
       damage: { x: 0, y: 0, width: 3, height: 2 },
     });
@@ -135,6 +158,43 @@ describe("JSX CustomPaint projection", () => {
       kind: "path",
       commands,
     });
+  });
+
+  it("resolves structurally cloned references and preserves exact value identity", () => {
+    const reference = createCustomPaintReference(node());
+    const jsonRoundTrip = jsonReference(JSON.stringify(reference));
+    const cloned = structuredClone(reference);
+    expect(customPaintValueForReference(jsonRoundTrip)).not.toBeNull();
+    expect(customPaintValueForReference(cloned)).not.toBeNull();
+    const element = CustomPaint({ reference: cloned });
+    expect(customPaintReferenceFor(element)).toEqual(reference);
+    const clonedElement = structuredClone(CustomPaint({ reference: cloned }));
+    const result = new HostIdentityReconciler().reconcile(rootWith(clonedElement));
+    expect(result.batch.operations.some((operation) => operation.kind === "set-custom-paint")).toBe(
+      true,
+    );
+  });
+
+  it("rejects structural collisions and stale lifecycle references", () => {
+    createCustomPaintReference(node());
+    expect(() =>
+      createCustomPaintReference(
+        node({ payload: { kind: "solid", color: { red: 4, green: 5, blue: 6 } } }),
+      ),
+    ).toThrow(/collides/u);
+    const stale = createCustomPaintReference(node({ id: "charts.stale" }));
+    expect(releaseCustomPaintReference(structuredClone(stale))).toBe(true);
+    expect(customPaintValueForReference(stale)).toBeNull();
+    expect(() => CustomPaint({ reference: structuredClone(stale) })).toThrow(/stale|retained/u);
+  });
+
+  it("bounds retained references and permits lifecycle cleanup", () => {
+    for (let index = 0; index < MAX_CUSTOM_PAINT_REFERENCES; index += 1) {
+      createCustomPaintReference(node({ id: `charts.paint-${String(index)}` }));
+    }
+    expect(() => createCustomPaintReference(node({ id: "charts.overflow" }))).toThrow(/full/u);
+    clearCustomPaintReferences();
+    expect(customPaintValueForReference(createCustomPaintReference(node()))).not.toBeNull();
   });
 
   it("removes retained paint without replacing the keyed host node", () => {
@@ -189,6 +249,22 @@ describe("JSX CustomPaint projection", () => {
     const reference = createCustomPaintReference(node());
     const element = createElement("custom-paint", { reference });
     const result = new HostIdentityReconciler().reconcile(rootWith(element));
+
+    expect(result.batch.operations.some((operation) => operation.kind === "set-custom-paint")).toBe(
+      true,
+    );
+  });
+
+  it("resolves paint after renderer-owned overlay hiding clones the tree", () => {
+    const source = View({
+      children: jsx(
+        "overlay",
+        { children: jsx(CustomPaint, { node: node() }, "paint") },
+        "overlay",
+      ),
+    });
+    const hidden = hideNativeOverlayRoots(source);
+    const result = new HostIdentityReconciler().reconcile(hidden);
 
     expect(result.batch.operations.some((operation) => operation.kind === "set-custom-paint")).toBe(
       true,

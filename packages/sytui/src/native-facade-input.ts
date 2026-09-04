@@ -12,7 +12,6 @@ import type {
   SemanticEvent,
 } from "@sytui/host-node";
 import type { UIElement } from "./public-types.ts";
-import { copyCustomPaintValue } from "@sytui/jsx";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 
 export interface NativeInputAdmissionContext {
@@ -769,10 +768,9 @@ export function lowerNativeElement(element: UIElement): UIElement {
 
   const childrenChanged = children.some((child, index) => child !== element.children[index]);
   if (element.kind !== "text") {
-    if (!childrenChanged) return element;
-    const lowered = Object.freeze({ ...element, children: Object.freeze(children) });
-    copyCustomPaintValue(element, lowered);
-    return lowered;
+    return childrenChanged
+      ? Object.freeze({ ...element, children: Object.freeze(children) })
+      : element;
   }
 
   const { text: _text, ...viewProps } = element.props;

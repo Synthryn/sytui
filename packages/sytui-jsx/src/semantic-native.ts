@@ -12,7 +12,6 @@ import {
 import type { DeclaredStyle, PrimitiveProps } from "@sytui/spec";
 
 import { resolveViewportElement } from "./elements.ts";
-import { copyCustomPaintValue } from "./custom-paint.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
 const textEncoder = new TextEncoder();
@@ -93,7 +92,6 @@ function projectNativeTreeAt(
     props,
     children: Object.freeze(children),
   });
-  copyCustomPaintValue(resolved, projected);
   copyNativeInputProvenance(resolved, projected);
   if (sourceProvenance !== undefined) nativeSourceProvenance.set(projected, sourceProvenance);
   return projected;
@@ -603,7 +601,6 @@ export function nativeElementForDraft(
     nativeInputProvenance.set(nativeElement, Object.freeze({ focused: nativeInputFocused }));
   }
   copyNativeSourceProvenance(element, nativeElement);
-  copyCustomPaintValue(element, nativeElement);
   return nativeElement;
 }
 

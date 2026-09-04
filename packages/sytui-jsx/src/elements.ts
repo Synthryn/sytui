@@ -2,8 +2,6 @@ import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.
 import {
   customPaintReferenceForValue,
   customPaintValueForReference,
-  copyCustomPaintValue,
-  retainCustomPaintValue,
   snapshotCustomPaintNode,
   type customPaintValueFor,
 } from "./custom-paint.ts";
@@ -251,13 +249,6 @@ export function createElement(
     props: normalizedProps,
     children: normalizeChildren(children),
   });
-  if (kind === "custom-paint") {
-    const reference = objectProperty(props, "reference");
-    if (reference !== null && typeof reference === "object") {
-      const value = customPaintValueForReference(reference);
-      if (value !== null) retainCustomPaintValue(element, value);
-    }
-  }
   return element;
 }
 
@@ -267,7 +258,6 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const keyed = Object.freeze({ ...element, key: normalizedKey });
   const component = componentIdentities.get(element);
   if (component !== undefined) componentIdentities.set(keyed, component);
-  copyCustomPaintValue(element, keyed);
   return keyed;
 }
 
@@ -495,7 +485,6 @@ function finishCustomPaintElement(
     children,
     key,
   );
-  if (value !== null) retainCustomPaintValue(element, value);
   return element;
 }
 

@@ -31,12 +31,16 @@ export {
 } from "./elements.ts";
 export {
   createCustomPaintReference,
-  copyCustomPaintValue,
+  clearCustomPaintReferences,
+  customPaintReferenceForValue,
   customPaintReference,
   customPaintReferenceFor,
   customPaintValueFor,
+  customPaintValueForReference,
+  releaseCustomPaintReference,
   snapshotCustomPaintNode,
 } from "./custom-paint.ts";
+export { MAX_CUSTOM_PAINT_REFERENCES } from "./custom-paint.ts";
 export type { CustomPaintReference, CustomPaintProps } from "./custom-paint-types.ts";
 export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
