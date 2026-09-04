@@ -1,4 +1,13 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
+import {
+  customPaintReferenceForValue,
+  customPaintValueForReference,
+  copyCustomPaintValue,
+  retainCustomPaintValue,
+  snapshotCustomPaintNode,
+  type customPaintValueFor,
+} from "./custom-paint.ts";
+import type { CustomPaintProps } from "./custom-paint-types.ts";
 import type {
   UIChild,
   UIComponent,
@@ -19,6 +28,7 @@ import type {
   CustomSurfaceProps,
   RenderContext,
 } from "./types.ts";
+import type { CustomPaintNode } from "@sytui/core";
 
 type RawProps = Readonly<object>;
 export type UIComponentIdentity = (props: RawProps) => UIElement;
@@ -235,12 +245,20 @@ export function createElement(
       children: Object.freeze([]),
     });
   }
-  return Object.freeze({
+  const element = Object.freeze({
     kind,
     key: keyValue(key),
     props: normalizedProps,
     children: normalizeChildren(children),
   });
+  if (kind === "custom-paint") {
+    const reference = objectProperty(props, "reference");
+    if (reference !== null && typeof reference === "object") {
+      const value = customPaintValueForReference(reference);
+      if (value !== null) retainCustomPaintValue(element, value);
+    }
+  }
+  return element;
 }
 
 function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
@@ -249,6 +267,7 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const keyed = Object.freeze({ ...element, key: normalizedKey });
   const component = componentIdentities.get(element);
   if (component !== undefined) componentIdentities.set(keyed, component);
+  copyCustomPaintValue(element, keyed);
   return keyed;
 }
 
@@ -274,6 +293,7 @@ function renderJSX(type: UIElementType, props: RawProps, key?: UIKey | null): UI
   if (typeof type !== "string")
     throw new UIInputError("component type must be a string or function");
   if (!isElementKind(type)) throw new UIInputError(`unsupported intrinsic element ${String(type)}`);
+  if (type === "custom-paint") return createCustomPaintElement(props, key);
   return createElement(type, props, readChildren(props), key);
 }
 
@@ -394,6 +414,139 @@ export const CustomSurface: UIComponent<CustomSurfaceProps> = (props) =>
     readChildren(props),
   );
 
+/** Build a retained CustomPaint element while keeping the node outside props. */
+export const CustomPaint: UIComponent<CustomPaintProps> = (props) =>
+  createCustomPaintElement(props, undefined);
+
+/** Construct a CustomPaint element from a registry-issued node and options. */
+export function createCustomPaintElement(props: CustomPaintProps, key?: UIKey | null): UIElement {
+  const hasNode = Object.hasOwn(props, "node");
+  const node = props.node;
+  const hasReference = Object.hasOwn(props, "reference");
+  const suppliedReference = props.reference;
+  if (!hasNode && !hasReference) {
+    throw new UIInputError("custom paint requires a node or scene reference");
+  }
+  if (hasNode && node !== null && node !== undefined) {
+    let value: ReturnType<typeof customPaintValueFor>;
+    let reference: { readonly id: string; readonly revision: string };
+    try {
+      value = snapshotCustomPaintNode(node);
+      reference = customPaintReferenceForValue(value);
+    } catch (cause: unknown) {
+      throw new UIInputError(
+        cause instanceof Error
+          ? `custom paint node is invalid: ${cause.message}`
+          : "custom paint node is invalid",
+      );
+    }
+    return finishCustomPaintElement(props, reference, value, key);
+  }
+  if (hasNode && node === undefined) {
+    throw new UIInputError("custom paint node must be a registered node or null");
+  }
+  if (hasNode && node === null) {
+    if (suppliedReference !== undefined && suppliedReference !== null) {
+      throw new UIInputError("custom paint removal cannot include a scene reference");
+    }
+    return finishCustomPaintElement(props, null, null, key);
+  }
+  if (suppliedReference === null || suppliedReference === undefined) {
+    throw new UIInputError("custom paint scene reference is required");
+  }
+  const reference = validateCustomPaintReference(suppliedReference);
+  const value =
+    typeof suppliedReference === "object" ? customPaintValueForReference(suppliedReference) : null;
+  if (value === null) {
+    throw new UIInputError("custom paint scene reference is not retained");
+  }
+  return finishCustomPaintElement(props, reference, value, key);
+}
+
+/** Mount spelling matching the existing custom-surface helper. */
+export function mountCustomPaint(
+  node: CustomPaintNode,
+  options: Omit<CustomPaintProps, "node" | "reference"> & { readonly key?: UIKey } = {},
+): UIElement {
+  const { key, ...props } = options;
+  return createCustomPaintElement({ ...props, node }, key);
+}
+
+function finishCustomPaintElement(
+  props: CustomPaintProps,
+  reference: { readonly id: string; readonly revision: string } | null,
+  value: ReturnType<typeof customPaintValueFor>,
+  key?: UIKey | null,
+): UIElement {
+  const { node: _node, reference: _reference, ...rest } = props;
+  const forceCell = readBoolean(props, "forceCell", false);
+  const explicitChildren = readChildren(props);
+  const children =
+    explicitChildren === undefined && forceCell && value !== null
+      ? customPaintCellFallbackChildren(value)
+      : explicitChildren;
+  const element = createElement(
+    "custom-paint",
+    {
+      ...rest,
+      ...(reference === null ? { reference: null } : { reference }),
+      forceCell,
+    },
+    children,
+    key,
+  );
+  if (value !== null) retainCustomPaintValue(element, value);
+  return element;
+}
+
+function validateCustomPaintReference(reference: {
+  readonly id: string;
+  readonly revision: string;
+}): { readonly id: string; readonly revision: string } {
+  if (
+    typeof reference !== "object" ||
+    reference === null ||
+    typeof reference.id !== "string" ||
+    typeof reference.revision !== "string"
+  ) {
+    throw new UIInputError("custom paint scene reference is malformed");
+  }
+  return Object.freeze({ id: reference.id, revision: reference.revision });
+}
+
+function customPaintCellFallbackChildren(
+  value: NonNullable<ReturnType<typeof customPaintValueFor>>,
+): UIChild | undefined {
+  const fallback = value.fallback;
+  if (fallback === null || fallback.kind !== "cell") return undefined;
+  const cell = fallback.cell;
+  if (cell.kind === "text") {
+    return createElement("text", {
+      text: cell.text,
+      style: {
+        paint: {
+          foreground: terminalColor(cell.foreground),
+          background: terminalColor(cell.background),
+        },
+      },
+    });
+  }
+  return createElement("text", {
+    text: " ",
+    style: { paint: { background: terminalColor(cell.color) } },
+  });
+}
+
+function terminalColor(color: {
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+}): string {
+  return `truecolor:${[color.red, color.green, color.blue]
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
 function readLayer(props: RawProps): "chrome" | "popover" | "modal" | "system" {
   const value = objectProperty(props, "layer");
   return value === "chrome" || value === "popover" || value === "modal" || value === "system"
@@ -402,6 +555,7 @@ function readLayer(props: RawProps): "chrome" | "popover" | "modal" | "system" {
 }
 
 const ELEMENT_KINDS: readonly string[] = [
+  "custom-paint",
   "custom-surface",
   "fragment",
   "input",

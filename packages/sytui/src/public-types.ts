@@ -140,6 +140,7 @@ export interface RenderContext {
 export type AppRenderContext = RenderContext;
 
 export type SytuiUIElementKind =
+  | "custom-paint"
   | "custom-surface"
   | "fragment"
   | "input"

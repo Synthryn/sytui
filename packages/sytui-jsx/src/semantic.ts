@@ -27,6 +27,7 @@ import {
 import type { InputSelection } from "./input-selection.ts";
 
 import { resolveViewportElement } from "./elements.ts";
+import { customPaintSemanticSource } from "./custom-paint.ts";
 import { compileUIStyle, type UIElement, type UIPropValue, type RenderContext } from "./types.ts";
 import { nativeElementForDraft, nativeElementForHostIdentity } from "./semantic-native.ts";
 import { inputNodeIdsFor } from "./semantic-inputs.ts";
@@ -412,6 +413,7 @@ function primitiveKind(element: UIElement): SceneNode["kind"] {
       return "ScrollArea";
     case "text":
       return "Text";
+    case "custom-paint":
     case "fragment":
     case "view":
       return "View";
@@ -447,10 +449,14 @@ function primitiveProps(element: UIElement, columns: number): PrimitiveProps {
       });
     case "text":
       return textProps(props, narrow);
+    case "custom-paint":
     case "fragment":
       return Object.freeze({ kind: "view", label: null });
     case "view":
-      return Object.freeze({ kind: "view", label: responsiveString(props, "label", narrow) });
+      return Object.freeze({
+        kind: "view",
+        label: responsiveString(props, "label", narrow),
+      });
   }
 }
 
@@ -616,7 +622,7 @@ function focusedNodeKey(value: bigint | null | undefined): string | null {
 }
 
 function semanticInput(element: UIElement): SemanticInput | null {
-  const source = recordValue(element.props.semantics);
+  const source = recordValue(customPaintSemanticSource(element));
   if (source === null) return null;
   const role = semanticRole(stringValue(source.role));
   if (role === null) throw new SemanticInputError("semantics require a supported role");

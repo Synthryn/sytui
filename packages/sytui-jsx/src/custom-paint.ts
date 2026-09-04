@@ -1,0 +1,305 @@
+import type {
+  CustomPaintCellFallback,
+  CustomPaintColor,
+  CustomPaintFallback,
+  CustomPaintNode,
+  CustomPaintPathCommand,
+  CustomPaintPayload,
+  CustomPaintPoint,
+  CustomPaintRect,
+  CustomPaintSemantics,
+} from "@sytui/core";
+
+import {
+  encodeCustomPaintNode,
+  type SliceCustomPaintCellFallback,
+  type SliceCustomPaintColor,
+  type SliceCustomPaintFallback,
+  type SliceCustomPaintNodeValue,
+  type SliceCustomPaintPathCommand,
+  type SliceCustomPaintPayload,
+  type SliceCustomPaintPoint,
+  type SliceCustomPaintRect,
+  type SliceCustomPaintSemantics,
+} from "./custom-paint-slice.ts";
+import type { UIElement, UIPropValue } from "./types.ts";
+import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
+
+const nodeValues = new WeakMap<UIElement, SliceCustomPaintNodeValue>();
+const referenceValues = new WeakMap<object, SliceCustomPaintNodeValue>();
+
+/** Return the complete, serializable identity carried by a custom PaintIR node. */
+export function customPaintReference(node: CustomPaintNode): {
+  readonly id: string;
+  readonly revision: string;
+} {
+  const value = snapshotCustomPaintNode(node);
+  return retainReferenceValue(value);
+}
+
+/** Create a serializable reference from an already snapshotted value. */
+export function customPaintReferenceForValue(value: SliceCustomPaintNodeValue): {
+  readonly id: string;
+  readonly revision: string;
+} {
+  encodeCustomPaintNode(value);
+  return retainReferenceValue(value);
+}
+
+function retainReferenceValue(value: SliceCustomPaintNodeValue): {
+  readonly id: string;
+  readonly revision: string;
+} {
+  const reference = Object.freeze({ id: value.id, revision: revisionText(value.revision) });
+  referenceValues.set(reference, value);
+  return reference;
+}
+
+/** Familiar constructor spelling for callers that prefer an explicit verb. */
+export const createCustomPaintReference = customPaintReference;
+
+/** Return the retained wire value associated with one JSX element. */
+export function customPaintValueFor(element: UIElement): SliceCustomPaintNodeValue | null {
+  return nodeValues.get(element) ?? null;
+}
+
+/** Return a retained node for a reference created by {@link customPaintReference}. */
+export function customPaintValueForReference(reference: object): SliceCustomPaintNodeValue | null {
+  return referenceValues.get(reference) ?? null;
+}
+
+/** Read the serializable reference from one JSX element without exposing its node. */
+export function customPaintReferenceFor(
+  element: UIElement,
+): { readonly id: string; readonly revision: string } | null {
+  const source = element.props.reference;
+  if (source === null) return null;
+  if (!isRecord(source) || typeof source.id !== "string" || typeof source.revision !== "string") {
+    throw new TypeError("custom paint reference is malformed");
+  }
+  const reference = Object.freeze({ id: source.id, revision: source.revision });
+  return reference;
+}
+
+/** Validate a custom-paint element and return its retained tag-19 value. */
+export function customPaintValueForProjection(
+  element: UIElement,
+): SliceCustomPaintNodeValue | null {
+  if (element.kind !== "custom-paint") return null;
+  const reference = customPaintReferenceFor(element);
+  const value = customPaintValueFor(element);
+  if (reference === null) {
+    if (value !== null) throw new TypeError("custom paint reference is missing");
+    return null;
+  }
+  if (value === null) throw new TypeError("custom paint scene reference is not retained");
+  if (value.id !== reference.id || revisionText(value.revision) !== reference.revision) {
+    throw new TypeError("custom paint scene reference disagrees with its node");
+  }
+  return value;
+}
+
+/** Resolve the value emitted by HostIdentity, honoring an explicit cell-only route. */
+export function customPaintValueForHost(element: UIElement): SliceCustomPaintNodeValue | null {
+  const value = customPaintValueForProjection(element);
+  return value === null || element.props.forceCell !== true ? value : null;
+}
+
+/** Supply generic scene semantics when a custom node has no JSX override. */
+export function customPaintSemanticSource(element: UIElement): UIPropValue | undefined {
+  const authored = element.props.semantics;
+  if (element.kind !== "custom-paint" || authored !== undefined) return authored;
+  const semantics = customPaintValueForProjection(element)?.semantics;
+  if (semantics === undefined || semantics === null) return undefined;
+  const role =
+    semantics.role === "status" ? "status" : semantics.role === "text" ? "region" : "chart";
+  return Object.freeze({
+    role,
+    name: semantics.label,
+    description: semantics.description,
+    value: semantics.value,
+  });
+}
+
+/** Compare complete tag-19 values without relying on object identity. */
+export function sameCustomPaintValue(
+  first: SliceCustomPaintNodeValue | null,
+  second: SliceCustomPaintNodeValue | null,
+): boolean {
+  if (first === second) return true;
+  if (first === null || second === null) return false;
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
+/** Append only the rich mutation selected by one retained custom-paint update. */
+export function appendCustomPaintMutation(
+  operations: SliceMutation[],
+  handle: SliceHandle,
+  previous: UIElement | null,
+  next: UIElement,
+): void {
+  const previousValue = previous === null ? null : customPaintValueForHost(previous);
+  const nextValue = customPaintValueForHost(next);
+  if (!sameCustomPaintValue(previousValue, nextValue) && nextValue !== null) {
+    operations.push({ kind: "set-custom-paint", handle, value: nextValue });
+  }
+  if (previousValue !== null && nextValue === null) {
+    operations.push({ kind: "set-custom-paint", handle, value: null });
+  }
+}
+
+/** Retain an already validated, immutable wire value outside element props. */
+export function retainCustomPaintValue(element: UIElement, value: SliceCustomPaintNodeValue): void {
+  nodeValues.set(element, value);
+}
+
+/** Preserve custom-paint metadata when the renderer creates a projected element. */
+export function copyCustomPaintValue(source: UIElement, target: UIElement): void {
+  const value = nodeValues.get(source);
+  if (value !== undefined) nodeValues.set(target, value);
+}
+
+/** Validate and clone a core registry node into the tag-19 wire value. */
+export function snapshotCustomPaintNode(node: CustomPaintNode): SliceCustomPaintNodeValue {
+  if (
+    node === null ||
+    typeof node !== "object" ||
+    node.kind !== "custom-paint" ||
+    node.contractId !== "sytui.custom-paint" ||
+    !node.registered
+  ) {
+    throw new TypeError("custom paint node is not a registered PaintIR node");
+  }
+  const revision = parseRevision(node.revision);
+  const value: SliceCustomPaintNodeValue = freezeNodeValue({
+    id: node.id,
+    revision,
+    payload: snapshotPayload(node.payload),
+    bounds: snapshotRect(node.bounds),
+    clip: node.clip === null ? null : snapshotRect(node.clip),
+    damage: snapshotRect(node.damage),
+    semantics: snapshotSemantics(node.semantics),
+    fallback: snapshotFallback(node.fallback),
+  });
+  encodeCustomPaintNode(value);
+  return value;
+}
+
+function snapshotPayload(payload: CustomPaintPayload): SliceCustomPaintPayload {
+  if (payload.kind === "solid") {
+    return Object.freeze({ kind: "solid", color: snapshotColor(payload.color) });
+  }
+  if (payload.kind === "text") {
+    return Object.freeze({ kind: "text", text: payload.text });
+  }
+  if (payload.kind !== "path") throw new TypeError("custom paint payload kind is unsupported");
+  return Object.freeze({
+    kind: "path",
+    commands: Object.freeze(payload.commands.map(snapshotPathCommand)),
+    fill: snapshotColor(payload.fill),
+  });
+}
+
+function snapshotPathCommand(command: CustomPaintPathCommand): SliceCustomPaintPathCommand {
+  if (command.kind === "move-to" || command.kind === "line-to") {
+    return Object.freeze({ kind: command.kind, point: snapshotPoint(command.point) });
+  }
+  if (command.kind === "quad-to") {
+    return Object.freeze({
+      kind: command.kind,
+      control: snapshotPoint(command.control),
+      to: snapshotPoint(command.to),
+    });
+  }
+  if (command.kind === "cubic-to") {
+    return Object.freeze({
+      kind: command.kind,
+      controlA: snapshotPoint(command.controlA),
+      controlB: snapshotPoint(command.controlB),
+      to: snapshotPoint(command.to),
+    });
+  }
+  if (command.kind === "close") return Object.freeze({ kind: command.kind });
+  throw new TypeError("custom paint path command kind is unsupported");
+}
+
+function snapshotFallback(fallback: CustomPaintFallback): SliceCustomPaintFallback {
+  if (fallback.kind === "unsupported") {
+    return Object.freeze({ kind: "unsupported", capability: fallback.capability });
+  }
+  if (fallback.kind !== "cell") throw new TypeError("custom paint fallback kind is unsupported");
+  return Object.freeze({ kind: "cell", cell: snapshotCellFallback(fallback.cell) });
+}
+
+function snapshotCellFallback(fallback: CustomPaintCellFallback): SliceCustomPaintCellFallback {
+  if (fallback.kind === "solid") {
+    return Object.freeze({ kind: "solid", color: snapshotColor(fallback.color) });
+  }
+  if (fallback.kind !== "text")
+    throw new TypeError("custom paint cell fallback kind is unsupported");
+  return Object.freeze({
+    kind: "text",
+    text: fallback.text,
+    foreground: snapshotColor(fallback.foreground),
+    background: snapshotColor(fallback.background),
+  });
+}
+
+function snapshotSemantics(semantics: CustomPaintSemantics): SliceCustomPaintSemantics {
+  return Object.freeze({
+    role: semantics.role,
+    label: semantics.label,
+    value: semantics.value ?? null,
+    description: semantics.description ?? null,
+  });
+}
+
+function snapshotColor(color: CustomPaintColor): SliceCustomPaintColor {
+  return Object.freeze({
+    red: color.red,
+    green: color.green,
+    blue: color.blue,
+    alpha: color.alpha ?? 255,
+  });
+}
+
+function snapshotPoint(point: CustomPaintPoint): SliceCustomPaintPoint {
+  return Object.freeze({ x: point.x, y: point.y });
+}
+
+function snapshotRect(rect: CustomPaintRect): SliceCustomPaintRect {
+  return Object.freeze({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+}
+
+function parseRevision(value: string): { readonly major: number; readonly minor: number } {
+  if (typeof value !== "string") throw new TypeError("custom paint revision is malformed");
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.exec(value);
+  if (match === null) throw new TypeError("custom paint revision is malformed");
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor)) {
+    throw new TypeError("custom paint revision is outside its bounds");
+  }
+  return Object.freeze({ major, minor });
+}
+
+function revisionText(revision: { readonly major: number; readonly minor: number }): string {
+  return `${String(revision.major)}.${String(revision.minor)}`;
+}
+
+function freezeNodeValue(value: SliceCustomPaintNodeValue): SliceCustomPaintNodeValue {
+  return Object.freeze({
+    id: value.id,
+    revision: Object.freeze({ ...value.revision }),
+    payload: value.payload,
+    bounds: value.bounds,
+    clip: value.clip,
+    damage: value.damage,
+    semantics: value.semantics,
+    fallback: value.fallback,
+  });
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
