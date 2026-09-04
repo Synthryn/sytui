@@ -7,7 +7,12 @@ import {
   type SliceMutationBatch,
 } from "./mutation-slice.ts";
 import { componentIdentityFor, type UIComponentIdentity } from "./elements.ts";
-import { unmountRecords, unmountReplacedElements } from "./element-lifecycle.ts";
+import {
+  retryPendingElementUnmounts,
+  unmountRecords,
+  unmountReplacedElements,
+} from "./element-lifecycle.ts";
+import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
 import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { classNameSource, submittedClassName } from "./class-names.ts";
 import { hostPropertiesFor } from "./host-values.ts";
@@ -230,7 +235,9 @@ export class HostIdentityReconciler {
    * same batch so callers can safely retry submission without reallocating IDs.
    */
   dispose(): HostIdentityResult {
-    if (this.#disposalResult !== null) return this.#disposalResult;
+    if (this.#disposalResult !== null) {
+      return this.#disposalResult;
+    }
     this.#assertLifecycleMutationAllowed("dispose");
     const allocation: AllocationState = {
       nextNode: this.#nextNode,
@@ -460,10 +467,15 @@ export class HostIdentityReconciler {
     const lifecycle = this.#lifecycle;
     this.#lifecyclePublishing = true;
     try {
-      unmountReplacedElements(previousRecords, nextRecords, (identity, previous) => {
-        if (lifecycle === undefined || previous.component === null) return;
-        this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
-      });
+      unmountReplacedElements(
+        previousRecords,
+        nextRecords,
+        (identity, previous) => {
+          if (lifecycle === undefined || previous.component === null) return;
+          this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
+        },
+        (identity, previous, cause) => this.#reportError(cause, previous.element, identity),
+      );
       if (lifecycle === undefined) return;
       for (const [identity, next] of nextRecords) {
         if (next.component === null) continue;
@@ -500,10 +512,14 @@ export class HostIdentityReconciler {
 
     this.#lifecyclePublishing = true;
     try {
-      unmountRecords(previousRecords.values(), (previous) => {
-        if (previous.component !== null)
-          this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
-      });
+      unmountRecords(
+        previousRecords.values(),
+        (previous) => {
+          if (previous.component !== null)
+            this.#invokeLifecycle(lifecycle.onUnmount, lifecycleEvent("unmount", previous, null));
+        },
+        (previous, cause) => this.#reportError(cause, previous.element, previous.identity),
+      );
     } finally {
       this.#lifecyclePublishing = false;
     }
@@ -522,11 +538,12 @@ export class HostIdentityReconciler {
   }
 
   #assertLifecycleMutationAllowed(operation: "reconcile" | "dispose"): void {
-    if (!this.#lifecyclePublishing) return;
-    throw new HostIdentityError(
-      "host-identity-invalid",
-      `${operation} cannot run while lifecycle callbacks are publishing`,
-    );
+    if (this.#lifecyclePublishing)
+      throw new HostIdentityError(
+        "host-identity-invalid",
+        `${operation} cannot run while lifecycle callbacks are publishing`,
+      );
+    retryPendingElementUnmounts();
   }
 
   #reportError(cause: unknown, element: UIElement, identity: string | null = ROOT_IDENTITY): void {
@@ -555,7 +572,10 @@ export class HostIdentityReconciler {
       [...this.#records.keys()].filter((identity) => !nextRecords.has(identity)),
     );
     for (const [identity, previous] of this.#records) {
-      if (!removed.has(identity) || this.#hasRemovedAncestor(previous, removed, nextRecords))
+      if (
+        !removed.has(identity) ||
+        hasRemovedAncestor(previous, removed, this.#records, nextRecords)
+      )
         continue;
       operations.push({ kind: "delete", handle: previous.handle });
       stats.removedNodes += 1;
@@ -565,44 +585,12 @@ export class HostIdentityReconciler {
       if (
         next !== undefined &&
         next.handle !== previous.handle &&
-        !this.#hasReplacedAncestor(previous, nextRecords)
+        !hasReplacedAncestor(previous, this.#records, nextRecords)
       ) {
         operations.push({ kind: "delete", handle: previous.handle });
         stats.removedNodes += 1;
       }
     }
-  }
-
-  #hasRemovedAncestor(
-    previous: HostRecord,
-    removed: ReadonlySet<string>,
-    nextRecords: ReadonlyMap<string, HostRecord>,
-  ): boolean {
-    let parentIdentity = previous.parentIdentity;
-    while (parentIdentity !== null) {
-      const parent = this.#records.get(parentIdentity);
-      if (parent === undefined) return true;
-      if (removed.has(parentIdentity)) return true;
-      const nextParent = nextRecords.get(parentIdentity);
-      if (nextParent === undefined || nextParent.handle !== parent.handle) return true;
-      parentIdentity = parent.parentIdentity;
-    }
-    return false;
-  }
-
-  #hasReplacedAncestor(
-    previous: HostRecord,
-    nextRecords: ReadonlyMap<string, HostRecord>,
-  ): boolean {
-    let parentIdentity = previous.parentIdentity;
-    while (parentIdentity !== null) {
-      const parent = this.#records.get(parentIdentity);
-      const nextParent = nextRecords.get(parentIdentity);
-      if (parent === undefined || nextParent === undefined) return true;
-      if (parent.handle !== nextParent.handle) return true;
-      parentIdentity = parent.parentIdentity;
-    }
-    return false;
   }
 
   #emitCreatesAndUpdates(

@@ -4,7 +4,14 @@ interface ElementUnmountMetadata {
   readonly invoke: () => void;
 }
 
+interface PendingElementUnmount {
+  readonly identity: string;
+  readonly element: UIElement;
+  readonly report: (cause: unknown) => void;
+}
+
 const metadataByElement = new WeakMap<UIElement, ElementUnmountMetadata>();
+const pendingUnmounts = new Map<UIElement, PendingElementUnmount>();
 
 /** Retain one idempotent cleanup callback on an element outside serialized props. */
 export function retainElementUnmount(element: UIElement, cleanup: () => void): UIElement {
@@ -13,8 +20,8 @@ export function retainElementUnmount(element: UIElement, cleanup: () => void): U
   metadataByElement.set(element, {
     invoke: (): void => {
       if (invoked) return;
-      invoked = true;
       cleanup();
+      invoked = true;
     },
   });
   return element;
@@ -32,28 +39,68 @@ export function unmountElement(element: UIElement): void {
   metadataByElement.get(element)?.invoke();
 }
 
+export function retryPendingElementUnmounts(): void {
+  const pending = [...pendingUnmounts.values()];
+  pendingUnmounts.clear();
+  for (const record of pending) {
+    try {
+      unmountElement(record.element);
+    } catch (cause: unknown) {
+      pendingUnmounts.set(record.element, record);
+      record.report(cause);
+    }
+  }
+}
+
 export function unmountReplacedElements<
   ElementRecord extends { readonly element: UIElement; readonly handle: unknown },
 >(
   previous: ReadonlyMap<string, ElementRecord>,
   next: ReadonlyMap<string, ElementRecord>,
   onUnmount?: (identity: string, record: ElementRecord) => void,
+  onError?: (identity: string, record: ElementRecord, cause: unknown) => void,
 ): void {
   for (const [identity, record] of [...previous].toReversed()) {
     const replacement = next.get(identity);
     if (replacement === undefined || replacement.handle !== record.handle) {
-      unmountElement(record.element);
+      try {
+        unmountElement(record.element);
+      } catch (cause: unknown) {
+        rememberPendingElementUnmount(identity, record.element, (error) =>
+          onError?.(identity, record, error),
+        );
+        onError?.(identity, record, cause);
+      }
       onUnmount?.(identity, record);
     }
   }
 }
 
-export function unmountRecords<ElementRecord extends { readonly element: UIElement }>(
+export function unmountRecords<
+  ElementRecord extends { readonly element: UIElement; readonly identity: string },
+>(
   records: Iterable<ElementRecord>,
   onUnmount?: (record: ElementRecord) => void,
+  onError?: (record: ElementRecord, cause: unknown) => void,
 ): void {
-  for (const record of records) {
-    unmountElement(record.element);
+  for (const record of [...records].toReversed()) {
+    try {
+      unmountElement(record.element);
+    } catch (cause: unknown) {
+      rememberPendingElementUnmount(record.identity, record.element, (error) =>
+        onError?.(record, error),
+      );
+      onError?.(record, cause);
+    }
     onUnmount?.(record);
   }
+}
+
+function rememberPendingElementUnmount(
+  identity: string,
+  element: UIElement,
+  report: (cause: unknown) => void,
+): void {
+  if (pendingUnmounts.has(element)) return;
+  pendingUnmounts.set(element, { identity, element, report });
 }
