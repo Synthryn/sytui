@@ -1,4 +1,10 @@
-import { compileStyle, DEFAULT_THEME, type StyleRecipe } from "@sytui/core";
+import {
+  compileStyle,
+  DEFAULT_THEME,
+  type StyleAttribute,
+  type StyleRecipe,
+  type StyleState,
+} from "@sytui/core";
 import { cx, type ComposedClassName } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
@@ -18,6 +24,7 @@ import {
   withUIThemeGlyphs,
   type UIThemeRecipeInspection,
   type UIThemeRecipeName,
+  type UIThemeVisualState,
 } from "../src/index.ts";
 import { mergeUIClassName } from "../src/theme.ts";
 
@@ -31,6 +38,28 @@ function requireInspection(
 ): UIThemeRecipeInspection {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+const UI_THEME_STATE_INPUTS = {
+  focus: { focus: true },
+  focusWithin: { focusWithin: true },
+  hover: { hover: true },
+  selected: { selected: true },
+  active: { active: true },
+  disabled: { disabled: true },
+} as const satisfies Readonly<Record<Exclude<UIThemeVisualState, "base">, Partial<StyleState>>>;
+
+const UI_THEME_STATE_CUES = {
+  focus: "inverse",
+  focusWithin: "inverse",
+  hover: "inverse",
+  selected: "inverse",
+  active: "inverse",
+  disabled: "dim",
+} as const satisfies Readonly<Record<Exclude<UIThemeVisualState, "base">, StyleAttribute>>;
+
+function isUIThemeState(state: UIThemeVisualState): state is Exclude<UIThemeVisualState, "base"> {
+  return state !== "base";
 }
 
 describe("@sytui/ui semantic theme glyphs", () => {
@@ -152,6 +181,40 @@ describe("@sytui/ui semantic theme glyphs", () => {
       );
     }
     expect(signatures).toHaveLength(UI_THEME_PRESET_NAMES.length);
+  });
+
+  it("keeps every advertised recipe state distinct without color", () => {
+    const environment = { ascii: true, noColor: true } as const;
+    for (const presetName of UI_THEME_PRESET_NAMES) {
+      const theme = UI_THEME_PRESETS[presetName];
+      for (const name of UI_THEME_RECIPE_NAMES) {
+        const contract = UI_THEME_RECIPE_CONTRACTS[name];
+        const states = contract.states.filter(isUIThemeState);
+        const baseRecipe = requireInspection(inspectUIThemeRecipe(theme, name, { environment }))
+          .compilation.ir.paint;
+        const baseClass = requireCompilation(
+          compileStyle({ theme, utilities: UI_THEME_CLASS_NAMES[name], environment }),
+        ).ir.paint;
+        for (const state of states) {
+          const stateInput = UI_THEME_STATE_INPUTS[state];
+          const recipePaint = requireInspection(
+            inspectUIThemeRecipe(theme, name, { environment, state: stateInput }),
+          ).compilation.ir.paint;
+          const classPaint = requireCompilation(
+            compileStyle({
+              theme,
+              utilities: UI_THEME_CLASS_NAMES[name],
+              environment,
+              state: stateInput,
+            }),
+          ).ir.paint;
+          expect(recipePaint.emphasis).toContain(UI_THEME_STATE_CUES[state]);
+          expect(classPaint.emphasis).toContain(UI_THEME_STATE_CUES[state]);
+          expect(recipePaint).not.toEqual(baseRecipe);
+          expect(classPaint).not.toEqual(baseClass);
+        }
+      }
+    }
   });
 
   it("lets callers replace every first-party token and recipe", () => {

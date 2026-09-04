@@ -144,7 +144,7 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
   "ui-error":
     "col gap-1 p-1 bg-surface fg-danger border-danger bold disabled:dim disabled:fg-muted",
   "ui-loading":
-    "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:fg-muted",
+    "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:inverse disabled:fg-muted",
   "ui-disabled": "dim fg-muted",
   "ui-button":
     "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse disabled:dim disabled:fg-muted",
@@ -284,7 +284,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
       {
         name: "disabled",
         when: { state: { disabled: true } },
-        style: { paint: { foreground: "muted", emphasis: ["dim"] } },
+        style: { paint: { foreground: "muted", emphasis: ["dim", "inverse"] } },
       },
     ],
   },
