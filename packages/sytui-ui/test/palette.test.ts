@@ -1,5 +1,6 @@
 import { ListController, TextInputController } from "@sytui/controllers";
 import { CommandRegistry, type CommandKeymapBinding } from "@sytui/core";
+import { inputControllerMetadataFor } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -186,7 +187,27 @@ describe("@sytui/ui command palette", () => {
     const transparent = CommandPalette({ open: true, transparent: true, items: [] });
 
     expect(opaque.props.className).toBe("bg-surface");
+    expect(opaque.props.style).toMatchObject({ interaction: { focusable: false } });
+    expect(childAt(opaque, 0).children[0]?.props.bindings).toEqual(
+      expect.arrayContaining([expect.objectContaining({ commandId: "command-palette.close" })]),
+    );
     expect(transparent.props.className).toBeUndefined();
+  });
+
+  it("keeps query controller metadata and honors non-dismissible palettes", () => {
+    const controller = new TextInputController({ value: "build" });
+    const palette = CommandPalette({
+      open: true,
+      dismissible: false,
+      queryController: controller,
+      items,
+    });
+    const search = childAt(childAt(palette, 0), 0);
+
+    expect(inputControllerMetadataFor(search)?.controller).toBe(controller);
+    expect(search.props.bindings).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ commandId: "command-palette.close" })]),
+    );
   });
 
   it("routes a local command palette item through the same keyboard and pointer action", async () => {

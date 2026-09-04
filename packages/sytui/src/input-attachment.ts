@@ -54,6 +54,10 @@ interface DiscoveredAttachment {
 
 const attachmentByElement = new WeakMap<UIElement, AttachmentRecord>();
 const recordByAttachment = new WeakMap<SytuiInputAttachment, AttachmentRecord>();
+const recordByNodeId = new Map<bigint, WeakRef<AttachmentRecord>>();
+const attachmentFinalizer = new FinalizationRegistry<bigint>((nodeId) => {
+  if (recordByNodeId.get(nodeId)?.deref() === undefined) recordByNodeId.delete(nodeId);
+});
 let nextAttachmentNodeId = ATTACHMENT_NODE_ID_START;
 
 /** Create a facade-owned reference for one controlled Input, Editor, or composite input. */
@@ -77,6 +81,8 @@ export function createInputAttachment(
     attach: (element: UIElement): UIElement => attachElement(element, record),
   });
   recordByAttachment.set(attachment, record);
+  recordByNodeId.set(nodeId, new WeakRef(record));
+  attachmentFinalizer.register(attachment, nodeId);
   return attachment;
 }
 
@@ -161,7 +167,7 @@ function attachElement(element: UIElement, record: AttachmentRecord): UIElement 
   );
   synchronizeAttachedReadOnly(record.controller, attachedTarget);
   const attached = replaceInputTarget(element, target.path, attachedTarget);
-  attachmentByElement.set(attached, record);
+  attachmentByElement.set(attachedTarget, record);
   return attached;
 }
 
@@ -251,7 +257,7 @@ function visit(
 ): void {
   if (depth > 256 || visited.has(element)) return;
   visited.add(element);
-  const record = attachmentByElement.get(element);
+  const record = attachmentRecordFor(element);
   if (record !== undefined) {
     if (attachments.has(record.attachment)) {
       throw duplicateAttachmentError();
@@ -399,7 +405,7 @@ function materializeElement(
   let current = element;
   if (
     element.kind === "input" &&
-    attachmentByElement.get(element) === undefined &&
+    attachmentRecordFor(element) === undefined &&
     element.props.id === undefined
   ) {
     const metadata = inputControllerMetadataFor(element);
@@ -475,7 +481,7 @@ function collectRecords(
 ): void {
   if (depth > 256 || visited.has(element)) return;
   visited.add(element);
-  const record = attachmentByElement.get(element);
+  const record = attachmentRecordFor(element);
   if (record !== undefined) {
     if (records.has(record.attachment)) {
       throw duplicateAttachmentError();
@@ -483,6 +489,13 @@ function collectRecords(
     records.set(record.attachment, { record, element });
   }
   for (const child of element.children) collectRecords(child, records, visited, depth + 1);
+}
+
+function attachmentRecordFor(element: UIElement): AttachmentRecord | undefined {
+  const retained = attachmentByElement.get(element);
+  if (retained !== undefined || element.kind !== "input") return retained;
+  const nodeId = element.props.id;
+  return typeof nodeId === "bigint" ? recordByNodeId.get(nodeId)?.deref() : undefined;
 }
 
 function duplicateAttachmentError(): TypeError {

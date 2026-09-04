@@ -99,6 +99,14 @@ function inputTree(children: readonly UIElement[]): UIElement {
   });
 }
 
+function reconstructElement(element: UIElement): UIElement {
+  return Object.freeze({
+    ...element,
+    props: Object.freeze({ ...element.props }),
+    children: Object.freeze(element.children.map(reconstructElement)),
+  });
+}
+
 function hostileAttachmentController(unsubscribe: () => void): SytuiInputAttachmentController {
   return {
     snapshot: Object.freeze({ focused: false, value: "", cursor: 0 }),
@@ -325,6 +333,21 @@ describe("facade input attachments", () => {
       }),
     ).resolves.toMatchObject({ ok: true, value: { handled: true } });
     await app.close();
+  });
+
+  it("retains a composite attachment when its wrapper is reconstructed", () => {
+    const controller = new TextInputController();
+    const attached = createInputRef(controller).attach(
+      <SecretInput controller={controller} label="token" />,
+    );
+    const reconstructed = reconstructElement(attached);
+    const manager = createInputAttachmentManager([]);
+
+    manager.discover(reconstructed);
+    expect(manager.bindings()).toHaveLength(1);
+    expect(manager.bindings()[0]?.controller).toBe(controller);
+    expect(typeof manager.bindings()[0]?.nodeId).toBe("bigint");
+    manager.dispose();
   });
 
   it("runs every attachment unsubscribe and clears the manager after cleanup failures", () => {

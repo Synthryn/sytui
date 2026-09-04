@@ -8,6 +8,7 @@ import {
 } from "@sytui/core";
 import {
   createElement,
+  copyInputControllerMetadata,
   type UICommonProps,
   type UIElement,
   type UIKey,
@@ -23,7 +24,7 @@ import { Menu, type MenuItem } from "../menu.ts";
 import { Popover } from "../overlays.ts";
 import { boundedCompositeCount, compositeWindowRange } from "../composite-window.ts";
 import { mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
-import { applyPartStyle, sameKey } from "../component-utils.ts";
+import { applyPartStyle, dismissBindings, sameKey } from "../component-utils.ts";
 import { suffixedId } from "./shell-policy.ts";
 
 /** Named styling hooks for the palette's query, result, and state cells. */
@@ -373,23 +374,28 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   const activeId = selectedId ?? controllerActiveId(controller, visibleItems);
   const queryId = suffixedId(id, "query");
   const resultId = paletteResultId(status, visibleItems, id);
-  const search = Input({
-    id: queryId,
-    label: queryLabel,
-    value: boundedQuery,
-    placeholder,
-    controller: queryControllerForRender(queryController, queryControllerValue, boundedQuery),
-    partStyles: inputPartStyles(partStyles),
-    style: mergeUIStyle(
-      { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
-      partStyles?.query?.style,
-    ),
-    semantics: withRole(
-      withRelationships(undefined, [resultId].filter(isDefined)),
-      "textbox",
-      queryLabel,
-    ),
-  });
+  const search = paletteQueryInput(
+    Input({
+      id: queryId,
+      label: queryLabel,
+      value: boundedQuery,
+      placeholder,
+      controller: queryControllerForRender(queryController, queryControllerValue, boundedQuery),
+      partStyles: inputPartStyles(partStyles),
+      style: mergeUIStyle(
+        { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+        partStyles?.query?.style,
+      ),
+      semantics: withRole(
+        withRelationships(undefined, [resultId].filter(isDefined)),
+        "textbox",
+        queryLabel,
+      ),
+    }),
+    closeCommandId,
+    label,
+    dismissible,
+  );
   const result = paletteResult({
     status,
     visibleItems,
@@ -428,9 +434,31 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
       "dialog",
       label,
     ),
+    style: mergeUIStyle(rest.style, { interaction: { focusable: false } }),
     children: content,
   });
 };
+
+function paletteQueryInput(
+  element: UIElement,
+  closeCommandId: string,
+  label: string,
+  dismissible: boolean,
+): UIElement {
+  const bindings = element.props.bindings;
+  if (!Array.isArray(bindings)) throw new Error("command palette query input is missing bindings");
+  const nextBindings = bindings.concat(
+    dismissible ? dismissBindings(closeCommandId, `close ${label}`) : [],
+  );
+  const reconstructed = Object.freeze({
+    ...element,
+    props: Object.freeze({
+      ...element.props,
+      bindings: Object.freeze(nextBindings),
+    }),
+  });
+  return copyInputControllerMetadata(element, reconstructed);
+}
 
 function paletteResult(options: {
   readonly status: CommandPaletteStatus;
