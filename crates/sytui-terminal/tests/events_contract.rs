@@ -3,7 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
-use sytui_protocol::{KeyPhase, Modifiers, PointerPhase, SessionId};
+use sytui_protocol::{KeyPhase, Modifiers, PointerButton, PointerPhase, SessionId};
 use sytui_terminal::{
     EventAssemblyError, InputEvent, Key, KeyEvent, TerminalEventAssembler, TerminalInputEvent,
     TerminalSize,
@@ -36,6 +36,38 @@ fn mouse_and_resize_events_preserve_order_and_contact_semantics() {
         panic!("expected pointer event")
     };
     assert_eq!(phase, PointerPhase::Press);
+}
+
+#[test]
+fn assembled_sgr_wheel_matches_the_host_direction_and_button_contract() {
+    let mut assembler = assembler();
+    let up = assembler.mouse(b"\x1b[<64;4;3M").expect("wheel up");
+    let down = assembler.mouse(b"\x1b[<65;4;3M").expect("wheel down");
+
+    let sytui_protocol::SemanticEvent::Pointer {
+        phase: up_phase,
+        button: up_button,
+        delta_row: up_delta,
+        ..
+    } = up
+    else {
+        panic!("expected wheel up event")
+    };
+    let sytui_protocol::SemanticEvent::Pointer {
+        phase: down_phase,
+        button: down_button,
+        delta_row: down_delta,
+        ..
+    } = down
+    else {
+        panic!("expected wheel down event")
+    };
+
+    assert_eq!((up_phase, up_button, up_delta), (PointerPhase::Wheel, PointerButton::None, -1));
+    assert_eq!(
+        (down_phase, down_button, down_delta),
+        (PointerPhase::Wheel, PointerButton::None, 1)
+    );
 }
 
 #[test]
