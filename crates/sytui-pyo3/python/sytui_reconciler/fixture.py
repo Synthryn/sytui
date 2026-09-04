@@ -3,7 +3,12 @@
 from typing import Any, Dict, Optional
 
 from .reconciler import Element, Handle, text, view
-from .wire import NATIVE_WIRE_EVENT_MAGIC
+from .wire import (
+    NATIVE_WIRE_EVENT_MAGIC,
+    NATIVE_WIRE_EVENT_TAGS,
+    NATIVE_WIRE_LIMITS,
+    NATIVE_WIRE_PROTOCOL_REVISION,
+)
 
 STYLE_CLASSES = "col gap-1"
 STATUS_CLASSES = "fg-text bg-(--accent)"
@@ -30,12 +35,12 @@ def forced_cell(value: str = "PY", *, key: Optional[str] = "paint") -> Element:
         "semantics": {"role": "text", "label": "python forced cell", "value": None, "description": None},
         "fallback": {"kind": "cell", "cell": {"kind": "text", "text": value, "foreground": color, "background": background}},
     }
-    return Element("custom-paint", {"customPaint": paint, "forceCell": True}, (text(value),), key)
+    return Element("custom-paint", {"customPaint": paint, "forceCell": True}, (), key)
 
 
 def key_event_batch(session: int, handle: Handle, token: int, *, sequence: int = 1, key: str = "Enter") -> bytes:
     target = handle.session == session
-    body = bytearray((1,))
+    body = bytearray((NATIVE_WIRE_EVENT_TAGS["key"],))
     body += sequence.to_bytes(8, "little")
     body.append(1 if target else 0)
     if target:
@@ -47,4 +52,8 @@ def key_event_batch(session: int, handle: Handle, token: int, *, sequence: int =
     body.append(0)
     body += (0).to_bytes(2, "little")
     body.append(0)
-    return NATIVE_WIRE_EVENT_MAGIC + (0).to_bytes(2, "little") + (4).to_bytes(2, "little") + (1).to_bytes(2, "little") + body
+    revision = NATIVE_WIRE_PROTOCOL_REVISION
+    result = NATIVE_WIRE_EVENT_MAGIC + int(revision["major"]).to_bytes(2, "little") + int(revision["minor"]).to_bytes(2, "little") + (1).to_bytes(2, "little") + body
+    if len(result) > NATIVE_WIRE_LIMITS["maxEventBytes"]:
+        raise ValueError("event batch exceeds its byte limit")
+    return result

@@ -9,7 +9,12 @@ from functools import wraps
 from types import MappingProxyType
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
-from .wire import NATIVE_WIRE_LIMITS, NATIVE_WIRE_MUTATION_MAGIC, NATIVE_WIRE_MUTATION_TAGS
+from .wire import (
+    NATIVE_WIRE_LIMITS,
+    NATIVE_WIRE_MUTATION_MAGIC,
+    NATIVE_WIRE_MUTATION_TAGS,
+    NATIVE_WIRE_PROTOCOL_REVISION,
+)
 
 MAX_U64 = (1 << 64) - 1
 MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS["maxTextBytes"]
@@ -42,7 +47,7 @@ class Element:
             raise ReconcilerError("text elements cannot contain children")
         if not isinstance(self.props, Mapping):
             raise ReconcilerError("element props must be a mapping")
-        object.__setattr__(self, "props", MappingProxyType(dict(self.props)))
+        object.__setattr__(self, "props", _freeze(self.props))
         object.__setattr__(self, "children", tuple(self.children))
         if self.key is not None and not isinstance(self.key, str):
             object.__setattr__(self, "key", str(self.key))
@@ -113,6 +118,7 @@ class _Record:
     text: Optional[str]
     class_name: Optional[str]
     custom_paint: Optional[Mapping[str, Any]]
+    custom_paint_fingerprint: Any
     callback_token: Optional[int]
 
 
@@ -132,6 +138,9 @@ class Reconciler:
         self._callback_tokens: Dict[str, int] = {}
         self._callback_handles: Dict[str, Any] = {}
         self._callback_functions: Dict[str, Callable[[Any], Any]] = {}
+        self._callback_targets: Dict[str, Tuple[int, int, int]] = {}
+        self._pending_records = 0
+        self._pending_text_bytes = 0
 
     def bind_callback(self, identity: str, callback: Callable[[Any], Any]) -> None:
         if not isinstance(identity, str) or not identity:
@@ -144,12 +153,11 @@ class Reconciler:
         self._callbacks.pop(identity, None)
         self._callback_tokens.pop(identity, None)
         self._callback_functions.pop(identity, None)
+        self._callback_targets.pop(identity, None)
         handle = self._callback_handles.pop(identity, None)
         if handle is None:
             return False
-        cancel = getattr(handle, "cancel", None)
-        if callable(cancel):
-            cancel()
+        _cancel_callback_handle(handle)
         return True
 
     def render(self, render: Callable[[Mapping[str, Any]], Element], props: Optional[Mapping[str, Any]] = None) -> Reconciliation:
@@ -158,46 +166,68 @@ class Reconciler:
     def reconcile(self, root: Element) -> Reconciliation:
         if not isinstance(root, Element):
             raise ReconcilerError("reconciliation requires an Element root")
+        allocation = (
+            self._next_node,
+            self._next_generation,
+            self._next_transaction,
+            self._next_callback,
+        )
+        self._pending_records = 0
+        self._pending_text_bytes = 0
         next_records: Dict[str, _Record] = {}
-        self._visit(root, "root", None, next_records)
-        operations = []
-        removed = set(self._records).difference(next_records)
-        for identity, previous in self._records.items():
-            if identity in removed and not _removed_ancestor(previous, removed, self._records):
-                operations.append({"kind": "delete", "handle": previous.handle})
-        for identity, previous in self._records.items():
-            next_record = next_records.get(identity)
-            if (
-                next_record is not None
-                and next_record.handle != previous.handle
-                and not _replaced_ancestor(previous, next_records, self._records)
-            ):
-                operations.append({"kind": "delete", "handle": previous.handle})
-        for identity, record in next_records.items():
-            previous = self._records.get(identity)
-            if previous is None or previous.handle != record.handle:
-                operations.extend(_create_operations(record, next_records))
-                continue
-            operations.extend(_update_operations(previous, record))
-        for identity, record in next_records.items():
-            previous = self._records.get(identity)
-            if previous is None or previous.handle != record.handle:
-                current_children = ()
-            else:
-                current_children = tuple(
-                    self._records[child].handle
-                    for child in previous.children
-                    if child in next_records and self._records[child].handle == next_records[child].handle
-                )
-            operations.extend(_order_operations(record, next_records, current_children))
-        transaction = self._next_transaction
-        operations.append({"kind": "commit", "transaction": transaction})
-        encoded = _encode_batch(operations)
-        if self._session is not None:
-            self._session.submit(encoded)
+        try:
+            self._visit(root, "root", None, next_records)
+            operations = []
+            removed = set(self._records).difference(next_records)
+            for identity, previous in self._records.items():
+                if identity in removed and not _removed_ancestor(previous, removed, self._records):
+                    operations.append({"kind": "delete", "handle": previous.handle})
+            for identity, previous in self._records.items():
+                next_record = next_records.get(identity)
+                if (
+                    next_record is not None
+                    and next_record.handle != previous.handle
+                    and not _replaced_ancestor(previous, next_records, self._records)
+                ):
+                    operations.append({"kind": "delete", "handle": previous.handle})
+            for identity, record in next_records.items():
+                previous = self._records.get(identity)
+                if previous is None or previous.handle != record.handle:
+                    operations.extend(_create_operations(record, next_records))
+                    continue
+                operations.extend(_update_operations(previous, record))
+            for identity, record in next_records.items():
+                previous = self._records.get(identity)
+                if previous is None or previous.handle != record.handle:
+                    current_children = ()
+                else:
+                    current_children = tuple(
+                        self._records[child].handle
+                        for child in previous.children
+                        if child in next_records
+                        and self._records[child].handle == next_records[child].handle
+                    )
+                operations.extend(_order_operations(record, next_records, current_children))
+            operations.append({"kind": "commit", "transaction": self._next_transaction})
+            encoded = _encode_batch(operations)
+            if self._session is not None:
+                self._session.submit(encoded)
+        except Exception:
+            self._next_node, self._next_generation, self._next_transaction, self._next_callback = allocation
+            self._pending_records = 0
+            self._pending_text_bytes = 0
+            raise
+        self._pending_records = 0
+        self._pending_text_bytes = 0
         self._records = next_records
         self._next_transaction += 1
-        return Reconciliation(root, encoded, tuple(operations), MappingProxyType({key: value.handle for key, value in next_records.items()}))
+        self._commit_callback_state(next_records)
+        return Reconciliation(
+            root,
+            encoded,
+            tuple(operations),
+            MappingProxyType({key: value.handle for key, value in next_records.items()}),
+        )
 
     def close(self) -> None:
         for identity in tuple(self._callback_handles):
@@ -219,7 +249,28 @@ class Reconciler:
         custom_paint = element.props.get("customPaint")
         if custom_paint is not None and not isinstance(custom_paint, Mapping):
             raise ReconcilerError("customPaint must be a mapping")
-        record = _Record(identity, element, handle, parent, (), element_text, class_name, custom_paint, self._callback_token(identity, handle))
+        custom_paint = None if custom_paint is None else _freeze(custom_paint)
+        self._pending_records += 1
+        if self._pending_records > MAX_RECORDS:
+            raise ReconcilerError("reconciliation record limit exceeded")
+        self._pending_text_bytes += len(element_text.encode("utf-8")) if element_text is not None else 0
+        self._pending_text_bytes += len(class_name.encode("utf-8")) if class_name is not None else 0
+        if custom_paint is not None:
+            self._pending_text_bytes += _custom_paint_text_bytes(custom_paint)
+        if self._pending_text_bytes > MAX_TEXT_BYTES:
+            raise ReconcilerError("mutation text exceeds its aggregate byte limit")
+        record = _Record(
+            identity,
+            element,
+            handle,
+            parent,
+            (),
+            element_text,
+            class_name,
+            custom_paint,
+            _fingerprint(custom_paint),
+            self._callback_token(identity),
+        )
         records[identity] = record
         children = []
         keys = set()
@@ -248,29 +299,45 @@ class Reconciler:
         self._next_generation = generation + 1
         return handle
 
-    def _callback_token(self, identity: str, handle: Handle) -> Optional[int]:
+    def _callback_token(self, identity: str) -> Optional[int]:
         callback = self._callbacks.get(identity)
         if callback is None:
             return None
-        old = self._callback_handles.get(identity)
         token = self._callback_tokens.get(identity)
         if token is None:
             token = self._next_callback
             self._next_callback += 1
-            self._callback_tokens[identity] = token
-        registry = getattr(self._session, "callbacks", None) if self._session is not None else None
-        target = (handle.session, handle.node, handle.generation)
-        changed = self._callback_functions.get(identity) is not callback
-        if registry is not None and (old is None or changed):
-            if old is not None:
-                cancel = getattr(old, "cancel", None)
-                if callable(cancel):
-                    cancel()
-            register = getattr(registry, "register_with_token", None)
-            if callable(register):
-                self._callback_handles[identity] = register(token, callback, target)
-        self._callback_functions[identity] = callback
         return token
+
+    def _commit_callback_state(self, records: Mapping[str, _Record]) -> None:
+        desired = {
+            identity: (record.callback_token, self._callbacks[identity], _target(record.handle))
+            for identity, record in records.items()
+            if record.callback_token is not None and identity in self._callbacks
+        }
+        registry = getattr(self._session, "callbacks", None) if self._session is not None else None
+        for identity in set(self._callback_tokens).difference(desired):
+            _cancel_callback_handle(self._callback_handles.pop(identity, None))
+            self._callback_tokens.pop(identity, None)
+            self._callback_functions.pop(identity, None)
+            self._callback_targets.pop(identity, None)
+        for identity, (token, callback, target) in desired.items():
+            if token is None:
+                continue
+            old_handle = self._callback_handles.get(identity)
+            needs_registration = (
+                old_handle is None
+                or self._callback_functions.get(identity) is not callback
+                or self._callback_targets.get(identity) != target
+            )
+            if registry is not None and needs_registration:
+                _cancel_callback_handle(self._callback_handles.pop(identity, None))
+                register = getattr(registry, "register_with_token", None)
+                if callable(register):
+                    self._callback_handles[identity] = register(token, callback, target)
+            self._callback_tokens[identity] = token
+            self._callback_functions[identity] = callback
+            self._callback_targets[identity] = target
 
 
 IncrementalComponentReconciler = Reconciler
@@ -350,7 +417,7 @@ def _update_operations(previous: _Record, record: _Record) -> list:
             operations.append({"kind": "set-style-classes", "handle": record.handle, "source": ""})
     if record.callback_token != previous.callback_token and record.callback_token is not None:
         operations.append({"kind": "callback-token", "handle": record.handle, "token": record.callback_token})
-    if record.custom_paint != previous.custom_paint:
+    if record.custom_paint_fingerprint != previous.custom_paint_fingerprint:
         operations.append({"kind": "set-custom-paint", "handle": record.handle, "value": record.custom_paint})
     return operations
 
@@ -361,31 +428,79 @@ def _order_operations(record: _Record, records: Mapping[str, _Record], current_c
     for child_identity in record.children:
         child = records[child_identity]
         if child.handle not in members:
-            operations.append({"kind": "append", "parent": record.handle, "child": child.handle})
             members.append(child.handle)
-    for index, child_identity in enumerate(record.children):
-        child = records[child_identity]
-        before = records[record.children[index + 1]].handle if index + 1 < len(record.children) else None
-        if before is None:
-            if members and members[-1] == child.handle:
-                continue
-            operations.append({"kind": "append", "parent": record.handle, "child": child.handle})
-            if child.handle in members:
-                members.remove(child.handle)
-            members.append(child.handle)
-        elif index + 1 >= len(record.children) or members.index(child.handle) + 1 < len(members) and members[members.index(child.handle) + 1] == before:
+    desired = [records[identity].handle for identity in record.children]
+    prefix = 0
+    while prefix < len(desired) and members[prefix] == desired[prefix]:
+        prefix += 1
+    for child in desired[prefix:]:
+        if members[-1] == child:
             continue
-        else:
-            operations.append({"kind": "insert-before", "parent": record.handle, "child": child.handle, "before": before})
-            if child.handle in members:
-                members.remove(child.handle)
-            members.insert(members.index(before), child.handle)
+        operations.append({"kind": "append", "parent": record.handle, "child": child})
+        members.remove(child)
+        members.append(child)
     return operations
 
 
 def _positive_u64(value: int, label: str) -> None:
     if not isinstance(value, int) or value <= 0 or value > MAX_U64:
         raise ReconcilerError("%s must be a non-zero uint64" % label)
+
+
+def _target(handle: Handle) -> Tuple[int, int, int]:
+    return handle.session, handle.node, handle.generation
+
+
+def _cancel_callback_handle(handle: Any) -> None:
+    if handle is None:
+        return
+    cancel = getattr(handle, "cancel", None)
+    if callable(cancel):
+        cancel()
+
+
+def _freeze(value: Any, seen: Optional[set] = None) -> Any:
+    if seen is None:
+        seen = set()
+    if isinstance(value, Mapping):
+        marker = id(value)
+        if marker in seen:
+            raise ReconcilerError("element values cannot contain cycles")
+        seen.add(marker)
+        frozen = MappingProxyType({key: _freeze(item, seen) for key, item in value.items()})
+        seen.remove(marker)
+        return frozen
+    if isinstance(value, (list, tuple)):
+        marker = id(value)
+        if marker in seen:
+            raise ReconcilerError("element values cannot contain cycles")
+        seen.add(marker)
+        frozen = tuple(_freeze(item, seen) for item in value)
+        seen.remove(marker)
+        return frozen
+    if isinstance(value, set):
+        marker = id(value)
+        if marker in seen:
+            raise ReconcilerError("element values cannot contain cycles")
+        seen.add(marker)
+        frozen = frozenset(_freeze(item, seen) for item in value)
+        seen.remove(marker)
+        return frozen
+    return value
+
+
+def _fingerprint(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return tuple(sorted((repr(key), _fingerprint(item)) for key, item in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_fingerprint(item) for item in value)
+    if isinstance(value, (set, frozenset)):
+        return tuple(sorted(_fingerprint(item) for item in value))
+    try:
+        hash(value)
+    except TypeError:
+        return repr(value)
+    return value
 
 
 def _text(value: str) -> bytes:
@@ -442,6 +557,34 @@ def _custom_paint(value: Mapping[str, Any]) -> bytes:
     return bytes(result)
 
 
+def _custom_paint_text_bytes(value: Mapping[str, Any]) -> int:
+    payload = value.get("payload")
+    semantics = value.get("semantics")
+    fallback = value.get("fallback")
+    if not isinstance(payload, Mapping) or payload.get("kind") != "text":
+        raise ReconcilerError("the Python proof supports text custom-paint fallbacks")
+    if not isinstance(semantics, Mapping) or not isinstance(fallback, Mapping):
+        raise ReconcilerError("customPaint is incomplete")
+    cell = fallback.get("cell")
+    if fallback.get("kind") != "cell" or not isinstance(cell, Mapping) or cell.get("kind") != "text":
+        raise ReconcilerError("customPaint requires a cell text fallback")
+    total = _text_length(value.get("id"), "custom paint id")
+    total += _text_length(payload.get("text"), "custom paint text")
+    total += _text_length(semantics.get("label"), "custom paint label")
+    total += sum(
+        _text_length(semantics[name], "custom paint metadata")
+        for name in ("value", "description")
+        if semantics.get(name) is not None
+    )
+    return total + _text_length(cell.get("text"), "custom paint fallback text")
+
+
+def _text_length(value: Any, label: str) -> int:
+    if not isinstance(value, str):
+        raise ReconcilerError("%s must be text" % label)
+    return len(value.encode("utf-8"))
+
+
 def _rect(rect: Mapping[str, Any]) -> bytes:
     return (int(rect["x"]).to_bytes(4, "little", signed=True) + int(rect["y"]).to_bytes(4, "little", signed=True) + int(rect["width"]).to_bytes(4, "little") + int(rect["height"]).to_bytes(4, "little"))
 
@@ -484,8 +627,29 @@ def _encode_operation(operation: Mapping[str, Any]) -> bytes:
 def _encode_batch(operations: Sequence[Mapping[str, Any]]) -> bytes:
     if not operations or len(operations) > MAX_RECORDS or operations[-1]["kind"] != "commit":
         raise ReconcilerError("mutation batch must end in one commit")
-    encoded = b"".join(_encode_operation(operation) for operation in operations)
-    result = NATIVE_WIRE_MUTATION_MAGIC + (0).to_bytes(2, "little") + (4).to_bytes(2, "little") + len(operations).to_bytes(2, "little") + encoded
-    if len(result) > NATIVE_WIRE_LIMITS["maxBatchBytes"]:
-        raise ReconcilerError("mutation batch exceeds its byte limit")
-    return result
+    text_bytes = 0
+    result = bytearray(NATIVE_WIRE_MUTATION_MAGIC)
+    revision = NATIVE_WIRE_PROTOCOL_REVISION
+    result += int(revision["major"]).to_bytes(2, "little")
+    result += int(revision["minor"]).to_bytes(2, "little")
+    result += len(operations).to_bytes(2, "little")
+    for operation in operations:
+        text_bytes += _operation_text_bytes(operation)
+        if text_bytes > MAX_TEXT_BYTES:
+            raise ReconcilerError("mutation text exceeds its aggregate byte limit")
+        chunk = _encode_operation(operation)
+        if len(result) + len(chunk) > NATIVE_WIRE_LIMITS["maxBatchBytes"]:
+            raise ReconcilerError("mutation batch exceeds its byte limit")
+        result += chunk
+    return bytes(result)
+
+
+def _operation_text_bytes(operation: Mapping[str, Any]) -> int:
+    kind = operation["kind"]
+    if kind in ("create-text", "set-text"):
+        return len(operation["text"].encode("utf-8"))
+    if kind == "set-style-classes":
+        return len(operation["source"].encode("utf-8"))
+    if kind == "set-custom-paint" and operation["value"] is not None:
+        return _custom_paint_text_bytes(operation["value"])
+    return 0

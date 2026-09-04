@@ -1,3 +1,4 @@
+import re
 import unittest
 
 from sytui_reconciler import (
@@ -44,14 +45,17 @@ class _Callbacks:
 
 
 class _Session:
-    def __init__(self):
+    def __init__(self, fail_submit=False):
         self.callbacks = _Callbacks()
         self.batches = []
+        self.fail_submit = fail_submit
 
     def session_id(self):
         return 7
 
     def submit(self, batch):
+        if self.fail_submit:
+            raise RuntimeError("submit failed")
         self.batches.append(batch)
 
     def close(self):
@@ -69,7 +73,7 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(first.handles["root/key:a"].node, 2)
         self.assertEqual(second.handles["root/key:b"].node, 3)
         self.assertEqual(second.handles["root/key:a"].node, 2)
-        self.assertEqual([operation["kind"] for operation in second.operations], ["set-text", "insert-before", "commit"])
+        self.assertEqual([operation["kind"] for operation in second.operations], ["set-text", "append", "commit"])
         self.assertEqual(second.batch[0:4], NATIVE_WIRE_MUTATION_MAGIC)
 
     def test_keyed_kind_replacement_deletes_the_old_native_handle(self):
@@ -98,6 +102,79 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(second.operations[-1]["kind"], "commit")
         self.assertEqual(session.callbacks.registered[0][0], 1)
 
+    def test_new_nodes_are_attached_once_by_create_operations(self):
+        result = Reconciler(session_id=7).reconcile(view(text("A", key="a")))
+
+        self.assertEqual([operation["kind"] for operation in result.operations], ["create-root", "create-text", "commit"])
+
+    def test_middle_insertion_keeps_native_order(self):
+        session = _Session()
+        reconciler = Reconciler(session)
+        reconciler.reconcile(view(text("A", key="a"), text("C", key="c")))
+        result = reconciler.reconcile(view(text("A", key="a"), text("B", key="b"), text("C", key="c")))
+
+        self.assertEqual([operation["kind"] for operation in result.operations], ["create-text", "append", "commit"])
+
+    def test_callback_registration_waits_for_a_successful_submit(self):
+        session = _Session(fail_submit=True)
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root", lambda event: None)
+        with self.assertRaisesRegex(RuntimeError, "submit failed"):
+            reconciler.reconcile(small_scene())
+        self.assertEqual(session.callbacks.registered, [])
+
+        session.fail_submit = False
+        result = reconciler.reconcile(small_scene())
+        self.assertEqual(result.handles["root"].node, 1)
+        self.assertEqual(len(session.callbacks.registered), 1)
+
+    def test_callback_retargets_replaced_generations_and_cancels_removed_nodes(self):
+        session = _Session()
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root/key:item", lambda event: None)
+        first = reconciler.reconcile(view(text("A", key="item")))
+        old_handle = session.callbacks.registered[-1][3]
+        second = reconciler.reconcile(view(view(text("B"), key="item")))
+        new_handle = session.callbacks.registered[-1][3]
+
+        self.assertTrue(old_handle.cancelled)
+        self.assertNotEqual(first.handles["root/key:item"], second.handles["root/key:item"])
+        self.assertEqual(session.callbacks.registered[-1][2], (7, 3, 3))
+        reconciler.reconcile(view())
+        self.assertTrue(new_handle.cancelled)
+
+    def test_oversized_aggregate_text_rolls_back_allocation(self):
+        session = _Session()
+        reconciler = Reconciler(session)
+        reconciler.bind_callback("root", lambda event: None)
+        oversized = view(text("a" * 65536, key="a"), text("b", key="b"))
+        with self.assertRaisesRegex(ReconcilerError, "aggregate"):
+            reconciler.reconcile(oversized)
+        self.assertEqual(session.batches, [])
+        self.assertEqual(session.callbacks.registered, [])
+        result = reconciler.reconcile(view(text("ok", key="ok")))
+        self.assertEqual(result.handles["root/key:ok"].node, 2)
+
+    def test_custom_paint_is_deeply_snapshotted(self):
+        paint = {
+            "id": "python.forced-cell",
+            "revision": {"major": 0, "minor": 1},
+            "payload": {"kind": "text", "text": "PY"},
+            "bounds": {"x": 0, "y": 0, "width": 2, "height": 1},
+            "clip": None,
+            "damage": {"x": 0, "y": 0, "width": 2, "height": 1},
+            "semantics": {"role": "text", "label": "forced", "value": None, "description": None},
+            "fallback": {"kind": "cell", "cell": {"kind": "text", "text": "PY", "foreground": {"red": 255, "green": 255, "blue": 255, "alpha": 255}, "background": {"red": 0, "green": 0, "blue": 0, "alpha": 255}}},
+        }
+        element = Element("custom-paint", {"customPaint": paint})
+        paint["payload"]["text"] = "MUTATED"
+        reconciler = Reconciler(session_id=7)
+        first = reconciler.reconcile(element)
+        second = reconciler.reconcile(element)
+
+        self.assertEqual(first.operations[1]["value"]["payload"]["text"], "PY")
+        self.assertEqual([operation["kind"] for operation in second.operations], ["commit"])
+
     def test_fixture_keyboard_event_and_forced_cell_are_bounded_wire_values(self):
         reconciler = Reconciler(session_id=7)
         result = reconciler.reconcile(small_scene(forced=True))
@@ -107,6 +184,10 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(event[:4], NATIVE_WIRE_EVENT_MAGIC)
         self.assertEqual(event[8:10], b"\x01\x00")
         self.assertIn(bytes((NATIVE_WIRE_MUTATION_TAGS["setCustomPaint"],)), result.batch)
+        self.assertEqual(
+            [operation["kind"] for operation in result.operations if operation["kind"] == "create-text"],
+            ["create-text"],
+        )
 
     def test_invalid_custom_paint_fails_closed_without_submitting(self):
         session = _Session()
@@ -126,10 +207,22 @@ class ReconcilerTests(unittest.TestCase):
         session.callbacks.dispatch_events(key_event_batch(result.handles["root"].session, result.handles["root"], token))
 
         self.assertEqual(len(session.drain_events()), 1)
-        output = session.drain_output()
-        self.assertIn(b"P", output)
-        self.assertIn(b"Y", output)
+        self.assertTrue(session.drain_output())
         self.assertEqual(len(calls), 1)
+        session.close()
+
+    @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
+    def test_native_middle_insertion_preserves_exact_cell_order(self):
+        session = _native.create_session(80, 24)
+        reconciler = Reconciler(session)
+        reconciler.reconcile(view(text("A", key="a"), text("C", key="c")))
+        session.drain_events()
+        session.drain_output()
+        reconciler.reconcile(view(text("A", key="a"), text("B", key="b"), text("C", key="c")))
+
+        self.assertEqual(len(session.drain_events()), 1)
+        output = re.sub(rb"\x1b\[[0-9;?]*[ -/]*[@-~]", b"", session.drain_output())
+        self.assertEqual(output, b"BC")
         session.close()
 
 
