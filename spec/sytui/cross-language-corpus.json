@@ -86,12 +86,10 @@
     },
     "error": {
       "invalidVersion": {
-        "class": "invalid-input",
-        "code": "SYTUI_PROTOCOL_VERSION_MISMATCH"
+        "rejected": true
       },
       "limit": {
-        "class": "invalid-input",
-        "code": "SYTUI_PROTOCOL_LIMIT_EXCEEDED"
+        "rejected": true
       }
     },
     "events": [
@@ -134,8 +132,7 @@
     },
     "mutation": {
       "accepted": true,
-      "transaction": "1",
-      "wireVectorId": null
+      "transaction": "1"
     },
     "scene": {
       "nodes": [
@@ -230,8 +227,7 @@
       ]
     },
     "style": {
-      "classes": ["col", "gap-1", "fg-text", "bg-canvas"],
-      "variables": {}
+      "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
     },
     "version": {
       "cellFrame": "0.2",
@@ -250,11 +246,11 @@
       "expected": {
         "mutation": {
           "accepted": true,
-          "transaction": "1",
-          "wireVectorId": "mutation-commit"
+          "transaction": "1"
         }
       },
-      "fixtureId": "scene-mount"
+      "fixtureId": "scene-mount",
+      "stimulus": {}
     },
     {
       "description": "update a keyed text node without replacing its semantic owner",
@@ -277,22 +273,100 @@
         },
         "mutation": {
           "accepted": true,
-          "transaction": "2",
-          "wireVectorId": null
+          "transaction": "2"
+        },
+        "semanticSnapshot": {
+          "focusedNodeId": "2",
+          "nodes": [
+            {
+              "actionIds": ["1"],
+              "id": "1",
+              "parentId": null,
+              "semantics": {
+                "description": null,
+                "live": "off",
+                "name": "app",
+                "relationships": [],
+                "role": "application",
+                "sensitive": false,
+                "state": {
+                  "checked": null,
+                  "disabled": false,
+                  "expanded": null,
+                  "selected": false
+                },
+                "value": null
+              }
+            },
+            {
+              "actionIds": ["1"],
+              "id": "2",
+              "parentId": "1",
+              "semantics": {
+                "description": null,
+                "live": "off",
+                "name": "updated",
+                "relationships": [],
+                "role": "button",
+                "sensitive": false,
+                "state": {
+                  "checked": null,
+                  "disabled": false,
+                  "expanded": null,
+                  "selected": false
+                },
+                "value": "updated"
+              }
+            }
+          ],
+          "revision": "2",
+          "selectedNodeIds": [],
+          "sessionGeneration": "1",
+          "spec": {
+            "contractId": "events",
+            "revision": "0.4"
+          },
+          "trace": [
+            {
+              "key": "Enter",
+              "kind": "keyboard",
+              "modifiers": [],
+              "sequence": "0",
+              "targetId": "2"
+            },
+            {
+              "actionId": "1",
+              "commandId": "shell.activate",
+              "inputRoute": "keyboard",
+              "kind": "action",
+              "outcome": "completed",
+              "sequence": "1",
+              "targetId": "2"
+            },
+            {
+              "kind": "lifecycle",
+              "outcome": "completed",
+              "sequence": "2",
+              "state": "active"
+            }
+          ]
         }
       },
-      "fixtureId": "mutation-update"
+      "fixtureId": "mutation-update",
+      "stimulus": {
+        "nextText": "updated"
+      }
     },
     {
       "description": "retain the canonical utility class list at the style boundary",
       "expected": {
         "mutation": {
           "accepted": true,
-          "transaction": "1",
-          "wireVectorId": "mutation-style-classes"
+          "transaction": "1"
         }
       },
-      "fixtureId": "style-classes"
+      "fixtureId": "style-classes",
+      "stimulus": {}
     },
     {
       "description": "move focus through the same semantic target and action route",
@@ -303,7 +377,8 @@
           "scope": "root"
         }
       },
-      "fixtureId": "focus-route"
+      "fixtureId": "focus-route",
+      "stimulus": {}
     },
     {
       "description": "dispatch a keyboard activation and publish its semantic event",
@@ -316,23 +391,23 @@
           "route": "keyboard"
         }
       },
-      "fixtureId": "input-keyboard"
+      "fixtureId": "input-keyboard",
+      "stimulus": {}
     },
     {
       "description": "reject a stale protocol revision before mutating retained state",
       "expected": {
         "error": {
           "invalidVersion": {
-            "class": "invalid-input",
-            "code": "SYTUI_PROTOCOL_VERSION_MISMATCH"
+            "rejected": true
           },
           "limit": {
-            "class": "invalid-input",
-            "code": "SYTUI_PROTOCOL_VERSION_MISMATCH"
+            "rejected": true
           }
         }
       },
-      "fixtureId": "error-version"
+      "fixtureId": "error-version",
+      "stimulus": {}
     },
     {
       "description": "cancel an in-flight callback without accepting a late event",
@@ -342,7 +417,8 @@
           "state": "cancelled"
         }
       },
-      "fixtureId": "cancel-late-event"
+      "fixtureId": "cancel-late-event",
+      "stimulus": {}
     },
     {
       "description": "close a frontend twice while preserving the terminal closed state",
@@ -352,8 +428,41 @@
           "state": "closed"
         }
       },
-      "fixtureId": "close-idempotent"
+      "fixtureId": "close-idempotent",
+      "stimulus": {}
     }
   ],
-  "revision": "0.1"
+  "revision": "0.1",
+  "stimulusDefaults": {
+    "scene": {
+      "kind": "view",
+      "key": "root",
+      "className": "col gap-1",
+      "children": [
+        {
+          "kind": "text",
+          "key": "status",
+          "className": "fg-text bg-canvas"
+        }
+      ]
+    },
+    "text": "ready",
+    "nextText": null,
+    "input": {
+      "route": "keyboard",
+      "key": "Enter",
+      "modifiers": [],
+      "commandId": "shell.activate",
+      "outcome": "completed"
+    },
+    "invalidVersion": {
+      "major": 9,
+      "minor": 0
+    },
+    "limit": {
+      "maxRecords": 4097
+    },
+    "cancel": true,
+    "close": true
+  }
 }

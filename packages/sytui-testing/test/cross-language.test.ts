@@ -60,7 +60,14 @@ describe("cross-language conformance corpus", () => {
     const corpus = readCorpus();
     const mismatch = adapter("python", "python", (fixture) => ({
       ...fixture.expected,
-      limits: { maxRecords: 1 },
+      limits: {
+        maxBatchBytes: 1048576,
+        maxDiagnosticBytes: 16384,
+        maxEventBytes: 262144,
+        maxPendingCommits: 256,
+        maxRecords: 1,
+        maxTextBytes: 65536,
+      },
     }));
     const result = runCrossLanguageConformance(
       [adapter("rust", "rust"), mismatch],
@@ -105,6 +112,17 @@ describe("cross-language conformance corpus", () => {
       defaults: { ...corpus.defaults, limits: { maxRecords: 1 } },
     };
     expect(validateCrossLanguageCorpus(invalid)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_SCENARIO_INVALID" },
+    });
+  });
+
+  it("rejects an authority override that is not the generated Rust metadata", () => {
+    const corpus = readCorpus();
+    const result = runCrossLanguageConformance([adapter("rust", "rust")], corpus.fixtures, {
+      authority: { ...corpus.authority, coreRevision: "0.9" },
+    });
+    expect(result).toMatchObject({
       ok: false,
       error: { code: "SYTUI_SCENARIO_INVALID" },
     });

@@ -262,6 +262,7 @@ export type {
   CrossLanguageCorpus,
   CrossLanguageName,
   CrossLanguageReport,
+  CrossLanguageStimulus,
   CrossLanguageUnavailableAdapter,
 } from "./cross-language.ts";
 export {

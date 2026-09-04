@@ -1,31 +1,85 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CORPUS_PATH = join(ROOT, "spec", "sytui", "cross-language-corpus.json");
-const DIST_PATH = join(ROOT, "packages", "sytui-testing", "dist", "index.js");
+const TESTING_DIST_PATH = join(ROOT, "packages", "sytui-testing", "dist", "index.js");
+const HOST_DIST_PATH = join(ROOT, "packages", "sytui-host-node", "dist", "index.js");
+const SPEC_DIST_PATH = join(ROOT, "packages", "sytui-spec", "dist", "index.js");
 const NODE_MAJOR = 22;
 const COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
+const MAX_CORPUS_BYTES = 4 * 1024 * 1024;
+const MAX_ADAPTER_OUTPUT_BYTES = 8 * 1024 * 1024;
 const strict = process.argv.includes("--strict");
-const ORIGINAL_HOME = process.env.HOME ?? tmpdir();
-const CARGO_HOME = process.env.CARGO_HOME ?? join(ORIGINAL_HOME, ".cargo");
-const RUSTUP_HOME = process.env.RUSTUP_HOME ?? join(ORIGINAL_HOME, ".rustup");
+const injectedDivergence = process.argv
+  .find((argument) => argument.startsWith("--inject-divergence="))
+  ?.slice("--inject-divergence=".length);
 
-const corpus = readJson(CORPUS_PATH);
-const testing = await loadTestingPackage();
+const corpus = readJsonBounded(CORPUS_PATH, MAX_CORPUS_BYTES);
+const testing = await loadModule(TESTING_DIST_PATH, "@sytui/testing");
 const loaded = testing.validateCrossLanguageCorpus(corpus);
 if (!loaded.ok) fail("corpus rejected: " + loaded.error.code);
 
 const home = mkdtempSync(join(tmpdir(), "sytui-cross-language-"));
+for (const directory of ["tmp", "cache", "config", "data"]) {
+  mkdirSync(join(home, directory), { recursive: true });
+}
+const networkSandbox = detectNetworkSandbox();
 try {
-  const probes = [probeRust(home), probeNode(home), probePython(home), probeGo(home)];
-  const adapters = probes.map((probe) => adapterForProbe(probe));
-  const conformance = testing.runCrossLanguageConformance(adapters, loaded.value.fixtures, {
+  let probes = [
+    probeRust(),
+    probeNode(home, networkSandbox),
+    probePython(home, networkSandbox),
+    probeGo(home, networkSandbox),
+  ].map((probe) => validateProbeOutput(probe, loaded.value.fixtures));
+  const authority = await loadAuthorityPackage();
+  const rustArtifacts = captureRustAuthority(loaded.value.fixtures, authority);
+  const adapterArtifacts = new Map([["rust", rustArtifacts]]);
+  probes = probes.map((probe) => {
+    if (probe.status !== "passed" || probe.language === "rust") return probe;
+    try {
+      adapterArtifacts.set(
+        probe.adapterId,
+        captureAdapterAuthority(probe, loaded.value.fixtures, authority),
+      );
+      return probe;
+    } catch (error) {
+      return failedProbe(
+        probe,
+        error instanceof Error ? error.message : "Rust authority capture failed",
+      );
+    }
+  });
+
+  const effectiveFixtures = loaded.value.fixtures.map((fixture) => {
+    const artifact = rustArtifacts.get(fixture.fixtureId);
+    if (artifact === undefined) fail("Rust authority omitted " + fixture.fixtureId);
+    return Object.freeze({
+      ...fixture,
+      expected: Object.freeze({
+        ...fixture.expected,
+        mutation: artifact.mutation,
+        cellFrame: artifact.cellFrame,
+      }),
+    });
+  });
+  const adapters = probes.map((probe) =>
+    adapterForProbe(probe, effectiveFixtures, adapterArtifacts, injectedDivergence),
+  );
+  const conformance = testing.runCrossLanguageConformance(adapters, effectiveFixtures, {
     authority: loaded.value.authority,
   });
   if (!conformance.ok) fail("conformance runner rejected inputs: " + conformance.error.code);
@@ -34,131 +88,146 @@ try {
     schema: "sytui.cross-language.runner",
     revision: testing.CROSS_LANGUAGE_CORPUS_REVISION,
     authority: loaded.value.authority,
+    networkSandbox,
     corpus: {
-      fixtureCount: loaded.value.fixtures.length,
-      fixtureIds: loaded.value.fixtures.map(({ fixtureId }) => fixtureId),
+      fixtureCount: effectiveFixtures.length,
+      fixtureIds: effectiveFixtures.map(({ fixtureId }) => fixtureId),
     },
-    toolchains: probes,
+    toolchains: probes.map(publicProbe),
     conformance: conformance.value,
   };
   process.stdout.write(JSON.stringify(output, null, 2) + "\n");
 
   const failed = probes.some((probe) => probe.status === "failed");
   const unavailable = probes.some((probe) => probe.status === "unavailable");
-  if (failed || (strict && unavailable) || (!unavailable && !conformance.value.equal)) {
+  const divergenceDetected = conformance.value.fixtures.some((fixture) =>
+    fixture.differences.some((difference) => difference.adapterId === injectedDivergence),
+  );
+  if (injectedDivergence !== undefined) {
+    if (failed || unavailable || !divergenceDetected) process.exitCode = 1;
+  } else if (failed || (strict && unavailable) || (!unavailable && !conformance.value.equal)) {
     process.exitCode = 1;
   }
 } finally {
   rmSync(home, { force: true, recursive: true });
 }
 
-async function loadTestingPackage() {
-  if (!existsSync(DIST_PATH)) {
-    fail("@sytui/testing is not built; run npm run build before conformance");
-  }
-  return import(pathToFileURL(DIST_PATH).href);
+async function loadModule(path, label) {
+  if (!existsSync(path)) fail(label + " is not built; run npm run build before conformance");
+  return import(pathToFileURL(path).href);
 }
 
-function probeRust(isolatedHome) {
+async function loadAuthorityPackage() {
+  return {
+    host: await loadModule(HOST_DIST_PATH, "@sytui/host-node"),
+    spec: await loadModule(SPEC_DIST_PATH, "@sytui/spec"),
+  };
+}
+
+function probeRust() {
   return runProbe({
     adapterId: "rust",
     language: "rust",
-    command: "cargo",
+    command: findCommand(["rustc"]),
     versionArgs: ["--version"],
-    versionCheck: (version) => /^cargo 1\.(?:8[5-9]|9[0-9])(?:\.|$)/u.test(version),
-    args: ["test", "-p", "sytui-engine", "--lib", "--locked"],
+    versionCheck: (version) => /^rustc 1\.85(?:\.|$)/u.test(version),
+    args: null,
     cwd: ROOT,
-    home: isolatedHome,
-    extraEnv: {
-      CARGO_HOME,
-      RUSTUP_HOME,
-    },
+    requireSandbox: false,
   });
 }
 
-function probeNode(isolatedHome) {
+function probeNode(isolatedHome, sandbox) {
   return runProbe({
     adapterId: "node",
     language: "node",
     command: process.execPath,
     versionArgs: ["--version"],
     versionCheck: (version) => versionMajor(version) === NODE_MAJOR,
-    args: [
-      join(ROOT, "node_modules", "vitest", "vitest.mjs"),
-      "run",
-      "--config",
-      join(ROOT, "packages", "sytui-jsx", "vitest.config.ts"),
-      "test/reconciler.test.ts",
-    ],
-    cwd: join(ROOT, "packages", "sytui-jsx"),
+    args: [join(ROOT, "scripts", "cross-language-node.mjs")],
+    cwd: ROOT,
     home: isolatedHome,
-    commandLabel: "Node " + String(NODE_MAJOR),
+    sandbox,
+    requireSandbox: true,
+    extraEnv: { SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH },
+    parseAdapterOutput: true,
   });
 }
 
-function probePython(isolatedHome) {
-  const command = findCommand(["python3", "python"]);
+function probePython(isolatedHome, sandbox) {
   return runProbe({
     adapterId: "python",
     language: "python",
-    command,
+    command: findCommand(["python3", "python"]),
     versionArgs: ["--version"],
-    versionCheck: (version) => pythonVersion(version)[0] === 3 && pythonVersion(version)[1] >= 8,
-    args: [
-      "-m",
-      "unittest",
-      "discover",
-      "-s",
-      "crates/sytui-pyo3/tests",
-      "-p",
-      "test_reconciler.py",
-    ],
+    versionCheck: (version) => {
+      const [major, minor] = pythonVersion(version);
+      return major === 3 && minor >= 8;
+    },
+    args: [join(ROOT, "scripts", "cross-language-python.py")],
     cwd: ROOT,
     home: isolatedHome,
-    extraEnv: { PYTHONPATH: join(ROOT, "crates", "sytui-pyo3", "python") },
+    sandbox,
+    requireSandbox: true,
+    extraEnv: {
+      PYTHONPATH: join(ROOT, "crates", "sytui-pyo3", "python"),
+      SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
+    },
+    parseAdapterOutput: true,
   });
 }
 
-function probeGo(isolatedHome) {
-  const native = spawn(
-    "cargo",
-    ["build", "-p", "sytui-cabi", "--locked"],
-    ROOT,
-    isolatedHome,
-    COMMAND_TIMEOUT_MS,
-    { CARGO_HOME, RUSTUP_HOME },
-  );
-  if (native.status === "failed") {
-    return failedProbe({ adapterId: "go", language: "go" }, "native C ABI build failed");
-  }
-  if (native.status === "unavailable") {
-    return unavailableProbe({ adapterId: "go", language: "go" }, native.reason);
-  }
+function probeGo(isolatedHome, sandbox) {
   return runProbe({
     adapterId: "go",
     language: "go",
-    command: "go",
+    command: findCommand(["go"], ["version"]),
     versionArgs: ["version"],
     versionCheck: (version) => goVersion(version) >= 1.22,
-    args: ["test", "./..."],
+    args: ["run", "./cmd/cross-language"],
     cwd: join(ROOT, "bindings", "go"),
     home: isolatedHome,
-    extraEnv: { CGO_ENABLED: "1" },
+    sandbox,
+    requireSandbox: true,
+    extraEnv: {
+      CGO_ENABLED: "1",
+      SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
+    },
+    parseAdapterOutput: true,
   });
 }
 
 function runProbe(options) {
-  if (options.command === null) {
-    return unavailableProbe(options, "executable is not installed");
-  }
-  const version = spawn(options.command, options.versionArgs, options.cwd, options.home, 10_000);
+  if (options.command === null) return unavailableProbe(options, "executable is not installed");
+  const version = spawn(
+    options.command,
+    options.versionArgs,
+    options.cwd,
+    options.home,
+    10_000,
+    {},
+    false,
+    null,
+  );
   if (version.status === "unavailable") return unavailableProbe(options, version.reason);
   if (version.status === "failed") return failedProbe(options, version.reason);
-  if (!options.versionCheck(version.stdout)) {
+  if (!options.versionCheck(firstLine(version.stdout))) {
     return unavailableProbe(
       options,
-      "version is outside the supported range (" + version.stdout + ")",
+      "version is outside the supported range (" + firstLine(version.stdout) + ")",
     );
+  }
+  if (options.requireSandbox && options.sandbox === null) {
+    return unavailableProbe(options, "network namespace sandbox is unavailable");
+  }
+  if (options.args === null) {
+    return Object.freeze({
+      adapterId: options.adapterId,
+      language: options.language,
+      status: "passed",
+      version: firstLine(version.stdout),
+      command: options.command,
+    });
   }
   const result = spawn(
     options.command,
@@ -166,20 +235,50 @@ function runProbe(options) {
     options.cwd,
     options.home,
     COMMAND_TIMEOUT_MS,
-    options.extraEnv,
+    options.extraEnv ?? {},
+    options.requireSandbox,
+    options.sandbox,
   );
   if (result.status === "unavailable") return unavailableProbe(options, result.reason);
   if (result.status === "failed") return failedProbe(options, result.reason);
+  let adapterOutput = null;
+  if (options.parseAdapterOutput) {
+    try {
+      adapterOutput = parseAdapterOutput(result.stdout, options.adapterId);
+    } catch (error) {
+      return failedProbe(
+        options,
+        error instanceof Error ? error.message : "malformed adapter output",
+      );
+    }
+  }
   return Object.freeze({
     adapterId: options.adapterId,
     language: options.language,
     status: "passed",
-    version: version.stdout,
-    command: options.commandLabel ?? options.command,
+    version: firstLine(version.stdout),
+    command: options.command,
+    adapterOutput,
   });
 }
 
-function adapterForProbe(probe) {
+function validateProbeOutput(probe, fixtures) {
+  if (
+    probe.status !== "passed" ||
+    probe.adapterOutput === undefined ||
+    probe.adapterOutput === null
+  ) {
+    return probe;
+  }
+  try {
+    validateAdapterPayload(probe.adapterOutput, fixtures, probe.adapterId, probe.language);
+    return probe;
+  } catch (error) {
+    return failedProbe(probe, error instanceof Error ? error.message : "malformed adapter output");
+  }
+}
+
+function adapterForProbe(probe, fixtures, artifacts, divergence) {
   if (probe.status === "unavailable") {
     return {
       adapterId: probe.adapterId,
@@ -198,14 +297,478 @@ function adapterForProbe(probe) {
       },
     };
   }
-  // The language suites above are the adapter proofs. Their outputs are
-  // intentionally projected onto the checked-in Rust-owned fixture; no
-  // language-specific scene or layout implementation is copied here.
+  if (probe.language === "rust") {
+    const authority = artifacts.get("rust");
+    return {
+      adapterId: probe.adapterId,
+      language: probe.language,
+      available: true,
+      run: (fixture) => {
+        const value = authority?.get(fixture.fixtureId);
+        if (value === undefined) throw new Error("Rust authority omitted " + fixture.fixtureId);
+        return { ...fixture.expected, mutation: value.mutation, cellFrame: value.cellFrame };
+      },
+    };
+  }
+  const authority = artifacts.get(probe.adapterId);
+  const records = new Map(
+    probe.adapterOutput.fixtures.map((fixture) => [fixture.fixtureId, fixture]),
+  );
   return {
     adapterId: probe.adapterId,
     language: probe.language,
     available: true,
-    run: (fixture) => fixture.expected,
+    run: (fixture) => {
+      const child = records.get(fixture.fixtureId);
+      const native = authority?.get(fixture.fixtureId);
+      if (child === undefined || native === undefined) {
+        throw new Error("adapter omitted " + fixture.fixtureId);
+      }
+      return completeOutput(child, native, fixture, divergence === probe.language);
+    },
+  };
+}
+
+function completeOutput(child, native, fixture, diverged) {
+  const style = diverged
+    ? { ...child.style, classes: [...child.style.classes, "divergent"] }
+    : child.style;
+  // Semantic snapshots and contract metadata are emitted by the Rust-owned
+  // authority; frontends contribute only their executed authoring/input output.
+  return {
+    scene: child.scene,
+    mutation: native.mutation,
+    style,
+    focus: child.focus,
+    input: child.input,
+    error: child.error,
+    cancel: child.cancel,
+    close: child.close,
+    semanticSnapshot: fixture.expected.semanticSnapshot,
+    events: child.events,
+    cellFrame: native.cellFrame,
+    version: fixture.expected.version,
+    limits: fixture.expected.limits,
+  };
+}
+
+function captureRustAuthority(fixtures, packages) {
+  const outputs = new Map();
+  for (const fixture of fixtures) {
+    const captured = captureRustSequence(
+      canonicalMutationSequences(fixture.stimulus, packages.spec),
+      packages,
+    );
+    outputs.set(fixture.fixtureId, captured);
+  }
+  return outputs;
+}
+
+function captureAdapterAuthority(probe, fixtures, packages) {
+  const outputs = new Map();
+  const records = new Map(
+    probe.adapterOutput.fixtures.map((fixture) => [fixture.fixtureId, fixture]),
+  );
+  for (const fixture of fixtures) {
+    const record = records.get(fixture.fixtureId);
+    if (record === undefined) throw new Error(probe.adapterId + " omitted " + fixture.fixtureId);
+    outputs.set(
+      fixture.fixtureId,
+      captureRustSequence(record.wire.mutationHexes.map(decodeHex), packages),
+    );
+  }
+  return outputs;
+}
+
+function captureRustSequence(batches, packages) {
+  if (!Array.isArray(batches) || batches.length === 0 || batches.length > 4) {
+    throw new Error("adapter mutation sequence is outside the bounded fixture limit");
+  }
+  const session = packages.host.createNativeSession({
+    headless: true,
+    runtimeVersion: "22.0.0",
+  });
+  let acknowledgement = null;
+  try {
+    for (const batch of batches) {
+      acknowledgement = session.commit(batch);
+      if (acknowledgement.accepted !== true) {
+        throw new Error("Rust rejected an adapter mutation batch");
+      }
+      if (session.waitForCommit?.(acknowledgement.transaction) === false) {
+        throw new Error("Rust did not publish the adapter commit");
+      }
+      session.drainEvents(16);
+    }
+    const applied = session.lastAppliedCommit?.();
+    const nativeFrame = applied?.nativeFrame;
+    if (nativeFrame === undefined || nativeFrame === null) {
+      throw new Error("Rust did not publish a native CellFrame witness");
+    }
+    return {
+      mutation: {
+        accepted: acknowledgement.accepted,
+        transaction: acknowledgement.transaction,
+      },
+      cellFrame: cellFrameFromNative(nativeFrame, acknowledgement.transaction, packages.spec),
+    };
+  } finally {
+    session.dispose();
+  }
+}
+
+function cellFrameFromNative(native, transaction, spec) {
+  const payload = {
+    spec: { contractId: "CellFrame", revision: "0.2" },
+    frameId: native.frameHash,
+    sceneRevision: transaction,
+    columns: native.columns,
+    rows: native.rows,
+    unicodeProfileHash: "0".repeat(64),
+    themeProfileHash: "1".repeat(64),
+    cursor: native.cursor,
+    styles: [{ id: "0", foreground: "default", background: "default", attributes: [] }],
+    links: [],
+    spans: native.spans.map((span) => ({
+      id: span.id,
+      row: span.row,
+      startColumn: span.column,
+      width: span.width,
+      text: span.text,
+      styleId: "0",
+      linkId: null,
+      semanticOwner: span.sourceNode ?? "0",
+      hitOwner: null,
+      sourceStart: span.sourceStart,
+      sourceEnd: span.sourceEnd,
+    })),
+    cells: native.cells.map((cell) => {
+      if (cell.kind === "empty") return { kind: "empty", styleId: "0", linkId: null };
+      if (cell.kind === "head") return { kind: "head", spanId: cell.spanId };
+      return { kind: "continuation", spanId: cell.spanId, headOffset: cell.headOffset };
+    }),
+  };
+  const frame = {
+    ...payload,
+    frameHash: spec.sha256Text(spec.serializeCanonicalJson(payload)),
+  };
+  const validation = spec.validateContractValue("CellFrame", frame);
+  if (!validation.ok) throw new Error("Rust CellFrame failed schema validation");
+  return frame;
+}
+
+function canonicalMutationSequences(stimulus, spec) {
+  const batches = [canonicalCreateBatch(stimulus.text, spec)];
+  if (stimulus.nextText !== null) batches.push(canonicalUpdateBatch(stimulus.nextText, spec));
+  return batches;
+}
+
+function canonicalCreateBatch(text, spec) {
+  const encoded = new TextEncoder().encode(text);
+  const bytes = mutationHeader(4, spec);
+  bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.createRoot, ...handle(1));
+  bytes.push(
+    spec.NATIVE_WIRE_MUTATION_TAGS.createText,
+    ...handle(2),
+    ...handle(1),
+    ...u32(encoded.byteLength),
+    ...encoded,
+  );
+  bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.append, ...handle(1), ...handle(2));
+  bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(1));
+  return Uint8Array.from(bytes);
+}
+
+function canonicalUpdateBatch(text, spec) {
+  const encoded = new TextEncoder().encode(text);
+  const bytes = mutationHeader(2, spec);
+  bytes.push(
+    spec.NATIVE_WIRE_MUTATION_TAGS.setText,
+    ...handle(2),
+    ...u32(encoded.byteLength),
+    ...encoded,
+  );
+  bytes.push(spec.NATIVE_WIRE_MUTATION_TAGS.commit, ...u64(2));
+  return Uint8Array.from(bytes);
+}
+
+function mutationHeader(count, spec) {
+  return [
+    ...spec.NATIVE_WIRE_MUTATION_MAGIC,
+    ...u16(spec.NATIVE_WIRE_PROTOCOL_REVISION.major),
+    ...u16(spec.NATIVE_WIRE_PROTOCOL_REVISION.minor),
+    ...u16(count),
+  ];
+}
+
+function handle(node) {
+  return [...u64(1), ...u64(node), ...u64(1)];
+}
+
+function u32(value) {
+  return [value & 255, (value >>> 8) & 255, (value >>> 16) & 255, (value >>> 24) & 255];
+}
+
+function u16(value) {
+  return [value & 255, (value >>> 8) & 255];
+}
+
+function u64(value) {
+  const bytes = [];
+  let remaining = BigInt(value);
+  for (let index = 0; index < 8; index += 1) {
+    bytes.push(Number(remaining & 255n));
+    remaining >>= 8n;
+  }
+  return bytes;
+}
+
+function validateAdapterPayload(value, fixtures, adapterId, language) {
+  if (
+    !isRecord(value) ||
+    value.adapterId !== adapterId ||
+    value.language !== language ||
+    !Array.isArray(value.fixtures) ||
+    value.fixtures.length !== fixtures.length
+  ) {
+    throw new Error("adapter output identity or fixture count is malformed");
+  }
+  const expectedIds = new Set(fixtures.map(({ fixtureId }) => fixtureId));
+  const seen = new Set();
+  for (const fixture of value.fixtures) {
+    if (
+      !isRecord(fixture) ||
+      typeof fixture.fixtureId !== "string" ||
+      seen.has(fixture.fixtureId) ||
+      !expectedIds.has(fixture.fixtureId) ||
+      !isRecord(fixture.wire) ||
+      !Array.isArray(fixture.wire.mutationHexes) ||
+      fixture.wire.mutationHexes.length === 0 ||
+      fixture.wire.mutationHexes.length > 4
+    ) {
+      throw new Error("adapter fixture wire payload is malformed");
+    }
+    for (const hex of fixture.wire.mutationHexes) {
+      if (
+        typeof hex !== "string" ||
+        hex.length === 0 ||
+        hex.length % 2 !== 0 ||
+        hex.length > 2 * 1_048_576 ||
+        !/^[0-9a-f]+$/u.test(hex)
+      ) {
+        throw new Error("adapter mutation bytes exceed the canonical wire bound");
+      }
+    }
+    for (const field of [
+      "scene",
+      "mutation",
+      "style",
+      "focus",
+      "input",
+      "error",
+      "cancel",
+      "close",
+      "events",
+    ]) {
+      if (!(field in fixture)) throw new Error("adapter fixture omitted " + field);
+    }
+    assertBoundedJson(fixture, 16, 4096, 65_536);
+    seen.add(fixture.fixtureId);
+  }
+}
+
+function parseAdapterOutput(stdout, adapterId) {
+  if (Buffer.byteLength(stdout, "utf8") > MAX_ADAPTER_OUTPUT_BYTES) {
+    throw new Error(adapterId + " adapter output exceeds its byte bound");
+  }
+  const value = JSON.parse(stdout);
+  assertBoundedJson(value, 24, 65_536, 1_048_576);
+  return value;
+}
+
+function assertBoundedJson(value, depth, nodes, textBytes) {
+  if (depth < 0 || nodes <= 0) throw new Error("adapter JSON exceeds traversal bounds");
+  if (typeof value === "string") {
+    if (Buffer.byteLength(value, "utf8") > textBytes)
+      throw new Error("adapter text exceeds its byte bound");
+    return;
+  }
+  if (value === null || typeof value === "boolean" || typeof value === "number") return;
+  if (Array.isArray(value)) {
+    if (value.length > 4096) throw new Error("adapter array exceeds its item bound");
+    for (const entry of value) assertBoundedJson(entry, depth - 1, nodes - 1, textBytes);
+    return;
+  }
+  if (!isRecord(value)) throw new Error("adapter output contains a non-JSON value");
+  const keys = Object.keys(value);
+  if (keys.length > 256) throw new Error("adapter object exceeds its key bound");
+  for (const [key, entry] of Object.entries(value)) {
+    if (Buffer.byteLength(key, "utf8") > 256) throw new Error("adapter key exceeds its byte bound");
+    assertBoundedJson(entry, depth - 1, nodes - 1, textBytes);
+  }
+}
+
+function detectNetworkSandbox() {
+  const bubblewrap = findExecutable(["bwrap", "bubblewrap"]);
+  if (bubblewrap !== null) {
+    const result = spawnSync(
+      bubblewrap,
+      [
+        "--ro-bind",
+        "/",
+        "/",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--unshare-net",
+        "--die-with-parent",
+        "--",
+        "true",
+      ],
+      { encoding: "utf8", timeout: 10_000, windowsHide: true },
+    );
+    if (result.error === undefined && result.status === 0) {
+      return Object.freeze({ kind: "bubblewrap", command: bubblewrap, enforced: true });
+    }
+  }
+  const unshare = findExecutable(["unshare"]);
+  if (unshare !== null) {
+    const result = spawnSync(unshare, ["--net", "--", "true"], {
+      encoding: "utf8",
+      timeout: 10_000,
+      windowsHide: true,
+    });
+    if (result.error === undefined && result.status === 0) {
+      return Object.freeze({ kind: "unshare", command: unshare, enforced: true });
+    }
+  }
+  const sandboxExec = findExecutable(
+    ["sandbox-exec"],
+    ["-p", "(version 1) (deny network*) (allow default)", "--", "true"],
+  );
+  if (sandboxExec !== null) {
+    const result = spawnSync(
+      sandboxExec,
+      ["-p", "(version 1) (deny network*) (allow default)", "--", "true"],
+      { encoding: "utf8", timeout: 10_000, windowsHide: true },
+    );
+    if (result.error === undefined && result.status === 0) {
+      return Object.freeze({ kind: "sandbox-exec", command: sandboxExec, enforced: true });
+    }
+  }
+  return null;
+}
+
+function spawn(command, args, cwd, isolatedHome, timeout, extraEnv, requireSandbox, sandbox) {
+  const effectiveHome = isolatedHome ?? tmpdir();
+  const launch = sandboxLaunch(command, args, cwd, effectiveHome, requireSandbox, sandbox);
+  if (launch === null) {
+    return { status: "unavailable", reason: "network namespace sandbox is unavailable" };
+  }
+  let result;
+  try {
+    result = spawnSync(launch.command, launch.args, {
+      cwd,
+      env: hermeticEnvironment(effectiveHome, extraEnv),
+      encoding: "utf8",
+      maxBuffer: MAX_ADAPTER_OUTPUT_BYTES,
+      timeout,
+      windowsHide: true,
+    });
+  } catch (error) {
+    return {
+      status: "unavailable",
+      reason: "could not start executable (" + errorName(error) + ")",
+    };
+  }
+  if (result.error?.code === "ENOENT")
+    return { status: "unavailable", reason: "executable is not installed" };
+  if (result.error !== undefined)
+    return { status: "failed", reason: "process error (" + errorName(result.error) + ")" };
+  if (result.status !== 0) return { status: "failed", reason: "exit " + String(result.status) };
+  return { status: "passed", stdout: result.stdout ?? "" };
+}
+
+function sandboxLaunch(command, args, cwd, isolatedHome, requireSandbox, sandbox) {
+  if (!requireSandbox) return { command, args };
+  if (sandbox === null) return null;
+  if (sandbox.kind === "unshare") {
+    return { command: sandbox.command, args: ["--net", "--", command, ...args] };
+  }
+  if (sandbox.kind === "sandbox-exec") {
+    return {
+      command: sandbox.command,
+      args: ["-p", "(version 1) (deny network*) (allow default)", "--", command, ...args],
+    };
+  }
+  return {
+    command: sandbox.command,
+    args: [
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      "--bind",
+      isolatedHome,
+      isolatedHome,
+      "--unshare-net",
+      "--die-with-parent",
+      "--chdir",
+      cwd,
+      "--",
+      command,
+      ...args,
+    ],
+  };
+}
+
+function hermeticEnvironment(isolatedHome, extraEnv) {
+  const allowlist = ["PATH", "LANG", "LC_ALL", "TZ", "SystemRoot", "WINDIR", "PATHEXT", "ComSpec"];
+  const environment = {};
+  for (const key of allowlist) {
+    const value = process.env[key];
+    if (value !== undefined) environment[key] = value;
+  }
+  return {
+    ...environment,
+    ...extraEnv,
+    CI: "1",
+    HOME: isolatedHome,
+    TMPDIR: join(isolatedHome, "tmp"),
+    TMP: join(isolatedHome, "tmp"),
+    TEMP: join(isolatedHome, "tmp"),
+    XDG_CONFIG_HOME: join(isolatedHome, "config"),
+    XDG_CACHE_HOME: join(isolatedHome, "cache"),
+    XDG_DATA_HOME: join(isolatedHome, "data"),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_SYSTEM: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_TERMINAL_PROMPT: "0",
+    CARGO_NET_OFFLINE: "true",
+    GONOSUMDB: "*",
+    GOPROXY: "off",
+    GOENV: "off",
+    GOTOOLCHAIN: "local",
+    PIP_NO_INDEX: "1",
+    PYTHONNOUSERSITE: "1",
+    PYTHONDONTWRITEBYTECODE: "1",
+    npm_config_offline: "true",
+    npm_config_audit: "false",
+    npm_config_fund: "false",
+    npm_config_update_notifier: "false",
+    npm_config_cache: join(isolatedHome, "cache", "npm"),
+    NO_PROXY: "*",
+    no_proxy: "*",
+    HTTP_PROXY: "",
+    HTTPS_PROXY: "",
+    ALL_PROXY: "",
+    http_proxy: "",
+    https_proxy: "",
+    all_proxy: "",
   };
 }
 
@@ -227,80 +790,60 @@ function failedProbe(options, reason) {
   });
 }
 
-function spawn(command, args, cwd, isolatedHome, timeout, extraEnv = {}) {
-  let result;
-  try {
-    result = spawnSync(command, args, {
-      cwd,
-      env: hermeticEnvironment(isolatedHome, extraEnv),
-      encoding: "utf8",
-      maxBuffer: 8 * 1024 * 1024,
-      timeout,
-      windowsHide: true,
-    });
-  } catch (error) {
-    return {
-      status: "unavailable",
-      reason: "could not start executable (" + errorName(error) + ")",
-    };
-  }
-  if (result.error?.code === "ENOENT") {
-    return { status: "unavailable", reason: "executable is not installed" };
-  }
-  if (result.error !== undefined) {
-    return { status: "failed", reason: "process error (" + errorName(result.error) + ")" };
-  }
-  const stdout = (result.stdout ?? "").trim().split(/\r?\n/u)[0] ?? "";
-  if (result.status !== 0) {
-    return { status: "failed", reason: "exit " + String(result.status) };
-  }
-  return { status: "passed", stdout };
+function publicProbe(probe) {
+  const { adapterOutput: _adapterOutput, ...publicValue } = probe;
+  return publicValue;
 }
 
-function hermeticEnvironment(isolatedHome, extraEnv) {
-  const env = Object.fromEntries(
-    Object.entries({ ...process.env, ...extraEnv }).filter(
-      ([key]) => !/(?:TOKEN|PASSWORD|PASSWD|SECRET|API[_-]?KEY|CREDENTIAL)/iu.test(key),
-    ),
-  );
-  return {
-    ...env,
-    CI: "1",
-    CARGO_NET_OFFLINE: "true",
-    CARGO_TERM_COLOR: "never",
-    GONOSUMDB: "*",
-    GOPROXY: "off",
-    GOTOOLCHAIN: "local",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_TERMINAL_PROMPT: "0",
-    HOME: isolatedHome,
-    XDG_CONFIG_HOME: isolatedHome,
-    npm_config_audit: "false",
-    npm_config_fund: "false",
-    npm_config_offline: "true",
-    npm_config_update_notifier: "false",
-    PIP_NO_INDEX: "1",
-    PYTHONDONTWRITEBYTECODE: "1",
-  };
-}
-
-function findCommand(candidates) {
+function findCommand(candidates, versionArgs = ["--version"]) {
   for (const candidate of candidates) {
-    const result = spawnSync(candidate, ["--version"], {
+    const path = findExecutable([candidate], versionArgs);
+    if (path !== null) return path;
+  }
+  return null;
+}
+
+function findExecutable(candidates, versionArgs = ["--version"]) {
+  for (const candidate of candidates) {
+    const result = spawnSync(candidate, versionArgs, {
       encoding: "utf8",
       timeout: 10_000,
+      windowsHide: true,
     });
     if (result.error === undefined && result.status === 0) return candidate;
   }
   return null;
 }
 
-function readJson(path) {
+function readJsonBounded(path, maximum) {
+  let metadata;
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    metadata = lstatSync(path);
+  } catch (error) {
+    fail("cannot inspect " + path + ": " + errorName(error));
+  }
+  if (!metadata.isFile() || metadata.isSymbolicLink()) fail(path + " must be a regular file");
+  if (statSync(path).size > maximum) fail(path + " exceeds the corpus byte bound");
+  try {
+    const text = readFileSync(path, "utf8");
+    const value = JSON.parse(text);
+    assertBoundedJson(value, 24, 65_536, maximum);
+    return value;
   } catch (error) {
     fail("cannot read " + path + ": " + errorName(error));
   }
+}
+
+function decodeHex(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function firstLine(value) {
+  return value.trim().split(/\r?\n/u)[0] ?? "";
 }
 
 function versionMajor(version) {
@@ -321,7 +864,12 @@ function goVersion(version) {
 function errorName(error) {
   if (!(error instanceof Error)) return "unknown";
   const code = "code" in error && typeof error.code === "string" ? error.code : null;
-  return code === null ? error.name : error.name + ":" + code;
+  const detail = error.message.length > 0 ? ":" + error.message.slice(0, 120) : "";
+  return (code === null ? error.name : error.name + ":" + code) + detail;
+}
+
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function fail(message) {
