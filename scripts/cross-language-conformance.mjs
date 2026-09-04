@@ -306,7 +306,21 @@ function adapterForProbe(probe, fixtures, artifacts, divergence) {
       run: (fixture) => {
         const value = authority?.get(fixture.fixtureId);
         if (value === undefined) throw new Error("Rust authority omitted " + fixture.fixtureId);
-        return { ...fixture.expected, mutation: value.mutation, cellFrame: value.cellFrame };
+        return {
+          scene: unsupportedArtifact("Rust authority exposes no retained scene snapshot API"),
+          mutation: value.mutation,
+          style: unsupportedArtifact("Rust authority exposes no style snapshot API"),
+          focus: unsupportedArtifact("Rust authority exposes no focus snapshot API"),
+          input: unsupportedArtifact("Rust authority exposes no input snapshot API"),
+          error: unsupportedArtifact("Rust authority exposes no error snapshot API"),
+          cancel: unsupportedArtifact("Rust authority exposes no cancellation snapshot API"),
+          close: unsupportedArtifact("Rust authority exposes no close snapshot API"),
+          semanticSnapshot: fixture.expected.semanticSnapshot,
+          events: unsupportedArtifact("Rust authority exposes no semantic event snapshot API"),
+          cellFrame: value.cellFrame,
+          version: fixture.expected.version,
+          limits: fixture.expected.limits,
+        };
       },
     };
   }
