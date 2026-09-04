@@ -72,7 +72,7 @@ int main(void) {
 
     memcpy(frame, "SYTC", 4);
     frame[6] = 1;
-    put_u64(frame + 8, 1);
+    put_u64(frame + 8, 2);
     frame[24] = 1;
     frame[26] = 1;
     frame[36] = 1;
@@ -80,9 +80,9 @@ int main(void) {
     frame[66] = 1;
     frame[70] = ' ';
     if (sytui_session_submit_cell_frame(session, frame, sizeof(frame), &receipt, &error) != SYTUI_STATUS_OK) return 15;
-    if (receipt.accepted != 1 || receipt.transaction != 1) return 16;
+    if (receipt.accepted != 1 || receipt.transaction != 2) return 16;
     if (sytui_session_drain_cell_frame(session, &output, &error) != SYTUI_STATUS_OK) return 17;
-    if (output.len != sizeof(frame) || output.transaction != 1) return 18;
+    if (output.len != sizeof(frame) || output.transaction != 2) return 18;
     if (sytui_output_release(&output, &error) != SYTUI_STATUS_OK) return 19;
     if (sytui_session_release(&session, &error) != SYTUI_STATUS_OK) return 20;
     if (sytui_runtime_release(&runtime, &error) != SYTUI_STATUS_OK) return 21;
