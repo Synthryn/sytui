@@ -8,6 +8,7 @@ const WIDGET_EXPORTS = Object.freeze([
   "AgentStream",
   "StructuredToolParts",
   "ApprovalQueue",
+  "Avatar",
   "Box",
   "Breadcrumb",
   "Button",

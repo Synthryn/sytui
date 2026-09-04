@@ -7,7 +7,6 @@ import { Alert, ConfirmDialog, Toast } from "../feedback.ts";
 import { Form, FormField } from "../forms.ts";
 import { Checkbox } from "../checkbox.ts";
 import { CodeBlock } from "../code-block.ts";
-import { Combobox } from "../combobox.ts";
 import { ContextMenu } from "../context-menu.ts";
 import { DataGrid } from "../data-grid.ts";
 import { Diff } from "../diff.ts";
@@ -34,7 +33,6 @@ import { Progress } from "../progress.ts";
 import { Gauge } from "../gauge.ts";
 import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts";
 import { QuestionQueue } from "../question-queue.ts";
-import { RadioGroup } from "../radio-group.ts";
 import { RichText } from "../rich-text.ts";
 import { ScrollArea } from "../scroll-area.ts";
 import { ScrollBar } from "../scrollbar.ts";
@@ -79,6 +77,7 @@ import {
   KEYMAP_PROPS,
 } from "./navigation-props.ts";
 import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
+import { s16FollowupDefinitions } from "./s16-followup-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -381,9 +380,6 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     label: "Option",
     columns: 80,
   }),
-  component(RadioGroup, "RadioGroup", "forms", ["items", "selectedId", "label"], collectionStates, {
-    items: [],
-  }),
   component(Switch, "Switch", "forms", ["label", "checked", "disabled"], interactiveStates, {
     label: "Enabled",
   }),
@@ -393,10 +389,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
     items: [],
   }),
-  component(Combobox, "Combobox", "forms", ["items", "query", "open"], collectionStates, {
-    items: [],
-    columns: 80,
-  }),
+  ...s16FollowupDefinitions(contentStates, collectionStates),
   component(
     SegmentedControl,
     "SegmentedControl",

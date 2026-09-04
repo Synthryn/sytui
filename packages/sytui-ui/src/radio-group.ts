@@ -12,17 +12,29 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeUIStyle,
   withRelationships,
   withRole,
 } from "./component-helpers.ts";
-import { actionBindings, activeTabIndex, cleanProps, scopedNodeId } from "./component-utils.ts";
+import {
+  actionBindings,
+  activeTabIndex,
+  applyPartStyle,
+  cleanProps,
+  collectionActionId,
+  scopedView,
+  scopedNodeId,
+} from "./component-utils.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
-import { Radio, Text } from "./controls.ts";
-import type { CatalogueComponent } from "./component-types.ts";
+import { Text } from "./controls.ts";
+import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import { withResponsiveColumns } from "./responsive.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 const MAX_RADIO_GROUP_LABEL_LENGTH = 4_096;
 const MAX_RADIO_GROUP_DESCRIPTION_LENGTH = 16_384;
+
+export type RadioGroupPartStyles = UIPartStyles<"group" | "item" | "indicator" | "label">;
 
 /** A stable option identity and label for a single-choice group. */
 export interface RadioGroupItem {
@@ -50,6 +62,7 @@ export interface RadioGroupProps extends UICommonProps {
   /** Adds arrow/Home/End routes to each radio item. */
   readonly navigation?: boolean;
   readonly selectCommandId?: string;
+  readonly partStyles?: RadioGroupPartStyles;
 }
 
 /**
@@ -77,12 +90,14 @@ export const RadioGroup: CatalogueComponent<RadioGroupProps> = (
     error: sourceError,
     navigation = true,
     selectCommandId = "radio-group.select",
+    partStyles,
     bindings,
     ...rest
   } = props;
   const label = boundedText(sourceLabel, MAX_RADIO_GROUP_LABEL_LENGTH, "radio group");
   const emptyLabel = boundedText(sourceEmptyLabel, MAX_RADIO_GROUP_LABEL_LENGTH, "no options");
   const error = boundedOptional(sourceError, MAX_RADIO_GROUP_DESCRIPTION_LENGTH);
+  const groupStyle = mergeUIStyle(rest.style, partStyles?.group?.style);
   const model = radioGroupModel({
     items,
     selectedId,
@@ -90,7 +105,7 @@ export const RadioGroup: CatalogueComponent<RadioGroupProps> = (
     loading,
     columns,
     orientation,
-    styleDisabled: rest.style?.interaction?.disabled === true,
+    styleDisabled: radioGroupStyleDisabled(groupStyle, rest.semantics?.state?.disabled, partStyles),
   });
   const itemChildren = renderRadioItems({
     items: model.items,
@@ -102,6 +117,7 @@ export const RadioGroup: CatalogueComponent<RadioGroupProps> = (
     selectCommandId,
     groupId: rest.id,
     ownerId: rest.id,
+    partStyles,
   });
   const content = groupContent(itemChildren, emptyLabel, error, children);
   const semanticDescription = groupDescription(rest.semantics?.description, loading, error);
@@ -114,11 +130,12 @@ export const RadioGroup: CatalogueComponent<RadioGroupProps> = (
       ...rest,
       children: content,
       label,
+      className: mergeUIClassName(rest.className, partStyles?.group?.className),
       style: mergeInteraction(
-        mergeLayout(rest.style, {
+        mergeLayout(groupStyle, {
           direction: model.orientation === "vertical" ? "column" : "row",
-          gap: rest.style?.layout?.gap ?? 1,
-          overflow: rest.style?.layout?.overflow ?? "clip",
+          gap: groupStyle?.layout?.gap ?? 1,
+          overflow: groupStyle?.layout?.overflow ?? "clip",
         }),
         { disabled: model.disabled, focusable: false },
       ),
@@ -139,6 +156,18 @@ export const RadioGroup: CatalogueComponent<RadioGroupProps> = (
     }),
   );
 };
+
+function radioGroupStyleDisabled(
+  groupStyle: UICommonProps["style"],
+  semanticDisabled: boolean | undefined,
+  partStyles: RadioGroupPartStyles | undefined,
+): boolean {
+  return (
+    groupStyle?.interaction?.disabled === true ||
+    semanticDisabled === true ||
+    partStyles?.item?.style?.interaction?.disabled === true
+  );
+}
 
 interface RadioGroupModel {
   readonly items: readonly RadioGroupItem[];
@@ -186,33 +215,88 @@ function renderRadioItems(options: {
   readonly selectCommandId: string;
   readonly groupId: UIKey | undefined;
   readonly ownerId: UIKey | undefined;
+  readonly partStyles: RadioGroupPartStyles | undefined;
 }): UIElement[] {
   return options.items.map((item, index) => {
     const itemDisabled = options.disabled || item.disabled === true;
     const itemLabel = boundedText(item.label, MAX_RADIO_GROUP_LABEL_LENGTH, "option");
     const itemDescription = boundedOptional(item.description, MAX_RADIO_GROUP_DESCRIPTION_LENGTH);
-    return Radio({
-      id: scopedNodeId(options.ownerId, "radio", item.id, index),
-      label: itemLabel,
-      value: boundedOptional(item.value, MAX_RADIO_GROUP_LABEL_LENGTH),
-      selected: options.activeIndex === index,
-      loading: options.loading,
-      disabled: itemDisabled,
-      bindings: radioBindings({
-        commandId: item.commandId ?? options.selectCommandId,
-        itemId: item.id,
-        label: itemLabel,
-        disabled: itemDisabled,
-        navigation: options.navigation,
-        orientation: options.orientation,
+    const selected = item.disabled !== true && options.activeIndex === index;
+    const focused = selected && !options.disabled;
+    const value = boundedOptional(item.value, MAX_RADIO_GROUP_LABEL_LENGTH);
+    const activation = actionBindings(
+      item.commandId ?? options.selectCommandId,
+      `select ${itemLabel}`,
+      itemDisabled,
+      ["Enter", " "],
+      options.groupId === undefined
+        ? undefined
+        : collectionActionId(options.groupId, "radio", item.id, index),
+    );
+    const bindings = [
+      ...activation,
+      ...(options.navigation && (focused || options.activeIndex === index || options.disabled)
+        ? radioNavigationBindings(itemLabel, itemDisabled, options.orientation)
+        : []),
+    ];
+    const itemStyle = mergeUIStyle(
+      mergeLayout(undefined, {
+        direction: "row",
+        width: { kind: "fraction", weight: 1 },
+        gap: 1,
+        overflow: "clip",
       }),
-      semantics: {
-        role: "radio",
-        ...(itemDescription === undefined ? {} : { description: itemDescription }),
-        ...(options.groupId === undefined ? {} : { relationships: [options.groupId] }),
-      },
-    });
+      options.partStyles?.item?.style,
+    );
+    const indicator = applyPartStyle(
+      Text({ text: radioMarker(selected, options.loading) }),
+      options.partStyles?.indicator,
+    );
+    const labelElement = applyPartStyle(Text({ text: itemLabel }), options.partStyles?.label);
+    return scopedView(
+      cleanProps({
+        label: itemLabel,
+        children: [indicator, labelElement],
+        className: options.partStyles?.item?.className,
+        style: mergeInteraction(itemStyle, { disabled: itemDisabled, focusable: focused }),
+        semantics: withRole(
+          {
+            ...(value === undefined ? {} : { value }),
+            ...(itemDescription === undefined ? {} : { description: itemDescription }),
+            ...(options.groupId === undefined ? {} : { relationships: [options.groupId] }),
+            state: { checked: selected, selected, disabled: itemDisabled },
+          },
+          "radio",
+          itemLabel,
+        ),
+        bindings,
+      }),
+      options.ownerId,
+      "radio",
+      item.id,
+      index,
+    );
   });
+}
+
+function radioMarker(selected: boolean, loading: boolean): string {
+  if (loading) return "(~)";
+  return selected ? "(*)" : "( )";
+}
+
+function radioNavigationBindings(
+  label: string,
+  disabled: boolean,
+  orientation: "horizontal" | "vertical",
+): readonly UIActionBinding[] {
+  const previousKey = orientation === "vertical" ? "ArrowUp" : "ArrowLeft";
+  const nextKey = orientation === "vertical" ? "ArrowDown" : "ArrowRight";
+  return Object.freeze([
+    navigationBinding("selection.previous", `previous ${label}`, previousKey, { disabled }),
+    navigationBinding("selection.next", `next ${label}`, nextKey, { disabled }),
+    navigationBinding("selection.first", `first ${label}`, "Home", { disabled }),
+    navigationBinding("selection.last", `last ${label}`, "End", { disabled }),
+  ]);
 }
 
 function groupContent(
@@ -228,38 +312,11 @@ function groupContent(
   return content;
 }
 
-function radioBindings(options: {
-  readonly commandId: string;
-  readonly itemId: UIKey;
-  readonly label: string;
-  readonly disabled: boolean;
-  readonly navigation: boolean;
-  readonly orientation: "horizontal" | "vertical";
-}): readonly UIActionBinding[] {
-  const activation = actionBindings(
-    options.commandId,
-    `select ${options.label}`,
-    options.disabled,
-    ["Enter", " "],
-    options.itemId,
-  );
-  if (!options.navigation) return activation;
-  const previousKey = options.orientation === "vertical" ? "ArrowUp" : "ArrowLeft";
-  const nextKey = options.orientation === "vertical" ? "ArrowDown" : "ArrowRight";
-  return Object.freeze([
-    ...activation,
-    navigationBinding("selection.previous", `previous ${options.label}`, previousKey, options),
-    navigationBinding("selection.next", `next ${options.label}`, nextKey, options),
-    navigationBinding("selection.first", `first ${options.label}`, "Home", options),
-    navigationBinding("selection.last", `last ${options.label}`, "End", options),
-  ]);
-}
-
 function navigationBinding(
   commandId: string,
   title: string,
   key: string,
-  options: { readonly itemId: UIKey; readonly disabled: boolean },
+  options: { readonly disabled: boolean },
 ): UIActionBinding {
   return createActionBinding({
     commandId,
