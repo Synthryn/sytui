@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from "vitest";
+import type { UIElement } from "@sytui/jsx";
+
+import { Transcript, type TranscriptRecord, type TranscriptSelection } from "../src/transcript.ts";
+import { semanticRole } from "./helpers.ts";
+
+function textOf(element: UIElement): string {
+  const own = element.props.text;
+  return (typeof own === "string" ? own : "") + element.children.map(textOf).join("");
+}
+
+function rows(surface: UIElement): readonly UIElement[] {
+  return surface.children.filter((child) => semanticRole(child) === "listitem");
+}
+
+function requireChild(element: UIElement, index: number): UIElement {
+  const child = element.children[index];
+  if (child === undefined) throw new Error(`missing child ${String(index)}`);
+  return child;
+}
+
+describe("Transcript", () => {
+  it("groups adjacent authors while retaining timestamps and status", () => {
+    const surface = Transcript({
+      records: [
+        { id: "one", author: "Ada", timestamp: "10:00", status: "running", text: "first" },
+        { id: "two", author: "Ada", timestamp: "10:01", text: "second" },
+        { id: "three", author: "Bob", timestamp: "10:02", status: "complete", text: "third" },
+      ],
+    });
+
+    expect(textOf(surface)).toContain("Ada · 10:00 · running");
+    expect(textOf(surface)).toContain("10:01");
+    expect(textOf(surface)).toContain("Bob · 10:02 · complete");
+    expect(textOf(surface)).not.toContain("Ada · 10:01");
+  });
+
+  it("uses native text for generic records and keeps row keys across updates", () => {
+    const records: readonly TranscriptRecord[] = [
+      { id: "one", author: { id: "a", label: "Ada" }, text: "before" },
+      { id: "two", text: "second" },
+    ];
+    const first = Transcript({ records });
+    const updated = Transcript({
+      records: [
+        { id: "one", author: { id: "a", label: "Ada" }, text: "before" },
+        { id: "two", text: "after" },
+      ],
+    });
+
+    expect(rows(first).map((row) => row.key)).toEqual(rows(updated).map((row) => row.key));
+    expect(rows(updated).some((row) => row.children.some((child) => child.kind === "text"))).toBe(
+      true,
+    );
+    expect(textOf(updated)).toContain("after");
+  });
+
+  it("filters records by text and metadata before virtualizing the tail", () => {
+    const surface = Transcript({
+      records: [
+        ...Array.from({ length: 599 }, (_, index) => ({
+          id: `record-${String(index)}`,
+          author: "Bob",
+          text: `row ${String(index)}`,
+        })),
+        {
+          id: "record-599",
+          author: "Ada",
+          text: "needle",
+        },
+      ],
+      search: "NEEDLE",
+      maxMaterialized: 10_000,
+    });
+
+    expect(rows(surface)).toHaveLength(1);
+    expect(textOf(surface)).toContain("needle");
+    expect(surface.props.semantics).toMatchObject({
+      value: "1 matching entry",
+      description: "searching for NEEDLE; following tail",
+    });
+  });
+
+  it("projects selection state and stable selection actions without callbacks in native props", () => {
+    const onRender = vi.fn<(_record: TranscriptRecord) => string>(() => "rendered");
+    const selection: TranscriptSelection = { selectedId: "two", focusedId: "two" };
+    const surface = Transcript({
+      id: "transcript",
+      records: [
+        { id: "one", text: "one" },
+        { id: "two", text: "two" },
+      ],
+      selection,
+      selectable: true,
+      renderRecord: onRender,
+    });
+    const selected = rows(surface)[1];
+
+    expect(selected?.props.semantics).toMatchObject({ state: { selected: true } });
+    expect(selected?.props.bindings).toMatchObject([
+      { commandId: "transcript.select", keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }] },
+    ]);
+    expect(surface.props.renderRecord).toBeUndefined();
+    expect(onRender).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders attachment intent through the semantic media fallback", () => {
+    const surface = Transcript({
+      records: [
+        {
+          id: "with-media",
+          text: "diagram",
+          attachments: [
+            { id: "diagram", alt: "architecture diagram", bounds: { columns: 8, rows: 4 } },
+          ],
+        },
+      ],
+    });
+
+    const row = requireChild(surface, 0);
+    const attachment = requireChild(row, row.children.length - 1);
+    expect(attachment.props.semantics).toMatchObject({
+      role: "group",
+      name: "architecture diagram",
+    });
+    expect(requireChild(attachment, 0).kind).toBe("view");
+    expect(textOf(requireChild(attachment, 0))).toContain("architecture diagram");
+  });
+
+  it("keeps a large source bounded and useful at one column", () => {
+    const surface = Transcript({
+      columns: 1,
+      records: Array.from({ length: 10_000 }, (_, index) => ({
+        id: index,
+        text: `row ${String(index)}`,
+      })),
+      maxMaterialized: 10_000,
+    });
+
+    expect(surface.children.length).toBeLessThanOrEqual(512);
+    expect(textOf(surface)).toContain("row 9999");
+    expect(textOf(surface)).not.toContain("row 0");
+  });
+});
