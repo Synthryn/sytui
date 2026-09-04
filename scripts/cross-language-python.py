@@ -18,6 +18,7 @@ def main():
         raise SystemExit("SYTUI_CONFORMANCE_CORPUS is required")
     corpus = json.loads(Path(corpus_path).read_text(encoding="utf-8"))
     stimulus_defaults = corpus["stimulusDefaults"]
+    protocol_revision = corpus["authority"]["protocolRevision"]
     outputs = []
 
     for fixture in corpus["fixtures"]:
@@ -53,7 +54,7 @@ def main():
                     "cancel": "cancel observation is owned by Rust; Python exposes no cancellation API",
                     "close": "close observation is owned by Rust; Python exposes no session API",
                 },
-                "error": error_snapshot(stimulus),
+                "error": error_snapshot(stimulus, protocol_revision),
                 "lifecycle": [],
             }
         )
@@ -89,7 +90,7 @@ def style_snapshot(stimulus):
     }
 
 
-def error_snapshot(stimulus):
+def error_snapshot(stimulus, protocol_revision):
     invalid_version = stimulus["invalidVersion"]
     version_session = sytui.create_session(80, 24)
     version_rejected = False
@@ -105,7 +106,11 @@ def error_snapshot(stimulus):
         version_session.submit(batch)
     except sytui.SytuiError as error:
         message = str(error)
-        if not message.startswith("runtime.protocol: revision ") or " is not supported by " not in message:
+        expected_message = (
+            f"runtime.protocol: revision {invalid_version['major']}.{invalid_version['minor']}"
+            f" is not supported by {protocol_revision['major']}.{protocol_revision['minor']}"
+        )
+        if message != expected_message:
             raise SystemExit("Python revision rejection did not use the stable protocol error")
         version_rejected = True
     except Exception as error:
