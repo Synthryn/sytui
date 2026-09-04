@@ -340,13 +340,14 @@ class DataGridColumnModelImpl implements DataGridColumnModel {
     this.#columns = nextColumns;
     this.#rows = rows;
     this.#state = reconcileDataGridColumnState(this.#state, this.#columns);
-    if (columnsChanged) this.#drag = undefined;
+    const dragColumnId = this.#drag?.columnId;
+    if (dragColumnId !== undefined && !this.#columns.some((column) => column.id === dragColumnId))
+      this.#drag = undefined;
     return this.#state;
   }
 
   setState(state: DataGridColumnState | DataGridColumnStateInput): DataGridColumnState {
     this.#state = normalizeDataGridColumnState(state, this.#columns);
-    this.#drag = undefined;
     return this.#state;
   }
 

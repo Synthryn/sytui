@@ -152,6 +152,24 @@ describe("DataGrid column state", () => {
 
     model.resize("name", { inputRoute: "keyboard", key: "Escape" });
     expect(model.state.widths).toEqual({ name: 11 });
+
+    const changes: DataGridColumnState[] = [];
+    const controlled = createDataGridColumnModel({
+      columns: [{ id: "name", label: "Name", width: 8, resizable: true }],
+      state: { widths: { name: 8 } },
+      onChange: (state) => changes.push(state),
+    });
+    controlled.resize("name", { inputRoute: "pointer", phase: "press" });
+    const moved = controlled.resize("name", {
+      inputRoute: "pointer",
+      phase: "move",
+      delta: 4,
+    });
+    controlled.setState(moved);
+    controlled.update([{ id: "name", label: "Name", width: 8, resizable: true }]);
+    const restored = controlled.resize("name", { inputRoute: "keyboard", key: "Escape" });
+    expect(restored.widths).toEqual({ name: 8 });
+    expect(changes.map((state) => state.widths)).toEqual([{ name: 12 }, { name: 8 }]);
   });
 
   it("keeps resize handles actionable while stacking a forced-cell header", () => {
