@@ -46,9 +46,14 @@ import {
   projectNativeArtifacts,
   projectNativeInteraction,
 } from "./component-renderer-native-interaction.ts";
+import { commitDisposal } from "./component-renderer-native-disposal.ts";
+import {
+  concatNativeOutput,
+  MAX_NATIVE_OUTPUT_BYTES,
+  offsetNativeAnsiSpans,
+} from "./component-renderer-native-output.ts";
 
 const MAX_NATIVE_DRAIN = 128;
-const MAX_NATIVE_OUTPUT_BYTES = 4_194_304;
 const MAX_NATIVE_READY_TURNS = 256;
 const NATIVE_HOST_SESSION = 1n;
 
@@ -113,6 +118,7 @@ export class NativeComponentRenderer {
   readonly #session: NativeSynchronousSession;
   readonly #reconciler: ReturnType<typeof createComponentReconciler>;
   #lastCommit: NativeComponentCommit | null = null;
+  #lastContext: NativeCommitContext | null = null;
   #disposed = false;
 
   constructor(_sessionGeneration: bigint) {
@@ -239,7 +245,9 @@ export class NativeComponentRenderer {
 
   #publishCommitWithRecovery(admitted: NativeAdmittedComponentCommit): NativeComponentCommit {
     try {
-      return this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
+      const published = this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
+      this.#lastContext = admitted.context;
+      return published;
     } catch (error: unknown) {
       if (!canRecoverNativeCommit(error, admitted.acknowledgement, admitted.context)) {
         throw unwrapNativeCommitError(error);
@@ -256,7 +264,9 @@ export class NativeComponentRenderer {
       );
       waitForNativeCommit(this.#session, recovery.acknowledgement.transaction);
       try {
-        return this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
+        const published = this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
+        this.#lastContext = recovery.context;
+        return published;
       } catch (recoveryError: unknown) {
         throw unwrapNativeCommitError(recoveryError);
       }
@@ -267,7 +277,9 @@ export class NativeComponentRenderer {
     admitted: NativeAdmittedComponentCommit,
   ): Promise<NativeComponentCommit> {
     try {
-      return this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
+      const published = this.#publishCommit(admitted.acknowledgement, admitted.overlayPlan);
+      this.#lastContext = admitted.context;
+      return published;
     } catch (error: unknown) {
       if (!canRecoverNativeCommit(error, admitted.acknowledgement, admitted.context)) {
         throw unwrapNativeCommitError(error);
@@ -284,7 +296,9 @@ export class NativeComponentRenderer {
       );
       await waitForNativeCommitAsync(this.#session, recovery.acknowledgement.transaction);
       try {
-        return this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
+        const published = this.#publishCommit(recovery.acknowledgement, recovery.overlayPlan);
+        this.#lastContext = recovery.context;
+        return published;
       } catch (recoveryError: unknown) {
         throw unwrapNativeCommitError(recoveryError);
       }
@@ -338,7 +352,12 @@ export class NativeComponentRenderer {
     try {
       const disposal = this.#reconciler.dispose();
       if (!this.#session.isDisposed()) {
-        const acknowledgement = this.#session.commit(disposal.encoded);
+        const acknowledgement = commitDisposal(
+          this.#session,
+          disposal,
+          this.#lastContext,
+          this.#lastCommit?.acknowledgement.transaction ?? null,
+        );
         waitForNativeCommit(this.#session, acknowledgement.transaction);
         this.#publishCommit(acknowledgement);
       }
@@ -361,7 +380,12 @@ export class NativeComponentRenderer {
     try {
       const disposal = this.#reconciler.dispose();
       if (!this.#session.isDisposed()) {
-        const acknowledgement = this.#session.commit(disposal.encoded);
+        const acknowledgement = commitDisposal(
+          this.#session,
+          disposal,
+          this.#lastContext,
+          this.#lastCommit?.acknowledgement.transaction ?? null,
+        );
         await waitForNativeCommitAsync(this.#session, acknowledgement.transaction);
         this.#publishCommit(acknowledgement);
       }
@@ -388,30 +412,6 @@ export class NativeComponentRenderer {
     }
     return Uint8Array.from(output);
   }
-}
-
-function offsetNativeAnsiSpans(applied: NativeAppliedCommit, offset: number): NativeAppliedCommit {
-  const spans = applied.ansiSpans;
-  if (offset === 0 || spans === undefined || spans.length === 0) return applied;
-  return Object.freeze({
-    ...applied,
-    ansiSpans: Object.freeze(
-      spans.map((span) =>
-        Object.freeze({ ...span, start: span.start + offset, end: span.end + offset }),
-      ),
-    ),
-  });
-}
-
-function concatNativeOutput(first: Uint8Array, second: Uint8Array): Uint8Array {
-  const total = first.byteLength + second.byteLength;
-  if (total > MAX_NATIVE_OUTPUT_BYTES) {
-    throw new Error("native component output exceeded its bounded capture limit");
-  }
-  const output = new Uint8Array(total);
-  output.set(first);
-  output.set(second, first.byteLength);
-  return output;
 }
 
 function drainApplied(
