@@ -25,6 +25,7 @@ import { Editor, Popover } from "../overlays.ts";
 import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
 import { Keymap } from "../keymap.ts";
+import { KeyHint } from "../key-hint.ts";
 import { List } from "../list.ts";
 import { Markdown } from "../markdown.ts";
 import { Media, Image, type MediaBounds, type MediaProps } from "../media.ts";
@@ -71,7 +72,12 @@ import {
   RICH_TEXT_PROPS,
 } from "./rich-content-props.ts";
 import { richContentDefinitions } from "./rich-content-definitions.ts";
-import { COMMAND_PALETTE_PROPS, KEYMAP_EXAMPLE, KEYMAP_PROPS } from "./navigation-props.ts";
+import {
+  COMMAND_PALETTE_PROPS,
+  KEY_HINT_PROPS,
+  KEYMAP_EXAMPLE,
+  KEYMAP_PROPS,
+} from "./navigation-props.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
 const sampleText = Text({ text: "Example" });
@@ -492,6 +498,10 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     { items: [], open: true, columns: 80 },
   ),
   component(Keymap, "Keymap", "navigation", KEYMAP_PROPS, collectionStates, KEYMAP_EXAMPLE),
+  component(KeyHint, "KeyHint", "navigation", KEY_HINT_PROPS, contentStates, {
+    label: "Save",
+    columns: 80,
+  }),
   component(
     deferredComponent("Dialog"),
     "Dialog",

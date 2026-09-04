@@ -34,7 +34,7 @@ describe("versioned component catalogue", () => {
     expect(catalogueHash(CATALOGUE, CATALOGUE_REVISION)).toBe(CATALOGUE_HASH);
     expect(verifyCatalogueHash()).toBe(true);
     expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, hash: "0".repeat(64) })).toBe(false);
-    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.14" })).toBe(false);
+    expect(verifyCatalogueHash({ ...CATALOGUE_MANIFEST, revision: "0.15" })).toBe(false);
     expect(
       verifyCatalogueHash({
         ...CATALOGUE_MANIFEST,
@@ -217,6 +217,11 @@ describe("versioned component catalogue", () => {
       "listitem",
       "region",
     ]);
+    expect(getCatalogueContract("KeyHint")).toMatchObject({
+      states: ["default", "empty", "truncated"],
+      events: [],
+      semantics: ["status"],
+    });
     expect(getCatalogueComponent("ScrollBar")).toMatchObject({
       name: "ScrollBar",
       props: [
