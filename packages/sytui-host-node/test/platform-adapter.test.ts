@@ -626,6 +626,33 @@ describe("SyTUI platform adapters", () => {
     ).toBe("plain");
   });
 
+  it("keeps ConPTY ANSI-only when Kitty identity and passthrough evidence are present", () => {
+    const selected = selectPlatformProfile({
+      capabilities: { bracketedPaste: true, cursor: true, mouse: true },
+      conptyBuild: { major: 10, minor: 0, build: 17_763 },
+      inputIsTTY: true,
+      mouseCapture: "passthrough",
+      outputIsTTY: true,
+      platform: "win32",
+      rawModeAvailable: true,
+      term: "kitty",
+    });
+
+    expect(selected).toEqual({
+      kind: "conpty",
+      adapter: CONPTY_ADAPTER,
+      profile: { kind: "ansi" },
+      rawMode: true,
+      mouseCapture: "passthrough",
+      modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: false },
+    });
+    expect(Object.hasOwn(selected.profile, "kitty")).toBe(false);
+    expect(firstRouteHop(createPlatformRouteEvidence(selected))).toMatchObject({
+      kind: "conpty",
+      name: "conpty",
+    });
+  });
+
   it("fails closed for malformed runtime terminal evidence", () => {
     const base = {
       platform: "linux",
