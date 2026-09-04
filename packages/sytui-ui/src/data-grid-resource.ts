@@ -6,8 +6,12 @@ import {
   type DataGridAsyncQueryReader,
   type DataGridQueryRequest,
   type DataGridQueryResult,
+  type DataGridQueryFilterDescriptor,
+  type DataGridQuerySortDescriptor,
   type DataGridSource,
   type DataGridSortDirection,
+  normalizeDataGridQueryFilterDescriptors,
+  normalizeDataGridQuerySortDescriptors,
 } from "./data-grid-source.ts";
 import type { DataGridRow } from "./data-grid-types.ts";
 import { normalizeDataGridResult } from "./data-grid-resource-validation.ts";
@@ -32,6 +36,10 @@ export interface DataGridQuery {
   readonly filterColumnIds?: readonly string[];
   readonly sortColumnId?: string;
   readonly sortDirection?: DataGridSortDirection | "asc" | "desc";
+  /** All active filters, in application order; scalar fields remain aliases. */
+  readonly filters?: readonly DataGridQueryFilterDescriptor[];
+  /** All active sorts, with the first descriptor as the primary order. */
+  readonly sorts?: readonly DataGridQuerySortDescriptor[];
   readonly offset?: number;
   readonly limit?: number;
   readonly activeId?: UIKey;
@@ -555,6 +563,9 @@ function normalizeQuery(query: DataGridQuery, defaultLimit: number): NormalizedD
   );
   const filterQuery = normalizeFilterQuery(readDataGridProperty(properties, "filterQuery"));
   const filterColumnIds = normalizeColumnIds(readDataGridProperty(properties, "filterColumnIds"));
+  const filters = normalizeDataGridQueryFilterDescriptors(
+    readDataGridProperty(properties, "filters"),
+  );
   const sortDirection = normalizeSortDirection(readDataGridProperty(properties, "sortDirection"));
   const offset = boundedOffset(readDataGridProperty(properties, "offset"));
   const rawLimit = readDataGridProperty(properties, "limit");
@@ -563,6 +574,7 @@ function normalizeQuery(query: DataGridQuery, defaultLimit: number): NormalizedD
     readDataGridProperty(properties, "sortColumnId"),
     "sortColumnId",
   );
+  const sorts = normalizeDataGridQuerySortDescriptors(readDataGridProperty(properties, "sorts"));
   const activeId = normalizeIdentity(readDataGridProperty(properties, "activeId"), "activeId");
   const activeRowId = normalizeIdentity(
     readDataGridProperty(properties, "activeRowId"),
@@ -575,8 +587,10 @@ function normalizeQuery(query: DataGridQuery, defaultLimit: number): NormalizedD
   return Object.freeze({
     ...(filterQuery === undefined ? {} : { filterQuery }),
     ...(filterColumnIds === undefined ? {} : { filterColumnIds }),
+    ...(filters === undefined ? {} : { filters }),
     ...(sortColumnId === undefined ? {} : { sortColumnId }),
     ...(sortDirection === undefined ? {} : { sortDirection }),
+    ...(sorts === undefined ? {} : { sorts }),
     offset,
     limit,
     ...(activeId === undefined && activeRowId === undefined
