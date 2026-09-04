@@ -1,10 +1,19 @@
 import { contractSuccess, type ContractResult } from "@sytui/spec";
 
 import type { CustomPaintFallback, CustomPaintRect } from "./custom-paint.ts";
-
+import {
+  commitPixelSurfaceCleanup,
+  commitPixelSurfaceNativeReceipt,
+  commitPixelSurfaceReplacement,
+  discardPixelSurfaceNativeReceipt,
+  pixelSurfaceNativeBinding,
+  registerPixelSurface,
+  takePixelSurfaceNativeReceipt,
+  type PixelSurfaceNativeSessionBinding,
+  type PixelSurfaceNativeReceiptRecord,
+} from "./pixel-surface-authority.ts";
 import {
   CURRENT_PIXEL_SURFACE_REVISION,
-  type PixelSurfaceFormat,
   type PixelSurface,
   type PixelSurfaceAdmission,
   type PixelSurfaceAdmissionOptions,
@@ -14,9 +23,9 @@ import {
   type PixelSurfaceReplacement,
   type PixelSurfaceResourceIdentity,
   type PixelSurfaceSemanticSource,
+  type PixelSurfaceFormat,
 } from "./pixel-surface-types.ts";
 import {
-  admissionKey,
   capture,
   captureReplacement,
   disposedFailure,
@@ -24,8 +33,6 @@ import {
   nativeRequest,
   normalizeNativeAdmission,
   pixelSurfaceFailure,
-  positiveKittyEvidence,
-  staleAdmissionFailure,
   type CapturedPixelSurface,
 } from "./pixel-surface-validation.ts";
 
@@ -45,19 +52,13 @@ export type {
   PixelSurface,
   PixelSurfaceAdmission,
   PixelSurfaceAdmissionOptions,
-  PixelSurfaceCapabilities,
-  PixelSurfaceCapabilityEvidence,
-  PixelSurfaceCapabilityInput,
   PixelSurfaceCapabilityName,
-  PixelSurfaceCapabilityState,
   PixelSurfaceDisposalReceipt,
   PixelSurfaceFormat,
-  PixelSurfaceNativeAdapter,
   PixelSurfaceNativeAdmission,
   PixelSurfaceNativeRaster,
   PixelSurfaceNativeRequest,
   PixelSurfaceOptions,
-  PixelSurfaceProfile,
   PixelSurfaceReplacement,
   PixelSurfaceResourceIdentity,
   PixelSurfaceSemanticSource,
@@ -69,24 +70,27 @@ const FREEZE = Object.freeze;
 export function createPixelSurface(options: PixelSurfaceOptions): ContractResult<PixelSurface> {
   try {
     const captured = capture(options);
-    return contractSuccess(FREEZE(new RetainedPixelSurface(captured)));
+    const surface = FREEZE(new RetainedPixelSurface(captured));
+    registerPixelSurface(surface);
+    return contractSuccess(surface);
   } catch (cause: unknown) {
     return pixelSurfaceFailure(cause);
   }
 }
 
 class RetainedPixelSurface implements PixelSurface {
-  #options: CapturedPixelSurface;
+  readonly #options: CapturedPixelSurface;
   #current: CapturedPixelSurface;
+  #payload: Uint8Array | null;
   #admission: PixelSurfaceAdmission | null = null;
-  #admissionKey: string | null = null;
-  #nativeHandle: object | null = null;
+  #nativeReceipt: object | null = null;
   #disposed = false;
   #cleanupInvoked = false;
 
   constructor(options: CapturedPixelSurface) {
-    this.#options = options;
-    this.#current = options;
+    this.#options = FREEZE({ ...options, rgba: null });
+    this.#current = this.#options;
+    this.#payload = options.rgba;
   }
 
   get node(): CapturedPixelSurface["node"] {
@@ -114,18 +118,13 @@ class RetainedPixelSurface implements PixelSurface {
   }
 
   get rgba(): Uint8Array {
-    return this.#current.rgba.slice();
+    if (this.#disposed || this.#payload === null) {
+      throw new TypeError("pixel surface bytes are no longer retained");
+    }
+    return this.#payload.slice();
   }
 
   get bytes(): Uint8Array {
-    return this.rgba;
-  }
-
-  get data(): Uint8Array {
-    return this.rgba;
-  }
-
-  get pixels(): Uint8Array {
     return this.rgba;
   }
 
@@ -137,16 +136,8 @@ class RetainedPixelSurface implements PixelSurface {
     return this.#current.bounds;
   }
 
-  get logicalBounds(): CustomPaintRect {
-    return this.bounds;
-  }
-
   get damage(): CustomPaintRect {
     return this.#current.damage;
-  }
-
-  get logicalDamage(): CustomPaintRect {
-    return this.damage;
   }
 
   get semantic(): PixelSurfaceSemanticSource {
@@ -177,8 +168,28 @@ class RetainedPixelSurface implements PixelSurface {
     return this.#admission;
   }
 
-  request(): PixelSurfaceNativeRequest {
-    return nativeRequest(this.#current, this.#current.resource, this.#current.frame);
+  request(): ContractResult<PixelSurfaceNativeRequest> {
+    try {
+      if (this.#disposed) return disposedFailure();
+      const binding = pixelSurfaceNativeBinding(this);
+      if (binding === undefined)
+        return pixelSurfaceFailure(new TypeError("pixel surface host authority was missing"));
+      if (this.#payload === null) {
+        return pixelSurfaceFailure(new TypeError("pixel surface bytes were already transferred"));
+      }
+      return contractSuccess(
+        nativeRequest(
+          this.#current,
+          this.#payload,
+          this.#current.resource,
+          this.#current.frame,
+          binding.capability.sessionGeneration,
+          true,
+        ),
+      );
+    } catch (cause: unknown) {
+      return pixelSurfaceFailure(cause);
+    }
   }
 
   fallbackValue(): PixelSurfaceAdmission {
@@ -192,50 +203,58 @@ class RetainedPixelSurface implements PixelSurface {
   admit(options: PixelSurfaceAdmissionOptions = {}): ContractResult<PixelSurfaceAdmission> {
     try {
       if (this.#disposed) return disposedFailure();
-      const profile = options.profile ?? this.#current.profile;
-      const capability = options.capability ?? options.capabilities ?? this.#current.capability;
       const forcedCell = options.forceCell ?? this.#current.forceCell;
-      const key = admissionKey(profile, capability, forcedCell);
-      if (this.#admission !== null && this.#admissionKey === key) {
-        return contractSuccess(this.#admission);
+      if (this.#admission !== null) {
+        if (forcedCell === (this.#admission.kind !== "raster"))
+          return contractSuccess(this.#admission);
+        return staleFailure();
       }
-      if (this.#admission !== null && this.#nativeHandle !== null) {
-        return staleAdmissionFailure();
-      }
-      if (forcedCell || !positiveKittyEvidence(profile, capability)) {
-        const fallback = fallbackAdmission(
+      const binding = pixelSurfaceNativeBinding(this);
+      if (forcedCell || binding === undefined) {
+        this.#releasePayload();
+        this.#admission = fallbackAdmission(
           this.#current.fallback,
           this.#current.semantic,
           forcedCell,
         );
-        this.#admission = fallback;
-        this.#admissionKey = key;
-        return contractSuccess(fallback);
+        return contractSuccess(this.#admission);
       }
-      const adapter = this.#current.adapter;
-      if (adapter === undefined) {
-        const fallback = fallbackAdmission(this.#current.fallback, this.#current.semantic, false);
-        this.#admission = fallback;
-        this.#admissionKey = key;
-        return contractSuccess(fallback);
-      }
-      const result = normalizeNativeAdmission(
-        adapter.admit(
-          nativeRequest(
-            this.#current,
-            this.#current.resource,
-            this.#current.frame,
-            profile,
-            capability,
-          ),
-        ),
+      const payload = this.#payload;
+      if (payload === null)
+        return pixelSurfaceFailure(new TypeError("pixel surface bytes were already transferred"));
+      const request = nativeRequest(
         this.#current,
-        capability,
+        payload,
+        this.#current.resource,
+        this.#current.frame,
+        binding.capability.sessionGeneration,
       );
-      if (result.kind === "raster") this.#nativeHandle = result.resource.handle;
-      this.#admission = result;
-      this.#admissionKey = key;
-      return contractSuccess(result);
+      let receipt: unknown;
+      let record: PixelSurfaceNativeReceiptRecord | undefined;
+      try {
+        receipt = binding.adapter.admit(this, request);
+        if (!isObjectLike(receipt))
+          throw new TypeError("pixel surface native receipt was malformed");
+        record = takePixelSurfaceNativeReceipt(this, binding, receipt);
+        if (record.bytes !== payload.byteLength)
+          throw new RangeError("pixel surface receipt byte count disagreed with payload");
+        const result = normalizeNativeAdmission(
+          record.output,
+          this.#current,
+          binding.capability.sessionGeneration,
+        );
+        if (result.kind !== "raster")
+          throw new TypeError("exact Kitty admission returned a fallback");
+        commitPixelSurfaceNativeReceipt(receipt, record);
+        this.#nativeReceipt = receipt;
+        this.#admission = result;
+        this.#releasePayload();
+        return contractSuccess(result);
+      } catch (cause: unknown) {
+        if (record !== undefined && isObjectLike(receipt))
+          this.#abortPending(binding, receipt, record);
+        throw cause;
+      }
     } catch (cause: unknown) {
       return pixelSurfaceFailure(cause);
     }
@@ -249,51 +268,28 @@ class RetainedPixelSurface implements PixelSurface {
     if (this.#disposed) return disposedFailure();
     try {
       const next = captureReplacement(this.#current, replacement);
-      const profile = replacement.profile ?? this.#current.profile;
-      const capability =
-        replacement.capability ?? replacement.capabilities ?? this.#current.capability;
-      if (!positiveKittyEvidence(profile, capability) || this.#current.forceCell) {
-        this.#cleanupNativeHandle();
-        this.#current = next;
+      const payload = next.rgba;
+      if (payload === null) throw new TypeError("pixel surface replacement bytes were missing");
+      const binding = pixelSurfaceNativeBinding(this);
+      if (this.#current.forceCell || binding === undefined) {
+        if (this.#nativeReceipt !== null) {
+          if (binding === undefined)
+            throw new TypeError("pixel surface native authority was missing");
+          this.#cleanupNative(binding);
+        }
+        this.#current = FREEZE({ ...next, rgba: null });
+        this.#payload = null;
         this.#admission = fallbackAdmission(
           this.#current.fallback,
           this.#current.semantic,
           this.#current.forceCell,
         );
-        this.#admissionKey = admissionKey(profile, capability, this.#current.forceCell);
         return contractSuccess(this.#admission);
       }
-      const adapter = this.#current.adapter;
-      if (adapter === undefined) {
-        this.#cleanupNativeHandle();
-        this.#current = next;
-        this.#admission = fallbackAdmission(this.#current.fallback, this.#current.semantic, false);
-        this.#admissionKey = admissionKey(profile, capability, false);
-        return contractSuccess(this.#admission);
+      if (this.#nativeReceipt === null) {
+        return this.#replaceWithoutActive(binding, next, payload);
       }
-      const current = this.#nativeHandle;
-      if (current === null) {
-        this.#admission = null;
-        this.#admissionKey = null;
-        const admitted = this.admit({ profile, capabilities: capability });
-        if (!admitted.ok || admitted.value.kind !== "raster") return admitted;
-      }
-      const currentHandle = this.#nativeHandle;
-      if (currentHandle === null) throw new TypeError("pixel surface native handle was missing");
-      const request = nativeRequest(next, next.resource, next.frame, profile, capability);
-      const result = normalizeNativeAdmission(
-        adapter.replace(currentHandle, request),
-        next,
-        capability,
-      );
-      this.#current = next;
-      if (result.kind === "raster") this.#nativeHandle = result.resource.handle;
-      else {
-        this.#cleanupNativeHandle();
-      }
-      this.#admission = result;
-      this.#admissionKey = admissionKey(profile, capability, false);
-      return contractSuccess(result);
+      return this.#replaceActive(binding, next, payload);
     } catch (cause: unknown) {
       return pixelSurfaceFailure(cause);
     }
@@ -308,7 +304,13 @@ class RetainedPixelSurface implements PixelSurface {
       return contractSuccess(FREEZE({ cleanupInvoked: this.#cleanupInvoked, disposed: true }));
     }
     try {
-      this.#cleanupNativeHandle();
+      const binding = pixelSurfaceNativeBinding(this);
+      if (this.#nativeReceipt !== null) {
+        if (binding === undefined)
+          throw new TypeError("pixel surface native authority was missing");
+        this.#cleanupNative(binding);
+      }
+      this.#releasePayload();
       this.#disposed = true;
       return contractSuccess(FREEZE({ cleanupInvoked: this.#cleanupInvoked, disposed: true }));
     } catch (cause: unknown) {
@@ -316,14 +318,123 @@ class RetainedPixelSurface implements PixelSurface {
     }
   }
 
-  #cleanupNativeHandle(): void {
-    if (this.#nativeHandle === null) return;
-    const adapter = this.#current.adapter;
-    if (adapter === undefined || (adapter.cleanup === undefined && adapter.release === undefined))
-      throw new TypeError("pixel surface native cleanup adapter was missing");
-    if (adapter.cleanup !== undefined) adapter.cleanup(this.#nativeHandle);
-    else adapter.release?.(this.#nativeHandle);
-    this.#nativeHandle = null;
+  #replaceWithoutActive(
+    binding: PixelSurfaceNativeSessionBinding,
+    next: CapturedPixelSurface,
+    payload: Uint8Array,
+  ): ContractResult<PixelSurfaceAdmission> {
+    const request = nativeRequest(
+      next,
+      payload,
+      next.resource,
+      next.frame,
+      binding.capability.sessionGeneration,
+    );
+    let receipt: unknown;
+    let record: PixelSurfaceNativeReceiptRecord | undefined;
+    try {
+      receipt = binding.adapter.admit(this, request);
+      if (!isObjectLike(receipt)) throw new TypeError("pixel surface native receipt was malformed");
+      record = takePixelSurfaceNativeReceipt(this, binding, receipt);
+      if (record.bytes !== payload.byteLength)
+        throw new RangeError("pixel surface receipt byte count disagreed with payload");
+      const result = normalizeNativeAdmission(
+        record.output,
+        next,
+        binding.capability.sessionGeneration,
+      );
+      if (result.kind !== "raster")
+        throw new TypeError("exact Kitty admission returned a fallback");
+      commitPixelSurfaceNativeReceipt(receipt, record);
+      this.#nativeReceipt = receipt;
+      this.#current = FREEZE({ ...next, rgba: null });
+      this.#payload = null;
+      this.#admission = result;
+      return contractSuccess(result);
+    } catch (cause: unknown) {
+      if (record !== undefined && isObjectLike(receipt))
+        this.#abortPending(binding, receipt, record);
+      return pixelSurfaceFailure(cause);
+    }
+  }
+
+  #replaceActive(
+    binding: PixelSurfaceNativeSessionBinding,
+    next: CapturedPixelSurface,
+    payload: Uint8Array,
+  ): ContractResult<PixelSurfaceAdmission> {
+    const current = this.#nativeReceipt;
+    if (current === null)
+      return pixelSurfaceFailure(new TypeError("pixel surface native owner was missing"));
+    const request = nativeRequest(
+      next,
+      payload,
+      next.resource,
+      next.frame,
+      binding.capability.sessionGeneration,
+    );
+    let receipt: unknown;
+    let record: PixelSurfaceNativeReceiptRecord | undefined;
+    try {
+      receipt = binding.adapter.replace(this, current, request);
+      if (!isObjectLike(receipt)) throw new TypeError("pixel surface native receipt was malformed");
+      record = takePixelSurfaceNativeReceipt(this, binding, receipt);
+      if (record.bytes !== payload.byteLength)
+        throw new RangeError("pixel surface receipt byte count disagreed with payload");
+      const result = normalizeNativeAdmission(
+        record.output,
+        next,
+        binding.capability.sessionGeneration,
+      );
+      if (result.kind !== "raster")
+        throw new TypeError("exact Kitty replacement returned a fallback");
+      commitPixelSurfaceReplacement(this, binding, current, receipt, record);
+      this.#nativeReceipt = receipt;
+      this.#current = FREEZE({ ...next, rgba: null });
+      this.#payload = null;
+      this.#admission = result;
+      return contractSuccess(result);
+    } catch (cause: unknown) {
+      if (record !== undefined && isObjectLike(receipt))
+        this.#abortPending(binding, receipt, record);
+      return pixelSurfaceFailure(cause);
+    }
+  }
+
+  #cleanupNative(binding: PixelSurfaceNativeSessionBinding): void {
+    const current = this.#nativeReceipt;
+    if (current === null) return;
+    const cleanup = binding.adapter.cleanup(this, current);
+    if (!isObjectLike(cleanup)) throw new TypeError("pixel surface cleanup receipt was malformed");
+    commitPixelSurfaceCleanup(cleanup, this, binding);
+    this.#nativeReceipt = null;
     this.#cleanupInvoked = true;
   }
+
+  #abortPending(
+    binding: PixelSurfaceNativeSessionBinding,
+    receipt: unknown,
+    record: PixelSurfaceNativeReceiptRecord,
+  ): void {
+    if (!isObjectLike(receipt)) return;
+    try {
+      binding.adapter.abort(this, receipt);
+    } finally {
+      discardPixelSurfaceNativeReceipt(receipt, record);
+    }
+  }
+
+  #releasePayload(): void {
+    this.#payload = null;
+  }
+}
+
+function isObjectLike(value: unknown): value is object {
+  return value !== null && (typeof value === "object" || typeof value === "function");
+}
+
+function staleFailure(): ContractResult<never> {
+  return pixelSurfaceFailure(
+    new TypeError("pixel surface capability or admission generation was stale"),
+  );
 }

@@ -295,6 +295,18 @@ export {
   createNativeCustomPaintRegistry,
   submitNativeCustomPaint,
 } from "./custom-paint.ts";
+export {
+  admitNativePixelSurface,
+  bindNativePixelSurface,
+  createNativePixelSurfaceSession,
+  nativePixelSurfaceResidentBytes,
+} from "./pixel-surface.ts";
+export type {
+  NativePixelSurfaceAdmission,
+  NativePixelSurfaceCapability,
+  NativePixelSurfaceDriver,
+  NativePixelSurfaceSession,
+} from "./pixel-surface.ts";
 export type {
   NativeCustomPaintMutationReceipt,
   NativeCustomPaintMutationRequest,

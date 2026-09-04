@@ -1,10 +1,11 @@
 import { contractErrorContext, contractFailure, type ContractResult } from "@sytui/spec";
 
-import type {
-  CustomPaintCellFallback,
-  CustomPaintFallback,
-  CustomPaintNode,
-  CustomPaintRect,
+import {
+  isRegisteredCustomPaintNode,
+  type CustomPaintCellFallback,
+  type CustomPaintFallback,
+  type CustomPaintNode,
+  type CustomPaintRect,
 } from "./custom-paint.ts";
 import { painterFallback } from "./custom-painter-validation.ts";
 
@@ -18,14 +19,9 @@ import {
   PIXEL_SURFACE_CONTRACT_ID,
   PIXEL_SURFACE_FORMAT,
   type PixelSurfaceAdmission,
-  type PixelSurfaceCapabilityEvidence,
-  type PixelSurfaceCapabilityInput,
-  type PixelSurfaceCapabilityState,
   type PixelSurfaceFormat,
-  type PixelSurfaceNativeAdapter,
   type PixelSurfaceNativeRequest,
   type PixelSurfaceOptions,
-  type PixelSurfaceProfile,
   type PixelSurfaceReplacement,
   type PixelSurfaceResourceIdentity,
   type PixelSurfaceSemanticSource,
@@ -41,7 +37,7 @@ export interface CapturedPixelSurface {
   readonly format: PixelSurfaceFormat;
   readonly width: number;
   readonly height: number;
-  readonly rgba: Uint8Array;
+  readonly rgba: Uint8Array | null;
   readonly bounds: CustomPaintRect;
   readonly damage: CustomPaintRect;
   readonly semantic: PixelSurfaceSemanticSource;
@@ -51,14 +47,11 @@ export interface CapturedPixelSurface {
   readonly placementId: number;
   readonly zIndex: number;
   readonly frame: number;
-  readonly profile: PixelSurfaceProfile | undefined;
-  readonly capability: PixelSurfaceCapabilityInput | undefined;
   readonly forceCell: boolean;
-  readonly adapter: PixelSurfaceNativeAdapter | undefined;
 }
 
 export function capture(options: PixelSurfaceOptions): CapturedPixelSurface {
-  if (!isRecord(options)) throw new TypeError("pixel surface options were malformed");
+  if (!isDataRecord(options)) throw new TypeError("pixel surface options were malformed");
   const node = options.node;
   validateNode(node);
   const identity = captureIdentity(options, node);
@@ -77,7 +70,10 @@ function captureIdentity(
   if (format !== PIXEL_SURFACE_FORMAT) throw new TypeError("pixel surface format was unsupported");
   const width = dimension(options.width, MAX_PIXEL_SURFACE_DIMENSION, "pixel surface width");
   const height = dimension(options.height, MAX_PIXEL_SURFACE_DIMENSION, "pixel surface height");
-  const source = options.rgba ?? options.bytes ?? options.data ?? options.pixels;
+  if (options.rgba !== undefined && options.bytes !== undefined) {
+    throw new TypeError("pixel surface RGBA payload was specified twice");
+  }
+  const source = options.rgba ?? options.bytes;
   if (source === undefined) throw new TypeError("pixel surface RGBA bytes were missing");
   return { format, height, id, rgba: copyRgba(source, width, height), resource, width };
 }
@@ -86,17 +82,11 @@ function captureGeometry(
   options: PixelSurfaceOptions,
   node: CustomPaintNode,
 ): Pick<CapturedPixelSurface, "bounds" | "damage"> {
-  const bounds = rect(
-    options.bounds ?? options.logicalBounds ?? node.bounds,
-    "pixel surface bounds",
-  );
+  const bounds = rect(options.bounds ?? node.bounds, "pixel surface bounds");
   if (!sameRect(bounds, node.bounds)) {
     throw new RangeError("pixel surface bounds must match its PaintIR node");
   }
-  const damage = rect(
-    options.damage ?? options.logicalDamage ?? node.damage,
-    "pixel surface damage",
-  );
+  const damage = rect(options.damage ?? node.damage, "pixel surface damage");
   if (!contains(damage, node.visibleBounds ?? bounds) || !contains(damage, node.damage)) {
     throw new RangeError("pixel surface damage must contain visible PaintIR output");
   }
@@ -116,12 +106,9 @@ function captureMetadata(
   | "placementId"
   | "zIndex"
   | "frame"
-  | "profile"
-  | "capability"
   | "forceCell"
-  | "adapter"
 > {
-  const semantic = semanticSource(options.semantic ?? options.semanticText ?? node.semantics.label);
+  const semantic = semanticSource(options.semantic ?? node.semantics.label);
   const nodeFallback = painterFallback(node.fallback);
   const fallback = painterFallback(options.fallback ?? nodeFallback);
   if (!sameValue(fallback, nodeFallback)) {
@@ -148,22 +135,13 @@ function captureMetadata(
     Number.MAX_SAFE_INTEGER,
     "pixel surface frame",
   );
-  const profile = options.profile;
-  if (profile !== undefined) validateProfile(profile);
-  const capability = options.capability ?? options.capabilities;
-  if (capability !== undefined) normalizeCapability(capability, profile);
   const forceCell = options.forceCell ?? false;
   if (typeof forceCell !== "boolean") throw new TypeError("pixel surface forceCell was invalid");
-  const adapter = options.adapter ?? options.native;
-  if (adapter !== undefined) validateAdapter(adapter);
   return {
-    adapter,
-    capability,
     fallback,
     forceCell,
     frame,
     placementId,
-    profile,
     semantic,
     sourceOrder,
     updateRate,
@@ -175,7 +153,7 @@ export function captureReplacement(
   base: CapturedPixelSurface,
   replacement: PixelSurfaceReplacement,
 ): CapturedPixelSurface {
-  if (!isRecord(replacement)) throw new TypeError("pixel surface replacement was malformed");
+  if (!isDataRecord(replacement)) throw new TypeError("pixel surface replacement was malformed");
   const resource = resourceIdentity(replacement.resource);
   if (resource.id !== base.resource.id || resource.generation <= base.resource.generation) {
     throw new RangeError("pixel surface replacement resource generation was stale");
@@ -190,14 +168,14 @@ export function captureReplacement(
     MAX_PIXEL_SURFACE_DIMENSION,
     "pixel surface height",
   );
-  const source = replacement.rgba ?? replacement.bytes ?? replacement.data ?? replacement.pixels;
+  if (replacement.rgba !== undefined && replacement.bytes !== undefined) {
+    throw new TypeError("pixel surface replacement RGBA payload was specified twice");
+  }
+  const source = replacement.rgba ?? replacement.bytes;
   if (source === undefined)
     throw new TypeError("pixel surface replacement RGBA bytes were missing");
   const rgba = copyRgba(source, width, height);
-  const damage = rect(
-    replacement.damage ?? replacement.logicalDamage ?? base.damage,
-    "pixel surface damage",
-  );
+  const damage = rect(replacement.damage ?? base.damage, "pixel surface damage");
   if (
     !contains(damage, base.node.visibleBounds ?? base.bounds) ||
     !contains(damage, base.node.damage)
@@ -215,17 +193,11 @@ export function captureReplacement(
     MAX_PIXEL_SURFACE_UPDATES_PER_SECOND,
     "pixel surface update rate",
   );
-  const profile = replacement.profile ?? base.profile;
-  if (profile !== undefined) validateProfile(profile);
-  const capability = replacement.capability ?? replacement.capabilities ?? base.capability;
-  if (capability !== undefined) normalizeCapability(capability, profile);
   return FREEZE({
     ...base,
-    capability,
     damage,
     frame,
     height,
-    profile,
     rgba,
     resource,
     updateRate,
@@ -235,17 +207,12 @@ export function captureReplacement(
 
 export function nativeRequest(
   options: CapturedPixelSurface,
+  rgba: Uint8Array,
   resource: PixelSurfaceResourceIdentity,
   frame: number,
-  profileOverride?: PixelSurfaceProfile,
-  capabilityOverride?: PixelSurfaceCapabilityInput,
+  sessionGeneration: string,
+  copyPayload = false,
 ): PixelSurfaceNativeRequest {
-  const capability = normalizeCapability(
-    capabilityOverride ?? options.capability,
-    profileOverride ?? options.profile,
-  );
-  const profile = profileOverride ?? options.profile ?? capability?.profile ?? "kitty";
-  const sessionGeneration = capability?.sessionGeneration ?? "1";
   return FREEZE({
     bounds: options.bounds,
     contractId: PIXEL_SURFACE_CONTRACT_ID,
@@ -255,10 +222,10 @@ export function nativeRequest(
     height: options.height,
     id: options.id,
     placementId: options.placementId,
-    profile,
+    profile: "kitty",
     revision: CURRENT_PIXEL_SURFACE_REVISION,
     resource,
-    rgba: options.rgba.slice(),
+    rgba: copyPayload ? rgba.slice() : rgba,
     semantic: options.semantic,
     sessionGeneration,
     sourceOrder: options.sourceOrder,
@@ -271,9 +238,14 @@ export function nativeRequest(
 export function normalizeNativeAdmission(
   value: unknown,
   options: CapturedPixelSurface,
-  capability: PixelSurfaceCapabilityInput | undefined,
+  sessionGeneration: string,
 ): PixelSurfaceAdmission {
   if (!isRecord(value)) throw new TypeError("native pixel surface admission was malformed");
+  for (const key of ["handle", "receipt", "rgba", "bytes", "data"] as const) {
+    if (hasOwnValue(value, key)) {
+      throw new TypeError(`native pixel surface ${key} must stay private`);
+    }
+  }
   const kind = ownString(value, "kind");
   const semantic = options.semantic;
   if (kind === "cell-fallback") {
@@ -303,8 +275,6 @@ export function normalizeNativeAdmission(
     });
   }
   if (kind !== "raster") throw new TypeError("native pixel surface admission kind was unsupported");
-  const handle = ownValue(value, "handle");
-  if (!isObjectLike(handle)) throw new TypeError("native pixel surface handle was missing");
   const resource = ownValue(value, "resource");
   if (!isRecord(resource))
     throw new TypeError("native pixel surface resource identity was malformed");
@@ -328,13 +298,20 @@ export function normalizeNativeAdmission(
   if (!sameRect(bounds, options.bounds) || !sameRect(damage, options.damage)) {
     throw new TypeError("native pixel surface geometry disagreed with its request");
   }
-  const sessionGeneration = generationText(ownValue(value, "sessionGeneration"), "supported");
-  const evidence = normalizeCapability(capability, options.profile);
-  if (
-    evidence?.sessionGeneration !== undefined &&
-    sessionGeneration !== evidence.sessionGeneration
-  ) {
+  const returnedSessionGeneration = generationText(
+    ownValue(value, "sessionGeneration"),
+    "supported",
+  );
+  if (returnedSessionGeneration !== sessionGeneration) {
     throw new TypeError("native pixel surface capability generation was stale");
+  }
+  const profile = optionalOwnValue(value, "profile");
+  if (hasOwnValue(value, "profile") && profile !== "kitty") {
+    throw new TypeError("native pixel surface profile was unsupported");
+  }
+  const state = optionalOwnValue(value, "state");
+  if (hasOwnValue(value, "state") && state !== "supported") {
+    throw new TypeError("native pixel surface capability state was unsupported");
   }
   return FREEZE({
     kind: "raster",
@@ -342,11 +319,10 @@ export function normalizeNativeAdmission(
       bounds,
       damage,
       format: PIXEL_SURFACE_FORMAT,
-      handle,
       height,
       kind: "raster",
       resource: normalizedResource,
-      sessionGeneration,
+      sessionGeneration: returnedSessionGeneration,
       width,
     }),
   });
@@ -375,7 +351,7 @@ export function fallbackAdmission(
 
 function validateNode(node: CustomPaintNode): void {
   if (
-    !isRecord(node) ||
+    !isRegisteredCustomPaintNode(node) ||
     node.kind !== "custom-paint" ||
     node.contractId !== "sytui.custom-paint" ||
     !node.registered ||
@@ -391,9 +367,16 @@ function validateNode(node: CustomPaintNode): void {
 
 function resourceIdentity(value: unknown): PixelSurfaceResourceIdentity {
   if (!isRecord(value)) throw new TypeError("pixel surface resource identity was malformed");
-  const id = boundedPositive(value.id, Number.MAX_SAFE_INTEGER, "pixel surface resource ID");
+  if (!hasExactKeys(value, ["id", "generation"])) {
+    throw new TypeError("pixel surface resource identity had unexpected fields");
+  }
+  const id = boundedPositive(
+    ownValue(value, "id"),
+    Number.MAX_SAFE_INTEGER,
+    "pixel surface resource ID",
+  );
   const generation = boundedPositive(
-    value.generation,
+    ownValue(value, "generation"),
     Number.MAX_SAFE_INTEGER,
     "pixel surface resource generation",
   );
@@ -416,13 +399,19 @@ function semanticSource(value: PixelSurfaceSemanticSource | string): PixelSurfac
   }
   if (!isRecord(value)) throw new TypeError("pixel surface semantic source was malformed");
   const semanticText = boundedText(
-    value.semanticText,
+    ownValue(value, "semanticText"),
     MAX_PIXEL_SURFACE_SEMANTIC_BYTES,
     "pixel surface semantic text",
   );
-  const displayText = optionalText(value.displayText, "pixel surface display text");
-  const copyText = optionalText(value.copyText, "pixel surface copy text");
-  const searchText = optionalText(value.searchText, "pixel surface search text");
+  const displayText = optionalText(
+    optionalOwnValue(value, "displayText"),
+    "pixel surface display text",
+  );
+  const copyText = optionalText(optionalOwnValue(value, "copyText"), "pixel surface copy text");
+  const searchText = optionalText(
+    optionalOwnValue(value, "searchText"),
+    "pixel surface search text",
+  );
   const display = displayText ?? semanticText;
   const copy = copyText ?? semanticText;
   const search = searchText ?? semanticText;
@@ -554,120 +543,29 @@ function optionalText(value: unknown, label: string): string | undefined {
     : boundedText(value, MAX_PIXEL_SURFACE_SEMANTIC_BYTES, label);
 }
 
-function validateProfile(value: PixelSurfaceProfile): void {
-  if (!isPixelSurfaceProfile(value)) {
-    throw new TypeError("pixel surface profile was unsupported");
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  try {
+    const prototype = Reflect.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  } catch {
+    return false;
   }
 }
 
-function isPixelSurfaceProfile(value: unknown): value is PixelSurfaceProfile {
-  return (
-    value === "kitty" ||
-    value === "graphics" ||
-    value === "cell" ||
-    value === "media" ||
-    value === "stop"
-  );
-}
-
-function normalizeCapability(
-  value: PixelSurfaceCapabilityInput | undefined,
-  profile: PixelSurfaceProfile | undefined,
-): PixelSurfaceCapabilityEvidence | undefined {
-  if (value === undefined) return undefined;
-  if (value === "kitty")
-    throw new TypeError("pixel surface capability evidence was not generation-scoped");
-  if (!isRecord(value)) throw new TypeError("pixel surface capability evidence was malformed");
-  const candidateProfile =
-    (isPixelSurfaceProfile(value.profile) ? value.profile : undefined) ?? profile;
-  if (candidateProfile === undefined)
-    throw new TypeError("pixel surface capability profile was missing");
-  validateProfile(candidateProfile);
-  const state =
-    value.state === "supported" || value.state === "unsupported" || value.state === "unknown"
-      ? value.state
-      : value.supported === true || value.kitty === true || value.graphics === true
-        ? "supported"
-        : "unknown";
-  const sessionGeneration = generationText(value.sessionGeneration, state);
-  const rawName = value.name ?? value.capability;
-  if (rawName !== undefined && rawName !== "kitty") {
-    throw new TypeError("pixel surface capability was unsupported");
-  }
-  const name = rawName === "kitty" ? rawName : undefined;
-  if (state !== "supported" && state !== "unsupported" && state !== "unknown") {
-    throw new TypeError("pixel surface capability state was unsupported");
-  }
-  return FREEZE({
-    capability: name ?? "kitty",
-    name: name ?? "kitty",
-    profile: candidateProfile,
-    sessionGeneration,
-    state,
-    ...(typeof value.supported === "boolean" ? { supported: value.supported } : {}),
+function isDataRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (!isRecord(value)) return false;
+  return Reflect.ownKeys(value).every((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && "value" in descriptor;
   });
 }
 
-function generationText(value: unknown, state: PixelSurfaceCapabilityState): string {
-  if (value === undefined) {
-    if (state === "supported") {
-      throw new TypeError("pixel surface capability session generation was missing");
-    }
-    return "0";
-  }
-  const generation = boundedText(value, 64, "pixel surface session generation");
-  if (!/^[1-9][0-9]{0,19}$/u.test(generation)) {
-    throw new TypeError("pixel surface capability session generation was not positive");
-  }
-  return generation;
-}
-
-export function positiveKittyEvidence(
-  profile: PixelSurfaceProfile | undefined,
-  capability: PixelSurfaceCapabilityInput | undefined,
-): boolean {
-  const evidence = normalizeCapability(capability, profile);
-  return (
-    evidence !== undefined &&
-    isGraphicsProfile(profile ?? evidence.profile) &&
-    isGraphicsProfile(evidence.profile) &&
-    evidence.state === "supported" &&
-    evidence.supported !== false
-  );
-}
-
-function isGraphicsProfile(value: PixelSurfaceProfile): boolean {
-  return value === "kitty" || value === "graphics";
-}
-
-function validateAdapter(value: PixelSurfaceNativeAdapter): void {
-  if (
-    !isRecord(value) ||
-    typeof value.admit !== "function" ||
-    typeof value.replace !== "function" ||
-    (value.cleanup === undefined && value.release === undefined) ||
-    (value.cleanup !== undefined && typeof value.cleanup !== "function") ||
-    (value.release !== undefined && typeof value.release !== "function")
-  ) {
-    throw new TypeError("pixel surface native adapter was malformed");
-  }
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    (Reflect.getPrototypeOf(value) === Object.prototype || Reflect.getPrototypeOf(value) === null)
-  );
-}
-
-function isObjectLike(value: unknown): value is object {
-  return value !== null && (typeof value === "object" || typeof value === "function");
-}
-
 function isNumberArray(value: unknown): value is readonly number[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "number");
+  return (
+    Array.isArray(value) &&
+    Array.prototype.every.call(value, (entry: unknown) => typeof entry === "number")
+  );
 }
 
 function isCellFallback(value: unknown): value is CustomPaintCellFallback {
@@ -691,20 +589,40 @@ function ownValue(value: Readonly<Record<string, unknown>>, key: string): unknow
   return descriptor.value;
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+function optionalOwnValue(value: Readonly<Record<string, unknown>>, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (descriptor === undefined) return undefined;
+  if (!("value" in descriptor)) throw new TypeError(`pixel surface ${key} was accessor-backed`);
+  return descriptor.value;
 }
 
-export function admissionKey(
-  profile: PixelSurfaceProfile | undefined,
-  capability: PixelSurfaceCapabilityInput | undefined,
-  forcedCell: boolean,
-): string {
-  return JSON.stringify([
-    profile ?? null,
-    capability === undefined ? null : capability,
-    forcedCell,
-  ]);
+function hasOwnValue(value: Readonly<Record<string, unknown>>, key: string): boolean {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (descriptor === undefined) return false;
+  if (!("value" in descriptor)) throw new TypeError(`pixel surface ${key} was accessor-backed`);
+  return true;
+}
+
+function hasExactKeys(
+  value: Readonly<Record<string, unknown>>,
+  expected: readonly string[],
+): boolean {
+  const keys = Reflect.ownKeys(value);
+  return (
+    keys.length === expected.length &&
+    keys.every((key) => typeof key === "string" && expected.includes(key))
+  );
+}
+
+function generationText(value: unknown, label: string): string {
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value)) {
+    throw new TypeError(`${label} was not a positive generation`);
+  }
+  return value;
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 export function disposedFailure(): ContractResult<never> {
@@ -740,9 +658,14 @@ export function staleAdmissionFailure(): ContractResult<never> {
 export function pixelSurfaceFailure(cause: unknown): ContractResult<never> {
   const message = cause instanceof Error ? cause.message : "unknown failure";
   const limit = /limit|maximum|exceed|budget/iu.test(message);
+  const stale = /stale|generation/iu.test(message);
   return contractFailure({
-    class: limit ? "resource-limit" : "invalid-input",
-    code: limit ? "SYTUI_BOUNDARY_LIMIT_EXCEEDED" : "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    class: stale ? "stale-generation" : limit ? "resource-limit" : "invalid-input",
+    code: stale
+      ? "SYTUI_STALE_GENERATION"
+      : limit
+        ? "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
+        : "SYTUI_BOUNDARY_MALFORMED_VALUE",
     context: contractErrorContext({
       contractId: PIXEL_SURFACE_CONTRACT_ID,
       contractRevision: CURRENT_PIXEL_SURFACE_REVISION,
@@ -750,8 +673,10 @@ export function pixelSurfaceFailure(cause: unknown): ContractResult<never> {
     expected: ["a bounded RGBA8 pixel surface"],
     operation: "boundary.parse",
     received: [cause instanceof Error ? `<${cause.name}>` : "<unknown>"],
-    remedy: limit
-      ? "reduce pixel dimensions, bytes, metadata, or update rate and retry"
-      : "repair the pixel surface declaration and retry",
+    remedy: stale
+      ? "use the current host session and resource generation"
+      : limit
+        ? "reduce pixel dimensions, bytes, metadata, or update rate and retry"
+        : "repair the pixel surface declaration and retry",
   });
 }

@@ -26,35 +26,7 @@ export const MAX_PIXEL_SURFACE_UPDATES_PER_SECOND = 60;
 export const MAX_PIXEL_SURFACE_SOURCE_ORDER = 65_536;
 
 export type PixelSurfaceFormat = typeof PIXEL_SURFACE_FORMAT;
-/** Profiles other than Kitty are intentionally cell/semantic-only. */
-export type PixelSurfaceProfile = "kitty" | "graphics" | "cell" | "media" | "stop";
 export type PixelSurfaceCapabilityName = "kitty";
-export type PixelSurfaceCapabilityState = "supported" | "unsupported" | "unknown";
-
-/** Generation-scoped positive capability evidence supplied by a host. */
-export interface PixelSurfaceCapabilityEvidence {
-  readonly name?: PixelSurfaceCapabilityName;
-  readonly capability?: PixelSurfaceCapabilityName;
-  readonly state?: PixelSurfaceCapabilityState;
-  readonly supported?: boolean;
-  readonly profile: PixelSurfaceProfile;
-  readonly sessionGeneration: string;
-}
-
-/** Compatibility-friendly capability record for the core/native seam. */
-export interface PixelSurfaceCapabilities {
-  readonly kitty?: boolean;
-  readonly graphics?: boolean;
-  readonly capability?: PixelSurfaceCapabilityName;
-  readonly state?: PixelSurfaceCapabilityState;
-  readonly profile?: PixelSurfaceProfile;
-  readonly sessionGeneration?: string;
-}
-
-export type PixelSurfaceCapabilityInput =
-  | PixelSurfaceCapabilities
-  | PixelSurfaceCapabilityEvidence
-  | PixelSurfaceCapabilityName;
 
 /** Numeric image identity retained by the Rust resource ledger. */
 export interface PixelSurfaceResourceIdentity {
@@ -70,7 +42,7 @@ export interface PixelSurfaceSemanticSource {
   readonly searchText?: string;
 }
 
-/** Checked input handed to a host-owned Rust custom-raster adapter. */
+/** Checked input handed to a private host-owned Rust custom-raster adapter. */
 export interface PixelSurfaceNativeRequest {
   readonly contractId: typeof PIXEL_SURFACE_CONTRACT_ID;
   readonly revision: typeof CURRENT_PIXEL_SURFACE_REVISION;
@@ -88,14 +60,13 @@ export interface PixelSurfaceNativeRequest {
   readonly semantic: PixelSurfaceSemanticSource;
   readonly updateRate: number;
   readonly frame: number;
-  readonly profile: PixelSurfaceProfile;
+  readonly profile: "kitty";
   readonly sessionGeneration: string;
 }
 
-/** Native resource handle returned after successful Rust admission. */
+/** Native raster metadata after a host-issued receipt has been admitted. */
 export interface PixelSurfaceNativeRaster {
   readonly kind: "raster";
-  readonly handle: object;
   readonly resource: PixelSurfaceResourceIdentity;
   readonly format: PixelSurfaceFormat;
   readonly width: number;
@@ -103,14 +74,6 @@ export interface PixelSurfaceNativeRaster {
   readonly bounds: CustomPaintRect;
   readonly damage: CustomPaintRect;
   readonly sessionGeneration: string;
-}
-
-/** Native adapter is the only owner allowed to admit or release pixels. */
-export interface PixelSurfaceNativeAdapter {
-  readonly admit: (request: PixelSurfaceNativeRequest) => unknown;
-  readonly replace: (current: object, request: PixelSurfaceNativeRequest) => unknown;
-  readonly cleanup?: (current: object) => unknown;
-  readonly release?: (current: object) => unknown;
 }
 
 export type PixelSurfaceNativeAdmission =
@@ -150,53 +113,38 @@ export interface PixelSurfaceOptions {
   readonly width: number;
   readonly height: number;
   readonly rgba?: Uint8Array | readonly number[];
-  /** Alias for callers that name the decoded payload as bytes. */
   readonly bytes?: Uint8Array | readonly number[];
-  /** Alias for callers that name the decoded payload as data. */
-  readonly data?: Uint8Array | readonly number[];
-  /** Alias for callers that name the decoded payload as pixels. */
-  readonly pixels?: Uint8Array | readonly number[];
   readonly format?: PixelSurfaceFormat;
   readonly bounds?: CustomPaintRect;
-  readonly logicalBounds?: CustomPaintRect;
   readonly damage?: CustomPaintRect;
-  readonly logicalDamage?: CustomPaintRect;
   readonly semantic?: PixelSurfaceSemanticSource | string;
-  readonly semanticText?: string;
   readonly updateRate?: number;
   readonly sourceOrder?: number;
   readonly placementId?: number;
   readonly zIndex?: number;
   readonly frame?: number;
-  readonly profile?: PixelSurfaceProfile;
-  readonly capability?: PixelSurfaceCapabilityInput;
-  readonly capabilities?: PixelSurfaceCapabilityInput;
   readonly fallback?: CustomPaintFallback;
   readonly forceCell?: boolean;
-  readonly adapter?: PixelSurfaceNativeAdapter;
-  readonly native?: PixelSurfaceNativeAdapter;
 }
 
 export interface PixelSurfaceReplacement {
   readonly resource: PixelSurfaceResourceIdentity;
   readonly rgba?: Uint8Array | readonly number[];
   readonly bytes?: Uint8Array | readonly number[];
-  readonly data?: Uint8Array | readonly number[];
-  readonly pixels?: Uint8Array | readonly number[];
   readonly width?: number;
   readonly height?: number;
   readonly damage?: CustomPaintRect;
-  readonly logicalDamage?: CustomPaintRect;
   readonly updateRate?: number;
   readonly frame: number;
-  readonly profile?: PixelSurfaceProfile;
-  readonly capability?: PixelSurfaceCapabilityInput;
-  readonly capabilities?: PixelSurfaceCapabilityInput;
 }
 
 export interface PixelSurfaceDisposalReceipt {
   readonly disposed: true;
   readonly cleanupInvoked: boolean;
+}
+
+export interface PixelSurfaceAdmissionOptions {
+  readonly forceCell?: boolean;
 }
 
 export interface PixelSurface {
@@ -206,16 +154,12 @@ export interface PixelSurface {
   readonly format: PixelSurfaceFormat;
   readonly width: number;
   readonly height: number;
-  /** Return a defensive copy; native residency stays adapter-owned. */
+  /** Return a defensive copy while payload is retained; throws after transfer/disposal. */
   readonly rgba: Uint8Array;
   readonly bytes: Uint8Array;
-  readonly data: Uint8Array;
-  readonly pixels: Uint8Array;
   readonly resource: PixelSurfaceResourceIdentity;
   readonly bounds: CustomPaintRect;
-  readonly logicalBounds: CustomPaintRect;
   readonly damage: CustomPaintRect;
-  readonly logicalDamage: CustomPaintRect;
   readonly semantic: PixelSurfaceSemanticSource;
   readonly fallback: CustomPaintFallback;
   readonly updateRate: number;
@@ -223,7 +167,7 @@ export interface PixelSurface {
   readonly forceCell: boolean;
   readonly disposed: boolean;
   readonly admitted: PixelSurfaceAdmission | null;
-  readonly request: () => PixelSurfaceNativeRequest;
+  readonly request: () => ContractResult<PixelSurfaceNativeRequest>;
   readonly fallbackValue: () => PixelSurfaceAdmission;
   readonly admit: (options?: PixelSurfaceAdmissionOptions) => ContractResult<PixelSurfaceAdmission>;
   readonly render: (
@@ -232,11 +176,4 @@ export interface PixelSurface {
   readonly replace: (replacement: PixelSurfaceReplacement) => ContractResult<PixelSurfaceAdmission>;
   readonly update: (replacement: PixelSurfaceReplacement) => ContractResult<PixelSurfaceAdmission>;
   readonly dispose: () => ContractResult<PixelSurfaceDisposalReceipt>;
-}
-
-export interface PixelSurfaceAdmissionOptions {
-  readonly profile?: PixelSurfaceProfile;
-  readonly capability?: PixelSurfaceCapabilityInput;
-  readonly capabilities?: PixelSurfaceCapabilityInput;
-  readonly forceCell?: boolean;
 }
