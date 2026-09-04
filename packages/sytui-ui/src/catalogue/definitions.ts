@@ -66,6 +66,7 @@ import {
 import { component, deferredComponent } from "./registry-support.ts";
 import {
   CODE_BLOCK_PROPS,
+  CHART_PROPS,
   GAUGE_PROPS,
   LOG_VIEWER_PROPS,
   MEDIA_PROPS,
@@ -301,7 +302,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     items: [],
     columns: 80,
   }),
-  component(Chart, "Chart", "content", ["points", "columns", "maxValue"], contentStates, {
+  component(Chart, "Chart", "content", CHART_PROPS, contentStates, {
     points: [],
     columns: 80,
   }),

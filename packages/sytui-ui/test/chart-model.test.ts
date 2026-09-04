@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
+import type { UIElement } from "@sytui/jsx";
+import { Chart, chartTabularFallback, chartTabularRows } from "../src/catalogue/chart.ts";
 
 import {
   DEFAULT_CHART_LIMITS,
+  DEFAULT_CHART_DECIMATION_OUTPUT_POINTS,
+  MAX_CHART_DECIMATION_INPUT_POINTS,
+  MAX_CHART_DECIMATION_OUTPUT_POINTS,
+  MAX_CHART_POINTS,
   MAX_CHART_POINTS_PER_SERIES,
   MAX_CHART_SERIES,
   createChartModel,
   createChartScales,
+  decimateChartPoints,
+  decimateChartPointsDetailed,
+  decimateChartModel,
   deriveChartDomain,
   invertChartValue,
   normalizeChart,
@@ -59,9 +68,11 @@ describe("chart series, domain, and scale model", () => {
 
     expect(empty).toMatchObject({
       status: "empty",
+      state: "empty",
       domain: { x: { min: 0, max: 1 }, y: { min: 0, max: 1 } },
     });
     expect(unusable.status).toBe("empty");
+    expect(unusable.state).toBe("invalid");
     expect(unusable.domain).toEqual({ x: { min: 0, max: 1 }, y: { min: 0, max: 1 } });
     expect(unusable.series[0]?.points.map(({ state }) => state)).toEqual(["missing", "missing"]);
     expect(unusable.series[1]?.points.map(({ state, reason }) => [state, reason])).toEqual([
@@ -231,4 +242,229 @@ describe("chart series, domain, and scale model", () => {
       expect(result.series[0]?.points.length).toBe(values.length);
     }
   });
+
+  it("decimates to a hard output bound while retaining endpoints and extrema", () => {
+    const model = normalizeChart([
+      {
+        id: "trend",
+        kind: "line",
+        points: [
+          { id: "first", value: 10 },
+          { id: "low", value: -100 },
+          { id: "middle", value: 4 },
+          { id: "high", value: 100 },
+          { id: "last", value: 20 },
+        ],
+      },
+    ]);
+    const points = firstSeries(model).points;
+    const result = decimateChartPointsDetailed(points, { maxOutputPoints: 4 });
+
+    expect(result.points).toHaveLength(4);
+    expect(result.points.map(({ id }) => id)).toEqual(["first", "low", "high", "last"]);
+    expect(result.points[0]).toBe(points[0]);
+    expect(result.points.at(-1)).toBe(points.at(-1));
+    expect(result.droppedOutputPoints).toBe(1);
+    expect(result.truncated).toBe(true);
+  });
+
+  it("bounds input before inspecting it and clamps invalid limits", () => {
+    const points = Array.from({ length: MAX_CHART_DECIMATION_INPUT_POINTS + 8 }, (_, index) => ({
+      id: `point-${String(index)}`,
+      label: `point-${String(index)}`,
+      x: index,
+      value: index,
+      state: "valid" as const,
+    }));
+    const result = decimateChartPointsDetailed(points, {
+      maxInputPoints: Number.POSITIVE_INFINITY,
+      maxOutputPoints: Number.POSITIVE_INFINITY,
+    });
+    expect(result.inputCount).toBe(points.length);
+    expect(result.admittedInputCount).toBe(MAX_CHART_DECIMATION_INPUT_POINTS);
+    expect(result.outputCount).toBe(DEFAULT_CHART_DECIMATION_OUTPUT_POINTS);
+    expect(result.droppedInputPoints).toBe(8);
+    expect(result.points.length).toBeLessThanOrEqual(MAX_CHART_DECIMATION_OUTPUT_POINTS);
+  });
+
+  it("keeps decimated model domains finite and explicit", () => {
+    const values = Array.from({ length: 20 }, (_, index) => index);
+    values[8] = -10;
+    values[12] = 100;
+    const model = normalizeChart([
+      {
+        id: "trend",
+        kind: "area",
+        points: values.map((value, index) => ({ id: `point-${String(index)}`, value })),
+      },
+    ]);
+    const decimated = decimateChartModel(model, 4);
+
+    expect(decimated.series[0]?.points).toHaveLength(4);
+    expect(decimated.domain.y).toEqual({ min: -10, max: 100 });
+    expect(decimated.status).toBe("filtered");
+    expect(decimated.state).toBe("filtered");
+    expect(decimated.truncated).toBe(true);
+  });
+
+  it("keeps a multi-series decimated model inside the total point budget", () => {
+    const model = normalizeChart(
+      Array.from({ length: MAX_CHART_SERIES }, (_series, seriesIndex) => ({
+        id: `series-${String(seriesIndex)}`,
+        kind: "line" as const,
+        points: Array.from({ length: 64 }, (_point, pointIndex) => ({ value: pointIndex })),
+      })),
+    );
+    const decimated = decimateChartModel(model, MAX_CHART_POINTS_PER_SERIES);
+
+    expect(
+      decimated.series.reduce((total, series) => total + series.points.length, 0),
+    ).toBeLessThanOrEqual(MAX_CHART_POINTS);
+    expect(decimated.series).toHaveLength(MAX_CHART_SERIES);
+  });
+
+  it("distinguishes all-invalid input without changing missing-data emptiness", () => {
+    const invalid = normalizeChart([
+      { id: "invalid", kind: "line", points: [{ value: Number.NaN }] },
+    ]);
+    const missing = normalizeChart([{ id: "missing", kind: "line", points: [{ value: null }] }]);
+
+    expect(invalid.status).toBe("invalid");
+    expect(invalid.state).toBe("invalid");
+    expect(missing.status).toBe("empty");
+  });
+
+  it("returns the same identities for repeated decimation", () => {
+    const points = firstSeries(
+      normalizeChart([
+        {
+          id: "stable",
+          kind: "line",
+          points: Array.from({ length: 32 }, (_, index) => ({
+            id: `point-${String(index)}`,
+            value: ((index * 7) % 19) - 9,
+          })),
+        },
+      ]),
+    ).points;
+    expect(decimateChartPoints(points, 7).map(({ id }) => id)).toEqual(
+      decimateChartPoints(points, 7).map(({ id }) => id),
+    );
+  });
+
+  it("keeps the tabular fallback readable for valid, missing, and invalid cells", () => {
+    const model = normalizeChart([
+      {
+        id: "metrics",
+        kind: "line",
+        points: [
+          { id: "ok", label: "ok", value: 4 },
+          { id: "missing", label: "missing", value: null },
+          { id: "invalid", label: "invalid", value: Number.NaN },
+        ],
+      },
+    ]);
+
+    expect(chartTabularRows(model, { valueSuffix: " ms" })).toEqual([
+      "ok: 4 ms",
+      "missing: missing",
+      "invalid: invalid",
+    ]);
+    expect(chartTabularFallback(model, { valueSuffix: " ms" })).toBe(
+      "ok: 4 ms\nmissing: missing\ninvalid: invalid",
+    );
+  });
+
+  it("makes empty, invalid, and filtered states explicit in the fallback", () => {
+    const empty = normalizeChart({ series: [] });
+    const invalid = normalizeChart([
+      { id: "broken", kind: "line", points: [{ value: Number.NaN }] },
+    ]);
+    const filtered = normalizeChart(
+      [{ id: "limited", kind: "line", points: [{ value: 1 }, { value: 2 }, { value: 3 }] }],
+      { maxPoints: 2 },
+    );
+
+    expect(chartTabularRows(empty, { emptyLabel: "waiting" })).toEqual(["waiting"]);
+    expect(chartTabularRows(invalid, { invalidLabel: "unusable" })).toEqual(["unusable"]);
+    expect(chartTabularRows(filtered, { filteredLabel: "more points omitted" })).toEqual([
+      "limited-0: 1",
+      "limited-1: 2",
+      "more points omitted",
+    ]);
+  });
+
+  it("renders explicit cell states without terminal control sequences", () => {
+    const empty = Chart({ columns: 20, emptyLabel: "waiting" });
+    const invalid = Chart({
+      columns: 20,
+      series: [{ id: "broken", kind: "line", points: [{ value: Number.NaN }] }],
+      invalidLabel: "unusable",
+    });
+    const filtered = Chart({
+      columns: 20,
+      maxOutputPoints: 2,
+      points: [
+        { id: "first", label: "first", value: 1 },
+        { id: "last", label: "last", value: 3 },
+        { id: "middle", label: "middle", value: 2 },
+      ],
+      filteredLabel: "more points omitted",
+    });
+
+    expect(elementText(empty)).toBe("waiting");
+    expect(elementText(invalid)).toBe("unusable");
+    expect(elementText(filtered)).toContain("more points omitted");
+    expect(elementText(filtered).includes(String.fromCharCode(27))).toBe(false);
+  });
+
+  it("sanitizes every tabular fragment, including ANSI, C0/C1, and bidi controls", () => {
+    const model = normalizeChart(
+      [
+        {
+          id: "series\u001b[31m",
+          label: "series\u001b[31m",
+          kind: "line",
+          points: [{ label: "point\n\u202e\u0000", value: 1 }],
+        },
+        { id: "other", label: "other", kind: "line", points: [{ value: 2 }] },
+      ],
+      { maxPoints: 1 },
+    );
+    const fallback = chartTabularFallback(model, {
+      valueSuffix: "\u009b31m",
+      filteredLabel: "filtered\n\u202e",
+    });
+
+    expect(fallback).toBe("series/point���: 1�31m\nfiltered��");
+    expect(fallback.split("\n").join("").split("").some(isUnsafeChartControl)).toBe(false);
+    expect(fallback).not.toContain("\u001b");
+    expect(chartTabularFallback(normalizeChart({ series: [] }), { emptyLabel: "\u001b[31m" })).toBe(
+      "no data",
+    );
+  });
 });
+
+function firstSeries(model: ReturnType<typeof normalizeChart>) {
+  const series = model.series.at(0);
+  if (series === undefined) throw new Error("chart model did not contain a series");
+  return series;
+}
+
+function elementText(element: UIElement): string {
+  const own = typeof element.props.text === "string" ? element.props.text : "";
+  return `${own}${element.children.map((child) => elementText(child)).join("")}`;
+}
+
+function isUnsafeChartControl(character: string): boolean {
+  const code = character.charCodeAt(0);
+  return (
+    code <= 0x1f ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x061c ||
+    code === 0x200e ||
+    code === 0x200f ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069)
+  );
+}

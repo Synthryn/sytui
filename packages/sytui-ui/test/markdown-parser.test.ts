@@ -5,7 +5,11 @@ import { type UIElement, type UIPropValue } from "@sytui/jsx";
 import { Markdown } from "../src/markdown.ts";
 import { parseInline } from "../src/markdown-inline.ts";
 import { parseMarkdown } from "../src/markdown-parser.ts";
-import { MAX_MARKDOWN_SOURCE_LENGTH, MarkdownController } from "../src/markdown-stream.ts";
+import {
+  MAX_MARKDOWN_INLINE_NODES,
+  MAX_MARKDOWN_SOURCE_LENGTH,
+  MarkdownController,
+} from "../src/markdown-stream.ts";
 
 function renderAt(element: UIElement, columns: number) {
   const rendered = renderNative(element, {
@@ -52,6 +56,30 @@ describe("bounded Markdown parser and projector", () => {
 
     const surface = Markdown({ source: parsed.blocks.map((block) => block.kind).join("\n") });
     expect(surface.props.semantics).toMatchObject({ role: "document", name: "markdown" });
+  });
+
+  it("maps inline Markdown onto selectable RichText spans", () => {
+    const surface = Markdown({ source: "A **bold** [docs](https://example.test/docs)" });
+    const paragraph = surface.children[0];
+    const link = paragraph?.children.find((child) => child.props.kind === "link");
+
+    expect(paragraph?.props.semantics).toMatchObject({ role: "document" });
+    expect(paragraph?.children.map((child) => child.props.text)).toEqual([
+      "A ",
+      "bold",
+      " ",
+      "docs",
+    ]);
+    expect(paragraph?.children[1]?.props).toMatchObject({
+      kind: "emphasis",
+      selectable: true,
+    });
+    expect(link?.props).toMatchObject({
+      kind: "link",
+      href: "https://example.test/docs",
+      selectable: true,
+      bindings: [{ commandId: "markdown.open-link" }],
+    });
   });
 
   it("renders table and list accessibility roles at narrow widths", () => {
@@ -114,5 +142,27 @@ describe("bounded Markdown parser and projector", () => {
     expect(source).toHaveLength(MAX_MARKDOWN_SOURCE_LENGTH);
     expect(parseInline(source, metrics)).toEqual([{ kind: "text", text: source }]);
     expect(metrics.scanWork).toBeLessThanOrEqual(source.length * 4);
+  });
+
+  it("keeps malformed and unsupported links as literal readable text", () => {
+    const source =
+      "[**unsafe**](javascript:alert(1)) ![**image**](https://example.test/image) " +
+      "[unclosed](https://example.test/docs";
+
+    expect(parseInline(source)).toEqual([{ kind: "text", text: source }]);
+  });
+
+  it("bounds link candidates and keeps the unindexed remainder literal", () => {
+    const source = Array.from(
+      { length: 300 },
+      (_, index) => "[x" + String(index) + "](https://example.test/" + String(index) + ")",
+    ).join("");
+    const metrics = { scanWork: 0 };
+    const tokens = parseInline(source, metrics);
+
+    expect(tokens.filter((token) => token.kind === "link")).toHaveLength(MAX_MARKDOWN_INLINE_NODES);
+    expect(tokens.at(-1)?.kind).toBe("text");
+    expect(tokens.at(-1)?.text).toContain("[x256]");
+    expect(metrics.scanWork).toBeGreaterThanOrEqual(source.length * 2);
   });
 });

@@ -406,6 +406,7 @@ export * from "./rich-text-blocks.ts";
 export * from "./rich-text-block-model.ts";
 export * from "./catalogue/sparkline.ts";
 export * from "./catalogue/chart-model.ts";
+export * from "./catalogue/chart-axes.ts";
 export {
   commandPaletteItemsFromInspection,
   filterCommandPaletteItems,
