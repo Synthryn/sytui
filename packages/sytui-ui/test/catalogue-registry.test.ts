@@ -77,6 +77,36 @@ describe("versioned component catalogue", () => {
     expect(getCatalogueComponent("does-not-exist")).toBeUndefined();
   });
 
+  it("publishes the complete S16 follow-up contracts", () => {
+    expect(getCatalogueComponent("Avatar")?.contract).toMatchObject({
+      parts: ["root", "image", "fallback", "status", "badge"],
+      semantics: ["region"],
+      events: ["update"],
+    });
+    expect(getCatalogueComponent("Combobox")?.contract).toMatchObject({
+      parts: [
+        "root",
+        "query",
+        "input",
+        "content",
+        "item",
+        "empty",
+        "loading",
+        "error",
+        "popover",
+        "panel",
+        "backdrop",
+      ],
+      semantics: ["combobox", "textbox", "dialog", "listbox", "option", "status"],
+      events: ["open", "close", "focus", "blur", "input", "change", "select"],
+    });
+    expect(getCatalogueComponent("RadioGroup")?.contract).toMatchObject({
+      parts: ["root", "group", "item", "indicator", "label"],
+      semantics: ["region", "radio"],
+      events: ["activate", "focus", "blur", "select", "change"],
+    });
+  });
+
   it("publishes the exact rich-content input names", () => {
     expect(catalogueProps("RichText")).toEqual([
       "runs",
