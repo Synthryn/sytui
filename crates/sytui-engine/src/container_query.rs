@@ -509,7 +509,7 @@ impl ContainerQueryDependencies {
         self.entries.is_empty()
     }
 
-    /// Return query IDs whose measured container identity changed.
+    /// Return query IDs whose structural, naming, size, or generation dependency changed.
     pub fn affected_queries(&self, changed: &[ContainerIdentity]) -> BTreeSet<u64> {
         self.entries
             .iter()
@@ -531,9 +531,9 @@ impl ContainerQueryDependencies {
             .collect()
     }
 
-    /// Return consumer identities affected by changed sizes or generations.
+    /// Return consumer identities affected by changed container sizes.
     pub fn invalidated(&self, changed: &[ContainerIdentity]) -> BTreeSet<ContainerIdentity> {
-        self.consumers_for_queries(&self.affected_queries(changed))
+        self.consumers_for_queries(&self.affected_queries_for_size(changed))
     }
 
     /// Return consumers affected by a retained node generation change.
@@ -1528,8 +1528,8 @@ impl From<LayoutError> for ContainerQueryError {
 mod tests {
     use super::*;
     use crate::{
-        LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutOverflow, LayoutOverlay,
-        LayoutRequest, LayoutScroll, LayoutViewport,
+        LayoutAdapter, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow,
+        LayoutOverlay, LayoutRequest, LayoutScroll, LayoutViewport,
     };
 
     fn layout(root: LayoutNode, columns: u32, rows: u32) -> LayoutResult {
@@ -1990,6 +1990,11 @@ mod tests {
             .evaluate(&resized, &containers, &queries, 1)
             .expect("resized unselected ancestor should remain inspectable");
         assert_ne!(first.measurements, second.measurements);
+        assert!(second.dependencies.invalidated(&[ContainerIdentity::new(2, 1)]).is_empty());
+        assert_eq!(
+            second.dependencies.invalidated(&[ContainerIdentity::new(1, 1)]),
+            [ContainerIdentity::new(3, 1)].into_iter().collect()
+        );
         assert!(second.invalidated_consumers(&first).is_empty());
     }
 
@@ -2119,6 +2124,30 @@ mod tests {
     }
 
     #[test]
+    fn fractional_scroll_viewport_retains_its_local_scroll_range() {
+        let mut wide_child = row_root(3, 1, LayoutNode::new(4));
+        wide_child.id = 3;
+        let mut overflow_child = row_root(1, 1, wide_child);
+        overflow_child.id = 2;
+        overflow_child.overflow = LayoutOverflow::Scroll;
+        overflow_child.scroll.columns = 2;
+        let mut fractional_root = row_root(2, 1, overflow_child);
+        fractional_root.justify = LayoutJustify::Center;
+        let fractional = layout(fractional_root, 2, 1);
+        let placement = fractional
+            .placements
+            .iter()
+            .find(|placement| placement.id == 2)
+            .expect("fractional scroll placement");
+        assert_eq!(placement.content_rect.width, 2);
+        assert_eq!(placement.scroll_extent.width, 4);
+        assert_eq!(placement.scroll_offset.columns, 2);
+        ContainerQueryRuntime::new()
+            .evaluate(&fractional, &[], &[], 1)
+            .expect("fractional local scroll viewport should remain valid");
+    }
+
+    #[test]
     fn public_layout_validation_rejects_incoherent_clip_extent_and_offsets() {
         let runtime = ContainerQueryRuntime::new();
         let mut outside_viewport = layout(row_root(5, 1, LayoutNode::new(2)), 4, 1);
@@ -2135,6 +2164,7 @@ mod tests {
         disabled_offset.placements[0].scroll_offset.columns = 1;
 
         let mut excessive_offset = solved;
+        excessive_offset.placements[0].scroll_axes.columns = true;
         excessive_offset.placements[0].scroll_extent.width = 5;
         excessive_offset.placements[0].scroll_offset.columns = 2;
 
