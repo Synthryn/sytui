@@ -85,6 +85,9 @@ export type ControllerInput =
       readonly position?: "before" | "inside" | "after";
       readonly amount?: number;
       readonly text?: string;
+      /** Optional terminal-cell invocation coordinates for anchored surfaces. */
+      readonly column?: number;
+      readonly row?: number;
       readonly modifiers?: readonly KeyModifier[];
       readonly owner?: string;
       /** Optimistic revision used by transactional controllers. */

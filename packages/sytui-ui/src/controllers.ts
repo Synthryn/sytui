@@ -348,6 +348,9 @@ export interface ControllerActionOptions {
   readonly index?: number;
   readonly delta?: number;
   readonly text?: string;
+  /** Optional terminal-cell coordinates for programmatic surface invocation. */
+  readonly column?: number;
+  readonly row?: number;
   /** Optional override for a controller command when a binding uses a custom ID. */
   readonly commandId?: string;
 }
@@ -500,6 +503,7 @@ function pointerControllerInput(
     kind: "pointer",
     commandId: context.commandId,
     gesture: context.gesture ?? "activate",
+    ...(context.gesture === "context" ? { sourceId: context.nodeId } : {}),
     ...(target.actionIndex === undefined ? {} : { index: target.actionIndex }),
     ...(target.treeItemId === undefined || draggingTarget !== undefined
       ? {}
@@ -566,6 +570,8 @@ function commandControllerInput(
     ...(target.treeItemId === undefined ? {} : { itemId: target.treeItemId }),
     ...(options.delta === undefined ? {} : { amount: options.delta }),
     ...(options.text === undefined ? {} : { text: options.text }),
+    ...(options.column === undefined ? {} : { column: options.column }),
+    ...(options.row === undefined ? {} : { row: options.row }),
   };
 }
 

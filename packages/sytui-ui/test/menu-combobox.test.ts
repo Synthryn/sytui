@@ -257,6 +257,21 @@ describe("navigation catalogue", () => {
     expect(rendered.cellFrame.cells).toHaveLength(40 * 8);
   });
 
+  it("uses the bounded cell-origin fallback when no trigger is rendered", () => {
+    const contextMenu = ContextMenu({
+      id: "headless-context",
+      label: "Headless actions",
+      items,
+      open: true,
+    });
+    const popover = childAt(contextMenu, 0);
+    const panel = childAt(popover, 0);
+
+    expect(popover.props.anchorId).toBeUndefined();
+    expect(panel.props.anchorId).toBeUndefined();
+    expect(popover.props.semantics).toMatchObject({ role: "menu" });
+  });
+
   it("keeps a loading menu semantic and inert while applying its recipe", () => {
     const menu = Menu({
       id: "loading-actions",
