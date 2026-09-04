@@ -21,7 +21,9 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     fmt,
+    mem::size_of,
     num::NonZeroU64,
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 use sytui_protocol::{
@@ -42,6 +44,9 @@ pub const DEFAULT_RUNTIME_COLUMNS: u16 = 80;
 
 /// Default height used by a newly created runtime session's layout viewport.
 pub const DEFAULT_RUNTIME_ROWS: u16 = 24;
+
+static NEXT_RUNTIME_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Classification for a direct-runtime failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -205,6 +210,17 @@ impl From<LayoutError> for RuntimeError {
 /// Result returned by direct runtime operations.
 pub type RuntimeResult<T> = Result<T, RuntimeError>;
 
+/// Globally unique identity for one live [`Runtime`].
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RuntimeId(NonZeroU64);
+
+impl RuntimeId {
+    /// Return the opaque numeric runtime identity.
+    pub const fn get(self) -> u64 {
+        self.0.get()
+    }
+}
+
 /// Opaque identity for one runtime domain.
 ///
 /// A handle can only be obtained from [`Runtime::create_domain`].  Its private
@@ -212,6 +228,7 @@ pub type RuntimeResult<T> = Result<T, RuntimeError>;
 /// runtime's generation check rejects retained values after close.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct DomainHandle {
+    runtime: RuntimeId,
     id: NonZeroU64,
     generation: u64,
 }
@@ -231,6 +248,7 @@ impl DomainHandle {
 /// Opaque identity for one session owned by a runtime domain.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SessionHandle {
+    runtime: RuntimeId,
     domain: DomainHandle,
     id: NonZeroU64,
     generation: u64,
@@ -346,14 +364,64 @@ impl Default for RuntimeSessionOptions {
     }
 }
 
-/// A completed mutation batch and the frame produced by the same candidate
-/// retained state.
+/// Lightweight metadata for a frame produced by one mutation batch.
+///
+/// The runtime keeps full frame data in the engine's current baseline and
+/// exposes encoded bytes through its output queue. Completion queues retain
+/// only this bounded metadata instead of one deep [`CommittedFrame`] per
+/// pending event.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RuntimeFrame {
+    revision: u64,
+    columns: u16,
+    rows: u16,
+    output_bytes: usize,
+    noop: bool,
+}
+
+impl RuntimeFrame {
+    /// Return the retained revision represented by this frame.
+    #[must_use]
+    pub const fn revision(self) -> u64 {
+        self.revision
+    }
+
+    /// Return the frame width in terminal cells.
+    #[must_use]
+    pub const fn columns(self) -> u16 {
+        self.columns
+    }
+
+    /// Return the frame height in terminal cells.
+    #[must_use]
+    pub const fn rows(self) -> u16 {
+        self.rows
+    }
+
+    /// Return the encoded output byte count for this frame.
+    #[must_use]
+    pub const fn output_bytes(self) -> usize {
+        self.output_bytes
+    }
+
+    /// Return whether this frame changed no screen cells.
+    #[must_use]
+    pub const fn is_noop(self) -> bool {
+        self.noop
+    }
+}
+
+/// A completed mutation batch and lightweight metadata for its frame.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RuntimeEvent {
     transaction: TransactionId,
     node_count: usize,
-    frame: CommittedFrame,
+    frame: RuntimeFrame,
 }
+
+/// Maximum event payload bytes retained by one session's completion queue.
+pub const MAX_RUNTIME_EVENT_MEMORY_BYTES: usize =
+    size_of::<RuntimeEvent>() * sytui_protocol::MAX_PENDING_COMMITS as usize;
 
 impl RuntimeEvent {
     /// Return the transaction acknowledged by this event.
@@ -370,13 +438,7 @@ impl RuntimeEvent {
 
     /// Return the immutable frame produced by the transaction.
     #[must_use]
-    pub const fn frame(&self) -> &CommittedFrame {
-        &self.frame
-    }
-
-    /// Consume the event and return its frame.
-    #[must_use]
-    pub fn into_frame(self) -> CommittedFrame {
+    pub const fn frame(&self) -> RuntimeFrame {
         self.frame
     }
 }
@@ -453,6 +515,7 @@ struct SessionState {
     session_id: SessionId,
     engine: Engine,
     options: RuntimeSessionOptions,
+    last_frame: Option<RuntimeFrame>,
     events: VecDeque<RuntimeEvent>,
     output: VecDeque<QueuedOutput>,
     output_bytes: usize,
@@ -464,6 +527,7 @@ impl SessionState {
             session_id,
             engine: Engine::with_limits(options.limits),
             options,
+            last_frame: None,
             events: VecDeque::new(),
             output: VecDeque::new(),
             output_bytes: 0,
@@ -487,8 +551,9 @@ struct QueuedOutput {
 /// renderer or a binding-owned worker.
 #[derive(Debug)]
 pub struct Runtime {
+    identity: RuntimeId,
+    live: bool,
     next_domain: u64,
-    next_session: u64,
     domains: BTreeMap<DomainHandle, DomainState>,
 }
 
@@ -501,8 +566,45 @@ impl Default for Runtime {
 impl Runtime {
     /// Construct an empty runtime with no domains or sessions.
     #[must_use]
-    pub const fn new() -> Self {
-        Self { next_domain: 1, next_session: 1, domains: BTreeMap::new() }
+    pub fn new() -> Self {
+        Self::try_new().unwrap_or_else(|_| Self {
+            identity: RuntimeId(NonZeroU64::MAX),
+            live: false,
+            next_domain: 1,
+            domains: BTreeMap::new(),
+        })
+    }
+
+    /// Construct a runtime or report exhaustion of the process-wide runtime
+    /// identity space.
+    ///
+    /// [`Self::new`] remains a convenient infallible constructor; an
+    /// exhausted runtime returned by it is inert and rejects all admissions.
+    /// Use this constructor when the caller must distinguish that condition.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError::IdentifierExhausted`] after the process-wide
+    /// runtime identity space is exhausted.
+    pub fn try_new() -> RuntimeResult<Self> {
+        Ok(Self {
+            identity: next_runtime_id()?,
+            live: true,
+            next_domain: 1,
+            domains: BTreeMap::new(),
+        })
+    }
+
+    /// Return the globally unique identity bound to this runtime.
+    #[must_use]
+    pub const fn identity(&self) -> RuntimeId {
+        self.identity
+    }
+
+    /// Return whether this runtime owns a live global identity.
+    #[must_use]
+    pub const fn is_live(&self) -> bool {
+        self.live
     }
 
     /// Create one domain that can own independent sessions.
@@ -512,8 +614,11 @@ impl Runtime {
     /// Returns [`RuntimeError::IdentifierExhausted`] when the domain identity
     /// space is exhausted.
     pub fn create_domain(&mut self) -> RuntimeResult<DomainHandle> {
+        if !self.live {
+            return Err(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain));
+        }
         let id = allocate_identifier(&mut self.next_domain, RuntimeIdentifierKind::Domain)?;
-        let handle = DomainHandle { id, generation: 1 };
+        let handle = DomainHandle { runtime: self.identity, id, generation: 1 };
         self.domains.insert(handle, DomainState { sessions: BTreeMap::new() });
         Ok(handle)
     }
@@ -558,13 +663,17 @@ impl Runtime {
         domain: DomainHandle,
         options: RuntimeSessionOptions,
     ) -> RuntimeResult<SessionHandle> {
+        if !self.live {
+            return Err(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session));
+        }
         if !self.domains.contains_key(&domain) {
             return Err(RuntimeError::InvalidDomain(domain));
         }
-        let id = allocate_identifier(&mut self.next_session, RuntimeIdentifierKind::Session)?;
-        let session_id = SessionId::new(id.get())
-            .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
-        let handle = SessionHandle { domain, id, generation: 1, session_id };
+        let session_id = next_session_id()?;
+        let id = NonZeroU64::new(session_id.get())
+            .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
+        let handle =
+            SessionHandle { runtime: self.identity, domain, id, generation: 1, session_id };
         let state = SessionState::new(session_id, options);
         let domain_state =
             self.domains.get_mut(&domain).ok_or(RuntimeError::InvalidDomain(domain))?;
@@ -639,16 +748,37 @@ impl Runtime {
 
         let mut candidate = state.engine.clone();
         candidate.apply_batch(batch).map_err(RuntimeError::Engine)?;
-        candidate
-            .layout(LayoutViewport {
-                columns: u32::from(state.options.frame.columns),
-                rows: u32::from(state.options.rows),
-            })
-            .map_err(RuntimeError::Layout)?;
-        let frame = candidate
-            .commit_frame_with_options(state.options.frame.clone())
-            .map_err(RuntimeError::Frame)?;
-        let bytes = frame.ansi().bytes().to_vec();
+        let (frame, bytes) = if is_commit_only(batch) {
+            let previous = state.last_frame.unwrap_or(RuntimeFrame {
+                revision: 0,
+                columns: state.options.frame.columns,
+                rows: state.options.rows,
+                output_bytes: 0,
+                noop: true,
+            });
+            (
+                RuntimeFrame {
+                    revision: candidate.revision(),
+                    columns: previous.columns,
+                    rows: previous.rows,
+                    output_bytes: 0,
+                    noop: true,
+                },
+                Vec::new(),
+            )
+        } else {
+            candidate
+                .layout(LayoutViewport {
+                    columns: u32::from(state.options.frame.columns),
+                    rows: u32::from(state.options.rows),
+                })
+                .map_err(RuntimeError::Layout)?;
+            let frame = candidate
+                .commit_frame_with_options(state.options.frame.clone())
+                .map_err(RuntimeError::Frame)?;
+            let bytes = frame.ansi().bytes().to_vec();
+            (runtime_frame(&frame, bytes.len()), bytes)
+        };
         let actual = state.output_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
         if actual > state.options.maximum_output_bytes {
             return Err(RuntimeError::OutputQueueFull {
@@ -661,6 +791,7 @@ impl Runtime {
         let node_count = candidate.node_count();
         state.engine = candidate;
         state.events.push_back(RuntimeEvent { transaction, node_count, frame });
+        state.last_frame = Some(frame);
         if !bytes.is_empty() {
             state.output_bytes = actual;
             state.output.push_back(QueuedOutput { bytes, transaction, offset: 0 });
@@ -834,6 +965,37 @@ fn allocate_identifier(next: &mut u64, kind: RuntimeIdentifierKind) -> RuntimeRe
     Ok(id)
 }
 
+fn next_runtime_id() -> RuntimeResult<RuntimeId> {
+    let value = NEXT_RUNTIME_ID
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
+        .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
+    let id = NonZeroU64::new(value)
+        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
+    Ok(RuntimeId(id))
+}
+
+fn next_session_id() -> RuntimeResult<SessionId> {
+    let value = NEXT_SESSION_ID
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
+        .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
+    SessionId::new(value)
+        .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))
+}
+
+fn is_commit_only(batch: &MutationBatch) -> bool {
+    batch.operations().iter().all(|operation| matches!(operation, Mutation::Commit { .. }))
+}
+
+fn runtime_frame(frame: &CommittedFrame, output_bytes: usize) -> RuntimeFrame {
+    RuntimeFrame {
+        revision: frame.revision(),
+        columns: frame.ansi().columns(),
+        rows: frame.ansi().rows(),
+        output_bytes,
+        noop: frame.is_noop(),
+    }
+}
+
 fn batch_transaction(batch: &MutationBatch) -> RuntimeResult<TransactionId> {
     match batch.operations().last() {
         Some(Mutation::Commit { transaction }) => Ok(*transaction),
@@ -934,7 +1096,9 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].transaction().get(), 1);
         assert_eq!(events[0].node_count(), 2);
-        assert_eq!(events[0].frame().screen().text_at(0, 0), Some("r"));
+        assert_eq!(events[0].frame().columns(), 80);
+        assert_eq!(events[0].frame().rows(), 24);
+        assert!(!events[0].frame().is_noop());
         let output = runtime.drain_output(session, usize::MAX).expect("output drain");
         assert!(!output.is_empty());
     }

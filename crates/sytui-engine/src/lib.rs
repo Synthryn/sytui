@@ -312,9 +312,10 @@ pub use rgba_surface::{
     RgbaSurfaceViewMut,
 };
 pub use runtime::{
-    DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_OUTPUT_BYTES, Runtime,
-    RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind, RuntimeEvent, RuntimeIdentifierKind,
-    RuntimeOutputChunk, RuntimeResult, RuntimeSessionOptions, SessionHandle,
+    DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
+    MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
+    RuntimeEvent, RuntimeFrame, RuntimeId, RuntimeIdentifierKind, RuntimeOutputChunk,
+    RuntimeResult, RuntimeSessionOptions, SessionHandle,
 };
 pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
