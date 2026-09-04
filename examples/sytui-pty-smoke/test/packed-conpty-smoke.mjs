@@ -4,11 +4,19 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import {
+  packagedClosureArchives,
+  resolveNpmInvocation,
+} from "../../../scripts/packaged-closure.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 
 const execFileAsync = promisify(execFile);
-const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const npmInvocation =
+  process.platform !== "win32"
+    ? { command: "npm", args: [], shell: false }
+    : typeof process.versions.bun === "string"
+      ? { command: "npm.cmd", args: [], shell: true }
+      : { ...resolveNpmInvocation(), shell: false };
 const packageNames = Object.freeze([
   "@sytui/spec",
   "@sytui/core",
@@ -63,7 +71,8 @@ public static class SytuiConptyModeProbe
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "GetStdHandle failed");
         }
-        if (!GetConsoleMode(handle, out var mode))
+        uint mode;
+        if (!GetConsoleMode(handle, out mode))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "GetConsoleMode failed");
         }
@@ -108,8 +117,16 @@ async function installClosure(temporaryDirectory) {
     `${JSON.stringify({ name: "sytui-packed-conpty-consumer", private: true, type: "module", dependencies }, null, 2)}\n`,
   );
   await execFileAsync(
-    npmCommand,
-    ["install", "--ignore-scripts", "--offline", "--no-audit", "--no-fund", "--package-lock=false"],
+    npmInvocation.command,
+    [
+      ...npmInvocation.args,
+      "install",
+      "--ignore-scripts",
+      "--offline",
+      "--no-audit",
+      "--no-fund",
+      "--package-lock=false",
+    ],
     {
       cwd: temporaryDirectory,
       env: {
@@ -117,6 +134,7 @@ async function installClosure(temporaryDirectory) {
         npm_config_cache: join(temporaryDirectory, "npm-cache"),
         npm_config_loglevel: "error",
       },
+      shell: npmInvocation.shell,
       maxBuffer: 1_000_000,
     },
   );
@@ -129,23 +147,24 @@ async function runConpty(installedProgram, temporaryDirectory) {
   const probePath = join(temporaryDirectory, "conpty-mode-probe.ps1");
   await writeFile(probePath, CONPTY_MODE_PROBE_SCRIPT);
   const probe = (label) =>
-    `${cmdWord("powershell.exe")} -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ${cmdWord(probePath)} ${label}`;
+    `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ${cmdWord(probePath)} ${label}`;
   const commandLine = [
     "setlocal EnableDelayedExpansion",
     probe("before"),
     'set "sytuiBeforeProbeStatus=!ERRORLEVEL!"',
-    'if not "!sytuiBeforeProbeStatus!"=="0" exit /b !sytuiBeforeProbeStatus!',
+
+    '(if not "!sytuiBeforeProbeStatus!"=="0" exit /b !sytuiBeforeProbeStatus!)',
     `call ${cmdWord(command)} ${cmdWord(installedProgram)}`,
     'set "sytuiStatus=!ERRORLEVEL!"',
     probe("after"),
     'set "sytuiAfterProbeStatus=!ERRORLEVEL!"',
-    'if not "!sytuiAfterProbeStatus!"=="0" exit /b !sytuiAfterProbeStatus!',
+    '(if not "!sytuiAfterProbeStatus!"=="0" exit /b !sytuiAfterProbeStatus!)',
     `echo ${CONPTY_CLEANUP}`,
     "exit /b !sytuiStatus!",
   ].join(" & ");
   return new Promise((resolvePromise, reject) => {
     const comSpec = process.env.ComSpec ?? process.env.COMSPEC ?? "cmd.exe";
-    const terminal = nodePty.spawn(comSpec, ["/d", "/s", "/c", commandLine], {
+    const terminal = nodePty.spawn(comSpec, `/d /v:on /s /c ${commandLine}`, {
       cols: 80,
       cwd: temporaryDirectory,
       env: { ...process.env, TERM: "xterm-256color" },
@@ -162,7 +181,7 @@ async function runConpty(installedProgram, temporaryDirectory) {
     const disposeTerminal = () => {
       if (disposed) return;
       disposed = true;
-      terminal.dispose();
+      terminal.kill();
     };
     const settle = (error, value) => {
       if (settled) return;
@@ -175,7 +194,6 @@ async function runConpty(installedProgram, temporaryDirectory) {
       else reject(error);
     };
     const timeout = setTimeout(() => {
-      terminal.kill();
       settle(
         new Error(
           `packed ConPTY consumer exceeded ${TIMEOUT_MS}ms during ${phase}: ${stripTerminalBytes(output)}`,
@@ -275,7 +293,7 @@ async function main() {
       "ConPTY console mode bits were not restored after the app exited",
     );
   } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true });
+    await rm(temporaryDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
   process.stdout.write(`sytui: packed ConPTY consumer passed (${process.argv[2] ?? "node"})\n`);
 }
