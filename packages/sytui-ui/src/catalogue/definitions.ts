@@ -416,6 +416,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       "columns",
       "rows",
       "viewportColumns",
+      "viewportRows",
       "offsetColumn",
       "offsetRow",
       "stickyHeader",
@@ -433,16 +434,28 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       columns: [],
       rows: [],
       viewportColumns: 80,
+      viewportRows: 24,
+    },
+    {
+      columns: [],
+      rows: [],
+      viewportColumns: 80,
+      viewportRows: 24,
     },
   ),
   component(
     Tabs,
     "Tabs",
     "navigation",
-    ["items", "activeId", "controller", "partStyles"],
+    ["items", "activeId", "columns", "controller", "partStyles"],
     collectionStates,
     {
       items: [],
+      columns: 80,
+    },
+    {
+      items: [],
+      columns: 80,
     },
   ),
   component(
