@@ -1,0 +1,123 @@
+package sytui
+
+import (
+	"errors"
+	"fmt"
+)
+
+const (
+	// ABIMajor is the major C ABI revision.
+	ABIMajor uint16 = 0
+	// ABIMinMinor is the oldest C ABI minor revision accepted by the runtime.
+	ABIMinMinor uint16 = 1
+	// ABIMinor is the current C ABI minor revision.
+	ABIMinor uint16 = 1
+	// MaxBatchBytes is the maximum encoded mutation batch accepted by Rust.
+	MaxBatchBytes uint64 = 1_048_576
+)
+
+// Version identifies a C ABI revision.
+type Version struct {
+	Major uint16
+	Minor uint16
+}
+
+// CurrentVersion is the version negotiated by NewRuntime when no version is
+// supplied.
+var CurrentVersion = Version{Major: ABIMajor, Minor: ABIMinor}
+
+// Status is a status returned by a C ABI operation.
+type Status uint32
+
+const (
+	StatusOK                  Status = 0
+	StatusInvalidArgument     Status = 1
+	StatusInvalidHandle       Status = 2
+	StatusIncompatibleVersion Status = 3
+	StatusInvalidBuffer       Status = 4
+	StatusProtocolError       Status = 5
+	StatusRuntimeError        Status = 6
+	StatusQueueFull           Status = 7
+	StatusAllocationFailed    Status = 8
+	StatusInternalError       Status = 9
+	StatusPanic               Status = 10
+)
+
+var (
+	// ErrClosed is returned by Is when a native owner has already been closed.
+	ErrClosed = errors.New("sytui: owner is closed")
+	// ErrInvalidLimit identifies a caller-supplied limit outside the C ABI
+	// range.
+	ErrInvalidLimit = errors.New("sytui: invalid limit")
+)
+
+var statusNames = map[Status]string{
+	StatusOK:                  "ok",
+	StatusInvalidArgument:     "invalid argument",
+	StatusInvalidHandle:       "invalid handle",
+	StatusIncompatibleVersion: "incompatible version",
+	StatusInvalidBuffer:       "invalid buffer",
+	StatusProtocolError:       "protocol error",
+	StatusRuntimeError:        "runtime error",
+	StatusQueueFull:           "queue full",
+	StatusAllocationFailed:    "allocation failed",
+	StatusInternalError:       "internal error",
+	StatusPanic:               "panic contained",
+}
+
+// Error is the fixed-width error payload returned by the C ABI.
+type Error struct {
+	Code     Status
+	Detail   uint64
+	Expected uint64
+	Actual   uint64
+}
+
+func (e *Error) Error() string {
+	if e == nil {
+		return "sytui: native error"
+	}
+	name, ok := statusNames[e.Code]
+	if !ok {
+		name = fmt.Sprintf("status %d", e.Code)
+	}
+	if e.Detail != 0 || e.Expected != 0 || e.Actual != 0 {
+		return fmt.Sprintf("sytui: %s (detail=%d expected=%d actual=%d)", name, e.Detail, e.Expected, e.Actual)
+	}
+	return "sytui: " + name
+}
+
+func (e *Error) Is(target error) bool {
+	return target == ErrClosed && e != nil && e.Code == StatusInvalidHandle
+}
+
+func invalidLimit(actual, maximum uint64) error {
+	return &Error{Code: StatusInvalidArgument, Expected: maximum, Actual: actual}
+}
+
+// CommitReceipt acknowledges one submitted mutation batch.
+type CommitReceipt struct {
+	Accepted    bool
+	Woke        bool
+	Queued      uint32
+	Transaction uint64
+}
+
+// CommitEvent describes one completed native commit.
+type CommitEvent struct {
+	Transaction uint64
+	NodeCount   uint64
+	Revision    uint64
+	Columns     uint16
+	Rows        uint16
+	Noop        bool
+	OutputBytes uint64
+}
+
+// Output is one Rust-owned output chunk copied into Go memory before return.
+type Output struct {
+	Bytes       []byte
+	Transaction uint64
+	Offset      uint64
+	Total       uint64
+}

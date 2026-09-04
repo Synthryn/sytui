@@ -10,7 +10,7 @@ use pyo3::{
     exceptions::{PyKeyError, PyTypeError, PyValueError},
     prelude::*,
     pyclass::{PyTraverseError, PyVisit},
-    types::{PyAnyMethods, PyDict, PyDictMethods},
+    types::{PyAnyMethods, PyCFunction, PyDict, PyDictMethods},
 };
 use sytui_protocol::{
     CommandOutcome, DiagnosticSeverity, EventBatch, EventSequence, HostHandle, KeyPhase,
@@ -382,6 +382,13 @@ struct CallbackWork {
     event: SemanticEvent,
 }
 
+struct AsyncioScheduler {
+    event_loop: Py<PyAny>,
+    scheduled: Option<Py<PyAny>>,
+    scheduling: bool,
+    generation: u64,
+}
+
 struct DispatchGuard {
     state: SharedCallbackState,
 }
@@ -405,6 +412,8 @@ pub(crate) struct CallbackState {
     closed: bool,
     dispatching: bool,
     last_error: Option<String>,
+    asyncio: Option<AsyncioScheduler>,
+    next_asyncio_generation: u64,
 }
 
 pub(crate) type SharedCallbackState = Arc<Mutex<CallbackState>>;
@@ -426,12 +435,53 @@ impl CallbackState {
             closed: false,
             dispatching: false,
             last_error: None,
+            asyncio: None,
+            next_asyncio_generation: 0,
         }))
     }
 }
 
 fn lock_state(state: &SharedCallbackState) -> PyResult<MutexGuard<'_, CallbackState>> {
     state.lock().map_err(|_| SytuiError::new_err("callback registry lock is poisoned"))
+}
+
+fn cancel_asyncio_handle(py: Python<'_>, handle: &Py<PyAny>) {
+    let _ = handle.bind(py).call_method0("cancel");
+}
+
+fn cancel_asyncio_handle_on_loop(py: Python<'_>, event_loop: &Py<PyAny>, handle: Py<PyAny>) {
+    let callback =
+        PyCFunction::new_closure(py, None, None, move |args, _kwargs| -> PyResult<Py<PyAny>> {
+            let py = args.py();
+            let _ = handle.bind(py).call_method0("cancel");
+            Ok(py.None())
+        });
+    let Ok(callback) = callback else { return };
+    let _ = event_loop.bind(py).call_method1("call_soon_threadsafe", (callback,));
+}
+
+fn clear_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
+    let (entries, cancellation) = if let Ok(mut state) = state.lock() {
+        state.closed = true;
+        state.queue.clear();
+        state.dispatching = false;
+        state.last_error = None;
+        let cancellation = state.asyncio.take().and_then(|scheduler| {
+            let AsyncioScheduler { event_loop, scheduled, .. } = scheduler;
+            scheduled.map(|handle| (event_loop, handle, state.owner == thread::current().id()))
+        });
+        (std::mem::take(&mut state.entries), cancellation)
+    } else {
+        (BTreeMap::new(), None)
+    };
+    if let Some((event_loop, handle, owner)) = cancellation {
+        if owner {
+            cancel_asyncio_handle(py, &handle);
+        } else {
+            cancel_asyncio_handle_on_loop(py, &event_loop, handle);
+        }
+    }
+    drop(entries);
 }
 
 #[expect(
@@ -446,6 +496,12 @@ pub(crate) fn traverse_state(
     for entry in state.entries.values() {
         visit.call(&entry.callback)?;
     }
+    if let Some(scheduler) = &state.asyncio {
+        visit.call(&scheduler.event_loop)?;
+        if let Some(handle) = &scheduler.scheduled {
+            visit.call(handle)?;
+        }
+    }
     Ok(())
 }
 
@@ -455,6 +511,7 @@ pub(crate) fn clear_state(state: &SharedCallbackState) {
         state.queue.clear();
         state.dispatching = false;
         state.last_error = None;
+        state.asyncio = None;
         std::mem::take(&mut state.entries)
     } else {
         BTreeMap::new()
@@ -483,6 +540,78 @@ fn bounded_limit(value: usize, maximum: usize, name: &str) -> PyResult<usize> {
         )));
     }
     Ok(value)
+}
+
+fn running_asyncio_loop(py: Python<'_>) -> PyResult<Py<PyAny>> {
+    let asyncio = py.import("asyncio")?;
+    let loop_object = asyncio.getattr("get_running_loop")?.call0().map_err(|_| {
+        SytuiError::new_err("runtime.asyncio: no running event loop; pass a running loop")
+    })?;
+    Ok(loop_object.unbind())
+}
+
+fn validate_asyncio_loop(py: Python<'_>, event_loop: &Py<PyAny>) -> PyResult<()> {
+    let event_loop = event_loop.bind(py);
+    let is_closed = event_loop
+        .call_method0("is_closed")
+        .and_then(|value| value.extract::<bool>())
+        .map_err(|_| SytuiError::new_err("runtime.asyncio: incompatible event loop"))?;
+    if is_closed {
+        return Err(SytuiError::new_err("runtime.asyncio: event loop is closed"));
+    }
+    let is_running = event_loop
+        .call_method0("is_running")
+        .and_then(|value| value.extract::<bool>())
+        .map_err(|_| SytuiError::new_err("runtime.asyncio: incompatible event loop"))?;
+    if !is_running {
+        return Err(SytuiError::new_err("runtime.asyncio: event loop is not running"));
+    }
+    Ok(())
+}
+
+fn begin_asyncio_dispatch(state: &SharedCallbackState, generation: u64) -> bool {
+    let Ok(mut state) = state.lock() else { return false };
+    if state.closed {
+        return false;
+    }
+    let Some(scheduler) = state.asyncio.as_mut() else { return false };
+    if scheduler.generation != generation {
+        return false;
+    }
+    scheduler.scheduled = None;
+    scheduler.scheduling = false;
+    true
+}
+
+fn asyncio_schedule_error(
+    state: &SharedCallbackState,
+    py: Python<'_>,
+    event_loop: &Py<PyAny>,
+    generation: u64,
+    error: &PyErr,
+) -> PyErr {
+    let is_closed = event_loop
+        .bind(py)
+        .call_method0("is_closed")
+        .ok()
+        .and_then(|value| value.extract::<bool>().ok())
+        .unwrap_or(false);
+    if let Ok(mut state) = state.lock() {
+        if state.asyncio.as_ref().is_some_and(|scheduler| scheduler.generation == generation) {
+            if let Some(scheduler) = state.asyncio.as_mut() {
+                scheduler.scheduling = false;
+            }
+            if is_closed {
+                state.asyncio = None;
+            }
+        }
+    }
+    let message = if is_closed {
+        "runtime.asyncio: event loop is closed"
+    } else {
+        "runtime.asyncio: failed to schedule event drain"
+    };
+    SytuiError::new_err(format!("{message}: {error}"))
 }
 
 /// Result of one bounded callback enqueue or dispatch operation.
@@ -561,8 +690,190 @@ impl CallbackRegistry {
         Self { state, owned: false }
     }
 
+    fn next_asyncio_generation(state: &mut CallbackState) -> u64 {
+        state.next_asyncio_generation = state.next_asyncio_generation.wrapping_add(1);
+        if state.next_asyncio_generation == 0 {
+            state.next_asyncio_generation = 1;
+        }
+        state.next_asyncio_generation
+    }
+
+    fn schedule_asyncio_inner(&self, py: Python<'_>, maximum: Option<usize>) -> PyResult<bool> {
+        if maximum == Some(0) {
+            return Ok(false);
+        }
+        let (event_loop, generation) = {
+            let mut state = lock_state(&self.state)?;
+            ensure_open(&state)?;
+            let generation = Self::next_asyncio_generation(&mut state);
+            if state.queue.is_empty() {
+                return Ok(false);
+            }
+            let Some(scheduler) = state.asyncio.as_mut() else { return Ok(false) };
+            if scheduler.scheduled.is_some() || scheduler.scheduling {
+                return Ok(false);
+            }
+            scheduler.scheduling = true;
+            scheduler.generation = generation;
+            (scheduler.event_loop.clone_ref(py), generation)
+        };
+
+        let state = Arc::downgrade(&self.state);
+        let callback = PyCFunction::new_closure(
+            py,
+            None,
+            None,
+            move |args, _kwargs| -> PyResult<Py<PyAny>> {
+                let py = args.py();
+                let Some(state) = state.upgrade() else { return Ok(py.None()) };
+                if !begin_asyncio_dispatch(&state, generation) {
+                    return Ok(py.None());
+                }
+                let registry = CallbackRegistry::from_state(Arc::clone(&state));
+                match registry.dispatch_inner(py, maximum) {
+                    Ok(_) => {
+                        if let Err(error) = registry.schedule_asyncio_inner(py, maximum) {
+                            remember_error(&state, error.to_string());
+                        }
+                    }
+                    Err(error) => remember_error(&state, error.to_string()),
+                }
+                Ok(py.None())
+            },
+        )?;
+
+        let handle = match event_loop.bind(py).call_method1("call_soon_threadsafe", (callback,)) {
+            Ok(handle) => handle.unbind(),
+            Err(error) => {
+                return Err(asyncio_schedule_error(
+                    &self.state,
+                    py,
+                    &event_loop,
+                    generation,
+                    &error,
+                ));
+            }
+        };
+
+        let installed = if let Ok(mut state) = self.state.lock() {
+            if state.closed {
+                false
+            } else if let Some(scheduler) = state.asyncio.as_mut() {
+                if scheduler.generation == generation && scheduler.scheduling {
+                    scheduler.scheduling = false;
+                    scheduler.scheduled = Some(handle.clone_ref(py));
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if !installed {
+            let owner = match self.state.lock() {
+                Ok(state) => state.owner,
+                Err(_) => thread::current().id(),
+            };
+            if owner == thread::current().id() {
+                cancel_asyncio_handle(py, &handle);
+            } else {
+                cancel_asyncio_handle_on_loop(py, &event_loop, handle);
+            }
+        }
+        Ok(installed)
+    }
+
+    fn enable_asyncio_inner(
+        &self,
+        py: Python<'_>,
+        loop_object: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let current_loop = running_asyncio_loop(py)?;
+        let event_loop = match loop_object {
+            Some(event_loop) if !event_loop.is(current_loop.bind(py)) => {
+                return Err(SytuiError::new_err(
+                    "runtime.asyncio: supplied loop is not the current running loop",
+                ));
+            }
+            Some(event_loop) => event_loop.clone().unbind(),
+            None => current_loop,
+        };
+        validate_asyncio_loop(py, &event_loop)?;
+
+        let old_handle = {
+            let mut state = lock_state(&self.state)?;
+            ensure_owner(&state)?;
+            ensure_open(&state)?;
+            let old_handle = state.asyncio.take().and_then(|scheduler| scheduler.scheduled);
+            let generation = Self::next_asyncio_generation(&mut state);
+            state.asyncio = Some(AsyncioScheduler {
+                event_loop,
+                scheduled: None,
+                scheduling: false,
+                generation,
+            });
+            old_handle
+        };
+        if let Some(handle) = old_handle {
+            cancel_asyncio_handle(py, &handle);
+        }
+        let _ = self.schedule_asyncio_inner(py, None)?;
+        Ok(())
+    }
+
+    fn disable_asyncio_inner(&self, py: Python<'_>) -> PyResult<bool> {
+        let (was_enabled, handle) = {
+            let mut state = lock_state(&self.state)?;
+            ensure_owner(&state)?;
+            ensure_open(&state)?;
+            let scheduler = state.asyncio.take();
+            (scheduler.is_some(), scheduler.and_then(|scheduler| scheduler.scheduled))
+        };
+        if let Some(handle) = handle {
+            cancel_asyncio_handle(py, &handle);
+        }
+        Ok(was_enabled)
+    }
+
     pub(crate) fn close_state(state: &SharedCallbackState) {
         clear_state(state);
+    }
+
+    pub(crate) fn close_state_with_python(state: &SharedCallbackState, py: Python<'_>) {
+        clear_state_with_python(state, py);
+    }
+
+    pub(crate) fn enable_asyncio_from_session(
+        &self,
+        loop_object: Option<&Bound<'_, PyAny>>,
+        py: Python<'_>,
+    ) -> PyResult<()> {
+        self.enable_asyncio_inner(py, loop_object)
+    }
+
+    pub(crate) fn disable_asyncio_from_session(&self, py: Python<'_>) -> PyResult<bool> {
+        self.disable_asyncio_inner(py)
+    }
+
+    pub(crate) fn asyncio_enabled_from_session(&self) -> PyResult<bool> {
+        Ok(lock_state(&self.state)?.asyncio.is_some())
+    }
+
+    pub(crate) fn schedule_asyncio_from_session(
+        &self,
+        maximum: Option<usize>,
+        py: Python<'_>,
+    ) -> PyResult<bool> {
+        if maximum == Some(0) {
+            return Ok(false);
+        }
+        if lock_state(&self.state)?.asyncio.is_none() {
+            self.enable_asyncio_inner(py, None)?;
+        }
+        self.schedule_asyncio_inner(py, maximum)
     }
 
     fn register_inner(
@@ -613,32 +924,41 @@ impl CallbackRegistry {
     fn enqueue_object(&self, object: &Bound<'_, PyAny>) -> PyResult<DispatchReport> {
         let bytes = extract_bounded_bytes(object, MAX_EVENT_BYTES, "event batch")?;
         let batch = EventBatch::decode(bytes.as_ref()).map_err(event_error)?;
-        let mut state = lock_state(&self.state)?;
-        ensure_open(&state)?;
-        let mut accepted = 0;
-        let mut dropped = 0;
-        let mut ignored = 0;
-        for event in batch.events() {
-            let Some((token, target)) = callback_info(event) else {
-                ignored += 1;
-                continue;
-            };
-            let Some(entry) = state.entries.get(&token) else {
-                ignored += 1;
-                continue;
-            };
-            if !matches_target(entry.target, target) {
-                ignored += 1;
-                continue;
+        let (report, accepted) = {
+            let mut state = lock_state(&self.state)?;
+            ensure_open(&state)?;
+            let mut accepted = 0;
+            let mut dropped = 0;
+            let mut ignored = 0;
+            for event in batch.events() {
+                let Some((token, target)) = callback_info(event) else {
+                    ignored += 1;
+                    continue;
+                };
+                let Some(entry) = state.entries.get(&token) else {
+                    ignored += 1;
+                    continue;
+                };
+                if !matches_target(entry.target, target) {
+                    ignored += 1;
+                    continue;
+                }
+                if state.queue.len() >= state.max_pending {
+                    dropped += 1;
+                    continue;
+                }
+                state.queue.push_back(CallbackWork { token, target, event: event.clone() });
+                accepted += 1;
             }
-            if state.queue.len() >= state.max_pending {
-                dropped += 1;
-                continue;
+            let report = DispatchReport::new(&state, accepted, dropped, ignored, 0, 0);
+            (report, accepted)
+        };
+        if accepted > 0 {
+            if let Err(error) = self.schedule_asyncio_inner(object.py(), None) {
+                remember_error(&self.state, error.to_string());
             }
-            state.queue.push_back(CallbackWork { token, target, event: event.clone() });
-            accepted += 1;
         }
-        Ok(DispatchReport::new(&state, accepted, dropped, ignored, 0, 0))
+        Ok(report)
     }
 
     fn dispatch_inner(&self, py: Python<'_>, maximum: Option<usize>) -> PyResult<DispatchReport> {
@@ -881,8 +1201,41 @@ impl CallbackRegistry {
         self.dispatch_events_inner(bytes, maximum, py)
     }
 
-    fn close(&self) {
-        Self::close_state(&self.state);
+    /// Attach automatic bounded drains to a running asyncio event loop.
+    ///
+    /// When `loop` is omitted, it is resolved with
+    /// `asyncio.get_running_loop()`. Native producers may then call `enqueue`
+    /// from another thread; only the owning loop thread invokes callbacks.
+    #[pyo3(signature = (r#loop=None))]
+    fn enable_asyncio(&self, r#loop: Option<&Bound<'_, PyAny>>, py: Python<'_>) -> PyResult<()> {
+        self.enable_asyncio_inner(py, r#loop)
+    }
+
+    /// Schedule one bounded drain on the attached asyncio loop.
+    #[pyo3(signature = (maximum=None))]
+    fn schedule_asyncio(&self, maximum: Option<usize>, py: Python<'_>) -> PyResult<bool> {
+        if maximum == Some(0) {
+            return Ok(false);
+        }
+        let configured = lock_state(&self.state)?.asyncio.is_some();
+        if !configured {
+            self.enable_asyncio_inner(py, None)?;
+        }
+        self.schedule_asyncio_inner(py, maximum)
+    }
+
+    /// Stop automatic asyncio drains and cancel a queued loop wake.
+    fn disable_asyncio(&self, py: Python<'_>) -> PyResult<bool> {
+        self.disable_asyncio_inner(py)
+    }
+
+    #[getter]
+    fn asyncio_enabled(&self) -> PyResult<bool> {
+        Ok(lock_state(&self.state)?.asyncio.is_some())
+    }
+
+    fn close(&self, py: Python<'_>) {
+        Self::close_state_with_python(&self.state, py);
     }
 
     #[getter]
@@ -929,8 +1282,8 @@ impl CallbackRegistry {
         traverse_state(&self.state, visit)
     }
 
-    fn __clear__(&mut self) {
-        clear_state(&self.state);
+    fn __clear__(&mut self, py: Python<'_>) {
+        clear_state_with_python(&self.state, py);
     }
 }
 
@@ -1147,6 +1500,270 @@ mod tests {
     }
 
     #[test]
+    fn asyncio_wake_dispatches_in_order_on_the_running_loop() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 1).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(c"calls = []", Some(&locals), None).expect("calls");
+            let callback = py
+                .eval(c"lambda event: calls.append(event.sequence)", Some(&locals), None)
+                .expect("callback");
+            let handle = registry.register(&callback, None).expect("register");
+            let bytes = event_batch(vec![key(1, handle.token()), key(2, handle.token())]);
+            locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
+            py.run(
+                c"import asyncio\nasync def main():\n    registry.enable_asyncio()\n    registry.enqueue(events)\n    await asyncio.sleep(0)\n    await asyncio.sleep(0)\nasyncio.run(main())",
+                Some(&locals),
+                None,
+            )
+            .expect("asyncio dispatch");
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<u64>>()
+                .expect("calls");
+            assert_eq!(calls, vec![1, 2]);
+            assert!(registry.disable_asyncio(py).expect("disable"));
+        });
+    }
+
+    #[test]
+    fn asyncio_schedule_requires_a_running_loop() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 1).expect("registry");
+            let error = registry.schedule_asyncio(None, py).expect_err("missing loop");
+            assert!(error.to_string().contains("no running event loop"));
+            assert!(!registry.asyncio_enabled().expect("enabled"));
+        });
+    }
+
+    #[test]
+    fn asyncio_rejects_a_foreign_running_loop() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 1).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(
+                c"import asyncio\nclass ForeignLoop:\n    def is_running(self): return True\n    def is_closed(self): return False\nasync def main():\n    try:\n        registry.enable_asyncio(ForeignLoop())\n    except Exception as error:\n        return str(error)\n    else:\n        return 'accepted'\nmessage = asyncio.run(main())",
+                Some(&locals),
+                None,
+            )
+            .expect("foreign loop check");
+            let message = locals
+                .get_item("message")
+                .expect("message lookup")
+                .expect("message value")
+                .extract::<String>()
+                .expect("message");
+            assert!(message.contains("not the current running loop"));
+            assert!(!registry.asyncio_enabled().expect("enabled"));
+        });
+    }
+
+    #[test]
+    fn asyncio_wake_from_another_thread_uses_the_owner_loop() {
+        Python::initialize();
+        let worker_slot = Arc::new(Mutex::new(None));
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(
+                c"import threading\nready = threading.Event()\ndone = threading.Event()\ncalls = []",
+                Some(&locals),
+                None,
+            )
+            .expect("threading setup");
+            let callback = py
+                .eval(c"lambda event: calls.append(event.sequence)", Some(&locals), None)
+                .expect("callback");
+            let handle = registry.register(&callback, None).expect("register");
+            let bytes = event_batch(vec![key(3, handle.token())]);
+            let ready =
+                locals.get_item("ready").expect("ready lookup").expect("ready value").unbind();
+            let done = locals.get_item("done").expect("done lookup").expect("done value").unbind();
+            let worker_state = Arc::clone(&registry.state);
+            let worker_bytes = PyBytes::new(py, &bytes).unbind();
+            let worker = thread::spawn(move || {
+                Python::attach(|py| {
+                    ready.bind(py).call_method0("wait").expect("worker wait");
+                    let worker_registry = CallbackRegistry::from_state(worker_state);
+                    worker_registry
+                        .enqueue_object(worker_bytes.bind(py).as_any())
+                        .expect("worker enqueue");
+                    done.bind(py).call_method0("set").expect("worker done");
+                });
+            });
+            *worker_slot.lock().expect("worker slot") = Some(worker);
+            locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
+            py.run(
+                c"import asyncio\nasync def main():\n    registry.enable_asyncio()\n    ready.set()\n    while not done.is_set():\n        await asyncio.sleep(0)\n    await asyncio.sleep(0)\nasyncio.run(main())",
+                Some(&locals),
+                None,
+            )
+            .expect("cross-thread dispatch");
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<u64>>()
+                .expect("calls");
+            assert_eq!(calls, vec![3]);
+        });
+        worker_slot
+            .lock()
+            .expect("worker slot")
+            .take()
+            .expect("worker")
+            .join()
+            .expect("worker join");
+    }
+
+    #[test]
+    fn asyncio_close_from_a_producer_thread_marshals_wake_cancellation() {
+        Python::initialize();
+        let worker_slot = Arc::new(Mutex::new(None));
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(
+                c"import threading\nready = threading.Event()\ndone = threading.Event()\ncalls = []",
+                Some(&locals),
+                None,
+            )
+            .expect("threading setup");
+            let callback = py
+                .eval(c"lambda event: calls.append(done.is_set())", Some(&locals), None)
+                .expect("callback");
+            let handle = registry.register(&callback, None).expect("register");
+            let bytes = event_batch(vec![key(6, handle.token())]);
+            let ready =
+                locals.get_item("ready").expect("ready lookup").expect("ready value").unbind();
+            let done = locals.get_item("done").expect("done lookup").expect("done value").unbind();
+            let worker_registry = registry_object.clone_ref(py);
+            let worker = thread::spawn(move || {
+                Python::attach(|py| {
+                    ready.bind(py).call_method0("wait").expect("worker wait");
+                    worker_registry.bind(py).call_method0("close").expect("worker close");
+                    done.bind(py).call_method0("set").expect("worker done");
+                });
+            });
+            *worker_slot.lock().expect("worker slot") = Some(worker);
+            locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
+            py.run(
+                c"import asyncio\nasync def main():\n    registry.enable_asyncio()\n    registry.enqueue(events)\n    ready.set()\n    while not done.is_set():\n        await asyncio.sleep(0)\n    await asyncio.sleep(0)\nasyncio.run(main())",
+                Some(&locals),
+                None,
+            )
+            .expect("producer close");
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<bool>>()
+                .expect("calls");
+            assert!(calls.into_iter().all(|called_after_close| !called_after_close));
+            assert!(registry.closed().expect("closed"));
+        });
+        worker_slot
+            .lock()
+            .expect("worker slot")
+            .take()
+            .expect("worker")
+            .join()
+            .expect("worker join");
+    }
+
+    #[test]
+    fn asyncio_disable_cancels_a_queued_wake_but_sync_drain_still_works() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(c"calls = []", Some(&locals), None).expect("calls");
+            let callback = py
+                .eval(c"lambda event: calls.append(event.sequence)", Some(&locals), None)
+                .expect("callback");
+            let handle = registry.register(&callback, None).expect("register");
+            let bytes = event_batch(vec![key(4, handle.token())]);
+            locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
+            py.run(
+                c"import asyncio\nasync def main():\n    registry.enable_asyncio()\n    registry.enqueue(events)\n    registry.disable_asyncio()\n    await asyncio.sleep(0)\nasyncio.run(main())",
+                Some(&locals),
+                None,
+            )
+            .expect("cancel wake");
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<u64>>()
+                .expect("calls");
+            assert!(calls.is_empty());
+            assert_eq!(registry.dispatch(None, py).expect("sync drain").dispatched, 1);
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<u64>>()
+                .expect("calls");
+            assert_eq!(calls, vec![4]);
+        });
+    }
+
+    #[test]
+    fn asyncio_loop_close_discards_the_wake_without_a_late_callback() {
+        Python::initialize();
+        Python::attach(|py| {
+            let registry = CallbackRegistry::new(4, 4, 4).expect("registry");
+            let registry_object =
+                Py::new(py, CallbackRegistry::from_state(Arc::clone(&registry.state)))
+                    .expect("registry object");
+            let locals = PyDict::new(py);
+            locals.set_item("registry", &registry_object).expect("registry local");
+            py.run(c"calls = []", Some(&locals), None).expect("calls");
+            let callback = py
+                .eval(c"lambda event: calls.append(event.sequence)", Some(&locals), None)
+                .expect("callback");
+            let handle = registry.register(&callback, None).expect("register");
+            let bytes = event_batch(vec![key(5, handle.token())]);
+            locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
+            py.run(
+                c"import asyncio\nloop = asyncio.new_event_loop()\nasyncio.set_event_loop(loop)\nasync def arm():\n    registry.enable_asyncio()\n    registry.enqueue(events)\n    loop.stop()\nloop.create_task(arm())\nloop.run_forever()\nloop.close()",
+                Some(&locals),
+                None,
+            )
+            .expect("loop close");
+            let calls = py
+                .eval(c"calls", Some(&locals), None)
+                .expect("calls value")
+                .extract::<Vec<u64>>()
+                .expect("calls");
+            assert!(calls.is_empty());
+            assert!(registry.disable_asyncio(py).expect("disable"));
+            registry.close(py);
+            assert_eq!(registry.pending().expect("closed pending"), 0);
+        });
+    }
+
+    #[test]
     fn callback_exceptions_are_isolated_and_close_releases_entries() {
         Python::initialize();
         Python::attach(|py| {
@@ -1160,7 +1777,7 @@ mod tests {
             let report = registry.dispatch(None, py).expect("dispatch");
             assert_eq!(report.errors, 1);
             assert!(registry.last_error().expect("error").is_some());
-            registry.close();
+            registry.close(py);
             assert!(handle.disposed());
             assert_eq!(registry.size().expect("size"), 0);
             assert_eq!(registry.pending().expect("pending"), 0);
@@ -1204,7 +1821,7 @@ mod tests {
                 registry.register_with_token(10, &callback, None).expect("second registration");
             locals.set_item("token", handle.token()).expect("token local");
             drop(callback);
-            registry.close();
+            registry.close(py);
 
             let events = locals
                 .get_item("events")
