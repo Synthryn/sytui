@@ -3,8 +3,8 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 
 # Locked native dependency inventory
 
-- Cargo.lock SHA-256: 59769c885bbc6e3ccb178e2b6b69d8f5fda47dc6bb4fc012ad5e3bbf148fac8f
-- Inventory SHA-256: 8b1117ae6b2c5707c9aa5bf5fd3b1d84084c5bb3e8daa71231300e535b16ab5a
+- Cargo.lock SHA-256: 41d267717fa3dde9cf736c31df3e2e24c253bfce2b3c74ba3d570ddea0f60322
+- Inventory SHA-256: a684af01679a7189190336dafb833358e9f2a6a10308f2429b9e0b5710ec7e6d
 
 ## adler2 2.0.1
 
@@ -2167,7 +2167,7 @@ DEALINGS IN THE SOFTWARE.
 - Source: registry+https://github.com/rust-lang/crates.io-index
 - Registry checksum: 3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2
 - Repository: https://github.com/rust-lang/libc
-- Activated features: std
+- Activated features: default, std
 
 ### License files
 
@@ -4887,7 +4887,7 @@ at your option.
 - Authors: David Tolnay <dtolnay@gmail.com>
 - Repository: https://github.com/dtolnay/syn
 - Dependencies: proc-macro2@1.0.107, quote@1.0.47, unicode-ident@1.0.24
-- Activated features: clone-impls, default, derive, extra-traits, fold, full, parsing, printing, proc-macro
+- Activated features: clone-impls, default, derive, extra-traits, fold, full, parsing, printing, proc-macro, visit-mut
 
 ### License files
 

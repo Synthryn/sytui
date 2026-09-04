@@ -100,8 +100,24 @@ const NATIVE_REVISION_HISTORY = Object.freeze([
     revision: "0.3",
     specRevision: "0.10",
     protocolRevision: Object.freeze({ major: 0, minor: 2 }),
-    manifest: NATIVE_SPEC_MANIFEST,
+    manifest: "spec/sytui/native-slice-manifest-0.3.json",
     manifestDigest: "12e41ad650a09f7bb10c1c5ec3070993469910b96589d3fadfd894e0ed73a0ce",
+  }),
+  Object.freeze({
+    contractId: "sytui.native.slice",
+    revision: "0.4",
+    specRevision: "0.10",
+    protocolRevision: Object.freeze({ major: 0, minor: 3 }),
+    manifest: "spec/sytui/native-slice-manifest-0.4.json",
+    manifestDigest: "8ad4d0d47d0d8e6956725e3cbf29c2f97fc40fd5ce2e96734670759d7e4d6f6d",
+  }),
+  Object.freeze({
+    contractId: "sytui.native.slice",
+    revision: "0.5",
+    specRevision: "0.10",
+    protocolRevision: Object.freeze({ major: 0, minor: 4 }),
+    manifest: NATIVE_SPEC_MANIFEST,
+    manifestDigest: "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
   }),
 ]);
 const CORE_MANIFEST_KEYS = Object.freeze([
@@ -336,7 +352,12 @@ function assertNativeManifestShape(manifest, coreRevision) {
   }
   assertSha256Digest(manifest.manifestDigest, "native manifest digest");
   assertExactKeys(manifest.protocolRevision, ["major", "minor"], "native protocol revision");
-  if (manifest.protocolRevision.major !== 0 || manifest.protocolRevision.minor !== 2) {
+  const expectedProtocolRevision = NATIVE_REVISION_HISTORY.at(-1)?.protocolRevision;
+  if (
+    expectedProtocolRevision === undefined ||
+    manifest.protocolRevision.major !== expectedProtocolRevision.major ||
+    manifest.protocolRevision.minor !== expectedProtocolRevision.minor
+  ) {
     throw new Error("release native protocol revision is stale");
   }
 }

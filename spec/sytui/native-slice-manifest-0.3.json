@@ -1,0 +1,70 @@
+{
+  "contractId": "sytui.native.slice",
+  "revision": "0.3",
+  "hashAlgorithm": "sha256",
+  "specRevision": "0.10",
+  "protocolRevision": {
+    "major": 0,
+    "minor": 2
+  },
+  "mutationMagic": "5359544d",
+  "eventMagic": "53595445",
+  "mutationTags": {
+    "createRoot": 1,
+    "createView": 2,
+    "createText": 3,
+    "setText": 4,
+    "append": 5,
+    "callbackToken": 6,
+    "commit": 7,
+    "remove": 8,
+    "delete": 9,
+    "insertBefore": 10,
+    "setProperty": 11,
+    "removeProperty": 12,
+    "setStyle": 13,
+    "removeStyle": 14,
+    "insertText": 15,
+    "deleteText": 16,
+    "setStyleParameter": 17
+  },
+  "eventTags": {
+    "key": 1,
+    "pointer": 2,
+    "resize": 3,
+    "focus": 4,
+    "command": 5,
+    "diagnostic": 6,
+    "lifecycle": 7
+  },
+  "limits": {
+    "maxBatchBytes": 1048576,
+    "maxRecords": 4096,
+    "maxTextBytes": 65536,
+    "maxEventBytes": 262144,
+    "maxDiagnosticBytes": 16384,
+    "maxPendingCommits": 256
+  },
+  "vectors": [
+    {
+      "id": "mutation-commit",
+      "hex": "5359544d000002000100070100000000000000"
+    },
+    {
+      "id": "event-resize",
+      "hex": "5359544500000200010003010000000000000050001800"
+    },
+    {
+      "id": "mutation-style-parameter",
+      "hex": "5359544d0000020002001101000000000000000200000000000000000000000000000005010203ff070100000000000000"
+    }
+  ],
+  "fuzzSeeds": [
+    "mutation-commit",
+    "event-resize",
+    "operation-sequence-0",
+    "wake-close-0",
+    "style-parameter-update"
+  ],
+  "manifestDigest": "12e41ad650a09f7bb10c1c5ec3070993469910b96589d3fadfd894e0ed73a0ce"
+}
