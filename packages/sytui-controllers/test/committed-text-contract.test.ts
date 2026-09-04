@@ -117,4 +117,38 @@ describe("committed Unicode text editing", () => {
     expect(input.dispatch({ kind: "keyboard", key: "Delete" })).toMatchObject({ ok: true });
     expect(editor.readText({ start: 0, end: 2 })).toMatchObject({ ok: true, value: "AB" });
   });
+
+  it("keeps virtual editor vertical movement on grapheme cell columns", () => {
+    const wideEditor = new DocumentEditorController("界x\nab");
+    const wideInput = new DocumentEditorInputController({
+      editor: wideEditor,
+      cursor: "界".length,
+    });
+
+    editorCommand(wideInput, "input.down");
+    expect(wideInput.snapshot.cursor).toBe("界x\nab".length);
+    editorCommand(wideInput, "input.up");
+    expect(wideInput.snapshot.cursor).toBe("界".length);
+
+    const combining = "e\u0301";
+    const combiningEditor = new DocumentEditorController(`a\n${combining}x`);
+    const combiningInput = new DocumentEditorInputController({
+      editor: combiningEditor,
+      cursor: 1,
+    });
+
+    expect(combiningInput.dispatch({ kind: "keyboard", key: "ArrowDown" })).toMatchObject({
+      ok: true,
+      value: { snapshot: { cursor: 2 + combining.length } },
+    });
+    expect(combiningInput.dispatch({ kind: "keyboard", key: "ArrowUp" })).toMatchObject({
+      ok: true,
+      value: { snapshot: { cursor: 1 } },
+    });
+
+    const asciiEditor = new DocumentEditorController("abc\nx");
+    const asciiInput = new DocumentEditorInputController({ editor: asciiEditor, cursor: 2 });
+    editorCommand(asciiInput, "input.down");
+    expect(asciiInput.snapshot.cursor).toBe("abc\nx".length);
+  });
 });

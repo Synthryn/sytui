@@ -8,15 +8,18 @@ import {
 import type { DocumentEditorController } from "./document-editor.ts";
 import {
   cursorBoundary,
+  graphemeMetrics,
   graphemeBoundaries,
   nextBoundary,
   previousBoundary,
 } from "./text-input-graphemes.ts";
 import type { MovementKind } from "./text-input-commands.ts";
 import {
+  cursorAtCellColumn,
   DEFAULT_TEXT_INPUT_WORD_POLICY,
   findWordBackward,
   findWordForward,
+  lineCellColumn,
   type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
 
@@ -45,6 +48,7 @@ export function moveDocumentInput(
     return success({ cursor, anchor: cursor, preferredColumn: undefined });
   }
   let target: DocumentResult<number>;
+  let nextPreferredColumn: number | undefined;
   if (kind === "left") target = documentInputBoundary(editor, state.cursor, "left");
   else if (kind === "right") target = documentInputBoundary(editor, state.cursor, "right");
   else if (kind === "word-left")
@@ -55,14 +59,16 @@ export function moveDocumentInput(
   else if (kind === "document-end") target = success(editor.snapshot.length);
   else if (kind === "home") target = documentInputLineBoundary(editor, state.cursor, "start");
   else if (kind === "end") target = documentInputLineBoundary(editor, state.cursor, "end");
-  else target = verticalTarget(editor, state, kind);
+  else {
+    const vertical = verticalTarget(editor, state, kind);
+    if (!vertical.ok) return vertical;
+    target = success(vertical.value.cursor);
+    nextPreferredColumn = vertical.value.column;
+  }
   if (!target.ok) return target;
   const validTarget = documentInputValidateOffset(editor, target.value, "editor-input.move");
   if (!validTarget.ok) return validTarget;
-  const preferredColumn =
-    kind === "up" || kind === "down"
-      ? (state.preferredColumn ?? verticalColumn(editor, state.cursor))
-      : undefined;
+  const preferredColumn = kind === "up" || kind === "down" ? nextPreferredColumn : undefined;
   return success({
     cursor: target.value,
     anchor: extend ? state.anchor : target.value,
@@ -70,33 +76,101 @@ export function moveDocumentInput(
   });
 }
 
-function verticalColumn(editor: DocumentEditorController, offset: number): number {
-  const start = documentInputLineBoundary(editor, offset, "start");
-  return start.ok ? offset - start.value : 0;
-}
-
 function verticalTarget(
   editor: DocumentEditorController,
   state: DocumentInputNavigationState,
   kind: "up" | "down",
-): DocumentResult<number> {
+): DocumentResult<{ readonly cursor: number; readonly column: number }> {
   const start = documentInputLineBoundary(editor, state.cursor, "start");
   if (!start.ok) return start;
   const end = documentInputLineBoundary(editor, state.cursor, "end");
   if (!end.ok) return end;
-  const column = state.preferredColumn ?? state.cursor - start.value;
+  let column = state.preferredColumn;
+  if (column === undefined) {
+    const currentLine = documentInputLineMetrics(
+      editor,
+      start.value,
+      end.value,
+      "editor-input.move",
+    );
+    if (!currentLine.ok) return currentLine;
+    column = lineCellColumn(
+      currentLine.value.metrics.boundaries,
+      currentLine.value.metrics.widths,
+      { start: 0, end: currentLine.value.text.length },
+      state.cursor - start.value,
+      currentLine.value.text,
+    );
+  }
   if (kind === "up") {
-    if (start.value === 0) return success(0);
+    if (start.value === 0) return success({ cursor: 0, column });
     const previousEnd = start.value - 1;
     const previousStart = documentInputLineBoundary(editor, previousEnd, "start");
     if (!previousStart.ok) return previousStart;
-    return success(Math.min(previousStart.value + column, previousEnd));
+    const previousLine = documentInputLineMetrics(
+      editor,
+      previousStart.value,
+      previousEnd,
+      "editor-input.move",
+    );
+    if (!previousLine.ok) return previousLine;
+    return success({
+      cursor:
+        previousStart.value +
+        cursorAtCellColumn(
+          previousLine.value.metrics.boundaries,
+          previousLine.value.metrics.widths,
+          { start: 0, end: previousLine.value.text.length },
+          column,
+          previousLine.value.text,
+        ),
+      column,
+    });
   }
-  if (end.value >= editor.snapshot.length) return success(end.value);
+  if (end.value >= editor.snapshot.length) return success({ cursor: end.value, column });
   const nextStart = end.value + 1;
   const nextEnd = documentInputLineBoundary(editor, nextStart, "end");
   if (!nextEnd.ok) return nextEnd;
-  return success(Math.min(nextStart + column, nextEnd.value));
+  const nextLine = documentInputLineMetrics(editor, nextStart, nextEnd.value, "editor-input.move");
+  if (!nextLine.ok) return nextLine;
+  return success({
+    cursor:
+      nextStart +
+      cursorAtCellColumn(
+        nextLine.value.metrics.boundaries,
+        nextLine.value.metrics.widths,
+        { start: 0, end: nextLine.value.text.length },
+        column,
+        nextLine.value.text,
+      ),
+    column,
+  });
+}
+
+function documentInputLineMetrics(
+  editor: DocumentEditorController,
+  start: number,
+  end: number,
+  operation: string,
+): DocumentResult<{
+  readonly text: string;
+  readonly metrics: ReturnType<typeof graphemeMetrics>;
+}> {
+  const text = editor.readText({ start, end });
+  if (!text.ok) return text;
+  try {
+    return success({ text: text.value, metrics: graphemeMetrics(text.value) });
+  } catch (cause: unknown) {
+    return failure(
+      documentError(
+        "invalid-input",
+        operation,
+        ["well-formed Unicode text"],
+        [cause instanceof Error ? cause.name : typeof cause],
+        "repair the document text before moving the caret",
+      ),
+    );
+  }
 }
 
 export function documentInputBoundary(
