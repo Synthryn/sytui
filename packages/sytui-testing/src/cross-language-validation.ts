@@ -120,6 +120,7 @@ export function canonicalOutput(
   value: CrossLanguageAdapterOutput | CrossLanguageExpected,
 ): ScenarioRunnerResult<CanonicalOutput> {
   if (!isRecord(value)) return malformedCorpus("adapter output must be an object");
+  if (!boundedJson(value)) return malformedCorpus("adapter output exceeds bounds");
   if (!hasExactKeys(value, CROSS_LANGUAGE_FIELDS)) {
     return malformedCorpus("adapter output contains unknown or missing artifacts");
   }
@@ -136,6 +137,7 @@ export function canonicalExpected(
   value: CrossLanguageExpected,
 ): ScenarioRunnerResult<CanonicalOutput> {
   if (!isRecord(value)) return malformedCorpus("expected output must be an object");
+  if (!boundedJson(value)) return malformedCorpus("expected output exceeds bounds");
   if (!hasExactKeys(value, CROSS_LANGUAGE_FIELDS)) {
     return malformedCorpus("expected output contains unknown or missing artifacts");
   }
