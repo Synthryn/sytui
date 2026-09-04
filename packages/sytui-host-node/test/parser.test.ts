@@ -503,7 +503,10 @@ describe("SyTUI bounded input parser", () => {
       { type: "eof", routeGeneration: "0" },
     ]);
     expect(parser.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
-    expect(parser.feed("next", { atMs: 3 })).toEqual([
+    expect(parser.feed(`${escape}[201~`, { atMs: 3 })).toMatchObject([
+      { type: "control", kind: "csi", command: "201~", recognized: false },
+    ]);
+    expect(parser.feed("next", { atMs: 4 })).toEqual([
       { type: "text", text: "next", routeGeneration: "0" },
     ]);
   });
@@ -562,18 +565,74 @@ describe("SyTUI bounded input parser", () => {
     expect(timedOut.feed(`${escape}[200~partial`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(timedOut.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(timedOut.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
-    expect(timedOut.feed("next", { atMs: 12 })).toEqual([
+    expect(timedOut.feed(`${escape}[201~`, { atMs: 12 })).toEqual([]);
+    expect(timedOut.feed("next", { atMs: 13 })).toEqual([
       { type: "text", text: "next", routeGeneration: "0" },
     ]);
 
     const routed = new InputParser({ routeGeneration: "old" });
     expect(routed.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
     expect(routed.beginRoute("new", { atMs: 2 })).toEqual([]);
-    expect(routed.feed(`${escape}[201~`, { atMs: 3 })).toMatchObject([
-      { type: "control", kind: "csi", command: "201~", recognized: false },
-    ]);
+    expect(routed.feed(`${escape}[201~`, { atMs: 3 })).toEqual([]);
     expect(routed.feed(`${escape}[200~new${escape}[201~`, { atMs: 4 })).toEqual([
       { type: "paste", text: "new", routeGeneration: "new" },
+    ]);
+  });
+
+  it("quarantines interrupted paste tails across cancellation and reset paths", () => {
+    const suffix = `stale${escape}[201~`;
+    const cases = [
+      (parser: InputParser) => parser.compositionCancel(2),
+      (parser: InputParser) => parser.signal("suspend", 2),
+      (parser: InputParser) => parser.signal("interrupt", 2),
+      (parser: InputParser) => parser.pointer({ action: "cancel", column: 0, row: 0, atMs: 2 }),
+    ];
+
+    for (const cancel of cases) {
+      const parser = new InputParser();
+      expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+      cancel(parser);
+      expect(parser.feed(suffix, { atMs: 3 })).toEqual([]);
+      expect(parser.feed("fresh", { atMs: 4 })).toEqual([
+        { type: "text", text: "fresh", routeGeneration: "0" },
+      ]);
+    }
+
+    const reset = new InputParser();
+    expect(reset.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    reset.reset();
+    expect(reset.feed(suffix, { atMs: 2 })).toEqual([]);
+    expect(reset.feed("fresh", { atMs: 3 })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "0" },
+    ]);
+  });
+
+  it("expires a bounded interrupted-paste quarantine when no terminator arrives", () => {
+    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(errorCodes(parser.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
+    expect(parser.advance(22)).toEqual([]);
+    expect(parser.feed("fresh", { atMs: 23 })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "0" },
+    ]);
+  });
+
+  it("consumes stale-route paste tails through the terminator before current input", () => {
+    const parser = new InputParser({ routeGeneration: "old" });
+    expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(parser.beginRoute("new", { atMs: 2 })).toEqual([]);
+    expect(errorCodes(parser.feed(`${escape}[201~`, { atMs: 3, routeGeneration: "old" }))).toEqual([
+      "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED",
+    ]);
+    expect(parser.feed("fresh", { atMs: 4, routeGeneration: "new" })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "new" },
+    ]);
+
+    const explicitlyFresh = new InputParser({ routeGeneration: "old" });
+    expect(explicitlyFresh.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
+    expect(explicitlyFresh.beginRoute("new", { atMs: 2 })).toEqual([]);
+    expect(explicitlyFresh.feed("fresh", { atMs: 3, routeGeneration: "new" })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "new" },
     ]);
   });
 

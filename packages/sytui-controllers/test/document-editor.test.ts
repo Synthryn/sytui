@@ -578,6 +578,48 @@ describe("DocumentEditorInputController", () => {
     });
   });
 
+  it("replaces complete Unicode selections with a collapsed grapheme-safe caret and one undo", () => {
+    const cases = [
+      { value: "ae\u0301b", start: 1, end: 3, replacement: "\u0301", expected: "a\u0301b" },
+      {
+        value: "x👨‍👩‍👧‍👦y",
+        start: 1,
+        end: "x👨‍👩‍👧‍👦".length,
+        replacement: "X",
+        expected: "xXy",
+      },
+      {
+        value: "x🇦🇧🇨y",
+        start: 1,
+        end: "x🇦🇧".length,
+        replacement: "🇨",
+        expected: "x🇨🇨y",
+      },
+    ] as const;
+
+    for (const { value, start, end, replacement, expected } of cases) {
+      const editor = new DocumentEditorController(value);
+      const input = new DocumentEditorInputController({ editor, cursor: end });
+      expect(input.setSelection(start, end)).toMatchObject({ ok: true });
+      const pasted = input.dispatch({
+        kind: "command",
+        commandId: "input.paste",
+        text: replacement,
+      });
+      expect(pasted).toMatchObject({ ok: true, value: { snapshot: { canUndo: true } } });
+      expect(editor.readText({ start: 0, end: expected.length })).toMatchObject({
+        ok: true,
+        value: expected,
+      });
+      expect(input.snapshot.selectionStart).toBe(input.snapshot.selectionEnd);
+      expect(input.undo()).toMatchObject({ ok: true });
+      expect(editor.readText({ start: 0, end: value.length })).toMatchObject({
+        ok: true,
+        value,
+      });
+    }
+  });
+
   it("keeps navigation bounded for a very large virtual line", () => {
     const editor = new DocumentEditorController({
       length: MAX_DOCUMENT_WINDOW_LENGTH * 2,

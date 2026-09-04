@@ -157,4 +157,28 @@ describe("input paste and associated text routing", () => {
     expect(keys).toEqual([]);
     expect(texts).toEqual([]);
   });
+
+  it("dispatches mixed legacy text and associated key text exactly once", () => {
+    const keys: string[] = [];
+    const texts: string[] = [];
+    const interaction = host({
+      onKey: (event) => {
+        keys.push(event.key);
+        return false;
+      },
+      onText: (event) => {
+        texts.push(event.text);
+        return true;
+      },
+    });
+    const events = new InputParser().feed(`legacy${escape}[97;1;101:769u`, { atMs: 1 });
+
+    expect(events.map((event) => event.type)).toEqual(["text", "key"]);
+    for (const event of events) {
+      expect(interaction.dispatch(event)).toMatchObject({ ok: true });
+    }
+    expect(keys).toEqual(["a"]);
+    expect(texts).toEqual(["legacy", "e\u0301"]);
+    expect(texts.join("")).toBe("legacye\u0301");
+  });
 });

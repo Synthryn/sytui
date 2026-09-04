@@ -248,6 +248,50 @@ describe("TextInputController editor movement and history", () => {
     });
   });
 
+  it("replaces complete Unicode selections with one undo and a collapsed caret", () => {
+    const cases = [
+      { value: "ae\u0301b", start: 1, end: 3, replacement: "\u0301", expected: "a\u0301b" },
+      {
+        value: "x👨‍👩‍👧‍👦y",
+        start: 1,
+        end: "x👨‍👩‍👧‍👦".length,
+        replacement: "X",
+        expected: "xXy",
+      },
+      {
+        value: "x🇦🇧🇨y",
+        start: 1,
+        end: "x🇦🇧".length,
+        replacement: "🇨",
+        expected: "x🇨🇨y",
+      },
+    ] as const;
+
+    for (const { value, start, end, replacement, expected } of cases) {
+      const controller = new TextInputController({ value });
+      expect(controller.setSelection(start, end)).toMatchObject({ ok: true });
+      expect(controller.paste(replacement)).toMatchObject({
+        ok: true,
+        value: { canUndo: true },
+      });
+      expect(controller.snapshot.value).toBe(expected);
+      expect(controller.snapshot.selectionStart).toBe(controller.snapshot.selectionEnd);
+      expect(controller.undo()).toMatchObject({ ok: true });
+      expect(controller.snapshot).toMatchObject({
+        value,
+        selectionStart: start,
+        selectionEnd: end,
+      });
+    }
+
+    const family = new TextInputController({ value: "x👨‍👩‍👧‍👦y" });
+    expect(family.setSelection(2, 3)).toMatchObject({ ok: false });
+    const combining = new TextInputController({ value: "xe\u0301y" });
+    expect(combining.setSelection(2, 3)).toMatchObject({ ok: false });
+    const regional = new TextInputController({ value: "x🇦🇧y" });
+    expect(regional.setSelection(2, 3)).toMatchObject({ ok: false });
+  });
+
   it("exposes selected graphemes for a framework-neutral copy adapter", () => {
     const controller = new TextInputController({ value: "A😀B" });
     expect(controller.setSelection(1, "A😀".length)).toMatchObject({ ok: true });

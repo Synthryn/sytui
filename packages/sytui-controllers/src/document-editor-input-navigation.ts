@@ -3,6 +3,7 @@ import {
   failure,
   success,
   type DocumentError,
+  type DocumentRange,
   type DocumentResult,
 } from "./document-source.ts";
 import type { DocumentEditorController } from "./document-editor.ts";
@@ -215,6 +216,112 @@ export function documentInputValidateOffset(
     return failure(documentInputNavigationLimit(operation));
   }
   return success(true);
+}
+
+/** Snap a post-edit caret to the next complete grapheme boundary. */
+export function documentInputCeilingBoundary(
+  editor: DocumentEditorController,
+  offset: number,
+  operation: string,
+): DocumentResult<number> {
+  const length = editor.snapshot.length;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > length) {
+    return failure(
+      documentError(
+        "invalid-input",
+        operation,
+        [`a UTF-16 offset within [0, ${length}]`],
+        [String(offset)],
+        "set the caret to a bounded document offset",
+      ),
+    );
+  }
+  if (offset === 0 || offset === length) return success(offset);
+  const window = documentInputGraphemeWindow(editor, offset, operation);
+  if (!window.ok) return window;
+  return success(
+    window.value.start + cursorBoundary(window.value.boundaries, offset - window.value.start),
+  );
+}
+
+/** Snap a post-edit range start to the previous complete grapheme boundary. */
+export function documentInputFloorBoundary(
+  editor: DocumentEditorController,
+  offset: number,
+  operation: string,
+): DocumentResult<number> {
+  const length = editor.snapshot.length;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > length) {
+    return failure(
+      documentError(
+        "invalid-input",
+        operation,
+        [`a UTF-16 offset within [0, ${length}]`],
+        [String(offset)],
+        "set the caret to a bounded document offset",
+      ),
+    );
+  }
+  if (offset === 0 || offset === length) return success(offset);
+  const window = documentInputGraphemeWindow(editor, offset, operation);
+  if (!window.ok) return window;
+  const local = offset - window.value.start;
+  const ceiling = cursorBoundary(window.value.boundaries, local);
+  return success(
+    window.value.start +
+      (ceiling === local ? local : previousBoundary(window.value.boundaries, local)),
+  );
+}
+
+export interface DocumentInputEditHistory {
+  readonly beforeRange: DocumentRange;
+  readonly beforeText: string;
+  readonly afterRange: DocumentRange;
+  readonly afterText: string;
+  readonly cursor: number;
+}
+
+export function editHistory(
+  editor: DocumentEditorController,
+  range: DocumentRange,
+  text: string,
+  beforeText: string,
+  compositionCursor: number,
+): DocumentResult<DocumentInputEditHistory> {
+  const afterStart = documentInputFloorBoundary(editor, range.start, "editor-input.insert");
+  if (!afterStart.ok) return afterStart;
+  const afterEnd = documentInputCeilingBoundary(
+    editor,
+    range.start + text.length,
+    "editor-input.insert",
+  );
+  if (!afterEnd.ok) return afterEnd;
+  const afterRange = { start: afterStart.value, end: afterEnd.value };
+  const after = editor.readText(afterRange);
+  if (!after.ok) return after;
+  const insertedOffset = range.start - afterRange.start;
+  const beforeRange = {
+    start: afterRange.start,
+    end: afterRange.end - (text.length - (range.end - range.start)),
+  };
+  const cursor = documentInputCeilingBoundary(
+    editor,
+    range.start + compositionCursor,
+    "editor-input.insert",
+  );
+  if (!cursor.ok) return cursor;
+  return success(
+    Object.freeze({
+      beforeRange,
+      beforeText:
+        after.value.slice(0, insertedOffset) +
+        beforeText +
+        after.value.slice(insertedOffset + text.length),
+      afterRange,
+      afterText: after.value,
+      cursor: cursor.value,
+    }),
+  );
 }
 
 export function documentInputValidateCompositionCursor(
