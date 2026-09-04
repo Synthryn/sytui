@@ -633,10 +633,6 @@ impl InputParser {
             );
             return InputFeedResult { events, accepted_bytes: 0, remainder: Vec::new() };
         }
-        // A matching route generation proves that this explicitly labelled
-        // input is fresh; unlabelled feeds remain quarantined until the old
-        // paste terminator arrives.
-        self.paste_recovery = None;
         self.feed(bytes, at_ms)
     }
 
@@ -2559,7 +2555,10 @@ mod tests {
             }]
         ));
         assert_eq!(timed_out.state(), InputParserState::Ground);
-        assert!(matches!(timed_out.feed(b"\x1b[201~", 12).events.as_slice(), []));
+        assert!(matches!(
+            timed_out.feed_with_route(b"stale\x1b[201~", 12, "0").events.as_slice(),
+            []
+        ));
         assert!(matches!(
             timed_out.feed(b"next", 13).events.as_slice(),
             [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
@@ -2568,9 +2567,12 @@ mod tests {
         let mut routed = InputParser::new();
         assert!(routed.feed(b"\x1b[200~old", 1).events.is_empty());
         assert!(routed.begin_route("next", 2).is_empty());
-        assert!(routed.feed(b"\x1b[201~", 3).events.is_empty());
+        assert!(routed.feed_with_route(b"\x1b[201~", 3, "next").events.is_empty());
         assert!(matches!(
-            routed.feed(b"\x1b[200~new\x1b[201~", 4).events.as_slice(),
+            routed
+                .feed_with_route(b"\x1b[200~new\x1b[201~", 4, "next")
+                .events
+                .as_slice(),
             [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == "new"
         ));
 
@@ -2592,18 +2594,20 @@ mod tests {
             [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
         ));
 
-        let mut explicitly_fresh = InputParser::new();
-        assert!(explicitly_fresh.feed(b"\x1b[200~old", 1).events.is_empty());
-        assert!(explicitly_fresh.begin_route("new", 2).is_empty());
+        let mut current_route = InputParser::new();
+        assert!(current_route.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(current_route.begin_route("new", 2).is_empty());
+        assert!(current_route.feed_with_route(b"stale", 3, "new").events.is_empty());
+        assert!(current_route.feed_with_route(b"\x1b[201~", 4, "new").events.is_empty());
         assert!(matches!(
-            explicitly_fresh.feed_with_route(b"fresh", 3, "new").events.as_slice(),
+            current_route.feed_with_route(b"fresh", 5, "new").events.as_slice(),
             [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
         ));
     }
 
     #[test]
-    fn interrupted_paste_quarantine_covers_cancellation_reset_and_expiry() {
-        for operation in 0..4 {
+    fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
+        for operation in 0..5 {
             let mut parser = InputParser::new();
             assert!(parser.feed(b"\x1b[200~old", 1).events.is_empty());
             match operation {
@@ -2623,9 +2627,14 @@ mod tests {
                         }]
                     ));
                 }
-                _ => parser.reset(),
+                3 => parser.reset(),
+                _ => assert!(matches!(
+                    parser.resize(80, 24, 2).as_slice(),
+                    [TerminalInputEvent { event: InputEvent::Resize(_), .. }]
+                )),
             }
-            assert!(parser.feed(b"stale\x1b[201~", 3).events.is_empty());
+            let route = parser.route_generation().to_owned();
+            assert!(parser.feed_with_route(b"stale\x1b[201~", 3, &route).events.is_empty());
             assert!(matches!(
                 parser.feed(b"fresh", 4).events.as_slice(),
                 [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
@@ -2650,7 +2659,7 @@ mod tests {
         ));
         assert!(expiring.advance(22).is_empty());
         assert!(matches!(
-            expiring.feed(b"fresh", 23).events.as_slice(),
+            expiring.feed_with_route(b"fresh", 23, "0").events.as_slice(),
             [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
         ));
     }

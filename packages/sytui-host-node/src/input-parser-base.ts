@@ -81,8 +81,6 @@ interface PasteRecovery {
   expiresAt: number;
 }
 
-const PASTE_RECOVERY_MAX_BYTES = 4_194_304 + PASTE_END.length;
-
 class FeedResultArray extends Array<InputParserEvent> implements InputParserFeedResult {
   declare readonly events: readonly InputParserEvent[];
   declare readonly acceptedBytes: number;
@@ -190,10 +188,6 @@ export abstract class InputParserBase {
       );
       return this.finishEvents(0);
     }
-
-    // An explicit current route generation is the caller's freshness proof;
-    // unlabelled bytes remain quarantined until the old paste terminator.
-    if (options.routeGeneration !== undefined) this.pasteRecovery = null;
 
     this.checkTimeout(timestamp);
     if (this.pendingEvents.length > 0 || this.events.length >= this.parserLimits.maxEventsPerFeed) {
@@ -730,7 +724,7 @@ export abstract class InputParserBase {
 
   private armPasteRecovery(atMs: number): void {
     this.pasteRecovery = {
-      remainingBytes: PASTE_RECOVERY_MAX_BYTES,
+      remainingBytes: this.parserLimits.maxPasteBytes + PASTE_END.length,
       candidate: [],
       expiresAt: atMs + this.parserLimits.sequenceTimeoutMs,
     };
