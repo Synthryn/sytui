@@ -867,7 +867,9 @@ type preparedReconcile struct {
 	nextNode        uint64
 	nextGeneration  uint64
 	nextTransaction uint64
-	result          ReconcileResult
+	transaction     uint64
+	stats           ReconcileStats
+	encoded         []byte
 }
 
 // Reconciler keeps Go-side keyed identity and emits only coarse Rust-owned
@@ -1059,13 +1061,13 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 		node, generation, transaction uint64
 	}{r.nextNode, r.nextGeneration, r.nextTransaction}
 	reconciliations := r.lastStats.Reconciliations
-	if r.pending != nil && r.pending.result.Stats.Reconciliations > reconciliations {
-		reconciliations = r.pending.result.Stats.Reconciliations
+	if r.pending != nil && r.pending.stats.Reconciliations > reconciliations {
+		reconciliations = r.pending.stats.Reconciliations
 	}
 	stats := ReconcileStats{Reconciliations: reconciliations + 1}
 	next := make(map[string]retainedNode)
 	order := make([]string, 0)
-	if err := r.visit(normalizeCellFallback(root), "root", "", true, next, &order, &allocation, &stats); err != nil {
+	if err := r.visit(root, "root", "", true, next, &order, &allocation, &stats); err != nil {
 		return ReconcileResult{}, err
 	}
 	if len(next) > r.maxNodes {
@@ -1087,7 +1089,7 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 		handles[identity] = record.handle
 	}
 	result := ReconcileResult{
-		Batch:       batch,
+		Batch:       MutationBatch{Revision: batch.Revision, Operations: cloneMutations(batch.Operations)},
 		Encoded:     append([]byte(nil), encoded...),
 		Bytes:       append([]byte(nil), encoded...),
 		Handles:     handles,
@@ -1100,7 +1102,9 @@ func (r *Reconciler) Reconcile(root Node) (ReconcileResult, error) {
 		nextNode:        allocation.node,
 		nextGeneration:  allocation.generation,
 		nextTransaction: allocation.transaction + 1,
-		result:          result,
+		transaction:     allocation.transaction,
+		stats:           stats,
+		encoded:         append([]byte(nil), encoded...),
 	}
 	if r.session != nil {
 		// A session-bound render is only a preparation. Native identity must not
@@ -1150,7 +1154,8 @@ func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, erro
 	if r == nil || r.session == nil {
 		return CommitReceipt{}, ErrNoSession
 	}
-	if r.pending == nil || result.Transaction != r.pending.result.Transaction || !bytes.Equal(result.Encoded, r.pending.result.Encoded) {
+	if r.pending == nil || result.Transaction != r.pending.transaction ||
+		!bytes.Equal(result.Encoded, r.pending.encoded) || !bytes.Equal(result.Bytes, r.pending.encoded) {
 		return CommitReceipt{}, ErrPreparedStale
 	}
 	receipt, err := r.session.Submit(result.Encoded)
@@ -1163,7 +1168,7 @@ func (r *Reconciler) SubmitPrepared(result ReconcileResult) (CommitReceipt, erro
 	prepared := r.pending
 	r.records, r.order = prepared.records, prepared.order
 	r.nextNode, r.nextGeneration = prepared.nextNode, prepared.nextGeneration
-	r.nextTransaction, r.lastStats = prepared.nextTransaction, prepared.result.Stats
+	r.nextTransaction, r.lastStats = prepared.nextTransaction, prepared.stats
 	r.pending = nil
 	r.syncCallbacks(r.records)
 	return receipt, nil
@@ -1242,12 +1247,13 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 		return fmt.Errorf("%w: %s nodes cannot contain children", ErrInvalidNode, node.Kind)
 	}
 	previous, hadPrevious := r.records[identity]
+	customPaint := cloneCustomPaint(node.CustomPaint)
 	if node.Kind == KindCustomPaint {
-		if node.CustomPaint == nil && !hadPrevious {
+		if customPaint == nil && !hadPrevious {
 			return fmt.Errorf("%w: custom-paint nodes require a typed declaration", ErrInvalidNode)
 		}
-		if node.CustomPaint != nil {
-			if err := validateCustomPaint(*node.CustomPaint); err != nil {
+		if customPaint != nil {
+			if err := validateCustomPaint(*customPaint); err != nil {
 				return err
 			}
 		}
@@ -1267,7 +1273,7 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 		component:     node.Component,
 		text:          nodeText(node),
 		callbackToken: callbackToken,
-		customPaint:   node.CustomPaint,
+		customPaint:   customPaint,
 		forceCell:     node.ForceCell,
 		parent:        parent,
 	}
@@ -1289,8 +1295,8 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 	*order = append(*order, identity)
 
 	children := node.Children
-	if node.ForceCell && node.CustomPaint != nil && len(children) == 0 {
-		if fallback, ok := cellFallbackNode(*node.CustomPaint); ok {
+	if node.ForceCell && customPaint != nil && len(children) == 0 {
+		if fallback, ok := cellFallbackNode(*customPaint); ok {
 			children = []Node{fallback}
 		}
 	}
@@ -1317,16 +1323,6 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 	return nil
 }
 
-func normalizeCellFallback(node Node) Node {
-	if !node.ForceCell || node.CustomPaint == nil || len(node.Children) != 0 {
-		return node
-	}
-	if fallback, ok := cellFallbackNode(*node.CustomPaint); ok {
-		node.Children = []Node{fallback}
-	}
-	return node
-}
-
 func cellFallbackNode(value CustomPaintNode) (Node, bool) {
 	if value.Fallback == nil || value.Fallback.Kind != PaintFallbackCell || value.Fallback.Cell == nil {
 		return Node{}, false
@@ -1335,6 +1331,41 @@ func cellFallbackNode(value CustomPaintNode) (Node, bool) {
 		return Text(value.Fallback.Cell.Text), true
 	}
 	return Text(" "), true
+}
+
+func cloneCustomPaint(value *CustomPaintNode) *CustomPaintNode {
+	if value == nil {
+		return nil
+	}
+	copyValue := *value
+	copyValue.Payload.Commands = append([]CustomPaintPathCommand(nil), value.Payload.Commands...)
+	if value.Clip != nil {
+		clip := *value.Clip
+		copyValue.Clip = &clip
+	}
+	if value.Fallback != nil {
+		fallback := *value.Fallback
+		if value.Fallback.Cell != nil {
+			cell := *value.Fallback.Cell
+			fallback.Cell = &cell
+		}
+		copyValue.Fallback = &fallback
+	}
+	return &copyValue
+}
+
+func cloneMutation(operation Mutation) Mutation {
+	copyOperation := operation
+	copyOperation.CustomPaint = cloneCustomPaint(operation.CustomPaint)
+	return copyOperation
+}
+
+func cloneMutations(operations []Mutation) []Mutation {
+	copyOperations := make([]Mutation, len(operations))
+	for index, operation := range operations {
+		copyOperations[index] = cloneMutation(operation)
+	}
+	return copyOperations
 }
 
 func nodeText(node Node) string {

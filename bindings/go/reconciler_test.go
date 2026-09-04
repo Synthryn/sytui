@@ -260,6 +260,71 @@ func TestReconcilerSubmitsOneCoarseBatchToNativeSession(t *testing.T) {
 	}
 }
 
+func TestPreparedBatchUsesPrivateBytesAndRejectsCallerMutation(t *testing.T) {
+	runtimeOwner, err := NewRuntime()
+	if err != nil {
+		t.Fatalf("new runtime: %v", err)
+	}
+	session, err := runtimeOwner.OpenSession(20, 4)
+	if err != nil {
+		t.Fatalf("open session: %v", err)
+	}
+	reconciler, err := NewReconcilerForSession(session)
+	if err != nil {
+		t.Fatalf("new native reconciler: %v", err)
+	}
+	root := View(CustomPaint(customPaintValue()))
+	prepared, err := reconciler.Reconcile(root)
+	if err != nil {
+		t.Fatalf("prepare tree: %v", err)
+	}
+	prepared.Encoded[0] ^= 0xff
+	if _, err := reconciler.SubmitPrepared(prepared); !errors.Is(err, ErrPreparedStale) {
+		t.Fatalf("mutated prepared bytes error = %v", err)
+	}
+	if len(reconciler.records) != 0 || reconciler.pending == nil {
+		t.Fatalf("stale prepared batch advanced state: records=%d pending=%v", len(reconciler.records), reconciler.pending != nil)
+	}
+	valid, err := reconciler.Reconcile(root)
+	if err != nil {
+		t.Fatalf("reprepare tree: %v", err)
+	}
+	receipt, err := reconciler.SubmitPrepared(valid)
+	if err != nil || !receipt.Accepted || receipt.Transaction != 1 {
+		t.Fatalf("submit private prepared bytes = %+v, %v", receipt, err)
+	}
+	if err := session.Close(); err != nil {
+		t.Fatalf("close session: %v", err)
+	}
+	if err := runtimeOwner.Close(); err != nil {
+		t.Fatalf("close runtime: %v", err)
+	}
+}
+
+func TestReconcilerCopiesNestedCustomPaintBeforePublishing(t *testing.T) {
+	reconciler, err := NewReconciler()
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	first, err := reconciler.Reconcile(CustomPaint(customPaintValue()))
+	if err != nil {
+		t.Fatalf("first custom-paint reconcile: %v", err)
+	}
+	operation := findMutation(first.Batch.Operations, MutationTagSetCustomPaint)
+	if operation == nil || operation.CustomPaint == nil {
+		t.Fatal("missing custom-paint operation")
+	}
+	operation.CustomPaint.Payload.Commands[0].Point.X = 2
+	operation.CustomPaint.Fallback.Cell.Text = "mutated"
+	second, err := reconciler.Reconcile(CustomPaint(customPaintValue()))
+	if err != nil {
+		t.Fatalf("second custom-paint reconcile: %v", err)
+	}
+	if hasMutation(second.Batch.Operations, MutationTagSetCustomPaint) {
+		t.Fatalf("caller mutation changed retained custom paint: %+v", second.Batch.Operations)
+	}
+}
+
 func TestReconcilerRejectsInvalidTreesAtomically(t *testing.T) {
 	reconciler, err := NewReconciler()
 	if err != nil {
