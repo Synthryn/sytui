@@ -1,0 +1,481 @@
+{
+  "authority": {
+    "contractId": "sytui.native.slice",
+    "coreRevision": "0.10",
+    "language": "rust",
+    "manifestDigest": "366a8830abf40b43ce534a0a7ca3fe150344df2df4f0a501898c6ff6584ef809",
+    "protocolRevision": {
+      "major": 0,
+      "minor": 4
+    },
+    "specRevision": "0.10",
+    "wireRevision": "0.5"
+  },
+  "defaults": {
+    "cancel": {
+      "lateEvents": "ignored",
+      "state": "cancelled"
+    },
+    "cellFrame": {
+      "columns": 80,
+      "cursor": null,
+      "rows": 24,
+      "spans": [
+        {
+          "column": 0,
+          "id": "0",
+          "row": 0,
+          "sourceEnd": 1,
+          "sourceNode": "2",
+          "sourceStart": 0,
+          "text": "r",
+          "width": 1
+        },
+        {
+          "column": 1,
+          "id": "1",
+          "row": 0,
+          "sourceEnd": 2,
+          "sourceNode": "2",
+          "sourceStart": 1,
+          "text": "e",
+          "width": 1
+        },
+        {
+          "column": 2,
+          "id": "2",
+          "row": 0,
+          "sourceEnd": 3,
+          "sourceNode": "2",
+          "sourceStart": 2,
+          "text": "a",
+          "width": 1
+        },
+        {
+          "column": 3,
+          "id": "3",
+          "row": 0,
+          "sourceEnd": 4,
+          "sourceNode": "2",
+          "sourceStart": 3,
+          "text": "d",
+          "width": 1
+        },
+        {
+          "column": 4,
+          "id": "4",
+          "row": 0,
+          "sourceEnd": 5,
+          "sourceNode": "2",
+          "sourceStart": 4,
+          "text": "y",
+          "width": 1
+        }
+      ]
+    },
+    "close": {
+      "idempotent": true,
+      "state": "closed"
+    },
+    "error": {
+      "invalidVersion": {
+        "rejected": true
+      },
+      "limit": {
+        "rejected": true
+      }
+    },
+    "events": [
+      {
+        "kind": "keyboard",
+        "key": "Enter",
+        "modifiers": [],
+        "sequence": "0",
+        "targetId": "2"
+      },
+      {
+        "actionId": "1",
+        "commandId": "shell.activate",
+        "inputRoute": "keyboard",
+        "kind": "action",
+        "outcome": "completed",
+        "sequence": "1",
+        "targetId": "2"
+      }
+    ],
+    "focus": {
+      "focusedNodeId": "2",
+      "order": ["2"],
+      "scope": "root"
+    },
+    "input": {
+      "commandId": "shell.activate",
+      "key": "Enter",
+      "modifiers": [],
+      "outcome": "completed",
+      "route": "keyboard"
+    },
+    "limits": {
+      "maxBatchBytes": 1048576,
+      "maxDiagnosticBytes": 16384,
+      "maxEventBytes": 262144,
+      "maxPendingCommits": 256,
+      "maxRecords": 4096,
+      "maxTextBytes": 65536
+    },
+    "mutation": {
+      "accepted": true,
+      "transaction": "1"
+    },
+    "scene": {
+      "nodes": [
+        {
+          "children": ["2"],
+          "id": "1",
+          "kind": "view"
+        },
+        {
+          "children": [],
+          "id": "2",
+          "kind": "text",
+          "text": "ready"
+        }
+      ],
+      "rootId": "1"
+    },
+    "semanticSnapshot": {
+      "focusedNodeId": null,
+      "fullResync": true,
+      "liveUpdates": [],
+      "nodes": [
+        {
+          "actions": [],
+          "bounds": null,
+          "description": null,
+          "id": "2",
+          "name": "ready",
+          "parentId": null,
+          "redacted": false,
+          "relationships": [],
+          "role": "button",
+          "state": {
+            "checked": null,
+            "disabled": false,
+            "expanded": null,
+            "selected": false
+          },
+          "textRange": {
+            "end": 5,
+            "start": 0
+          },
+          "value": "ready"
+        }
+      ],
+      "revision": "1",
+      "sessionGeneration": "1",
+      "spec": {
+        "contractId": "accessibility",
+        "revision": "0.4"
+      },
+      "textualProjection": [
+        {
+          "nodeId": "2",
+          "order": 0,
+          "text": "ready"
+        }
+      ]
+    },
+    "style": {
+      "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
+    },
+    "version": {
+      "nativeWire": "0.5",
+      "protocol": {
+        "major": 0,
+        "minor": 4
+      },
+      "specRevision": "0.10"
+    }
+  },
+  "fixtures": [
+    {
+      "description": "mount a view and text node through the shared mutation wire",
+      "expected": {
+        "mutation": {
+          "accepted": true,
+          "transaction": "1"
+        }
+      },
+      "fixtureId": "scene-mount",
+      "requiredFields": ["scene", "mutation", "cellFrame"],
+      "stimulus": {}
+    },
+    {
+      "description": "update a keyed text node without replacing its semantic owner",
+      "expected": {
+        "scene": {
+          "nodes": [
+            {
+              "children": ["2"],
+              "id": "1",
+              "kind": "view"
+            },
+            {
+              "children": [],
+              "id": "2",
+              "kind": "text",
+              "text": "updated"
+            }
+          ],
+          "rootId": "1"
+        },
+        "mutation": {
+          "accepted": true,
+          "transaction": "2"
+        },
+        "semanticSnapshot": {
+          "focusedNodeId": null,
+          "fullResync": true,
+          "liveUpdates": [],
+          "nodes": [
+            {
+              "actions": [],
+              "bounds": null,
+              "description": null,
+              "id": "2",
+              "name": "updated",
+              "parentId": null,
+              "redacted": false,
+              "relationships": [],
+              "role": "button",
+              "state": {
+                "checked": null,
+                "disabled": false,
+                "expanded": null,
+                "selected": false
+              },
+              "textRange": {
+                "end": 7,
+                "start": 0
+              },
+              "value": "updated"
+            }
+          ],
+          "revision": "2",
+          "sessionGeneration": "1",
+          "spec": {
+            "contractId": "accessibility",
+            "revision": "0.4"
+          },
+          "textualProjection": [
+            {
+              "nodeId": "2",
+              "order": 0,
+              "text": "updated"
+            }
+          ]
+        },
+        "cellFrame": {
+          "columns": 80,
+          "cursor": null,
+          "rows": 24,
+          "spans": [
+            {
+              "column": 0,
+              "id": "0",
+              "row": 0,
+              "sourceEnd": 1,
+              "sourceNode": "2",
+              "sourceStart": 0,
+              "text": "u",
+              "width": 1
+            },
+            {
+              "column": 1,
+              "id": "1",
+              "row": 0,
+              "sourceEnd": 2,
+              "sourceNode": "2",
+              "sourceStart": 1,
+              "text": "p",
+              "width": 1
+            },
+            {
+              "column": 2,
+              "id": "2",
+              "row": 0,
+              "sourceEnd": 3,
+              "sourceNode": "2",
+              "sourceStart": 2,
+              "text": "d",
+              "width": 1
+            },
+            {
+              "column": 3,
+              "id": "3",
+              "row": 0,
+              "sourceEnd": 4,
+              "sourceNode": "2",
+              "sourceStart": 3,
+              "text": "a",
+              "width": 1
+            },
+            {
+              "column": 4,
+              "id": "4",
+              "row": 0,
+              "sourceEnd": 5,
+              "sourceNode": "2",
+              "sourceStart": 4,
+              "text": "t",
+              "width": 1
+            },
+            {
+              "column": 5,
+              "id": "5",
+              "row": 0,
+              "sourceEnd": 6,
+              "sourceNode": "2",
+              "sourceStart": 5,
+              "text": "e",
+              "width": 1
+            },
+            {
+              "column": 6,
+              "id": "6",
+              "row": 0,
+              "sourceEnd": 7,
+              "sourceNode": "2",
+              "sourceStart": 6,
+              "text": "d",
+              "width": 1
+            }
+          ]
+        }
+      },
+      "fixtureId": "mutation-update",
+      "requiredFields": ["scene", "mutation", "semanticSnapshot", "cellFrame"],
+      "stimulus": {
+        "nextText": "updated"
+      }
+    },
+    {
+      "description": "retain the canonical utility class list at the style boundary",
+      "expected": {
+        "mutation": {
+          "accepted": true,
+          "transaction": "1"
+        }
+      },
+      "fixtureId": "style-classes",
+      "requiredFields": ["style"],
+      "stimulus": {}
+    },
+    {
+      "description": "move focus through the same semantic target and action route",
+      "expected": {
+        "focus": {
+          "focusedNodeId": "2",
+          "order": ["2"],
+          "scope": "root"
+        }
+      },
+      "fixtureId": "focus-route",
+      "requiredFields": ["focus"],
+      "stimulus": {}
+    },
+    {
+      "description": "dispatch a keyboard activation and publish its semantic event",
+      "expected": {
+        "input": {
+          "commandId": "shell.activate",
+          "key": "Enter",
+          "modifiers": [],
+          "outcome": "completed",
+          "route": "keyboard"
+        }
+      },
+      "fixtureId": "input-keyboard",
+      "requiredFields": ["input"],
+      "stimulus": {}
+    },
+    {
+      "description": "reject a stale protocol revision before mutating retained state",
+      "expected": {
+        "error": {
+          "invalidVersion": {
+            "rejected": true
+          },
+          "limit": {
+            "rejected": true
+          }
+        }
+      },
+      "fixtureId": "error-version",
+      "requiredFields": ["error"],
+      "stimulus": {}
+    },
+    {
+      "description": "cancel an in-flight callback without accepting a late event",
+      "expected": {
+        "cancel": {
+          "lateEvents": "ignored",
+          "state": "cancelled"
+        }
+      },
+      "fixtureId": "cancel-late-event",
+      "requiredFields": ["cancel"],
+      "stimulus": {
+        "cancel": true
+      }
+    },
+    {
+      "description": "close a frontend twice while preserving the terminal closed state",
+      "expected": {
+        "close": {
+          "idempotent": true,
+          "state": "closed"
+        }
+      },
+      "fixtureId": "close-idempotent",
+      "requiredFields": ["close"],
+      "stimulus": {
+        "close": true
+      }
+    }
+  ],
+  "revision": "0.3",
+  "stimulusDefaults": {
+    "scene": {
+      "kind": "view",
+      "key": "root",
+      "className": "col gap-1",
+      "children": [
+        {
+          "kind": "text",
+          "key": "status",
+          "className": "fg-text bg-canvas",
+          "semanticRole": "button"
+        }
+      ]
+    },
+    "text": "ready",
+    "nextText": null,
+    "input": {
+      "route": "keyboard",
+      "key": "Enter",
+      "modifiers": [],
+      "commandId": "shell.activate",
+      "outcome": "completed"
+    },
+    "invalidVersion": {
+      "major": 9,
+      "minor": 0
+    },
+    "limit": {
+      "maxRecords": 4097
+    },
+    "cancel": false,
+    "close": false
+  }
+}

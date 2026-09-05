@@ -238,6 +238,34 @@ export type {
 } from "./minimizer.ts";
 export type { PrivacyMode } from "./privacy.ts";
 export {
+  CROSS_LANGUAGE_CORPUS_REVISION,
+  CROSS_LANGUAGE_FIELDS,
+  MAX_CROSS_LANGUAGE_ADAPTERS,
+  MAX_CROSS_LANGUAGE_FIXTURES,
+  defaultAuthority,
+  runCrossLanguageConformance,
+  validateCrossLanguageCorpus,
+} from "./cross-language.ts";
+export type {
+  CrossLanguageAdapter,
+  CrossLanguageAdapterFixtureResult,
+  CrossLanguageAdapterOutput,
+  CrossLanguageAuthority,
+  CrossLanguageAvailableAdapter,
+  CrossLanguageConformanceOptions,
+  CrossLanguageDifference,
+  CrossLanguageExpected,
+  CrossLanguageField,
+  CrossLanguageFixture,
+  CrossLanguageFixtureResult,
+  CrossLanguageFixtureStatus,
+  CrossLanguageCorpus,
+  CrossLanguageName,
+  CrossLanguageReport,
+  CrossLanguageStimulus,
+  CrossLanguageUnavailableAdapter,
+} from "./cross-language.ts";
+export {
   createNativeTestHarness,
   DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES,
   DEFAULT_NATIVE_TEST_MAX_DRAIN,
