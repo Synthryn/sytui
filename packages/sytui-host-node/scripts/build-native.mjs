@@ -12,12 +12,13 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
@@ -27,7 +28,7 @@ import {
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "../../../scripts/release-toolchain.mjs";
-import { snapshotWindowsMsvcProducer } from "../../../scripts/windows-producer.mjs";
+import * as windowsProducerTools from "../../../scripts/windows-producer.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {
   assertNativeDependencyInventory,
@@ -305,11 +306,11 @@ export function deterministicLinkerFlags(cell) {
 }
 
 export function cargoTargetLinkerEnvironment(cell, muslClosure, windowsProducer) {
+  const name = `CARGO_TARGET_${cell.target.replaceAll("-", "_").toUpperCase()}_LINKER`;
   if (WINDOWS_MSVC_CONFIGURATION.targets[cell.target] !== undefined) {
     if (windowsProducer === null || windowsProducer === undefined) {
       fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `Windows producer is missing for ${cell.target}`);
     }
-    const name = `CARGO_TARGET_${cell.target.replaceAll("-", "_").toUpperCase()}_LINKER`;
     return { [name]: windowsProducer.linker };
   }
   const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
@@ -317,45 +318,107 @@ export function cargoTargetLinkerEnvironment(cell, muslClosure, windowsProducer)
   if (muslClosure === null || muslClosure === undefined) {
     fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `musl linker closure is missing for ${cell.target}`);
   }
-  const name = `CARGO_TARGET_${cell.target.replaceAll("-", "_").toUpperCase()}_LINKER`;
   return { [name]: join(muslClosure.root, targetConfiguration.producer.driver) };
 }
 
-export function windowsProducerLibraryEnvironment(windowsProducer) {
-  return windowsProducer === null || windowsProducer === undefined
-    ? {}
-    : { LIB: windowsProducer.libraryDirectories.join(";") };
+function buildPathAliases(path) {
+  const resolved = resolve(path);
+  let ancestor = resolved;
+  const suffix = [];
+  while (!existsSync(ancestor)) {
+    const parent = dirname(ancestor);
+    if (parent === ancestor) break;
+    suffix.unshift(basename(ancestor));
+    ancestor = parent;
+  }
+  const canonical = join(realpathSync(ancestor), ...suffix);
+  return canonical === resolved ? [resolved] : [canonical, resolved];
 }
 
-export function windowsProducerExecutableEnvironment(toolchain, windowsProducer) {
-  return windowsProducer === null || windowsProducer === undefined
-    ? {}
-    : {
-        COMSPEC: "C:\\Windows\\System32\\cmd.exe",
-        PATH: [
-          toolchain.binDirectory,
-          windowsProducer.binDirectory,
-          ...windowsProducer.systemDirectories,
-        ].join(";"),
-        PATHEXT: ".COM;.EXE;.BAT;.CMD",
-        SystemRoot: "C:\\Windows",
-        VSLANG: "1033",
-        WINDIR: "C:\\Windows",
-      };
+function deterministicLinkerArguments(cell) {
+  const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
+  if (targetConfiguration !== undefined) return targetConfiguration.rustflags;
+  return deterministicLinkerFlags(cell).split(" ").filter(Boolean);
 }
 
-function buildEnvironment(targetRoot, cell, toolchain, muslClosure, windowsProducer, linkAudit) {
-  assertHermeticBuildEnvironment();
-  const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
-  const linkerFlags = deterministicLinkerFlags(cell);
-  const flags = [remapFlag, linkerFlags].filter((flag) => flag !== "").join(" ");
+function encodeRustFlags(flags) {
+  if (flags.some((flag) => /\p{Cc}/u.test(flag))) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      "native producer Rust flags must not contain control characters",
+    );
+  }
+  return flags.join("\u001f");
+}
+
+export function nativeBuildPathRemaps(
+  targetRoot,
+  toolchain,
+  muslClosure,
+  environment = process.env,
+  repositoryRoot = REPOSITORY_ROOT,
+  windowsProducer,
+) {
+  const cargoHome = cargoHomeDirectory(environment);
+  if (cargoHome === null) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      "HOME or CARGO_HOME is required for a reproducible native build",
+    );
+  }
+  const entries = [
+    [repositoryRoot, "/sytui"],
+    [join(cargoHome, "registry", "src"), "/cargo/registry/src"],
+    [join(cargoHome, "git", "checkouts"), "/cargo/git/checkouts"],
+    [targetRoot, "/cargo-target"],
+    [toolchain.toolchainDirectory, "/rust-toolchain"],
+  ];
+  if (muslClosure !== null && muslClosure !== undefined) {
+    entries.push([muslClosure.root, TARGET_CONFIGURATIONS[toolchain.target].producer.sourceRoot]);
+  }
+  if (windowsProducer !== null && windowsProducer !== undefined) {
+    entries.push([windowsProducer.root, "/windows-producer"]);
+  }
+  return [
+    ...new Map(
+      entries.flatMap(([path, logical]) => buildPathAliases(path).map((alias) => [alias, logical])),
+    ),
+  ]
+    .toSorted(([left], [right]) => right.length - left.length || compareOrdinal(left, right))
+    .map(([path, logical]) => Object.freeze({ path, logical }));
+}
+
+export function buildEnvironment(
+  targetRoot,
+  cell,
+  toolchain,
+  muslClosure,
+  inherited = process.env,
+  repositoryRoot = REPOSITORY_ROOT,
+  windowsProducer,
+  linkAudit,
+) {
+  assertHermeticBuildEnvironment(inherited, repositoryRoot);
+  const pathRemaps = nativeBuildPathRemaps(
+    targetRoot,
+    toolchain,
+    muslClosure,
+    inherited,
+    repositoryRoot,
+    windowsProducer,
+  );
+  const flags = [
+    ...pathRemaps.map(({ path, logical }) => `--remap-path-prefix=${path}=${logical}`),
+    ...deterministicLinkerArguments(cell),
+    ...(linkAudit === undefined ? [] : ["-C", `link-arg=${linkAudit.rustcArgument}`]),
+  ];
   const environment = {};
   for (const name of BUILD_ENVIRONMENT_ALLOWLIST) {
-    const value = process.env[name];
+    const value = inherited[name];
     if (value !== undefined) environment[name] = value;
   }
   const path = environment.PATH ?? environment.Path;
-  const windowsExecutableEnvironment = windowsProducerExecutableEnvironment(
+  const windowsExecutableEnvironment = windowsProducerTools.windowsProducerExecutableEnvironment(
     toolchain,
     windowsProducer,
   );
@@ -369,21 +432,13 @@ function buildEnvironment(targetRoot, cell, toolchain, muslClosure, windowsProdu
     CARGO_INCREMENTAL: "0",
     CARGO_NET_OFFLINE: "false",
     CARGO_TARGET_DIR: targetRoot,
-    ...windowsProducerLibraryEnvironment(windowsProducer),
+    ...windowsProducerTools.windowsProducerLibraryEnvironment(windowsProducer),
     PATH:
       windowsExecutableEnvironment.PATH ??
       [toolchain.binDirectory, ...(typeof path === "string" ? [path] : [])].join(delimiter),
     RUSTC: toolchain.rustc,
-    SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
-    ...(windowsProducer === null || windowsProducer === undefined
-      ? { RUSTFLAGS: flags }
-      : {
-          CARGO_ENCODED_RUSTFLAGS: [
-            remapFlag,
-            ...linkerFlags.split(" "),
-            ...(linkAudit === undefined ? [] : ["-C", `link-arg=${linkAudit.rustcArgument}`]),
-          ].join("\u001f"),
-        }),
+    SOURCE_DATE_EPOCH: inherited.SOURCE_DATE_EPOCH ?? "0",
+    CARGO_ENCODED_RUSTFLAGS: encodeRustFlags(flags),
     ...cargoTargetLinkerEnvironment(cell, muslClosure, windowsProducer),
   };
 }
@@ -477,6 +532,8 @@ const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "LD",
   "LIB",
   "LIBPATH",
+  "NODE_OPTIONS",
+  "NODE_PATH",
   "MACOSX_DEPLOYMENT_TARGET",
   "NM",
   "OBJC",
@@ -511,7 +568,10 @@ const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "WindowsSDKVersion",
 ]);
 
-export function assertHermeticBuildEnvironment(environment = process.env) {
+export function assertHermeticBuildEnvironment(
+  environment = process.env,
+  repositoryRoot = REPOSITORY_ROOT,
+) {
   const configured = ARTIFACT_AFFECTING_ENVIRONMENT.find((name) => {
     const value = environment[name];
     return typeof value === "string" && value.trim() !== "";
@@ -588,7 +648,31 @@ export function assertHermeticBuildEnvironment(environment = process.env) {
       );
     }
   }
-  assertCargoConfigurationIsHermetic(environment);
+  assertCargoConfigurationIsHermetic(environment, repositoryRoot);
+}
+
+export function assertNativeProducerRuntime(
+  environment = process.env,
+  execArguments = process.execArgv,
+) {
+  const configured = Object.keys(environment).find(
+    (name) =>
+      (name.toUpperCase() === "NODE_OPTIONS" || name.toUpperCase() === "NODE_PATH") &&
+      typeof environment[name] === "string" &&
+      environment[name].trim() !== "",
+  );
+  if (configured !== undefined) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      `${configured} must be unset at the native producer boundary`,
+    );
+  }
+  if (execArguments.length !== 0) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      "Node runtime options must be absent at the native producer boundary",
+    );
+  }
 }
 
 function homeDirectory(environment) {
@@ -661,6 +745,8 @@ function runCargoBuild(cell, targetRoot, toolchain, muslClosure, windowsProducer
     cell,
     toolchain,
     muslClosure,
+    process.env,
+    REPOSITORY_ROOT,
     windowsProducer,
     linkAudit,
   );
@@ -696,6 +782,24 @@ function runCargoBuild(cell, targetRoot, toolchain, muslClosure, windowsProducer
     );
   }
   return sourcePath;
+}
+
+export function assertNativeArtifactHasNoProducerPaths(artifactPath, pathRemaps) {
+  const artifact = readFileSync(artifactPath);
+  for (const { path, logical } of pathRemaps) {
+    for (const spelling of new Set([path, packagePath(path)])) {
+      if (spelling === logical) continue;
+      if (
+        artifact.includes(Buffer.from(spelling)) ||
+        artifact.includes(Buffer.from(spelling, "utf16le"))
+      ) {
+        fail(
+          "SYTUI_NATIVE_PATH_LEAK",
+          `native artifact contains producer path mapped to ${logical}`,
+        );
+      }
+    }
+  }
 }
 
 function nativeBuildInputs(cell, toolchain, windowsProducer) {
@@ -1049,12 +1153,28 @@ export {
 function runAuthenticatedBuild(cell, toolchain) {
   const targetRoot = cargoTargetRoot();
   const muslClosure = authenticateMuslLinkerClosure(cell);
-  const windowsProducer = snapshotWindowsMsvcProducer({
+  const windowsProducer = windowsProducerTools.snapshotWindowsMsvcProducer({
     cell,
     configuration: WINDOWS_MSVC_CONFIGURATION,
   });
   try {
-    const environment = buildEnvironment(targetRoot, cell, toolchain, muslClosure, windowsProducer);
+    const pathRemaps = nativeBuildPathRemaps(
+      targetRoot,
+      toolchain,
+      muslClosure,
+      process.env,
+      REPOSITORY_ROOT,
+      windowsProducer,
+    );
+    const environment = buildEnvironment(
+      targetRoot,
+      cell,
+      toolchain,
+      muslClosure,
+      process.env,
+      REPOSITORY_ROOT,
+      windowsProducer,
+    );
     const producerIdentity = verifyPinnedReleaseToolchain(toolchain, environment);
     assertProducerIdentityIsShipped(cell, producerIdentity);
     assertNativeBuildInputsClean();
@@ -1063,6 +1183,7 @@ function runAuthenticatedBuild(cell, toolchain) {
     const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
     cleanSingleCellNativeOutputs(destination, compatibilityPath);
     const sourcePath = runCargoBuild(cell, targetRoot, toolchain, muslClosure, windowsProducer);
+    assertNativeArtifactHasNoProducerPaths(sourcePath, pathRemaps);
     const symbol = symbolCheck(sourcePath, cell, windowsProducer);
     dynamicDependencyCheck(sourcePath, cell);
     const rebuild = verifyRebuild(cell, sourcePath, toolchain, muslClosure, windowsProducer);
@@ -1099,6 +1220,7 @@ function runAuthenticatedBuild(cell, toolchain) {
 }
 
 export function runBuild() {
+  assertNativeProducerRuntime();
   const cell = resolveCell();
   assertHermeticBuildEnvironment();
   const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
@@ -1119,6 +1241,7 @@ if (invokedPath === import.meta.url) {
   try {
     const aggregateIndex = process.argv.indexOf("--aggregate");
     if (aggregateIndex >= 0) {
+      assertNativeProducerRuntime();
       const inputRoot = process.argv[aggregateIndex + 1];
       if (inputRoot === undefined || inputRoot.trim() === "") {
         fail("SYTUI_NATIVE_AGGREGATE_INPUT_MISSING", "--aggregate requires an input directory");

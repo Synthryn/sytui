@@ -22,12 +22,18 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import {
   authenticateMuslLinkerClosure,
+  assertNativeArtifactHasNoProducerPaths,
+  assertNativeProducerRuntime,
   assertHermeticBuildEnvironment,
+  buildEnvironment,
   cargoTargetLinkerEnvironment,
+} from "../packages/sytui-host-node/scripts/build-native.mjs";
+import {
+  lockWindowsProducerFiles,
+  snapshotWindowsMsvcProducer,
   windowsProducerExecutableEnvironment,
   windowsProducerLibraryEnvironment,
-} from "../packages/sytui-host-node/scripts/build-native.mjs";
-import { lockWindowsProducerFiles, snapshotWindowsMsvcProducer } from "./windows-producer.mjs";
+} from "./windows-producer.mjs";
 import { writeTrustedRustupFixture } from "./release-check-fixture.mjs";
 import {
   assertPinnedProducerCommands,
@@ -113,6 +119,98 @@ void test("requires an authenticated musl linker closure before Cargo", () => {
       ),
     /must be unset for non-musl builds/u,
   );
+});
+
+void test("rejects Node preload injection at the native producer boundary", () => {
+  assert.doesNotThrow(() => assertNativeProducerRuntime({}, []));
+  for (const environment of [
+    { NODE_OPTIONS: "--require=/tmp/preload.cjs" },
+    { node_options: "--import=/tmp/preload.mjs" },
+    { NODE_PATH: "/tmp/substituted-modules" },
+  ]) {
+    assert.throws(
+      () => assertNativeProducerRuntime(environment, []),
+      /must be unset at the native producer boundary/u,
+    );
+  }
+  assert.throws(
+    () => assertNativeProducerRuntime({}, ["--import=/tmp/preload.mjs"]),
+    /Node runtime options must be absent/u,
+  );
+});
+
+void test("remaps every native producer source root and rejects leaked paths", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-native-remap-"));
+  try {
+    const repositoryRoot = join(fixture, "repository root");
+    const home = join(fixture, "home");
+    const cargoHome = join(home, ".cargo");
+    const targetRoot = join(fixture, "target root");
+    const toolchainRoot = join(fixture, "toolchain root");
+    const artifact = join(fixture, "artifact.node");
+    for (const path of [repositoryRoot, cargoHome, targetRoot, toolchainRoot]) {
+      mkdirSync(path, { recursive: true });
+    }
+    const toolchain = {
+      binDirectory: join(toolchainRoot, "bin"),
+      rustc: join(toolchainRoot, "bin", "rustc"),
+      target: "aarch64-apple-darwin",
+      toolchainDirectory: toolchainRoot,
+    };
+    const environment = buildEnvironment(
+      targetRoot,
+      { os: "darwin", platformAbi: "darwin", target: toolchain.target },
+      toolchain,
+      null,
+      { PATH: process.env.PATH, HOME: home, CARGO_HOME: cargoHome },
+      repositoryRoot,
+    );
+    assert.equal(Object.hasOwn(environment, "RUSTFLAGS"), false);
+    const flags = environment.CARGO_ENCODED_RUSTFLAGS.split("\u001f");
+    const remaps = [
+      [repositoryRoot, "/sytui"],
+      [join(cargoHome, "registry", "src"), "/cargo/registry/src"],
+      [join(cargoHome, "git", "checkouts"), "/cargo/git/checkouts"],
+      [targetRoot, "/cargo-target"],
+      [toolchainRoot, "/rust-toolchain"],
+    ];
+    for (const [path, logical] of remaps) {
+      assert.equal(flags.includes(`--remap-path-prefix=${path}=${logical}`), true);
+    }
+    const injectedHome = join(fixture, "home\u001f-Copt-level=0\u001f");
+    const injectedCargoHome = join(injectedHome, ".cargo");
+    mkdirSync(injectedCargoHome, { recursive: true });
+    assert.throws(
+      () =>
+        buildEnvironment(
+          targetRoot,
+          { os: "darwin", platformAbi: "darwin", target: toolchain.target },
+          toolchain,
+          null,
+          { PATH: process.env.PATH, HOME: injectedHome, CARGO_HOME: injectedCargoHome },
+          repositoryRoot,
+        ),
+      /Rust flags must not contain control characters/u,
+    );
+    writeFileSync(artifact, `compiled from ${cargoHome}/registry/src/crate/src/lib.rs`);
+    assert.throws(
+      () =>
+        assertNativeArtifactHasNoProducerPaths(
+          artifact,
+          remaps.map(([path, logical]) => ({ path, logical })),
+        ),
+      /SYTUI_NATIVE_PATH_LEAK/u,
+    );
+    writeFileSync(artifact, "compiled from /cargo/registry/src/crate/src/lib.rs");
+    assert.doesNotThrow(() =>
+      assertNativeArtifactHasNoProducerPaths(
+        artifact,
+        remaps.map(([path, logical]) => ({ path, logical })),
+      ),
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
 });
 
 void test("snapshots Windows linker, SDK, and CRT inputs and rejects later replacements", () => {
@@ -259,6 +357,30 @@ try { renameSync(process.argv[1], process.argv[1] + ".moved"); process.exit(3); 
       guard.assertHeld();
     } finally {
       guard?.release();
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  },
+);
+
+void test(
+  "Windows producer guard treats malicious TEMP paths as inert data",
+  { skip: process.platform !== "win32" },
+  () => {
+    const fixture = realpathSync(mkdtempSync(join(tmpdir(), "sytui-windows-temp-test-")));
+    const marker = join(process.cwd(), "sytui-315-temp-injected");
+    const hostileTemp = join(fixture, "temp-$(New-Item sytui-315-temp-injected)");
+    const path = join(hostileTemp, "producer.bin");
+    let guard;
+    try {
+      rmSync(marker, { force: true });
+      mkdirSync(hostileTemp);
+      writeFileSync(path, "authenticated");
+      guard = lockWindowsProducerFiles([path], { temporaryRoot: hostileTemp });
+      guard.assertHeld();
+      assert.equal(existsSync(marker), false);
+    } finally {
+      guard?.release();
+      rmSync(marker, { force: true });
       rmSync(fixture, { force: true, recursive: true });
     }
   },

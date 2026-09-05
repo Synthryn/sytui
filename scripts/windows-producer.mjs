@@ -27,6 +27,29 @@ const WINDOWS_SDK_ROOTS = Object.freeze([
 const VERSION_PATTERN = /^\d+(?:\.\d+){2,3}$/u;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 
+export function windowsProducerLibraryEnvironment(windowsProducer) {
+  return windowsProducer === null || windowsProducer === undefined
+    ? {}
+    : { LIB: windowsProducer.libraryDirectories.join(";") };
+}
+
+export function windowsProducerExecutableEnvironment(toolchain, windowsProducer) {
+  return windowsProducer === null || windowsProducer === undefined
+    ? {}
+    : {
+        COMSPEC: "C:\\Windows\\System32\\cmd.exe",
+        PATH: [
+          toolchain.binDirectory,
+          windowsProducer.binDirectory,
+          ...windowsProducer.systemDirectories,
+        ].join(";"),
+        PATHEXT: ".COM;.EXE;.BAT;.CMD",
+        SystemRoot: "C:\\Windows",
+        VSLANG: "1033",
+        WINDIR: "C:\\Windows",
+      };
+}
+
 function fail(message, cause) {
   throw new Error(
     `SYTUI_NATIVE_LINKER_UNTRUSTED: ${message}`,
@@ -277,7 +300,7 @@ function makeTreeRemovable(path) {
 
 const FILE_GUARD_SCRIPT = String.raw`
 $ErrorActionPreference = "Stop"
-$value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("__VALUE__")) | ConvertFrom-Json
+$value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:SYTUI_WINDOWS_GUARD_PAYLOAD)) | ConvertFrom-Json
 $streams = [Collections.Generic.List[IO.FileStream]]::new()
 try {
   foreach ($path in $value.paths) {
@@ -322,22 +345,28 @@ export function lockWindowsProducerFiles(
     JSON.stringify({ exited, owner: process.pid, paths, ready, stop }),
     "utf8",
   ).toString("base64");
-  const guard = Buffer.from(FILE_GUARD_SCRIPT.replace("__VALUE__", value), "utf16le").toString(
-    "base64",
-  );
+  const guard = Buffer.from(FILE_GUARD_SCRIPT, "utf16le").toString("base64");
+  const launchValue = Buffer.from(
+    JSON.stringify({ guard, payload: value, ready }),
+    "utf8",
+  ).toString("base64");
   const launcher = String.raw`
 $ErrorActionPreference = "Stop"
+$value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("${launchValue}")) | ConvertFrom-Json
 $powershell = "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
-$process = Start-Process $powershell -ArgumentList @("-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", "${guard}") -WindowStyle Hidden -PassThru
+$env:SYTUI_WINDOWS_GUARD_PAYLOAD = $value.payload
+$process = Start-Process $powershell -ArgumentList @("-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", $value.guard) -WindowStyle Hidden -PassThru
+$env:SYTUI_WINDOWS_GUARD_PAYLOAD = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
-while (-not [IO.File]::Exists("${ready}")) {
+while (-not [IO.File]::Exists($value.ready)) {
   if ($process.HasExited -or [DateTime]::UtcNow -ge $deadline) { exit 8 }
   Start-Sleep -Milliseconds 25
 }
 [Console]::Out.Write($process.Id.ToString([Globalization.CultureInfo]::InvariantCulture))
-`;
+  `;
   const launched = runPowerShell(launcher);
-  const pid = Number(launched.stdout.trim());
+  const output = typeof launched.stdout === "string" ? launched.stdout.trim() : "";
+  const pid = Number(output);
   if (
     launched.error !== undefined ||
     launched.status !== 0 ||
@@ -345,7 +374,10 @@ while (-not [IO.File]::Exists("${ready}")) {
     pid < 1
   ) {
     rmSync(controlRoot, { force: true, recursive: true });
-    fail("producer snapshot file guard could not be started", launched.error);
+    fail(
+      `producer snapshot file guard could not be started (${launched.error?.message ?? launched.stderr ?? "invalid response"})`,
+      launched.error,
+    );
   }
   const assertHeld = () => {
     try {
@@ -358,10 +390,12 @@ while (-not [IO.File]::Exists("${ready}")) {
   const release = () => {
     if (!existsSync(controlRoot)) return;
     writeFileSync(stop, "stop");
+    const releaseValue = Buffer.from(JSON.stringify({ exited, pid }), "utf8").toString("base64");
     const wait = runPowerShell(String.raw`
+$value = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("${releaseValue}")) | ConvertFrom-Json
 $deadline = [DateTime]::UtcNow.AddSeconds(5)
-while (-not [IO.File]::Exists("${exited}") -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 25 }
-if (-not [IO.File]::Exists("${exited}")) { Stop-Process -Id ${String(pid)} -Force; exit 9 }
+while (-not [IO.File]::Exists($value.exited) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 25 }
+if (-not [IO.File]::Exists($value.exited)) { Stop-Process -Id $value.pid -Force; exit 9 }
 `);
     if (wait.error !== undefined || (wait.status !== 0 && wait.status !== 9)) {
       fail("producer snapshot file guard could not be stopped", wait.error);

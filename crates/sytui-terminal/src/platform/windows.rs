@@ -13,7 +13,7 @@ use std::collections::VecDeque;
 use std::io::{self, Read, Stdin, Stdout, Write};
 use std::sync::{Arc, Mutex};
 
-use windows_sys::Win32::Foundation::{HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{ERROR_INVALID_HANDLE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Console::{
     CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT,
     ENABLE_PROCESSED_INPUT, ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
@@ -81,17 +81,18 @@ impl PhysicalTerminal {
     /// # Errors
     ///
     /// Returns [`TerminalAdapterError::NotTerminal`] when standard handles are
-    /// unavailable, [`TerminalAdapterError::AlreadyOwned`] when another
-    /// physical session is active, or a probe error when console mode or size
-    /// evidence cannot be read.
+    /// unavailable or are not console handles,
+    /// [`TerminalAdapterError::AlreadyOwned`] when another physical session is
+    /// active, or a probe error when console mode or size evidence cannot be
+    /// read.
     pub fn open() -> Result<Self, TerminalAdapterError> {
         let input_handle = standard_handle(STD_INPUT_HANDLE)?;
         let output_handle = standard_handle(STD_OUTPUT_HANDLE)?;
         let lease = TerminalOwnershipLease::acquire()?;
         let original_input_mode = console_mode(input_handle)
-            .map_err(|error| adapter_io_error("read Windows input mode", &error))?;
+            .map_err(|error| console_mode_error("read Windows input mode", &error))?;
         let original_output_mode = console_mode(output_handle)
-            .map_err(|error| adapter_io_error("read Windows output mode", &error))?;
+            .map_err(|error| console_mode_error("read Windows output mode", &error))?;
         let size = query_size(output_handle)?;
         let capabilities = capabilities_from_environment(true, true, CapabilityEvidence::Supported);
         let state = Arc::new(Mutex::new(WindowsState {
@@ -352,6 +353,15 @@ fn console_mode(handle: HandleValue) -> io::Result<ConsoleMode> {
     }
 }
 
+fn console_mode_error(operation: &'static str, error: &io::Error) -> TerminalAdapterError {
+    if error.raw_os_error().and_then(|code| u32::try_from(code).ok()) == Some(ERROR_INVALID_HANDLE)
+    {
+        TerminalAdapterError::NotTerminal
+    } else {
+        adapter_io_error(operation, error)
+    }
+}
+
 fn set_console_mode(handle: HandleValue, mode: ConsoleMode) -> io::Result<()> {
     // SAFETY: `handle` was validated by `GetConsoleMode` before mode changes;
     // the scalar mode value is supplied by this adapter.
@@ -424,5 +434,40 @@ fn map_io_error(error: &io::Error) -> TerminalIoError {
         | io::ErrorKind::ConnectionAborted
         | io::ErrorKind::ConnectionReset => TerminalIoError::Closed,
         _ => TerminalIoError::Failed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use windows_sys::Win32::Foundation::ERROR_INVALID_HANDLE;
+
+    use super::console_mode_error;
+    use crate::platform::TerminalAdapterError;
+
+    #[test]
+    fn invalid_console_handle_is_not_a_terminal() {
+        let error = io::Error::from_raw_os_error(
+            i32::try_from(ERROR_INVALID_HANDLE).expect("invalid handle code fits i32"),
+        );
+
+        assert_eq!(
+            console_mode_error("read Windows input mode", &error),
+            TerminalAdapterError::NotTerminal
+        );
+    }
+
+    #[test]
+    fn other_console_mode_errors_retain_io_evidence() {
+        let error = io::Error::from(io::ErrorKind::PermissionDenied);
+
+        assert_eq!(
+            console_mode_error("read Windows input mode", &error),
+            TerminalAdapterError::Io {
+                operation: "read Windows input mode",
+                kind: io::ErrorKind::PermissionDenied,
+            }
+        );
     }
 }

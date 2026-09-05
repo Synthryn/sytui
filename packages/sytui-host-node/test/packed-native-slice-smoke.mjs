@@ -4,9 +4,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import {
+  packagedClosureArchives,
+  resolveNpmInvocation,
+} from "../../../scripts/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
+const npmInvocation = resolveNpmInvocation({
+  execPath:
+    process.platform === "win32" && typeof process.versions.bun === "string"
+      ? process.env.npm_node_execpath
+      : process.execPath,
+});
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packageNames = ["@sytui/spec", "@sytui/core", "@sytui/host-node"];
 
@@ -38,8 +47,9 @@ async function run() {
       `${JSON.stringify({ name: "sytui-packed-native-slice", private: true, type: "module", dependencies }, null, 2)}\n`,
     );
     await execFileAsync(
-      process.platform === "win32" ? "npm.cmd" : "npm",
+      npmInvocation.command,
       [
+        ...npmInvocation.args,
         "install",
         "--ignore-scripts",
         "--offline",
