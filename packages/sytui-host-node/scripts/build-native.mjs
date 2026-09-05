@@ -12,12 +12,13 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
@@ -312,13 +313,93 @@ export function cargoTargetLinkerEnvironment(cell, muslClosure) {
   return { [name]: join(muslClosure.root, targetConfiguration.producer.driver) };
 }
 
-function buildEnvironment(targetRoot, cell, toolchain, muslClosure) {
-  assertHermeticBuildEnvironment();
-  const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
-  const flags = [remapFlag, deterministicLinkerFlags(cell)].filter((flag) => flag !== "").join(" ");
+function buildPathAliases(path) {
+  const resolved = resolve(path);
+  let ancestor = resolved;
+  const suffix = [];
+  while (!existsSync(ancestor)) {
+    const parent = dirname(ancestor);
+    if (parent === ancestor) break;
+    suffix.unshift(basename(ancestor));
+    ancestor = parent;
+  }
+  const canonical = join(realpathSync(ancestor), ...suffix);
+  return canonical === resolved ? [resolved] : [canonical, resolved];
+}
+
+function deterministicLinkerArguments(cell) {
+  const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
+  if (targetConfiguration !== undefined) return targetConfiguration.rustflags;
+  const flags = deterministicLinkerFlags(cell);
+  return flags === "" ? [] : flags.split(" ");
+}
+
+function encodeRustFlags(flags) {
+  if (flags.some((flag) => /\p{Cc}/u.test(flag))) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      "native producer Rust flags must not contain control characters",
+    );
+  }
+  return flags.join("\u001f");
+}
+
+export function nativeBuildPathRemaps(
+  targetRoot,
+  toolchain,
+  muslClosure,
+  environment = process.env,
+  repositoryRoot = REPOSITORY_ROOT,
+) {
+  const cargoHome = cargoHomeDirectory(environment);
+  if (cargoHome === null) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      "HOME or CARGO_HOME is required for a reproducible native build",
+    );
+  }
+  const entries = [
+    [repositoryRoot, "/sytui"],
+    [join(cargoHome, "registry", "src"), "/cargo/registry/src"],
+    [join(cargoHome, "git", "checkouts"), "/cargo/git/checkouts"],
+    [targetRoot, "/cargo-target"],
+    [toolchain.toolchainDirectory, "/rust-toolchain"],
+  ];
+  if (muslClosure !== null && muslClosure !== undefined) {
+    entries.push([muslClosure.root, TARGET_CONFIGURATIONS[toolchain.target].producer.sourceRoot]);
+  }
+  return [
+    ...new Map(
+      entries.flatMap(([path, logical]) => buildPathAliases(path).map((alias) => [alias, logical])),
+    ),
+  ]
+    .toSorted(([left], [right]) => right.length - left.length || compareOrdinal(left, right))
+    .map(([path, logical]) => Object.freeze({ path, logical }));
+}
+
+export function buildEnvironment(
+  targetRoot,
+  cell,
+  toolchain,
+  muslClosure,
+  inherited = process.env,
+  repositoryRoot = REPOSITORY_ROOT,
+) {
+  assertHermeticBuildEnvironment(inherited, repositoryRoot);
+  const pathRemaps = nativeBuildPathRemaps(
+    targetRoot,
+    toolchain,
+    muslClosure,
+    inherited,
+    repositoryRoot,
+  );
+  const flags = [
+    ...pathRemaps.map(({ path, logical }) => `--remap-path-prefix=${path}=${logical}`),
+    ...deterministicLinkerArguments(cell),
+  ];
   const environment = {};
   for (const name of BUILD_ENVIRONMENT_ALLOWLIST) {
-    const value = process.env[name];
+    const value = inherited[name];
     if (value !== undefined) environment[name] = value;
   }
   const path = environment.PATH ?? environment.Path;
@@ -332,8 +413,8 @@ function buildEnvironment(targetRoot, cell, toolchain, muslClosure) {
         ? `${toolchain.binDirectory}${delimiter}${path}`
         : toolchain.binDirectory,
     RUSTC: toolchain.rustc,
-    SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
-    RUSTFLAGS: flags,
+    SOURCE_DATE_EPOCH: inherited.SOURCE_DATE_EPOCH ?? "0",
+    CARGO_ENCODED_RUSTFLAGS: encodeRustFlags(flags),
     ...cargoTargetLinkerEnvironment(cell, muslClosure),
   };
 }
@@ -424,6 +505,8 @@ const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "LDFLAGS",
   "LIBRARY_PATH",
   "LD",
+  "NODE_OPTIONS",
+  "NODE_PATH",
   "MACOSX_DEPLOYMENT_TARGET",
   "NM",
   "OBJC",
@@ -451,7 +534,10 @@ const ARTIFACT_AFFECTING_ENVIRONMENT = Object.freeze([
   "WASI_SDK_PATH",
 ]);
 
-export function assertHermeticBuildEnvironment(environment = process.env) {
+export function assertHermeticBuildEnvironment(
+  environment = process.env,
+  repositoryRoot = REPOSITORY_ROOT,
+) {
   const configured = ARTIFACT_AFFECTING_ENVIRONMENT.find((name) => {
     const value = environment[name];
     return typeof value === "string" && value.trim() !== "";
@@ -528,7 +614,31 @@ export function assertHermeticBuildEnvironment(environment = process.env) {
       );
     }
   }
-  assertCargoConfigurationIsHermetic(environment);
+  assertCargoConfigurationIsHermetic(environment, repositoryRoot);
+}
+
+export function assertNativeProducerRuntime(
+  environment = process.env,
+  execArguments = process.execArgv,
+) {
+  const configured = Object.keys(environment).find(
+    (name) =>
+      (name.toUpperCase() === "NODE_OPTIONS" || name.toUpperCase() === "NODE_PATH") &&
+      typeof environment[name] === "string" &&
+      environment[name].trim() !== "",
+  );
+  if (configured !== undefined) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      `${configured} must be unset at the native producer boundary`,
+    );
+  }
+  if (execArguments.length !== 0) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      "Node runtime options must be absent at the native producer boundary",
+    );
+  }
 }
 
 function homeDirectory(environment) {
@@ -620,6 +730,24 @@ function runCargoBuild(cell, targetRoot, toolchain, muslClosure) {
     );
   }
   return sourcePath;
+}
+
+export function assertNativeArtifactHasNoProducerPaths(artifactPath, pathRemaps) {
+  const artifact = readFileSync(artifactPath);
+  for (const { path, logical } of pathRemaps) {
+    for (const spelling of new Set([path, packagePath(path)])) {
+      if (spelling === logical) continue;
+      if (
+        artifact.includes(Buffer.from(spelling)) ||
+        artifact.includes(Buffer.from(spelling, "utf16le"))
+      ) {
+        fail(
+          "SYTUI_NATIVE_PATH_LEAK",
+          `native artifact contains producer path mapped to ${logical}`,
+        );
+      }
+    }
+  }
 }
 
 function nativeBuildInputs(cell, toolchain) {
@@ -953,6 +1081,7 @@ export {
 function runAuthenticatedBuild(cell, toolchain) {
   const targetRoot = cargoTargetRoot();
   const muslClosure = authenticateMuslLinkerClosure(cell);
+  const pathRemaps = nativeBuildPathRemaps(targetRoot, toolchain, muslClosure);
   const producerIdentity = verifyPinnedReleaseToolchain(
     toolchain,
     buildEnvironment(targetRoot, cell, toolchain, muslClosure),
@@ -967,6 +1096,7 @@ function runAuthenticatedBuild(cell, toolchain) {
   const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
   cleanSingleCellNativeOutputs(destination, compatibilityPath);
   const sourcePath = runCargoBuild(cell, targetRoot, toolchain, muslClosure);
+  assertNativeArtifactHasNoProducerPaths(sourcePath, pathRemaps);
   const symbol = symbolCheck(sourcePath, cell);
   dynamicDependencyCheck(sourcePath, cell);
   const rebuild = verifyRebuild(cell, sourcePath, toolchain, muslClosure);
@@ -999,6 +1129,7 @@ function runAuthenticatedBuild(cell, toolchain) {
 }
 
 export function runBuild() {
+  assertNativeProducerRuntime();
   const cell = resolveCell();
   assertHermeticBuildEnvironment();
   const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
@@ -1019,6 +1150,7 @@ if (invokedPath === import.meta.url) {
   try {
     const aggregateIndex = process.argv.indexOf("--aggregate");
     if (aggregateIndex >= 0) {
+      assertNativeProducerRuntime();
       const inputRoot = process.argv[aggregateIndex + 1];
       if (inputRoot === undefined || inputRoot.trim() === "") {
         fail("SYTUI_NATIVE_AGGREGATE_INPUT_MISSING", "--aggregate requires an input directory");
