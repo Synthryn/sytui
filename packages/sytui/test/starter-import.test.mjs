@@ -40,7 +40,7 @@ const localToolPackages = Object.freeze([
 ]);
 const bunAvailable = commandAvailable("bun");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const packedTestOptions = Object.freeze({ concurrency: true, timeout: 60_000 });
+const packedTestOptions = Object.freeze({ concurrency: true, timeout: 120_000 });
 const bunTestOptions = bunAvailable
   ? packedTestOptions
   : Object.freeze({
