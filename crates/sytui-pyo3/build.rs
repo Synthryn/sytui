@@ -9,6 +9,9 @@ fn main() -> Result<(), String> {
                 ));
             }
             println!("cargo:rustc-link-arg-tests=-Wl,-rpath,{lib_dir}");
+            let loader_env =
+                if target_is_macos() { "DYLD_LIBRARY_PATH" } else { "LD_LIBRARY_PATH" };
+            println!("cargo:rustc-env={loader_env}={lib_dir}");
         }
     }
     Ok(())
@@ -20,4 +23,12 @@ fn main() -> Result<(), String> {
 )]
 fn target_is_windows() -> bool {
     std::env::var_os("CARGO_CFG_TARGET_OS").is_some_and(|value| value == "windows")
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Cargo exposes the target OS only through this build-script environment."
+)]
+fn target_is_macos() -> bool {
+    std::env::var_os("CARGO_CFG_TARGET_OS").is_some_and(|value| value == "macos")
 }
