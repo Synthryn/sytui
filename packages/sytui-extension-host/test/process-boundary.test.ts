@@ -77,7 +77,7 @@ const supportedNodeWorkerRuntime =
   nodeMajorVersion >= 22 &&
   nodeMajorVersion < 25;
 const OVERSIZED_RUNTIME_ENTRY_COUNT = Math.floor((PRIVATE_RUNTIME_SCAVENGE_MAX_WORK * 3) / 4);
-const OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS = 16;
+const OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS = 32;
 const processBoundaryAvailable =
   (linuxAvailability?.ok === true || darwinAvailability?.ok === true) &&
   process.platform !== "win32";
@@ -327,12 +327,24 @@ async function reclaimAcrossStartupScavengers(
 ): Promise<OversizedReclaimResult> {
   let laterRemovedWithPayloadRemaining =
     initialSnapshot.payload !== null && initialSnapshot.payload > 0 && !initialSnapshot.later;
+  let previousSnapshot = initialSnapshot;
   for (let attempt = 0; attempt < OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS; attempt += 1) {
     const snapshot = await runOversizedScavenger(source, environment);
+    if (
+      !previousSnapshot.later &&
+      previousSnapshot.payload !== null &&
+      previousSnapshot.payload > 0 &&
+      snapshot.quarantine &&
+      snapshot.payload !== null &&
+      snapshot.payload >= previousSnapshot.payload
+    ) {
+      throw new Error("oversized orphan reclamation made no startup progress");
+    }
     laterRemovedWithPayloadRemaining ||=
       snapshot.payload !== null && snapshot.payload > 0 && !snapshot.later;
     if (!snapshot.source && !snapshot.quarantine && snapshot.payload === null && !snapshot.later)
       return { reclaimed: true, laterRemovedWithPayloadRemaining };
+    previousSnapshot = snapshot;
   }
   return { reclaimed: false, laterRemovedWithPayloadRemaining };
 }
