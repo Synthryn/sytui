@@ -138,6 +138,9 @@ void test(
       cpSync(join(ROOT, "rust-toolchain.toml"), join(fixture, "rust-toolchain.toml"));
       cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
       const installed = writeTrustedRustupFixture(fixture);
+      const undeclaredExecutable = join(installed.binDirectory, "rustc-wrapper");
+      writeFileSync(undeclaredExecutable, "#!/bin/sh\nexit 99\n");
+      chmodSync(undeclaredExecutable, 0o755);
       snapshot = snapshotPinnedReleaseToolchain(
         resolvePinnedReleaseToolchain(fixture, installed.target),
       );
@@ -155,6 +158,7 @@ void test(
         pinnedReleaseToolchainIdentity(fixture, installed.target),
       );
       assert.equal(existsSync(marker), false);
+      assert.equal(existsSync(join(snapshot.binDirectory, "rustc-wrapper")), false);
       assert.equal(lstatSync(snapshot.cargo).mode & 0o222, 0);
       assert.equal(lstatSync(snapshot.toolchainDirectory).mode & 0o222, 0);
     } finally {

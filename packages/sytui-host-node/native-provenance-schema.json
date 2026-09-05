@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "0.3",
-  "buildProvenanceSchemaVersion": "0.2",
+  "schemaVersion": "0.4",
+  "buildProvenanceSchemaVersion": "0.3",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",

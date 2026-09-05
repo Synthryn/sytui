@@ -294,12 +294,41 @@ function sha256File(path, label) {
   }
 }
 
-function componentManifestPath(toolchainDirectory, component, target) {
-  return join(toolchainDirectory, "lib", "rustlib", `manifest-${component}-${target}`);
+function componentManifestRelativePath(component, target) {
+  return `lib/rustlib/manifest-${component}-${target}`;
+}
+
+function regularToolchainFile(toolchainDirectory, relativePath, label) {
+  let path = toolchainDirectory;
+  const segments = relativePath.split("/");
+  for (const [index, segment] of segments.entries()) {
+    path = join(path, segment);
+    let metadata;
+    try {
+      metadata = lstatSync(path);
+    } catch (error) {
+      throw new Error(`release Rust ${label} cannot be inspected: ${path}`, { cause: error });
+    }
+    if (metadata.isSymbolicLink()) {
+      throw new Error(`release Rust ${label} must not be a symlink: ${path}`);
+    }
+    const expectedType = index === segments.length - 1 ? "file" : "directory";
+    if (
+      (expectedType === "file" && !metadata.isFile()) ||
+      (expectedType === "directory" && !metadata.isDirectory())
+    ) {
+      throw new Error(`release Rust ${label} is not a ${expectedType}: ${path}`);
+    }
+  }
+  return path;
 }
 
 function installedComponentManifestEntries(toolchainDirectory, component, target) {
-  const path = componentManifestPath(toolchainDirectory, component, target);
+  const path = regularToolchainFile(
+    toolchainDirectory,
+    componentManifestRelativePath(component, target),
+    `${component} manifest`,
+  );
   let contents;
   try {
     contents = readFileSync(path, "utf8");
@@ -338,7 +367,12 @@ function sha256ComponentTree(toolchainDirectory, component, target) {
   ).toSorted(compareOrdinal)) {
     const relativePath = entry.slice("file:".length);
     hash.update(`file\0${relativePath}\0`);
-    hash.update(sha256File(join(toolchainDirectory, relativePath), "Rust component file"));
+    hash.update(
+      sha256File(
+        regularToolchainFile(toolchainDirectory, relativePath, "component file"),
+        "Rust component file",
+      ),
+    );
     hash.update("\0");
   }
   return hash.digest("hex");
@@ -355,7 +389,7 @@ function sha256HostToolchainTree(toolchainDirectory, host) {
 }
 
 function assertInstalledComponentSet(toolchainDirectory, host, target) {
-  const path = join(toolchainDirectory, "lib", "rustlib", "components");
+  const path = regularToolchainFile(toolchainDirectory, "lib/rustlib/components", "component set");
   let installed;
   try {
     installed = readFileSync(path, "utf8")
@@ -373,6 +407,23 @@ function assertInstalledComponentSet(toolchainDirectory, host, target) {
   ) {
     throw new Error(`release Rust toolchain component set is not trusted: ${host}`);
   }
+}
+
+function authenticatedToolchainFiles(toolchainDirectory, host, target) {
+  const files = new Set(["lib/rustlib/components"]);
+  const components = RELEASE_HOST_COMPONENTS.map((component) => [component, host]);
+  if (target !== host) components.push(["rust-std", target]);
+  for (const [component, componentTarget] of components) {
+    files.add(componentManifestRelativePath(component, componentTarget));
+    for (const entry of installedComponentManifestEntries(
+      toolchainDirectory,
+      component,
+      componentTarget,
+    )) {
+      files.add(entry.slice("file:".length));
+    }
+  }
+  return [...files].toSorted(compareOrdinal);
 }
 
 function assertInstalledManifestFiles(toolchainDirectory, component, target, requiredEntries) {
@@ -601,26 +652,31 @@ export function assertPinnedReleaseToolchainUnchanged(toolchain) {
   assertPinnedToolchainFiles(toolchain);
 }
 
-function copyReadOnlyTree(source, destination) {
-  const metadata = lstatSync(source);
-  if (metadata.isSymbolicLink()) {
-    throw new Error(`release Rust toolchain tree contains a symlink: ${source}`);
+function makeTreeReadOnly(path) {
+  const metadata = lstatSync(path);
+  if (!metadata.isDirectory()) return;
+  for (const entry of readdirSync(path)) makeTreeReadOnly(join(path, entry));
+  chmodSync(path, 0o500);
+}
+
+function copyAuthenticatedToolchain(toolchain, destination) {
+  mkdirSync(destination, { mode: 0o700 });
+  for (const relativePath of authenticatedToolchainFiles(
+    toolchain.toolchainDirectory,
+    toolchain.host,
+    toolchain.target,
+  )) {
+    const source = regularToolchainFile(
+      toolchain.toolchainDirectory,
+      relativePath,
+      "authenticated component file",
+    );
+    const target = join(destination, relativePath);
+    mkdirSync(dirname(target), { mode: 0o700, recursive: true });
+    copyFileSync(source, target, fsConstants.COPYFILE_FICLONE);
+    chmodSync(target, lstatSync(source).mode & 0o555);
   }
-  if (metadata.isDirectory()) {
-    mkdirSync(destination, { mode: 0o700 });
-    for (const entry of readdirSync(source, { withFileTypes: true }).toSorted((left, right) =>
-      compareOrdinal(left.name, right.name),
-    )) {
-      copyReadOnlyTree(join(source, entry.name), join(destination, entry.name));
-    }
-    chmodSync(destination, 0o500);
-    return;
-  }
-  if (!metadata.isFile()) {
-    throw new Error(`release Rust toolchain tree contains a non-file entry: ${source}`);
-  }
-  copyFileSync(source, destination, fsConstants.COPYFILE_FICLONE);
-  chmodSync(destination, metadata.mode & 0o555);
+  makeTreeReadOnly(destination);
 }
 
 function makeTreeRemovable(path) {
@@ -642,7 +698,7 @@ export function snapshotPinnedReleaseToolchain(toolchain, { temporaryRoot = tmpd
     rmSync(temporaryDirectory, { force: true, recursive: true });
   };
   try {
-    copyReadOnlyTree(toolchain.toolchainDirectory, toolchainDirectory);
+    copyAuthenticatedToolchain(toolchain, toolchainDirectory);
     const binDirectory = join(toolchainDirectory, "bin");
     const binarySuffix = rustBinarySuffix(toolchain.host);
     const snapshot = {

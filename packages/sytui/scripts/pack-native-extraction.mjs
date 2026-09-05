@@ -181,8 +181,8 @@ function assertPackagedSchema(schema) {
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.3" ||
-    verified.buildProvenanceSchemaVersion !== "0.2" ||
+    verified.schemaVersion !== "0.4" ||
+    verified.buildProvenanceSchemaVersion !== "0.3" ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
