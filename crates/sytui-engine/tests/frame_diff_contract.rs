@@ -149,3 +149,48 @@ fn styled_empty_cells_emit_one_contiguous_style_replacement() {
             if replacement.column == 0 && replacement.width == 4 && replacement.style == style
     )));
 }
+
+#[test]
+fn opaque_fill_repaints_after_clearing_an_underlying_glyph() {
+    let style = TextStyle::new((1_u64 << 63) | (5 << 17));
+    let glyph = TextRun::new("x", TextStyle::new(1)).expect("glyph run");
+    let glyph_frame = TextRunBuffer::new(&[glyph], default_unicode_profile())
+        .expect("glyph buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("glyph frame");
+    let before =
+        compose(4, 1, &[PaintSurface::new(glyph_frame, VisualLayer::Content, 0).with_origin(2, 0)])
+            .expect("underlay");
+    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
+    let empty_frame = TextRunBuffer::new(&[empty], default_unicode_profile())
+        .expect("empty buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("empty frame");
+    let after = compose(
+        4,
+        1,
+        &[PaintSurface::new(empty_frame, VisualLayer::Popover, 0)
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 1 }, style)],
+    )
+    .expect("opaque overlay");
+
+    let diff = diff_frames(Some(before.screen()), after.screen()).expect("diff");
+
+    assert!(matches!(
+        diff.operations(),
+        [
+            DiffOperation::ReplaceStyle(prefix),
+            DiffOperation::ReplaceSpan(clear),
+            DiffOperation::ReplaceStyle(suffix),
+        ] if prefix.column == 0
+            && prefix.width == 2
+            && prefix.style == style
+            && clear.column == 2
+            && clear.old_width == 1
+            && clear.new.is_none()
+            && suffix.column == 2
+            && suffix.width == 2
+            && suffix.style == style
+    ));
+}
