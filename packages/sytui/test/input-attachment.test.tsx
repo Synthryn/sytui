@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "@sytui/controllers";
-import { Editor, Input, SecretInput } from "@sytui/ui";
+import { Editor, FormField, Input, SecretInput } from "@sytui/ui";
 import { inputControllerMetadataFor, retainInputControllerMetadata } from "@sytui/jsx";
 
 import {
@@ -126,6 +126,22 @@ describe("facade input attachments", () => {
     expect(inputControllerMetadataFor(attached)).toMatchObject({
       controller: attachmentController,
     });
+  });
+
+  it("retains attachment provenance through a cloned form control", () => {
+    const controller = new TextInputController();
+    const ref = createInputRef(controller);
+    const field = FormField({
+      label: "name",
+      children: ref.attach(<Input controller={controller} label="name" />),
+    });
+    const manager = createInputAttachmentManager([]);
+
+    manager.discover(field);
+    expect(manager.bindings()).toHaveLength(1);
+    expect(manager.bindings()[0]?.controller).toBe(controller);
+    expect(typeof manager.bindings()[0]?.nodeId).toBe("bigint");
+    manager.dispose();
   });
 
   it("propagates authored read-only state to an attached controller", () => {

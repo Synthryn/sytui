@@ -408,6 +408,19 @@ describe("SyTUI native JSX runtime", () => {
     });
   });
 
+  it("rejects unknown and over-limit symbol props", () => {
+    const unknown = Symbol("unknown");
+    expect(() => jsx("view", { [unknown]: () => undefined })).toThrowError(
+      "props contain an unsupported symbol property",
+    );
+    const overLimit: Record<PropertyKey, unknown> = {};
+    overLimit[Symbol("first")] = true;
+    overLimit[Symbol("second")] = true;
+    expect(() => jsx("view", overLimit)).toThrowError(
+      "props contain too many internal symbol properties",
+    );
+  });
+
   it("admits checkbox, radio, and switch semantic roles with state", () => {
     const checkbox = jsx(Text, {
       text: "[x] Use cache",

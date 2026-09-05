@@ -14,6 +14,8 @@ import type { UIPartStyle } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
 
 export const MAX_COMPONENT_ID_LENGTH = 128;
+const MAX_INTERNAL_SYMBOL_PROPS = 1;
+const INPUT_ATTACHMENT_PROVENANCE = Symbol.for("sytui.inputAttachment.provenance");
 
 /** Apply a named part's style without adding a transport-only JSX prop. */
 export function applyPartStyle(element: UIElement, part: UIPartStyle | undefined): UIElement {
@@ -417,9 +419,22 @@ export function dismissBindings(commandId: string, title: string): readonly UIAc
 export function cleanProps(
   props: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(props)) {
-    if (value !== undefined) clean[key] = value;
+  const symbols = Object.getOwnPropertySymbols(props);
+  if (symbols.length > MAX_INTERNAL_SYMBOL_PROPS) {
+    throw new TypeError("props contain too many internal symbol properties");
+  }
+  const symbol = symbols[0];
+  if (symbol !== undefined && symbol !== INPUT_ATTACHMENT_PROVENANCE) {
+    throw new TypeError("props contain an unsupported symbol property");
+  }
+  const clean: Record<string, unknown> = Object.fromEntries(
+    Object.entries(props).filter(([, value]) => value !== undefined),
+  );
+  if (
+    symbol === INPUT_ATTACHMENT_PROVENANCE &&
+    Object.prototype.propertyIsEnumerable.call(props, symbol)
+  ) {
+    Reflect.set(clean, symbol, Reflect.get(props, symbol));
   }
   return clean;
 }
