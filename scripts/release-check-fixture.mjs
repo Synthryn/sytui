@@ -165,7 +165,6 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui-host-node/native-license-sources.json",
     "packages/sytui-host-node/native-provenance-schema.json",
     "packages/sytui-host-node/scripts/build-native.mjs",
-    "packages/sytui-host-node/scripts/musl-node-linker.mjs",
     "packages/sytui-host-node/scripts/native-aggregate.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -932,6 +931,7 @@ function fixtureBuild(fixture, target) {
     cargoArgs: [...nativeProvenanceSchema.build.cargoArgs, target],
     cargo: { ...nativeProvenanceSchema.build.cargo },
     toolchain,
+    linker: nativeProvenanceSchema.build.cargo.targetConfigurations[target] ?? null,
   };
 }
 

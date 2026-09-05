@@ -21,6 +21,10 @@ const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const CI_WORKFLOW = join(REPOSITORY_ROOT, ".github/workflows/ci.yml");
 const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
 const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui-host-node/native-artifacts.json");
+const NATIVE_PROVENANCE_SCHEMA = join(
+  REPOSITORY_ROOT,
+  "packages/sytui-host-node/native-provenance-schema.json",
+);
 const PACKED_NATIVE_EXTRACTION = join(
   REPOSITORY_ROOT,
   "packages/sytui/scripts/pack-native-extraction.mjs",
@@ -484,6 +488,7 @@ test("requires the aggregate gate to consume packed Node and Bun candidates", ()
 test("covers every configured native cell with the immutable runtime matrix", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const config = readJson(NATIVE_CONFIG);
+  const provenanceSchema = readJson(NATIVE_PROVENANCE_SCHEMA);
   const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
   const nativeEntries = workflowMatrixEntries(nativeJob);
   assert.deepEqual(nativeEntries.map(workflowNativeMatrixEntry), EXPECTED_NATIVE_MATRIX);
@@ -499,15 +504,17 @@ test("covers every configured native cell with the immutable runtime matrix", ()
   assert.match(nativeJob, /SYTUI_NATIVE_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(nativeJob, /SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"/u);
   assert.match(nativeJob, /run: npm run build/u);
+  assert.doesNotMatch(nativeJob, /apt-get install/u);
+  assert.match(nativeJob, /docker pull "\$PRODUCER_IMAGE"/u);
   assert.match(
     nativeJob,
-    /sudo apt-get install --no-install-recommends -y binutils gcc libgcc-s1 musl-tools/u,
+    /docker cp "\$CONTAINER_ID:\/usr\/local\/musl\/\." "\$SYTUI_MUSL_TOOLCHAIN_ROOT"/u,
   );
-  assert.match(nativeJob, /test -x "\/usr\/bin\/\$\{\{ matrix\.linker \}\}"/u);
   for (const matrixEntry of nativeEntries.filter((candidate) => candidate.includes("libc: musl"))) {
+    const target = workflowMatrixField(matrixEntry, "target");
     assert.equal(
-      workflowMatrixField(matrixEntry, "linker"),
-      `${workflowMatrixField(matrixEntry, "target").replace("-unknown-", "-")}-gcc`,
+      workflowMatrixField(matrixEntry, "producer_image"),
+      provenanceSchema.build.cargo.targetConfigurations[target].producer.image,
     );
   }
   assert.doesNotMatch(nativeJob, /run: npm run pack:closure/u);

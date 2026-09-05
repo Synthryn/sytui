@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +9,6 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PROVENANCE_SCHEMA_PATH = join(PACKAGE_ROOT, "native-provenance-schema.json");
 const BUILD_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native.mjs");
-const MUSL_LINKER = join(PACKAGE_ROOT, "scripts", "musl-node-linker.mjs");
 
 interface NativeArtifactCell {
   readonly id: string;
@@ -202,21 +200,21 @@ describe("native artifact release matrix", () => {
       targetConfigurations: {
         "aarch64-unknown-linux-musl": {
           rustflags: ["-C", "target-feature=-crt-static"],
-          linker: {
-            wrapper: "packages/sytui-host-node/scripts/musl-node-linker.mjs",
-            command: "/usr/bin/aarch64-linux-musl-gcc",
-            replace: "-lgcc_s",
-            with: ["/usr/lib/aarch64-linux-gnu/libgcc_s.so.1"],
+          producer: {
+            image:
+              "ghcr.io/rust-cross/rust-musl-cross@sha256:df3a237bd30b35c63398598d15165bf7ff7a32c263fac6227f727256a274fabb",
+            closureSha256: "3ea3c580a132e375f45aa6cbc1663e6df917a1a69cfbc456b8b3f8aacf9b187b",
+            driver: "bin/aarch64-unknown-linux-musl-gcc",
           },
           dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
         },
         "x86_64-unknown-linux-musl": {
           rustflags: ["-C", "target-feature=-crt-static"],
-          linker: {
-            wrapper: "packages/sytui-host-node/scripts/musl-node-linker.mjs",
-            command: "/usr/bin/x86_64-linux-musl-gcc",
-            replace: "-lgcc_s",
-            with: ["/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"],
+          producer: {
+            image:
+              "ghcr.io/rust-cross/rust-musl-cross@sha256:fb7229c2a7dd84957e3a46f8bec7d01c4ec7c295ad159606623093a0a9286253",
+            closureSha256: "9c3fcac483d814152aca1db0e0ece70803a5b106888af81e24c8ec2ce86947a2",
+            driver: "bin/x86_64-unknown-linux-musl-gcc",
           },
           dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
         },
@@ -242,12 +240,7 @@ describe("native artifact release matrix", () => {
       "rust-toolchain.toml",
       "release-toolchain.json",
       "scripts/release-toolchain.mjs",
-      "packages/sytui-host-node/scripts/musl-node-linker.mjs",
     ]);
-    const linkerSha256 = createHash("sha256").update(readFileSync(MUSL_LINKER)).digest("hex");
-    for (const configuration of Object.values(schema.build.cargo.targetConfigurations)) {
-      expect(configuration).toMatchObject({ linker: { wrapperSha256: linkerSha256 } });
-    }
     const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
     expect(buildScript).not.toContain("--offline");
     expect(buildScript).not.toContain("vendored-sources");

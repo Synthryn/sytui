@@ -160,6 +160,9 @@ const PROVENANCE_INPUT_FIELDS = provenanceSchema.fields.buildProvenanceInput;
 const PROVENANCE_SOURCE_FIELDS = provenanceSchema.fields.buildProvenanceSource;
 const BUILD_INPUT_FIELDS = provenanceSchema.fields.buildInputs;
 const BUILD_CARGO_FIELDS = Object.keys(provenanceSchema.build.cargo);
+const LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.targetConfigurations)
+  ? provenanceSchema.build.cargo.targetConfigurations
+  : {};
 const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
   config: provenanceSchema.paths.attestationSource.config,
   cargoLock: provenanceSchema.paths.attestationSource.cargoLock,
@@ -308,7 +311,8 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
       JSON.stringify([...provenanceSchema.build.cargoArgs, value.target]) ||
     !isRecord(cargo) ||
     !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
-    !BUILD_CARGO_FIELDS.every((field) => cargo[field] === provenanceSchema.build.cargo[field]) ||
+    canonicalJson(cargo) !== canonicalJson(provenanceSchema.build.cargo) ||
+    canonicalJson(value.linker) !== canonicalJson(LINKER_CONFIGURATIONS[value.target] ?? null) ||
     !isPinnedProducerToolchain(toolchain, value.target)
   ) {
     return null;

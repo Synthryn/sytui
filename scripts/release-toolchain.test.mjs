@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { authenticateMuslLinkerClosure } from "../packages/sytui-host-node/scripts/build-native.mjs";
 import { writeTrustedRustupFixture } from "./release-check-fixture.mjs";
 import {
   assertPinnedProducerCommands,
@@ -27,6 +28,26 @@ import {
 } from "./release-toolchain.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+void test("requires an authenticated musl linker closure before Cargo", () => {
+  assert.equal(authenticateMuslLinkerClosure({ target: "x86_64-unknown-linux-gnu" }, {}), null);
+  assert.throws(
+    () =>
+      authenticateMuslLinkerClosure(
+        { target: "x86_64-unknown-linux-musl" },
+        { SYTUI_MUSL_TOOLCHAIN_ROOT: "/missing" },
+      ),
+    /SYTUI_NATIVE_LINKER_UNTRUSTED/u,
+  );
+  assert.throws(
+    () =>
+      authenticateMuslLinkerClosure(
+        { target: "x86_64-unknown-linux-gnu" },
+        { SYTUI_MUSL_TOOLCHAIN_ROOT: "/unexpected" },
+      ),
+    /must be unset for non-musl builds/u,
+  );
+});
 
 void test("rejects substituted native producer commands and changed pinned toolchain components", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-native-producer-"));

@@ -6,15 +6,18 @@ import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
@@ -87,6 +90,99 @@ function packagePath(path) {
 
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function compareOrdinal(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function sha256Tree(root) {
+  const hash = createHash("sha256");
+  function visit(path, logicalPath) {
+    const metadata = lstatSync(path);
+    if (metadata.isDirectory()) {
+      hash.update(`directory\0${logicalPath}\0`);
+      for (const name of readdirSync(path).toSorted(compareOrdinal)) {
+        visit(join(path, name), join(logicalPath, name));
+      }
+      return;
+    }
+    if (metadata.isFile()) {
+      hash.update(`file\0${logicalPath}\0`);
+      hash.update(sha256(path));
+      hash.update("\0");
+      return;
+    }
+    if (metadata.isSymbolicLink()) {
+      hash.update(`symlink\0${logicalPath}\0${readlinkSync(path)}\0`);
+      return;
+    }
+    fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `unsupported linker closure entry ${path}`);
+  }
+  visit(root, ".");
+  return hash.digest("hex");
+}
+
+function muslClosureMetadata(path, label) {
+  try {
+    return lstatSync(path);
+  } catch (error) {
+    throw new Error(`SYTUI_NATIVE_LINKER_UNTRUSTED: cannot inspect ${label}`, { cause: error });
+  }
+}
+
+export function authenticateMuslLinkerClosure(cell, environment = process.env) {
+  const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
+  const configuredRoot = environment.SYTUI_MUSL_TOOLCHAIN_ROOT?.trim();
+  if (targetConfiguration === undefined) {
+    if (configuredRoot !== undefined && configuredRoot !== "") {
+      fail(
+        "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+        "SYTUI_MUSL_TOOLCHAIN_ROOT must be unset for non-musl builds",
+      );
+    }
+    return null;
+  }
+  if (configuredRoot === undefined || configuredRoot === "" || !isAbsolute(configuredRoot)) {
+    fail(
+      "SYTUI_NATIVE_LINKER_UNTRUSTED",
+      `SYTUI_MUSL_TOOLCHAIN_ROOT must name the extracted ${targetConfiguration.producer.image} closure`,
+    );
+  }
+  const root = resolve(configuredRoot);
+  const rootMetadata = muslClosureMetadata(root, "musl linker closure root");
+  if (!rootMetadata.isDirectory() || rootMetadata.isSymbolicLink()) {
+    fail("SYTUI_NATIVE_LINKER_UNTRUSTED", "musl linker closure root is not a directory");
+  }
+  for (const requiredPath of targetConfiguration.producer.requiredPaths) {
+    const segments = requiredPath.split("/");
+    if (
+      isAbsolute(requiredPath) ||
+      requiredPath.includes("\\") ||
+      segments.some((segment) => segment === "" || segment === "." || segment === "..")
+    ) {
+      fail("SYTUI_NATIVE_LINKER_UNTRUSTED", "musl linker closure path is invalid");
+    }
+    const metadata = muslClosureMetadata(join(root, requiredPath), requiredPath);
+    if (!metadata.isFile() || metadata.isSymbolicLink()) {
+      fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `musl linker input is invalid: ${requiredPath}`);
+    }
+  }
+  let closureSha256;
+  try {
+    closureSha256 = sha256Tree(root);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("SYTUI_NATIVE_LINKER_UNTRUSTED:")) {
+      throw error;
+    }
+    throw new Error("SYTUI_NATIVE_LINKER_UNTRUSTED: cannot hash musl linker closure", {
+      cause: error,
+    });
+  }
+  if (closureSha256 !== targetConfiguration.producer.closureSha256) {
+    fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `musl linker closure is stale for ${cell.target}`);
+  }
+  return Object.freeze({ root, closureSha256 });
 }
 
 function fileRecord(path) {
@@ -192,11 +288,7 @@ function cargoTargetRoot(temporaryRoot) {
 export function deterministicLinkerFlags(cell) {
   const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
   if (targetConfiguration !== undefined) {
-    const wrapperPath = join(REPOSITORY_ROOT, targetConfiguration.linker.wrapper);
-    if (sha256(wrapperPath) !== targetConfiguration.linker.wrapperSha256) {
-      fail("SYTUI_NATIVE_BUILD_INPUT_INVALID", "musl linker wrapper digest is stale");
-    }
-    return [...targetConfiguration.rustflags, "-C", `linker=${wrapperPath}`].join(" ");
+    return targetConfiguration.rustflags.join(" ");
   }
   if (cell.os === "darwin") return "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib";
   if (
@@ -210,14 +302,17 @@ export function deterministicLinkerFlags(cell) {
   return "";
 }
 
-export function cargoTargetLinkerEnvironment(cell) {
+export function cargoTargetLinkerEnvironment(cell, muslClosure) {
   const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
   if (targetConfiguration === undefined) return {};
+  if (muslClosure === null || muslClosure === undefined) {
+    fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `musl linker closure is missing for ${cell.target}`);
+  }
   const name = `CARGO_TARGET_${cell.target.replaceAll("-", "_").toUpperCase()}_LINKER`;
-  return { [name]: targetConfiguration.linker.command };
+  return { [name]: join(muslClosure.root, targetConfiguration.producer.driver) };
 }
 
-function buildEnvironment(targetRoot, cell, toolchain) {
+function buildEnvironment(targetRoot, cell, toolchain, muslClosure) {
   assertHermeticBuildEnvironment();
   const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
   const flags = [remapFlag, deterministicLinkerFlags(cell)].filter((flag) => flag !== "").join(" ");
@@ -239,10 +334,7 @@ function buildEnvironment(targetRoot, cell, toolchain) {
     RUSTC: toolchain.rustc,
     SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
     RUSTFLAGS: flags,
-    ...cargoTargetLinkerEnvironment(cell),
-    ...(TARGET_CONFIGURATIONS[cell.target] === undefined
-      ? {}
-      : { SYTUI_MUSL_LINK_TARGET: cell.target }),
+    ...cargoTargetLinkerEnvironment(cell, muslClosure),
   };
 }
 
@@ -499,12 +591,12 @@ export function assertCargoConfigurationIsHermetic(environment, repositoryRoot =
   }
 }
 
-function runCargoBuild(cell, targetRoot, toolchain) {
+function runCargoBuild(cell, targetRoot, toolchain, muslClosure) {
   const args = ["build", "--locked", "--package", CONFIG.crate, "--target", cell.target];
   if (PROFILE === "release") args.push("--release");
   const result = spawnSync(toolchain.cargo, args, {
     cwd: REPOSITORY_ROOT,
-    env: buildEnvironment(targetRoot, cell, toolchain),
+    env: buildEnvironment(targetRoot, cell, toolchain, muslClosure),
     stdio: "inherit",
     windowsHide: true,
   });
@@ -541,6 +633,7 @@ function nativeBuildInputs(cell, toolchain) {
     cargoArgs: [...provenanceSchema.build.cargoArgs, cell.target],
     cargo: Object.freeze({ ...provenanceSchema.build.cargo }),
     toolchain,
+    linker: TARGET_CONFIGURATIONS[cell.target] ?? null,
   });
 }
 
@@ -650,13 +743,13 @@ function loadCheck(artifactPath, cell) {
   return Object.freeze({ performed: true, reason: "host-cell" });
 }
 
-function verifyRebuild(cell, artifactPath, toolchain) {
+function verifyRebuild(cell, artifactPath, toolchain, muslClosure) {
   if (!VERIFY_REPRODUCIBLE) return Object.freeze({ checked: false, sha256: null });
   const firstRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-a-"));
   const secondRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-b-"));
   try {
-    const first = runCargoBuild(cell, firstRoot, toolchain);
-    const second = runCargoBuild(cell, secondRoot, toolchain);
+    const first = runCargoBuild(cell, firstRoot, toolchain, muslClosure);
+    const second = runCargoBuild(cell, secondRoot, toolchain, muslClosure);
     const firstDigest = sha256(first);
     const secondDigest = sha256(second);
     if (firstDigest !== secondDigest) {
@@ -859,23 +952,25 @@ export {
 
 function runAuthenticatedBuild(cell, toolchain) {
   const targetRoot = cargoTargetRoot();
+  const muslClosure = authenticateMuslLinkerClosure(cell);
   const producerIdentity = verifyPinnedReleaseToolchain(
     toolchain,
-    buildEnvironment(targetRoot, cell, toolchain),
+    buildEnvironment(targetRoot, cell, toolchain, muslClosure),
   );
   assertProducerIdentityIsShipped(cell, producerIdentity);
   assertNativeBuildInputsClean();
   const inventory = assertNativeDependencyInventory({
     cargo: toolchain.cargo,
-    environment: buildEnvironment(targetRoot, cell, toolchain),
+    environment: buildEnvironment(targetRoot, cell, toolchain, muslClosure),
   });
   const destination = cell.absoluteArtifact;
   const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
   cleanSingleCellNativeOutputs(destination, compatibilityPath);
-  const sourcePath = runCargoBuild(cell, targetRoot, toolchain);
+  const sourcePath = runCargoBuild(cell, targetRoot, toolchain, muslClosure);
   const symbol = symbolCheck(sourcePath, cell);
   dynamicDependencyCheck(sourcePath, cell);
-  const rebuild = verifyRebuild(cell, sourcePath, toolchain);
+  const rebuild = verifyRebuild(cell, sourcePath, toolchain, muslClosure);
+  authenticateMuslLinkerClosure(cell);
   assertPinnedReleaseToolchainUnchanged(toolchain);
   mkdirSync(dirname(destination), { recursive: true });
   copyFileSync(sourcePath, destination);

@@ -32,7 +32,7 @@
     "test:conformance": "npm run build && cargo build -p sytui-cabi --locked && node scripts/cross-language-conformance.mjs",
     "test:conformance:strict": "npm run build && cargo build -p sytui-cabi --locked && node scripts/cross-language-conformance.mjs --strict",
     "test:go:fresh": "node scripts/go-fresh-install.mjs",
-    "test:release": "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs packages/sytui/scripts/musl-node-linker.test.mjs",
+    "test:release": "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs",
     "plan:check": "node scripts/plan-validator.mjs",
     "release:check": "node scripts/release-check.mjs",
     "publish:dry-run": "node scripts/release-check.mjs --publish-dry-run"

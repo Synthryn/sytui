@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "0.4",
-  "buildProvenanceSchemaVersion": "0.3",
+  "schemaVersion": "0.5",
+  "buildProvenanceSchemaVersion": "0.4",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
@@ -20,23 +20,45 @@
       "targetConfigurations": {
         "aarch64-unknown-linux-musl": {
           "rustflags": ["-C", "target-feature=-crt-static"],
-          "linker": {
-            "wrapper": "packages/sytui-host-node/scripts/musl-node-linker.mjs",
-            "wrapperSha256": "b05e21efe57a9eaf72df3c6ab3c112240814a5ab13382c2e2979062eca9d9def",
-            "command": "/usr/bin/aarch64-linux-musl-gcc",
-            "replace": "-lgcc_s",
-            "with": ["/usr/lib/aarch64-linux-gnu/libgcc_s.so.1"]
+          "producer": {
+            "image": "ghcr.io/rust-cross/rust-musl-cross@sha256:df3a237bd30b35c63398598d15165bf7ff7a32c263fac6227f727256a274fabb",
+            "sourceRoot": "/usr/local/musl",
+            "closureSha256": "3ea3c580a132e375f45aa6cbc1663e6df917a1a69cfbc456b8b3f8aacf9b187b",
+            "gccVersion": "12.4.0",
+            "driver": "bin/aarch64-unknown-linux-musl-gcc",
+            "requiredPaths": [
+              "bin/aarch64-unknown-linux-musl-gcc",
+              "bin/aarch64-unknown-linux-musl-ld",
+              "libexec/gcc/aarch64-unknown-linux-musl/12.4.0/collect2",
+              "lib/gcc/aarch64-unknown-linux-musl/12.4.0/crtbeginS.o",
+              "lib/gcc/aarch64-unknown-linux-musl/12.4.0/crtendS.o",
+              "aarch64-unknown-linux-musl/lib/crti.o",
+              "aarch64-unknown-linux-musl/lib/crtn.o",
+              "aarch64-unknown-linux-musl/lib/libc.so",
+              "aarch64-unknown-linux-musl/lib/libgcc_s.so.1"
+            ]
           },
           "dynamicDependencies": ["libgcc_s.so.1", "libc.so"]
         },
         "x86_64-unknown-linux-musl": {
           "rustflags": ["-C", "target-feature=-crt-static"],
-          "linker": {
-            "wrapper": "packages/sytui-host-node/scripts/musl-node-linker.mjs",
-            "wrapperSha256": "b05e21efe57a9eaf72df3c6ab3c112240814a5ab13382c2e2979062eca9d9def",
-            "command": "/usr/bin/x86_64-linux-musl-gcc",
-            "replace": "-lgcc_s",
-            "with": ["/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"]
+          "producer": {
+            "image": "ghcr.io/rust-cross/rust-musl-cross@sha256:fb7229c2a7dd84957e3a46f8bec7d01c4ec7c295ad159606623093a0a9286253",
+            "sourceRoot": "/usr/local/musl",
+            "closureSha256": "9c3fcac483d814152aca1db0e0ece70803a5b106888af81e24c8ec2ce86947a2",
+            "gccVersion": "12.4.0",
+            "driver": "bin/x86_64-unknown-linux-musl-gcc",
+            "requiredPaths": [
+              "bin/x86_64-unknown-linux-musl-gcc",
+              "bin/x86_64-unknown-linux-musl-ld",
+              "libexec/gcc/x86_64-unknown-linux-musl/12.4.0/collect2",
+              "lib/gcc/x86_64-unknown-linux-musl/12.4.0/crtbeginS.o",
+              "lib/gcc/x86_64-unknown-linux-musl/12.4.0/crtendS.o",
+              "x86_64-unknown-linux-musl/lib/crti.o",
+              "x86_64-unknown-linux-musl/lib/crtn.o",
+              "x86_64-unknown-linux-musl/lib/libc.so",
+              "x86_64-unknown-linux-musl/lib/libgcc_s.so.1"
+            ]
           },
           "dynamicDependencies": ["libgcc_s.so.1", "libc.so"]
         }
@@ -210,7 +232,8 @@
       "cargoPackage",
       "cargoArgs",
       "cargo",
-      "toolchain"
+      "toolchain",
+      "linker"
     ],
     "buildProvenanceCell": [
       "schemaVersion",
@@ -274,7 +297,6 @@
       "crates/sytui-terminal",
       "crates/sytui-napi",
       "packages/sytui-host-node/scripts/build-native.mjs",
-      "packages/sytui-host-node/scripts/musl-node-linker.mjs",
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -289,7 +311,6 @@
       "release-toolchain.json",
       "scripts/release-toolchain.mjs",
       "packages/sytui-host-node/scripts/build-native.mjs",
-      "packages/sytui-host-node/scripts/musl-node-linker.mjs",
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -307,8 +328,7 @@
       "Cargo.lock",
       "rust-toolchain.toml",
       "release-toolchain.json",
-      "scripts/release-toolchain.mjs",
-      "packages/sytui-host-node/scripts/musl-node-linker.mjs"
+      "scripts/release-toolchain.mjs"
     ],
     "attestationSource": {
       "config": "packages/sytui-host-node/native-artifacts.json",
