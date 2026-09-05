@@ -2,20 +2,16 @@
 
 import json
 import os
-import sys
 from pathlib import Path
 
-SCRIPT_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPT_ROOT / "crates" / "sytui-pyo3" / "python"))
-
-from sytui_reconciler import Reconciler, ReconcilerError, text, view  # noqa: E402
-from sytui_reconciler.wire import (  # noqa: E402
+import sytui
+from sytui_reconciler import Reconciler, ReconcilerError, text, view
+from sytui_reconciler.wire import (
     NATIVE_WIRE_LIMITS,
     NATIVE_WIRE_PROTOCOL_REVISION,
     NATIVE_WIRE_REVISION,
     NATIVE_WIRE_SPEC_REVISION,
 )
-import sytui  # noqa: E402
 
 
 def main():

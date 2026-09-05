@@ -210,6 +210,7 @@ class ReconcilerTests(unittest.TestCase):
         self.assertTrue(session.drain_output())
         self.assertEqual(len(calls), 1)
         session.close()
+        self.assertTrue(session.closed)
 
     @unittest.skipUnless(_native is not None, "build the PyO3 wheel for native smoke")
     def test_native_middle_insertion_preserves_exact_cell_order(self):
