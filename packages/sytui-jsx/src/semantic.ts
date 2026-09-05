@@ -40,13 +40,12 @@ import {
   stringValue,
 } from "./semantic-values.ts";
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
+import { identifierValue, nodeIdFromSeed, UINT64_MAX } from "./semantic-identifiers.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
 const MAX_BINDINGS = 4_096;
 const MAX_TEXT = 1_000_000;
-const UINT64_MAX = 18_446_744_073_709_551_615n;
-const DECIMAL_PATTERN = /^(?:0|[1-9][0-9]*)$/u;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
 export interface SemanticProjectionOptions {
@@ -698,6 +697,9 @@ function actionIdentifierSource(
 ): UIPropValue {
   if (source.actionId !== undefined) return source.actionId;
   if (source.actionKey === undefined) return `action:${nodeIdentifier}:${commandId}:${index}`;
+  if (typeof source.actionKey === "number" && !Number.isSafeInteger(source.actionKey)) {
+    throw new SemanticInputError("action key must be a stable UI key");
+  }
   const actionKey = identifierValue(source.actionKey, "action key");
   return `action:${nodeIdentifier}:key:${actionKey}`;
 }
@@ -776,47 +778,6 @@ function nodeScope(element: UIElement, id: string, path: string, parentScope: st
   if (element.props.id !== undefined) return `id:${id}`;
   if (element.key !== null) return `key:${parentScope}:${element.key}`;
   return `path:${parentScope}:${path}`;
-}
-
-function identifierValue(value: UIPropValue, label: string, used?: Set<string>): string {
-  const raw =
-    typeof value === "bigint"
-      ? String(value)
-      : typeof value === "number"
-        ? String(value)
-        : stringValue(value);
-  if (raw === null || raw.length === 0 || raw.length > 128)
-    throw new SemanticInputError(`${label} must be bounded`);
-  const normalized = DECIMAL_PATTERN.test(raw) ? String(BigInt(raw)) : hashIdentifier(raw);
-  if (BigInt(normalized) > UINT64_MAX)
-    throw new SemanticInputError(`${label} exceeds unsigned 64-bit range`);
-  if (used !== undefined) {
-    if (used.has(normalized)) throw new SemanticInputError(`duplicate ${label} ${normalized}`);
-    used.add(normalized);
-  }
-  return normalized;
-}
-
-function nodeIdFromSeed(seed: string, used: Set<string>): string {
-  let value = hashIdentifier(seed);
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (!used.has(value)) {
-      used.add(value);
-      return value;
-    }
-    value = String(BigInt(value) === UINT64_MAX ? 2n : BigInt(value) + 1n);
-  }
-  throw new SemanticInputError("stable node ID collision exceeds the retry bound");
-}
-
-function hashIdentifier(value: string): string {
-  let hash = 14_695_981_039_346_656_037n;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= BigInt(value.charCodeAt(index));
-    hash = (hash * 1_099_511_628_211n) & UINT64_MAX;
-  }
-  const normalized = hash === 0n || hash === 1n ? 2n : hash;
-  return String(normalized);
 }
 
 function portalSurfaceId(target: string, state: ProjectionState): string {

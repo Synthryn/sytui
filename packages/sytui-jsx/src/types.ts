@@ -335,14 +335,14 @@ export interface UIPointerRoute {
   readonly button?: "auxiliary" | "primary" | "secondary" | null;
 }
 
-export interface UIActionBinding {
-  readonly actionId?: UIKey;
+/** Action IDs are global; action keys are scoped to the projected node. */
+export type UIActionBinding = Readonly<Partial<Record<"actionId" | "actionKey", UIKey>>> & {
   readonly commandId: string;
   readonly title?: string;
   readonly disabled?: boolean;
   readonly keyboardRoutes?: readonly UIKeyboardRoute[];
   readonly pointerRoutes?: readonly UIPointerRoute[];
-}
+};
 
 export type UIElementKind =
   | "custom-paint"
