@@ -1913,7 +1913,7 @@ mod tests {
 
     #[test]
     fn creates_an_opaque_handle_in_the_active_state() {
-        let session = NativeSession::new();
+        let session = NativeSession::new_headless_handle();
 
         assert!(!session.is_disposed_handle().expect("state lock"));
     }
@@ -1954,7 +1954,7 @@ mod tests {
 
     #[test]
     fn exported_create_and_dispose_surface_round_trips_the_handle() {
-        let session = super::create(None);
+        let session = super::create(Some(super::NativeSessionOptions { headless: Some(true) }));
 
         assert!(!session.is_disposed().expect("new handle state is readable"));
         session.dispose().expect("first disposal succeeds");
@@ -1986,7 +1986,7 @@ mod tests {
 
     #[test]
     fn disposal_is_explicit_and_repeated_disposal_is_typed() {
-        let session = NativeSession::new();
+        let session = NativeSession::new_headless_handle();
 
         session.dispose_handle().expect("first dispose succeeds");
         assert!(session.is_disposed_handle().expect("state lock"));
@@ -3363,6 +3363,7 @@ mod tests {
 
     #[test]
     fn stalled_output_orders_restoration_and_replacement_without_late_output() {
+        let _physical_terminal = NativeSession::lock_physical_terminal_test();
         let output_hook = super::OutputDelayHook::new();
         let restoration_hook = super::RestorationHook::new();
         let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
@@ -3421,7 +3422,7 @@ mod tests {
 
         session.dispose_handle().expect("retry after restoration completion");
         assert!(session.is_disposed_handle().expect("disposed state"));
-        let replacement = NativeSession::with_event_limit(2);
+        let replacement = NativeSession::with_event_limit_and_physical_terminal(2);
         replacement
             .commit_handle(&root_batch(2))
             .expect("terminal ownership hands off after restoration");
@@ -4505,7 +4506,7 @@ mod tests {
 
     #[test]
     fn default_queue_capacity_matches_protocol_limit() {
-        let session = NativeSession::new();
+        let session = NativeSession::new_headless_handle();
 
         for transaction in 1..=u64::from(MAX_PENDING_COMMITS) {
             session.commit_handle(&batch(transaction)).expect("protocol limit is admitted");
