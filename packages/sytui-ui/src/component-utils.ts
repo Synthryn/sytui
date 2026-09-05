@@ -417,9 +417,13 @@ export function dismissBindings(commandId: string, title: string): readonly UIAc
 export function cleanProps(
   props: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
-  const clean: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(props)) {
-    if (value !== undefined) clean[key] = value;
+  const clean: Record<string, unknown> = Object.fromEntries(
+    Object.entries(props).filter(([, value]) => value !== undefined),
+  );
+  for (const symbol of Object.getOwnPropertySymbols(props)) {
+    if (Object.prototype.propertyIsEnumerable.call(props, symbol)) {
+      Reflect.set(clean, symbol, Reflect.get(props, symbol));
+    }
   }
   return clean;
 }

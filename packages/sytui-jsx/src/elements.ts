@@ -227,6 +227,11 @@ function normalizeProps(props: RawProps): Readonly<{ readonly [key: string]: UIP
   if (entries.length > MAX_PROPS) throw new UIInputError("prop count exceeds the supported limit");
   const normalized: { [key: string]: UIPropValue } = {};
   for (const [key, value] of entries) normalized[key] = normalizePropValue(value);
+  for (const symbol of Object.getOwnPropertySymbols(props)) {
+    if (Object.prototype.propertyIsEnumerable.call(props, symbol)) {
+      Reflect.set(normalized, symbol, Reflect.get(props, symbol));
+    }
+  }
   return Object.freeze(normalized);
 }
 
