@@ -8,9 +8,31 @@ Build the native library from the repository root, then run the package tests:
 
 ```sh
 cargo build -p sytui-cabi --locked
-go test ./...
-go test -race ./...
+(
+  cd bindings/go
+  go test -count=1 ./...
+  go test -count=1 -race ./...
+  go vet ./...
+  go test -count=1 -gcflags=all=-d=checkptr=2 ./...
+  GOEXPERIMENT=cgocheck2 go test -count=1 ./...
+)
+npm run test:go:fresh
 ```
+
+The fresh-module smoke creates an isolated module, adds this module through a
+local `replace`, installs and builds its consumer, renders one frame, receives
+its commit event, and closes the native owners. It uses the canonical
+`crates/sytui-cabi/include/sytui_cabi.h` header and the host debug dynamic
+library (`target/debug/libsytui_cabi.dylib` on macOS or
+`target/debug/libsytui_cabi.so` on Linux). This repository-local check does not
+publish the module, certify cross-compilation, or claim Windows support.
+
+| Go target    | Fresh-module check                                                     |
+| ------------ | ---------------------------------------------------------------------- |
+| Native macOS | Available; selects the host `.dylib`                                   |
+| Native Linux | Available; selects the host `.so`                                      |
+| Windows      | Unavailable; no checked cgo import-library layout                      |
+| Cross-target | Unavailable; no C cross-compiler or matching Rust artifact is selected |
 
 `Runtime.OpenSession` creates a headless retained session. Submit an encoded
 semantic mutation batch with `Session.Submit`, then consume commit metadata with
