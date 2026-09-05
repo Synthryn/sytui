@@ -356,7 +356,7 @@ function completeOutput(child, native) {
     input: unsupportedArtifact(unsupported.input),
     error: child.error,
     cancel: unsupportedArtifact(unsupported.cancel),
-    close: unsupportedArtifact(unsupported.close),
+    close: child.close,
     semanticSnapshot: child.semanticSnapshot,
     events: unsupportedArtifact(unsupported.events),
     cellFrame: native.cellFrame,
@@ -556,6 +556,7 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
     if (
       !isRecord(fixture) ||
       !hasExactKeys(fixture, [
+        "close",
         "error",
         "fixtureId",
         "limits",
@@ -594,14 +595,12 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
     }
     const unsupportedFields = Object.keys(fixture.unsupported);
     if (
-      unsupportedFields.length !== 5 ||
-      unsupportedFields.some(
-        (field) => !["cancel", "close", "events", "focus", "input"].includes(field),
-      )
+      unsupportedFields.length !== 4 ||
+      unsupportedFields.some((field) => !["cancel", "events", "focus", "input"].includes(field))
     ) {
       throw new Error("adapter fixture unsupported observables are not explicit");
     }
-    for (const field of ["cancel", "close", "events", "focus", "input"]) {
+    for (const field of ["cancel", "events", "focus", "input"]) {
       if (
         typeof fixture.unsupported[field] !== "string" ||
         fixture.unsupported[field].length === 0 ||
@@ -615,6 +614,7 @@ function validateAdapterPayload(value, fixtures, adapterId, language) {
       "scene",
       "mutation",
       "style",
+      "close",
       "error",
       "semanticSnapshot",
       "version",

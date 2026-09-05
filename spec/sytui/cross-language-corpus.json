@@ -207,6 +207,7 @@
         }
       },
       "fixtureId": "scene-mount",
+      "requiredFields": ["scene", "mutation", "cellFrame"],
       "stimulus": {}
     },
     {
@@ -353,6 +354,7 @@
         }
       },
       "fixtureId": "mutation-update",
+      "requiredFields": ["scene", "mutation", "semanticSnapshot", "cellFrame"],
       "stimulus": {
         "nextText": "updated"
       }
@@ -366,6 +368,7 @@
         }
       },
       "fixtureId": "style-classes",
+      "requiredFields": ["style"],
       "stimulus": {}
     },
     {
@@ -378,6 +381,7 @@
         }
       },
       "fixtureId": "focus-route",
+      "requiredFields": ["focus"],
       "stimulus": {}
     },
     {
@@ -392,6 +396,7 @@
         }
       },
       "fixtureId": "input-keyboard",
+      "requiredFields": ["input"],
       "stimulus": {}
     },
     {
@@ -407,6 +412,7 @@
         }
       },
       "fixtureId": "error-version",
+      "requiredFields": ["error"],
       "stimulus": {}
     },
     {
@@ -418,7 +424,10 @@
         }
       },
       "fixtureId": "cancel-late-event",
-      "stimulus": {}
+      "requiredFields": ["cancel"],
+      "stimulus": {
+        "cancel": true
+      }
     },
     {
       "description": "close a frontend twice while preserving the terminal closed state",
@@ -429,7 +438,10 @@
         }
       },
       "fixtureId": "close-idempotent",
-      "stimulus": {}
+      "requiredFields": ["close"],
+      "stimulus": {
+        "close": true
+      }
     }
   ],
   "revision": "0.3",
@@ -463,7 +475,7 @@
     "limit": {
       "maxRecords": 4097
     },
-    "cancel": true,
-    "close": true
+    "cancel": false,
+    "close": false
   }
 }

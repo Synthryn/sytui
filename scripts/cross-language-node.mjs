@@ -50,7 +50,7 @@ for (const fixture of corpus.fixtures) {
   if (stimulus.cancel) {
     reconciler.dispose();
   }
-  if (stimulus.close) reconciler.dispose();
+  const close = closeSnapshot(reconciler, stimulus.close);
   outputs.push({
     fixtureId: fixture.fixtureId,
     wire: { mutationHexes },
@@ -62,8 +62,8 @@ for (const fixture of corpus.fixtures) {
       focus: "focus routing is owned by Rust; Node exposes no focus API",
       input: "input dispatch is owned by Rust; Node exposes no input API",
       cancel: "cancel observation is owned by Rust; Node exposes no cancellation API",
-      close: "close observation is owned by Rust; Node exposes no session API",
     },
+    close,
     error: errorSnapshot(stimulus),
     semanticSnapshot: semanticSnapshot(result.root, transaction),
     version: wireVersion(),
@@ -121,6 +121,17 @@ function requiredHandle(handles, identity) {
   const value = handles[identity];
   if (typeof value !== "string") fail("Node reconciler omitted retained handle " + identity);
   return value;
+}
+
+function closeSnapshot(reconciler, observe) {
+  const first = reconciler.dispose();
+  if (!observe) return unsupportedArtifact("close was not requested by this fixture");
+  const second = reconciler.dispose();
+  return { idempotent: first === second, state: reconciler.disposed ? "closed" : "open" };
+}
+
+function unsupportedArtifact(reason) {
+  return { unsupported: true, reason };
 }
 
 function styleSnapshot(reconciliations) {

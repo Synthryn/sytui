@@ -61,8 +61,8 @@ def main():
                     "focus": "focus routing is owned by Rust; Python exposes no focus API",
                     "input": "input dispatch is owned by Rust; Python exposes no input API",
                     "cancel": "cancel observation is owned by Rust; Python exposes no cancellation API",
-                    "close": "close observation is owned by Rust; Python exposes no session API",
                 },
+                "close": unsupported_artifact("Python exposes no observable closed session state"),
                 "error": error_snapshot(stimulus),
                 "semanticSnapshot": unsupported_artifact(
                     "Python reconciler exposes no accessibility snapshot API"

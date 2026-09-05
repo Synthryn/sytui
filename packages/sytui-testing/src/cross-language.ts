@@ -65,6 +65,7 @@ export type CrossLanguageExpected = Readonly<Record<string, JsonValue>>;
 export interface CrossLanguageFixture {
   readonly fixtureId: string;
   readonly description: string;
+  readonly requiredFields: readonly CrossLanguageField[];
   readonly stimulus: CrossLanguageStimulus;
   readonly expected: CrossLanguageExpected;
 }
@@ -142,8 +143,11 @@ export interface CrossLanguageDifference {
 
 export interface CrossLanguageFixtureResult {
   readonly fixtureId: string;
+  readonly requiredFields: readonly CrossLanguageField[];
+  readonly status: "passed" | "mismatch" | "failed" | "unavailable" | "unsupported";
   readonly equal: boolean;
   readonly blocked: boolean;
+  readonly unobservedRequiredFields: readonly CrossLanguageField[];
   readonly adapters: readonly CrossLanguageAdapterFixtureResult[];
   readonly differences: readonly CrossLanguageDifference[];
 }
@@ -154,6 +158,8 @@ export interface CrossLanguageReport {
   readonly fixtureCount: number;
   readonly adapterCount: number;
   readonly availableAdapterCount: number;
+  readonly observedFixtureCount: number;
+  readonly unsupportedFixtureCount: number;
   readonly passedFixtureCount: number;
   readonly equal: boolean;
   readonly fixtures: readonly CrossLanguageFixtureResult[];
@@ -197,6 +203,8 @@ export function runCrossLanguageConformance(
   const availableAdapterCount = adapters.filter((adapter) => adapter.available).length;
   const results: CrossLanguageFixtureResult[] = [];
   let passedFixtureCount = 0;
+  let observedFixtureCount = 0;
+  let unsupportedFixtureCount = 0;
 
   for (const fixture of fixtures) {
     const fixtureExpected = canonicalExpected(fixture.expected);
@@ -234,16 +242,22 @@ export function runCrossLanguageConformance(
         ? result
         : Object.freeze({ ...result, status: "mismatch" as const }),
     );
-    const equal =
-      !blocked &&
-      differences.length === 0 &&
-      finalizedAdapters.every((result) => result.status === "passed");
-    if (equal) passedFixtureCount += 1;
+    const unobservedRequiredFields = fixture.requiredFields.filter((field) =>
+      [...outputs.values()].every((output) => output.hashes[field] === null),
+    );
+    if (unobservedRequiredFields.length === 0) observedFixtureCount += 1;
+    else unsupportedFixtureCount += 1;
+    const status = fixtureStatus(blocked, differences, finalizedAdapters, unobservedRequiredFields);
+    const equal = status === "passed";
+    if (status === "passed") passedFixtureCount += 1;
     results.push(
       Object.freeze({
         fixtureId: fixture.fixtureId,
+        requiredFields: fixture.requiredFields,
+        status,
         equal,
         blocked,
+        unobservedRequiredFields: Object.freeze(unobservedRequiredFields),
         adapters: Object.freeze(finalizedAdapters),
         differences: Object.freeze(differences),
       }),
@@ -256,6 +270,8 @@ export function runCrossLanguageConformance(
     fixtureCount: fixtures.length,
     adapterCount: adapters.length,
     availableAdapterCount,
+    observedFixtureCount,
+    unsupportedFixtureCount,
     passedFixtureCount,
     equal: passedFixtureCount === fixtures.length,
     fixtures: results,
@@ -269,6 +285,19 @@ export function runCrossLanguageConformance(
       reportHash: sha256Text(serializeCanonicalJson(reportJson.value)),
     }),
   );
+}
+
+function fixtureStatus(
+  blocked: boolean,
+  differences: readonly CrossLanguageDifference[],
+  adapters: readonly CrossLanguageAdapterFixtureResult[],
+  unobservedRequiredFields: readonly CrossLanguageField[],
+): CrossLanguageFixtureResult["status"] {
+  if (adapters.some((adapter) => adapter.status === "failed")) return "failed";
+  if (differences.length > 0) return "mismatch";
+  if (blocked || adapters.some((adapter) => adapter.status === "unavailable")) return "unavailable";
+  if (unobservedRequiredFields.length > 0) return "unsupported";
+  return "passed";
 }
 
 export function defaultAuthority(): CrossLanguageAuthority {

@@ -189,6 +189,39 @@ describe("cross-language conformance corpus", () => {
     expect(requireReport(accepted)).toMatchObject({ equal: true, passedFixtureCount: 8 });
   });
 
+  it("classifies a named behavior unsupported until a required field is observed", () => {
+    const corpus = readCorpus();
+    const focusFixture = requiredFixture(corpus, "focus-route");
+    const result = runCrossLanguageConformance(
+      [
+        {
+          adapterId: "rust",
+          language: "rust",
+          available: true,
+          unsupportedFields: ["focus"],
+          run: (fixture) => ({
+            ...expectedOutput(fixture.expected),
+            focus: { unsupported: true, reason: "no focus snapshot API" },
+          }),
+        },
+      ],
+      [focusFixture],
+      { authority: corpus.authority },
+    );
+    const report = requireReport(result);
+
+    expect(report).toMatchObject({
+      equal: false,
+      observedFixtureCount: 0,
+      passedFixtureCount: 0,
+      unsupportedFixtureCount: 1,
+    });
+    expect(report.fixtures[0]).toMatchObject({
+      status: "unsupported",
+      unobservedRequiredFields: ["focus"],
+    });
+  });
+
   it("keeps unavailable toolchains visible and never calls their runner", () => {
     const corpus = readCorpus();
     const unavailable: CrossLanguageAdapter = {
@@ -377,6 +410,15 @@ function readCorpus(): CrossLanguageCorpus {
   const result = validateCrossLanguageCorpus(parsed);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function requiredFixture(
+  corpus: CrossLanguageCorpus,
+  fixtureId: string,
+): CrossLanguageCorpus["fixtures"][number] {
+  const fixture = corpus.fixtures.find((candidate) => candidate.fixtureId === fixtureId);
+  if (fixture === undefined) throw new Error(`missing fixture ${fixtureId}`);
+  return fixture;
 }
 
 function requireReport(

@@ -12,6 +12,7 @@ import {
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { validateNativeFrameShape } from "./cross-language-frame-validation.ts";
+import { isLanguage, validFields } from "./cross-language-field-validation.ts";
 import {
   CROSS_LANGUAGE_CORPUS_REVISION,
   CROSS_LANGUAGE_FIELDS,
@@ -23,7 +24,6 @@ import {
   type CrossLanguageExpected,
   type CrossLanguageField,
   type CrossLanguageFixture,
-  type CrossLanguageName,
   type CrossLanguageStimulus,
 } from "./cross-language.ts";
 import type { ScenarioRunnerResult } from "./types.ts";
@@ -81,7 +81,15 @@ export function validateCrossLanguageCorpus(
   const fixtureIds = new Set<string>();
   for (const fixtureValue of candidate.fixtures) {
     if (!isRecord(fixtureValue)) return malformedCorpus("fixture must be an object");
-    if (!hasExactKeys(fixtureValue, ["description", "expected", "fixtureId", "stimulus"])) {
+    if (
+      !hasExactKeys(fixtureValue, [
+        "description",
+        "expected",
+        "fixtureId",
+        "requiredFields",
+        "stimulus",
+      ])
+    ) {
       return malformedCorpus("fixture contains unknown or missing fields");
     }
     const fixtureId = fixtureValue.fixtureId;
@@ -102,9 +110,18 @@ export function validateCrossLanguageCorpus(
     if (!stimulus.ok) return stimulus;
     const expected = mergeExpected(defaults.value, fixtureValue.expected);
     if (!expected.ok) return expected;
+    const requiredFields = validFields(fixtureValue.requiredFields, false);
+    if (requiredFields === null)
+      return malformedCorpus(`fixture ${fixtureId} has invalid required fields`);
     fixtureIds.add(fixtureId);
     fixtures.push(
-      Object.freeze({ fixtureId, description, stimulus: stimulus.value, expected: expected.value }),
+      Object.freeze({
+        fixtureId,
+        description,
+        requiredFields,
+        stimulus: stimulus.value,
+        expected: expected.value,
+      }),
     );
   }
 
@@ -210,6 +227,9 @@ export function validateFixtures(
     if (!stimulus.ok) return stimulus;
     const expected = canonicalExpected(fixture.expected);
     if (!expected.ok) return expected;
+    if (validFields(fixture.requiredFields, false) === null) {
+      return malformedCorpus(`fixture ${fixture.fixtureId} has invalid required fields`);
+    }
     seen.add(fixture.fixtureId);
   }
   return scenarioSuccess(null);
@@ -232,15 +252,7 @@ export function validateAdapters(
       return malformedCorpus("adapter IDs must be unique bounded strings");
     }
     if (!isLanguage(adapter.language)) return malformedCorpus("adapter language is unsupported");
-    if (
-      adapter.available &&
-      (!Array.isArray(adapter.unsupportedFields) ||
-        adapter.unsupportedFields.length > CROSS_LANGUAGE_FIELDS.length ||
-        new Set(adapter.unsupportedFields).size !== adapter.unsupportedFields.length ||
-        adapter.unsupportedFields.some(
-          (field) => !(CROSS_LANGUAGE_FIELDS as readonly unknown[]).includes(field),
-        ))
-    ) {
+    if (adapter.available && validFields(adapter.unsupportedFields, true) === null) {
       return malformedCorpus(`adapter ${adapter.adapterId} has invalid unsupported fields`);
     }
     if (
@@ -786,10 +798,6 @@ function visitBoundedJson(
   } finally {
     active.delete(value);
   }
-}
-
-function isLanguage(value: unknown): value is CrossLanguageName {
-  return value === "rust" || value === "node" || value === "python" || value === "go";
 }
 
 function sameRevision(
