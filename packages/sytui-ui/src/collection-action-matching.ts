@@ -1,5 +1,5 @@
 import type { UIKey } from "@sytui/jsx";
-import { collectionActionIdForNode } from "./component-utils.ts";
+import { collectionActionIdForNode, collectionActionKey } from "./component-utils.ts";
 
 export function collectionActionMatches(
   actionId: string,
@@ -9,6 +9,15 @@ export function collectionActionMatches(
   index: number,
   phase: "select" | "toggle" | "expand" | "collapse" | "sort" = "select",
 ): boolean {
+  if (
+    nodeId !== undefined &&
+    matchesActionId(
+      actionId,
+      nodeScopedActionId(nodeId, collectionActionKey(collection, itemId, index, phase)),
+    )
+  ) {
+    return true;
+  }
   if (
     matchesActionId(actionId, collectionActionIdForNode(nodeId, collection, itemId, index, phase))
   ) {
@@ -21,6 +30,12 @@ export function collectionActionMatches(
       collectionActionIdForNode(undefined, collection, itemId, index, phase),
     )
   );
+}
+
+function nodeScopedActionId(nodeId: UIKey, actionKey: UIKey): string {
+  const nodeIdentity = canonicalIdentifier(String(nodeId));
+  const keyIdentity = canonicalIdentifier(String(actionKey));
+  return canonicalIdentifier(`action:${nodeIdentity}:key:${keyIdentity}`);
 }
 
 function matchesActionId(received: string, raw: string): boolean {

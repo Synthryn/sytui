@@ -1,6 +1,12 @@
 import type { UIChild, UIElement, UIKey } from "@sytui/jsx";
 
-import { collectionActionId, sameKey, scopedElement, scopedNodeId } from "./component-utils.ts";
+import {
+  collectionActionId,
+  collectionActionKey,
+  sameKey,
+  scopedElement,
+  scopedNodeId,
+} from "./component-utils.ts";
 import { boundedTableCount } from "./composite-window.ts";
 import { responsiveMode } from "./catalogue/shell-policy.ts";
 import type { matchingSelectionSnapshot } from "./controllers.ts";
@@ -164,6 +170,14 @@ export function dataGridRowActionId(
   return ownerId === undefined
     ? undefined
     : collectionActionId(ownerId, "data-grid-row", rowId, index);
+}
+
+export function dataGridRowActionKey(
+  ownerId: UIKey | undefined,
+  rowId: UIKey | undefined,
+  index: number,
+): UIKey | undefined {
+  return ownerId === undefined ? collectionActionKey("data-grid-row", rowId, index) : undefined;
 }
 
 export function resolveDataGridRenderColumns(

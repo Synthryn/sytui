@@ -6,9 +6,11 @@ import {
   RichText,
   Stack,
   Text,
+  SelectionController,
   createActionRegistry,
   createDataGridColumnModel,
   dataGridColumnIdForAction,
+  selectionIndexForAction,
   type DataGridColumnDefinition,
   type DataGridColumnModel,
   type DataGridProps,
@@ -98,6 +100,31 @@ function resizeDataGridAction(
   const columnId = dataGridColumnIdForAction(context, columns);
   model.resize(columnId ?? "", context);
   return columnId;
+}
+
+function selectDataGridAction(
+  controller: SelectionController,
+  context: UIActionContext,
+): number | undefined {
+  const index = selectionIndexForAction(controller.snapshot, context.actionId, context.nodeId);
+  const selectedId = index === undefined ? null : (controller.snapshot.items[index]?.id ?? null);
+  controller.setState({ selectedId });
+  return index;
+}
+
+function requiredIdentity(identities: ReturnType<typeof dataGridColumnIdentities>, index: number) {
+  const identity = identities[index];
+  if (identity === undefined) throw new Error(`missing grid identity ${String(index)}`);
+  return identity;
+}
+
+function requiredRowNode(scene: ReturnType<typeof projectUi>, index: number) {
+  const rows = scene.nodes.filter(
+    (node) => node.semantics?.role === "row" && node.semantics.name === "row one",
+  );
+  const row = rows[index];
+  if (row === undefined) throw new Error(`missing grid row ${String(index)}`);
+  return row;
 }
 
 describe("@sytui/ui DataGrid", () => {
@@ -190,7 +217,7 @@ describe("@sytui/ui DataGrid", () => {
     });
   });
 
-  it("keeps id-less instance and column identities stable with fresh props", () => {
+  it("keeps id-less actions resolvable after fresh-props reorder and hiding", async () => {
     const columns: readonly DataGridColumnDefinition[] = [
       { id: "name", label: "Name", width: 5, resizable: true },
       { id: "state", label: "State", width: 5, resizable: true },
@@ -244,6 +271,65 @@ describe("@sytui/ui DataGrid", () => {
     expect(initialNames[0]?.headerId).not.toBe(initialNames[1]?.headerId);
     expect(initialNames[0]?.resize.actionId).not.toBe(initialNames[1]?.resize.actionId);
     expect(updated.nodes.some((node) => node.semantics?.name === "State")).toBe(false);
+
+    const firstOwner = requiredIdentity(updatedOwners, 0);
+    const secondOwner = requiredIdentity(updatedOwners, 1);
+    const firstRow = requiredRowNode(updated, 0);
+    const secondRow = requiredRowNode(updated, 1);
+    const firstSelection = new SelectionController({ items: [{ id: "one", label: "one" }] });
+    const secondSelection = new SelectionController({ items: [{ id: "one", label: "one" }] });
+    let firstSort: string | undefined;
+    let secondSort: string | undefined;
+    let firstResize: string | undefined;
+    let secondResize: string | undefined;
+    let firstRowIndex: number | undefined;
+    let secondRowIndex: number | undefined;
+    const firstActions = createActionRegistry();
+    const secondActions = createActionRegistry();
+    firstActions.register("data-grid.sort", (context) => {
+      firstSort = dataGridColumnIdForAction(context, columns);
+    });
+    secondActions.register("data-grid.sort", (context) => {
+      secondSort = dataGridColumnIdForAction(context, columns);
+    });
+    firstActions.register("data-grid.column.resize", (context) => {
+      firstResize = resizeDataGridAction(firstModel, columns, context);
+    });
+    secondActions.register("data-grid.column.resize", (context) => {
+      secondResize = resizeDataGridAction(secondModel, columns, context);
+    });
+    firstActions.register("data-grid.select", (context) => {
+      firstRowIndex = selectDataGridAction(firstSelection, context);
+    });
+    secondActions.register("data-grid.select", (context) => {
+      secondRowIndex = selectDataGridAction(secondSelection, context);
+    });
+
+    await firstActions.dispatch(updated, firstOwner.headerId, { kind: "keyboard", key: "Enter" });
+    await secondActions.dispatch(updated, secondOwner.headerId, {
+      kind: "keyboard",
+      key: "Enter",
+    });
+    await firstActions.dispatch(updated, firstOwner.handleId, {
+      kind: "keyboard",
+      key: "ArrowRight",
+    });
+    await secondActions.dispatch(updated, secondOwner.handleId, {
+      kind: "keyboard",
+      key: "ArrowRight",
+    });
+    await firstActions.dispatch(updated, firstRow.id, { kind: "keyboard", key: "Enter" });
+    await secondActions.dispatch(updated, secondRow.id, { kind: "keyboard", key: "Enter" });
+
+    expect({ firstSort, secondSort, firstResize, secondResize }).toEqual({
+      firstSort: "owner",
+      secondSort: "owner",
+      firstResize: "owner",
+      secondResize: "owner",
+    });
+    expect({ firstRowIndex, secondRowIndex }).toEqual({ firstRowIndex: 0, secondRowIndex: 0 });
+    expect(firstSelection.snapshot.selectedId).toBe("one");
+    expect(secondSelection.snapshot.selectedId).toBe("one");
   });
 
   it("scopes two id-less grids with matching columns to separate renderer instances", () => {

@@ -1,6 +1,6 @@
 import { View as NativeView, type UIElement, type UIKey } from "@sytui/jsx";
 
-import { actionBindings, cellLayout, cleanProps } from "./component-utils.ts";
+import { actionBindings, cellLayout, cleanProps, collectionActionKey } from "./component-utils.ts";
 import {
   cells,
   mergeInteraction,
@@ -67,6 +67,9 @@ function dataGridHeaderCell(
               surfaceDisabled,
               ["Enter", " "],
               id === undefined ? undefined : dataGridColumnActionId(id, column.id, "sort"),
+              id === undefined
+                ? collectionActionKey("data-grid-column", column.id, column.sourceIndex, "sort")
+                : undefined,
             ),
           }
         : {}),
@@ -88,6 +91,9 @@ function dataGridHeaderCell(
             surfaceDisabled,
             ["Enter", " "],
             id === undefined ? undefined : dataGridColumnActionId(id, column.id, "sort"),
+            id === undefined
+              ? collectionActionKey("data-grid-column", column.id, column.sourceIndex, "sort")
+              : undefined,
           ),
         }
       : {}),

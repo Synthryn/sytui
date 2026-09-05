@@ -72,6 +72,7 @@ import {
   dataGridLifecycleState,
   dataGridNeedsStacking,
   dataGridRowActionId,
+  dataGridRowActionKey,
   dataGridStateFromProps,
   resolveDataGridRenderColumns,
   selectedDataGridRowLabel,
@@ -632,6 +633,7 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
             disabled,
             ["Enter", " "],
             dataGridRowActionId(ownerId, rowKey, index),
+            dataGridRowActionKey(ownerId, rowKey, index),
           ),
           ...(navigation && enabledCount > 0 && index === activeIndex
             ? selectionNavigationBindings(label, disabled)

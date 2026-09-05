@@ -672,7 +672,7 @@ function actionBindings(
       throw new SemanticInputError("bindings require a stable command ID");
     }
     const actionId = identifierValue(
-      source.actionId ?? `action:${nodeIdentifier}:${commandId}:${index}`,
+      actionIdentifierSource(source, nodeIdentifier, commandId, index),
       "action ID",
       state.usedActionIds,
     );
@@ -688,6 +688,18 @@ function actionBindings(
     );
   }
   return Object.freeze(result);
+}
+
+function actionIdentifierSource(
+  source: Readonly<Record<string, UIPropValue>>,
+  nodeIdentifier: string,
+  commandId: string,
+  index: number,
+): UIPropValue {
+  if (source.actionId !== undefined) return source.actionId;
+  if (source.actionKey === undefined) return `action:${nodeIdentifier}:${commandId}:${index}`;
+  const actionKey = identifierValue(source.actionKey, "action key");
+  return `action:${nodeIdentifier}:key:${actionKey}`;
 }
 
 function routeKeys(

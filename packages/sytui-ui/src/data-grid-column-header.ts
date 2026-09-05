@@ -17,6 +17,7 @@ import {
 import {
   cleanProps,
   boundedComponentId,
+  collectionActionKey,
   collectionActionIdForNode,
   scopedElement,
 } from "./component-utils.ts";
@@ -183,6 +184,15 @@ function columnResizeHandle(options: {
       : dataGridColumnActionId(options.handleId, options.columnId, "resize");
   const binding = createActionBinding({
     ...(actionId === undefined ? {} : { actionId }),
+    ...(options.handleId === undefined
+      ? {
+          actionKey: collectionActionKey(
+            "data-grid-column-resize",
+            options.columnId,
+            options.sourceIndex,
+          ),
+        }
+      : {}),
     commandId: options.commandId,
     title: `resize ${options.label} by ${String(step)} cells`,
     disabled: options.disabled,
