@@ -431,6 +431,28 @@ void test("allows only known diagnostic capture test dimensions", () => {
   }
 });
 
+void test("allows pixel-surface cell geometry without allowing a retired export", () => {
+  const widthName = ["cell", "Width"].join("");
+  const files = [
+    "pixel-surface-authority.ts",
+    "pixel-surface-types.ts",
+    "pixel-surface-validation.ts",
+  ];
+  const contents = new Map(
+    files.map((fileName) => [
+      `package/dist/${fileName.replace(/\.ts$/u, ".js")}`,
+      readFileSync(join(ROOT, "packages/sytui-core/src", fileName), "utf8"),
+    ]),
+  );
+  assert.doesNotThrow(() => assertPackedRemoval("@sytui/core", new Set(contents.keys()), contents));
+
+  contents.set("package/dist/pixel-surface-authority.js", `export const ${widthName} = 1;\n`);
+  assert.throws(
+    () => assertPackedRemoval("@sytui/core", new Set(contents.keys()), contents),
+    /removed symbol/u,
+  );
+});
+
 void test("distinguishes semantic UI layout modules from the retired core module", () => {
   const solveLayoutName = ["solve", "Layout"].join("");
   const files = new Set(["package/dist/layout.js", "package/dist/layout-primitives.js"]);

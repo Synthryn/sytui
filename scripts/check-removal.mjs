@@ -258,6 +258,17 @@ const DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES = Object.freeze([
   /^\s*\{\s*cellHeight:\s*\d+,\s*cellWidth:\s*\d+,\s*columns:\s*\d+,\s*rows:\s*\d+,\s*truncated:\s*(?:true|false)\s*\},?\s*$/u,
   /^\s*cellWidth:\s*dimensions\.cellWidth,\s*$/u,
 ]);
+const PIXEL_SURFACE_CELL_WIDTH_PATH =
+  /(?:^|\/)(?:packages\/sytui-core\/src\/pixel-surface-(?:authority|types|validation)|packages\/sytui-host-node\/(?:src\/(?:native-pixel-surface-private|pixel-surface)|test\/pixel-surface(?:-native-artifact)?\.test)|package\/dist\/(?:pixel-surface-(?:authority|types|validation)|native-pixel-surface-private|pixel-surface))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts)$/u;
+const PIXEL_SURFACE_CELL_WIDTH_LINES = Object.freeze([
+  /^\s*readonly\s+cellWidth:\s*number;?\s*$/u,
+  /^\s*["']cellWidth["'],?\s*$/u,
+  /^\s*const\s+cellWidth\s*=\s*geometryDimension\(value,\s*["']cellWidth["']\);?\s*$/u,
+  /^\s*columns\s*\*\s*cellWidth\s*!==\s*windowWidth\s*(?:\|\|)?\s*$/u,
+  /^\s*left\.cellWidth\s*===\s*right\.cellWidth\s*(?:&&)?\s*$/u,
+  /^\s*cellWidth(?::\s*(?:\d+|request\.cellWidth))?,?\s*$/u,
+  /^\s*\[["']geometry["'],\s*\{\s*cellWidth:\s*\d+,\s*windowWidth:\s*\d+\s*\}\],?\s*$/u,
+]);
 const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // These names belong to retained semantic packages, not retired modules.
   // Keep each exception exact so copied engine modules still fail through the
@@ -379,12 +390,28 @@ function isDiagnosticCellWidthReference(path, text, index) {
   return DIAGNOSTIC_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
 }
 
+function isPixelSurfaceCellWidthReference(path, text, index) {
+  const normalizedPath = path.replaceAll("\\", "/");
+  if (!PIXEL_SURFACE_CELL_WIDTH_PATH.test(normalizedPath)) return false;
+  const line = lineAt(text, index);
+  if (/\b(?:import|export|from|require|createRequire|new\s+URL|resolve)\b/u.test(line)) {
+    return false;
+  }
+  return PIXEL_SURFACE_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
+}
+
 function hasUnallowedSymbol(path, text, symbol) {
   const pattern = new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "gu");
   let match;
   while ((match = pattern.exec(text)) !== null) {
     if (!isRemovalAssertionReference(path, text, match.index)) {
-      if (!(symbol === "cellWidth" && isDiagnosticCellWidthReference(path, text, match.index))) {
+      if (
+        !(
+          symbol === "cellWidth" &&
+          (isDiagnosticCellWidthReference(path, text, match.index) ||
+            isPixelSurfaceCellWidthReference(path, text, match.index))
+        )
+      ) {
         return true;
       }
     }
@@ -512,7 +539,8 @@ function assertLegacyPackedRemoval(name, files, contents) {
   if (contents instanceof Map) {
     for (const [path, value] of contents) {
       if (!ARCHIVE_TEXT_FILE.test(path) || typeof value !== "string") continue;
-      const sourcePath = name === "@sytui/core" ? "@sytui/core" : path;
+      const sourcePath =
+        name === "@sytui/core" && !PIXEL_SURFACE_CELL_WIDTH_PATH.test(path) ? "@sytui/core" : path;
       for (const violation of legacySourceViolations(sourcePath, value, {
         allowRelative: name === "@sytui/core",
       })) {
