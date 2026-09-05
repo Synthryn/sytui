@@ -253,65 +253,65 @@ fn build_layout_composite(
     let mut materialized_frame_bytes = 0_usize;
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
-        let Some(visibility) = *visibility else {
-            continue;
-        };
-        let Some(content_clip) = visibility.visible_bounds() else { continue };
-        if content_clip.width == 0
-            || content_clip.height == 0
-            || placement.content_rect.width == 0
-            || placement.content_rect.height == 0
-        {
+        if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
         let layer = if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
         let Some(node) = retained_paint_source(state, placement)? else {
             continue;
         };
+        let background = crate::render::compact_background_style_for_node(node);
         if placement.is_overlay {
-            let Some(text) = text_for_node(node) else {
-                continue;
-            };
-            if text.is_empty() {
-                continue;
-            }
-            let key = overlay_paint_key(node, placement, options.profile)?;
-            let plan = overlay_plans.get(&key).ok_or_else(|| {
-                FramePipelineError::Engine(EngineError::internal(
-                    "overlay paint plan disappeared during frame build",
-                ))
-            })?;
-            let frame = if let Some(frame) = overlay_frames.get(&key) {
-                frame.clone()
-            } else {
-                let run = text_run_for_node(node, text)?;
-                let buffer = TextRunBuffer::new(&[run], options.profile)?;
-                let frame = buffer.layout_with_row_limit(
-                    plan.width,
-                    TextLayoutOptions::default(),
-                    plan.max_rows,
-                )?;
-                materialized_frame_bytes = materialized_frame_bytes
-                    .checked_add(frame.memory_bytes())
-                    .ok_or_else(|| {
-                        FramePipelineError::Engine(EngineError::invalid_input(
-                            "overlay paint resident-byte accounting overflowed",
-                        ))
-                    })?;
-                if metadata_bytes
-                    .checked_add(materialized_frame_bytes)
-                    .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
-                {
-                    return Err(overlay_memory_limit_error(
-                        metadata_bytes.saturating_add(materialized_frame_bytes),
-                    ));
+            let text = visibility.and_then(|_| {
+                text_for_node(node).filter(|text| {
+                    !text.is_empty()
+                        && placement.content_rect.width != 0
+                        && placement.content_rect.height != 0
+                })
+            });
+            let frame = if let Some(text) = text {
+                let key = overlay_paint_key(node, placement, options.profile)?;
+                let plan = overlay_plans.get(&key).ok_or_else(|| {
+                    FramePipelineError::Engine(EngineError::internal(
+                        "overlay paint plan disappeared during frame build",
+                    ))
+                })?;
+                if let Some(frame) = overlay_frames.get(&key) {
+                    frame.clone()
+                } else {
+                    let run = text_run_for_node(node, text)?;
+                    let buffer = TextRunBuffer::new(&[run], options.profile)?;
+                    let frame = buffer.layout_with_row_limit(
+                        plan.width,
+                        TextLayoutOptions::default(),
+                        plan.max_rows,
+                    )?;
+                    materialized_frame_bytes = materialized_frame_bytes
+                        .checked_add(frame.memory_bytes())
+                        .ok_or_else(|| {
+                            FramePipelineError::Engine(EngineError::invalid_input(
+                                "overlay paint resident-byte accounting overflowed",
+                            ))
+                        })?;
+                    if metadata_bytes
+                        .checked_add(materialized_frame_bytes)
+                        .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
+                    {
+                        return Err(overlay_memory_limit_error(
+                            metadata_bytes.saturating_add(materialized_frame_bytes),
+                        ));
+                    }
+                    overlay_frames.insert(key, frame.clone());
+                    frame
                 }
-                overlay_frames.insert(key, frame.clone());
-                frame
+            } else if background.is_some() {
+                empty_surface_frame(options.profile)?
+            } else {
+                continue;
             };
-            surfaces.push(surface_for_frame(frame, placement, visibility, layer));
+            surfaces.push(surface_for_frame(frame, placement, *visibility, layer, background));
         } else if let Some(surface) =
-            materialize_surface_for_node(node, placement, visibility, layer, options.profile)?
+            materialize_surface_for_node(node, placement, *visibility, layer, options.profile)?
         {
             surfaces.push(surface);
         }
@@ -608,15 +608,33 @@ fn materialization_rows(
 fn materialize_surface_for_node(
     node: &crate::node::RetainedNode,
     placement: &crate::layout::LayoutPlacement,
-    visibility: crate::CrossPlaneLogicalVisibility,
+    visibility: Option<crate::CrossPlaneLogicalVisibility>,
     layer: VisualLayer,
     profile: UnicodeProfile,
 ) -> Result<Option<PaintSurface>, FramePipelineError> {
-    let Some(text) = text_for_node(node) else {
-        return Ok(None);
+    let background = crate::render::compact_background_style_for_node(node);
+    let Some(text) = visibility.and_then(|_| text_for_node(node).filter(|text| !text.is_empty()))
+    else {
+        return background.map_or(Ok(None), |background| {
+            Ok(Some(surface_for_frame(
+                empty_surface_frame(profile)?,
+                placement,
+                visibility,
+                layer,
+                Some(background),
+            )))
+        });
     };
-    if text.is_empty() {
-        return Ok(None);
+    if placement.content_rect.width == 0 || placement.content_rect.height == 0 {
+        return background.map_or(Ok(None), |background| {
+            Ok(Some(surface_for_frame(
+                empty_surface_frame(profile)?,
+                placement,
+                visibility,
+                layer,
+                Some(background),
+            )))
+        });
     }
     let width = usize::try_from(placement.content_rect.width).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input(
@@ -643,7 +661,13 @@ fn materialize_surface_for_node(
     } else {
         buffer.layout(width, layout_options)?
     };
-    Ok(Some(surface_for_frame(frame, placement, visibility, layer)))
+    Ok(Some(surface_for_frame(frame, placement, visibility, layer, background)))
+}
+
+fn empty_surface_frame(profile: UnicodeProfile) -> Result<TextFrame, FramePipelineError> {
+    let run = TextRun::new(String::new(), TextStyle::default())?;
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    Ok(buffer.layout(1, TextLayoutOptions::default())?)
 }
 
 pub(crate) fn text_run_for_node(
@@ -815,13 +839,27 @@ fn input_offset(
 fn surface_for_frame(
     frame: TextFrame,
     placement: &crate::layout::LayoutPlacement,
-    visibility: crate::CrossPlaneLogicalVisibility,
+    visibility: Option<crate::CrossPlaneLogicalVisibility>,
     layer: VisualLayer,
+    background: Option<TextStyle>,
 ) -> PaintSurface {
-    PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
-        .with_z_index(placement.z_index)
-        .with_origin(placement.content_rect.x, placement.content_rect.y)
-        .with_logical_visibility(visibility)
+    let mut surface =
+        PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
+            .with_z_index(placement.z_index)
+            .with_origin(placement.content_rect.x, placement.content_rect.y);
+    if let Some(visibility) = visibility {
+        surface = surface.with_logical_visibility(visibility);
+    }
+    match background {
+        Some(style) => {
+            let surface = surface.with_background(placement.rect, style);
+            match placement.clipped_rect {
+                Some(clip) => surface.with_background_clip(clip.into()),
+                None => surface,
+            }
+        }
+        None => surface,
+    }
 }
 
 pub(crate) fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {

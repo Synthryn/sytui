@@ -200,6 +200,7 @@ function assertPtyResult(scenario, result) {
   assert.match(visible, /viewport 80x24/u);
   assert.match(visible, /resize 40x8/u);
   assert.ok((visible.match(/enter/gu)?.length ?? 0) >= 2, "input action did not reach the app");
+  assert.ok(output.includes("\u001b[0;39;48;5;4m  "), "card padding was not background-filled");
   assert.ok(output.includes(ALT_SCREEN_SETUP), "missing alternate-screen setup");
   const setupSequences = ["\u001b[?25l"];
   const teardownSequences = ["\u001b[?25h", "\u001b[?1049l"];
@@ -357,7 +358,7 @@ async function loadNodePty() {
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],
       {
         cols: 1,
-        env: { ...process.env, TERM: "xterm-256color" },
+        env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color" },
         name: "xterm-256color",
         rows: 1,
       },
@@ -426,7 +427,7 @@ function runWithNodePty(module, scenario) {
       {
         cols: 80,
         cwd: EXAMPLE_ROOT,
-        env: { ...process.env, TERM: "xterm-256color" },
+        env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color" },
         name: "xterm-256color",
         rows: 24,
       },
@@ -511,7 +512,7 @@ function runWithExpect(scenario) {
   const result = spawnSync("expect", ["-c", expectScript(scenario)], {
     cwd: EXAMPLE_ROOT,
     encoding: "utf8",
-    env: { ...process.env, TERM: "xterm-256color" },
+    env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color" },
     maxBuffer: 256 * 1024,
     timeout: TIMEOUT_MS,
     killSignal: "SIGKILL",
@@ -528,7 +529,7 @@ function runWithScript(scenario) {
   return new Promise((resolve) => {
     const child = spawn("script", scriptArguments(scenario), {
       cwd: EXAMPLE_ROOT,
-      env: { ...process.env, TERM: "xterm-256color" },
+      env: { ...process.env, NO_COLOR: "", TERM: "xterm-256color" },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let stdout = "";

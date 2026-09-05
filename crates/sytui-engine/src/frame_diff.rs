@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, fmt};
 use crate::{CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle};
 
 /// Maximum number of operations admitted in one frame diff.
-pub const MAX_FRAME_DIFF_OPERATIONS: usize = crate::MAX_SCREEN_CELLS;
+pub const MAX_FRAME_DIFF_OPERATIONS: usize = crate::MAX_SCREEN_CELLS.saturating_mul(2);
 
 /// A materialized glyph patch carried by one diff operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,6 +37,19 @@ pub struct SpanReplacement {
     pub new: Option<SpanPatch>,
 }
 
+/// One contiguous run of empty cells repainted with a retained style.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StyleSpanReplacement {
+    /// Row containing the styled empty cells.
+    pub row: usize,
+    /// First styled column.
+    pub column: usize,
+    /// Number of contiguous cells to repaint.
+    pub width: usize,
+    /// New style identity, or the default style when clearing an old fill.
+    pub style: TextStyle,
+}
+
 /// One ordered screen-diff operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DiffOperation {
@@ -44,6 +57,8 @@ pub enum DiffOperation {
     Resize { columns: usize, rows: usize },
     /// Replace one complete grapheme span.
     ReplaceSpan(SpanReplacement),
+    /// Repaint one contiguous run of cells without manufacturing glyphs.
+    ReplaceStyle(StyleSpanReplacement),
 }
 
 /// A deterministic screen diff.
@@ -147,7 +162,68 @@ pub fn diff_frames(
         }
     }
 
+    collect_style_replacements(previous.filter(|_| !resized), next, &mut operations)?;
+    let first_change = usize::from(resized);
+    operations[first_change..].sort_by_key(|operation| match operation {
+        DiffOperation::Resize { .. } => (0, 0, 0),
+        DiffOperation::ReplaceSpan(replacement) => (replacement.row, replacement.column, 0),
+        DiffOperation::ReplaceStyle(replacement) => (replacement.row, replacement.column, 1),
+    });
+
     Ok(FrameDiff { columns, rows, operations })
+}
+
+fn collect_style_replacements(
+    previous: Option<&ScreenBuffer>,
+    next: &ScreenBuffer,
+    operations: &mut Vec<DiffOperation>,
+) -> Result<(), FrameDiffError> {
+    for row in 0..next.rows() {
+        let mut column = 0;
+        while column < next.columns() {
+            let Some(style) = changed_empty_style(previous, next, row, column) else {
+                column = column.saturating_add(1);
+                continue;
+            };
+            let start = column;
+            column = column.saturating_add(1);
+            while column < next.columns()
+                && changed_empty_style(previous, next, row, column) == Some(style)
+            {
+                column = column.saturating_add(1);
+            }
+            operations.push(DiffOperation::ReplaceStyle(StyleSpanReplacement {
+                row,
+                column: start,
+                width: column.saturating_sub(start),
+                style,
+            }));
+            if operations.len() > MAX_FRAME_DIFF_OPERATIONS {
+                return Err(FrameDiffError::OperationLimitExceeded {
+                    actual: operations.len(),
+                    maximum: MAX_FRAME_DIFF_OPERATIONS,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn changed_empty_style(
+    previous: Option<&ScreenBuffer>,
+    next: &ScreenBuffer,
+    row: usize,
+    column: usize,
+) -> Option<TextStyle> {
+    let next = next.cell(row, column)?;
+    if next.role() != CellRole::Empty {
+        return None;
+    }
+    let previous = previous
+        .and_then(|screen| screen.cell(row, column))
+        .filter(|cell| cell.role() == CellRole::Empty)
+        .map_or_else(TextStyle::default, crate::ScreenCell::style);
+    (previous != next.style()).then_some(next.style())
 }
 
 fn collect_span_starts(screen: &ScreenBuffer, starts: &mut BTreeSet<(usize, usize)>) {

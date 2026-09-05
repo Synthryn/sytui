@@ -6,7 +6,12 @@
 
 use std::fmt;
 
-use crate::{CursorLocation, LayoutRect, ScreenBuffer, ScreenBufferError, TextFrame, VisualLayer};
+use crate::{
+    CursorLocation, LayoutRect, ScreenBuffer, ScreenBufferError, TextFrame, TextStyle, VisualLayer,
+};
+
+/// Maximum admitted background overdraw relative to the destination viewport.
+pub const MAX_COMPOSITE_BACKGROUND_OVERDRAW: usize = 8;
 
 /// A bounded clip in terminal-cell coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,6 +49,13 @@ impl From<LayoutRect> for CompositeClip {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct SurfaceBackground {
+    bounds: LayoutRect,
+    clip: Option<CompositeClip>,
+    style: TextStyle,
+}
+
 /// One retained paint surface. Portals and overlays use the same surface
 /// contract, with their visual layer and paint order determining precedence.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -52,6 +64,7 @@ pub struct PaintSurface {
     clip: Option<CompositeClip>,
     visibility: Option<crate::CrossPlaneLogicalVisibility>,
     mask: Option<crate::CrossPlaneClipMask>,
+    background: Option<SurfaceBackground>,
     empty: bool,
     layer: VisualLayer,
     z_index: i32,
@@ -69,6 +82,7 @@ impl PaintSurface {
             clip: None,
             visibility: None,
             mask: None,
+            background: None,
             empty: false,
             layer,
             z_index: 0,
@@ -169,6 +183,22 @@ impl PaintSurface {
         self
     }
 
+    /// Paint a style behind this surface's text across absolute cell bounds.
+    #[must_use]
+    pub const fn with_background(mut self, bounds: LayoutRect, style: TextStyle) -> Self {
+        self.background = Some(SurfaceBackground { bounds, clip: None, style });
+        self
+    }
+
+    /// Clip the background independently from this surface's content.
+    #[must_use]
+    pub const fn with_background_clip(mut self, clip: CompositeClip) -> Self {
+        if let Some(background) = &mut self.background {
+            background.clip = Some(clip);
+        }
+        self
+    }
+
     /// Return the materialized frame owned by this surface.
     #[must_use]
     pub const fn frame(&self) -> &TextFrame {
@@ -264,6 +294,8 @@ pub enum CompositorError {
     FrameDimensions { columns: usize, rows: usize },
     /// A clip rectangle overflows its signed coordinate domain.
     InvalidClip(CompositeClip),
+    /// Aggregate clipped background work exceeds the bounded overdraw budget.
+    BackgroundCellLimitExceeded { actual: usize, maximum: usize },
 }
 
 impl fmt::Display for CompositorError {
@@ -277,6 +309,10 @@ impl fmt::Display for CompositorError {
                 formatter,
                 "surface clip at ({},{}) has invalid {}x{} bounds",
                 clip.x, clip.y, clip.width, clip.height
+            ),
+            Self::BackgroundCellLimitExceeded { actual, maximum } => write!(
+                formatter,
+                "compositor background work exceeds {maximum} cells (got {actual})"
             ),
         }
     }
@@ -301,6 +337,7 @@ pub fn compose(
     surfaces: &[PaintSurface],
 ) -> Result<CompositeFrame, CompositorError> {
     let mut screen = ScreenBuffer::new(columns, rows)?;
+    preflight_background_work(columns, rows, surfaces)?;
     let mut order = (0..surfaces.len()).collect::<Vec<_>>();
     order.sort_by_key(|index| {
         let surface = &surfaces[*index];
@@ -310,7 +347,7 @@ pub fn compose(
     let mut cursor = None;
     for index in order {
         let surface = &surfaces[index];
-        if surface.is_empty() {
+        if surface.is_empty() && surface.background.is_none() {
             continue;
         }
         if !surface.is_positioned()
@@ -327,6 +364,12 @@ pub fn compose(
                     surface.clip().unwrap_or(CompositeClip::new(0, 0, 0, 0)),
                 ));
             }
+        }
+        if let Some(background) = surface.background {
+            paint_background(&mut screen, surface, background)?;
+        }
+        if surface.is_empty() {
+            continue;
         }
         for span in surface.frame().spans() {
             let Some(row) = translated_coordinate(span.row(), surface.origin().1) else {
@@ -352,7 +395,7 @@ pub fn compose(
             if logical_reject || mask_reject || clip_reject {
                 continue;
             }
-            screen.write_span_at(span, row, column)?;
+            screen.composite_span_at(span, row, column)?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
             if let (Some(row), Some(column)) = (
@@ -390,6 +433,122 @@ pub fn compose(
         }
     }
     Ok(CompositeFrame { screen, cursor })
+}
+
+fn paint_background(
+    screen: &mut ScreenBuffer,
+    surface: &PaintSurface,
+    background: SurfaceBackground,
+) -> Result<(), ScreenBufferError> {
+    let Some(bounds) =
+        clipped_background_bounds(screen.columns(), screen.rows(), surface, background)
+    else {
+        return Ok(());
+    };
+    for row in bounds.top..bounds.bottom {
+        for column in bounds.left..bounds.right {
+            let visible = if let Some(clip) = background.clip {
+                clip.contains_span(row, column, 1)
+            } else if let Some(mask) = surface.mask() {
+                mask.contains_at(
+                    i32::try_from(column).unwrap_or(i32::MAX),
+                    i32::try_from(row).unwrap_or(i32::MAX),
+                )
+            } else if let Some(visibility) = surface.visibility() {
+                visibility.contains_cell_at(row, column, 1, (0, 0))
+            } else {
+                surface.clip().is_none_or(|clip| clip.contains_span(row, column, 1))
+            };
+            if visible {
+                screen.write_empty_style_at(row, column, background.style)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn preflight_background_work(
+    columns: usize,
+    rows: usize,
+    surfaces: &[PaintSurface],
+) -> Result<(), CompositorError> {
+    let maximum = columns
+        .checked_mul(rows)
+        .and_then(|cells| cells.checked_mul(MAX_COMPOSITE_BACKGROUND_OVERDRAW))
+        .unwrap_or(usize::MAX);
+    let mut actual = 0_usize;
+    for surface in surfaces {
+        let Some(background) = surface.background else {
+            continue;
+        };
+        let Some(bounds) = clipped_background_bounds(columns, rows, surface, background) else {
+            continue;
+        };
+        let cells = bounds
+            .right
+            .saturating_sub(bounds.left)
+            .saturating_mul(bounds.bottom.saturating_sub(bounds.top));
+        actual = actual.checked_add(cells).unwrap_or(usize::MAX);
+        if actual > maximum {
+            return Err(CompositorError::BackgroundCellLimitExceeded { actual, maximum });
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct BackgroundBounds {
+    left: usize,
+    top: usize,
+    right: usize,
+    bottom: usize,
+}
+
+fn clipped_background_bounds(
+    columns: usize,
+    rows: usize,
+    surface: &PaintSurface,
+    background: SurfaceBackground,
+) -> Option<BackgroundBounds> {
+    let viewport = LayoutRect {
+        x: 0,
+        y: 0,
+        width: u32::try_from(columns).ok()?,
+        height: u32::try_from(rows).ok()?,
+    };
+    let mut bounds = crate::cross_plane_clip::intersect_layout_rects(background.bounds, viewport)?;
+    let clip = background.clip.or_else(|| {
+        surface
+            .mask()
+            .map(|mask| {
+                CompositeClip::new(
+                    mask.bounds().x,
+                    mask.bounds().y,
+                    mask.bounds().width,
+                    mask.bounds().height,
+                )
+            })
+            .or_else(|| {
+                surface
+                    .visibility()
+                    .and_then(|visibility| visibility.visible_bounds().map(CompositeClip::from))
+            })
+            .or_else(|| surface.clip())
+    });
+    if let Some(clip) = clip {
+        bounds = crate::cross_plane_clip::intersect_layout_rects(
+            bounds,
+            LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
+        )?;
+    }
+    let left = usize::try_from(bounds.x).ok()?;
+    let top = usize::try_from(bounds.y).ok()?;
+    Some(BackgroundBounds {
+        left,
+        top,
+        right: left.checked_add(usize::try_from(bounds.width).ok()?)?,
+        bottom: top.checked_add(usize::try_from(bounds.height).ok()?)?,
+    })
 }
 
 fn translated_coordinate(value: usize, offset: i32) -> Option<usize> {

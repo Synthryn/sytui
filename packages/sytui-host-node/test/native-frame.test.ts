@@ -27,7 +27,12 @@ describe("native frame validation", () => {
         cells(value)[0].head_offset = 1;
       },
       (value) => {
-        cells(value)[2] = { kind: "continuation", span_id: "1", head_offset: 1 };
+        cells(value)[2] = {
+          kind: "continuation",
+          span_id: "1",
+          head_offset: 1,
+          style_id: "0",
+        };
       },
       (value) => (cells(value)[1].head_offset = 2),
       (value) => {
@@ -109,9 +114,9 @@ function validFrame(): Record<string, unknown> {
     rows: 1,
     spans: [{ id: "1", row: 0, column: 0, width: 2, text: "ab", style_id: "0" }],
     cells: [
-      { kind: "head", span_id: "1", head_offset: null },
-      { kind: "continuation", span_id: "1", head_offset: 1 },
-      { kind: "empty", span_id: null, head_offset: null },
+      { kind: "head", span_id: "1", head_offset: null, style_id: "0" },
+      { kind: "continuation", span_id: "1", head_offset: 1, style_id: "0" },
+      { kind: "empty", span_id: null, head_offset: null, style_id: "0" },
     ],
     cursor: null,
   };

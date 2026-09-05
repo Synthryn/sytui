@@ -152,4 +152,44 @@ describe("facade theme paint output", () => {
     expect(greenOutput).toContain("\u001b[0;38;5;2;48;5;3m");
     expect(redOutput).not.toBe(greenOutput);
   });
+
+  it("projects a card background through padding and preserves its text foreground", () => {
+    const rendered = createSytuiRenderRoot({ theme: redTheme })(
+      <view
+        id={1n}
+        style={{
+          layout: {
+            direction: "column",
+            width: { kind: "cells", value: 6 },
+            height: { kind: "cells", value: 3 },
+            padding: 1,
+          },
+          paint: { background: "panel" },
+        }}
+      >
+        <text id={2n} text="card" style={{ paint: { foreground: "content" } }} />
+      </view>,
+      {
+        ...renderContext,
+        interaction: { ...renderContext.interaction, viewport: { columns: 6, rows: 3 } },
+      },
+    );
+    const frame = requireNativeFrame(rendered, {
+      theme: redTheme,
+      viewport: { columns: 6, rows: 3 },
+    });
+    const styles = new Map(frame.styles.map((style) => [style.id, style] as const));
+    const emptyCells = frame.cells.filter((cell) => cell.kind === "empty");
+
+    expect(frame.cells).toHaveLength(18);
+    expect(emptyCells).not.toHaveLength(0);
+    expect(emptyCells.every((cell) => styles.get(cell.styleId)?.background === "blue")).toBe(true);
+    expect(frame.spans.every((span) => styles.get(span.styleId)?.background === "blue")).toBe(true);
+    const textStyles = frame.spans
+      .filter((span) => span.text === "c")
+      .map((span) => styles.get(span.styleId));
+    expect(textStyles).toContainEqual(
+      expect.objectContaining({ background: "blue", foreground: "red" }),
+    );
+  });
 });

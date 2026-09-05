@@ -4,8 +4,10 @@
 )]
 
 use sytui_engine::{
-    CompositeClip, CrossPlaneClipChain, LayoutRect, PaintSurface, TextCursor, TextLayoutOptions,
-    TextRun, TextRunBuffer, TextStyle, VisualLayer, compose, default_unicode_profile,
+    CompositeClip, CompositorError, CrossPlaneClipChain, LayoutRect,
+    MAX_COMPOSITE_BACKGROUND_OVERDRAW, MAX_LAYOUT_NODES, PaintSurface, TextCursor,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, VisualLayer, compose,
+    default_unicode_profile,
 };
 
 fn frame(
@@ -175,4 +177,55 @@ fn equal_z_index_uses_source_order_as_a_stable_tie_breaker() {
     .expect("equal z-index ordering");
 
     assert_eq!(composed.screen().text_at(0, 0), Some("S"));
+}
+
+#[test]
+fn clipped_background_fills_empty_cells_and_stays_behind_foreground_text() {
+    let marker = 1_u64 << 63;
+    let background = TextStyle::new(marker | (5 << 17));
+    let foreground = TextStyle::new(marker | (8 << 8));
+    let base = PaintSurface::new(frame("card", 4, foreground.id(), None), VisualLayer::Content, 0)
+        .with_origin(0, 0)
+        .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 2 }, background);
+    let overlay = PaintSurface::new(frame("", 1, 0, None), VisualLayer::Popover, 0)
+        .with_origin(0, 0)
+        .with_background(LayoutRect { x: 1, y: 0, width: 3, height: 2 }, background)
+        .with_clip(CompositeClip::new(2, 0, 2, 2));
+
+    let composed = compose(4, 2, &[base, overlay]).expect("background composition");
+
+    assert_eq!(
+        composed.screen().cell(0, 0).expect("text").style().id(),
+        marker | (8 << 8) | (5 << 17)
+    );
+    assert_eq!(composed.screen().text_at(0, 1), Some("a"));
+    assert_eq!(composed.screen().text_at(0, 2), None);
+    assert_eq!(composed.screen().cell(1, 3).expect("padding").style(), background);
+}
+
+#[test]
+fn maximum_overlapping_background_placements_fail_before_cell_writes() {
+    let background = TextStyle::new((1_u64 << 63) | (5 << 17));
+    let empty = frame("", 1, 0, None);
+    let surfaces = (0..MAX_LAYOUT_NODES)
+        .map(|order| {
+            PaintSurface::new(
+                empty.clone(),
+                VisualLayer::Content,
+                u64::try_from(order).expect("paint order"),
+            )
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 1, height: 1 }, background)
+        })
+        .collect::<Vec<_>>();
+
+    let error = compose(1, 1, &surfaces).expect_err("background overdraw must be bounded");
+
+    assert_eq!(
+        error,
+        CompositorError::BackgroundCellLimitExceeded {
+            actual: MAX_COMPOSITE_BACKGROUND_OVERDRAW + 1,
+            maximum: MAX_COMPOSITE_BACKGROUND_OVERDRAW,
+        }
+    );
 }

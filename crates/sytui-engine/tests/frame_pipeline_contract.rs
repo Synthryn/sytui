@@ -7,7 +7,7 @@ use sytui_engine::{
     AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind, FramePipelineError,
     FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutErrorKind, LayoutOverlay,
     LayoutRect, LayoutViewport, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS,
-    MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PixelDimensions,
+    MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelDimensions,
     PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
     RasterPromotionProfile,
 };
@@ -364,6 +364,75 @@ fn native_pipeline_materializes_view_text_in_its_solved_content_rect() {
 }
 
 #[test]
+fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
+    let root = handle(1);
+    let card = handle(2);
+    let text_node = handle(3);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: card, parent: root },
+            Mutation::CreateText { handle: text_node, parent: card, text: text("card") },
+            style(root, "width", PropertyValue::Integer(8)),
+            style(root, "height", PropertyValue::Integer(4)),
+            style(card, "width", PropertyValue::Integer(8)),
+            style(card, "height", PropertyValue::Integer(4)),
+            style(card, "padding", PropertyValue::Integer(1)),
+            style(card, "background", PropertyValue::Text(text("truecolor:eeeeee"))),
+            style(text_node, "foreground", PropertyValue::Text(text("ansi256:7"))),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.layout(LayoutViewport { columns: 8, rows: 4 }).expect("layout");
+
+    let frame = engine.commit_frame(8).expect("frame");
+    let background = 272_u64 << 17;
+    let foreground = 24_u64 << 8;
+    for (index, cell) in frame.screen().cells().iter().enumerate() {
+        assert_eq!(cell.style().id() & background, background, "cell {index}");
+    }
+    let text_cell = frame.screen().cell(1, 1).expect("card text cell");
+    assert_eq!(text_cell.style().id() & foreground, foreground);
+    assert_eq!(frame.screen().cell(0, 0).expect("top padding").role(), CellRole::Empty);
+    assert_eq!(frame.screen().cell(3, 7).expect("bottom padding").role(), CellRole::Empty);
+}
+
+#[test]
+fn native_pipeline_leaves_nonopaque_backgrounds_on_the_graphics_path() {
+    let root = handle(1);
+    let child = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            style(root, "direction", PropertyValue::Text(text("row"))),
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(root, "background", PropertyValue::Text(text("blue"))),
+            style(child, "width", PropertyValue::Integer(4)),
+            style(child, "height", PropertyValue::Integer(1)),
+            style(child, "background", PropertyValue::Text(text("red"))),
+            style(child, "opacity", PropertyValue::Integer(128)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+
+    let frame = engine.commit_frame(4).expect("frame");
+    for cell in frame.screen().cells() {
+        assert_eq!(cell.style().id() & (0x1ff << 17), 5 << 17);
+    }
+}
+
+#[test]
 fn native_pipeline_intersects_text_with_an_ancestor_clip() {
     let root = handle(1);
     let child = handle(2);
@@ -504,6 +573,41 @@ fn native_pipeline_composes_nested_scroll_offsets_once() {
     let frame = engine.commit_frame(4).expect("nested frame");
     assert_eq!(frame.screen().text_at(0, 0), Some("d"));
     assert_eq!(frame.screen().text_at(0, 3), Some("g"));
+}
+
+#[test]
+fn native_pipeline_clips_scrolled_nested_backgrounds_to_the_viewport() {
+    let root = handle(1);
+    let child = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            style(root, "direction", PropertyValue::Text(text("row"))),
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(root, "overflow", PropertyValue::Text(text("scroll"))),
+            style(root, "background", PropertyValue::Text(text("blue"))),
+            style(child, "width", PropertyValue::Integer(6)),
+            style(child, "height", PropertyValue::Integer(1)),
+            style(child, "background", PropertyValue::Text(text("red"))),
+            property(root, "offsetColumn", PropertyValue::Integer(2)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine.layout(LayoutViewport { columns: 4, rows: 2 }).expect("layout");
+
+    let frame = engine.commit_frame(4).expect("frame");
+    let blue = 5_u64 << 17;
+    let red = 2_u64 << 17;
+    for column in 0..4 {
+        assert_eq!(frame.screen().cell(0, column).expect("child").style().id() & red, red);
+        assert_eq!(frame.screen().cell(1, column).expect("root").style().id() & blue, blue);
+    }
 }
 
 #[test]
@@ -881,6 +985,72 @@ fn native_pipeline_handles_text_root_with_child_text() {
     let updated = engine.commit_frame(20).expect("updated frame");
     assert_eq!(updated.screen().text_at(0, 0), Some("a"));
     assert_eq!(updated.screen().text_at(0, 4), Some("r"));
+}
+
+#[test]
+fn fixed_height_padded_border_clips_text_and_matches_retained_paint() {
+    let root = handle(1);
+    let card = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: card, parent: root },
+            property(card, "text", PropertyValue::Text(text("abcdefghijkl"))),
+            style(root, "width", PropertyValue::Integer(6)),
+            style(root, "height", PropertyValue::Integer(4)),
+            style(card, "width", PropertyValue::Integer(6)),
+            style(card, "height", PropertyValue::Integer(4)),
+            style(card, "padding", PropertyValue::Integer(1)),
+            style(card, "background", PropertyValue::Text(text("blue"))),
+            style(card, "border", PropertyValue::Text(text("white"))),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 6, rows: 4 }).expect("layout");
+    let cells = engine.commit_frame(6).expect("cell frame");
+    assert_eq!(cells.screen().text_at(0, 0), None);
+    assert_eq!(cells.screen().text_at(1, 1), Some("a"));
+    assert_eq!(cells.screen().text_at(2, 1), Some("e"));
+    assert_eq!(cells.screen().text_at(2, 4), Some("h"));
+    assert_eq!(cells.screen().text_at(3, 1), None);
+    assert_eq!(cells.screen().cell(3, 1).expect("bottom padding").role(), CellRole::Empty);
+    assert_eq!(
+        cells.screen().cell(3, 1).expect("bottom padding").style().id() & (5 << 17),
+        5 << 17
+    );
+    let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 16).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(48, 64).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("geometry");
+
+    let frame = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(6), geometry)
+        .expect("frame");
+    let nodes = frame.graphics().paint().expect("paint").iter().collect::<Vec<_>>();
+
+    assert!(matches!(nodes.first(), Some(PaintNode::Rect(rect))
+        if rect.bounds == sytui_engine::PaintRect::new(0, 0, 48, 64)));
+    assert!(matches!(nodes.get(1), Some(PaintNode::Rect(edge))
+        if edge.bounds == sytui_engine::PaintRect::new(0, 0, 48, 1)));
+    assert!(matches!(nodes.last(), Some(PaintNode::NativeTextAnchor(text))
+        if text.bounds == sytui_engine::PaintRect::new(8, 16, 32, 32)));
 }
 
 #[test]

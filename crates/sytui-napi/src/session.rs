@@ -5502,7 +5502,7 @@ mod retained_hybrid_scene_tests {
         }
         assert_eq!(initial_graphics[0].get(0..3), Some(b"\x1b_G".as_slice()));
         assert!(initial_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
-        assert_eq!(initial_cells, b"SCROLLABLE\n\n\nMOMODA");
+        assert_eq!(initial_cells, b"SCROLLABLE\n          \n          \nMOMODA    \n          ");
         let initial_resource_ids = graphics_resource_ids(&session);
         assert_eq!(initial_resource_ids.len(), 2);
         assert_eq!(pointer_target(&session, 3, 4), "6");
@@ -5661,7 +5661,7 @@ mod retained_hybrid_scene_tests {
                 b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec(),
             ]
         );
-        assert_eq!(forced_cells, b"SCROLLABLE\n\n\nMODAL");
+        assert_eq!(forced_cells, b"SCROLLABLE\n          \n          \nMODAL     \n          ");
         assert!(forced_plan.resources().is_empty());
         assert!(forced_plan.placements().is_empty());
         assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
@@ -5707,6 +5707,6 @@ mod retained_hybrid_scene_tests {
             .expect("recovery graphics plan")
             .expect("recovery plan");
         assert_eq!(recovery_graphics, expected_initial_graphics(&recovery_plan));
-        assert_eq!(recovery_cells, b"SCROLLABLE\n\n\nMOMODA");
+        assert_eq!(recovery_cells, b"SCROLLABLE\n          \n          \nMOMODA    \n          ");
     }
 }

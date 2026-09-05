@@ -18,6 +18,7 @@ export interface NativeFrameCell {
   readonly kind: "empty" | "head" | "continuation";
   readonly spanId: string | null;
   readonly headOffset: number | null;
+  readonly styleId: string;
 }
 
 export interface NativeFrameCursor {
@@ -151,6 +152,7 @@ export function nativeFrameSnapshot(
 interface ExpectedNativeFrameCell {
   readonly spanId: string;
   readonly offset: number;
+  readonly styleId: string;
 }
 
 /** Ensure the native span table and complete cell table describe one grid. */
@@ -172,7 +174,7 @@ function validateNativeFrameBijection(
           artifactPath,
         );
       }
-      expected.set(index, Object.freeze({ spanId: span.id, offset }));
+      expected.set(index, Object.freeze({ spanId: span.id, offset, styleId: span.styleId }));
     }
   }
   if (cells.length !== columns * rows) {
@@ -206,6 +208,7 @@ function validateNativeFrameBijection(
     if (
       cell.kind !== expectedKind ||
       cell.spanId !== expectedCell.spanId ||
+      cell.styleId !== expectedCell.styleId ||
       (expectedKind === "head" ? cell.headOffset !== null : cell.headOffset !== expectedCell.offset)
     ) {
       throw new NativeLoaderError(
@@ -335,6 +338,11 @@ function nativeFrameCell(
   const kind = value.kind;
   const spanIdValue = value.span_id ?? value.spanId ?? null;
   const headOffsetValue = value.head_offset ?? value.headOffset ?? null;
+  const styleId = nativeFrameUint64(
+    value.style_id ?? value.styleId,
+    `native frame cell ${index} style ID`,
+    artifactPath,
+  );
   if (kind !== "empty" && kind !== "head" && kind !== "continuation") {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -366,7 +374,7 @@ function nativeFrameCell(
       artifactPath,
     );
   }
-  return Object.freeze({ kind, spanId, headOffset });
+  return Object.freeze({ kind, spanId, headOffset, styleId });
 }
 
 function nativeFrameCursor(
