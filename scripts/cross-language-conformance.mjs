@@ -15,6 +15,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { crossLanguageExitCode } from "./cross-language-exit-status.mjs";
+import {
+  PYTHON_BINDING_PREFLIGHT,
+  pythonBindingPreflightReason,
+} from "./cross-language-python-preflight.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CORPUS_PATH = join(ROOT, "spec", "sytui", "cross-language-corpus.json");
@@ -163,6 +167,9 @@ function probePython(isolatedHome, sandbox) {
     home: isolatedHome,
     sandbox,
     requireSandbox: true,
+    preflightArgs: ["-c", PYTHON_BINDING_PREFLIGHT],
+    preflightCheck: pythonBindingPreflightReason,
+    preflightFailureReason: "Python binding preflight could not run",
     extraEnv: {
       PYTHONPATH: join(ROOT, "crates", "sytui-pyo3", "python"),
       SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
@@ -217,6 +224,24 @@ function runProbe(options) {
   }
   if (options.requireSandbox && options.sandbox === null) {
     return unavailableProbe(options, "network namespace sandbox is unavailable");
+  }
+  if (options.preflightArgs !== undefined) {
+    const preflight = spawn(
+      options.command,
+      options.preflightArgs,
+      options.cwd,
+      options.home,
+      10_000,
+      options.extraEnv ?? {},
+      options.requireSandbox,
+      options.sandbox,
+    );
+    if (preflight.status === "unavailable") return unavailableProbe(options, preflight.reason);
+    if (preflight.status === "failed") {
+      return unavailableProbe(options, options.preflightFailureReason);
+    }
+    const reason = options.preflightCheck(preflight.stdout);
+    if (reason !== null) return unavailableProbe(options, reason);
   }
   if (options.args === null) {
     return Object.freeze({
