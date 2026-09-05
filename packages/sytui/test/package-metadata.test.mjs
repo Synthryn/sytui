@@ -722,8 +722,15 @@ test("pins every musl runtime cell to immutable architecture-specific inputs", (
   assert.match(muslJob, /SYTUI_MUSL_PTY_APK_SHA256: \$\{\{ matrix\.pty_apk_sha256 \}\}/u);
   assert.match(muslJob, /-e SYTUI_MUSL_PTY_APK_URL/u);
   assert.match(muslJob, /-e SYTUI_MUSL_PTY_APK_SHA256/u);
-  assert.match(muslJob, /tar -xzf "\$PTY_APK" -O usr\/bin\/script > \/usr\/local\/bin\/script/u);
-  assert.match(muslJob, /script -q -c true \/dev\/null/u);
+  assertOrderedWorkflowSteps(muslJob, [
+    "PTY_APK=/tmp/util-linux-misc.apk",
+    'wget -q -O "$PTY_APK" "$SYTUI_MUSL_PTY_APK_URL"',
+    'printf "%s  %s\\\\n" "$SYTUI_MUSL_PTY_APK_SHA256" "$PTY_APK" | sha256sum -c -',
+    'tar -xzf "$PTY_APK" -O usr/bin/script > /usr/local/bin/script',
+    "chmod 0755 /usr/local/bin/script",
+    "test -x /usr/local/bin/script",
+    "script -q -c true /dev/null",
+  ]);
   assert.doesNotMatch(muslJob, /\bapk\s+(?:add|update|upgrade)\b/u);
   assert.doesNotMatch(muslJob, /\bnpm\s+(?:install\s+--global|i\s+-g)\b/u);
 });
@@ -860,6 +867,15 @@ function workflowMatrixField(entry, field) {
 
 function workflowOptionalMatrixField(entry, field) {
   return entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
+}
+
+function assertOrderedWorkflowSteps(workflow, steps) {
+  let previous = -1;
+  for (const step of steps) {
+    const position = workflow.indexOf(step, previous + 1);
+    assert.ok(position > previous, `workflow is missing ordered step: ${step}`);
+    previous = position;
+  }
 }
 
 function workflowNativeMatrixEntry(entry) {
