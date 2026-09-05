@@ -442,7 +442,7 @@ function runNpm(args, cwd) {
 function retainedWindowsSnapshot(root) {
   const snapshots = readdirSync(root);
   assert.equal(snapshots.length, 1, "Windows native snapshot ownership was not singular");
-  return join(root, snapshots[0]);
+  return join(root, snapshots[0], "verified.node");
 }
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-host-runtime-"));
