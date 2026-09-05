@@ -1,9 +1,8 @@
 import type { UIKey } from "@sytui/jsx";
 import type { TableController } from "@sytui/controllers";
+import { VirtualList, type VirtualListDataSource, type VirtualListWindow } from "@sytui/core";
 
-import { matchingSelectionSnapshot } from "./controllers.ts";
-import { compositeWindowRange } from "./composite-window.ts";
-import { activeTabIndex, collectionItemKeys, sameKey } from "./component-utils.ts";
+import { collectionActionKey, collectionItemKeys, sameKey } from "./component-utils.ts";
 import {
   assertEagerDataGridRowsBounded,
   filterDataGridRows,
@@ -19,13 +18,19 @@ import {
 } from "./data-grid-source.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
 import type { DataGridCellRenderer, DataGridColumn, DataGridRow } from "./data-grid-types.ts";
+import {
+  resolveSelection,
+  type ResolvedVirtualizedListSelection,
+  type VirtualizedListSelectionState,
+} from "./virtualized-list-selection.ts";
 
 const MAX_DATA_GRID_ACTIVE_PROBE = MAX_DATA_GRID_QUERY_ROWS;
 
 export interface DataGridRowsState {
   readonly visibleSourceRows: readonly DataGridRow[];
   readonly visibleRowKeys: readonly (UIKey | undefined)[];
-  readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
+  readonly selection: ResolvedVirtualizedListSelection | undefined;
+  readonly selectionControlsRows: boolean;
   readonly activeIndex: number;
   readonly sourceActiveIndex: number | undefined;
   readonly sourceStart: number;
@@ -52,61 +57,66 @@ export interface DataGridRowsInput {
   readonly queryOffset: number | undefined;
   readonly querySnapshot?: DataGridQuerySnapshot;
   readonly renderCell: DataGridCellRenderer | undefined;
+  readonly selection: VirtualizedListSelectionState | undefined;
 }
 
 export function materializeDataGridRows(options: DataGridRowsInput): DataGridRowsState {
   const lazySource = options.source ?? options.dataSource;
-  const queryActiveId = dataGridQueryActiveId(options);
-  const querySelectedId = dataGridQuerySelectedId(options);
   assertEagerQueryBound(options, lazySource);
-  if (
-    lazySource === undefined &&
-    options.rows !== undefined &&
-    options.filterQuery === undefined &&
-    (options.sortColumnId === undefined || options.sortDirection === undefined)
-  ) {
-    return materializeEagerWindow(options);
-  }
+  const selection = resolveSelection({ selection: options.selection }, options.controller);
+  const queryActiveId =
+    selection?.focusedId ?? selection?.activeId ?? dataGridQueryActiveId(options);
+  const querySelectedId = selection?.selectedIds[0] ?? dataGridQuerySelectedId(options);
   const queryResult = dataGridQueryResult(options, lazySource, queryActiveId, querySelectedId);
   const rows = options.rows ?? queryResult?.rows ?? [];
   const filteredRows =
     queryResult === undefined
       ? filterDataGridRows(rows, options.columns, options.filterQuery, options.filterColumnIds)
       : rows;
-  const visibleSourceRows =
+  const orderedRows =
     queryResult === undefined
       ? sortDataGridRows(filteredRows, options.columns, options.sortColumnId, options.sortDirection)
       : filteredRows;
-  const visibleRowKeys = collectionItemKeys(visibleSourceRows.map((row) => row.id));
-  const selection = matchingGridSelection(
-    options.controller,
-    visibleSourceRows,
-    queryResult?.start ?? 0,
-  );
-  const sourceActiveIndex = enabledQueryActiveIndex(queryResult, visibleSourceRows);
+  const sourceStart = queryResult?.start ?? 0;
+  const sourceActiveIndex = enabledQueryActiveIndex(queryResult, orderedRows);
+  const sourceLocalActiveIndex =
+    sourceActiveIndex === undefined ? undefined : sourceActiveIndex - sourceStart;
+  const controllerLocalActiveIndex = controllerActiveIndex(options.controller, sourceStart);
   const activeIndex =
-    sourceActiveIndex === undefined
-      ? dataGridActiveIndex(
-          visibleSourceRows,
-          queryActiveId,
-          options.activeRowId,
-          querySelectedId,
-          selection?.activeIndex,
-        )
-      : sourceActiveIndex - (queryResult?.start ?? 0);
-  const range =
-    queryResult === undefined
-      ? compositeWindowRange(visibleSourceRows.length, activeIndex, options.materializedRows)
-      : { start: 0, end: visibleSourceRows.length };
+    sourceLocalActiveIndex ??
+    dataGridActiveIndex(
+      orderedRows,
+      selection,
+      queryActiveId,
+      options.activeRowId,
+      querySelectedId,
+      controllerLocalActiveIndex,
+    );
+  const window = dataGridVirtualWindow(
+    orderedRows,
+    activeIndex,
+    options.materializedRows,
+    queryResult !== undefined,
+  );
+  const visibleSourceRows = Object.freeze(window.rows.map((row) => row.item));
+  const visibleSourceStart = sourceStart + window.visibleStart;
+  const visibleActiveIndex =
+    activeIndex >= window.visibleStart && activeIndex < window.visibleEnd
+      ? activeIndex - window.visibleStart
+      : -1;
   return {
     visibleSourceRows,
-    visibleRowKeys,
+    visibleRowKeys: collectionItemKeys(visibleSourceRows.map((row) => row.id)),
     selection,
-    activeIndex,
-    sourceActiveIndex,
-    sourceStart: queryResult?.start ?? range.start,
-    totalCount: queryResult?.totalCount ?? visibleSourceRows.length,
-    range,
+    selectionControlsRows:
+      options.controller !== undefined ||
+      options.selection?.selectedId !== undefined ||
+      options.selection?.selectedIds !== undefined,
+    activeIndex: visibleActiveIndex,
+    sourceActiveIndex: activeIndex < 0 ? undefined : sourceStart + activeIndex,
+    sourceStart: visibleSourceStart,
+    totalCount: queryResult?.totalCount ?? orderedRows.length,
+    range: { start: 0, end: visibleSourceRows.length },
   };
 }
 
@@ -125,7 +135,7 @@ function dataGridQueryResult(
   activeId: UIKey | undefined,
   selectedId: UIKey | undefined,
 ): DataGridQueryResult | undefined {
-  const result =
+  return (
     options.querySnapshot?.result ??
     (lazySource === undefined
       ? undefined
@@ -141,29 +151,8 @@ function dataGridQueryResult(
           activeId,
           activeRowId: options.activeRowId,
           selectedId,
-        }));
-  return result === undefined
-    ? undefined
-    : boundedDataGridQueryResult(result, options.materializedRows);
-}
-
-function boundedDataGridQueryResult(
-  result: DataGridQueryResult,
-  materializedRows: number,
-): DataGridQueryResult {
-  const limit = Math.max(1, Math.min(MAX_DATA_GRID_QUERY_ROWS, materializedRows));
-  if (result.rows.length <= limit) return result;
-  const activeOffset =
-    result.activeIndex === undefined ? 0 : Math.max(0, result.activeIndex - result.start);
-  const offset = Math.min(
-    result.rows.length - limit,
-    Math.max(0, activeOffset - Math.floor(limit / 2)),
+        }))
   );
-  return {
-    ...result,
-    start: result.start + offset,
-    rows: result.rows.slice(offset, offset + limit),
-  };
 }
 
 function dataGridQueryActiveId(options: DataGridRowsInput): UIKey | undefined {
@@ -194,60 +183,49 @@ function assertEagerQueryBound(
   if (
     options.activeId !== undefined ||
     options.activeRowId !== undefined ||
-    options.selectedId !== undefined
+    options.selectedId !== undefined ||
+    (options.selection?.activeId !== undefined && options.selection.activeId !== null) ||
+    (options.selection?.focusedId !== undefined && options.selection.focusedId !== null) ||
+    (options.selection?.selectedId !== undefined && options.selection.selectedId !== null) ||
+    (options.selection?.selectedIds?.length ?? 0) > 0
   ) {
     assertEagerDataGridRowsBounded(options.rows, "identity lookup");
   }
 }
 
-function materializeEagerWindow(options: DataGridRowsInput): DataGridRowsState {
-  const rows = options.rows ?? [];
-  const activeIndex = eagerDataGridActiveIndex(
-    rows,
-    options.activeId,
-    options.activeRowId,
-    options.selectedId,
-    options.controller?.snapshot.activeIndex,
-  );
-  const range = compositeWindowRange(rows.length, activeIndex, options.materializedRows);
-  const visibleSourceRows = rows.slice(range.start, range.end);
-  const visibleActiveIndex = activeIndex < 0 ? -1 : activeIndex - range.start;
-  return {
-    visibleSourceRows,
-    visibleRowKeys: collectionItemKeys(visibleSourceRows.map((row) => row.id)),
-    selection: matchingGridSelection(options.controller, visibleSourceRows, range.start),
-    activeIndex: visibleActiveIndex,
-    sourceActiveIndex: activeIndex < 0 ? undefined : activeIndex,
-    sourceStart: range.start,
-    totalCount: rows.length,
-    range: { start: 0, end: visibleSourceRows.length },
-  };
-}
-
-function eagerDataGridActiveIndex(
+function dataGridActiveIndex(
   rows: readonly DataGridRow[],
+  selection: ResolvedVirtualizedListSelection | undefined,
   activeId: UIKey | undefined,
   activeRowId: UIKey | undefined,
   selectedId: UIKey | undefined,
   controllerIndex: number | undefined,
 ): number {
+  const candidateIds = [
+    selection?.focusedId,
+    selection?.activeId,
+    activeId,
+    activeRowId,
+    selection === undefined ? selectedId : undefined,
+  ];
+  if (rows.length <= MAX_DATA_GRID_ACTIVE_PROBE) {
+    for (const candidateId of candidateIds) {
+      if (candidateId === undefined || candidateId === null) continue;
+      const index = rows.findIndex((row) => row.disabled !== true && sameKey(row.id, candidateId));
+      if (index >= 0) return index;
+    }
+  }
   if (
     controllerIndex !== undefined &&
     Number.isSafeInteger(controllerIndex) &&
-    controllerIndex >= 0 &&
-    controllerIndex < rows.length &&
-    rows[controllerIndex]?.disabled !== true
+    controllerIndex >= 0
   ) {
-    return controllerIndex;
+    const controllerRow = rows[controllerIndex];
+    if (controllerRow !== undefined && controllerRow.disabled !== true) return controllerIndex;
   }
-  for (const candidateId of [activeId, activeRowId, selectedId]) {
-    if (candidateId === undefined) continue;
-    const index = rows.findIndex((row) => row.disabled !== true && sameKey(row.id, candidateId));
-    if (index >= 0) return index;
-  }
+  if (selection !== undefined) return -1;
   let firstEnabled = -1;
-  const probeLimit = Math.min(rows.length, MAX_DATA_GRID_ACTIVE_PROBE);
-  for (let index = 0; index < probeLimit; index += 1) {
+  for (let index = 0; index < Math.min(rows.length, MAX_DATA_GRID_ACTIVE_PROBE); index += 1) {
     const row = rows[index];
     if (row === undefined || row.disabled === true) continue;
     firstEnabled = firstEnabled < 0 ? index : firstEnabled;
@@ -256,60 +234,52 @@ function eagerDataGridActiveIndex(
   return firstEnabled;
 }
 
-function dataGridActiveIndex(
-  rows: readonly DataGridRow[],
-  activeId: UIKey | undefined,
-  activeRowId: UIKey | undefined,
-  selectedId: UIKey | undefined,
-  controllerIndex: number | undefined,
-): number {
-  if (controllerIndex !== undefined) {
-    const controllerRow = rows[controllerIndex];
-    if (controllerRow !== undefined && controllerRow.disabled !== true) return controllerIndex;
-  }
-  for (const candidateId of [activeId, activeRowId]) {
-    if (candidateId === undefined) continue;
-    const index = rows.findIndex((row) => row.disabled !== true && sameKey(row.id, candidateId));
-    if (index >= 0) return index;
-  }
-  const explicitActive = rows.findIndex((row) => row.active === true && row.disabled !== true);
-  if (explicitActive >= 0) return explicitActive;
-  return activeTabIndex(rows, selectedId);
+function controllerActiveIndex(
+  controller: TableController | undefined,
+  sourceStart: number,
+): number | undefined {
+  if (controller === undefined) return undefined;
+  const index = controller.snapshot.activeIndex - sourceStart;
+  return Number.isSafeInteger(index) && index >= 0 ? index : undefined;
 }
 
-function matchingGridSelection(
-  controller: TableController | undefined,
+function dataGridVirtualWindow(
   rows: readonly DataGridRow[],
-  sourceStart: number,
-): ReturnType<typeof matchingSelectionSnapshot> {
-  if (controller === undefined) return undefined;
-  const snapshot = controller.snapshot;
-  const itemIds = rows.map((row) => row.id);
-  const exact = sourceStart === 0 ? matchingSelectionSnapshot(snapshot, itemIds) : undefined;
-  if (exact !== undefined) return exact;
-  if (
-    !Number.isSafeInteger(sourceStart) ||
-    sourceStart < 0 ||
-    sourceStart + itemIds.length > snapshot.items.length
-  ) {
-    return undefined;
-  }
-  for (let index = 0; index < itemIds.length; index += 1) {
-    if (snapshot.items[sourceStart + index]?.id !== String(itemIds[index])) return undefined;
-  }
-  const selectedIndices = snapshot.selectedIndices
-    .filter((index) => index >= sourceStart && index < sourceStart + itemIds.length)
-    .map((index) => index - sourceStart);
-  const activeIndex =
-    snapshot.activeIndex >= sourceStart && snapshot.activeIndex < sourceStart + itemIds.length
-      ? snapshot.activeIndex - sourceStart
-      : -1;
-  return Object.freeze({
-    ...snapshot,
-    items: Object.freeze(snapshot.items.slice(sourceStart, sourceStart + itemIds.length)),
-    selectedIndices,
-    activeIndex,
+  activeIndex: number,
+  materializedRows: number,
+  sourceWindow: boolean,
+): VirtualListWindow<DataGridRow> {
+  const seenKeys = new Set<string>();
+  const source: VirtualListDataSource<DataGridRow> = {
+    count: rows.length,
+    getKey: (index) => {
+      const row = rows[index];
+      if (row === undefined) throw new TypeError("DataGrid row is missing from its virtual source");
+      const key = collectionActionKey("data-grid-virtual-row", row.id, index);
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        return key;
+      }
+      return `${key}:${String(index)}`;
+    },
+    getItem: (index) => {
+      const row = rows[index];
+      if (row === undefined) throw new TypeError("DataGrid row is missing from its virtual source");
+      return row;
+    },
+  };
+  const list = new VirtualList({
+    source,
+    viewport: { columns: 1, rows: materializedRows },
+    overscan: 0,
   });
+  const activeRowsBefore = Math.floor(
+    sourceWindow ? materializedRows / 2 : (materializedRows - 1) / 2,
+  );
+  const offset = activeIndex < 0 ? 0 : Math.max(0, activeIndex - activeRowsBefore);
+  const materialized = list.scrollTo(offset);
+  if (!materialized.ok) throw new TypeError("DataGrid rows exceed the shared virtual-list bounds");
+  return materialized.value;
 }
 
 export function countEnabledRows(rows: readonly DataGridRow[]): number {

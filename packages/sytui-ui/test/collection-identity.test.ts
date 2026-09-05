@@ -223,7 +223,7 @@ describe("@sytui/ui collection identity", () => {
       "stable-grid:data-grid-row:index-1",
     ]);
     expect(childIds(childAt(duplicateGrid, 2), 0)).toEqual([
-      "stable-grid:data-grid-cell:key-index-1:0",
+      "stable-grid:data-grid-cell:key-index-1:state",
     ]);
   });
 });
