@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::error::Error;
+#[cfg(unix)]
 use std::fmt::Display;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -9,19 +10,21 @@ use rustix::termios::{Winsize, tcsetwinsize};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CompositionCapabilities, GeometryConfidence, InputEvent, InputParser, KittyFrameBridge,
-    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
-    KittyGraphicsCapabilities, KittyGraphicsProbe, KittyTransferFrame, KittyTransferPayload,
-    PlatformError, ProbeGeneration, TerminalCapabilities, TerminalIo, TerminalIoError,
-    TerminalPlatform, TerminalSession, TerminalSize, TerminalTextGeometryCapabilities,
-    TransferCapabilities, TransferLimits, TransferMedia, TransferRoute, TransferRouteEvidence,
-    WritePolicy,
+    CompositionCapabilities, GeometryConfidence, KittyFrameBridge, KittyFrameGeometry,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
+    KittyTransferFrame, KittyTransferPayload, PlatformError, ProbeGeneration, TerminalCapabilities,
+    TerminalIo, TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferCapabilities, TransferLimits, TransferMedia,
+    TransferRoute, TransferRouteEvidence,
 };
+#[cfg(unix)]
+use sytui_terminal::{InputEvent, InputParser, KittyGraphicsProbe, WritePolicy};
 #[cfg(unix)]
 use sytui_terminal::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
 
 const SESSION_GENERATION: u64 = 7;
 const ROUTE_GENERATION: &str = "ssh";
+#[cfg(unix)]
 const KITTY_VERSION: &str = "0.48.1";
 const CELL_WIDTH: u32 = 8;
 const CELL_HEIGHT: u32 = 16;
