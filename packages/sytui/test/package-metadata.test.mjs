@@ -43,6 +43,12 @@ const EXPECTED_BUN_SHA256 = Object.freeze({
   "linux/amd64": "56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc",
   "linux/arm64": "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
 });
+const EXPECTED_PTY_APK_URL = Object.freeze({
+  "linux/amd64":
+    "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/util-linux-misc-2.42.3-r1.apk",
+  "linux/arm64":
+    "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/util-linux-misc-2.42.3-r1.apk",
+});
 const EXPECTED_MUSL_MATRIX = Object.freeze([
   Object.freeze({
     cell: "linux-x64-musl",
@@ -50,6 +56,9 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/amd64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c",
+    ptyApkUrl:
+      "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/util-linux-misc-2.42.3-r1.apk",
+    ptyApkSha256: "8cba67c052d9932c61db6b32f3a6042b62cca642f16479ba066c59a5a97ffc55",
     bunAsset: "bun-linux-x64-musl-baseline.zip",
     bunSha256: "56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc",
   }),
@@ -59,6 +68,9 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/amd64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:76789712cd1ae89a1225eac9077010d68987a423588042dac30446f502f1858c",
+    ptyApkUrl:
+      "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/util-linux-misc-2.42.3-r1.apk",
+    ptyApkSha256: "8cba67c052d9932c61db6b32f3a6042b62cca642f16479ba066c59a5a97ffc55",
     bunAsset: "bun-linux-x64-musl-baseline.zip",
     bunSha256: "56a7d6806cf155536c0178f0ea5fbd098e684fa509ebdb4fc0a7e19fb65382dc",
   }),
@@ -68,6 +80,9 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/arm64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a",
+    ptyApkUrl:
+      "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/util-linux-misc-2.42.3-r1.apk",
+    ptyApkSha256: "b04d1b39317348f03872bcafb5f5662d0e3f957b44469bef70a688c8a54a7e71",
     bunAsset: "bun-linux-aarch64-musl.zip",
     bunSha256: "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
   }),
@@ -77,6 +92,9 @@ const EXPECTED_MUSL_MATRIX = Object.freeze([
     dockerPlatform: "linux/arm64",
     dockerImage:
       "node:22.23.2-alpine3.24@sha256:1ef15d33d74602021f35ec64a4e72f4a21e2cfa68ebecd125fbe0c44af8f604a",
+    ptyApkUrl:
+      "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/aarch64/util-linux-misc-2.42.3-r1.apk",
+    ptyApkSha256: "b04d1b39317348f03872bcafb5f5662d0e3f957b44469bef70a688c8a54a7e71",
     bunAsset: "bun-linux-aarch64-musl.zip",
     bunSha256: "b98e0ad3625c5c00d1d5b5ff55605c7adddbfae151861e68ade57b2d3b8703bb",
   }),
@@ -670,6 +688,8 @@ test("pins every musl runtime cell to immutable architecture-specific inputs", (
       runtime: workflowMatrixField(entry, "runtime"),
       dockerPlatform: workflowMatrixField(entry, "docker_platform"),
       dockerImage: workflowMatrixField(entry, "docker_image"),
+      ptyApkUrl: workflowMatrixField(entry, "pty_apk_url"),
+      ptyApkSha256: workflowMatrixField(entry, "pty_apk_sha256"),
       bunAsset: workflowMatrixField(entry, "bun_asset"),
       bunSha256: workflowMatrixField(entry, "bun_sha256"),
     })),
@@ -678,6 +698,12 @@ test("pins every musl runtime cell to immutable architecture-specific inputs", (
 
   for (const entry of EXPECTED_MUSL_MATRIX) {
     assert.match(entry.dockerImage, /^node:\d+\.\d+\.\d+-alpine\d+\.\d+@sha256:[0-9a-f]{64}$/u);
+    assert.match(
+      entry.ptyApkUrl,
+      /^https:\/\/dl-cdn\.alpinelinux\.org\/alpine\/v3\.24\/main\/(?:x86_64|aarch64)\/util-linux-misc-2\.42\.3-r1\.apk$/u,
+    );
+    assert.equal(entry.ptyApkUrl, EXPECTED_PTY_APK_URL[entry.dockerPlatform]);
+    assert.match(entry.ptyApkSha256, /^[0-9a-f]{64}$/u);
     assert.match(entry.bunSha256, /^[0-9a-f]{64}$/u);
     assert.equal(entry.bunAsset, EXPECTED_BUN_ASSETS[entry.dockerPlatform]);
     assert.equal(entry.bunSha256, EXPECTED_BUN_SHA256[entry.dockerPlatform]);
@@ -692,6 +718,12 @@ test("pins every musl runtime cell to immutable architecture-specific inputs", (
     /https:\/\/github\.com\/oven-sh\/bun\/releases\/download\/bun-v1\.3\.14\//u,
   );
   assert.match(muslJob, /test "\$\(bun --version\)" = 1\.3\.14/u);
+  assert.match(muslJob, /SYTUI_MUSL_PTY_APK_URL: \$\{\{ matrix\.pty_apk_url \}\}/u);
+  assert.match(muslJob, /SYTUI_MUSL_PTY_APK_SHA256: \$\{\{ matrix\.pty_apk_sha256 \}\}/u);
+  assert.match(muslJob, /-e SYTUI_MUSL_PTY_APK_URL/u);
+  assert.match(muslJob, /-e SYTUI_MUSL_PTY_APK_SHA256/u);
+  assert.match(muslJob, /tar -xzf "\$PTY_APK" -O usr\/bin\/script > \/usr\/local\/bin\/script/u);
+  assert.match(muslJob, /script -q -c true \/dev\/null/u);
   assert.doesNotMatch(muslJob, /\bapk\s+(?:add|update|upgrade)\b/u);
   assert.doesNotMatch(muslJob, /\bnpm\s+(?:install\s+--global|i\s+-g)\b/u);
 });
