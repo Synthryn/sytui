@@ -4,6 +4,7 @@ import type { ContractResult, SceneSnapshot } from "@sytui/spec";
 import {
   Text,
   View,
+  actionIdForKey,
   actionPointerForInvocation,
   createActionRegistry,
   jsx,
@@ -50,6 +51,46 @@ function actionScene(
 }
 
 describe("SyTUI action registry", () => {
+  it.each([
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.MAX_VALUE,
+    Number.MAX_SAFE_INTEGER + 1,
+    Number.MIN_SAFE_INTEGER - 1,
+  ])("rejects a non-finite or unsafe numeric action key %j", (actionKey) => {
+    const result = lowerSemanticTree(
+      jsx(View, { bindings: [{ actionKey, commandId: "item.open" }] }),
+      {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 20, rows: 4 },
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    expect(() => actionIdForKey("node", actionKey)).toThrow("must be a bounded UI key");
+  });
+
+  it("lets an explicit action ID ignore a malformed action key", () => {
+    const scene = requireScene(
+      lowerSemanticTree(
+        jsx(View, {
+          bindings: [{ actionId: "42", actionKey: Number.NaN, commandId: "item.open" }],
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 20, rows: 4 },
+        },
+      ),
+    );
+
+    expect(requireButton(scene).bindings[0]?.actionId).toBe("42");
+  });
+
   it("normalizes pointer samples into immutable action metadata", () => {
     const pointer = actionPointerForInvocation({
       column: 14,
