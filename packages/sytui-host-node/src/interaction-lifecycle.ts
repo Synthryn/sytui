@@ -503,8 +503,9 @@ export async function dispatchInteractionTextAsync(
     context.isCurrent,
   );
   if (!result.ok) return result;
-  const afterHandler = assertCurrent(context);
-  if (!afterHandler.ok) return context.receipt(event, "ignored", false, null, null, null);
+  if (!context.isCurrent()) {
+    return composition ? result : context.receipt(event, "ignored", false, null, null, null);
+  }
   updateCompositionState(context, event);
   return result;
 }
