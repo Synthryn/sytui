@@ -7,6 +7,7 @@ import {
   type NativeInputAdmission,
   type NativeInputDrain,
   type NativeResizeAcknowledgement,
+  type NativeOutputChunk,
   type NativeSemanticEvent,
   type NativeSessionHandle,
   type NativeSessionDiagnostics,
@@ -494,13 +495,20 @@ class NativeTestHarnessImpl implements NativeTestHarness {
 
   drain(): NativeTestDrain {
     ensureActive(this.session);
+    const readyCommitCount = this.readyCommitCount();
+    const canInspectOutput = this.session.peekOutputWithProvenance !== undefined;
+    const initialOutput = canInspectOutput
+      ? (this.session.peekOutputWithProvenance?.() ?? null)
+      : undefined;
     const commits = Object.freeze(
-      (this.readyCommitCount() === 0 ? [] : this.session.drainEvents(this.#maxDrain)).map((event) =>
+      (readyCommitCount === 0 ? [] : this.session.drainEvents(this.#maxDrain)).map((event) =>
         freezeCommit(event),
       ),
     );
     const input = this.drainInput();
-    const output = this.drainOutput();
+    const knownTransactions = new Set(this.#commits.map((event) => event.transaction));
+    for (const commit of commits) knownTransactions.add(commit.transaction);
+    const output = this.drainOutput(initialOutput, knownTransactions, readyCommitCount > 0);
     this.#commits.push(...commits);
     this.#inputEvents.push(...(input.batch?.events ?? []));
     this.#inputAdmissions.push(...input.admissions);
@@ -614,7 +622,18 @@ class NativeTestHarnessImpl implements NativeTestHarness {
     );
   }
 
-  private drainOutput(): Uint8Array {
+  private drainOutput(
+    initialOutput: NativeOutputChunk | null | undefined,
+    knownTransactions: ReadonlySet<string>,
+    hadReadyCommit: boolean,
+  ): Uint8Array {
+    if (
+      (initialOutput !== undefined &&
+        (initialOutput === null || !knownTransactions.has(initialOutput.transaction))) ||
+      (initialOutput === undefined && !hadReadyCommit)
+    ) {
+      return new Uint8Array();
+    }
     const pending = this.session.pendingOutput();
     const remaining = this.#maxCaptureBytes - this.#output.length;
     if (pending > remaining) {
