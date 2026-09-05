@@ -49,6 +49,7 @@ const LOAD_CHECK = process.env.SYTUI_NATIVE_LOAD_CHECK !== "0";
 const NAPI_REGISTER_SYMBOL = provenanceSchema.nativeSymbol;
 const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
+const TARGET_CONFIGURATIONS = provenanceSchema.build.cargo.targetConfigurations;
 
 const cells = Object.freeze(
   CONFIG.cells.map((cell) =>
@@ -189,6 +190,14 @@ function cargoTargetRoot(temporaryRoot) {
 }
 
 export function deterministicLinkerFlags(cell) {
+  const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
+  if (targetConfiguration !== undefined) {
+    const wrapperPath = join(REPOSITORY_ROOT, targetConfiguration.linker.wrapper);
+    if (sha256(wrapperPath) !== targetConfiguration.linker.wrapperSha256) {
+      fail("SYTUI_NATIVE_BUILD_INPUT_INVALID", "musl linker wrapper digest is stale");
+    }
+    return [...targetConfiguration.rustflags, "-C", `linker=${wrapperPath}`].join(" ");
+  }
   if (cell.os === "darwin") return "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib";
   if (
     cell.os === "win32" &&
@@ -199,6 +208,13 @@ export function deterministicLinkerFlags(cell) {
     return "-C link-arg=/Brepro";
   }
   return "";
+}
+
+export function cargoTargetLinkerEnvironment(cell) {
+  const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
+  if (targetConfiguration === undefined) return {};
+  const name = `CARGO_TARGET_${cell.target.replaceAll("-", "_").toUpperCase()}_LINKER`;
+  return { [name]: targetConfiguration.linker.command };
 }
 
 function buildEnvironment(targetRoot, cell, toolchain) {
@@ -223,6 +239,10 @@ function buildEnvironment(targetRoot, cell, toolchain) {
     RUSTC: toolchain.rustc,
     SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
     RUSTFLAGS: flags,
+    ...cargoTargetLinkerEnvironment(cell),
+    ...(TARGET_CONFIGURATIONS[cell.target] === undefined
+      ? {}
+      : { SYTUI_MUSL_LINK_TARGET: cell.target }),
   };
 }
 
@@ -575,6 +595,31 @@ function symbolCheck(artifactPath, cell) {
   );
 }
 
+function dynamicDependencyCheck(artifactPath, cell) {
+  const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
+  if (targetConfiguration === undefined) return;
+  const result = spawnSync("readelf", ["--dynamic", "--wide", artifactPath], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  if (result.error !== undefined) {
+    fail("SYTUI_NATIVE_DEPENDENCY_TOOL_MISSING", `readelf is required for ${cell.id}`);
+  }
+  if (result.status !== 0) {
+    fail("SYTUI_NATIVE_DEPENDENCY_INVALID", `readelf could not inspect ${cell.id}`);
+  }
+  const libraries = [...result.stdout.matchAll(/\(NEEDED\).*\[([^\]]+)\]/gu)].map(
+    (match) => match[1],
+  );
+  if (JSON.stringify(libraries) !== JSON.stringify(targetConfiguration.dynamicDependencies)) {
+    fail(
+      "SYTUI_NATIVE_DEPENDENCY_INVALID",
+      `${cell.id} depends on ${JSON.stringify(libraries)}, expected ${JSON.stringify(targetConfiguration.dynamicDependencies)}`,
+    );
+  }
+}
+
 function isHostCell(cell) {
   try {
     return cell.id === hostCellId();
@@ -829,6 +874,7 @@ function runAuthenticatedBuild(cell, toolchain) {
   cleanSingleCellNativeOutputs(destination, compatibilityPath);
   const sourcePath = runCargoBuild(cell, targetRoot, toolchain);
   const symbol = symbolCheck(sourcePath, cell);
+  dynamicDependencyCheck(sourcePath, cell);
   const rebuild = verifyRebuild(cell, sourcePath, toolchain);
   assertPinnedReleaseToolchainUnchanged(toolchain);
   mkdirSync(dirname(destination), { recursive: true });

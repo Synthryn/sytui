@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "0.3",
-  "buildProvenanceSchemaVersion": "0.2",
+  "schemaVersion": "0.4",
+  "buildProvenanceSchemaVersion": "0.3",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
@@ -16,7 +16,31 @@
     "profiles": ["debug", "release"],
     "cargo": {
       "offline": false,
-      "source": "crates.io"
+      "source": "crates.io",
+      "targetConfigurations": {
+        "aarch64-unknown-linux-musl": {
+          "rustflags": ["-C", "target-feature=-crt-static"],
+          "linker": {
+            "wrapper": "packages/sytui-host-node/scripts/musl-node-linker.mjs",
+            "wrapperSha256": "b05e21efe57a9eaf72df3c6ab3c112240814a5ab13382c2e2979062eca9d9def",
+            "command": "/usr/bin/aarch64-linux-musl-gcc",
+            "replace": "-lgcc_s",
+            "with": ["/usr/lib/aarch64-linux-gnu/libgcc_s.so.1"]
+          },
+          "dynamicDependencies": ["libgcc_s.so.1", "libc.so"]
+        },
+        "x86_64-unknown-linux-musl": {
+          "rustflags": ["-C", "target-feature=-crt-static"],
+          "linker": {
+            "wrapper": "packages/sytui-host-node/scripts/musl-node-linker.mjs",
+            "wrapperSha256": "b05e21efe57a9eaf72df3c6ab3c112240814a5ab13382c2e2979062eca9d9def",
+            "command": "/usr/bin/x86_64-linux-musl-gcc",
+            "replace": "-lgcc_s",
+            "with": ["/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"]
+          },
+          "dynamicDependencies": ["libgcc_s.so.1", "libc.so"]
+        }
+      }
     },
     "cargoArgs": ["build", "--locked", "--package", "sytui-napi", "--target"]
   },
@@ -232,6 +256,7 @@
       "crates/sytui-terminal",
       "crates/sytui-napi",
       "packages/sytui-host-node/scripts/build-native.mjs",
+      "packages/sytui-host-node/scripts/musl-node-linker.mjs",
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -246,6 +271,7 @@
       "release-toolchain.json",
       "scripts/release-toolchain.mjs",
       "packages/sytui-host-node/scripts/build-native.mjs",
+      "packages/sytui-host-node/scripts/musl-node-linker.mjs",
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
       "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -263,7 +289,8 @@
       "Cargo.lock",
       "rust-toolchain.toml",
       "release-toolchain.json",
-      "scripts/release-toolchain.mjs"
+      "scripts/release-toolchain.mjs",
+      "packages/sytui-host-node/scripts/musl-node-linker.mjs"
     ],
     "attestationSource": {
       "config": "packages/sytui-host-node/native-artifacts.json",

@@ -499,6 +499,17 @@ test("covers every configured native cell with the immutable runtime matrix", ()
   assert.match(nativeJob, /SYTUI_NATIVE_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(nativeJob, /SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"/u);
   assert.match(nativeJob, /run: npm run build/u);
+  assert.match(
+    nativeJob,
+    /sudo apt-get install --no-install-recommends -y binutils gcc libgcc-s1 musl-tools/u,
+  );
+  assert.match(nativeJob, /test -x "\/usr\/bin\/\$\{\{ matrix\.linker \}\}"/u);
+  for (const matrixEntry of nativeEntries.filter((candidate) => candidate.includes("libc: musl"))) {
+    assert.equal(
+      workflowMatrixField(matrixEntry, "linker"),
+      `${workflowMatrixField(matrixEntry, "target").replace("-unknown-", "-")}-gcc`,
+    );
+  }
   assert.doesNotMatch(nativeJob, /run: npm run pack:closure/u);
 });
 

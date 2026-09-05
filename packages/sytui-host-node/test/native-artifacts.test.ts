@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,7 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PROVENANCE_SCHEMA_PATH = join(PACKAGE_ROOT, "native-provenance-schema.json");
 const BUILD_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native.mjs");
+const MUSL_LINKER = join(PACKAGE_ROOT, "scripts", "musl-node-linker.mjs");
 
 interface NativeArtifactCell {
   readonly id: string;
@@ -40,7 +42,11 @@ interface NativeArtifactConfig {
 interface NativeProvenanceSchema {
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly build: Readonly<{
-    readonly cargo: Readonly<{ readonly offline: boolean; readonly source: string }>;
+    readonly cargo: Readonly<{
+      readonly offline: boolean;
+      readonly source: string;
+      readonly targetConfigurations: Readonly<Record<string, unknown>>;
+    }>;
     readonly cargoArgs: readonly string[];
   }>;
   readonly paths: Readonly<{
@@ -135,6 +141,7 @@ function isNativeProvenanceSchema(value: unknown): value is NativeProvenanceSche
     isRecord(cargo) &&
     typeof cargo.offline === "boolean" &&
     typeof cargo.source === "string" &&
+    isRecord(cargo.targetConfigurations) &&
     Array.isArray(cargoArgs) &&
     cargoArgs.every((argument): argument is string => typeof argument === "string") &&
     Array.isArray(paths.nativeBuildInputRoots) &&
@@ -189,7 +196,32 @@ function builtArtifact(manifest: NativeBuildManifest): {
 describe("native artifact release matrix", () => {
   it("uses locked online crates.io resolution without repository vendoring", () => {
     const schema = readProvenanceSchema();
-    expect(schema.build.cargo).toEqual({ offline: false, source: "crates.io" });
+    expect(schema.build.cargo).toMatchObject({
+      offline: false,
+      source: "crates.io",
+      targetConfigurations: {
+        "aarch64-unknown-linux-musl": {
+          rustflags: ["-C", "target-feature=-crt-static"],
+          linker: {
+            wrapper: "packages/sytui-host-node/scripts/musl-node-linker.mjs",
+            command: "/usr/bin/aarch64-linux-musl-gcc",
+            replace: "-lgcc_s",
+            with: ["/usr/lib/aarch64-linux-gnu/libgcc_s.so.1"],
+          },
+          dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
+        },
+        "x86_64-unknown-linux-musl": {
+          rustflags: ["-C", "target-feature=-crt-static"],
+          linker: {
+            wrapper: "packages/sytui-host-node/scripts/musl-node-linker.mjs",
+            command: "/usr/bin/x86_64-linux-musl-gcc",
+            replace: "-lgcc_s",
+            with: ["/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"],
+          },
+          dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
+        },
+      },
+    });
     expect(schema.build.cargoArgs).toEqual([
       "build",
       "--locked",
@@ -210,7 +242,12 @@ describe("native artifact release matrix", () => {
       "rust-toolchain.toml",
       "release-toolchain.json",
       "scripts/release-toolchain.mjs",
+      "packages/sytui-host-node/scripts/musl-node-linker.mjs",
     ]);
+    const linkerSha256 = createHash("sha256").update(readFileSync(MUSL_LINKER)).digest("hex");
+    for (const configuration of Object.values(schema.build.cargo.targetConfigurations)) {
+      expect(configuration).toMatchObject({ linker: { wrapperSha256: linkerSha256 } });
+    }
     const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
     expect(buildScript).not.toContain("--offline");
     expect(buildScript).not.toContain("vendored-sources");

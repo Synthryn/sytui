@@ -181,8 +181,8 @@ function assertPackagedSchema(schema) {
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.3" ||
-    verified.buildProvenanceSchemaVersion !== "0.2" ||
+    verified.schemaVersion !== "0.4" ||
+    verified.buildProvenanceSchemaVersion !== "0.3" ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
@@ -211,9 +211,45 @@ function assertPackagedSchema(schema) {
   ) {
     throw new Error("packed native provenance schema build policy is invalid");
   }
-  const cargo = assertExactKeys(build.cargo, ["offline", "source"], "schema Cargo policy");
+  const cargo = assertExactKeys(
+    build.cargo,
+    ["offline", "source", "targetConfigurations"],
+    "schema Cargo policy",
+  );
   if (cargo.offline !== false || cargo.source !== "crates.io" || !Array.isArray(build.cargoArgs)) {
     throw new Error("packed native provenance schema Cargo policy is invalid");
+  }
+  const targetConfigurations = assertExactKeys(
+    cargo.targetConfigurations,
+    ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"],
+    "schema Cargo target configurations",
+  );
+  for (const [target, configuration] of Object.entries(targetConfigurations)) {
+    const linkerTarget = target.replace("-unknown-", "-");
+    const unwindLibrary = `/usr/lib/${linkerTarget.replace("-musl", "-gnu")}/libgcc_s.so.1`;
+    const targetConfiguration = assertExactKeys(
+      configuration,
+      ["rustflags", "linker", "dynamicDependencies"],
+      `schema Cargo target configuration ${target}`,
+    );
+    const linker = assertExactKeys(
+      targetConfiguration.linker,
+      ["wrapper", "wrapperSha256", "command", "replace", "with"],
+      `schema Cargo target linker ${target}`,
+    );
+    if (
+      JSON.stringify(targetConfiguration.rustflags) !==
+        JSON.stringify(["-C", "target-feature=-crt-static"]) ||
+      JSON.stringify(targetConfiguration.dynamicDependencies) !==
+        JSON.stringify(["libgcc_s.so.1", "libc.so"]) ||
+      linker.wrapper !== "packages/sytui-host-node/scripts/musl-node-linker.mjs" ||
+      !SHA256_PATTERN.test(linker.wrapperSha256) ||
+      linker.replace !== "-lgcc_s" ||
+      JSON.stringify(linker.with) !== JSON.stringify([unwindLibrary]) ||
+      linker.command !== `/usr/bin/${linkerTarget}-gcc`
+    ) {
+      throw new Error(`packed native provenance schema Cargo target ${target} is invalid`);
+    }
   }
   if (
     !isRecord(verified.producerToolchains) ||

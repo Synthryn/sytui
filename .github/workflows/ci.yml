@@ -285,10 +285,12 @@ jobs:
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
             libc: musl
+            linker: aarch64-linux-musl-gcc
           - cell: linux-x64-musl
             runner: ubuntu-24.04
             target: x86_64-unknown-linux-musl
             libc: musl
+            linker: x86_64-linux-musl-gcc
           - cell: win32-arm64
             runner: windows-11-arm
             target: aarch64-pc-windows-msvc
@@ -329,7 +331,8 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y musl-tools
+          sudo apt-get install --no-install-recommends -y binutils gcc libgcc-s1 musl-tools
+          test -x "/usr/bin/${{ matrix.linker }}"
       - name: Install dependencies
         run: npm ci
       - name: Build native artifact and package closure
