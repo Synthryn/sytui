@@ -48,6 +48,9 @@ interface DirectoryFrame {
   directory: Dir | null;
 }
 
+const PRIVATE_RUNTIME_OWNER_BACKUP_COMMIT_WORK = 8;
+const PRIVATE_RUNTIME_OWNER_BACKUP_COMMIT_NS = 25_000_000n;
+
 function quarantineEntryPath(
   descriptor: number | null,
   fallback: string,
@@ -139,6 +142,7 @@ function removeExistingPayloadOwner(
       throw new Error("private runtime payload owner identity changed");
     if (!matchesPayloadOwnerDirectories(quarantine))
       throw new Error("private runtime quarantine descriptors changed");
+    requirePayloadOwnerBackupCommitBudget(budget);
     consumeCleanupBudget(budget);
     unlinkSync(ownerPath);
     const removedOwner = fstatSync(existingOwnerDescriptor, { bigint: false });
@@ -185,6 +189,7 @@ function publishPayloadOwnerBackup(
       throw new Error("private runtime quarantine parent changed");
     if (!matchesPayloadOwnerDirectories(quarantine))
       throw new Error("private runtime quarantine descriptors changed");
+    requirePayloadOwnerBackupCommitBudget(budget);
     consumeCleanupBudget(budget);
     // A hard-link publish refuses an occupied destination on every supported
     // platform; unlike rename it cannot replace a raced backup.
@@ -212,6 +217,14 @@ function publishPayloadOwnerBackup(
       closePrivateRuntimeDescriptor(sourceDescriptor);
     if (backupDescriptor !== null) closePrivateRuntimeDescriptor(backupDescriptor);
   }
+}
+
+function requirePayloadOwnerBackupCommitBudget(budget: CleanupBudget): void {
+  if (
+    budget.maxWork - budget.work < PRIVATE_RUNTIME_OWNER_BACKUP_COMMIT_WORK ||
+    process.hrtime.bigint() + PRIVATE_RUNTIME_OWNER_BACKUP_COMMIT_NS >= budget.deadline
+  )
+    throw CLEANUP_LIMIT;
 }
 
 function syncOwnerBackupBeforeUnlink(

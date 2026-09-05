@@ -1990,7 +1990,7 @@ describe("production process boundary launchers", () => {
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
-        'import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
+        'import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
         "const ownerPid = 2_000_000_000;",
         `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
@@ -2000,6 +2000,9 @@ describe("production process boundary launchers", () => {
         "writeFileSync(`${quarantine}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(ownerPid)}\\nstart=interrupted\\n`);",
         "chmodSync(`${quarantine}/.sytui-owner`, 0o600);",
         "mkdirSync(`${quarantine}/.sytui-trash`, 0o700);",
+        "const trashStats = lstatSync(`${quarantine}/.sytui-trash`);",
+        "writeFileSync(`${quarantine}/.sytui-trash-receipt`, `sytui-node-worker-trash-v1\\nstate=present\\ndirectory-dev=${String(trashStats.dev)}\\ndirectory-ino=${String(trashStats.ino)}\\n`);",
+        "chmodSync(`${quarantine}/.sytui-trash-receipt`, 0o600);",
         "symlinkSync(target, `${quarantine}/.sytui-trash/entry-0`);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "initializePrivateRuntime();",

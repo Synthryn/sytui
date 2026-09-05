@@ -59,7 +59,7 @@ function requireProcessStartToken(): string {
 
 describe("private runtime cleanup boundary", () => {
   it.skipIf(process.platform !== "darwin")(
-    "rejects a trash tree that appears after absent-state attestation",
+    "preserves absent trash authority across reopen without touching a replacement",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-absent-trash-race-"));
       const cleanupUrl = pathToFileURL(
@@ -72,8 +72,7 @@ describe("private runtime cleanup boundary", () => {
         fileURLToPath(new URL("../src/private-runtime-tree.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { chmodSync, existsSync, lstatSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";',
-        'import { syncBuiltinESMExports } from "node:module";',
+        'import { chmodSync, existsSync, lstatSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
         "const quarantine = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
@@ -83,32 +82,29 @@ describe("private runtime cleanup boundary", () => {
         "chmodSync(ownerPath, 0o600);",
         "const directoryStats = lstatSync(quarantine);",
         "const lockStats = lstatSync(ownerPath);",
+        "const owner = { directoryDevice: directoryStats.dev, directoryInode: directoryStats.ino, lockDevice: lockStats.dev, lockInode: lockStats.ino };",
         "const trash = join(quarantine, '.sytui-trash');",
-        "const originalLstat = fs.lstatSync;",
-        "const originalOpendir = fs.opendirSync;",
-        "let armed = false;",
-        "let traversed = false;",
-        "fs.lstatSync = (path, ...arguments_) => armed && path === trash ? originalLstat(quarantine) : originalLstat(path, ...arguments_);",
-        "fs.opendirSync = (path, ...arguments_) => { if (armed && path === trash) traversed = true; return originalOpendir(path, ...arguments_); };",
-        "syncBuiltinESMExports();",
         `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
         `const { finishPrivateRuntimeQuarantine, openPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
         `const { removeKnownTrashEntries } = await import(${JSON.stringify(treeUrl)});`,
-        "const opened = openPrivateRuntimeQuarantine(quarantine, { directoryDevice: directoryStats.dev, directoryInode: directoryStats.ino, lockDevice: lockStats.dev, lockInode: lockStats.ino }, ownerBytes, createCleanupBudget(4096, 60_000));",
-        "if (opened === null) process.exit(71);",
-        "const absent = opened.trashState.kind === 'absent';",
+        "const first = openPrivateRuntimeQuarantine(quarantine, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "if (first === null) process.exit(71);",
+        "const absent = first.trashState.kind === 'absent';",
+        "const durable = existsSync(join(quarantine, '.sytui-trash-receipt'));",
+        "closePrivateRuntimeQuarantine(first);",
         "const attacker = mkdtempSync(join(root, 'attacker-trash-'));",
         "writeFileSync(join(attacker, 'foreign-marker'), 'preserve');",
         "renameSync(attacker, trash);",
-        "armed = true;",
+        "const reopened = openPrivateRuntimeQuarantine(quarantine, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "if (reopened === null) process.exit(72);",
+        "const reopenedAbsent = reopened.trashState.kind === 'absent';",
         "let rejected = false;",
-        "try { removeKnownTrashEntries(opened, new Map(), createCleanupBudget(4096, 60_000)); } catch { rejected = true; }",
-        "const finished = finishPrivateRuntimeQuarantine(opened, createCleanupBudget(4096, 60_000));",
+        "try { removeKnownTrashEntries(reopened, new Map(), createCleanupBudget(4096, 60_000)); } catch { rejected = true; }",
+        "const finished = finishPrivateRuntimeQuarantine(reopened, createCleanupBudget(4096, 60_000));",
         "const preserved = existsSync(join(trash, 'foreign-marker'));",
-        "armed = false;",
-        "closePrivateRuntimeQuarantine(opened);",
+        "closePrivateRuntimeQuarantine(reopened);",
         "rmSync(root, { recursive: true, force: true });",
-        "process.stdout.write(JSON.stringify({ absent, rejected, traversed, finished, preserved }));",
+        "process.stdout.write(JSON.stringify({ absent, durable, reopenedAbsent, rejected, finished, preserved }));",
       ].join("\n");
       try {
         const result = await runProbe(source, {
@@ -122,10 +118,104 @@ describe("private runtime cleanup boundary", () => {
         expect(result.stdout).toBe(
           JSON.stringify({
             absent: true,
+            durable: true,
+            reopenedAbsent: true,
             rejected: true,
-            traversed: false,
             finished: false,
             preserved: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "completes attested missing trash and rejects a mismatched replacement",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-missing-trash-completion-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const ownerBytes = Buffer.from(`sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=cleanup\\n`);",
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { createPrivateRuntimeQuarantine, finishPrivateRuntimeQuarantine, openPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        "const results = [];",
+        "for (const reopen of [false, true]) {",
+        "  let quarantine = createPrivateRuntimeQuarantine(ownerBytes, false);",
+        "  if (quarantine === null) process.exit(71);",
+        "  const parent = quarantine.parent;",
+        "  const owner = quarantine.parentOwnership;",
+        "  const firstBudget = createCleanupBudget(26, 60_000);",
+        "  const first = finishPrivateRuntimeQuarantine(quarantine, firstBudget);",
+        "  const trashMissing = !existsSync(quarantine.trash);",
+        "  const receiptRetained = existsSync(`${parent}/.sytui-trash-receipt`);",
+        "  if (reopen) {",
+        "    closePrivateRuntimeQuarantine(quarantine);",
+        "    quarantine = openPrivateRuntimeQuarantine(parent, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "    if (quarantine === null) process.exit(72);",
+        "  }",
+        "  const presentAuthority = quarantine.trashState.kind === 'present';",
+        "  const second = finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "  results.push({ reopen, first, exhausted: firstBudget.work === firstBudget.maxWork, trashMissing, receiptRetained, presentAuthority, second, parentMissing: !existsSync(parent) });",
+        "  closePrivateRuntimeQuarantine(quarantine);",
+        "  rmSync(parent, { recursive: true, force: true });",
+        "}",
+        "const mismatched = createPrivateRuntimeQuarantine(ownerBytes, false);",
+        "if (mismatched === null) process.exit(73);",
+        "renameSync(mismatched.trash, `${mismatched.trash}-retained`);",
+        "const replacement = mkdtempSync(join(root, 'replacement-trash-'));",
+        "writeFileSync(join(replacement, 'foreign-marker'), 'preserve');",
+        "renameSync(replacement, mismatched.trash);",
+        "const mismatchRejected = !finishPrivateRuntimeQuarantine(mismatched, createCleanupBudget(4096, 60_000));",
+        "const mismatchPreserved = existsSync(join(mismatched.trash, 'foreign-marker'));",
+        "closePrivateRuntimeQuarantine(mismatched);",
+        "rmSync(mismatched.parent, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ results, mismatchRejected, mismatchPreserved }));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            results: [
+              {
+                reopen: false,
+                first: false,
+                exhausted: true,
+                trashMissing: true,
+                receiptRetained: true,
+                presentAuthority: true,
+                second: true,
+                parentMissing: true,
+              },
+              {
+                reopen: true,
+                first: false,
+                exhausted: true,
+                trashMissing: true,
+                receiptRetained: true,
+                presentAuthority: true,
+                second: true,
+                parentMissing: true,
+              },
+            ],
+            mismatchRejected: true,
+            mismatchPreserved: true,
           }),
         );
       } finally {
