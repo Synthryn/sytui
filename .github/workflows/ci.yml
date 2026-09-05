@@ -300,9 +300,10 @@ jobs:
           node-version: 22
           cache: npm
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@1.85.0
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c
         with:
-          targets: ${{ matrix.target }}
+          toolchain: 1.85.0-${{ matrix.target }}
+          components: rustfmt, clippy
       - name: Cache Cargo registry and git data
         uses: actions/cache@v4
         with:

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "0.2",
-  "buildProvenanceSchemaVersion": "0.1",
+  "schemaVersion": "0.3",
+  "buildProvenanceSchemaVersion": "0.2",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
@@ -85,6 +85,14 @@
     "provenanceSymbol": ["tool", "symbol"],
     "provenanceLoad": ["performed", "reason"],
     "provenanceInstall": ["downloads", "fallback", "mode"],
+    "producerToolchain": [
+      "channel",
+      "target",
+      "cargoSha256",
+      "rustcSha256",
+      "sysroot",
+      "toolchainTreeSha256"
+    ],
     "buildInputs": [
       "producer",
       "profile",
@@ -93,7 +101,8 @@
       "target",
       "cargoPackage",
       "cargoArgs",
-      "cargo"
+      "cargo",
+      "toolchain"
     ],
     "buildProvenanceCell": [
       "schemaVersion",
@@ -150,6 +159,8 @@
       "Cargo.lock",
       "rust-toolchain",
       "rust-toolchain.toml",
+      "release-toolchain.json",
+      "scripts/release-toolchain.mjs",
       "crates/sytui-protocol",
       "crates/sytui-engine",
       "crates/sytui-terminal",
@@ -166,6 +177,8 @@
       "Cargo.lock",
       "rust-toolchain",
       "rust-toolchain.toml",
+      "release-toolchain.json",
+      "scripts/release-toolchain.mjs",
       "packages/sytui-host-node/scripts/build-native.mjs",
       "packages/sytui-host-node/scripts/native-aggregate.mjs",
       "packages/sytui/scripts/native-provenance.mjs",
@@ -179,7 +192,13 @@
       "crates/sytui-terminal",
       "crates/sytui-napi"
     ],
-    "requiredNativeBuildInputs": ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"],
+    "requiredNativeBuildInputs": [
+      "Cargo.toml",
+      "Cargo.lock",
+      "rust-toolchain.toml",
+      "release-toolchain.json",
+      "scripts/release-toolchain.mjs"
+    ],
     "attestationSource": {
       "config": "packages/sytui-host-node/native-artifacts.json",
       "cargoLock": "Cargo.lock",

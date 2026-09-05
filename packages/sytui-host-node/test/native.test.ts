@@ -98,6 +98,17 @@ function provenanceDigest(path: string): Record<string, unknown> {
   return { path, sha256: "a".repeat(64), bytes: 1 };
 }
 
+function producerToolchain(target: string): Record<string, unknown> {
+  return {
+    channel: "1.85.0",
+    target,
+    cargoSha256: "a".repeat(64),
+    rustcSha256: "b".repeat(64),
+    sysroot: `1.85.0-${target}`,
+    toolchainTreeSha256: "c".repeat(64),
+  };
+}
+
 function validAttestationFixture(): Record<string, unknown> {
   const source = Object.fromEntries(
     Object.entries(NATIVE_PROVENANCE_SCHEMA.paths.attestationSource).map(([field, path]) => [
@@ -120,6 +131,7 @@ function validAttestationFixture(): Record<string, unknown> {
     cargoPackage: NATIVE_BUILD_CONFIGURATION.crate,
     cargoArgs: [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, "aarch64-apple-darwin"],
     cargo: { ...NATIVE_PROVENANCE_SCHEMA.build.cargo },
+    toolchain: producerToolchain("aarch64-apple-darwin"),
   };
   const cell = {
     id: "darwin-arm64",
@@ -237,6 +249,7 @@ function alternateProvenanceCellFixture(base: Record<string, unknown>): Record<s
   const build = nestedRecord(cell, "build");
   build.target = target;
   build.cargoArgs = [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, target];
+  build.toolchain = producerToolchain(target);
   nestedRecord(cell, "toolchain").rustc = "rustc fixture linux";
   nestedRecord(cell, "reproducibility").rebuild = {
     checked: true,

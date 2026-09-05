@@ -14,9 +14,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
+import {
+  assertPinnedProducerCommands,
+  assertPinnedReleaseToolchainUnchanged,
+  resolvePinnedReleaseToolchain,
+  verifyPinnedReleaseToolchain,
+} from "../../../scripts/release-toolchain.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {
   assertNativeDependencyInventory,
@@ -194,7 +200,7 @@ export function deterministicLinkerFlags(cell) {
   return "";
 }
 
-function buildEnvironment(targetRoot, cell) {
+function buildEnvironment(targetRoot, cell, toolchain) {
   assertHermeticBuildEnvironment();
   const remapFlag = `--remap-path-prefix=${REPOSITORY_ROOT}=/sytui`;
   const flags = [remapFlag, deterministicLinkerFlags(cell)].filter((flag) => flag !== "").join(" ");
@@ -203,11 +209,17 @@ function buildEnvironment(targetRoot, cell) {
     const value = process.env[name];
     if (value !== undefined) environment[name] = value;
   }
+  const path = environment.PATH ?? environment.Path;
   return {
     ...environment,
     CARGO_INCREMENTAL: "0",
     CARGO_NET_OFFLINE: "false",
     CARGO_TARGET_DIR: targetRoot,
+    PATH:
+      typeof path === "string" && path.length > 0
+        ? `${toolchain.binDirectory}${delimiter}${path}`
+        : toolchain.binDirectory,
+    RUSTC: toolchain.rustc,
     SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH ?? "0",
     RUSTFLAGS: flags,
   };
@@ -466,12 +478,12 @@ export function assertCargoConfigurationIsHermetic(environment, repositoryRoot =
   }
 }
 
-function runCargoBuild(cell, targetRoot) {
+function runCargoBuild(cell, targetRoot, toolchain) {
   const args = ["build", "--locked", "--package", CONFIG.crate, "--target", cell.target];
   if (PROFILE === "release") args.push("--release");
-  const result = spawnSync("cargo", args, {
+  const result = spawnSync(toolchain.cargo, args, {
     cwd: REPOSITORY_ROOT,
-    env: buildEnvironment(targetRoot, cell),
+    env: buildEnvironment(targetRoot, cell, toolchain),
     stdio: "inherit",
     windowsHide: true,
   });
@@ -497,7 +509,7 @@ function runCargoBuild(cell, targetRoot) {
   return sourcePath;
 }
 
-function nativeBuildInputs(cell) {
+function nativeBuildInputs(cell, toolchain) {
   return Object.freeze({
     producer: provenanceSchema.build.producer,
     profile: PROFILE,
@@ -507,6 +519,7 @@ function nativeBuildInputs(cell) {
     cargoPackage: CONFIG.crate,
     cargoArgs: [...provenanceSchema.build.cargoArgs, cell.target],
     cargo: Object.freeze({ ...provenanceSchema.build.cargo }),
+    toolchain,
   });
 }
 
@@ -580,13 +593,13 @@ function loadCheck(artifactPath, cell) {
   return Object.freeze({ performed: true, reason: "host-cell" });
 }
 
-function verifyRebuild(cell, artifactPath) {
+function verifyRebuild(cell, artifactPath, toolchain) {
   if (!VERIFY_REPRODUCIBLE) return Object.freeze({ checked: false, sha256: null });
   const firstRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-a-"));
   const secondRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-b-"));
   try {
-    const first = runCargoBuild(cell, firstRoot);
-    const second = runCargoBuild(cell, secondRoot);
+    const first = runCargoBuild(cell, firstRoot, toolchain);
+    const second = runCargoBuild(cell, secondRoot, toolchain);
     const firstDigest = sha256(first);
     const secondDigest = sha256(second);
     if (firstDigest !== secondDigest) {
@@ -617,8 +630,11 @@ function noticeRecords() {
   });
 }
 
-function rustVersion() {
-  const result = spawnSync("rustc", ["-Vv"], { cwd: REPOSITORY_ROOT, encoding: "utf8" });
+function rustVersion(toolchain) {
+  const result = spawnSync(toolchain.rustc, ["-Vv"], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
   if (result.error !== undefined || result.status !== 0) return null;
   return result.stdout.trim();
 }
@@ -650,7 +666,7 @@ function builtArtifactRecords(currentCell) {
   });
 }
 
-function writeMetadata(cell, artifactPath, symbol, rebuild, load, buildInputs) {
+function writeMetadata(cell, artifactPath, symbol, rebuild, load, buildInputs, toolchain) {
   const artifactRecord = packageFileRecord(artifactPath);
   const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
   const compatibilityRecord =
@@ -707,7 +723,7 @@ function writeMetadata(cell, artifactPath, symbol, rebuild, load, buildInputs) {
     profile: PROFILE,
     attestation: cell.attestation,
     source,
-    toolchain: { rustc: rustVersion() },
+    toolchain: { rustc: rustVersion(toolchain) },
     reproducibility: {
       sourceDateEpoch: process.env.SOURCE_DATE_EPOCH ?? "0",
       incremental: false,
@@ -787,20 +803,30 @@ export {
 export function runBuild() {
   const cell = resolveCell();
   assertHermeticBuildEnvironment();
-  assertNativeBuildInputsClean();
-  const inventory = assertNativeDependencyInventory();
+  const toolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
+  assertPinnedProducerCommands(toolchain, process.env);
   const targetRoot = cargoTargetRoot();
+  const producerIdentity = verifyPinnedReleaseToolchain(
+    toolchain,
+    buildEnvironment(targetRoot, cell, toolchain),
+  );
+  assertNativeBuildInputsClean();
+  const inventory = assertNativeDependencyInventory({
+    cargo: toolchain.cargo,
+    environment: buildEnvironment(targetRoot, cell, toolchain),
+  });
   const destination = cell.absoluteArtifact;
   const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
   cleanSingleCellNativeOutputs(destination, compatibilityPath);
-  const sourcePath = runCargoBuild(cell, targetRoot);
+  const sourcePath = runCargoBuild(cell, targetRoot, toolchain);
   const symbol = symbolCheck(sourcePath, cell);
+  const rebuild = verifyRebuild(cell, sourcePath, toolchain);
+  assertPinnedReleaseToolchainUnchanged(toolchain);
   mkdirSync(dirname(destination), { recursive: true });
   copyFileSync(sourcePath, destination);
-  const rebuild = verifyRebuild(cell, destination);
   const load = loadCheck(destination, cell);
-  const buildInputs = nativeBuildInputs(cell);
-  writeMetadata(cell, destination, symbol, rebuild, load, buildInputs);
+  const buildInputs = nativeBuildInputs(cell, producerIdentity);
+  writeMetadata(cell, destination, symbol, rebuild, load, buildInputs, toolchain);
   const attestationPath = join(PACKAGE_ROOT, cell.attestation);
   createNativeArtifactAttestation({
     artifactPath: destination,

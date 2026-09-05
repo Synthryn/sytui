@@ -165,6 +165,7 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
     "packages/sytui/scripts/native-provenance-format.mjs",
+    "scripts/release-toolchain.mjs",
   ]) {
     const target = join(fixture, path);
     mkdirSync(join(target, ".."), { recursive: true });
@@ -281,7 +282,10 @@ if (args[0] === "metadata") {
   );
   writeFileSync(
     rustc,
-    `#!${process.execPath}\nprocess.stdout.write("rustc 1.85.0 (fixture)\\n");\n`,
+    `#!${process.execPath}
+const args = process.argv.slice(2);
+process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? ${JSON.stringify(`${toolchainDirectory}\n`)} : "rustc 1.85.0 (fixture)\\n");
+`,
   );
   for (const executable of [rustdoc, cargoFmt, rustfmt, cargoClippy, clippyDriver]) {
     writeFileSync(
@@ -530,7 +534,7 @@ function writeFixtureCellInput({
   symbol,
   load,
 }) {
-  const cellBuild = fixtureBuild(config.cell.target);
+  const cellBuild = fixtureBuild(fixture, config.cell.target);
   const reproducibility = fixtureReproducibility(config.sha256);
   const sourceManifest = fixtureSourceManifest(
     config.config,
@@ -851,7 +855,12 @@ function readPackageDirectories() {
   );
 }
 
-function fixtureBuild(target) {
+function fixtureBuild(fixture, target) {
+  const releaseToolchain = JSON.parse(
+    readFileSync(join(fixture, "release-toolchain.json"), "utf8"),
+  );
+  const toolchain = releaseToolchain.toolchains[target];
+  assert.ok(toolchain);
   return {
     producer: nativeProvenanceSchema.build.producer,
     profile: "release",
@@ -861,6 +870,14 @@ function fixtureBuild(target) {
     cargoPackage: nativeProvenanceSchema.crate,
     cargoArgs: [...nativeProvenanceSchema.build.cargoArgs, target],
     cargo: { ...nativeProvenanceSchema.build.cargo },
+    toolchain: {
+      channel: releaseToolchain.channel,
+      target,
+      cargoSha256: toolchain.cargoSha256,
+      rustcSha256: toolchain.rustcSha256,
+      sysroot: `${releaseToolchain.channel}-${target}`,
+      toolchainTreeSha256: toolchain.toolchainTreeSha256,
+    },
   };
 }
 

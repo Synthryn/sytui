@@ -130,3 +130,25 @@ void test("rejects simultaneous forged cell provenance and attestation", () => {
     rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+void test("rejects an attested producer identity outside the pinned release cell", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const manifest = JSON.parse(
+      readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
+    );
+    const cell = manifest.cells[0];
+    assert.ok(cell);
+    const attestationPath = join(packageRoot, cell.attestation);
+    const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
+    attestation.build.toolchain.cargoSha256 = "d".repeat(64);
+    writeFileSync(attestationPath, `${JSON.stringify(attestation)}\n`);
+    assert.throws(
+      () => assertNativeAggregateCandidate(fixture),
+      /producer toolchain does not match the pinned target/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});

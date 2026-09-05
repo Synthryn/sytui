@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, resolve, win32 } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import { pinnedReleaseToolchainIdentity } from "../../../scripts/release-toolchain.mjs";
 import {
   assertCargoConfigurationIsHermetic,
   assertHermeticBuildEnvironment,
@@ -622,7 +623,7 @@ test("native aggregate verifier requires every cell and reproducibility evidence
     artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
   };
   const provenance = {
-    schemaVersion: "0.1",
+    schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
     packageName: CONFIG.packageName,
     crate: CONFIG.crate,
     runtimeAbi: CONFIG.runtimeAbi,
@@ -916,6 +917,11 @@ function assertAggregateProvenanceMutations({
   alternateCell.symbol.tool = "objdump";
   alternateCell.load = { performed: true, reason: "fixture-loaded" };
   alternateCell.build.target = alternateConfigCell.target;
+  alternateCell.build.toolchain = {
+    ...alternateCell.build.toolchain,
+    target: alternateConfigCell.target,
+    sysroot: `${alternateCell.build.toolchain.channel}-${alternateConfigCell.target}`,
+  };
   alternateCell.build.cargoArgs = [
     ...singleCell.build.cargoArgs.slice(0, -1),
     alternateConfigCell.target,
@@ -1044,6 +1050,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       cargoPackage: "sytui-napi",
       cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple],
       cargo: { ...provenanceSchema.build.cargo },
+      toolchain: pinnedReleaseToolchainIdentity(fixture, target.triple),
     };
     writeFileSync(
       manifestPath,
@@ -1082,7 +1089,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
     writeFileSync(
       provenancePath,
       JSON.stringify({
-        schemaVersion: "0.1",
+        schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
         packageName: "@sytui/host-node",
         crate: "sytui-napi",
         runtimeAbi: "node-api-4",

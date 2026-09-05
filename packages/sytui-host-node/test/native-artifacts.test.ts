@@ -197,6 +197,8 @@ describe("native artifact release matrix", () => {
       "Cargo.toml",
       "Cargo.lock",
       "rust-toolchain.toml",
+      "release-toolchain.json",
+      "scripts/release-toolchain.mjs",
     ]);
     const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
     expect(buildScript).not.toContain("--offline");
