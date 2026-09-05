@@ -98,6 +98,8 @@ const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 const MAX_CAPABILITY_EVIDENCE: usize = 256;
 const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
 const MAX_PROFILE_NAME_BYTES: usize = 128;
+#[cfg(test)]
+static PHYSICAL_TERMINAL_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn output_recovery_error() -> BindingError {
     BindingError::invalid_state(
@@ -2374,15 +2376,26 @@ pub struct NativeSession {
 
 impl NativeSession {
     pub(super) fn new_handle() -> Self {
-        Self::with_event_limit(DEFAULT_EVENT_LIMIT)
+        Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Physical)
     }
 
     pub(super) fn new_headless_handle() -> Self {
         Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
     }
 
+    #[cfg(test)]
     pub(super) fn with_event_limit(event_limit: usize) -> Self {
+        Self::with_event_limit_and_mode(event_limit, NativeTerminalMode::Headless)
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_event_limit_and_physical_terminal(event_limit: usize) -> Self {
         Self::with_event_limit_and_mode(event_limit, NativeTerminalMode::Physical)
+    }
+
+    #[cfg(test)]
+    pub(super) fn lock_physical_terminal_test() -> std::sync::MutexGuard<'static, ()> {
+        PHYSICAL_TERMINAL_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     #[cfg(test)]
@@ -2540,7 +2553,7 @@ impl NativeSession {
         wake_dispatch_hook: Arc<WakeDispatchHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical,
+            NativeTerminalMode::Headless,
             event_limit,
             Some(wake_dispatch_hook),
             #[cfg(test)]
@@ -2564,7 +2577,7 @@ impl NativeSession {
         render_delay_hook: Arc<RenderDelayHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical,
+            NativeTerminalMode::Headless,
             event_limit,
             None,
             Some(render_delay_hook),
@@ -2582,7 +2595,7 @@ impl NativeSession {
         output_failure_hook: Arc<OutputFailureHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical,
+            NativeTerminalMode::Headless,
             event_limit,
             None,
             None,
@@ -2601,7 +2614,7 @@ impl NativeSession {
         output_failure_hook: Arc<OutputFailureHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical,
+            NativeTerminalMode::Headless,
             event_limit,
             None,
             Some(render_delay_hook),
@@ -2638,7 +2651,7 @@ impl NativeSession {
         startup_error: BindingError,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical,
+            NativeTerminalMode::Headless,
             event_limit,
             None,
             None,
