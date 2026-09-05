@@ -542,6 +542,36 @@ void test("allows pixel-surface cell geometry only at exact repository paths", (
   }
 });
 
+void test("ignores only repository-root worktree storage", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-worktrees-"));
+  const retiredSymbol = ["solve", "Layout"].join("");
+  const source = `export const leaked = ${retiredSymbol};\n`;
+  const ignored = join(root, ".worktrees", "SYTUI-old", "packages", "fixture", "src", "leak.ts");
+  try {
+    mkdirSync(join(ignored, ".."), { recursive: true });
+    writeFileSync(ignored, source);
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
+
+    for (const scanned of [
+      join(root, "fixtures", ".worktrees", "SYTUI-old", "leak.ts"),
+      join(root, ".worktrees-copy", "SYTUI-old", "leak.ts"),
+    ]) {
+      mkdirSync(join(scanned, ".."), { recursive: true });
+      writeFileSync(scanned, source);
+      assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+      rmSync(scanned);
+    }
+
+    const packed = packedFixture(source);
+    assert.throws(
+      () => assertPackedRemoval("fixture", packed.files, packed.contents),
+      /removed symbol/u,
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("distinguishes semantic UI layout modules from the retired core module", () => {
   const solveLayoutName = ["solve", "Layout"].join("");
   const files = new Set(["package/dist/layout.js", "package/dist/layout-primitives.js"]);
