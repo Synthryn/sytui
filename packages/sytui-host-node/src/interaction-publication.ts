@@ -76,7 +76,7 @@ function reconcileFocus(
     enabled.has(current.toString(10)) &&
     artifacts.focusOrder.includes(current) &&
     (activeScope === undefined || activeScope.nodeIds.includes(current));
-  if (previousValid || (previousFocusedNodeId === null && currentValid)) return success(true);
+  if (previousValid && currentValid) return success(true);
   const candidate =
     artifacts.focusOrder.find(
       (nodeId) =>

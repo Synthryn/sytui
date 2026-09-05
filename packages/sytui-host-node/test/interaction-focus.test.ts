@@ -152,6 +152,29 @@ describe("SyTUI host focus conformance", () => {
     expect(focus.state.focusedNodeId).toBe(1n);
   });
 
+  it("clears focus when a modal publication selects a hidden scope node", () => {
+    const { focus, host } = publishedFixture([target(1n)], [{ id: "root", nodeIds: [1n] }]);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(1n), target(10n, { visible: false })],
+          [
+            { id: "root", nodeIds: [1n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state).toMatchObject({
+      activeScopeId: "dialog",
+      focusedNodeId: null,
+      modalScopeIds: ["dialog"],
+    });
+  });
+
   it("restores the invoker through keyboard dismissal without escaping a modal trap", () => {
     const { focus, host } = fixture(
       [target(1n), target(2n), target(10n), target(11n)],
