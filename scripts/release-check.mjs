@@ -47,6 +47,7 @@ const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
 ]);
 const SOURCE_REVISION_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const SOURCE_OBJECT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+const PLAN_DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
 const GENERATED_OUTPUT_PATHS = Object.freeze([
   "node_modules/",
   "target/",
@@ -915,11 +916,12 @@ const GATE_STEPS = Object.freeze([
 export function runReleaseCheck({
   root = ROOT,
   publishDryRun = false,
+  expectedPlanDigest,
   execute = runCommand,
   temporaryRoot,
 } = {}) {
   const source = assertCleanReleaseSource(root);
-  const plan = assertPlan(root, { mode: "release" });
+  const plan = assertExpectedReleasePlan(root, expectedPlanDigest);
   const execution = createReleaseEnvironment(process.env, root, { temporaryRoot });
   try {
     const contract = assertReleaseContract(root, { rustExecution: execution });
@@ -939,13 +941,13 @@ export function runReleaseCheck({
       execution.environment,
     );
     assertCleanReleaseSource(root, source);
-    assertPlan(root, { mode: "release", expected: plan });
+    assertExpectedReleasePlan(root, expectedPlanDigest, plan);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     for (const step of GATE_STEPS) {
       process.stdout.write(`release: ${step.label}\n`);
       execute(NPM_COMMAND, step.args, root, step.label, execution.environment);
       assertCleanReleaseSource(root, source);
-      assertPlan(root, { mode: "release", expected: plan });
+      assertExpectedReleasePlan(root, expectedPlanDigest, plan);
       assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     }
     assertNativeAggregateCandidate(root);
@@ -958,7 +960,7 @@ export function runReleaseCheck({
       execution.environment,
     );
     assertCleanReleaseSource(root, source);
-    assertPlan(root, { mode: "release", expected: plan });
+    assertExpectedReleasePlan(root, expectedPlanDigest, plan);
     assertNativeAggregateCandidate(root);
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     if (publishDryRun) {
@@ -974,6 +976,17 @@ export function runReleaseCheck({
   }
 }
 
+function assertExpectedReleasePlan(root, expectedDigest, expected) {
+  if (expectedDigest !== undefined && !PLAN_DIGEST_PATTERN.test(expectedDigest)) {
+    throw new Error("release authorized plan SHA-256 is invalid");
+  }
+  const plan = assertPlan(root, { mode: "release", expected });
+  if (expectedDigest !== undefined && plan.digest !== expectedDigest) {
+    throw new Error("release plan SHA-256 does not match the authorized digest");
+  }
+  return plan;
+}
+
 const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
@@ -982,7 +995,10 @@ if (invokedPath === import.meta.url) {
     if (options.help) {
       process.stdout.write(`${releaseHelp()}\n`);
     } else {
-      runReleaseCheck(options);
+      runReleaseCheck({
+        ...options,
+        expectedPlanDigest: process.env.SYTUI_RELEASE_PLAN_SHA256,
+      });
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
