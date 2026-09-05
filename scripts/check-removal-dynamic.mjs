@@ -793,6 +793,7 @@ export {
   moduleSpecifierName,
   readIdentifier,
   readStringLiteral,
+  scanLoaderCandidates,
   skipComment,
   skipNumberLiteral,
   skipQuotedLiteral,

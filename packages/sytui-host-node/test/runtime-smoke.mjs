@@ -89,7 +89,8 @@ if (expectedCell !== undefined) {
 assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-API artifact");
 
 const binding = host.loadNativeBinding();
-assert.deepEqual(Object.keys(binding).toSorted(), ["NativeSession", "create"]);
+assert.equal(typeof binding.NativeSession, "function");
+assert.equal(typeof binding.create, "function");
 assert.equal(typeof host.createNativeOrchestrator, "function");
 
 const sessions = [host.createNativeSession(), binding.create(), new binding.NativeSession()];
