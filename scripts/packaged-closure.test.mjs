@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, win32 } from "node:path";
+import { dirname, join, resolve, win32 } from "node:path";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   assertPackagedClosure,
   createPackagedClosure,
@@ -15,6 +24,7 @@ import {
 const execPath = "C:\\Program Files\\nodejs\\node.exe";
 const npmCli = "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js";
 const regularFile = Object.freeze({ isFile: () => true, isSymbolicLink: () => false });
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function runGit(root, args) {
   return execFileSync("git", args, {
@@ -50,6 +60,38 @@ function sourceFixture() {
     outputDirectory: join(root, "closure"),
   });
   return { root, revision, closure };
+}
+
+function runIsolatedWorkflowVerifier(root, closure, revision) {
+  const workflow = readFileSync(join(repositoryRoot, ".github/workflows/ci.yml"), "utf8");
+  const copyArguments = workflow.match(
+    /^\s+cp (scripts\/packaged-closure\.mjs [^\n]+) "\$CLOSURE_CHECK_ROOT\/scripts\/"$/mu,
+  )?.[1];
+  assert.ok(copyArguments, "musl closure verifier copy command is missing");
+
+  const isolatedRoot = join(root, "isolated");
+  const scriptRoot = join(isolatedRoot, "scripts");
+  const closureRoot = join(isolatedRoot, "dist/packaged-closure");
+  mkdirSync(scriptRoot, { recursive: true });
+  for (const source of copyArguments.split(" ")) {
+    copyFileSync(join(repositoryRoot, source), join(scriptRoot, source.slice("scripts/".length)));
+  }
+  cpSync(closure.directory, closureRoot, { recursive: true });
+
+  const moduleUrl = pathToFileURL(join(scriptRoot, "packaged-closure.mjs")).href;
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { assertPackagedClosure } from ${JSON.stringify(moduleUrl)}; assertPackagedClosure(${JSON.stringify(closureRoot)}, { expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION });`,
+    ],
+    {
+      cwd: isolatedRoot,
+      env: { ...process.env, SYTUI_SOURCE_REVISION: revision },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
 }
 
 function windowsFixture({ symlinkPath, reparsePath, reparseTarget, available = npmCli } = {}) {
@@ -204,6 +246,7 @@ void test("binds producer Git HEAD and verifies a source-free closure with an ex
         .sourceRevision,
       revision,
     );
+    runIsolatedWorkflowVerifier(root, closure, revision);
     assert.equal(
       packagedClosureArchives(closure.directory, undefined, {
         expectedSourceRevision: revision,
