@@ -79,6 +79,49 @@ function grid(
   });
 }
 
+type RenderedNode = NativeRendered["scene"]["nodes"][number];
+
+function separatorGrid(order: readonly string[]): UIElement {
+  return DataGrid({
+    id: "separator-grid",
+    columns: [
+      { id: "b:c", label: "b:c" },
+      { id: "c", label: "c" },
+    ],
+    rows: [
+      { id: "a", cells: { "b:c": "a/b:c", c: "a/c" } },
+      { id: "a:b", cells: { "b:c": "a:b/b:c", c: "a:b/c" } },
+    ],
+    columnState: { order },
+    viewportColumns: 80,
+  });
+}
+
+function renderedGridCellIdentities(
+  element: UIElement,
+): Readonly<
+  Record<string, Readonly<{ id: RenderedNode["id"]; relationships: readonly string[] }>>
+> {
+  const scene = render(element).scene;
+  const rowNames = new Map(
+    scene.nodes
+      .filter((node) => node.semantics?.role === "row" && node.semantics.name.startsWith("row "))
+      .map((node) => [node.id, node.semantics?.name] as const),
+  );
+  const cells: Record<string, { id: RenderedNode["id"]; relationships: readonly string[] }> = {};
+  for (const cell of scene.nodes.filter((node) => node.semantics?.role === "cell")) {
+    const relationships = cell.semantics?.relationships ?? [];
+    const rowId = relationships.find((id) => rowNames.has(id));
+    const rowName = rowId === undefined ? undefined : rowNames.get(rowId);
+    const columnName = cell.semantics?.name;
+    if (rowName === undefined || columnName === undefined) {
+      throw new Error("expected a grid cell related to a named row");
+    }
+    cells[JSON.stringify([rowName, columnName])] = { id: cell.id, relationships };
+  }
+  return cells;
+}
+
 describe("@sytui/ui collection identity", () => {
   it("admits separate breadcrumb instances that reuse item IDs", () => {
     const items = [
@@ -223,7 +266,16 @@ describe("@sytui/ui collection identity", () => {
       "stable-grid:data-grid-row:index-1",
     ]);
     expect(childIds(childAt(duplicateGrid, 2), 0)).toEqual([
-      "stable-grid:data-grid-cell:key-index-1:state",
+      'stable-grid:data-grid-cell:key-["index","1","state"]',
+    ]);
+
+    const initialCells = renderedGridCellIdentities(separatorGrid(["b:c", "c"]));
+    const reorderedCells = renderedGridCellIdentities(separatorGrid(["c", "b:c"]));
+    expect(Object.keys(initialCells)).toHaveLength(4);
+    expect(new Set(Object.values(initialCells).map((cell) => cell.id)).size).toBe(4);
+    expect(reorderedCells).toEqual(initialCells);
+    expect(Object.values(initialCells).map((cell) => cell.relationships.length)).toEqual([
+      1, 1, 1, 1,
     ]);
   });
 });

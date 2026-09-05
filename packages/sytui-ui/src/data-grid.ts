@@ -566,9 +566,7 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
       scopedNodeId(
         ownerId,
         "data-grid-cell",
-        rowKey === undefined
-          ? `index-${String(index)}:${column.id}`
-          : `${String(rowKey)}:${column.id}`,
+        dataGridCellIdentity(rowKey, index, column.id),
         index,
       ),
     );
@@ -645,6 +643,18 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
       index,
     );
   });
+}
+
+function dataGridCellIdentity(
+  rowKey: UIKey | undefined,
+  rowIndex: number,
+  columnId: string,
+): string {
+  return JSON.stringify([
+    rowKey === undefined ? "index" : "key",
+    rowKey === undefined ? String(rowIndex) : String(rowKey),
+    columnId,
+  ]);
 }
 
 function dataGridSelectionFromProps(
