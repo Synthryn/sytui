@@ -171,7 +171,6 @@ function probePython(isolatedHome, sandbox) {
     preflightCheck: pythonBindingPreflightReason,
     preflightFailureReason: "Python binding preflight could not run",
     extraEnv: {
-      PYTHONPATH: join(ROOT, "crates", "sytui-pyo3", "python"),
       SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
       ...(injectedMissingHandle === "python" ? { SYTUI_CONFORMANCE_DROP_HANDLE: "status" } : {}),
     },
