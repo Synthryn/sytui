@@ -58,6 +58,367 @@ function requireProcessStartToken(): string {
 }
 
 describe("private runtime cleanup boundary", () => {
+  it.skipIf(process.platform !== "darwin")(
+    "preserves absent trash authority across reopen without touching a replacement",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-absent-trash-race-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const treeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-tree.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, lstatSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const quarantine = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
+        "const ownerBytes = Buffer.from('sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
+        "const ownerPath = join(quarantine, '.sytui-owner');",
+        "writeFileSync(ownerPath, ownerBytes);",
+        "chmodSync(ownerPath, 0o600);",
+        "const directoryStats = lstatSync(quarantine);",
+        "const lockStats = lstatSync(ownerPath);",
+        "const owner = { directoryDevice: directoryStats.dev, directoryInode: directoryStats.ino, lockDevice: lockStats.dev, lockInode: lockStats.ino };",
+        "const trash = join(quarantine, '.sytui-trash');",
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { finishPrivateRuntimeQuarantine, openPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        `const { removeKnownTrashEntries } = await import(${JSON.stringify(treeUrl)});`,
+        "const first = openPrivateRuntimeQuarantine(quarantine, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "if (first === null) process.exit(71);",
+        "const absent = first.trashState.kind === 'absent';",
+        "const durable = existsSync(join(quarantine, '.sytui-trash-receipt'));",
+        "closePrivateRuntimeQuarantine(first);",
+        "const attacker = mkdtempSync(join(root, 'attacker-trash-'));",
+        "writeFileSync(join(attacker, 'foreign-marker'), 'preserve');",
+        "renameSync(attacker, trash);",
+        "const reopened = openPrivateRuntimeQuarantine(quarantine, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "if (reopened === null) process.exit(72);",
+        "const reopenedAbsent = reopened.trashState.kind === 'absent';",
+        "let rejected = false;",
+        "try { removeKnownTrashEntries(reopened, new Map(), createCleanupBudget(4096, 60_000)); } catch { rejected = true; }",
+        "const finished = finishPrivateRuntimeQuarantine(reopened, createCleanupBudget(4096, 60_000));",
+        "const preserved = existsSync(join(trash, 'foreign-marker'));",
+        "closePrivateRuntimeQuarantine(reopened);",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ absent, durable, reopenedAbsent, rejected, finished, preserved }));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            absent: true,
+            durable: true,
+            reopenedAbsent: true,
+            rejected: true,
+            finished: false,
+            preserved: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "completes attested missing trash and rejects a mismatched replacement",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-missing-trash-completion-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const ownerBytes = Buffer.from(`sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=cleanup\\n`);",
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { createPrivateRuntimeQuarantine, finishPrivateRuntimeQuarantine, openPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        "const results = [];",
+        "for (const reopen of [false, true]) {",
+        "  let quarantine = createPrivateRuntimeQuarantine(ownerBytes, false);",
+        "  if (quarantine === null) process.exit(71);",
+        "  const parent = quarantine.parent;",
+        "  const owner = quarantine.parentOwnership;",
+        "  const firstBudget = createCleanupBudget(26, 60_000);",
+        "  const first = finishPrivateRuntimeQuarantine(quarantine, firstBudget);",
+        "  const trashMissing = !existsSync(quarantine.trash);",
+        "  const receiptRetained = existsSync(`${parent}/.sytui-trash-receipt`);",
+        "  if (reopen) {",
+        "    closePrivateRuntimeQuarantine(quarantine);",
+        "    quarantine = openPrivateRuntimeQuarantine(parent, owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "    if (quarantine === null) process.exit(72);",
+        "  }",
+        "  const presentAuthority = quarantine.trashState.kind === 'present';",
+        "  const second = finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "  results.push({ reopen, first, exhausted: firstBudget.work === firstBudget.maxWork, trashMissing, receiptRetained, presentAuthority, second, parentMissing: !existsSync(parent) });",
+        "  closePrivateRuntimeQuarantine(quarantine);",
+        "  rmSync(parent, { recursive: true, force: true });",
+        "}",
+        "const mismatched = createPrivateRuntimeQuarantine(ownerBytes, false);",
+        "if (mismatched === null) process.exit(73);",
+        "renameSync(mismatched.trash, `${mismatched.trash}-retained`);",
+        "const replacement = mkdtempSync(join(root, 'replacement-trash-'));",
+        "writeFileSync(join(replacement, 'foreign-marker'), 'preserve');",
+        "renameSync(replacement, mismatched.trash);",
+        "const mismatchRejected = !finishPrivateRuntimeQuarantine(mismatched, createCleanupBudget(4096, 60_000));",
+        "const mismatchPreserved = existsSync(join(mismatched.trash, 'foreign-marker'));",
+        "closePrivateRuntimeQuarantine(mismatched);",
+        "rmSync(mismatched.parent, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ results, mismatchRejected, mismatchPreserved }));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            results: [
+              {
+                reopen: false,
+                first: false,
+                exhausted: true,
+                trashMissing: true,
+                receiptRetained: true,
+                presentAuthority: true,
+                second: true,
+                parentMissing: true,
+              },
+              {
+                reopen: true,
+                first: false,
+                exhausted: true,
+                trashMissing: true,
+                receiptRetained: true,
+                presentAuthority: true,
+                second: true,
+                parentMissing: true,
+              },
+            ],
+            mismatchRejected: true,
+            mismatchPreserved: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "preserves a receipt swapped after descriptor attestation",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-receipt-retirement-race-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { chmodSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        "const originalRename = fs.renameSync;",
+        "let receipt = '';",
+        "let retained = '';",
+        "let armed = false;",
+        "fs.renameSync = (source, destination, ...arguments_) => {",
+        "  if (armed && source === receipt) {",
+        "    armed = false;",
+        "    originalRename(source, retained);",
+        "    writeFileSync(source, 'foreign-receipt');",
+        "    chmodSync(source, 0o600);",
+        "  }",
+        "  return originalRename(source, destination, ...arguments_);",
+        "};",
+        "syncBuiltinESMExports();",
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { createPrivateRuntimeQuarantine, finishPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        "const ownerBytes = Buffer.from(`sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=retirement\\n`);",
+        "const quarantine = createPrivateRuntimeQuarantine(ownerBytes, false);",
+        "if (quarantine === null) process.exit(71);",
+        "receipt = join(quarantine.parent, '.sytui-trash-receipt');",
+        "retained = join(quarantine.parent, '.sytui-trash-receipt-authorized');",
+        "armed = true;",
+        "const finished = finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "const stages = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-trash-receipt-retired-'));",
+        "const replacementPreserved = stages.some((name) => { const path = join(quarantine.parent, name, '.sytui-trash-receipt'); return existsSync(path) && readFileSync(path, 'utf8') === 'foreign-receipt'; });",
+        "const result = { finished, swapped: !armed, authorizedPreserved: existsSync(retained), replacementPreserved, canonicalMissing: !existsSync(receipt) };",
+        "closePrivateRuntimeQuarantine(quarantine);",
+        "rmSync(quarantine.parent, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            finished: false,
+            swapped: true,
+            authorizedPreserved: true,
+            replacementPreserved: true,
+            canonicalMissing: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "recovers receipt publication interrupted before and after atomic publish",
+    async () => {
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      for (const interruption of ["temporary", "published"] as const) {
+        const runtimeRoot = mkdtempSync(join(tmpdir(), `sytui-receipt-${interruption}-`));
+        const source = [
+          'import fs, { openSync, linkSync, writeSync } from "node:fs";',
+          'import { syncBuiltinESMExports } from "node:module";',
+          'import { dirname } from "node:path";',
+          `const interruption = ${JSON.stringify(interruption)};`,
+          "const originalOpen = fs.openSync;",
+          "const originalLink = fs.linkSync;",
+          "const interrupt = (path) => { writeSync(1, `${dirname(path)}\\n`); process.kill(process.pid, 'SIGKILL'); };",
+          "fs.openSync = (path, ...arguments_) => { const descriptor = originalOpen(path, ...arguments_); if (interruption === 'temporary' && typeof path === 'string' && path.includes('.sytui-trash-receipt-init-')) interrupt(path); return descriptor; };",
+          "fs.linkSync = (source, destination, ...arguments_) => { const result = originalLink(source, destination, ...arguments_); if (interruption === 'published' && typeof destination === 'string' && destination.endsWith('/.sytui-trash-receipt')) interrupt(destination); return result; };",
+          "syncBuiltinESMExports();",
+          `const { createPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+          "const ownerBytes = Buffer.from(`sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=interruption\\n`);",
+          "createPrivateRuntimeQuarantine(ownerBytes, false);",
+          "process.exit(72);",
+        ].join("\n");
+        try {
+          const interrupted = await runProbe(source, {
+            ...process.env,
+            NODE_ENV: "test",
+            SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+            TMPDIR: runtimeRoot,
+          });
+          const quarantine = interrupted.stdout.trim();
+          expect(interrupted.status).not.toBe(0);
+          expect(interrupted.stderr).toBe("");
+          expect(quarantine).not.toBe("");
+
+          const recovery = await runProbe(
+            [
+              'import { existsSync } from "node:fs";',
+              `const quarantine = ${JSON.stringify(quarantine)};`,
+              `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+              "initializePrivateRuntime();",
+              "process.stdout.write(JSON.stringify({ removed: !existsSync(quarantine) }));",
+            ].join("\n"),
+            {
+              ...process.env,
+              NODE_ENV: "test",
+              SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+              TMPDIR: runtimeRoot,
+            },
+          );
+          expect(recovery.status).toBe(0);
+          expect(recovery.stderr).toBe("");
+          expect(recovery.stdout).toBe(JSON.stringify({ removed: true }));
+        } finally {
+          rmSync(runtimeRoot, { recursive: true, force: true });
+        }
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "darwin")(
+    "does not migrate a nonempty pre-receipt trash tree",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-pre-receipt-trash-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const ownerBytes = Buffer.from('sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
+        "const createLegacy = (marker) => {",
+        "  const quarantine = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
+        "  const ownerPath = join(quarantine, '.sytui-owner');",
+        "  writeFileSync(ownerPath, ownerBytes);",
+        "  chmodSync(ownerPath, 0o600);",
+        "  const trash = join(quarantine, '.sytui-trash');",
+        "  mkdirSync(trash, 0o700);",
+        "  if (marker) writeFileSync(join(trash, 'foreign-marker'), 'preserve');",
+        "  const directoryStats = lstatSync(quarantine);",
+        "  const lockStats = lstatSync(ownerPath);",
+        "  return { quarantine, trash, owner: { directoryDevice: directoryStats.dev, directoryInode: directoryStats.ino, lockDevice: lockStats.dev, lockInode: lockStats.ino } };",
+        "};",
+        "const foreign = createLegacy(true);",
+        "const empty = createLegacy(false);",
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { finishPrivateRuntimeQuarantine, openPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        "const opened = openPrivateRuntimeQuarantine(foreign.quarantine, foreign.owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "const emptyOpened = openPrivateRuntimeQuarantine(empty.quarantine, empty.owner, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "const emptyRemoved = emptyOpened !== null && finishPrivateRuntimeQuarantine(emptyOpened, createCleanupBudget(4096, 60_000));",
+        "if (emptyOpened !== null) closePrivateRuntimeQuarantine(emptyOpened);",
+        "const result = { opened: opened !== null, marker: existsSync(join(foreign.trash, 'foreign-marker')), receipt: existsSync(join(foreign.quarantine, '.sytui-trash-receipt')), emptyRemoved, emptyMissing: !existsSync(empty.quarantine) };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            opened: false,
+            marker: true,
+            receipt: false,
+            emptyRemoved: true,
+            emptyMissing: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "linux")(
     "fails closed when ownerless removal races a foreign replacement",
     async () => {

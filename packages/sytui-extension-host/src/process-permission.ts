@@ -32,6 +32,9 @@ const REFLECT_APPLY = Reflect.apply;
 const NODE_WORKER_MIN_MAJOR = 22;
 const NODE_WORKER_MAX_MAJOR = 25;
 const NODE_WORKER_PROBE_TIMEOUT_MS = 2_000;
+// A private image has a fresh inode, so its first macOS launch can spend longer
+// in kernel and code-signature validation when hosts materialize concurrently.
+const NODE_WORKER_COLD_START_TIMEOUT_MS = 10_000;
 const NODE_WORKER_PROBE_MAX_BUFFER = 64 * 1024;
 const NODE_WORKER_EXECUTABLE_ENV = "SYTUI_NODE_WORKER_EXECUTABLE";
 const NODE_WORKER_DIGEST_ENV = "SYTUI_NODE_WORKER_SHA256";
@@ -348,7 +351,12 @@ function attestNodeWorker(executable: string): CachedNodeWorkerRuntime | null {
   try {
     const privateIdentity = privateImage.identity;
     if (expectedDigest !== undefined && expectedDigest !== privateIdentity.sha256) return null;
-    const versionResult = spawnNode(privateImage.executable, ["--version"], privateIdentity);
+    const versionResult = spawnNode(
+      privateImage.executable,
+      ["--version"],
+      privateIdentity,
+      NODE_WORKER_COLD_START_TIMEOUT_MS,
+    );
     if (versionResult.status !== 0 || versionResult.stdout === undefined) return null;
     const version = versionResult.stdout.trim().replace(/^v/u, "");
     const major = parseNodeMajor(version);
@@ -591,6 +599,7 @@ function spawnNode(
   executable: string,
   argumentsList: readonly string[],
   expectedIdentity: NodeWorkerIdentity,
+  timeout = NODE_WORKER_PROBE_TIMEOUT_MS,
 ): { readonly status: number | null; readonly stdout?: string; readonly stderr?: string } {
   const descriptor = openNodeWorkerExecutable(executable, expectedIdentity);
   if (descriptor === null) return { status: null };
@@ -598,7 +607,7 @@ function spawnNode(
     const result = spawnSync(executable, argumentsList, {
       cwd: "/",
       env: NODE_WORKER_ENV,
-      timeout: NODE_WORKER_PROBE_TIMEOUT_MS,
+      timeout,
       maxBuffer: NODE_WORKER_PROBE_MAX_BUFFER,
       windowsHide: true,
     });

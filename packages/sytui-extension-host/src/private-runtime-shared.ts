@@ -30,6 +30,11 @@ export const PRIVATE_RUNTIME_LEGACY_QUARANTINE_PATTERN =
 export const PRIVATE_RUNTIME_OWNER_FILE = ".sytui-owner" as const;
 export const PRIVATE_RUNTIME_OWNER_BACKUP = ".sytui-owner-backup" as const;
 export const PRIVATE_RUNTIME_TRASH_DIRECTORY = ".sytui-trash" as const;
+export const PRIVATE_RUNTIME_TRASH_RECEIPT = ".sytui-trash-receipt" as const;
+export const PRIVATE_RUNTIME_TRASH_RECEIPT_HEADER = "sytui-node-worker-trash-v1" as const;
+export const PRIVATE_RUNTIME_TRASH_RECEIPT_TEMP_PREFIX = ".sytui-trash-receipt-init-" as const;
+export const PRIVATE_RUNTIME_TRASH_RECEIPT_STAGE_PREFIX = ".sytui-trash-receipt-retired-" as const;
+export const PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX = ".sytui-trash-initializing-" as const;
 export const PRIVATE_RUNTIME_SOURCE_RECEIPT = ".sytui-source-receipt" as const;
 export const PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER = "sytui-node-worker-source-v1" as const;
 export const PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX = ".sytui-ownerless-reclaim-" as const;
@@ -81,6 +86,13 @@ export interface PrivateRuntimeTrashEntry {
   readonly mode: number;
 }
 
+export type PrivateRuntimeTrashState =
+  | Readonly<{ readonly kind: "absent" }>
+  | Readonly<{
+      readonly kind: "present";
+      readonly ownership: PrivateRuntimeDirectoryOwnership;
+    }>;
+
 export interface PrivateRuntimeQuarantine {
   readonly parent: string;
   parentOwnership: PrivateRuntimeOwnership;
@@ -90,7 +102,7 @@ export interface PrivateRuntimeQuarantine {
   readonly payload: string;
   payloadDescriptor: number | null;
   readonly trash: string;
-  readonly trashOwnership: PrivateRuntimeDirectoryOwnership;
+  readonly trashState: PrivateRuntimeTrashState;
   readonly ownerBackup: string;
   readonly trashEntries: Map<string, PrivateRuntimeTrashEntry>;
   readonly requireOwner: boolean;
@@ -249,13 +261,20 @@ export function isPrivateRuntimeDirectoryStats(stats: Stats): boolean {
 }
 
 export function isPrivateRuntimeLockStats(stats: Stats, allowUnlinked = false): boolean {
+  return (
+    isPrivateRuntimeLockLinkStats(stats, 1) ||
+    (allowUnlinked && isPrivateRuntimeLockLinkStats(stats, 0))
+  );
+}
+
+export function isPrivateRuntimeLockLinkStats(stats: Stats, links: number): boolean {
   const uid = currentUserId();
   return (
     stats.isFile() &&
     uid !== null &&
     stats.uid === uid &&
     (stats.mode & 0o077) === 0 &&
-    (stats.nlink === 1 || (allowUnlinked && stats.nlink === 0)) &&
+    stats.nlink === links &&
     Number.isSafeInteger(stats.dev) &&
     Number.isSafeInteger(stats.ino)
   );

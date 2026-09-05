@@ -3,7 +3,6 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readSync,
@@ -12,7 +11,6 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import {
-  PRIVATE_RUNTIME_DIRECTORY_MODE,
   PRIVATE_RUNTIME_LOCK_MODE,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNER_BACKUP,
@@ -28,6 +26,7 @@ import {
   isErrno,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
+  matchesPrivateRuntimeDirectoryOwnership,
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeQuarantineOwner,
   matchesPrivateRuntimeQuarantineDescriptors,
@@ -44,7 +43,20 @@ import {
   type PrivateRuntimeOwnership,
   type PrivateRuntimeQuarantine,
   type PrivateRuntimeSourceIdentity,
+  type PrivateRuntimeTrashState,
 } from "./private-runtime-shared.ts";
+import {
+  createPrivateRuntimeTrashReceipt,
+  ensurePrivateRuntimeTrashReceipt,
+  readPrivateRuntimeTrashReceipt,
+  removePrivateRuntimeTrashReceipt,
+} from "./private-runtime-quarantine-receipt.ts";
+import {
+  createPrivateRuntimeTrash,
+  removeOrphanedInitializingTrash,
+  resolvePrivateRuntimeTrashPath,
+  retirePreReceiptPrivateRuntimeTrash,
+} from "./private-runtime-quarantine-trash.ts";
 import {
   cleanupFailedPrivateRuntimeQuarantine,
   reclaimPrivateRuntimeRemovalStages,
@@ -111,10 +123,13 @@ export function createPrivateRuntimeQuarantine(
       finalParent.ino !== parentOwnership.directoryInode
     )
       throw new Error("private runtime quarantine changed while it was created");
-    trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
-    mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
-    trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-    if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
+    const initializedTrash = createPrivateRuntimeTrash(
+      protectedParent,
+      parentDirectoryDescriptor,
+      null,
+    );
+    trash = initializedTrash.path;
+    trashOwnership = initializedTrash.ownership;
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedDescriptor = parentLockDescriptor;
     if (retainedDirectoryDescriptor === null || retainedDescriptor === null)
@@ -139,7 +154,7 @@ export function createPrivateRuntimeQuarantine(
       payload: join(protectedParent, "payload"),
       payloadDescriptor: null,
       trash,
-      trashOwnership,
+      trashState: { kind: "present", ownership: trashOwnership },
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
       trashEntries: new Map(),
       requireOwner,
@@ -202,20 +217,45 @@ export function openPrivateRuntimeQuarantine(
       parentLockStats.ino !== owner.lockInode
     )
       throw new Error("private runtime quarantine owner changed");
-    const trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
-    let trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-    if (trashOwnership === null) {
-      // A completed payload cleanup can leave the quarantine owner behind if
-      // the final parent removal ran out of budget. Recreate the attested
-      // empty trash directory so the quarantine remains resumable.
-      if (pathExists(trash, budget)) throw new Error("private runtime quarantine trash changed");
-      consumeCleanupBudget(budget);
-      mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
-      trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-      if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
-    }
     const payload = join(protectedParent, "payload");
     const payloadMoved = pathExists(payload, budget);
+    const canonicalTrash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
+    let trash = canonicalTrash;
+    const recordedTrashState = readPrivateRuntimeTrashReceipt(
+      protectedParent,
+      parentDirectoryDescriptor,
+      budget,
+    );
+    if (recordedTrashState === "invalid")
+      throw new Error("private runtime quarantine trash receipt changed");
+    let trashState: PrivateRuntimeTrashState;
+    if (recordedTrashState !== "missing") {
+      trashState = recordedTrashState;
+      if (trashState.kind === "present")
+        trash = resolvePrivateRuntimeTrashPath(protectedParent, canonicalTrash, trashState, budget);
+    } else {
+      if (!retirePreReceiptPrivateRuntimeTrash(parentDirectoryDescriptor, canonicalTrash, budget))
+        throw new Error("private runtime quarantine trash receipt is missing");
+      if (!removeOrphanedInitializingTrash(protectedParent, parentDirectoryDescriptor, budget))
+        throw new Error("private runtime quarantine trash initialization changed");
+      if (payloadMoved) {
+        const initializedTrash = createPrivateRuntimeTrash(
+          protectedParent,
+          parentDirectoryDescriptor,
+          budget,
+        );
+        trash = initializedTrash.path;
+        trashState = { kind: "present", ownership: initializedTrash.ownership };
+      } else {
+        trashState = { kind: "absent" };
+        createPrivateRuntimeTrashReceipt(
+          protectedParent,
+          parentDirectoryDescriptor,
+          trashState,
+          budget,
+        );
+      }
+    }
     const sourceIdentity = readPrivateRuntimeSourceIdentity(protectedParent, payloadMoved, budget);
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedLockDescriptor = parentLockDescriptor;
@@ -237,7 +277,7 @@ export function openPrivateRuntimeQuarantine(
       payload,
       payloadDescriptor: null,
       trash,
-      trashOwnership,
+      trashState,
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
       trashEntries: new Map(),
       requireOwner: true,
@@ -506,6 +546,30 @@ function removePrivateRuntimeSourceReceipt(
   }
 }
 
+function finishPrivateRuntimeTrash(
+  quarantine: PrivateRuntimeQuarantine,
+  budget: CleanupBudget,
+): boolean {
+  const state = quarantine.trashState;
+  if (state.kind === "absent") return privateRuntimePathMissing(quarantine.trash, budget);
+  if (privateRuntimePathMissing(quarantine.trash, budget)) return true;
+  if (
+    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, state.ownership) ||
+    !privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)
+  )
+    return false;
+  return (
+    quarantine.parentDirectoryDescriptor !== null &&
+    removePrivateRuntimeDirectoryEntryAttested(
+      quarantine.parentDirectoryDescriptor,
+      basename(quarantine.trash),
+      state.ownership,
+      budget,
+      quarantine.trash,
+    )
+  );
+}
+
 export function finishPrivateRuntimeQuarantine(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
@@ -524,26 +588,15 @@ export function finishPrivateRuntimeQuarantine(
         budget,
       );
     if (pathExists(quarantine.payload, budget)) return false;
-    if (!privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)) return false;
-    if (!privateRuntimePathMissing(quarantine.trash, budget)) {
-      if (
-        quarantine.parentDirectoryDescriptor === null ||
-        !removePrivateRuntimeDirectoryEntryAttested(
-          quarantine.parentDirectoryDescriptor,
-          basename(quarantine.trash),
-          quarantine.trashOwnership,
-          budget,
-          quarantine.trash,
-        )
-      )
-        return false;
-    }
+    if (!ensurePrivateRuntimeTrashReceipt(quarantine, budget)) return false;
+    if (!finishPrivateRuntimeTrash(quarantine, budget)) return false;
     const backupPath = quarantineOwnerBackupPath(quarantine);
     if (quarantine.requireOwner && backupPath === null) return false;
     if (quarantine.requireOwner && backupPath !== null && pathExists(backupPath, budget)) {
       if (!unlinkQuarantineOwnerBackup(quarantine, budget)) return false;
     }
     if (!removePrivateRuntimeSourceReceipt(quarantine, budget)) return false;
+    if (!removePrivateRuntimeTrashReceipt(quarantine, budget)) return false;
     if (!matchesPrivateRuntimeQuarantineOwner(quarantine)) return false;
     if (quarantine.parentDirectoryDescriptor === null) return false;
     const parentDescriptorStats = fstatSync(quarantine.parentDirectoryDescriptor, {

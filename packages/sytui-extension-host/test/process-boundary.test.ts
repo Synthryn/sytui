@@ -795,14 +795,19 @@ describe("production process boundary launchers", () => {
   });
 
   it.skipIf(!supportedNodeWorkerRuntime)(
-    "materializes independent non-writable worker images for concurrent hosts",
+    "materializes independent non-writable worker images for concurrent hosts under cold-start pressure",
     async () => {
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
       const source = [
         'import { statSync } from "node:fs";',
-        `import { resolveTrustedNodeWorkerRuntime } from ${JSON.stringify(processPermissionUrl)};`,
+        'import childProcess from "node:child_process";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        "const originalSpawnSync = childProcess.spawnSync;",
+        'childProcess.spawnSync = (executable, argumentsList, options) => argumentsList?.length === 1 && argumentsList[0] === "--version" && options?.timeout <= 2_000 ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) } : originalSpawnSync(executable, argumentsList, options);',
+        "syncBuiltinESMExports();",
+        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
         "const runtime = resolveTrustedNodeWorkerRuntime();",
         "if (runtime === null) { process.exitCode = 71; } else {",
         "  const source = statSync(process.execPath);",
@@ -1106,7 +1111,7 @@ describe("production process boundary launchers", () => {
         payload: join(directory, "payload"),
         payloadDescriptor: null,
         trash: join(directory, ".sytui-trash"),
-        trashOwnership: directoryOwnership,
+        trashState: { kind: "present", ownership: directoryOwnership },
         ownerBackup: join(directory, ".sytui-owner-backup"),
         trashEntries: new Map(),
         requireOwner: true,
@@ -1990,7 +1995,7 @@ describe("production process boundary launchers", () => {
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
-        'import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
+        'import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
         "const ownerPid = 2_000_000_000;",
         `const runtimeRoot = ${JSON.stringify(runtimeRoot)};`,
@@ -2000,6 +2005,9 @@ describe("production process boundary launchers", () => {
         "writeFileSync(`${quarantine}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(ownerPid)}\\nstart=interrupted\\n`);",
         "chmodSync(`${quarantine}/.sytui-owner`, 0o600);",
         "mkdirSync(`${quarantine}/.sytui-trash`, 0o700);",
+        "const trashStats = lstatSync(`${quarantine}/.sytui-trash`);",
+        "writeFileSync(`${quarantine}/.sytui-trash-receipt`, `sytui-node-worker-trash-v1\\nstate=present\\ndirectory-dev=${String(trashStats.dev)}\\ndirectory-ino=${String(trashStats.ino)}\\n`);",
+        "chmodSync(`${quarantine}/.sytui-trash-receipt`, 0o600);",
         "symlinkSync(target, `${quarantine}/.sytui-trash/entry-0`);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "initializePrivateRuntime();",
