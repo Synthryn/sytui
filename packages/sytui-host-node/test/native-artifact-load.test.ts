@@ -254,7 +254,7 @@ describe("native artifact snapshot loading", () => {
             const second = artifactLoad.loadVerifiedNativeArtifact(cacheKey, bytes, { platform: "win32" });
             assert.equal(first, second);
             assert.equal(loads, 1);
-            process.stdout.write(Buffer.from(loadedPath).toString("base64") + "\n");
+            process.stdout.write(Buffer.from(loadedPath).toString("base64") + "\\n");
             process.stdin.resume();
           `,
         ],
