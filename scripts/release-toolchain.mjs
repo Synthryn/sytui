@@ -1,23 +1,36 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   closeSync,
   constants as fsConstants,
+  copyFileSync,
   existsSync,
   fstatSync,
   lstatSync,
+  mkdirSync,
+  mkdtempSync,
   openSync,
   realpathSync,
   readdirSync,
   readFileSync,
   readSync,
+  rmSync,
 } from "node:fs";
-import { userInfo } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
 const CARGO_NOFOLLOW_FLAG = typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0;
 const RELEASE_TOOLCHAIN_FILE = "release-toolchain.json";
 const RELEASE_TOOLCHAIN_SCHEMA = "0.1";
+
+function compareOrdinal(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function rustBinarySuffix(target) {
+  return target.endsWith("-pc-windows-msvc") ? ".exe" : "";
+}
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -246,7 +259,7 @@ function sha256ToolchainTree(directory) {
     if (metadata.isDirectory()) {
       hash.update(`directory\0${normalizedPath}\0`);
       for (const entry of readdirSync(path, { withFileTypes: true }).toSorted((left, right) =>
-        left.name.localeCompare(right.name),
+        compareOrdinal(left.name, right.name),
       )) {
         visit(join(path, entry.name), join(relativePath, entry.name));
       }
@@ -349,7 +362,7 @@ function assertPinnedToolchainFiles(toolchain) {
   if (expected.toolchainTreeSha256 !== toolchainTreeSha256) {
     throw new Error(`release repository Rust toolchain tree digest is not trusted: ${name}`);
   }
-  const binarySuffix = process.platform === "win32" ? ".exe" : "";
+  const binarySuffix = rustBinarySuffix(target);
   assertInstalledManifestFiles(toolchainDirectory, "cargo", target, [`bin/cargo${binarySuffix}`]);
   const rustcEntries = assertInstalledManifestFiles(toolchainDirectory, "rustc", target, [
     `bin/rustc${binarySuffix}`,
@@ -410,7 +423,7 @@ export function resolvePinnedReleaseToolchain(root, target = rustHostTarget()) {
   if (toolchainDirectory === undefined || binDirectory === undefined || !isRecord(expected)) {
     throw new Error(`release repository Rust toolchain is not installed: ${name}`);
   }
-  const binarySuffix = process.platform === "win32" ? ".exe" : "";
+  const binarySuffix = rustBinarySuffix(target);
   const cargo = regularExecutable(join(binDirectory, `cargo${binarySuffix}`), "pinned cargo");
   const rustc = regularExecutable(join(binDirectory, `rustc${binarySuffix}`), "pinned rustc");
   if (cargo === undefined || rustc === undefined) {
@@ -484,7 +497,7 @@ export function verifyPinnedReleaseToolchain(toolchain, environment) {
     sysroot.error !== undefined ||
     sysroot.status !== 0 ||
     typeof sysroot.stdout !== "string" ||
-    resolve(sysroot.stdout.trim()) !== toolchain.toolchainDirectory
+    realpathSync(resolve(sysroot.stdout.trim())) !== realpathSync(toolchain.toolchainDirectory)
   ) {
     throw new Error(`release pinned rustc sysroot is not trusted: ${toolchain.name}`);
   }
@@ -493,6 +506,68 @@ export function verifyPinnedReleaseToolchain(toolchain, environment) {
 
 export function assertPinnedReleaseToolchainUnchanged(toolchain) {
   assertPinnedToolchainFiles(toolchain);
+}
+
+function copyReadOnlyTree(source, destination) {
+  const metadata = lstatSync(source);
+  if (metadata.isSymbolicLink()) {
+    throw new Error(`release Rust toolchain tree contains a symlink: ${source}`);
+  }
+  if (metadata.isDirectory()) {
+    mkdirSync(destination, { mode: 0o700 });
+    for (const entry of readdirSync(source, { withFileTypes: true }).toSorted((left, right) =>
+      compareOrdinal(left.name, right.name),
+    )) {
+      copyReadOnlyTree(join(source, entry.name), join(destination, entry.name));
+    }
+    chmodSync(destination, 0o500);
+    return;
+  }
+  if (!metadata.isFile()) {
+    throw new Error(`release Rust toolchain tree contains a non-file entry: ${source}`);
+  }
+  copyFileSync(source, destination, fsConstants.COPYFILE_FICLONE);
+  chmodSync(destination, metadata.mode & 0o555);
+}
+
+function makeTreeRemovable(path) {
+  const metadata = lstatSync(path);
+  if (metadata.isDirectory()) {
+    chmodSync(path, 0o700);
+    for (const entry of readdirSync(path)) makeTreeRemovable(join(path, entry));
+  } else {
+    chmodSync(path, 0o600);
+  }
+}
+
+export function snapshotPinnedReleaseToolchain(toolchain, { temporaryRoot = tmpdir() } = {}) {
+  const temporaryDirectory = mkdtempSync(join(temporaryRoot, "sytui-producer-toolchain-"));
+  const toolchainDirectory = join(temporaryDirectory, toolchain.name);
+  const cleanup = () => {
+    if (!existsSync(temporaryDirectory)) return;
+    makeTreeRemovable(temporaryDirectory);
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  };
+  try {
+    copyReadOnlyTree(toolchain.toolchainDirectory, toolchainDirectory);
+    const binDirectory = join(toolchainDirectory, "bin");
+    const binarySuffix = rustBinarySuffix(toolchain.target);
+    const snapshot = {
+      ...toolchain,
+      binDirectory,
+      cargo: join(binDirectory, `cargo${binarySuffix}`),
+      rustc: join(binDirectory, `rustc${binarySuffix}`),
+      toolchainDirectory,
+    };
+    return Object.freeze({
+      ...snapshot,
+      identity: assertPinnedToolchainFiles(snapshot),
+      cleanup,
+    });
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
 }
 
 function commandPath(command, environment) {

@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { buildPackages, packageBuildOrder } from "./build-packages.mjs";
@@ -858,7 +858,9 @@ void test(
         assert.equal(execution.environment.HTTPS_PROXY, "https://proxy.example.test:8443");
         assert.equal(execution.environment.SSL_CERT_FILE, "/etc/ssl/cert.pem");
         assert.equal(execution.environment.NO_PROXY, "127.0.0.1,localhost,cargo.example.test");
-        assert.equal(execution.environment.PATH.split(delimiter)[0], pinnedBin);
+        assert.equal(execution.environment.PATH.split(delimiter)[0], dirname(execution.cargo));
+        assert.notEqual(dirname(execution.cargo), pinnedBin);
+        assert.equal(execution.cargo.startsWith(temporaryRoot), true);
         assert.equal(execution.environment.PATH.includes(cargoBin), false);
         assert.equal(existsSync(join(execution.environment.CARGO_HOME, "config.toml")), false);
         const result = spawnSync("cargo", ["--version"], {

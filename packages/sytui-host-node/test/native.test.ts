@@ -99,14 +99,9 @@ function provenanceDigest(path: string): Record<string, unknown> {
 }
 
 function producerToolchain(target: string): Record<string, unknown> {
-  return {
-    channel: "1.85.0",
-    target,
-    cargoSha256: "a".repeat(64),
-    rustcSha256: "b".repeat(64),
-    sysroot: `1.85.0-${target}`,
-    toolchainTreeSha256: "c".repeat(64),
-  };
+  const identity = NATIVE_PROVENANCE_SCHEMA.producerToolchains[target];
+  if (!isRecord(identity)) throw new Error(`fixture producer toolchain is missing: ${target}`);
+  return cloneRecord(identity);
 }
 
 function validAttestationFixture(): Record<string, unknown> {
@@ -778,6 +773,19 @@ describe("host native loader", () => {
         assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
       ).toThrowError(/native artifact attestation/u);
     }
+  });
+
+  it("rejects consistent substituted producer identities", () => {
+    const attestation = validAttestationFixture();
+    const provenance = validProvenanceCellFixture();
+    nestedRecord(nestedRecord(attestation, "build"), "toolchain").cargoSha256 = "d".repeat(64);
+    nestedRecord(nestedRecord(provenance, "build"), "toolchain").cargoSha256 = "d".repeat(64);
+    expect(() =>
+      assertNativeAttestationShape(attestation, "fixture", testArtifactFailure),
+    ).toThrowError(/attestation build inputs/u);
+    expect(() =>
+      assertNativeBuildProvenanceIdentity(provenance, "fixture", testArtifactFailure),
+    ).toThrowError(/provenance identity is invalid/u);
   });
 
   it("rejects aggregate provenance metadata mutations", () => {

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { assertCargoConfigurationIsHermetic } from "../packages/sytui-host-node/scripts/build-native.mjs";
 import {
   resolvePinnedReleaseToolchain,
+  snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "./release-toolchain.mjs";
 
@@ -107,8 +108,8 @@ export function createReleaseEnvironment(
   { temporaryRoot = tmpdir() } = {},
 ) {
   assertSupportedReleaseHost();
-  const toolchain = resolvePinnedReleaseToolchain(root);
-  const toolchainChannel = toolchain.channel;
+  const installedToolchain = resolvePinnedReleaseToolchain(root);
+  const toolchainChannel = installedToolchain.channel;
   const temporaryDirectory = mkdtempSync(join(temporaryRoot, "sytui-release-check-"));
   const homeDirectory = join(temporaryDirectory, "home");
   const cargoHomeDirectory = join(temporaryDirectory, "cargo-home");
@@ -116,8 +117,15 @@ export function createReleaseEnvironment(
   const emptyUserNpmrc = join(temporaryDirectory, "empty-user.npmrc");
   const emptyGitConfig = join(temporaryDirectory, "empty-git.config");
   const childTempDirectory = join(temporaryDirectory, "tmp");
-  const cleanup = () => rmSync(temporaryDirectory, { force: true, recursive: true });
+  let toolchain;
+  const cleanup = () => {
+    toolchain?.cleanup();
+    rmSync(temporaryDirectory, { force: true, recursive: true });
+  };
   try {
+    toolchain = snapshotPinnedReleaseToolchain(installedToolchain, {
+      temporaryRoot: temporaryDirectory,
+    });
     mkdirSync(homeDirectory, { recursive: true });
     mkdirSync(cargoHomeDirectory, { recursive: true });
     mkdirSync(childTempDirectory, { recursive: true });

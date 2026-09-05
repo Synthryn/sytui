@@ -391,13 +391,18 @@ function assertFileRecord(record, path, logicalPath, root, label) {
 }
 
 function strictNativeSchema(root) {
+  const schema = readJson(
+    join(root, "packages/sytui-host-node/native-provenance-schema.json"),
+    "native provenance schema",
+    root,
+  );
   return createNativeProvenanceSchema({
-    provenanceSchema: nativeProvenanceSchema,
+    provenanceSchema: schema,
     repositoryRoot: root,
-    nativePackageName: nativeProvenanceSchema.packageName,
-    nativeCrateName: nativeProvenanceSchema.crate,
-    nativeApiVersion: nativeProvenanceSchema.nativeApiVersion,
-    nativeBuildProvenanceSchemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+    nativePackageName: schema.packageName,
+    nativeCrateName: schema.crate,
+    nativeApiVersion: schema.nativeApiVersion,
+    nativeBuildProvenanceSchemaVersion: schema.buildProvenanceSchemaVersion,
     sourceRevisionPattern: /^[a-f0-9]{40}$/u,
     sha256Pattern: /^[a-f0-9]{64}$/u,
     canonicalJson,

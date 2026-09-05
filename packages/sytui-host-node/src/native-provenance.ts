@@ -16,6 +16,7 @@ interface CanonicalProvenanceSchema {
     readonly cargo: Readonly<Record<string, unknown>>;
     readonly cargoArgs: readonly string[];
   }>;
+  readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly fields: Readonly<Record<string, readonly string[]>> &
     Readonly<{
       readonly digestRecord: readonly string[];
@@ -65,6 +66,20 @@ function isStringRecord(value: unknown): value is Readonly<Record<string, string
   return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
 }
 
+function isRecordMap(value: unknown): value is Readonly<Record<string, ProvenanceRecord>> {
+  return isRecord(value) && Object.values(value).every(isRecord);
+}
+
+function isCanonicalBuildPolicy(value: unknown): value is CanonicalProvenanceSchema["build"] {
+  return (
+    isRecord(value) &&
+    typeof value.producer === "string" &&
+    isStringArray(value.profiles) &&
+    isRecord(value.cargo) &&
+    isStringArray(value.cargoArgs)
+  );
+}
+
 function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenanceSchema {
   if (!isRecord(value)) return false;
   const build = value.build;
@@ -80,11 +95,8 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
     !Number.isSafeInteger(value.nativeApiVersion) ||
     typeof value.nativeSymbol !== "string" ||
     !isRecord(value.install) ||
-    !isRecord(build) ||
-    typeof build.producer !== "string" ||
-    !isStringArray(build.profiles) ||
-    !isRecord(build.cargo) ||
-    !isStringArray(build.cargoArgs) ||
+    !isCanonicalBuildPolicy(build) ||
+    !isRecordMap(value.producerToolchains) ||
     !isRecord(fields) ||
     !isRecord(paths)
   ) {
@@ -287,7 +299,8 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
     !validDigest(toolchain.cargoSha256) ||
     !validDigest(toolchain.rustcSha256) ||
     toolchain.sysroot !== `${toolchain.channel}-${toolchain.target}` ||
-    !validDigest(toolchain.toolchainTreeSha256)
+    !validDigest(toolchain.toolchainTreeSha256) ||
+    canonicalJson(toolchain) !== canonicalJson(provenanceSchema.producerToolchains[value.target])
   ) {
     return null;
   }

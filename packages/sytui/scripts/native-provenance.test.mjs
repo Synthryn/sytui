@@ -917,11 +917,7 @@ function assertAggregateProvenanceMutations({
   alternateCell.symbol.tool = "objdump";
   alternateCell.load = { performed: true, reason: "fixture-loaded" };
   alternateCell.build.target = alternateConfigCell.target;
-  alternateCell.build.toolchain = {
-    ...alternateCell.build.toolchain,
-    target: alternateConfigCell.target,
-    sysroot: `${alternateCell.build.toolchain.channel}-${alternateConfigCell.target}`,
-  };
+  alternateCell.build.toolchain = provenanceSchema.producerToolchains[alternateConfigCell.target];
   alternateCell.build.cargoArgs = [
     ...singleCell.build.cargoArgs.slice(0, -1),
     alternateConfigCell.target,

@@ -21,6 +21,7 @@ import {
   assertPinnedProducerCommands,
   assertPinnedReleaseToolchainUnchanged,
   resolvePinnedReleaseToolchain,
+  snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "../../../scripts/release-toolchain.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
@@ -523,6 +524,17 @@ function nativeBuildInputs(cell, toolchain) {
   });
 }
 
+function assertProducerIdentityIsShipped(cell, identity) {
+  if (
+    JSON.stringify(identity) !== JSON.stringify(provenanceSchema.producerToolchains?.[cell.target])
+  ) {
+    fail(
+      "SYTUI_NATIVE_TOOLCHAIN_UNTRUSTED",
+      `pinned producer identity for ${cell.target} is not shipped by the native provenance schema`,
+    );
+  }
+}
+
 function symbolToolArguments(tool, cell, artifactPath) {
   if (tool === "dumpbin") return ["/exports", artifactPath];
   if (tool === "readelf") return ["--dyn-syms", "--wide", artifactPath];
@@ -714,7 +726,7 @@ function writeMetadata(cell, artifactPath, symbol, rebuild, load, buildInputs, t
     cells: records,
   });
   writeJson(provenancePath, {
-    schemaVersion: CONFIG.schemaVersion,
+    schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
     packageName: CONFIG.packageName,
     crate: CONFIG.crate,
     runtimeAbi: CONFIG.runtimeAbi,
@@ -800,16 +812,13 @@ export {
   verifyCompatibilityAttestation,
 };
 
-export function runBuild() {
-  const cell = resolveCell();
-  assertHermeticBuildEnvironment();
-  const toolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
-  assertPinnedProducerCommands(toolchain, process.env);
+function runAuthenticatedBuild(cell, toolchain) {
   const targetRoot = cargoTargetRoot();
   const producerIdentity = verifyPinnedReleaseToolchain(
     toolchain,
     buildEnvironment(targetRoot, cell, toolchain),
   );
+  assertProducerIdentityIsShipped(cell, producerIdentity);
   assertNativeBuildInputsClean();
   const inventory = assertNativeDependencyInventory({
     cargo: toolchain.cargo,
@@ -846,6 +855,19 @@ export function runBuild() {
     `native: ${packagePath(relative(REPOSITORY_ROOT, destination))} (${cell.id}, ${cell.target}, ${sha256(destination)})\n`,
   );
   return Object.freeze({ cell: cell.id, artifact: destination, sha256: sha256(destination) });
+}
+
+export function runBuild() {
+  const cell = resolveCell();
+  assertHermeticBuildEnvironment();
+  const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
+  assertPinnedProducerCommands(installedToolchain, process.env);
+  const toolchain = snapshotPinnedReleaseToolchain(installedToolchain);
+  try {
+    return runAuthenticatedBuild(cell, toolchain);
+  } finally {
+    toolchain.cleanup();
+  }
 }
 
 export const aggregateNativeBuild = aggregateNativeArtifacts;

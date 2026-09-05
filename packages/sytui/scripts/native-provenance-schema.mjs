@@ -156,6 +156,7 @@ function createBuildInputValidator(context) {
       schema.fields.producerToolchain,
       `${label} producer toolchain`,
     );
+    const expectedToolchain = schema.producerToolchains?.[build.target];
     if (
       typeof toolchain.channel !== "string" ||
       toolchain.channel === "" ||
@@ -163,7 +164,8 @@ function createBuildInputValidator(context) {
       !SHA256_PATTERN.test(toolchain.cargoSha256 ?? "") ||
       !SHA256_PATTERN.test(toolchain.rustcSha256 ?? "") ||
       toolchain.sysroot !== `${toolchain.channel}-${toolchain.target}` ||
-      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "")
+      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "") ||
+      canonicalJson(toolchain) !== canonicalJson(expectedToolchain)
     ) {
       throw new Error(`native provenance ${label} producer toolchain is invalid`);
     }
