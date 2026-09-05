@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { addBunWorkerProvenance, assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
+import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
 import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
 import {
@@ -22,6 +23,7 @@ import {
   assertRepositoryRemoval,
   TASK_157_REMOVAL_RULES,
 } from "../../../scripts/check-removal.mjs";
+import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const SOURCE_PACKAGE_ROOT = join(import.meta.dirname, "..");
@@ -79,12 +81,60 @@ function packFixture(directory) {
   return tarball;
 }
 
+function assertExactKeysForTest(value, keys, label) {
+  assert.ok(value !== null && typeof value === "object" && !Array.isArray(value), label);
+  assert.deepEqual(
+    Object.keys(value).toSorted((left, right) => left.localeCompare(right)),
+    [...keys].toSorted((left, right) => left.localeCompare(right)),
+    label,
+  );
+  return value;
+}
+
+function assertSafeRelativePathValueForTest(value, label) {
+  assert.ok(value !== undefined, label);
+}
+
 test("checks source and native package notices against their canonical files", () => {
   const sourceDirectory = join(import.meta.dirname, "..");
   const nativeDirectory = join(sourceDirectory, "..", "sytui-host-node");
   for (const directory of [sourceDirectory, nativeDirectory]) {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+  }
+});
+
+test("rejects mutated packaged GNU dynamic dependency policies", () => {
+  const validCargo = JSON.parse(JSON.stringify(provenanceSchema.build.cargo));
+  assert.doesNotThrow(() =>
+    assertPackagedGnuProducers(
+      validCargo,
+      assertExactKeysForTest,
+      assertSafeRelativePathValueForTest,
+    ),
+  );
+
+  for (const target of Object.keys(validCargo.gnuTargetConfigurations)) {
+    for (const mutate of [
+      (dependencies) => [...dependencies, "libattacker.so"],
+      (dependencies) => dependencies.toReversed(),
+      (dependencies) => dependencies.slice(1),
+      (dependencies) => [...dependencies.slice(0, -1), dependencies[0]],
+      (dependencies) => ["libattacker.so", ...dependencies.slice(1)],
+    ]) {
+      const mutatedCargo = JSON.parse(JSON.stringify(validCargo));
+      const configuration = mutatedCargo.gnuTargetConfigurations[target];
+      configuration.dynamicDependencies = mutate(configuration.dynamicDependencies);
+      assert.throws(
+        () =>
+          assertPackagedGnuProducers(
+            mutatedCargo,
+            assertExactKeysForTest,
+            assertSafeRelativePathValueForTest,
+          ),
+        new RegExp(`packed native provenance schema Cargo GNU target ${target} is invalid`),
+      );
+    }
   }
 });
 

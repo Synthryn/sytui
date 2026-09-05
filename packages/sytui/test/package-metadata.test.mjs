@@ -116,13 +116,13 @@ const EXPECTED_NATIVE_MATRIX = Object.freeze([
     cell: "linux-arm64-gnu",
     runner: "ubuntu-24.04-arm",
     target: "aarch64-unknown-linux-gnu",
-    libc: null,
+    libc: "gnu",
   }),
   Object.freeze({
     cell: "linux-x64-gnu",
     runner: "ubuntu-24.04",
     target: "x86_64-unknown-linux-gnu",
-    libc: null,
+    libc: "gnu",
   }),
   Object.freeze({
     cell: "linux-arm64-musl",
