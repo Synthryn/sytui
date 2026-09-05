@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
@@ -18,6 +19,7 @@ import { assertCleanReleaseSource, assertPlan, runReleaseCheck } from "./release
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import {
   materializePrivateReleasePlan,
+  privateReleasePlanSignaturePayload,
   validatePrivateReleasePlanInputs,
 } from "./private-release-plan.mjs";
 
@@ -29,12 +31,14 @@ void test("revalidates PLAN after child gates", { skip: process.platform === "wi
     const fixture = writeMinimalReleaseFixture();
     t.after(() => rmSync(fixture, { force: true, recursive: true }));
     const planPath = join(fixture, "PLAN.md");
+    const expectedPlanDigest = assertPlan(fixture, { mode: "release" }).digest;
     const previousPath = join(tmpdir(), `sytui-plan-previous-${process.pid}-${targetLabel}`);
     t.after(() => rmSync(previousPath, { force: true }));
     assert.throws(
       () =>
         runReleaseCheck({
           root: fixture,
+          expectedPlanDigest,
           execute: (...args) =>
             args[3] === targetLabel &&
             (targetLabel === "tests"
@@ -85,7 +89,17 @@ void test("fails closed for missing, mismatched, and non-regular plan artifacts"
     [
       "missing plan",
       (fixture) => rmSync(join(fixture.artifactDirectory, "PLAN.md")),
-      /must contain only PLAN\.md/u,
+      /must contain only PLAN\.md and PLAN\.md\.sig/u,
+    ],
+    [
+      "nested action extraction layout",
+      (fixture) => {
+        const nested = join(fixture.artifactDirectory, "artifact-name");
+        mkdirSync(nested);
+        renameSync(join(fixture.artifactDirectory, "PLAN.md"), join(nested, "PLAN.md"));
+        renameSync(join(fixture.artifactDirectory, "PLAN.md.sig"), join(nested, "PLAN.md.sig"));
+      },
+      /must contain only PLAN\.md and PLAN\.md\.sig/u,
     ],
     [
       "plan hash mismatch",
@@ -98,6 +112,16 @@ void test("fails closed for missing, mismatched, and non-regular plan artifacts"
         fixture.sourceSha = `${fixture.sourceSha[0] === "0" ? "1" : "0"}${fixture.sourceSha.slice(1)}`;
       },
       /source SHA does not match/u,
+    ],
+    [
+      "invalid signature",
+      (fixture) => writeFileSync(join(fixture.artifactDirectory, "PLAN.md.sig"), Buffer.alloc(64)),
+      /plan signature is invalid/u,
+    ],
+    [
+      "unprovisioned public key",
+      (fixture) => delete fixture.publicKeyPath,
+      /plan public key is not provisioned/u,
     ],
   ];
   if (process.platform !== "win32") {
@@ -126,6 +150,35 @@ void test("fails closed for missing, mismatched, and non-regular plan artifacts"
     } finally {
       cleanupFixture(fixture);
     }
+  }
+});
+
+void test("rejects a same-length valid plan substituted after signed materialization", () => {
+  const fixture = privatePlanFixture();
+  try {
+    materializePrivateReleasePlan({ ...fixture, ...IDENTITY });
+    const planPath = join(fixture.root, "PLAN.md");
+    const replacement = readFileSync(planPath, "utf8").replace(
+      "- **Owner:** fixture",
+      "- **Owner:** changed",
+    );
+    assert.equal(Buffer.byteLength(replacement), fixture.plan.byteLength);
+    writeFileSync(planPath, replacement, { mode: 0o600 });
+    let childCalls = 0;
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root: fixture.root,
+          expectedPlanDigest: fixture.planSha256,
+          execute() {
+            childCalls += 1;
+          },
+        }),
+      /plan SHA-256 does not match the authorized digest/u,
+    );
+    assert.equal(childCalls, 0);
+  } finally {
+    cleanupFixture(fixture);
   }
 });
 
@@ -160,14 +213,15 @@ void test("routes the strict plan gate only through the protected manual release
 
   assert.doesNotMatch(workflow, /pull_request_target:/u);
   assert.doesNotMatch(aggregateJob, /PLAN\.md|publish:dry-run/u);
-  assert.match(privateJob, /environment: release/u);
   assert.match(
     privateJob,
-    /if: github\.event_name == 'workflow_dispatch' && github\.event\.repository\.fork == false/u,
+    /github\.event_name == 'workflow_dispatch' &&[\s\S]*github\.event\.repository\.fork == false &&[\s\S]*github\.event\.repository\.default_branch/u,
   );
   assert.match(privateJob, /artifact-ids: \$\{\{ inputs\.plan_artifact_id \}\}/u);
   assert.match(privateJob, /run-id: \$\{\{ inputs\.plan_run_id \}\}/u);
   assert.match(privateJob, /github-token: \$\{\{ github\.token \}\}/u);
+  assert.match(privateJob, /merge-multiple: true/u);
+  assert.match(privateJob, /SYTUI_RELEASE_PLAN_SHA256: \$\{\{ inputs\.plan_sha256 \}\}/u);
   assert.match(privateJob, /trap cleanup EXIT/u);
   assert.match(privateJob, /node scripts\/private-release-plan\.mjs/u);
   assert.match(privateJob, /npm run publish:dry-run/u);
@@ -180,12 +234,23 @@ function privatePlanFixture() {
   const plan = readFileSync(planPath);
   rmSync(planPath);
   const artifactDirectory = mkdtempSync(join(tmpdir(), "sytui-private-plan-artifact-"));
+  const keyDirectory = mkdtempSync(join(tmpdir(), "sytui-private-plan-key-"));
   writeFileSync(join(artifactDirectory, "PLAN.md"), plan);
   const sourceSha = assertCleanReleaseSource(root).revision;
+  const planSha256 = createHash("sha256").update(plan).digest("hex");
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const publicKeyPath = join(keyDirectory, "release-plan-public-key.pem");
+  writeFileSync(publicKeyPath, publicKey.export({ format: "pem", type: "spki" }));
+  writeFileSync(
+    join(artifactDirectory, "PLAN.md.sig"),
+    sign(null, privateReleasePlanSignaturePayload({ planSha256, sourceSha }), privateKey),
+  );
   return {
     artifactDirectory,
+    keyDirectory,
     plan,
-    planSha256: createHash("sha256").update(plan).digest("hex"),
+    planSha256,
+    publicKeyPath,
     root,
     sourceSha,
   };
@@ -194,6 +259,7 @@ function privatePlanFixture() {
 function cleanupFixture(fixture) {
   rmSync(fixture.root, { force: true, recursive: true });
   rmSync(fixture.artifactDirectory, { force: true, recursive: true });
+  rmSync(fixture.keyDirectory, { force: true, recursive: true });
 }
 
 function lstatOrNull(path) {

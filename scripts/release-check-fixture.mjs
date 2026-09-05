@@ -101,6 +101,7 @@ export function writeMinimalReleaseFixture() {
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
   cpSync(join(ROOT, "package-lock.json"), join(fixture, "package-lock.json"));
   cpSync(join(ROOT, ".gitignore"), join(fixture, ".gitignore"));
+  cpSync(join(ROOT, "release-plan-public-key.pem"), join(fixture, "release-plan-public-key.pem"));
   for (const file of ["LICENSE", "THIRD-PARTY-NOTICES"]) {
     cpSync(join(ROOT, file), join(fixture, file));
   }
