@@ -171,10 +171,10 @@ describe("native artifact snapshot loading", () => {
         expect(roots).toHaveLength(1);
         expect(roots[0]).toMatch(/^sytui-native-/u);
         const snapshotRoot = join(temporaryRoot, requiredFirst(roots));
-        expect(readdirSync(snapshotRoot)).toHaveLength(1);
+        const retainedSnapshot = join(snapshotRoot, requiredFirst(readdirSync(snapshotRoot)));
         child.stdin.end();
         await once(child, "exit");
-        expect(readdirSync(snapshotRoot)).toHaveLength(1);
+        expect(existsSync(retainedSnapshot)).toBe(true);
         const reclaim = spawn(
           process.execPath,
           [
@@ -182,7 +182,16 @@ describe("native artifact snapshot loading", () => {
             "--eval",
             `
               const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
-              artifactLoad.reclaimStaleWindowsSnapshots();
+              const loader = await import(${JSON.stringify(loaderUrl)});
+              const { readFileSync } = await import("node:fs");
+              const artifactPath = loader.resolveNativeArtifactPath(undefined, {
+                runtimeVersion: "22.23.2",
+              });
+              artifactLoad.loadVerifiedNativeArtifact(
+                "windows-reclaim-" + process.pid,
+                readFileSync(artifactPath),
+                { platform: "win32" },
+              );
             `,
           ],
           {
@@ -192,7 +201,8 @@ describe("native artifact snapshot loading", () => {
         );
         const reclaimCode = await childExitCode(reclaim);
         expect(reclaimCode).toBe(0);
-        expect(readdirSync(snapshotRoot)).toHaveLength(0);
+        expect(existsSync(retainedSnapshot)).toBe(false);
+        expect(readdirSync(snapshotRoot)).toHaveLength(1);
       } finally {
         child.kill();
         rmSync(temporaryRoot, { force: true, recursive: true });
