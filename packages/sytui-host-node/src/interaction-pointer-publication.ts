@@ -46,6 +46,8 @@ export function replacePointerArtifacts(
   artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   cancel: PointerPublicationCanceller,
 ): InteractionResult<boolean> {
+  const authorization = publication.checkArtifactReplacementLease();
+  if (!authorization.ok) return authorization;
   if (isCompleteArtifactSnapshot(artifacts)) {
     const preparation = publication.prepareArtifacts(artifacts);
     if (!preparation.ok) return preparation;
