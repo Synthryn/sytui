@@ -153,6 +153,74 @@ void test("fails closed for missing, mismatched, and non-regular plan artifacts"
   }
 });
 
+void test("rejects non-canonical or non-public release plan verification keys", () => {
+  const cases = [
+    [
+      "private key",
+      (fixture) =>
+        writeFileSync(
+          fixture.publicKeyPath,
+          fixture.privateKey.export({ format: "pem", type: "pkcs8" }),
+        ),
+      /plan public key is invalid/u,
+    ],
+    [
+      "encrypted private key",
+      (fixture) =>
+        writeFileSync(
+          fixture.publicKeyPath,
+          fixture.privateKey.export({
+            cipher: "aes-256-cbc",
+            format: "pem",
+            passphrase: "fixture-passphrase",
+            type: "pkcs8",
+          }),
+        ),
+      /plan public key is invalid/u,
+    ],
+    [
+      "mixed PEM blocks",
+      (fixture) =>
+        writeFileSync(
+          fixture.publicKeyPath,
+          Buffer.concat([
+            Buffer.from(fixture.publicKey.export({ format: "pem", type: "spki" })),
+            Buffer.from(fixture.privateKey.export({ format: "pem", type: "pkcs8" })),
+          ]),
+        ),
+      /plan public key is invalid/u,
+    ],
+    [
+      "appended material",
+      (fixture) => appendFileSync(fixture.publicKeyPath, "trailing material"),
+      /plan public key is invalid/u,
+    ],
+    [
+      "wrong algorithm",
+      (fixture) => {
+        const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+        writeFileSync(fixture.publicKeyPath, publicKey.export({ format: "pem", type: "spki" }));
+      },
+      /plan public key is not Ed25519/u,
+    ],
+  ];
+
+  for (const [label, prepare, expected] of cases) {
+    const fixture = privatePlanFixture();
+    try {
+      prepare(fixture);
+      assert.throws(
+        () => materializePrivateReleasePlan({ ...fixture, ...IDENTITY }),
+        expected,
+        label,
+      );
+      assert.equal(lstatOrNull(join(fixture.root, "PLAN.md")), null, label);
+    } finally {
+      cleanupFixture(fixture);
+    }
+  }
+});
+
 void test("rejects a same-length valid plan substituted after signed materialization", () => {
   const fixture = privatePlanFixture();
   try {
@@ -250,6 +318,8 @@ function privatePlanFixture() {
     keyDirectory,
     plan,
     planSha256,
+    privateKey,
+    publicKey,
     publicKeyPath,
     root,
     sourceSha,

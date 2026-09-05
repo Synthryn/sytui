@@ -65,7 +65,15 @@ function publicKey(path) {
   }
   let key;
   try {
-    key = createPublicKey(encoded);
+    key = createPublicKey({ key: encoded, format: "pem", type: "spki" });
+    const der = key.export({ format: "der", type: "spki" });
+    const canonicalPem = createPublicKey({ key: der, format: "der", type: "spki" }).export({
+      format: "pem",
+      type: "spki",
+    });
+    if (!encoded.equals(Buffer.from(canonicalPem))) {
+      throw new Error("public key is not canonical SPKI PEM");
+    }
   } catch (error) {
     throw new Error("private release plan public key is invalid", { cause: error });
   }
