@@ -123,6 +123,18 @@ jobs:
         env:
           CARGO_NET_OFFLINE: "true"
         run: cargo build -p sytui-cabi --locked
+      - name: Check the Go binding
+        working-directory: bindings/go
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go test -count=1 ./...
+          go test -count=1 -race ./...
+          go vet ./...
+          go test -count=1 -gcflags=all=-d=checkptr=2 ./...
+          GOEXPERIMENT=cgocheck2 go test -count=1 ./...
+      - name: Run a fresh Go module
+        run: npm run test:go:fresh
       - name: Build and install the Python binding
         env:
           CARGO_NET_OFFLINE: "true"
