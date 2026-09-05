@@ -8,9 +8,9 @@ fn main() -> Result<(), String> {
                     "sytui-pyo3: PyO3 selected Python runtime directory does not exist: {lib_dir}; set PYO3_PYTHON to a valid interpreter or PYO3_CONFIG_FILE to a valid config"
                 ));
             }
+            println!("cargo:rustc-link-arg-tests=-Wl,-rpath,{lib_dir}");
         }
     }
-    pyo3_build_config::add_libpython_rpath_link_args();
     Ok(())
 }
 
