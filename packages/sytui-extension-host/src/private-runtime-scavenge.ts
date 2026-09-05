@@ -115,13 +115,27 @@ export function scavengePrivateRuntimeDirectories(
   if (parent === null) return;
   try {
     const cursor = readScavengeCursor(parent);
-    const scan = scanScavengeRoot(
+    let scan = scanScavengeRoot(
       parent,
       cursor,
       scavengeRuntimeDirectory,
       scavengeRuntimeQuarantine,
       budget,
     );
+    if (
+      cursor?.kind === "entry" &&
+      scan.anchorFound &&
+      scan.reachedEnd &&
+      hasScavengeScanBudget(budget)
+    ) {
+      scan = scanScavengeRoot(
+        parent,
+        { kind: "start" },
+        scavengeRuntimeDirectory,
+        scavengeRuntimeQuarantine,
+        budget,
+      );
+    }
     if (cursor?.kind === "entry" && !scan.anchorFound) {
       if (scan.reachedEnd && !scan.candidateSeen) {
         removeScavengeCursor(parent, budget);
