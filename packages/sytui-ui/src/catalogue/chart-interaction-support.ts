@@ -404,7 +404,7 @@ export function tooltipBounds(
   requestedOffset: number | undefined,
 ): ChartHitRect | null {
   if (viewport === null || anchor === null) return null;
-  const offset = boundedOffset(requestedOffset);
+  const offset = boundedTooltipOffset(requestedOffset);
   const width = Math.min(
     viewport.width,
     boundedDimension(
@@ -430,6 +430,7 @@ export function closedTooltip(): ChartTooltipState {
     kind: "chart-tooltip",
     label: "",
     open: false,
+    offset: DEFAULT_CHART_TOOLTIP_OFFSET,
     parts: Object.freeze([]),
     text: "",
     trigger: null,
@@ -442,7 +443,13 @@ export function placeChartTooltipState(
   anchor: ChartHitRect,
   viewport: ChartHitRect,
 ): ChartTooltipState {
-  const bounds = tooltipBounds(viewport, anchor, tooltip.text, tooltip.bounds?.width, undefined);
+  const bounds = tooltipBounds(
+    viewport,
+    anchor,
+    tooltip.text,
+    tooltip.bounds?.width,
+    tooltip.offset,
+  );
   const trigger =
     tooltip.trigger === null ? null : Object.freeze({ ...tooltip.trigger, bounds: anchor });
   const content =
@@ -545,7 +552,7 @@ export function boundedDistance(value: number): number {
   return Number.isFinite(value) && value >= 0 ? value : Number.POSITIVE_INFINITY;
 }
 
-function boundedOffset(value: number | undefined): number {
+export function boundedTooltipOffset(value: number | undefined): number {
   if (value === undefined || !Number.isSafeInteger(value)) return DEFAULT_CHART_TOOLTIP_OFFSET;
   return Math.max(0, Math.min(32, value));
 }

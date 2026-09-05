@@ -337,6 +337,7 @@ export interface UIPointerRoute {
 
 export interface UIActionBinding {
   readonly actionId?: UIKey;
+  readonly actionKey?: UIKey;
   readonly commandId: string;
   readonly title?: string;
   readonly disabled?: boolean;
@@ -414,12 +415,10 @@ export interface UIResponsiveProps {
 }
 
 export interface ViewProps extends UICommonProps, UIResponsiveProps {
-  readonly children?: UIChild;
   readonly label?: string;
 }
 
 export interface TextProps extends UICommonProps, UIResponsiveProps {
-  readonly children?: UIChild;
   readonly text?: string;
   readonly selectable?: boolean;
   /** Name of a theme glyph when the text is semantic UI decoration. */
@@ -427,7 +426,6 @@ export interface TextProps extends UICommonProps, UIResponsiveProps {
 }
 
 export interface InputProps extends UICommonProps, UIResponsiveProps {
-  readonly children?: UIChild;
   readonly value?: string;
   /** Mark the text as read-only in the native projection. */
   readonly readOnly?: boolean;
@@ -457,6 +455,8 @@ export interface OverlayProps extends UICommonProps {
   /** Explicit visual anchor admitted only for nested popover surfaces. */
   readonly anchorId?: UIKey;
   readonly anchorKey?: UIKey;
+  readonly placementColumn?: number;
+  readonly placementRow?: number;
 }
 
 export interface CustomSurfaceProps extends UICommonProps {

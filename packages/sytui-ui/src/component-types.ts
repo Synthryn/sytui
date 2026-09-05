@@ -413,6 +413,9 @@ export interface PopoverProps extends UICommonProps {
   readonly anchorId?: UIKey;
   /** Path-scoped descendant key used when the owner has no explicit ID. */
   readonly anchorKey?: UIKey;
+  /** Solved cell position relative to the nearest retained owner. */
+  readonly placementColumn?: number;
+  readonly placementRow?: number;
   readonly closeCommandId?: string;
   /** Optional dialog lifecycle state; closed controllers render no content. */
   readonly controller?: DialogController;

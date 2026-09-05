@@ -40,7 +40,8 @@ import {
   stringValue,
 } from "./semantic-values.ts";
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
-import { pathScopedAnchorId } from "./semantic-anchor.ts";
+import { actionIdForKey } from "./action-key.ts";
+import { boundedUIKey, pathScopedAnchorId } from "./semantic-anchor.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
@@ -679,7 +680,10 @@ function actionBindings(
       throw new SemanticInputError("bindings require a stable command ID");
     }
     const actionId = identifierValue(
-      source.actionId ?? `action:${nodeIdentifier}:${commandId}:${index}`,
+      source.actionId ??
+        (source.actionKey === undefined
+          ? `action:${nodeIdentifier}:${commandId}:${index}`
+          : actionIdForKey(nodeIdentifier, boundedUIKey(source.actionKey, "action key"))),
       "action ID",
       state.usedActionIds,
     );

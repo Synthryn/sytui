@@ -4,6 +4,7 @@ import {
   type ControllerError,
   type ControllerListener,
   type ControllerResult,
+  type SelectionSnapshot,
 } from "@sytui/controllers";
 import type { UIKey } from "@sytui/jsx";
 import { createChartGeometry, type ChartGeometryOptions } from "./chart-axes.ts";
@@ -21,6 +22,7 @@ import {
   type ChartInteractionInput,
   type ChartInteractionModel,
   type ChartInteractionSnapshot,
+  type ChartInteractionSelectionView,
   type ChartInteractionOptions,
   type ChartPointer,
   type ChartTooltipOptions,
@@ -76,6 +78,7 @@ function updatedSelectedIds(
 
 export class ChartInteractionController implements Controller<ChartInteractionSnapshot> {
   readonly #selection: SelectionController;
+  readonly #selectionView: ChartInteractionSelectionView;
   readonly #timing: TooltipTimingController;
   readonly #ownsTiming: boolean;
   readonly #listeners = new Set<ControllerListener<ChartInteractionSnapshot>>();
@@ -112,6 +115,13 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
       items: controllerItems(this.#base.datums),
       selectedIds: this.#base.selectedIds,
     });
+    const selection = this.#selection;
+    this.#selectionView = Object.freeze({
+      get snapshot() {
+        return selection.snapshot;
+      },
+      subscribe: (listener: ControllerListener<SelectionSnapshot>) => selection.subscribe(listener),
+    });
     if (tooltipOptions.open === true && !this.#timing.snapshot.open) this.#timing.open();
     this.#snapshot = this.snapshotFromState(0n);
     this.#selection.subscribe(() => this.publish());
@@ -122,8 +132,8 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     return this.#snapshot;
   }
 
-  get selectionController(): SelectionController {
-    return this.#selection;
+  get selectionController(): ChartInteractionSelectionView {
+    return this.#selectionView;
   }
 
   get listenerFailure(): ControllerError | null {

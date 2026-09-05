@@ -12,7 +12,7 @@ export function pathScopedAnchorId(
   parentHostIdentity: string | null,
   drafts: readonly AnchorDraft[],
 ): string {
-  const key = uiKeyValue(value);
+  const key = boundedUIKey(value, "anchor key");
   if (parentHostIdentity === null) {
     throw new SemanticInputError("path-scoped overlay anchors require a retained owner");
   }
@@ -30,13 +30,13 @@ export function pathScopedAnchorId(
   return match.id;
 }
 
-function uiKeyValue(value: UIPropValue): string {
+export function boundedUIKey(value: UIPropValue, label: string): string {
   if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
-    throw new SemanticInputError("anchor key must be a bounded UI key");
+    throw new SemanticInputError(`${label} must be a bounded UI key`);
   }
   const key = String(value);
   if (key.length === 0 || key.length > 128) {
-    throw new SemanticInputError("anchor key must be a bounded UI key");
+    throw new SemanticInputError(`${label} must be a bounded UI key`);
   }
   return key;
 }

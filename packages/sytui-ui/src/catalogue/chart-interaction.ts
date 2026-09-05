@@ -1,4 +1,10 @@
-import type { ControllerDispatch, ControllerInput, ControllerSnapshot } from "@sytui/controllers";
+import type {
+  ControllerDispatch,
+  ControllerInput,
+  ControllerListener,
+  ControllerSnapshot,
+  SelectionSnapshot,
+} from "@sytui/controllers";
 import type { UIKey } from "@sytui/jsx";
 
 import {
@@ -19,6 +25,7 @@ import {
   anchorForDatum,
   boundedDistance,
   boundedMovement,
+  boundedTooltipOffset,
   chartBounds,
   closestHitTarget,
   contains,
@@ -128,6 +135,7 @@ export interface ChartTooltipState {
   readonly text: string;
   readonly anchor: ChartHitRect | null;
   readonly bounds: ChartHitRect | null;
+  readonly offset: number;
   readonly parts: readonly ChartTooltipPart[];
   readonly trigger: ChartTooltipPart | null;
   readonly content: ChartTooltipPart | null;
@@ -238,6 +246,11 @@ export type ChartInteractionInput =
 
 export interface ChartInteractionControllerOptions extends ChartInteractionOptions {
   readonly model: ChartModel;
+}
+
+export interface ChartInteractionSelectionView {
+  readonly snapshot: SelectionSnapshot;
+  subscribe(listener: ControllerListener<SelectionSnapshot>): () => void;
 }
 
 /**
@@ -483,7 +496,8 @@ export function createChartTooltipState(
   const value = chartDatumValueText(datum.value, datum.state, valueSuffix);
   const anchor = options.anchor ?? pointRect(datum.position);
   const viewport = normalizeTooltipBounds(options.bounds, anchor);
-  const contentBounds = tooltipBounds(viewport, anchor, text, options.maxWidth, options.offset);
+  const offset = boundedTooltipOffset(options.offset);
+  const contentBounds = tooltipBounds(viewport, anchor, text, options.maxWidth, offset);
   const open = options.open === true && !datum.disabled && anchor !== null;
   const triggerId = `${datum.id}:tooltip-trigger`;
   const contentId = `${datum.id}:tooltip-content`;
@@ -520,6 +534,7 @@ export function createChartTooltipState(
     kind: "chart-tooltip",
     label,
     open,
+    offset,
     parts: Object.freeze(parts),
     text,
     trigger,

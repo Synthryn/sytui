@@ -1,7 +1,7 @@
 import type { ControllerSnapshot } from "@sytui/controllers";
-import type { UIKey } from "@sytui/jsx";
+import { actionIdForKey, type UIKey } from "@sytui/jsx";
 
-import { collectionActionIdForNode } from "./component-utils.ts";
+import { collectionActionIdForNode, scopedNodeKey } from "./component-utils.ts";
 
 interface ChartDatumActionTarget {
   readonly id: string;
@@ -24,12 +24,19 @@ export function chartInteractionIndexForAction(
   if (nodeId !== undefined) {
     return snapshot.datums.find((datum) => {
       const scoped = collectionActionIdForNode(nodeId, "chart-point", datum.id, datum.index);
-      return candidate === scoped || candidate === canonicalIdentifier(scoped);
+      const keyed = actionIdForKey(nodeId, chartDatumActionKey(datum.id, datum.index));
+      return (
+        candidate === keyed || candidate === scoped || candidate === canonicalIdentifier(scoped)
+      );
     })?.index;
   }
   return snapshot.datums.find((datum) => {
     return datum.id === candidate || canonicalIdentifier(datum.id) === candidate;
   })?.index;
+}
+
+export function chartDatumActionKey(datumId: string, index: number): string {
+  return scopedNodeKey("chart-point-action", datumId, index);
 }
 
 export function isChartInteractionSnapshot(

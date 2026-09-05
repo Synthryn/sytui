@@ -284,6 +284,8 @@ export function chartTooltipElement(
   return Popover({
     anchorId,
     anchorKey,
+    placementColumn: tooltip.bounds?.left,
+    placementRow: tooltip.bounds?.top,
     children: content,
     dismissible: false,
     label: `${tooltip.label} tooltip`,

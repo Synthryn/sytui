@@ -355,6 +355,62 @@ describe("chart interaction", () => {
     ).toBeUndefined();
   });
 
+  it("dispatches keyed actions independently across id-less chart instances", () => {
+    const left = new ChartInteractionController(model());
+    const right = new ChartInteractionController(model());
+    const scene = requireScene(
+      lowerSemanticTree(
+        Stack({
+          children: [
+            Chart({ columns: 20, interaction: left }),
+            Chart({ columns: 20, interaction: right }),
+          ],
+        }),
+        {
+          baseRevision: null,
+          revision: 1n,
+          sessionGeneration: 1n,
+          viewport: { columns: 40, rows: 8 },
+        },
+      ),
+    );
+    const targets = scene.nodes.filter((node) => node.semantics?.name === "two");
+    const leftTarget = requireDefined(targets[0], "missing first id-less target");
+    const rightTarget = requireDefined(targets[1], "missing second id-less target");
+    const leftBinding = requireSceneBinding(leftTarget, "chart.select");
+    const rightBinding = requireSceneBinding(rightTarget, "chart.select");
+
+    expect(
+      dispatchControllerAction(left, {
+        actionId: leftBinding.actionId,
+        commandId: leftBinding.commandId,
+        inputRoute: "programmatic",
+        nodeId: leftTarget.id,
+      }),
+    ).toMatchObject({ ok: true, value: { datumId: "two" } });
+    expect(
+      dispatchControllerAction(right, {
+        actionId: rightBinding.actionId,
+        button: "primary",
+        commandId: rightBinding.commandId,
+        gesture: "activate",
+        inputRoute: "pointer",
+        nodeId: rightTarget.id,
+        pointer: {
+          dx: 0,
+          dy: 0,
+          modifiers: [],
+          phase: "release",
+          x: 999,
+          y: 999,
+        },
+      }),
+    ).toMatchObject({ ok: true, value: { datumId: "two" } });
+    expect(leftBinding.actionId).not.toBe(rightBinding.actionId);
+    expect(left.snapshot.selectedId).toBe("two");
+    expect(right.snapshot.selectedId).toBe("two");
+  });
+
   it("uses one focus authority and publishes one consistent model replacement", () => {
     const controller = new ChartInteractionController(model(), {
       activeId: "one",
@@ -407,6 +463,8 @@ describe("chart interaction", () => {
 
   it("keeps reentrant model replacement and disposal snapshots atomic", () => {
     const controller = new ChartInteractionController(model());
+    expect(Reflect.get(controller.selectionController, "setItems")).toBeUndefined();
+    expect(Reflect.get(controller.selectionController, "dispose")).toBeUndefined();
     const middle = normalizeChart([
       { id: "middle", kind: "line", points: [{ id: "middle", value: 2 }] },
     ]);
@@ -446,7 +504,7 @@ describe("chart interaction", () => {
     const controller = new ChartInteractionController(model(), {
       height: 8,
       pointerOrigin: { x: 30, y: 10 },
-      tooltip: { timing: { reducedMotion: true } },
+      tooltip: { offset: 3, timing: { reducedMotion: true } },
       width: 20,
     });
     controller.select("two");
@@ -463,7 +521,7 @@ describe("chart interaction", () => {
     });
     expect(anchoredSurfaceAction(legacy, false)).toBeUndefined();
     expect(chartTooltipAnchorName(legacy)).toBe("two");
-    expect(chartTooltipRect(legacy)).toMatchObject({ left: 0, top: 3 });
+    expect(chartTooltipRect(legacy)).toMatchObject({ left: 0, top: 5 });
     const cell = Chart({
       id: "cell",
       forceCell: true,
@@ -483,6 +541,7 @@ describe("chart interaction", () => {
     });
     expect(anchoredSurfaceAction(paint, true)).toBeDefined();
     expect(chartTooltipRect(paint)).toMatchObject(tooltipBounds);
+    expect(controller.snapshot.tooltip.offset).toBe(3);
 
     const second = datumAt(controller.snapshot.model, "two");
     const position = requireDefined(second.position, "missing projected datum position");
@@ -574,7 +633,7 @@ describe("chart interaction", () => {
       });
       const bounds = requireDefined(controller.snapshot.tooltip.bounds, "missing edge bounds");
 
-      expect(chartTooltipRect(offsetChart, datumId, { columns: 11, rows: 6 })).toEqual(
+      expect(chartTooltipRect(offsetChart, datumId, { columns: 20, rows: 12 })).toEqual(
         offsetChartBounds(bounds, origin),
       );
     },

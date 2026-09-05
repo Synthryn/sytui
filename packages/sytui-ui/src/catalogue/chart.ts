@@ -22,6 +22,7 @@ import {
   scopedView,
 } from "../component-utils.ts";
 import { createActionBinding } from "../actions.ts";
+import { chartDatumActionKey } from "../chart-action-support.ts";
 import { Text } from "../controls.ts";
 import { boundedColumns, NARROW_COLUMNS } from "./shell-policy.ts";
 import { withResponsiveColumns } from "../responsive.ts";
@@ -706,7 +707,7 @@ function chartPointBindings(
   const disabled = options.surfaceDisabled || options.datum.disabled || point.disabled === true;
   const action = createActionBinding({
     ...(options.ownerId === undefined
-      ? {}
+      ? { actionKey: chartDatumActionKey(options.datum.id, options.index) }
       : {
           actionId: collectionActionId(
             options.ownerId,
