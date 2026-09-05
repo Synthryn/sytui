@@ -40,7 +40,10 @@ import {
   targetDescriptor,
 } from "./native-provenance.mjs";
 import { runTrustedGit, trustedGitExecutable } from "./native-provenance-format.mjs";
-import { assertBoundProvenanceMutations } from "./native-provenance-test-helpers.mjs";
+import {
+  assertBoundProvenanceMutations,
+  fixtureWindowsLinker,
+} from "./native-provenance-test-helpers.mjs";
 import * as nativeProvenanceDriftTests from "../test/native-provenance-drift.test.mjs";
 
 void nativeProvenanceDriftTests;
@@ -51,10 +54,6 @@ const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
 const CONFIG = JSON.parse(readFileSync(join(HOST_ROOT, "native-artifacts.json"), "utf8"));
 const TEST_PATH = process.env.PATH ?? "";
-
-function linkerConfiguration(target) {
-  return provenanceSchema.build.cargo.targetConfigurations[target] ?? null;
-}
 
 function testEnvironment(home, overrides = {}) {
   return {
@@ -1051,7 +1050,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple],
       cargo: { ...provenanceSchema.build.cargo },
       toolchain: pinnedReleaseToolchainIdentity(fixture, target.triple),
-      linker: linkerConfiguration(target.triple),
+      linker: fixtureWindowsLinker(provenanceSchema, target.triple),
     };
     writeFileSync(
       manifestPath,

@@ -191,6 +191,32 @@ void test("rejects a consistent substituted attestation and provenance producer 
   }
 });
 
+void test("rejects a substituted Windows producer input identity", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const manifest = JSON.parse(
+      readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
+    );
+    const cell = manifest.cells.find((candidate) => candidate.id === "win32-x64");
+    assert.ok(cell);
+    for (const attestationPath of [
+      join(packageRoot, cell.attestation),
+      join(packageRoot, ".native-cells", `sytui-native-${cell.id}`, cell.attestation),
+    ]) {
+      const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
+      attestation.build.linker.files[0].sha256 = "d".repeat(64);
+      writeFileSync(attestationPath, `${JSON.stringify(attestation)}\n`);
+    }
+    assert.throws(
+      () => assertNativeAggregateCandidate(fixture),
+      /Windows producer files are invalid/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 void test("produces distinct build provenance and attestation revisions accepted after packing", () => {
   const fixture = writeAuthenticatedAggregateInputs();
   const staging = join(fixture, "packed");

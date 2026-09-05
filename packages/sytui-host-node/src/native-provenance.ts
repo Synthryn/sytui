@@ -1,5 +1,9 @@
 import { createRequire } from "node:module";
 import { NATIVE_BUILD_CONFIGURATION, type NativeArtifactCell } from "./native-artifact.ts";
+import {
+  validWindowsProducer,
+  type WindowsMsvcConfiguration,
+} from "./windows-producer-provenance.ts";
 
 interface CanonicalProvenanceSchema {
   readonly schemaVersion: string;
@@ -14,6 +18,7 @@ interface CanonicalProvenanceSchema {
     readonly producer: string;
     readonly profiles: readonly string[];
     readonly cargo: Readonly<Record<string, unknown>>;
+    readonly windowsMsvc: Readonly<WindowsMsvcConfiguration>;
     readonly cargoArgs: readonly string[];
   }>;
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -26,6 +31,8 @@ interface CanonicalProvenanceSchema {
       readonly attestation: readonly string[];
       readonly attestationBuildRecords: readonly string[];
       readonly provenanceToolchain: readonly string[];
+      readonly windowsProducer: readonly string[];
+      readonly windowsProducerSignature: readonly string[];
       readonly provenanceReproducibility: readonly string[];
       readonly provenanceRebuild: readonly string[];
       readonly provenanceNotices: readonly string[];
@@ -71,11 +78,28 @@ function isRecordMap(value: unknown): value is Readonly<Record<string, Provenanc
 }
 
 function isCanonicalBuildPolicy(value: unknown): value is CanonicalProvenanceSchema["build"] {
+  const windowsMsvc = isRecord(value) ? value.windowsMsvc : undefined;
   return (
     isRecord(value) &&
     typeof value.producer === "string" &&
     isStringArray(value.profiles) &&
     isRecord(value.cargo) &&
+    isRecord(windowsMsvc) &&
+    isRecord(windowsMsvc.codeSigning) &&
+    typeof windowsMsvc.codeSigning.eku === "string" &&
+    isStringArray(windowsMsvc.codeSigning.rootSha256) &&
+    isStringArray(windowsMsvc.driverFiles) &&
+    isStringArray(windowsMsvc.msvcLibraries) &&
+    isStringArray(windowsMsvc.sdkUmLibraries) &&
+    isStringArray(windowsMsvc.sdkUcrtLibraries) &&
+    isRecord(windowsMsvc.targets) &&
+    Object.values(windowsMsvc.targets).every(
+      (target) =>
+        isRecord(target) &&
+        typeof target.host === "string" &&
+        typeof target.arch === "string" &&
+        typeof target.machine === "number",
+    ) &&
     isStringArray(value.cargoArgs)
   );
 }
@@ -110,6 +134,7 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
     "attestation",
     "attestationBuildRecords",
     "provenanceToolchain",
+    "windowsProducer",
     "provenanceReproducibility",
     "provenanceRebuild",
     "provenanceNotices",
@@ -163,6 +188,7 @@ const BUILD_CARGO_FIELDS = Object.keys(provenanceSchema.build.cargo);
 const LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.targetConfigurations)
   ? provenanceSchema.build.cargo.targetConfigurations
   : {};
+const WINDOWS_MSVC_CONFIGURATION = provenanceSchema.build.windowsMsvc;
 const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
   config: provenanceSchema.paths.attestationSource.config,
   cargoLock: provenanceSchema.paths.attestationSource.cargoLock,
@@ -312,7 +338,17 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
     !isRecord(cargo) ||
     !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
     canonicalJson(cargo) !== canonicalJson(provenanceSchema.build.cargo) ||
-    canonicalJson(value.linker) !== canonicalJson(LINKER_CONFIGURATIONS[value.target] ?? null) ||
+    (WINDOWS_MSVC_CONFIGURATION.targets[value.target] === undefined
+      ? canonicalJson(value.linker) !== canonicalJson(LINKER_CONFIGURATIONS[value.target] ?? null)
+      : !isRecord(value.linker) ||
+        !validWindowsProducer(
+          value.linker,
+          value.target,
+          WINDOWS_MSVC_CONFIGURATION,
+          provenanceSchema.fields.windowsProducer,
+          provenanceSchema.fields.windowsProducerSignature,
+          validProvenanceFileRecord,
+        )) ||
     !isPinnedProducerToolchain(toolchain, value.target)
   ) {
     return null;

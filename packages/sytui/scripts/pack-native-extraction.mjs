@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
+import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
@@ -45,6 +46,8 @@ const SCHEMA_FIELDS = Object.freeze([
   "attestationSpec",
   "attestationBuildRecords",
   "provenanceToolchain",
+  "windowsProducer",
+  "windowsProducerSignature",
   "provenanceReproducibility",
   "provenanceRebuild",
   "provenanceNotices",
@@ -213,7 +216,7 @@ function assertPackagedSchema(schema) {
   }
   const build = assertExactKeys(
     verified.build,
-    ["producer", "profiles", "cargo", "cargoArgs"],
+    ["producer", "profiles", "cargo", "windowsMsvc", "cargoArgs"],
     "schema build policy",
   );
   if (
@@ -275,6 +278,7 @@ function assertPackagedSchema(schema) {
       throw new Error(`packed native provenance schema Cargo target ${target} is invalid`);
     }
   }
+  assertPackagedWindowsMsvc(build, assertExactKeys, canonicalJson);
   if (
     !isRecord(verified.producerToolchains) ||
     Object.values(verified.producerToolchains).some((toolchain) => !isRecord(toolchain))

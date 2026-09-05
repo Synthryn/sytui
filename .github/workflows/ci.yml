@@ -265,6 +265,8 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_NET_OFFLINE: "false"
+      NODE_OPTIONS: ""
+      NODE_PATH: ""
     strategy:
       fail-fast: false
       matrix:
@@ -355,9 +357,12 @@ jobs:
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
           SYTUI_MUSL_TOOLCHAIN_ROOT: ${{ matrix.libc == 'musl' && format('{0}/sytui-musl-toolchain', runner.temp) || '' }}
         run: npm run build
-      - name: Run Windows native snapshot adversarial tests
+      - name: Run Windows native producer and snapshot adversarial tests
         if: runner.os == 'Windows'
-        run: npm --prefix packages/sytui-host-node test -- test/native-artifact-load.test.ts
+        run: |
+          node --test --test-name-pattern="Windows (linker|producer)" scripts/release-toolchain.test.mjs
+          npm --prefix packages/sytui-host-node test -- test/native-artifact-load.test.ts
+          node packages/sytui-host-node/test/windows-native-smoke.mjs
       - name: Verify native artifact outputs
         shell: bash
         env:

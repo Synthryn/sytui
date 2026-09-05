@@ -170,6 +170,7 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui/scripts/native-provenance-schema.mjs",
     "packages/sytui/scripts/native-provenance-format.mjs",
     "scripts/release-toolchain.mjs",
+    "scripts/windows-producer.mjs",
   ]) {
     const target = join(fixture, path);
     mkdirSync(join(target, ".."), { recursive: true });
@@ -931,7 +932,41 @@ function fixtureBuild(fixture, target) {
     cargoArgs: [...nativeProvenanceSchema.build.cargoArgs, target],
     cargo: { ...nativeProvenanceSchema.build.cargo },
     toolchain,
-    linker: nativeProvenanceSchema.build.cargo.targetConfigurations[target] ?? null,
+    linker: fixtureLinker(target),
+  };
+}
+
+function fixtureLinker(target) {
+  const windowsTarget = nativeProvenanceSchema.build.windowsMsvc.targets[target];
+  if (windowsTarget === undefined) {
+    return nativeProvenanceSchema.build.cargo.targetConfigurations[target] ?? null;
+  }
+  const files = [
+    ...nativeProvenanceSchema.build.windowsMsvc.driverFiles.map((name) => `bin/${name}`),
+    ...nativeProvenanceSchema.build.windowsMsvc.msvcLibraries.map((name) => `lib/msvc/${name}`),
+    ...nativeProvenanceSchema.build.windowsMsvc.sdkUmLibraries.map((name) => `lib/um/${name}`),
+    ...nativeProvenanceSchema.build.windowsMsvc.sdkUcrtLibraries.map((name) => `lib/ucrt/${name}`),
+  ]
+    .toSorted(compareOrdinal)
+    .map((path) => ({ path, sha256: "a".repeat(64), bytes: 1 }));
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
+  const signatures = nativeProvenanceSchema.build.windowsMsvc.driverFiles
+    .map((name) => ({
+      path: `bin/${name}`,
+      subject: "CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
+      signerSha256: "b".repeat(64),
+      rootSha256: nativeProvenanceSchema.build.windowsMsvc.codeSigning.rootSha256[0],
+    }))
+    .toSorted(({ path: left }, { path: right }) => compareOrdinal(left, right));
+  return {
+    kind: "windows-msvc",
+    targetArch: windowsTarget.arch,
+    toolsetVersion: "14.40.33807",
+    sdkVersion: "10.0.26100.0",
+    signatures,
+    files,
+    sha256: hash.digest("hex"),
   };
 }
 

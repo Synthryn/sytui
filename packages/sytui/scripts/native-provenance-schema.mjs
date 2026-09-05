@@ -1,4 +1,5 @@
 import provenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 export const SPDX_IDS = Object.freeze([
@@ -117,6 +118,25 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function compareOrdinal(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function windowsProducerDigest(files) {
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
+  return hash.digest("hex");
+}
+
+function windowsProducerPaths(configuration) {
+  return [
+    ...configuration.driverFiles.map((name) => `bin/${name}`),
+    ...configuration.msvcLibraries.map((name) => `lib/msvc/${name}`),
+    ...configuration.sdkUmLibraries.map((name) => `lib/um/${name}`),
+    ...configuration.sdkUcrtLibraries.map((name) => `lib/ucrt/${name}`),
+  ].toSorted(compareOrdinal);
+}
+
 function createBuildInputValidator(context) {
   const schema = context.provenanceSchema ?? DEFAULT_SCHEMA;
   const {
@@ -124,6 +144,7 @@ function createBuildInputValidator(context) {
     sha256Pattern: SHA256_PATTERN,
     canonicalJson,
     assertExactKeys,
+    assertDigestRecord,
   } = context;
   return function assertNativeBuildInputsShape(value, label) {
     const build = assertExactKeys(value, schema.fields.buildInputs, label);
@@ -151,9 +172,62 @@ function createBuildInputValidator(context) {
     if (canonicalJson(cargo) !== canonicalJson(schema.build.cargo)) {
       throw new Error(`native provenance ${label} cargo source is invalid`);
     }
-    const expectedLinker = schema.build.cargo.targetConfigurations?.[build.target] ?? null;
-    if (canonicalJson(build.linker) !== canonicalJson(expectedLinker)) {
-      throw new Error(`native provenance ${label} linker identity is invalid`);
+    const windowsTarget = schema.build.windowsMsvc?.targets?.[build.target];
+    if (windowsTarget === undefined) {
+      const expectedLinker = schema.build.cargo.targetConfigurations?.[build.target] ?? null;
+      if (canonicalJson(build.linker) !== canonicalJson(expectedLinker)) {
+        throw new Error(`native provenance ${label} linker identity is invalid`);
+      }
+    } else {
+      const linker = assertExactKeys(
+        build.linker,
+        schema.fields.windowsProducer,
+        `${label} Windows producer`,
+      );
+      if (
+        linker.kind !== "windows-msvc" ||
+        linker.targetArch !== windowsTarget.arch ||
+        typeof linker.toolsetVersion !== "string" ||
+        !/^\d+(?:\.\d+){2,3}$/u.test(linker.toolsetVersion) ||
+        typeof linker.sdkVersion !== "string" ||
+        !/^\d+(?:\.\d+){2,3}$/u.test(linker.sdkVersion) ||
+        !Array.isArray(linker.signatures) ||
+        linker.signatures.length !== schema.build.windowsMsvc.driverFiles.length ||
+        linker.signatures.some((signature) => {
+          const record = assertExactKeys(
+            signature,
+            schema.fields.windowsProducerSignature,
+            `${label} Windows producer signature`,
+          );
+          return (
+            typeof record.path !== "string" ||
+            typeof record.subject !== "string" ||
+            record.subject === "" ||
+            !SHA256_PATTERN.test(record.signerSha256 ?? "") ||
+            !schema.build.windowsMsvc.codeSigning.rootSha256.includes(record.rootSha256)
+          );
+        }) ||
+        canonicalJson(linker.signatures.map(({ path }) => path)) !==
+          canonicalJson(
+            schema.build.windowsMsvc.driverFiles
+              .map((name) => `bin/${name}`)
+              .toSorted(compareOrdinal),
+          ) ||
+        !Array.isArray(linker.files)
+      ) {
+        throw new Error(`native provenance ${label} Windows producer identity is invalid`);
+      }
+      const expectedPaths = windowsProducerPaths(schema.build.windowsMsvc);
+      const actualPaths = linker.files.map(
+        (file) => assertDigestRecord(file, `${label} Windows producer file`).path,
+      );
+      if (
+        canonicalJson(actualPaths) !== canonicalJson(expectedPaths) ||
+        !SHA256_PATTERN.test(linker.sha256 ?? "") ||
+        linker.sha256 !== windowsProducerDigest(linker.files)
+      ) {
+        throw new Error(`native provenance ${label} Windows producer files are invalid`);
+      }
     }
     const toolchain = assertExactKeys(
       build.toolchain,

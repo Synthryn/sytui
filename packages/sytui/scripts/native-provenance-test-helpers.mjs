@@ -4,6 +4,40 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 import { assertNativeArtifactAttestation } from "./native-provenance.mjs";
 
+export function fixtureWindowsLinker(provenanceSchema, target) {
+  const windowsTarget = provenanceSchema.build.windowsMsvc.targets[target];
+  if (windowsTarget === undefined) {
+    return provenanceSchema.build.cargo.targetConfigurations[target] ?? null;
+  }
+  const files = [
+    ...provenanceSchema.build.windowsMsvc.driverFiles.map((name) => `bin/${name}`),
+    ...provenanceSchema.build.windowsMsvc.msvcLibraries.map((name) => `lib/msvc/${name}`),
+    ...provenanceSchema.build.windowsMsvc.sdkUmLibraries.map((name) => `lib/um/${name}`),
+    ...provenanceSchema.build.windowsMsvc.sdkUcrtLibraries.map((name) => `lib/ucrt/${name}`),
+  ]
+    .toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+    .map((path) => ({ path, sha256: "a".repeat(64), bytes: 1 }));
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
+  const signatures = provenanceSchema.build.windowsMsvc.driverFiles
+    .map((name) => ({
+      path: `bin/${name}`,
+      subject: "CN=Microsoft Corporation, O=Microsoft Corporation, C=US",
+      signerSha256: "b".repeat(64),
+      rootSha256: provenanceSchema.build.windowsMsvc.codeSigning.rootSha256[0],
+    }))
+    .toSorted(({ path: left }, { path: right }) => (left < right ? -1 : left > right ? 1 : 0));
+  return {
+    kind: "windows-msvc",
+    targetArch: windowsTarget.arch,
+    toolsetVersion: "14.40.33807",
+    sdkVersion: "10.0.26100.0",
+    signatures,
+    files,
+    sha256: hash.digest("hex"),
+  };
+}
+
 export function assertBoundProvenanceMutations({
   provenancePath,
   metadataPath,

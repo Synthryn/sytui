@@ -240,6 +240,7 @@ describe("native artifact release matrix", () => {
       "rust-toolchain.toml",
       "release-toolchain.json",
       "scripts/release-toolchain.mjs",
+      "scripts/windows-producer.mjs",
     ]);
     const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
     expect(buildScript).not.toContain("--offline");
