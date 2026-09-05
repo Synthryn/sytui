@@ -674,6 +674,7 @@ function normalizeBinding(value: UIActionBinding): UIActionBinding {
   const pointerRoutes = normalizePointerRoutes(value.pointerRoutes);
   return Object.freeze({
     ...(value.actionId === undefined ? {} : { actionId: optionValue(value.actionId) }),
+    ...(value.actionKey === undefined ? {} : { actionKey: optionValue(value.actionKey) }),
     commandId: value.commandId,
     ...(value.title === undefined ? {} : { title: value.title }),
     ...(value.disabled === undefined ? {} : { disabled: value.disabled }),

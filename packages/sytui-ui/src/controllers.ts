@@ -157,6 +157,7 @@ import {
 import type { UIActionContext, UIKey } from "@sytui/jsx";
 import { collectionItemKeys } from "./component-utils.ts";
 import { collectionActionMatches } from "./collection-action-matching.ts";
+import { chartInteractionIndexForAction } from "./chart-action-support.ts";
 import { tableControllerInput } from "./table-controller-target.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
@@ -473,11 +474,12 @@ function controllerInputTarget(
   const selectionIndex = isSelectionSnapshot(snapshot)
     ? selectionIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
+  const chartIndex = chartInteractionIndexForAction(snapshot, context.actionId, context.nodeId);
   const treeIndex = isTreeSnapshot(snapshot)
     ? treeIndexForAction(snapshot, context.actionId, context.nodeId)
     : undefined;
   return {
-    actionIndex: options.index ?? selectionIndex ?? treeIndex,
+    actionIndex: options.index ?? selectionIndex ?? chartIndex ?? treeIndex,
     treeItemId: isTreeSnapshot(snapshot)
       ? treeItemIdForAction(snapshot, context.actionId, context.nodeId)
       : undefined,

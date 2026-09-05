@@ -181,13 +181,15 @@ export function buildNativeOverlayPlan(
     }
     const anchorPlacement = overlayAnchorPlacement(root, entriesBySemantic, placementsByNative);
     const rootSize = rootPlacement.rect;
-    const rootOrigin = overlayOrigin(
-      anchorPlacement,
-      rootSize.width,
-      rootSize.height,
-      geometry.witness?.columns ?? request.viewport.columns,
-      geometry.witness?.rows ?? request.viewport.rows,
-    );
+    const rootOrigin =
+      relativeOverlayOrigin(root, parentBySemantic, entriesBySemantic, placementsByNative) ??
+      overlayOrigin(
+        anchorPlacement,
+        rootSize.width,
+        rootSize.height,
+        geometry.witness?.columns ?? request.viewport.columns,
+        geometry.witness?.rows ?? request.viewport.rows,
+      );
     const layer = overlayLayer(
       root.node.props.kind === "overlay" ? root.node.props.layer : "popover",
     );
@@ -413,6 +415,39 @@ function overlayOrigin(
   return Object.freeze({
     x: clampOverlayCoordinate(x, width, columns),
     y: clampOverlayCoordinate(preferredY, height, rows),
+  });
+}
+
+function relativeOverlayOrigin(
+  root: NativeOverlayEntry,
+  parentBySemantic: ReadonlyMap<string, string | null>,
+  entriesBySemantic: ReadonlyMap<string, NativeOverlayEntry>,
+  placementsByNative: ReadonlyMap<string, NativeOverlayGeometryPlacement>,
+): Readonly<{ readonly x: number; readonly y: number }> | undefined {
+  const column = root.element.props.placementColumn;
+  const row = root.element.props.placementRow;
+  if (column === undefined && row === undefined) return undefined;
+  if (
+    typeof column !== "number" ||
+    typeof row !== "number" ||
+    !Number.isSafeInteger(column) ||
+    !Number.isSafeInteger(row) ||
+    column < 0 ||
+    row < 0
+  ) {
+    throw new Error("native overlay relative placement must use non-negative integer cells");
+  }
+  const ownerId = parentBySemantic.get(root.node.id);
+  const owner =
+    ownerId === undefined || ownerId === null ? undefined : entriesBySemantic.get(ownerId);
+  const placement =
+    owner === undefined ? undefined : placementsByNative.get(owner.handle.node.toString(10));
+  if (placement === undefined) {
+    throw new Error("native overlay relative placement requires retained owner geometry");
+  }
+  return Object.freeze({
+    x: boundedCoordinate(placement.rect.column + column),
+    y: boundedCoordinate(placement.rect.row + row),
   });
 }
 

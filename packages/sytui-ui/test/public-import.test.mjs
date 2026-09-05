@@ -91,8 +91,22 @@ const CONTROLLER_EXPORTS = Object.freeze([
   "pasteTextInputFromClipboard",
 ]);
 
+const CHART_INTERACTION_EXPORTS = Object.freeze([
+  "ChartInteractionController",
+  "createChartInteractionController",
+  "createChartInteractionModel",
+  "createChartHitTargets",
+  "resolveChartPointer",
+  "nearestChartDatum",
+  "moveChartFocus",
+  "createChartTooltipState",
+]);
+
 test("compiled ui entrypoint exposes operational widgets and controllers", () => {
   for (const name of [...WIDGET_EXPORTS, ...CONTROLLER_EXPORTS]) {
+    assert.equal(typeof ui[name], "function", `missing compiled @sytui/ui export: ${name}`);
+  }
+  for (const name of CHART_INTERACTION_EXPORTS) {
     assert.equal(typeof ui[name], "function", `missing compiled @sytui/ui export: ${name}`);
   }
   assert.equal(typeof ui.createActionBinding, "function");

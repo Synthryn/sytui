@@ -10,6 +10,7 @@ export type {
   MountResult,
   MountedSnapshot,
 } from "./types.ts";
+export { actionIdForKey } from "./action-key.ts";
 export {
   CustomSurface,
   CustomPaint,
