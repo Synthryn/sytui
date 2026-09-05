@@ -409,19 +409,15 @@ export function readPackagedClosure(directory) {
   return Object.freeze({ directory: resolved, manifest });
 }
 
-export function assertPackagedClosure(
-  directory,
-  { expectedSourceRevision, repositoryRoot = DEFAULT_ROOT } = {},
-) {
-  const closure = readPackagedClosure(directory);
-  const currentRevision = sourceRevision(resolve(repositoryRoot));
-  if (closure.manifest.sourceRevision !== currentRevision) {
-    throw new Error("packaged closure source revision is stale");
-  }
+export function assertPackagedClosure(directory, { expectedSourceRevision, repositoryRoot } = {}) {
   if (
-    expectedSourceRevision !== undefined &&
-    closure.manifest.sourceRevision !== expectedSourceRevision
+    typeof expectedSourceRevision !== "string" ||
+    !SOURCE_REVISION_PATTERN.test(expectedSourceRevision)
   ) {
+    throw new Error("packaged closure expected source revision is missing or invalid");
+  }
+  const closure = readPackagedClosure(directory);
+  if (closure.manifest.sourceRevision !== expectedSourceRevision) {
     throw new Error("packaged closure source revision is stale");
   }
   const archiveNames = new Set([
@@ -432,13 +428,6 @@ export function assertPackagedClosure(
     [PACKAGE_DIRECTORY, closure.manifest.packages],
     [EXAMPLE_DIRECTORY, closure.manifest.examples],
   ]) {
-    const sourceNames = entries(resolve(repositoryRoot), directoryName)
-      .map((entry) => entry.manifest.name)
-      .toSorted();
-    const expectedNames = expected.map((record) => record.name).toSorted();
-    if (JSON.stringify(sourceNames) !== JSON.stringify(expectedNames)) {
-      throw new Error(`packaged closure ${directoryName} records are not a complete source set`);
-    }
     const path = join(closure.directory, directoryName);
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       throw new Error(`packaged closure ${directoryName} archive directory is missing`);
@@ -456,17 +445,32 @@ export function assertPackagedClosure(
   if (archiveNames.size !== closure.manifest.packages.length + closure.manifest.examples.length) {
     throw new Error("packaged closure archive names are not unique");
   }
-  for (const [directoryName, records] of [
-    [PACKAGE_DIRECTORY, closure.manifest.packages],
-    [EXAMPLE_DIRECTORY, closure.manifest.examples],
-  ]) {
-    const sourceEntries = new Map(
-      entries(resolve(repositoryRoot), directoryName).map((entry) => [entry.manifest.name, entry]),
-    );
-    for (const record of records) {
-      const source = sourceEntries.get(record.name);
-      if (source === undefined || sha256(readFileSync(source.path)) !== record.packageJsonSha256) {
-        throw new Error(`packaged closure source manifest digest is stale for ${record.name}`);
+  if (repositoryRoot !== undefined) {
+    const root = resolve(repositoryRoot);
+    if (sourceRevision(root) !== expectedSourceRevision) {
+      throw new Error("packaged closure source revision is stale");
+    }
+    for (const [directoryName, records] of [
+      [PACKAGE_DIRECTORY, closure.manifest.packages],
+      [EXAMPLE_DIRECTORY, closure.manifest.examples],
+    ]) {
+      const sourceEntries = new Map(
+        entries(root, directoryName).map((entry) => [entry.manifest.name, entry]),
+      );
+      if (
+        sourceEntries.size !== records.length ||
+        records.some((record) => !sourceEntries.has(record.name))
+      ) {
+        throw new Error(`packaged closure ${directoryName} records are not a complete source set`);
+      }
+      for (const record of records) {
+        const source = sourceEntries.get(record.name);
+        if (
+          source === undefined ||
+          sha256(readFileSync(source.path)) !== record.packageJsonSha256
+        ) {
+          throw new Error(`packaged closure source manifest digest is stale for ${record.name}`);
+        }
       }
     }
   }
@@ -481,8 +485,12 @@ export function assertPackagedClosure(
   return closure;
 }
 
-export function packagedClosureArchives(directory, names) {
-  const closure = assertPackagedClosure(directory);
+export function packagedClosureArchives(
+  directory,
+  names,
+  { expectedSourceRevision = process.env.SYTUI_SOURCE_REVISION } = {},
+) {
+  const closure = assertPackagedClosure(directory, { expectedSourceRevision });
   const requested = names === undefined ? null : new Set(names);
   const records = [...closure.manifest.packages, ...closure.manifest.examples];
   const result = new Map();
@@ -539,7 +547,10 @@ export function createPackagedClosure({
   const manifestBytes = Buffer.from(`${JSON.stringify(canonicalJson(manifest), null, 2)}\n`);
   writeFileSync(join(output, MANIFEST_NAME), manifestBytes);
   writeFileSync(join(output, MANIFEST_DIGEST_NAME), `${sha256(manifestBytes)}  ${MANIFEST_NAME}\n`);
-  assertPackagedClosure(output, { expectedSourceRevision: manifest.sourceRevision });
+  assertPackagedClosure(output, {
+    expectedSourceRevision: manifest.sourceRevision,
+    repositoryRoot: root,
+  });
   return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
 }
 

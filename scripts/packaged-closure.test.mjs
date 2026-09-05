@@ -1,11 +1,98 @@
 import assert from "node:assert/strict";
-import { win32 } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, win32 } from "node:path";
 import test from "node:test";
-import { resolveNpmInvocation } from "./packaged-closure.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  assertPackagedClosure,
+  createPackagedClosure,
+  packagedClosureArchives,
+  resolveNpmInvocation,
+} from "./packaged-closure.mjs";
 
 const execPath = "C:\\Program Files\\nodejs\\node.exe";
 const npmCli = "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js";
 const regularFile = Object.freeze({ isFile: () => true, isSymbolicLink: () => false });
+const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function runGit(root, args) {
+  return execFileSync("git", args, {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function writePackage(root, directory, name) {
+  const path = join(root, directory);
+  mkdirSync(path, { recursive: true });
+  writeFileSync(
+    join(path, "package.json"),
+    `${JSON.stringify({ name, version: "1.0.0", type: "module", files: ["index.js"] }, null, 2)}\n`,
+  );
+  writeFileSync(join(path, "index.js"), "export const fixture = true;\n");
+}
+
+function sourceFixture() {
+  const root = mkdtempSync(join(tmpdir(), "sytui-packaged-closure-"));
+  writePackage(root, "packages/fixture-package", "@fixture/package");
+  writePackage(root, "examples/fixture-example", "@example/fixture");
+  writeFileSync(join(root, ".gitignore"), "/closure/\n");
+  runGit(root, ["init", "--quiet"]);
+  runGit(root, ["config", "user.name", "SyTUI Test"]);
+  runGit(root, ["config", "user.email", "test@example.invalid"]);
+  runGit(root, ["add", ".gitignore", "packages", "examples"]);
+  runGit(root, ["commit", "--quiet", "-m", "fixture"]);
+  const revision = runGit(root, ["rev-parse", "HEAD"]);
+  const closure = createPackagedClosure({
+    repositoryRoot: root,
+    outputDirectory: join(root, "closure"),
+  });
+  return { root, revision, closure };
+}
+
+function runIsolatedWorkflowVerifier(root, closure, revision) {
+  const workflow = readFileSync(join(repositoryRoot, ".github/workflows/ci.yml"), "utf8");
+  const copyArguments = workflow.match(
+    /^\s+cp (scripts\/packaged-closure\.mjs [^\n]+) "\$CLOSURE_CHECK_ROOT\/scripts\/"$/mu,
+  )?.[1];
+  assert.ok(copyArguments, "musl closure verifier copy command is missing");
+
+  const isolatedRoot = join(root, "isolated");
+  const scriptRoot = join(isolatedRoot, "scripts");
+  const closureRoot = join(isolatedRoot, "dist/packaged-closure");
+  mkdirSync(scriptRoot, { recursive: true });
+  for (const source of copyArguments.split(" ")) {
+    copyFileSync(join(repositoryRoot, source), join(scriptRoot, source.slice("scripts/".length)));
+  }
+  cpSync(closure.directory, closureRoot, { recursive: true });
+
+  const moduleUrl = pathToFileURL(join(scriptRoot, "packaged-closure.mjs")).href;
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { assertPackagedClosure } from ${JSON.stringify(moduleUrl)}; assertPackagedClosure(${JSON.stringify(closureRoot)}, { expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION });`,
+    ],
+    {
+      cwd: isolatedRoot,
+      env: { ...process.env, SYTUI_SOURCE_REVISION: revision },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+}
 
 function windowsFixture({ symlinkPath, reparsePath, reparseTarget, available = npmCli } = {}) {
   const files = new Map();
@@ -132,5 +219,72 @@ void test("fails closed for missing, arbitrary, and symlinked npm CLIs", () => {
       /packaged closure npm CLI is unavailable/u,
       name,
     );
+  }
+});
+
+void test("binds producer Git HEAD and verifies a source-free closure with an explicit revision", () => {
+  const { root, revision, closure } = sourceFixture();
+  try {
+    assert.equal(closure.manifest.sourceRevision, revision);
+    assert.equal(runGit(root, ["status", "--porcelain"]), "");
+
+    writePackage(root, "packages/extra-package", "@fixture/extra");
+    assert.throws(
+      () =>
+        assertPackagedClosure(closure.directory, {
+          expectedSourceRevision: revision,
+          repositoryRoot: root,
+        }),
+      /packaged closure packages records are not a complete source set/u,
+    );
+
+    rmSync(join(root, ".git"), { force: true, recursive: true });
+    rmSync(join(root, "packages"), { force: true, recursive: true });
+    rmSync(join(root, "examples"), { force: true, recursive: true });
+    assert.equal(
+      assertPackagedClosure(closure.directory, { expectedSourceRevision: revision }).manifest
+        .sourceRevision,
+      revision,
+    );
+    runIsolatedWorkflowVerifier(root, closure, revision);
+    assert.equal(
+      packagedClosureArchives(closure.directory, undefined, {
+        expectedSourceRevision: revision,
+      }).size,
+      2,
+    );
+    assert.throws(
+      () => assertPackagedClosure(closure.directory),
+      /packaged closure expected source revision is missing or invalid/u,
+    );
+    assert.throws(
+      () =>
+        packagedClosureArchives(closure.directory, undefined, {
+          expectedSourceRevision: undefined,
+        }),
+      /packaged closure expected source revision is missing or invalid/u,
+    );
+
+    const staleRevision = `${revision[0] === "0" ? "1" : "0"}${revision.slice(1)}`;
+    assert.throws(
+      () => assertPackagedClosure(closure.directory, { expectedSourceRevision: staleRevision }),
+      /packaged closure source revision is stale/u,
+    );
+
+    const manifestPath = join(closure.directory, "manifest.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.sourceRevision = staleRevision;
+    const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
+    writeFileSync(manifestPath, manifestBytes);
+    writeFileSync(
+      `${manifestPath}.sha256`,
+      `${createHash("sha256").update(manifestBytes).digest("hex")}  manifest.json\n`,
+    );
+    assert.throws(
+      () => assertPackagedClosure(closure.directory, { expectedSourceRevision: revision }),
+      /packaged closure source revision is stale/u,
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
   }
 });

@@ -493,9 +493,14 @@ test("requires the declared Node evidence cell in standalone CI", () => {
 test("requires the aggregate gate to consume packed Node and Bun candidates", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const rootManifest = readJson(ROOT_MANIFEST);
-  assert.match(workflow, /\n  native-artifact-aggregate:\n/u);
-  assert.match(workflow, /run: npm run pack:aggregate-candidate/u);
-  assert.match(workflow, /run: npm run pack:aggregate-candidate:bun/u);
+  const aggregateJob = workflowSection(
+    workflow,
+    "native-artifact-aggregate",
+    "cross-platform-runtime",
+  );
+  assert.match(aggregateJob, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u);
+  assert.match(aggregateJob, /run: npm run pack:aggregate-candidate/u);
+  assert.match(aggregateJob, /run: npm run pack:aggregate-candidate:bun/u);
   assert.equal(
     rootManifest.scripts?.["pack:aggregate-candidate:bun"],
     "bun packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
@@ -588,7 +593,11 @@ test("runs Node and Bun against the same aggregate closure on every non-musl cel
   assert.match(runtimeJob, /needs: native-artifact-aggregate/u);
   assert.match(runtimeJob, /name: sytui-aggregate-native/u);
   assert.match(runtimeJob, /name: sytui-packaged-closure/u);
-  assert.match(runtimeJob, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
+  assert.match(runtimeJob, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u);
+  assert.match(
+    runtimeJob,
+    /assertPackagedClosure\("dist\/packaged-closure", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
+  );
   assert.match(runtimeJob, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(runtimeJob, /if: matrix\.runtime == 'bun'/u);
   assert.match(runtimeJob, /bun-version: 1\.3\.14/u);
@@ -608,7 +617,12 @@ test("does not rebuild or repack the downloaded closure in runtime jobs", () => 
     assert.match(section, /needs: native-artifact-aggregate/u, job);
     assert.match(section, /name: sytui-aggregate-native/u, job);
     assert.match(section, /name: sytui-packaged-closure/u, job);
-    assert.match(section, /assertPackagedClosure\("dist\/packaged-closure"\)/u, job);
+    assert.match(section, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u, job);
+    assert.match(
+      section,
+      /assertPackagedClosure\("dist\/packaged-closure", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
+      job,
+    );
     assert.doesNotMatch(
       section,
       /^\s+run:\s+(?:npm(?:\s+--prefix\s+\S+)?\s+run\s+(?:build\S*|pack:closure)|npm\s+pack\b)/mu,
@@ -662,9 +676,13 @@ test("requires host runtime contracts to consume the verified packaged closure",
   const hostRuntime = workflow.match(/\n  host-runtime:\n[\s\S]*?(?=\n  native-artifacts:)/u)?.[0];
   assert.ok(hostRuntime, "host runtime job is missing");
   assert.match(hostRuntime, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
+  assert.match(hostRuntime, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u);
   assert.match(hostRuntime, /name: sytui-aggregate-native/u);
   assert.match(hostRuntime, /name: sytui-packaged-closure/u);
-  assert.match(hostRuntime, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
+  assert.match(
+    hostRuntime,
+    /assertPackagedClosure\("dist\/packaged-closure", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
+  );
   assert.match(
     hostRuntime,
     /npm --prefix packages\/sytui-extension-host run pack:check:\$\{\{ matrix\.runtime \}\}/u,
@@ -745,8 +763,18 @@ test("keeps musl architecture, libc, and packed provenance controls", () => {
   assert.match(muslJob, /glibcVersionRuntime !== undefined/u);
   assert.match(muslJob, /musl smoke unexpectedly reported a glibc runtime/u);
   assert.match(muslJob, /SYTUI_NATIVE_EXPECTED_CELL=\$\{\{ matrix\.cell \}\}/u);
+  assert.match(muslJob, /-e SYTUI_SOURCE_REVISION/u);
+  assert.match(muslJob, /! command -v git/u);
+  assert.match(muslJob, /CLOSURE_CHECK_ROOT="\$\(mktemp -d\)"/u);
+  assert.match(
+    muslJob,
+    /assertPackagedClosure\(\\"\$CLOSURE_CHECK_ROOT\/dist\/packaged-closure\\", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
+  );
   assert.match(muslJob, /--verify-aggregate/u);
-  assert.match(muslJob, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
+  assert.match(
+    muslJob,
+    /assertPackagedClosure\("dist\/packaged-closure", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
+  );
   assert.match(muslJob, /runtime:smoke:\$SYTUI_MUSL_RUNTIME/u);
   assert.match(muslJob, /runtime:smoke:packed-slice:\$SYTUI_MUSL_RUNTIME/u);
   assert.match(muslJob, /pack:install:\$SYTUI_MUSL_RUNTIME/u);
