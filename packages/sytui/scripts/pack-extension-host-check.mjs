@@ -366,7 +366,7 @@ const lifecycleSource = [
   '  roots: [{ surfaceId: "1", nodeId: "1" }],',
   "  nodes: [{",
   '    id: "1", kind: "View", children: [], props: { kind: "view", label: "packed" },',
-  '    style: { layout: { direction: "column", width: { kind: "auto" }, height: { kind: "auto" }, gap: 0, padding: 0, overflow: "visible" },',
+  '    style: { layout: { direction: "column", width: { kind: "auto" }, height: { kind: "auto" }, gap: 0, padding: 0, overflow: "visible", overflowX: "visible", overflowY: "visible", scrollbarWidth: 0 },',
   '      paint: { foreground: "text", background: "canvas", emphasis: [] }, interaction: { disabled: false, focusable: false, pointerEvents: "auto" } },',
   '    semantics: { role: "application", name: "packed", description: null, value: null, state: { checked: null, disabled: false, expanded: null, selected: false }, relationships: [], live: "off", sensitive: false },',
   "    bindings: [], portalTarget: null",
