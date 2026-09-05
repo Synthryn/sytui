@@ -144,7 +144,7 @@
       "rootId": "1"
     },
     "semanticSnapshot": {
-      "focusedNodeId": "1",
+      "focusedNodeId": null,
       "fullResync": true,
       "liveUpdates": [],
       "nodes": [
@@ -152,8 +152,8 @@
           "actions": [],
           "bounds": null,
           "description": null,
-          "id": "1",
-          "name": "Save",
+          "id": "2",
+          "name": "ready",
           "parentId": null,
           "redacted": false,
           "relationships": [],
@@ -164,8 +164,11 @@
             "expanded": null,
             "selected": false
           },
-          "textRange": null,
-          "value": null
+          "textRange": {
+            "end": 5,
+            "start": 0
+          },
+          "value": "ready"
         }
       ],
       "revision": "1",
@@ -176,9 +179,9 @@
       },
       "textualProjection": [
         {
-          "nodeId": "1",
+          "nodeId": "2",
           "order": 0,
-          "text": "Save"
+          "text": "ready"
         }
       ]
     },
@@ -228,6 +231,48 @@
         "mutation": {
           "accepted": true,
           "transaction": "2"
+        },
+        "semanticSnapshot": {
+          "focusedNodeId": null,
+          "fullResync": true,
+          "liveUpdates": [],
+          "nodes": [
+            {
+              "actions": [],
+              "bounds": null,
+              "description": null,
+              "id": "2",
+              "name": "updated",
+              "parentId": null,
+              "redacted": false,
+              "relationships": [],
+              "role": "button",
+              "state": {
+                "checked": null,
+                "disabled": false,
+                "expanded": null,
+                "selected": false
+              },
+              "textRange": {
+                "end": 7,
+                "start": 0
+              },
+              "value": "updated"
+            }
+          ],
+          "revision": "2",
+          "sessionGeneration": "1",
+          "spec": {
+            "contractId": "accessibility",
+            "revision": "0.4"
+          },
+          "textualProjection": [
+            {
+              "nodeId": "2",
+              "order": 0,
+              "text": "updated"
+            }
+          ]
         },
         "cellFrame": {
           "columns": 80,
@@ -387,7 +432,7 @@
       "stimulus": {}
     }
   ],
-  "revision": "0.2",
+  "revision": "0.3",
   "stimulusDefaults": {
     "scene": {
       "kind": "view",
@@ -397,7 +442,8 @@
         {
           "kind": "text",
           "key": "status",
-          "className": "fg-text bg-canvas"
+          "className": "fg-text bg-canvas",
+          "semanticRole": "button"
         }
       ]
     },

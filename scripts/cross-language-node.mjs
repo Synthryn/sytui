@@ -5,14 +5,14 @@ import {
   createElement,
   decodeSliceMutationBatch,
   IncrementalComponentReconciler,
+  lowerSemanticTree,
+  semanticArtifactsForScene,
 } from "@sytui/jsx";
 import {
   NATIVE_WIRE_LIMITS,
   NATIVE_WIRE_PROTOCOL_REVISION,
   NATIVE_WIRE_REVISION,
   NATIVE_WIRE_SPEC_REVISION,
-  SEMANTIC_CONFORMANCE_FIXTURES,
-  SEMANTIC_CONTRACT_REVISION,
 } from "@sytui/spec";
 
 const corpusPath = process.env.SYTUI_CONFORMANCE_CORPUS;
@@ -44,6 +44,9 @@ for (const fixture of corpus.fixtures) {
   const handles = Object.fromEntries(
     [...result.handles].map(([identity, handle]) => [identity, handle.node.toString()]),
   );
+  if (process.env.SYTUI_CONFORMANCE_DROP_HANDLE === "status") {
+    delete handles["root/key:status"];
+  }
   if (stimulus.cancel) {
     reconciler.dispose();
   }
@@ -62,7 +65,7 @@ for (const fixture of corpus.fixtures) {
       close: "close observation is owned by Rust; Node exposes no session API",
     },
     error: errorSnapshot(stimulus),
-    semanticSnapshot: semanticSnapshot(),
+    semanticSnapshot: semanticSnapshot(result.root, transaction),
     version: wireVersion(),
     limits: { ...NATIVE_WIRE_LIMITS },
   });
@@ -74,10 +77,26 @@ process.stdout.write(
 
 function scene(stimulus, textValue) {
   const child = stimulus.scene.children[0];
+  const semanticName =
+    process.env.SYTUI_CONFORMANCE_INJECT_DIVERGENCE === "semantic"
+      ? textValue + " divergent"
+      : textValue;
   return createElement(
     "view",
-    { className: stimulus.scene.className },
-    [createElement("text", { className: child.className, text: textValue }, undefined, child.key)],
+    { id: "1", className: stimulus.scene.className },
+    [
+      createElement(
+        "text",
+        {
+          id: "2",
+          className: child.className,
+          text: textValue,
+          semantics: { role: child.semanticRole, name: semanticName, value: textValue },
+        },
+        undefined,
+        child.key,
+      ),
+    ],
     stimulus.scene.key,
   );
 }
@@ -87,8 +106,8 @@ function sceneSnapshot(root, handles) {
   if (root.kind !== "view" || child?.kind !== "text" || typeof child.props.text !== "string") {
     fail("Node reconciler returned an unexpected retained root");
   }
-  const rootId = handles.root ?? "1";
-  const statusId = handles["root/key:status"] ?? "2";
+  const rootId = requiredHandle(handles, "root");
+  const statusId = requiredHandle(handles, "root/key:status");
   return {
     rootId,
     nodes: [
@@ -96,6 +115,12 @@ function sceneSnapshot(root, handles) {
       { children: [], id: statusId, kind: "text", text: child.props.text },
     ],
   };
+}
+
+function requiredHandle(handles, identity) {
+  const value = handles[identity];
+  if (typeof value !== "string") fail("Node reconciler omitted retained handle " + identity);
+  return value;
 }
 
 function styleSnapshot(reconciliations) {
@@ -110,34 +135,17 @@ function styleSnapshot(reconciliations) {
   };
 }
 
-function semanticSnapshot() {
-  const fixture = SEMANTIC_CONFORMANCE_FIXTURES[0];
-  if (fixture === undefined) fail("semantic conformance contract has no fixtures");
-  return {
-    spec: { contractId: "accessibility", revision: SEMANTIC_CONTRACT_REVISION },
-    sessionGeneration: "1",
-    revision: "1",
-    focusedNodeId: "1",
-    nodes: [
-      {
-        id: "1",
-        parentId: null,
-        role: fixture.semantic.role,
-        name: fixture.semantic.name,
-        description: fixture.semantic.description,
-        value: fixture.semantic.value,
-        state: fixture.semantic.state,
-        relationships: [],
-        actions: [],
-        textRange: null,
-        bounds: null,
-        redacted: fixture.semantic.sensitive,
-      },
-    ],
-    textualProjection: [{ nodeId: "1", order: 0, text: fixture.disclosure.semanticText }],
-    liveUpdates: [],
-    fullResync: true,
-  };
+function semanticSnapshot(root, revision) {
+  const sceneResult = lowerSemanticTree(root, {
+    sessionGeneration: 1n,
+    revision,
+    baseRevision: revision === 1n ? null : revision - 1n,
+    viewport: { columns: 80, rows: 24 },
+  });
+  if (!sceneResult.ok) fail("Node semantic runtime rejected the reconciled root");
+  const artifacts = semanticArtifactsForScene(sceneResult.value, null);
+  if (!artifacts.ok) fail("Node accessibility runtime rejected the semantic scene");
+  return artifacts.value.accessibility;
 }
 
 function wireVersion() {

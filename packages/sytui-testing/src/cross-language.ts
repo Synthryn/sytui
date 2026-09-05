@@ -22,7 +22,7 @@ import {
 export { validateCrossLanguageCorpus } from "./cross-language-validation.ts";
 
 /** Revision of the language-neutral cross-language corpus format. */
-export const CROSS_LANGUAGE_CORPUS_REVISION = "0.2" as const;
+export const CROSS_LANGUAGE_CORPUS_REVISION = "0.3" as const;
 
 /** Maximum number of frontends and fixtures accepted by one bounded run. */
 export const MAX_CROSS_LANGUAGE_ADAPTERS = 16;
@@ -108,9 +108,9 @@ export interface CrossLanguageAvailableAdapter {
   readonly adapterId: string;
   readonly language: CrossLanguageName;
   readonly available: true;
-  readonly run: (
-    fixture: CrossLanguageFixture,
-  ) => CrossLanguageAdapterOutput | ScenarioRunnerResult<CrossLanguageAdapterOutput>;
+  /** Fields this adapter cannot observe through a production runtime API. */
+  readonly unsupportedFields: readonly CrossLanguageField[];
+  readonly run: (fixture: CrossLanguageFixture) => unknown;
 }
 
 export interface CrossLanguageUnavailableAdapter {
@@ -201,7 +201,7 @@ export function runCrossLanguageConformance(
   for (const fixture of fixtures) {
     const fixtureExpected = canonicalExpected(fixture.expected);
     if (!fixtureExpected.ok) return fixtureExpected;
-    const collected = collectAdapterOutputs(adapters, fixture, authority);
+    const collected = collectAdapterOutputs(adapters, fixture);
     const outputs = collected.outputs;
     const adapterResults = collected.adapterResults;
     const differences: CrossLanguageDifference[] = [];
@@ -216,12 +216,16 @@ export function runCrossLanguageConformance(
       if (!adapter.available || adapter.language === authority.language) continue;
       const output = outputs.get(adapter.adapterId);
       if (output === undefined || rustOutput === undefined) continue;
-      const frontendExpected = { hashes: { ...rustOutput.hashes } };
+      const frontendHashes = { ...rustOutput.hashes };
       for (const field of CROSS_LANGUAGE_FIELDS) {
-        if (frontendExpected.hashes[field] === null) {
-          frontendExpected.hashes[field] = fixtureExpected.value.hashes[field];
+        if (frontendHashes[field] === null) {
+          frontendHashes[field] = fixtureExpected.value.hashes[field];
         }
       }
+      const frontendExpected: CanonicalOutput = {
+        hashes: frontendHashes,
+        unsupportedFields: [],
+      };
       appendDifferences(adapter.adapterId, frontendExpected, output, differences);
     }
     const mismatchedAdapters = new Set(differences.map(({ adapterId }) => adapterId));
@@ -281,12 +285,12 @@ export function defaultAuthority(): CrossLanguageAuthority {
 
 interface CanonicalOutput {
   readonly hashes: Readonly<Record<string, string | null>>;
+  readonly unsupportedFields: readonly CrossLanguageField[];
 }
 
 function collectAdapterOutputs(
   adapters: readonly CrossLanguageAdapter[],
   fixture: CrossLanguageFixture,
-  authority: CrossLanguageAuthority,
 ): {
   readonly outputs: ReadonlyMap<string, CanonicalOutput>;
   readonly adapterResults: readonly CrossLanguageAdapterFixtureResult[];
@@ -306,7 +310,7 @@ function collectAdapterOutputs(
       );
       continue;
     }
-    let raw: CrossLanguageAdapterOutput | ScenarioRunnerResult<CrossLanguageAdapterOutput>;
+    let raw: unknown;
     try {
       raw = adapter.run(fixture);
     } catch (cause: unknown) {
@@ -347,19 +351,17 @@ function collectAdapterOutputs(
       );
       continue;
     }
-    if (
-      adapter.language === authority.language &&
-      (["cellFrame", "limits", "mutation", "semanticSnapshot", "version"] as const).some(
-        (field) => canonical.value.hashes[field] === null,
-      )
-    ) {
+    const undeclared = canonical.value.unsupportedFields.find(
+      (field) => !adapter.unsupportedFields.includes(field),
+    );
+    if (undeclared !== undefined) {
       adapterResults.push(
         Object.freeze({
           adapterId: adapter.adapterId,
           language: adapter.language,
           status: "failed",
           hashes: emptyHashes(),
-          reason: "Rust authority cannot omit a canonical artifact",
+          reason: `adapter omitted undeclared artifact ${undeclared}`,
         }),
       );
       continue;
@@ -439,8 +441,6 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isScenarioResult(
-  value: CrossLanguageAdapterOutput | ScenarioRunnerResult<CrossLanguageAdapterOutput>,
-): value is ScenarioRunnerResult<CrossLanguageAdapterOutput> {
+function isScenarioResult(value: unknown): value is ScenarioRunnerResult<unknown> {
   return isRecord(value) && typeof value.ok === "boolean";
 }

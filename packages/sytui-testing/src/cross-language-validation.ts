@@ -30,6 +30,7 @@ import type { ScenarioRunnerResult } from "./types.ts";
 
 interface CanonicalOutput {
   readonly hashes: Readonly<Record<CrossLanguageField, string | null>>;
+  readonly unsupportedFields: readonly CrossLanguageField[];
 }
 
 const MAX_JSON_NODES = 65_536;
@@ -125,12 +126,19 @@ export function canonicalOutput(value: unknown): ScenarioRunnerResult<CanonicalO
     return malformedCorpus("adapter output contains unknown or missing artifacts");
   }
   const hashes: Record<string, string | null> = {};
+  const unsupportedFields: CrossLanguageField[] = [];
   for (const field of CROSS_LANGUAGE_FIELDS) {
     const artifact = canonicalValue(value[field], field, true);
     if (!artifact.ok) return artifact;
     hashes[field] = artifact.value;
+    if (artifact.value === null) unsupportedFields.push(field);
   }
-  return scenarioSuccess(Object.freeze({ hashes: Object.freeze(hashes) }));
+  return scenarioSuccess(
+    Object.freeze({
+      hashes: Object.freeze(hashes),
+      unsupportedFields: Object.freeze(unsupportedFields),
+    }),
+  );
 }
 
 export function canonicalExpected(
@@ -147,7 +155,9 @@ export function canonicalExpected(
     if (!artifact.ok) return artifact;
     hashes[field] = artifact.value;
   }
-  return scenarioSuccess(Object.freeze({ hashes: Object.freeze(hashes) }));
+  return scenarioSuccess(
+    Object.freeze({ hashes: Object.freeze(hashes), unsupportedFields: Object.freeze([]) }),
+  );
 }
 
 function canonicalValue(
@@ -222,6 +232,17 @@ export function validateAdapters(
       return malformedCorpus("adapter IDs must be unique bounded strings");
     }
     if (!isLanguage(adapter.language)) return malformedCorpus("adapter language is unsupported");
+    if (
+      adapter.available &&
+      (!Array.isArray(adapter.unsupportedFields) ||
+        adapter.unsupportedFields.length > CROSS_LANGUAGE_FIELDS.length ||
+        new Set(adapter.unsupportedFields).size !== adapter.unsupportedFields.length ||
+        adapter.unsupportedFields.some(
+          (field) => !(CROSS_LANGUAGE_FIELDS as readonly unknown[]).includes(field),
+        ))
+    ) {
+      return malformedCorpus(`adapter ${adapter.adapterId} has invalid unsupported fields`);
+    }
     if (
       !adapter.available &&
       (typeof adapter.reason !== "string" ||
@@ -347,8 +368,9 @@ function validateStimulusSceneShape(value: JsonValue): string | null {
   const child = value.children[0];
   if (
     !isRecord(child) ||
-    !exactRecord(child, ["className", "key", "kind"]) ||
+    !exactRecord(child, ["className", "key", "kind", "semanticRole"]) ||
     child.kind !== "text" ||
+    child.semanticRole !== "button" ||
     typeof child.key !== "string" ||
     typeof child.className !== "string" ||
     utf8Bytes(child.key) > 128 ||

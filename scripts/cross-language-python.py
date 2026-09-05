@@ -8,14 +8,7 @@ from pathlib import Path
 SCRIPT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_ROOT / "crates" / "sytui-pyo3" / "python"))
 
-from sytui_reconciler import (  # noqa: E402
-    SEMANTIC_CONFORMANCE_FIXTURES,
-    SEMANTIC_CONTRACT_REVISION,
-    Reconciler,
-    ReconcilerError,
-    text,
-    view,
-)
+from sytui_reconciler import Reconciler, ReconcilerError, text, view  # noqa: E402
 from sytui_reconciler.wire import (  # noqa: E402
     NATIVE_WIRE_LIMITS,
     NATIVE_WIRE_PROTOCOL_REVISION,
@@ -48,6 +41,8 @@ def main():
         if commit["kind"] != "commit":
             raise SystemExit("Python reconciler did not emit a commit for " + fixture["fixtureId"])
         handles = {identity: str(handle.node) for identity, handle in result.handles.items()}
+        if os.environ.get("SYTUI_CONFORMANCE_DROP_HANDLE") == "status":
+            handles.pop("root/key:status", None)
         if stimulus["cancel"]:
             reconciler.close()
         if stimulus["close"]:
@@ -69,7 +64,9 @@ def main():
                     "close": "close observation is owned by Rust; Python exposes no session API",
                 },
                 "error": error_snapshot(stimulus),
-                "semanticSnapshot": semantic_snapshot(),
+                "semanticSnapshot": unsupported_artifact(
+                    "Python reconciler exposes no accessibility snapshot API"
+                ),
                 "version": wire_version(),
                 "limits": dict(NATIVE_WIRE_LIMITS),
             }
@@ -93,8 +90,8 @@ def scene_snapshot(root, handles):
     text_value = root.children[0].props.get("text")
     if not isinstance(text_value, str):
         raise SystemExit("Python reconciler returned text without a string value")
-    root_id = handles.get("root", "1")
-    status_id = handles.get("root/key:status", "2")
+    root_id = required_handle(handles, "root")
+    status_id = required_handle(handles, "root/key:status")
     return {
         "rootId": root_id,
         "nodes": [
@@ -116,38 +113,15 @@ def style_snapshot(reconciliations):
     }
 
 
-def semantic_snapshot():
-    if not SEMANTIC_CONFORMANCE_FIXTURES:
-        raise SystemExit("semantic conformance contract has no fixtures")
-    fixture = SEMANTIC_CONFORMANCE_FIXTURES[0]
-    semantic = fixture["semantic"]
-    return {
-        "spec": {"contractId": "accessibility", "revision": SEMANTIC_CONTRACT_REVISION},
-        "sessionGeneration": "1",
-        "revision": "1",
-        "focusedNodeId": "1",
-        "nodes": [
-            {
-                "id": "1",
-                "parentId": None,
-                "role": semantic["role"],
-                "name": semantic["name"],
-                "description": semantic["description"],
-                "value": semantic["value"],
-                "state": semantic["state"],
-                "relationships": [],
-                "actions": [],
-                "textRange": None,
-                "bounds": None,
-                "redacted": semantic["sensitive"],
-            }
-        ],
-        "textualProjection": [
-            {"nodeId": "1", "order": 0, "text": fixture["disclosure"]["semanticText"]}
-        ],
-        "liveUpdates": [],
-        "fullResync": True,
-    }
+def required_handle(handles, identity):
+    value = handles.get(identity)
+    if not isinstance(value, str):
+        raise SystemExit("Python reconciler omitted retained handle " + identity)
+    return value
+
+
+def unsupported_artifact(reason):
+    return {"unsupported": True, "reason": reason}
 
 
 def wire_version():

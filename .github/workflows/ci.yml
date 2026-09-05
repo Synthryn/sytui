@@ -136,7 +136,15 @@ jobs:
       - name: Run hermetic conformance corpus
         run: node scripts/cross-language-conformance.mjs --strict
       - name: Reject a real divergent adapter
-        run: node scripts/cross-language-conformance.mjs --strict --inject-divergence=go
+        run: node scripts/cross-language-conformance.mjs --strict --inject-divergence=node
+      - name: Reject missing retained handles
+        run: |
+          for adapter in node python; do
+            if node scripts/cross-language-conformance.mjs --strict --inject-missing-handle="$adapter" >/dev/null; then
+              echo "$adapter missing-handle probe unexpectedly passed" >&2
+              exit 1
+            fi
+          done
 
   rust-sanitizer:
     name: Rust AddressSanitizer linkable corpus

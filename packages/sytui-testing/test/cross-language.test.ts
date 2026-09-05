@@ -20,7 +20,7 @@ const corpusUrl = new URL("../../../spec/sytui/cross-language-corpus.json", impo
 describe("cross-language conformance corpus", () => {
   it("loads bounded fixtures against the generated Rust wire authority", () => {
     const corpus = readCorpus();
-    expect(corpus.revision).toBe("0.2");
+    expect(corpus.revision).toBe("0.3");
     expect(corpus.authority).toEqual(defaultAuthority());
     expect(corpus.fixtures.map((fixture) => fixture.fixtureId)).toEqual([
       "scene-mount",
@@ -127,6 +127,66 @@ describe("cross-language conformance corpus", () => {
     expect(report.fixtures[0]?.differences).toContainEqual(
       expect.objectContaining({ adapterId: "node", field: "style" }),
     );
+  });
+
+  it("fails an omitted required artifact even when a peer is unavailable", () => {
+    const corpus = readCorpus();
+    const missingSemantic: CrossLanguageAvailableAdapter = {
+      adapterId: "node",
+      language: "node",
+      available: true,
+      unsupportedFields: [],
+      run: (fixture) => {
+        const { semanticSnapshot: _semanticSnapshot, ...omitted } = expectedOutput(
+          fixture.expected,
+        );
+        return omitted;
+      },
+    };
+    const unavailable: CrossLanguageAdapter = {
+      adapterId: "python",
+      language: "python",
+      available: false,
+      reason: "python executable is not installed",
+    };
+    const result = runCrossLanguageConformance(
+      [adapter("rust", "rust"), missingSemantic, unavailable],
+      corpus.fixtures,
+      { authority: corpus.authority },
+    );
+    const report = requireReport(result);
+
+    expect(report.equal).toBe(false);
+    expect(report.fixtures[0]?.adapters).toContainEqual(
+      expect.objectContaining({ adapterId: "node", status: "failed" }),
+    );
+  });
+
+  it("accepts only explicitly declared unsupported observations", () => {
+    const corpus = readCorpus();
+    const unsupportedStyle: CrossLanguageAvailableAdapter = {
+      adapterId: "go",
+      language: "go",
+      available: true,
+      unsupportedFields: [],
+      run: (fixture) => ({
+        ...expectedOutput(fixture.expected),
+        style: { unsupported: true, reason: "Go exposes no style authoring API" },
+      }),
+    };
+    const rejected = runCrossLanguageConformance(
+      [adapter("rust", "rust"), unsupportedStyle],
+      corpus.fixtures,
+      { authority: corpus.authority },
+    );
+    const accepted = runCrossLanguageConformance(
+      [adapter("rust", "rust"), { ...unsupportedStyle, unsupportedFields: ["style"] }],
+      corpus.fixtures,
+      { authority: corpus.authority },
+    );
+
+    expect(requireReport(rejected)).toMatchObject({ equal: false, passedFixtureCount: 0 });
+    expect(requireReport(accepted)).toMatchObject({ equal: true, passedFixtureCount: 8 });
   });
 
   it("keeps unavailable toolchains visible and never calls their runner", () => {
@@ -333,5 +393,5 @@ function adapter(
     fixture,
   ) => expectedOutput(fixture.expected),
 ): CrossLanguageAvailableAdapter {
-  return { adapterId, language, available: true, run };
+  return { adapterId, language, available: true, unsupportedFields: [], run };
 }

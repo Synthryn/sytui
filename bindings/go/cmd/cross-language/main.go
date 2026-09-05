@@ -125,7 +125,7 @@ func main() {
 				"close":  "close observation is owned by Rust; Go exposes no session API",
 			},
 			"error":            errorSnapshot(stimulus),
-			"semanticSnapshot": semanticSnapshot(),
+			"semanticSnapshot": unsupportedArtifact("Go reconciler exposes no accessibility snapshot API"),
 			"version":          wireVersion(),
 			"limits": map[string]any{
 				"maxBatchBytes":      sytui.NativeWireMaxBatchBytes,
@@ -189,40 +189,6 @@ func sceneSnapshot(reconciliations []sytui.ReconcileResult, handles map[string]s
 
 func unsupportedArtifact(reason string) map[string]any {
 	return map[string]any{"unsupported": true, "reason": reason}
-}
-
-func semanticSnapshot() map[string]any {
-	if len(sytui.SemanticConformanceFixtures) == 0 {
-		fatal("semantic conformance contract has no fixtures")
-	}
-	fixture := sytui.SemanticConformanceFixtures[0]
-	return map[string]any{
-		"spec":              map[string]any{"contractId": "accessibility", "revision": sytui.SemanticContractRevision},
-		"sessionGeneration": "1",
-		"revision":          "1",
-		"focusedNodeId":     "1",
-		"nodes": []map[string]any{{
-			"id":            "1",
-			"parentId":      nil,
-			"role":          fixture.Semantic.Role,
-			"name":          fixture.Semantic.Name,
-			"description":   fixture.Semantic.Description,
-			"value":         fixture.Semantic.Value,
-			"state":         fixture.Semantic.State,
-			"relationships": []string{},
-			"actions":       []string{},
-			"textRange":     nil,
-			"bounds":        nil,
-			"redacted":      fixture.Semantic.Sensitive,
-		}},
-		"textualProjection": []map[string]any{{
-			"nodeId": "1",
-			"order":  0,
-			"text":   fixture.Disclosure.SemanticText,
-		}},
-		"liveUpdates": []map[string]any{},
-		"fullResync":  true,
-	}
 }
 
 func wireVersion() map[string]any {

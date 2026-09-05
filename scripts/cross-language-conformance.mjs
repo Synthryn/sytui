@@ -30,6 +30,9 @@ const strict = process.argv.includes("--strict");
 const injectedDivergence = process.argv
   .find((argument) => argument.startsWith("--inject-divergence="))
   ?.slice("--inject-divergence=".length);
+const injectedMissingHandle = process.argv
+  .find((argument) => argument.startsWith("--inject-missing-handle="))
+  ?.slice("--inject-missing-handle=".length);
 
 const corpus = readJsonBounded(CORPUS_PATH, MAX_CORPUS_BYTES);
 const testing = await loadModule(TESTING_DIST_PATH, "@sytui/testing");
@@ -68,7 +71,7 @@ try {
   });
 
   const adapters = probes.map((probe) =>
-    adapterForProbe(probe, loaded.value.fixtures, adapterArtifacts, injectedDivergence, authority),
+    adapterForProbe(probe, loaded.value.fixtures, adapterArtifacts, authority),
   );
   const conformance = testing.runCrossLanguageConformance(adapters, loaded.value.fixtures, {
     authority: loaded.value.authority,
@@ -136,7 +139,11 @@ function probeNode(isolatedHome, sandbox) {
     home: isolatedHome,
     sandbox,
     requireSandbox: true,
-    extraEnv: { SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH },
+    extraEnv: {
+      SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
+      ...(injectedDivergence === "node" ? { SYTUI_CONFORMANCE_INJECT_DIVERGENCE: "semantic" } : {}),
+      ...(injectedMissingHandle === "node" ? { SYTUI_CONFORMANCE_DROP_HANDLE: "status" } : {}),
+    },
     parseAdapterOutput: true,
   });
 }
@@ -159,6 +166,7 @@ function probePython(isolatedHome, sandbox) {
     extraEnv: {
       PYTHONPATH: join(ROOT, "crates", "sytui-pyo3", "python"),
       SYTUI_CONFORMANCE_CORPUS: CORPUS_PATH,
+      ...(injectedMissingHandle === "python" ? { SYTUI_CONFORMANCE_DROP_HANDLE: "status" } : {}),
     },
     parseAdapterOutput: true,
   });
@@ -268,7 +276,7 @@ function validateProbeOutput(probe, fixtures) {
   }
 }
 
-function adapterForProbe(probe, fixtures, artifacts, divergence, packages) {
+function adapterForProbe(probe, fixtures, artifacts, packages) {
   if (probe.status === "unavailable") {
     return {
       adapterId: probe.adapterId,
@@ -282,6 +290,7 @@ function adapterForProbe(probe, fixtures, artifacts, divergence, packages) {
       adapterId: probe.adapterId,
       language: probe.language,
       available: true,
+      unsupportedFields: unsupportedFieldsFor(probe.language),
       run: () => {
         throw new Error("toolchain probe failed for " + probe.adapterId);
       },
@@ -293,6 +302,7 @@ function adapterForProbe(probe, fixtures, artifacts, divergence, packages) {
       adapterId: probe.adapterId,
       language: probe.language,
       available: true,
+      unsupportedFields: unsupportedFieldsFor(probe.language),
       run: (fixture) => {
         const value = authority?.get(fixture.fixtureId);
         if (value === undefined) throw new Error("Rust authority omitted " + fixture.fixtureId);
@@ -305,7 +315,9 @@ function adapterForProbe(probe, fixtures, artifacts, divergence, packages) {
           error: unsupportedArtifact("Rust authority exposes no error snapshot API"),
           cancel: unsupportedArtifact("Rust authority exposes no cancellation snapshot API"),
           close: unsupportedArtifact("Rust authority exposes no close snapshot API"),
-          semanticSnapshot: semanticSnapshot(packages.spec),
+          semanticSnapshot: unsupportedArtifact(
+            "Rust authority exposes no accessibility snapshot API",
+          ),
           events: unsupportedArtifact("Rust authority exposes no semantic event snapshot API"),
           cellFrame: value.cellFrame,
           version: wireVersion(packages.spec),
@@ -322,18 +334,19 @@ function adapterForProbe(probe, fixtures, artifacts, divergence, packages) {
     adapterId: probe.adapterId,
     language: probe.language,
     available: true,
+    unsupportedFields: unsupportedFieldsFor(probe.language),
     run: (fixture) => {
       const child = records.get(fixture.fixtureId);
       const native = authority?.get(fixture.fixtureId);
       if (child === undefined || native === undefined) {
         throw new Error("adapter omitted " + fixture.fixtureId);
       }
-      return completeOutput(child, native, divergence === probe.language);
+      return completeOutput(child, native);
     },
   };
 }
 
-function completeOutput(child, native, diverged) {
+function completeOutput(child, native) {
   const unsupported = child.unsupported;
   return {
     scene: child.scene,
@@ -346,14 +359,7 @@ function completeOutput(child, native, diverged) {
     close: unsupportedArtifact(unsupported.close),
     semanticSnapshot: child.semanticSnapshot,
     events: unsupportedArtifact(unsupported.events),
-    cellFrame: diverged
-      ? {
-          ...native.cellFrame,
-          spans: native.cellFrame.spans.map((span, index) =>
-            index === 0 ? { ...span, text: span.text + "!" } : span,
-          ),
-        }
-      : native.cellFrame,
+    cellFrame: native.cellFrame,
     version: child.version,
     limits: child.limits,
   };
@@ -363,34 +369,12 @@ function unsupportedArtifact(reason) {
   return { unsupported: true, reason };
 }
 
-function semanticSnapshot(spec) {
-  const fixture = spec.SEMANTIC_CONFORMANCE_FIXTURES[0];
-  if (fixture === undefined) throw new Error("semantic conformance contract has no fixtures");
-  return {
-    spec: { contractId: "accessibility", revision: spec.SEMANTIC_CONTRACT_REVISION },
-    sessionGeneration: "1",
-    revision: "1",
-    focusedNodeId: "1",
-    nodes: [
-      {
-        id: "1",
-        parentId: null,
-        role: fixture.semantic.role,
-        name: fixture.semantic.name,
-        description: fixture.semantic.description,
-        value: fixture.semantic.value,
-        state: fixture.semantic.state,
-        relationships: [],
-        actions: [],
-        textRange: null,
-        bounds: null,
-        redacted: fixture.semantic.sensitive,
-      },
-    ],
-    textualProjection: [{ nodeId: "1", order: 0, text: fixture.disclosure.semanticText }],
-    liveUpdates: [],
-    fullResync: true,
-  };
+function unsupportedFieldsFor(language) {
+  const common = ["focus", "input", "cancel", "close", "events"];
+  if (language === "node") return common;
+  if (language === "python") return [...common, "semanticSnapshot"];
+  if (language === "go") return [...common, "style", "semanticSnapshot"];
+  return ["scene", "style", ...common, "error", "semanticSnapshot"];
 }
 
 function wireVersion(spec) {
