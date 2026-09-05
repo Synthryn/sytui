@@ -469,6 +469,9 @@ const takeoverSource = takeoverFacade.createAppSource({
         takeoverUi.ToastStack({ items: packedNotifications, columns: 80 }),
         takeoverUi.StatusState({ kind: "loading", label: "loading", message: "loading state" }),
         takeoverUi.FailureState({ label: "failure", message: state === "failed" ? "recoverable failure" : "no failure" }),
+        ...(state === "ready"
+          ? []
+          : [takeoverUi.Text({ id: 2n, text: "dynamic action", style: { interaction: { focusable: true } } })]),
         takeoverUi.Media({
           alt: "packed preview",
           bounds: mediaBounds,
@@ -505,6 +508,7 @@ assert.equal(startedTakeover.framesWritten, 1);
 assert.ok(packedOutput.writes > 0, "packed takeover emitted no frame");
 const initialArtifacts = takeoverApp.interaction.artifacts;
 assert.ok(initialArtifacts?.accessibility.nodes.some((node) => node.name === "sytui packed consumer"));
+assert.equal(initialArtifacts?.targets.some((target) => target.nodeId === 2n), false);
 assert.equal(packedValue(transcriptController.append({ id: "transcript-2", content: "ready", role: "system" }), "transcript state").entries.length, 2);
 assert.equal(packedValue(streamController.update("stream-1", { status: "completed" }), "agent stream state").activeId, null);
 const approvalToken = approvalController.snapshot.pending[0]?.instanceToken;
@@ -525,6 +529,7 @@ lifecycleState = "failed";
 takeoverSource.setState(lifecycleState);
 await takeoverApp.invalidate();
 assert.equal(lastRenderedState, "failed");
+assert.equal(takeoverApp.interaction.artifacts?.targets.some((target) => target.nodeId === 2n), true);
 lifecycleState = "recovered";
 packedNotifications = [];
 takeoverSource.setState(lifecycleState);
