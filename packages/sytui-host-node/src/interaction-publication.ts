@@ -20,6 +20,7 @@ export function applyArtifactRegistries(
   artifacts: InputInteractionArtifactSnapshot,
 ): InteractionResult<boolean> {
   try {
+    const previousFocusedNodeId = registries.focus.state.focusedNodeId;
     const modalStack = validateModalStackTransition(registries.focus, artifacts);
     if (!modalStack.ok) return modalStack;
     const commands = registries.commands.replace(artifacts.bindings);
@@ -36,6 +37,8 @@ export function applyArtifactRegistries(
     }
     const hits = registries.hitTester.replace(artifacts.hitRegions);
     if (!hits.ok) return hits;
+    const focus = reconcileFocus(registries, artifacts, previousFocusedNodeId);
+    if (!focus.ok) return focus;
     return success(true);
   } catch (cause: unknown) {
     return failure(
@@ -48,6 +51,41 @@ export function applyArtifactRegistries(
       ),
     );
   }
+}
+
+function reconcileFocus(
+  registries: InputInteractionRegistries,
+  artifacts: InputInteractionArtifactSnapshot,
+  previousFocusedNodeId: bigint | null,
+): InteractionResult<boolean> {
+  const activeScope = artifacts.focusScopes.find(
+    (scope) => scope.id === registries.focus.state.activeScopeId,
+  );
+  const enabled = new Set(
+    artifacts.targets
+      .filter((target) => target.visible && target.focusable && !target.disabled)
+      .map((target) => target.nodeId.toString(10)),
+  );
+  const previousValid =
+    previousFocusedNodeId !== null &&
+    enabled.has(previousFocusedNodeId.toString(10)) &&
+    artifacts.focusOrder.includes(previousFocusedNodeId);
+  const current = registries.focus.state.focusedNodeId;
+  const currentValid =
+    current !== null &&
+    enabled.has(current.toString(10)) &&
+    artifacts.focusOrder.includes(current) &&
+    (activeScope === undefined || activeScope.nodeIds.includes(current));
+  if (previousValid || (previousFocusedNodeId === null && currentValid)) return success(true);
+  const candidate =
+    artifacts.focusOrder.find(
+      (nodeId) =>
+        enabled.has(nodeId.toString(10)) &&
+        (activeScope === undefined || activeScope.nodeIds.includes(nodeId)),
+    ) ?? null;
+  const focused = registries.focus.focus(candidate);
+  if (!focused.ok) return focused;
+  return success(true);
 }
 
 function validateModalStackTransition(
