@@ -241,7 +241,7 @@ jobs:
       - name: Download verified aggregate candidate
         uses: actions/download-artifact@v4
         with:
-          name: sytui-native-aggregate
+          name: sytui-aggregate-native
           path: packages/sytui-host-node/dist/native
       - name: Download verified package closure
         uses: actions/download-artifact@v4
@@ -413,6 +413,7 @@ jobs:
             packages/sytui-host-node/dist/native/provenance.json
             packages/sytui-host-node/dist/native/provenance-attestation.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   native-artifact-aggregate:
@@ -493,9 +494,10 @@ jobs:
       - name: Upload aggregate native package
         uses: actions/upload-artifact@v4
         with:
-          name: sytui-native-aggregate
+          name: sytui-aggregate-native
           path: packages/sytui-host-node/dist/native
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
       - name: Upload complete package closure
         uses: actions/upload-artifact@v4
@@ -503,6 +505,7 @@ jobs:
           name: sytui-packaged-closure
           path: dist/packaged-closure
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   cross-platform-runtime:
@@ -607,7 +610,7 @@ jobs:
       - name: Download native artifact, checksum and provenance
         uses: actions/download-artifact@v4
         with:
-          name: sytui-native-aggregate
+          name: sytui-aggregate-native
           path: packages/sytui-host-node/dist/native
       - name: Download verified package closure
         uses: actions/download-artifact@v4
@@ -687,7 +690,7 @@ jobs:
       - name: Download native artifact, checksum and provenance
         uses: actions/download-artifact@v4
         with:
-          name: sytui-native-aggregate
+          name: sytui-aggregate-native
           path: packages/sytui-host-node/dist/native
       - name: Download verified package closure
         uses: actions/download-artifact@v4

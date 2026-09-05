@@ -485,6 +485,34 @@ test("requires the aggregate gate to consume packed Node and Bun candidates", ()
   assert.doesNotMatch(workflow, /run: bun packages\/sytui\/scripts\/pack-check\.mjs/u);
 });
 
+test("keeps native artifact selection and uploads safe across job reruns", () => {
+  const workflow = readFileSync(CI_WORKFLOW, "utf8");
+  const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
+  const aggregateJob = workflowSection(
+    workflow,
+    "native-artifact-aggregate",
+    "cross-platform-runtime",
+  );
+  const cellPattern = aggregateJob.match(/pattern: (sytui-native-\*)/u)?.[1];
+  const aggregateName = aggregateJob.match(/name: (sytui-aggregate-native)/u)?.[1];
+
+  assert.equal(cellPattern, "sytui-native-*");
+  assert.equal(aggregateName, "sytui-aggregate-native");
+  assert.equal(aggregateName.startsWith(cellPattern.slice(0, -1)), false);
+  assert.match(
+    nativeJob,
+    /name: sytui-native-\$\{\{ matrix\.cell \}\}[\s\S]*?if-no-files-found: error\s+overwrite: true/u,
+  );
+  assert.match(
+    aggregateJob,
+    /name: sytui-aggregate-native\s+path: packages\/sytui-host-node\/dist\/native\s+if-no-files-found: error\s+overwrite: true/u,
+  );
+  assert.match(
+    aggregateJob,
+    /name: sytui-packaged-closure\s+path: dist\/packaged-closure\s+if-no-files-found: error\s+overwrite: true/u,
+  );
+});
+
 test("covers every configured native cell with the immutable runtime matrix", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
   const config = readJson(NATIVE_CONFIG);
@@ -540,7 +568,7 @@ test("runs Node and Bun against the same aggregate closure on every non-musl cel
     ]),
   );
   assert.match(runtimeJob, /needs: native-artifact-aggregate/u);
-  assert.match(runtimeJob, /name: sytui-native-aggregate/u);
+  assert.match(runtimeJob, /name: sytui-aggregate-native/u);
   assert.match(runtimeJob, /name: sytui-packaged-closure/u);
   assert.match(runtimeJob, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
   assert.match(runtimeJob, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
@@ -560,7 +588,7 @@ test("does not rebuild or repack the downloaded closure in runtime jobs", () => 
   ]) {
     const section = workflowSection(workflow, job, nextJob);
     assert.match(section, /needs: native-artifact-aggregate/u, job);
-    assert.match(section, /name: sytui-native-aggregate/u, job);
+    assert.match(section, /name: sytui-aggregate-native/u, job);
     assert.match(section, /name: sytui-packaged-closure/u, job);
     assert.match(section, /assertPackagedClosure\("dist\/packaged-closure"\)/u, job);
     assert.doesNotMatch(
@@ -616,7 +644,7 @@ test("requires host runtime contracts to consume the verified packaged closure",
   const hostRuntime = workflow.match(/\n  host-runtime:\n[\s\S]*?(?=\n  native-artifacts:)/u)?.[0];
   assert.ok(hostRuntime, "host runtime job is missing");
   assert.match(hostRuntime, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
-  assert.match(hostRuntime, /name: sytui-native-aggregate/u);
+  assert.match(hostRuntime, /name: sytui-aggregate-native/u);
   assert.match(hostRuntime, /name: sytui-packaged-closure/u);
   assert.match(hostRuntime, /assertPackagedClosure\("dist\/packaged-closure"\)/u);
   assert.match(
