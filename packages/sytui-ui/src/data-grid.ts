@@ -22,7 +22,6 @@ import {
   type DataGridColumnStateInput,
 } from "./data-grid-columns.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
-import type { matchingSelectionSnapshot } from "./controllers.ts";
 import {
   dataGridDisplayState,
   dataGridRowsInput,
@@ -77,6 +76,7 @@ import {
   resolveDataGridRenderColumns,
   selectedDataGridRowLabel,
 } from "./data-grid-render-helpers.ts";
+import type { VirtualizedListSelectionState } from "./virtualized-list-selection.ts";
 
 export { MAX_DATA_GRID_COLUMNS } from "./data-grid-helpers.ts";
 export type {
@@ -171,7 +171,7 @@ function renderDataGrid(props: DataGridProps, ownerId: UIKey | undefined): UIEle
     sortCommandId = "data-grid.sort",
     renderFilter,
     filterContent,
-    transformRows,
+    transformRows: _transformRows,
     renderCell,
     offsetColumn = 0,
     queryOffset,
@@ -206,14 +206,7 @@ function renderDataGrid(props: DataGridProps, ownerId: UIKey | undefined): UIEle
   const requestedRows = maxMaterializedRows ?? maxVisibleRows ?? maxVisibleItems;
   const materializedRows = boundedDataGridMaterializedRows(requestedRows, columns.length);
   const querySnapshot = queryResource?.snapshot;
-  const query = activeDataGridQuery(querySnapshot);
-  const eagerRows = eagerDataGridRows(
-    suppliedRows,
-    querySnapshot,
-    columns,
-    filterSortState,
-    transformRows,
-  );
+  const eagerRows = renderDataGridEagerRows(props, querySnapshot, columns, filterSortState);
   const state = materializeDataGridRows(
     dataGridRowsInput({
       columns,
@@ -232,11 +225,16 @@ function renderDataGrid(props: DataGridProps, ownerId: UIKey | undefined): UIEle
       materializedRows,
       queryOffset: queryOffset ?? sourceOffset ?? offsetRow,
       renderCell,
+      selection: dataGridSelectionFromProps(props, filterSortState),
       state: filterSortState,
     }),
   );
-  const displayState = dataGridDisplayState(query, filterSortState, columns);
-  const sizingRows = suppliedRows ?? state.visibleSourceRows;
+  const displayState = renderDataGridDisplayState(querySnapshot, filterSortState, columns);
+  const sizingRows = dataGridColumnSizingRows(
+    suppliedRows,
+    state.visibleSourceRows,
+    materializedRows,
+  );
   columnModel?.update(columns, sizingRows, columnResizeStep);
   const columnLayouts = resolveDataGridRenderColumns(
     columns,
@@ -379,6 +377,7 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     rows: state.visibleSourceRows,
     selectedId,
     selection: state.selection,
+    selectionControlsRows: state.selectionControlsRows,
     activeIndex: state.activeIndex,
     routedBindings,
     surfaceDisabled,
@@ -389,7 +388,7 @@ function renderDataGridContent(options: DataGridContentOptions): UIElement {
     renderCell,
   });
   const gridValue = dataGridValue(
-    selectedDataGridRowLabel(state.visibleSourceRows, state.selection, selectedId),
+    selectedDataGridStateRowLabel(state, selectedId),
     activeCollectionLabel(state.visibleSourceRows, state.activeIndex),
     emptyLabel,
     filterQuery,
@@ -521,7 +520,8 @@ interface DataGridRowsOptions {
   readonly rows: readonly DataGridRow[];
   readonly rowKeys: readonly (UIKey | undefined)[];
   readonly selectedId: UIKey | undefined;
-  readonly selection: ReturnType<typeof matchingSelectionSnapshot>;
+  readonly selection: DataGridRowsState["selection"];
+  readonly selectionControlsRows: boolean;
   readonly activeIndex: number;
   readonly routedBindings: DataGridProps["bindings"];
   readonly surfaceDisabled: boolean;
@@ -545,6 +545,7 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
     rowKeys,
     selectedId,
     selection,
+    selectionControlsRows,
     activeIndex,
     routedBindings,
     surfaceDisabled,
@@ -558,18 +559,14 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
     const rowKey = rowKeys[index];
     const disabled = surfaceDisabled || row.disabled === true;
     const selected =
-      !disabled &&
-      (selection?.selectedIndices.includes(index) ??
-        (selectedId === undefined ? row.selected === true : sameKey(row.id, selectedId)));
+      !disabled && dataGridRowSelected(row, selection, selectionControlsRows, selectedId);
     const rowLabel = row.label ?? `row ${String(row.id)}`;
     const visibleColumns = columns.filter((column) => column.visible);
-    const rowCellIds = visibleColumns.map((_, columnIndex) =>
+    const rowCellIds = visibleColumns.map((column) =>
       scopedNodeId(
         ownerId,
         "data-grid-cell",
-        rowKey === undefined
-          ? `index-${String(index)}:${String(columnIndex)}`
-          : `${String(rowKey)}:${String(columnIndex)}`,
+        dataGridCellIdentity(rowKey, index, column.id),
         index,
       ),
     );
@@ -646,4 +643,92 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
       index,
     );
   });
+}
+
+function dataGridCellIdentity(
+  rowKey: UIKey | undefined,
+  rowIndex: number,
+  columnId: string,
+): string {
+  return JSON.stringify([
+    rowKey === undefined ? "index" : "key",
+    rowKey === undefined ? String(rowIndex) : String(rowKey),
+    columnId,
+  ]);
+}
+
+function dataGridSelectionFromProps(
+  props: DataGridProps,
+  state: DataGridState,
+): VirtualizedListSelectionState | undefined {
+  const input = props.state;
+  const canonicalState = input !== undefined && "kind" in input && input.kind === "data-grid-state";
+  const stateControlsFocus =
+    input !== undefined &&
+    (canonicalState
+      ? state.activeId !== null || state.focusedId !== null
+      : "activeId" in input || "activeRowId" in input || "focusedId" in input);
+  const stateControlsSelection =
+    input !== undefined &&
+    (canonicalState
+      ? state.selectedId !== null || state.selectedIds.length > 0
+      : "selectedId" in input || "selectedIds" in input);
+  const controlsFocus =
+    stateControlsFocus || props.activeId !== undefined || props.activeRowId !== undefined;
+  const controlsSelection = stateControlsSelection || props.selectedId !== undefined;
+  if (!controlsFocus && !controlsSelection) return undefined;
+  return {
+    ...(controlsFocus ? { activeId: state.activeId, focusedId: state.focusedId } : {}),
+    ...(controlsSelection ? { selectedId: state.selectedId, selectedIds: state.selectedIds } : {}),
+  };
+}
+
+function dataGridColumnSizingRows(
+  suppliedRows: readonly DataGridRow[] | undefined,
+  visibleRows: readonly DataGridRow[],
+  materializedRows: number,
+): readonly DataGridRow[] {
+  return suppliedRows !== undefined && suppliedRows.length <= materializedRows
+    ? suppliedRows
+    : visibleRows;
+}
+
+function renderDataGridEagerRows(
+  props: DataGridProps,
+  querySnapshot: DataGridQuerySnapshot | undefined,
+  columns: readonly DataGridColumnDefinition[],
+  state: DataGridState,
+): readonly DataGridRow[] | undefined {
+  return eagerDataGridRows(props.rows, querySnapshot, columns, state, props.transformRows);
+}
+
+function renderDataGridDisplayState(
+  querySnapshot: DataGridQuerySnapshot | undefined,
+  state: DataGridState,
+  columns: readonly DataGridColumnDefinition[],
+): ReturnType<typeof dataGridDisplayState> {
+  return dataGridDisplayState(activeDataGridQuery(querySnapshot), state, columns);
+}
+
+function selectedDataGridStateRowLabel(
+  state: DataGridRowsState,
+  selectedId: UIKey | undefined,
+): string | undefined {
+  return selectedDataGridRowLabel(
+    state.visibleSourceRows,
+    state.selection,
+    state.selectionControlsRows,
+    selectedId,
+  );
+}
+
+function dataGridRowSelected(
+  row: DataGridRow,
+  selection: DataGridRowsState["selection"],
+  selectionControlsRows: boolean,
+  selectedId: UIKey | undefined,
+): boolean {
+  if (selection !== undefined && selection.selectedIds.includes(String(row.id))) return true;
+  if (selectionControlsRows) return false;
+  return selectedId === undefined ? row.selected === true : sameKey(row.id, selectedId);
 }

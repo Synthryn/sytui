@@ -9,7 +9,6 @@ import {
 } from "./component-utils.ts";
 import { boundedTableCount } from "./composite-window.ts";
 import { responsiveMode } from "./catalogue/shell-policy.ts";
-import type { matchingSelectionSnapshot } from "./controllers.ts";
 import { boundedSortDirection } from "./data-grid-helpers.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
 import {
@@ -28,6 +27,7 @@ import {
   type DataGridStateInput,
 } from "./data-grid-state.ts";
 import { FailureState, LoadingState } from "./states.ts";
+import type { ResolvedVirtualizedListSelection } from "./virtualized-list-selection.ts";
 
 const MIN_WIDE_COLUMN_WIDTH = 10;
 
@@ -218,19 +218,17 @@ export function dataGridActiveScrollOffset(
 
 export function selectedDataGridRowLabel(
   rows: readonly DataGridRow[],
-  selection: ReturnType<typeof matchingSelectionSnapshot>,
+  selection: ResolvedVirtualizedListSelection | undefined,
+  selectionControlsRows: boolean,
   selectedId: UIKey | undefined,
 ): string | undefined {
-  const index =
-    selection?.selectedIndices[0] ??
-    (selectedId === undefined ? rows.findIndex((row) => row.selected === true) : -1);
-  const indexed = index >= 0 ? rows[index] : undefined;
-  if (indexed !== undefined && indexed.disabled !== true)
-    return indexed.label ?? String(indexed.id);
+  const selectionId = selection?.selectedIds[0] ?? selectedId;
   const identified =
-    selectedId === undefined
-      ? undefined
-      : rows.find((candidate) => sameKey(candidate.id, selectedId));
+    selectionId === undefined
+      ? !selectionControlsRows
+        ? rows.find((row) => row.selected === true)
+        : undefined
+      : rows.find((candidate) => sameKey(candidate.id, selectionId));
   return identified === undefined || identified.disabled === true
     ? undefined
     : (identified.label ?? String(identified.id));
