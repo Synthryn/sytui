@@ -931,6 +931,7 @@ function fixtureBuild(fixture, target) {
     cargoArgs: [...nativeProvenanceSchema.build.cargoArgs, target],
     cargo: { ...nativeProvenanceSchema.build.cargo },
     toolchain,
+    linker: nativeProvenanceSchema.build.cargo.targetConfigurations[target] ?? null,
   };
 }
 

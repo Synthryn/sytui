@@ -52,6 +52,10 @@ const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
 const CONFIG = JSON.parse(readFileSync(join(HOST_ROOT, "native-artifacts.json"), "utf8"));
 const TEST_PATH = process.env.PATH ?? "";
 
+function linkerConfiguration(target) {
+  return provenanceSchema.build.cargo.targetConfigurations[target] ?? null;
+}
+
 function testEnvironment(home, overrides = {}) {
   return {
     PATH: TEST_PATH,
@@ -1047,6 +1051,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple],
       cargo: { ...provenanceSchema.build.cargo },
       toolchain: pinnedReleaseToolchainIdentity(fixture, target.triple),
+      linker: linkerConfiguration(target.triple),
     };
     writeFileSync(
       manifestPath,

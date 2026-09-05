@@ -286,11 +286,13 @@ jobs:
             host: aarch64-unknown-linux-gnu
             target: aarch64-unknown-linux-musl
             libc: musl
+            producer_image: ghcr.io/rust-cross/rust-musl-cross@sha256:df3a237bd30b35c63398598d15165bf7ff7a32c263fac6227f727256a274fabb
           - cell: linux-x64-musl
             runner: ubuntu-24.04
             host: x86_64-unknown-linux-gnu
             target: x86_64-unknown-linux-musl
             libc: musl
+            producer_image: ghcr.io/rust-cross/rust-musl-cross@sha256:fb7229c2a7dd84957e3a46f8bec7d01c4ec7c295ad159606623093a0a9286253
           - cell: win32-arm64
             runner: windows-11-arm
             target: aarch64-pc-windows-msvc
@@ -327,12 +329,22 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-cargo-
-      - name: Install musl linker
+      - name: Extract authenticated musl producer closure
         if: matrix.libc == 'musl'
         shell: bash
+        env:
+          PRODUCER_IMAGE: ${{ matrix.producer_image }}
+          SYTUI_MUSL_TOOLCHAIN_ROOT: ${{ runner.temp }}/sytui-musl-toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y musl-tools
+          set -euo pipefail
+          test ! -e "$SYTUI_MUSL_TOOLCHAIN_ROOT"
+          mkdir -p "$SYTUI_MUSL_TOOLCHAIN_ROOT"
+          docker pull "$PRODUCER_IMAGE"
+          CONTAINER_ID="$(docker create "$PRODUCER_IMAGE")"
+          trap 'docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true' EXIT
+          docker cp "$CONTAINER_ID:/usr/local/musl/." "$SYTUI_MUSL_TOOLCHAIN_ROOT"
+          docker rm "$CONTAINER_ID"
+          trap - EXIT
       - name: Install dependencies
         run: npm ci
       - name: Build native artifact and package closure
@@ -341,6 +353,7 @@ jobs:
           SOURCE_DATE_EPOCH: 0
           SYTUI_NATIVE_CELL: ${{ matrix.cell }}
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
+          SYTUI_MUSL_TOOLCHAIN_ROOT: ${{ matrix.libc == 'musl' && format('{0}/sytui-musl-toolchain', runner.temp) || '' }}
         run: npm run build
       - name: Run Windows native snapshot adversarial tests
         if: runner.os == 'Windows'

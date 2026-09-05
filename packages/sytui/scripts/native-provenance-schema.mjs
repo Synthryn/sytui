@@ -151,6 +151,10 @@ function createBuildInputValidator(context) {
     if (canonicalJson(cargo) !== canonicalJson(schema.build.cargo)) {
       throw new Error(`native provenance ${label} cargo source is invalid`);
     }
+    const expectedLinker = schema.build.cargo.targetConfigurations?.[build.target] ?? null;
+    if (canonicalJson(build.linker) !== canonicalJson(expectedLinker)) {
+      throw new Error(`native provenance ${label} linker identity is invalid`);
+    }
     const toolchain = assertExactKeys(
       build.toolchain,
       schema.fields.producerToolchain,

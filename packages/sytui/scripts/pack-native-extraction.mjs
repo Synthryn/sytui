@@ -21,6 +21,18 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 const PACKAGED_CONFIG_SOURCE_PATH = "packages/sytui-host-node/native-artifacts.json";
 const PACKAGED_SCHEMA_SOURCE_PATH = "packages/sytui-host-node/native-provenance-schema.json";
+const MUSL_PRODUCER_IDENTITIES = Object.freeze({
+  "aarch64-unknown-linux-musl": Object.freeze({
+    image:
+      "ghcr.io/rust-cross/rust-musl-cross@sha256:df3a237bd30b35c63398598d15165bf7ff7a32c263fac6227f727256a274fabb",
+    closureSha256: "3ea3c580a132e375f45aa6cbc1663e6df917a1a69cfbc456b8b3f8aacf9b187b",
+  }),
+  "x86_64-unknown-linux-musl": Object.freeze({
+    image:
+      "ghcr.io/rust-cross/rust-musl-cross@sha256:fb7229c2a7dd84957e3a46f8bec7d01c4ec7c295ad159606623093a0a9286253",
+    closureSha256: "9c3fcac483d814152aca1db0e0ece70803a5b106888af81e24c8ec2ce86947a2",
+  }),
+});
 const PACKED_ARCHIVE_PATH_PATTERN =
   /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[\\])(?!.*\/\/)package(?:\/|$)/u;
 const SCHEMA_FIELDS = Object.freeze([
@@ -181,8 +193,8 @@ function assertPackagedSchema(schema) {
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.4" ||
-    verified.buildProvenanceSchemaVersion !== "0.3" ||
+    verified.schemaVersion !== "0.5" ||
+    verified.buildProvenanceSchemaVersion !== "0.4" ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
@@ -211,9 +223,57 @@ function assertPackagedSchema(schema) {
   ) {
     throw new Error("packed native provenance schema build policy is invalid");
   }
-  const cargo = assertExactKeys(build.cargo, ["offline", "source"], "schema Cargo policy");
+  const cargo = assertExactKeys(
+    build.cargo,
+    ["offline", "source", "targetConfigurations"],
+    "schema Cargo policy",
+  );
   if (cargo.offline !== false || cargo.source !== "crates.io" || !Array.isArray(build.cargoArgs)) {
     throw new Error("packed native provenance schema Cargo policy is invalid");
+  }
+  const targetConfigurations = assertExactKeys(
+    cargo.targetConfigurations,
+    ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"],
+    "schema Cargo target configurations",
+  );
+  for (const [target, configuration] of Object.entries(targetConfigurations)) {
+    const expectedProducer = MUSL_PRODUCER_IDENTITIES[target];
+    const targetConfiguration = assertExactKeys(
+      configuration,
+      ["rustflags", "producer", "dynamicDependencies"],
+      `schema Cargo target configuration ${target}`,
+    );
+    const producer = assertExactKeys(
+      targetConfiguration.producer,
+      ["image", "sourceRoot", "closureSha256", "gccVersion", "driver", "requiredPaths"],
+      `schema Cargo target producer ${target}`,
+    );
+    const gccRoot = `lib/gcc/${target}/12.4.0`;
+    const expectedPaths = [
+      `bin/${target}-gcc`,
+      `bin/${target}-ld`,
+      `libexec/gcc/${target}/12.4.0/collect2`,
+      `${gccRoot}/crtbeginS.o`,
+      `${gccRoot}/crtendS.o`,
+      `${target}/lib/crti.o`,
+      `${target}/lib/crtn.o`,
+      `${target}/lib/libc.so`,
+      `${target}/lib/libgcc_s.so.1`,
+    ];
+    if (
+      JSON.stringify(targetConfiguration.rustflags) !==
+        JSON.stringify(["-C", "target-feature=-crt-static"]) ||
+      JSON.stringify(targetConfiguration.dynamicDependencies) !==
+        JSON.stringify(["libgcc_s.so.1", "libc.so"]) ||
+      producer.image !== expectedProducer.image ||
+      producer.sourceRoot !== "/usr/local/musl" ||
+      producer.closureSha256 !== expectedProducer.closureSha256 ||
+      producer.gccVersion !== "12.4.0" ||
+      producer.driver !== `bin/${target}-gcc` ||
+      JSON.stringify(producer.requiredPaths) !== JSON.stringify(expectedPaths)
+    ) {
+      throw new Error(`packed native provenance schema Cargo target ${target} is invalid`);
+    }
   }
   if (
     !isRecord(verified.producerToolchains) ||

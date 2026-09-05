@@ -40,7 +40,11 @@ interface NativeArtifactConfig {
 interface NativeProvenanceSchema {
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly build: Readonly<{
-    readonly cargo: Readonly<{ readonly offline: boolean; readonly source: string }>;
+    readonly cargo: Readonly<{
+      readonly offline: boolean;
+      readonly source: string;
+      readonly targetConfigurations: Readonly<Record<string, unknown>>;
+    }>;
     readonly cargoArgs: readonly string[];
   }>;
   readonly paths: Readonly<{
@@ -135,6 +139,7 @@ function isNativeProvenanceSchema(value: unknown): value is NativeProvenanceSche
     isRecord(cargo) &&
     typeof cargo.offline === "boolean" &&
     typeof cargo.source === "string" &&
+    isRecord(cargo.targetConfigurations) &&
     Array.isArray(cargoArgs) &&
     cargoArgs.every((argument): argument is string => typeof argument === "string") &&
     Array.isArray(paths.nativeBuildInputRoots) &&
@@ -189,7 +194,32 @@ function builtArtifact(manifest: NativeBuildManifest): {
 describe("native artifact release matrix", () => {
   it("uses locked online crates.io resolution without repository vendoring", () => {
     const schema = readProvenanceSchema();
-    expect(schema.build.cargo).toEqual({ offline: false, source: "crates.io" });
+    expect(schema.build.cargo).toMatchObject({
+      offline: false,
+      source: "crates.io",
+      targetConfigurations: {
+        "aarch64-unknown-linux-musl": {
+          rustflags: ["-C", "target-feature=-crt-static"],
+          producer: {
+            image:
+              "ghcr.io/rust-cross/rust-musl-cross@sha256:df3a237bd30b35c63398598d15165bf7ff7a32c263fac6227f727256a274fabb",
+            closureSha256: "3ea3c580a132e375f45aa6cbc1663e6df917a1a69cfbc456b8b3f8aacf9b187b",
+            driver: "bin/aarch64-unknown-linux-musl-gcc",
+          },
+          dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
+        },
+        "x86_64-unknown-linux-musl": {
+          rustflags: ["-C", "target-feature=-crt-static"],
+          producer: {
+            image:
+              "ghcr.io/rust-cross/rust-musl-cross@sha256:fb7229c2a7dd84957e3a46f8bec7d01c4ec7c295ad159606623093a0a9286253",
+            closureSha256: "9c3fcac483d814152aca1db0e0ece70803a5b106888af81e24c8ec2ce86947a2",
+            driver: "bin/x86_64-unknown-linux-musl-gcc",
+          },
+          dynamicDependencies: ["libgcc_s.so.1", "libc.so"],
+        },
+      },
+    });
     expect(schema.build.cargoArgs).toEqual([
       "build",
       "--locked",

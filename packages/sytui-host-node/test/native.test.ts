@@ -128,6 +128,7 @@ function validAttestationFixture(): Record<string, unknown> {
     cargoArgs: [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, "aarch64-apple-darwin"],
     cargo: { ...NATIVE_PROVENANCE_SCHEMA.build.cargo },
     toolchain: producerToolchain("aarch64-apple-darwin"),
+    linker: null,
   };
   const cell = {
     id: "darwin-arm64",
