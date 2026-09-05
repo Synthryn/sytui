@@ -681,6 +681,7 @@ name = "sytui-pyo3"
 version = "0.0.0"
 dependencies = [
  "pyo3",
+ "pyo3-build-config",
  "sytui-engine",
  "sytui-protocol",
 ]
