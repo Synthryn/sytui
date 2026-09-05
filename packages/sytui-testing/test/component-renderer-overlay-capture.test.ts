@@ -119,7 +119,7 @@ describe("component renderer overlay text capture", () => {
     );
     try {
       expect(renderer.native.applied.nativeFrame?.spans.map((span) => span.text).join("")).toBe(
-        "POPOVER",
+        "POPOVERUND",
       );
       expect(renderer.screen.text).toBe("POPOVER");
       const inspector = requireVisualInspector(renderer.output);

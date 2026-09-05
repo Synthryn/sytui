@@ -8,6 +8,7 @@ import {
   Text,
   View,
   createElement,
+  createViewportElement,
   lowerSemanticTreeWithMetadata,
   projectNativeTree,
   semanticArtifactsForScene,
@@ -75,6 +76,51 @@ describe("semantic native projection", () => {
     expect(
       artifacts.interaction.targets.find((target) => target.nodeId === BigInt(field.id)),
     ).toMatchObject({ layer: "modal" });
+  });
+
+  it("inherits text paint but not background across an overlay root", () => {
+    const projected = project(
+      View({
+        style: {
+          paint: { foreground: "accent", background: "surface", emphasis: ["bold"] },
+        },
+        children: Overlay({ children: Text({ text: "modal" }) }),
+      }),
+    );
+
+    const native = projectNativeTree(projected.nativeRoot);
+    const overlay = required(native.children[0], "native overlay");
+    const child = required(overlay.children[0], "native overlay child");
+
+    expect(overlay.props.style).toMatchObject({
+      paint: { foreground: "cyan", background: "default", emphasis: ["bold"] },
+    });
+    expect(child.props.style).toMatchObject({
+      paint: { foreground: "cyan", background: "default", emphasis: ["bold"] },
+    });
+  });
+
+  it("uses the resolved factory kind for the overlay paint boundary", () => {
+    const defaultPaint = {
+      paint: { foreground: "default", background: "default", emphasis: [] },
+    } as const;
+    const source = View({
+      style: { paint: { foreground: "red", background: "blue", emphasis: ["bold"] } },
+      children: createViewportElement(
+        () => Overlay({ style: defaultPaint, children: Text({ text: "modal" }) }),
+        undefined,
+        undefined,
+        View({ style: defaultPaint }),
+      ),
+    });
+
+    const native = projectNativeTree(source);
+    const overlay = required(native.children[0], "factory overlay");
+
+    expect(overlay.kind).toBe("overlay");
+    expect(overlay.props.style).toMatchObject({
+      paint: { foreground: "red", background: "default", emphasis: ["bold"] },
+    });
   });
 
   it("shares responsive input and resolved state style with native output", () => {
