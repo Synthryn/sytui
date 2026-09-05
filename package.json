@@ -19,7 +19,7 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "check:removal": "node scripts/check-removal.mjs",
-    "check:rust": "cargo fmt --all -- --check && RUSTFLAGS=\"-D warnings\" cargo check --workspace --all-targets --all-features --locked && cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::all && cargo test --workspace --all-features --locked && cargo metadata --no-deps --format-version 1 --locked",
+    "check:rust": "node scripts/check-rust.mjs",
     "check:rust:pedantic": "cargo clippy --workspace --all-targets --all-features --locked -- -W clippy::pedantic",
     "check": "npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run check:removal && npm run pack",
     "check:retained-host-removal": "node scripts/check-retained-host-removal.mjs",
@@ -32,7 +32,7 @@
     "test:conformance": "npm run build && cargo build -p sytui-cabi --locked && node scripts/cross-language-conformance.mjs",
     "test:conformance:strict": "npm run build && cargo build -p sytui-cabi --locked && node scripts/cross-language-conformance.mjs --strict",
     "test:go:fresh": "node scripts/go-fresh-install.mjs",
-    "test:release": "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs",
+    "test:release": "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs scripts/check-rust.test.mjs",
     "plan:check": "node scripts/plan-validator.mjs",
     "release:check": "node scripts/release-check.mjs",
     "publish:dry-run": "node scripts/release-check.mjs --publish-dry-run"

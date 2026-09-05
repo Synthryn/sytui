@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const CHECKS = Object.freeze([
+  Object.freeze({ args: ["fmt", "--all", "--", "--check"] }),
+  Object.freeze({
+    args: ["check", "--workspace", "--all-targets", "--all-features", "--locked"],
+    rustflags: "-D warnings",
+  }),
+  Object.freeze({
+    args: [
+      "clippy",
+      "--workspace",
+      "--all-targets",
+      "--all-features",
+      "--locked",
+      "--",
+      "-D",
+      "clippy::all",
+    ],
+  }),
+  Object.freeze({ args: ["test", "--workspace", "--all-features", "--locked"] }),
+  Object.freeze({ args: ["metadata", "--no-deps", "--format-version", "1", "--locked"] }),
+]);
+
+export function runRustChecks({
+  root = ROOT,
+  platform = process.platform,
+  environment = process.env,
+  spawn = spawnSync,
+} = {}) {
+  const cargo = platform === "win32" ? "cargo.exe" : "cargo";
+  for (const check of CHECKS) {
+    const result = spawn(cargo, check.args, {
+      cwd: root,
+      env:
+        check.rustflags === undefined
+          ? environment
+          : { ...environment, RUSTFLAGS: check.rustflags },
+      shell: false,
+      stdio: "inherit",
+      windowsHide: true,
+    });
+    if (result.error !== undefined) throw result.error;
+    if (result.status !== 0) return result.status ?? 1;
+  }
+  return 0;
+}
+
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = runRustChecks();
+}

@@ -10,12 +10,11 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   typecheck: "tsc -p tsconfig.json --noEmit",
   test: "vitest run --passWithNoTests --config vitest.config.ts && npm run test:release && npm run test --workspaces --if-present",
   "test:release":
-    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs",
+    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs scripts/check-rust.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspaces --if-present",
-  "check:rust":
-    'cargo fmt --all -- --check && RUSTFLAGS="-D warnings" cargo check --workspace --all-targets --all-features --locked && cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::all && cargo test --workspace --all-features --locked && cargo metadata --no-deps --format-version 1 --locked',
+  "check:rust": "node scripts/check-rust.mjs",
   "check:removal": "node scripts/check-removal.mjs",
   check:
     "npm run check:retained-host-removal && npm run protocol:check --workspace=@sytui/spec && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run test && npm run check:removal && npm run pack",
