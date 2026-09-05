@@ -1,6 +1,6 @@
 import type { UIChild, UIElement, UIKey } from "@sytui/jsx";
 
-import { sameKey, scopedNodeId } from "./component-utils.ts";
+import { collectionActionId, sameKey, scopedElement, scopedNodeId } from "./component-utils.ts";
 import { boundedTableCount } from "./composite-window.ts";
 import { responsiveMode } from "./catalogue/shell-policy.ts";
 import type { matchingSelectionSnapshot } from "./controllers.ts";
@@ -23,8 +23,6 @@ import {
 } from "./data-grid-state.ts";
 import { FailureState, LoadingState } from "./states.ts";
 
-const generatedDataGridOwnerIds = new WeakMap<object, string>();
-let nextGeneratedDataGridOwnerId = 0n;
 const MIN_WIDE_COLUMN_WIDTH = 10;
 
 /** Keep the grid header and each materialized row below the scene budget. */
@@ -42,16 +40,6 @@ export function dataGridNeedsStacking(viewportColumns: number, columnCount: numb
     responsiveMode(viewportColumns) === "narrow" ||
     columnCount > Math.max(1, Math.floor(viewportColumns / MIN_WIDE_COLUMN_WIDTH))
   );
-}
-
-export function dataGridOwnerId(props: { readonly id?: UIKey }): UIKey {
-  if (props.id !== undefined) return props.id;
-  const cached = generatedDataGridOwnerIds.get(props);
-  if (cached !== undefined) return cached;
-  nextGeneratedDataGridOwnerId += 1n;
-  const generated = `sytui-data-grid-instance-${nextGeneratedDataGridOwnerId.toString(10)}`;
-  generatedDataGridOwnerIds.set(props, generated);
-  return generated;
 }
 
 export function activeDataGridQuery(
@@ -150,6 +138,32 @@ export function dataGridColumnHeaderIds(
   return columns.map((column) =>
     scopedNodeId(headerId, "data-grid-column", column.id, column.sourceIndex),
   );
+}
+
+export function scopedDataGridColumnHeader(
+  element: UIElement,
+  id: UIKey | undefined,
+  column: DataGridColumnLayout,
+): UIElement {
+  return id === undefined
+    ? scopedElement(element, undefined, "data-grid-column", column.id, column.sourceIndex)
+    : element;
+}
+
+export function scopedDataGridHeader(element: UIElement, id: UIKey | undefined): UIElement {
+  return id === undefined
+    ? scopedElement(element, undefined, "data-grid-header", "header", 0)
+    : element;
+}
+
+export function dataGridRowActionId(
+  ownerId: UIKey | undefined,
+  rowId: UIKey | undefined,
+  index: number,
+): UIKey | undefined {
+  return ownerId === undefined
+    ? undefined
+    : collectionActionId(ownerId, "data-grid-row", rowId, index);
 }
 
 export function resolveDataGridRenderColumns(

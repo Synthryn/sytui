@@ -14,7 +14,12 @@ import {
   withRelationships,
   withRole,
 } from "./component-helpers.ts";
-import { cleanProps, boundedComponentId, collectionActionIdForNode } from "./component-utils.ts";
+import {
+  cleanProps,
+  boundedComponentId,
+  collectionActionIdForNode,
+  scopedElement,
+} from "./component-utils.ts";
 import { collectionActionMatches } from "./collection-action-matching.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import {
@@ -105,14 +110,15 @@ export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElemen
   const width = compact ? 1 : column.resolvedWidth;
   const resizable = !compact && column.column.resizable === true;
   const headerId = rest.id;
-  const baseId = boundedComponentId(String(headerId ?? `data-grid-column:${column.id}`));
-  const resizeId = boundedComponentId(`${baseId}:resize`);
-  const resizeHandleId = `${resizeId}:handle`;
+  const resizeId =
+    headerId === undefined ? undefined : boundedComponentId(`${String(headerId)}:resize`);
+  const resizeHandleId = resizeId === undefined ? undefined : `${resizeId}:handle`;
   const handle = resizable
     ? columnResizeHandle({
         id: resizeId,
         handleId: resizeHandleId,
         columnId: column.id,
+        sourceIndex: column.sourceIndex,
         label: `${label ?? column.column.label} column`,
         commandId: column.column.resizeCommandId ?? resizeCommandId,
         resizeStep: column.column.resizeStep ?? resizeStep,
@@ -133,7 +139,8 @@ export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElemen
   );
   const headerChildren =
     handle === undefined ? [contentSurface] : width === 1 ? [handle] : [contentSurface, handle];
-  const relationships = handle === undefined ? [] : [resizeHandleId];
+  const relationships =
+    resizeHandleId === undefined || handle === undefined ? [] : [resizeHandleId];
   return NativeView(
     cleanProps({
       ...rest,
@@ -160,16 +167,66 @@ export function DataGridColumnHeader(props: DataGridColumnHeaderProps): UIElemen
 }
 
 function columnResizeHandle(options: {
-  readonly id: string;
-  readonly handleId: string;
+  readonly id: string | undefined;
+  readonly handleId: string | undefined;
   readonly columnId: string;
+  readonly sourceIndex: number;
   readonly label: string;
   readonly commandId: string;
   readonly resizeStep: number;
   readonly disabled: boolean;
 }): UIElement | undefined {
   const step = boundedStep(options.resizeStep);
-  const actionId = dataGridColumnActionId(options.handleId, options.columnId, "resize");
+  const actionId =
+    options.handleId === undefined
+      ? undefined
+      : dataGridColumnActionId(options.handleId, options.columnId, "resize");
+  const binding = createActionBinding({
+    ...(actionId === undefined ? {} : { actionId }),
+    commandId: options.commandId,
+    title: `resize ${options.label} by ${String(step)} cells`,
+    disabled: options.disabled,
+    keyboardRoutes: [
+      { keys: ["ArrowLeft"] },
+      { keys: ["ArrowRight"] },
+      { keys: ["Home"] },
+      { keys: ["Escape"] },
+      { keys: ["Enter"] },
+    ],
+    pointerRoutes: [{ gesture: "drag", button: "primary" }],
+  });
+  if (options.id === undefined) {
+    return scopedElement(
+      NativeView(
+        cleanProps({
+          children: Text({ text: "│", tone: "muted" }),
+          style: mergeInteraction(
+            mergeLayout(undefined, {
+              direction: "column",
+              width: cells(1),
+              height: cells(1),
+              overflow: "clip",
+            }),
+            { disabled: options.disabled, focusable: !options.disabled },
+          ),
+          semantics: withRole(
+            {
+              description: "use left and right arrows or drag to resize; Escape cancels",
+              value: "horizontal right",
+              state: { disabled: options.disabled },
+            },
+            "separator",
+            `${options.label} resize handle`,
+          ),
+          bindings: [binding],
+        }),
+      ),
+      undefined,
+      "data-grid-column-resize",
+      options.columnId,
+      options.sourceIndex,
+    );
+  }
   const region = ResizableRegion({
     id: options.id,
     label: options.label,
@@ -181,22 +238,7 @@ function columnResizeHandle(options: {
     maxSize: 1,
     disabled: options.disabled,
     children: Text({ text: "" }),
-    handleBindings: [
-      createActionBinding({
-        actionId,
-        commandId: options.commandId,
-        title: `resize ${options.label} by ${String(step)} cells`,
-        disabled: options.disabled,
-        keyboardRoutes: [
-          { keys: ["ArrowLeft"] },
-          { keys: ["ArrowRight"] },
-          { keys: ["Home"] },
-          { keys: ["Escape"] },
-          { keys: ["Enter"] },
-        ],
-        pointerRoutes: [{ gesture: "drag", button: "primary" }],
-      }),
-    ],
+    handleBindings: [binding],
   });
   return region.children[1];
 }
