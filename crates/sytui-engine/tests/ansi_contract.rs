@@ -227,3 +227,46 @@ fn styled_empty_cells_emit_background_colored_terminal_spaces() {
     assert!(output.as_str().contains("\x1b[0;39;48;5;255m    "));
     assert!(output.spans().is_empty());
 }
+
+#[test]
+fn opaque_fill_restores_background_after_clearing_underlying_text() {
+    let style = TextStyle::new((1_u64 << 63) | (272 << 17));
+    let glyph = TextRun::new("x", TextStyle::default()).expect("glyph run");
+    let glyph_frame = TextRunBuffer::new(&[glyph], default_unicode_profile())
+        .expect("glyph buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("glyph frame");
+    let before =
+        compose(4, 1, &[PaintSurface::new(glyph_frame, VisualLayer::Content, 0).with_origin(2, 0)])
+            .expect("underlay");
+    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
+    let empty_frame = TextRunBuffer::new(&[empty], default_unicode_profile())
+        .expect("buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("frame");
+    let after = compose(
+        4,
+        1,
+        &[PaintSurface::new(empty_frame, VisualLayer::Popover, 0)
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 1 }, style)],
+    )
+    .expect("opaque overlay");
+    let diff = diff_frames(Some(before.screen()), after.screen()).expect("diff");
+    let options = AnsiEncodeOptions {
+        capabilities: AnsiCapabilities {
+            color_depth: AnsiColorDepth::Ansi256,
+            synchronized_output: false,
+            cursor: true,
+            osc8: false,
+        },
+        ..AnsiEncodeOptions::default()
+    };
+
+    let output = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
+
+    assert_eq!(
+        output.as_str(),
+        "\x1b[1;1H\x1b[0;39;48;5;255m  \x1b[0m\x1b[1;3H\x1b[0m \x1b[?25l\x1b[1;3H\x1b[0;39;48;5;255m  \x1b[0m\x1b[0m"
+    );
+}

@@ -204,6 +204,61 @@ fn clipped_background_fills_empty_cells_and_stays_behind_foreground_text() {
 }
 
 #[test]
+fn opaque_surface_replaces_underlay_before_clipped_child_content() {
+    let marker = 1_u64 << 63;
+    let base = TextStyle::new(marker | 1 | (2 << 8) | (5 << 17));
+    let background = TextStyle::new(marker | (13 << 17));
+    let child = TextStyle::new(marker | (8 << 8));
+    let composed = compose(
+        6,
+        1,
+        &[
+            PaintSurface::new(frame("abcdef", 6, base.id(), None), VisualLayer::Content, 0),
+            PaintSurface::new(frame("", 1, 0, None), VisualLayer::Popover, 0)
+                .with_origin(0, 0)
+                .with_background(LayoutRect { x: 0, y: 0, width: 6, height: 1 }, background)
+                .with_background_clip(CompositeClip::new(1, 0, 4, 1)),
+            PaintSurface::new(frame("C", 1, child.id(), None), VisualLayer::Popover, 1)
+                .with_origin(3, 0),
+        ],
+    )
+    .expect("clipped opaque surface");
+
+    assert_eq!(composed.screen().text_at(0, 0), Some("a"));
+    assert_eq!(composed.screen().cell(0, 0).expect("base").style(), base);
+    assert_eq!(composed.screen().text_at(0, 1), None);
+    assert_eq!(composed.screen().cell(0, 1).expect("fill").style(), background);
+    assert_eq!(composed.screen().text_at(0, 3), Some("C"));
+    assert_eq!(composed.screen().cell(0, 3).expect("child").style().id(), child.id() | (13 << 17));
+    assert_eq!(composed.screen().text_at(0, 5), Some("f"));
+    assert_eq!(composed.screen().cell(0, 5).expect("base").style(), base);
+}
+
+#[test]
+fn transparent_surface_preserves_uncovered_underlay() {
+    let marker = 1_u64 << 63;
+    let base = TextStyle::new(marker | 1 | (2 << 8) | (5 << 17));
+    let child = TextStyle::new(marker | (8 << 8));
+    let composed = compose(
+        4,
+        1,
+        &[
+            PaintSurface::new(frame("base", 4, base.id(), None), VisualLayer::Content, 0),
+            PaintSurface::new(frame("OK", 2, child.id(), None), VisualLayer::Popover, 0)
+                .with_origin(1, 0),
+        ],
+    )
+    .expect("transparent surface");
+
+    assert_eq!(composed.screen().text_at(0, 0), Some("b"));
+    assert_eq!(composed.screen().cell(0, 0).expect("base").style(), base);
+    assert_eq!(composed.screen().text_at(0, 1), Some("O"));
+    assert_eq!(composed.screen().cell(0, 1).expect("child").style().id(), child.id() | (5 << 17));
+    assert_eq!(composed.screen().text_at(0, 3), Some("e"));
+    assert_eq!(composed.screen().cell(0, 3).expect("base").style(), base);
+}
+
+#[test]
 fn maximum_overlapping_background_placements_fail_before_cell_writes() {
     let background = TextStyle::new((1_u64 << 63) | (5 << 17));
     let empty = frame("", 1, 0, None);

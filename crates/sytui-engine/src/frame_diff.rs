@@ -189,6 +189,9 @@ fn collect_style_replacements(
             column = column.saturating_add(1);
             while column < next.columns()
                 && changed_empty_style(previous, next, row, column) == Some(style)
+                && previous
+                    .and_then(|screen| screen.cell(row, column))
+                    .is_none_or(|cell| cell.role() != CellRole::Head)
             {
                 column = column.saturating_add(1);
             }

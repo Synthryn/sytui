@@ -72,7 +72,7 @@ function projectNativeTreeAt(
 ): UIElement {
   const resolved = resolveViewportElement(source, { viewport });
   const ownProps = nativePropsFor(resolved, presentation, viewport.columns);
-  const props = inheritNativePaint(ownProps, inheritedPaint);
+  const props = inheritNativePaint(ownProps, inheritedPaint, resolved.kind !== "overlay");
   const sourceProvenance = nativeSourceProvenanceFor(resolved, props);
   const paint = recordValue(recordValue(props.style)?.paint);
   const children = resolved.children.map((child) =>
@@ -105,6 +105,7 @@ function projectNativeTreeAt(
 function inheritNativePaint(
   props: UIElement["props"],
   inheritedPaint: Readonly<Record<string, UIPropValue>> | undefined,
+  inheritBackground: boolean,
 ): UIElement["props"] {
   if (inheritedPaint === undefined) return props;
   const style = recordValue(props.style);
@@ -120,7 +121,7 @@ function inheritNativePaint(
       ? inheritedForeground
       : foreground;
   const nextBackground =
-    background === "default" && inheritedBackground !== undefined
+    inheritBackground && background === "default" && inheritedBackground !== undefined
       ? inheritedBackground
       : background;
   const nextEmphasis = mergeNativeEmphasis(inheritedEmphasis, emphasis);
