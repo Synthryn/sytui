@@ -795,14 +795,19 @@ describe("production process boundary launchers", () => {
   });
 
   it.skipIf(!supportedNodeWorkerRuntime)(
-    "materializes independent non-writable worker images for concurrent hosts",
+    "materializes independent non-writable worker images for concurrent hosts under cold-start pressure",
     async () => {
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
       const source = [
         'import { statSync } from "node:fs";',
-        `import { resolveTrustedNodeWorkerRuntime } from ${JSON.stringify(processPermissionUrl)};`,
+        'import childProcess from "node:child_process";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        "const originalSpawnSync = childProcess.spawnSync;",
+        'childProcess.spawnSync = (executable, argumentsList, options) => argumentsList?.length === 1 && argumentsList[0] === "--version" && options?.timeout <= 2_000 ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) } : originalSpawnSync(executable, argumentsList, options);',
+        "syncBuiltinESMExports();",
+        `const { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});`,
         "const runtime = resolveTrustedNodeWorkerRuntime();",
         "if (runtime === null) { process.exitCode = 71; } else {",
         "  const source = statSync(process.execPath);",
