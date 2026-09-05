@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "0.3",
-  "buildProvenanceSchemaVersion": "0.2",
+  "schemaVersion": "0.4",
+  "buildProvenanceSchemaVersion": "0.3",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
@@ -23,67 +23,83 @@
   "producerToolchains": {
     "aarch64-apple-darwin": {
       "channel": "1.85.0",
+      "host": "aarch64-apple-darwin",
       "target": "aarch64-apple-darwin",
       "cargoSha256": "dcfda0c91c578ea2a199cb2af9c53796711607cbd8f8ea618dc87dc0febae2cf",
       "rustcSha256": "cf4750269faa6c5eba9489e0b92850e2de7e260489d69d89bcfaf23f9fe46015",
       "sysroot": "1.85.0-aarch64-apple-darwin",
-      "toolchainTreeSha256": "b251d5006c9a45d385626f8c713335b7e42f809e0745b4f807a1f1ba117b8d71"
+      "toolchainTreeSha256": "029f821f99fe879ff3207531df38e8b5238d357e01fdb1bf490916900e2f288c",
+      "targetRustStdTreeSha256": "e84c4e3844d59c3fcb8e1bf8e4c0e685022044271e1ba283ee6e7fbd2ee33d5c"
     },
     "x86_64-apple-darwin": {
       "channel": "1.85.0",
+      "host": "x86_64-apple-darwin",
       "target": "x86_64-apple-darwin",
       "cargoSha256": "b09abcf199596ddd5778a12e6d37c711a86f7eb0efd43eac767f3bc63f59df1e",
       "rustcSha256": "9d12de6bbe72e6c764bacf3c48bd2459a7893dca86ee4130879581b00fdea6b6",
       "sysroot": "1.85.0-x86_64-apple-darwin",
-      "toolchainTreeSha256": "48483a9da49a75cc935c180b06a665e039615a13b43e6551b00feb2e215ed348"
+      "toolchainTreeSha256": "a7a34c8253ceb451106d479735d5221ad06caf44c60554665acd030f6cd8d661",
+      "targetRustStdTreeSha256": "73396c1c4c5d49177702097188e073b9f7b86a34e2fc03fb28433f11fbcf2889"
     },
     "aarch64-unknown-linux-gnu": {
       "channel": "1.85.0",
+      "host": "aarch64-unknown-linux-gnu",
       "target": "aarch64-unknown-linux-gnu",
       "cargoSha256": "888e12949093ceadb868274c38aed329242750b46fb2c25f14f4fecfb34397ef",
       "rustcSha256": "15a2862496e6af4a91cd36c20e39386a7f2fec62c95076e430b360e03d11cca9",
       "sysroot": "1.85.0-aarch64-unknown-linux-gnu",
-      "toolchainTreeSha256": "9a55111c9157292ca8b7fa133f3798562f4ac22e4ab2ee1e2a3330a8955da81d"
+      "toolchainTreeSha256": "d9b562ea605d239231f4c551ec5170db3217e227057d88bc4bb61cedbc9a6dae",
+      "targetRustStdTreeSha256": "9db8be06a9ad6f1be378fe99f76e45a5084d27c447574855bfe6b33357eb0451"
     },
     "x86_64-unknown-linux-gnu": {
       "channel": "1.85.0",
+      "host": "x86_64-unknown-linux-gnu",
       "target": "x86_64-unknown-linux-gnu",
       "cargoSha256": "1815642e0eaa0cf4ea86c3ba4299c21c4f2d68ae4a427881ea1f33070b2aae9b",
       "rustcSha256": "07d5a76ba859dc045883efd538d96c7b86cf10166f4e834afbb5981012b461c3",
       "sysroot": "1.85.0-x86_64-unknown-linux-gnu",
-      "toolchainTreeSha256": "85191f38358eca1a0bf58f220138d35579592982d6d880bc1928430bba72f7d1"
+      "toolchainTreeSha256": "033eba7162ffab2aeaab68585e43dbf9314ab5f9225aec20cb2a878969018932",
+      "targetRustStdTreeSha256": "e1913771e09d2a4b662550a3433e2ac27ad288da86e2652e6ac92cfea9992cce"
     },
     "aarch64-unknown-linux-musl": {
       "channel": "1.85.0",
+      "host": "aarch64-unknown-linux-gnu",
       "target": "aarch64-unknown-linux-musl",
-      "cargoSha256": "e3d21a55c09fe176b858f40984b18171bbb8f3a3f125be26f0cf44294845078e",
-      "rustcSha256": "4b3429a12b8c2747cc0deeb1e332114db73cc17534a4fbddb12b4afd02f33a4e",
-      "sysroot": "1.85.0-aarch64-unknown-linux-musl",
-      "toolchainTreeSha256": "0c78c88461ab910c4d824a5191c7aa4b703adb6313dc8834530cea5804918573"
+      "cargoSha256": "888e12949093ceadb868274c38aed329242750b46fb2c25f14f4fecfb34397ef",
+      "rustcSha256": "15a2862496e6af4a91cd36c20e39386a7f2fec62c95076e430b360e03d11cca9",
+      "sysroot": "1.85.0-aarch64-unknown-linux-gnu",
+      "toolchainTreeSha256": "d9b562ea605d239231f4c551ec5170db3217e227057d88bc4bb61cedbc9a6dae",
+      "targetRustStdTreeSha256": "1922a26c4f8a8dd959a3077646c63694269f15851be98a5a07471dc3a6100c61"
     },
     "x86_64-unknown-linux-musl": {
       "channel": "1.85.0",
+      "host": "x86_64-unknown-linux-gnu",
       "target": "x86_64-unknown-linux-musl",
-      "cargoSha256": "092652e48feb074aeff41905737bb2a191d9fe2b44e9d2cff9e33e17401a9b26",
-      "rustcSha256": "1cc475962eef9429329e4af0125fee544eff8c6c1244510ffca70f213d1baf64",
-      "sysroot": "1.85.0-x86_64-unknown-linux-musl",
-      "toolchainTreeSha256": "5c4953a8d101241bc634a44dd91a53318745692451e5757996a992818ee7ed9d"
+      "cargoSha256": "1815642e0eaa0cf4ea86c3ba4299c21c4f2d68ae4a427881ea1f33070b2aae9b",
+      "rustcSha256": "07d5a76ba859dc045883efd538d96c7b86cf10166f4e834afbb5981012b461c3",
+      "sysroot": "1.85.0-x86_64-unknown-linux-gnu",
+      "toolchainTreeSha256": "033eba7162ffab2aeaab68585e43dbf9314ab5f9225aec20cb2a878969018932",
+      "targetRustStdTreeSha256": "b4df1ac7d631fe98d3fe6e8c5222f05a56cfda625f6c1a945159374098451853"
     },
     "aarch64-pc-windows-msvc": {
       "channel": "1.85.0",
+      "host": "aarch64-pc-windows-msvc",
       "target": "aarch64-pc-windows-msvc",
       "cargoSha256": "78bcffed1be2462d29d80e9e831118e9778084c88e598bfade91facd5c04e9b0",
       "rustcSha256": "d8b38ed1e246715854261f1b741c6b7f432af9dc8c6f5ef2ab482a8b9c3c7122",
       "sysroot": "1.85.0-aarch64-pc-windows-msvc",
-      "toolchainTreeSha256": "f7ca3ca337cdb083bbf86f70610d825716653e344be30db2d9a3e87dd48a7b86"
+      "toolchainTreeSha256": "3f2c374d83a414eb4c4c54edd9117a6c21beb564dc5f81a15b7919823da3e394",
+      "targetRustStdTreeSha256": "5fa862d0fb9d5a19a9383e984f58c8ee780e4ebd84ed1f2d972ca54f04971e9c"
     },
     "x86_64-pc-windows-msvc": {
       "channel": "1.85.0",
+      "host": "x86_64-pc-windows-msvc",
       "target": "x86_64-pc-windows-msvc",
       "cargoSha256": "53900e8cce23cd9d5487b5163ca14477c9efe1d46690478a666bc2187c81331e",
       "rustcSha256": "f0ec9ec1f9766a2d6083ba2ea9dc7a43e44b6251a79a0388cdb9897247babeb4",
       "sysroot": "1.85.0-x86_64-pc-windows-msvc",
-      "toolchainTreeSha256": "8712ab4db98c21ed2c4610940b2d1edb220b1015f626e2c3737679d9b5e4f773"
+      "toolchainTreeSha256": "d68e3251aa5e3bd67705a8ecd90ac3ace3b027679dd19492b6f37781298a44d2",
+      "targetRustStdTreeSha256": "80c921eaf5318fc350b6c972c951562da5354482cd373548c139ea39cd83a520"
     }
   },
   "fields": {
@@ -153,11 +169,13 @@
     "provenanceInstall": ["downloads", "fallback", "mode"],
     "producerToolchain": [
       "channel",
+      "host",
       "target",
       "cargoSha256",
       "rustcSha256",
       "sysroot",
-      "toolchainTreeSha256"
+      "toolchainTreeSha256",
+      "targetRustStdTreeSha256"
     ],
     "buildInputs": [
       "producer",

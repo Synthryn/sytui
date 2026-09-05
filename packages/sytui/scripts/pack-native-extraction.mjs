@@ -181,8 +181,8 @@ function assertPackagedSchema(schema) {
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.3" ||
-    verified.buildProvenanceSchemaVersion !== "0.2" ||
+    verified.schemaVersion !== "0.4" ||
+    verified.buildProvenanceSchemaVersion !== "0.3" ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
@@ -360,11 +360,14 @@ function assertPackagedConfig(config, schema) {
     );
     if (
       toolchain.target !== target ||
+      typeof toolchain.host !== "string" ||
+      toolchain.host.length === 0 ||
       typeof toolchain.channel !== "string" ||
-      toolchain.sysroot !== `${toolchain.channel}-${target}` ||
+      toolchain.sysroot !== `${toolchain.channel}-${toolchain.host}` ||
       !SHA256_PATTERN.test(toolchain.cargoSha256 ?? "") ||
       !SHA256_PATTERN.test(toolchain.rustcSha256 ?? "") ||
-      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "")
+      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "") ||
+      !SHA256_PATTERN.test(toolchain.targetRustStdTreeSha256 ?? "")
     ) {
       throw new Error(`packed native provenance producer toolchain ${target} is invalid`);
     }

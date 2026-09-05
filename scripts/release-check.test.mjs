@@ -1046,7 +1046,7 @@ void test(
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
-          '[toolchain]\nchannel = "1.85.0"\nprofile = "minimal"\n',
+          '[toolchain]\nchannel = "1.85.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
         );
         cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
         cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
@@ -1095,7 +1095,7 @@ void test(
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
-          '[toolchain]\nchannel = "1.85.0"\nprofile = "minimal"\n',
+          '[toolchain]\nchannel = "1.85.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
         );
         cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
         cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
