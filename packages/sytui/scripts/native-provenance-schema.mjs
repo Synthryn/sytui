@@ -103,7 +103,7 @@ const DEFAULT_SCHEMA = provenanceSchema;
 
 const AGGREGATE_INVARIANT_FIELDS = ["source", "notices", "install"];
 const REPRODUCIBILITY_SEMANTIC_FIELDS = ["sourceDateEpoch", "incremental", "pathRemapPrefix"];
-const AGGREGATE_FIRST_CELL_FIELDS = ["toolchain", "reproducibility", "symbol", "load"];
+const AGGREGATE_FIRST_CELL_FIELDS = ["toolchain", "reproducibility", "glibc", "symbol", "load"];
 const AGGREGATE_CELL_RECORD_FIELDS = [
   "cell",
   "target",
@@ -120,6 +120,21 @@ function isRecord(value) {
 
 function compareOrdinal(left, right) {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function versionParts(value) {
+  if (typeof value !== "string" || !/^\d+(?:\.\d+)+$/u.test(value)) return null;
+  const parts = value.split(".").map(Number);
+  return parts.every((part) => Number.isSafeInteger(part) && part >= 0) ? parts : null;
+}
+
+function compareVersions(left, right) {
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
 }
 
 function windowsProducerDigest(files) {
@@ -174,7 +189,10 @@ function createBuildInputValidator(context) {
     }
     const windowsTarget = schema.build.windowsMsvc?.targets?.[build.target];
     if (windowsTarget === undefined) {
-      const expectedLinker = schema.build.cargo.targetConfigurations?.[build.target] ?? null;
+      const expectedLinker =
+        schema.build.cargo.gnuTargetConfigurations?.[build.target] ??
+        schema.build.cargo.targetConfigurations?.[build.target] ??
+        null;
       if (canonicalJson(build.linker) !== canonicalJson(expectedLinker)) {
         throw new Error(`native provenance ${label} linker identity is invalid`);
       }
@@ -495,6 +513,28 @@ function createProvenanceMetadataValidator(context) {
       throw new Error(`native provenance ${label} notice binding is stale`);
     }
 
+    const gnuConfiguration = schema.build.cargo.gnuTargetConfigurations?.[value.target];
+    if (gnuConfiguration === undefined) {
+      if (value.glibc !== null) throw new Error(`native provenance ${label} GLIBC ABI is invalid`);
+    } else {
+      const glibc = assertExactKeys(
+        value.glibc,
+        schema.fields.provenanceGlibc,
+        `${label} GLIBC ABI`,
+      );
+      const baseline = versionParts(glibc.baseline);
+      const maximumRequired = versionParts(glibc.maximumRequired);
+      if (
+        glibc.family !== "glibc" ||
+        glibc.baseline !== gnuConfiguration.producer.glibcBaseline ||
+        baseline === null ||
+        maximumRequired === null ||
+        compareVersions(maximumRequired, baseline) > 0
+      ) {
+        throw new Error(`native provenance ${label} GLIBC ABI is invalid`);
+      }
+    }
+
     const symbol = assertExactKeys(value.symbol, schema.fields.provenanceSymbol, `${label} symbol`);
     if (
       symbol.symbol !== schema.nativeSymbol ||
@@ -518,6 +558,7 @@ function createProvenanceMetadataValidator(context) {
       toolchain,
       reproducibility,
       notices,
+      glibc: value.glibc,
       symbol,
       load,
       install: value.install,

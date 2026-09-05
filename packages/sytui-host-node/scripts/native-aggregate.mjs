@@ -429,6 +429,7 @@ function aggregateCellProvenance(record, provenance, inputRecords, profile) {
     toolchain: provenance.toolchain,
     reproducibility: provenance.reproducibility,
     notices: provenance.notices,
+    glibc: provenance.glibc,
     symbol: provenance.symbol,
     load: provenance.load,
     build: provenance.build,
@@ -721,6 +722,7 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
     toolchain: firstProvenance.toolchain ?? { rustc: null },
     reproducibility: firstProvenance.reproducibility ?? { checked: false, sha256: null },
     notices: { required: true, files: notices },
+    glibc: firstProvenance.glibc ?? null,
     artifact: {
       path: firstRecord.artifact,
       sha256: firstRecord.sha256,

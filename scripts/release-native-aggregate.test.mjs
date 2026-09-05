@@ -231,8 +231,8 @@ void test("produces distinct build provenance and attestation revisions accepted
     const attestation = JSON.parse(
       readFileSync(join(packageRoot, manifest.cells[0].attestation), "utf8"),
     );
-    assert.equal(provenance.schemaVersion, "0.4");
-    assert.equal(attestation.schemaVersion, "0.5");
+    assert.equal(provenance.schemaVersion, "0.5");
+    assert.equal(attestation.schemaVersion, "0.6");
 
     mkdirSync(staging);
     cpSync(packageRoot, join(staging, "package"), { recursive: true });

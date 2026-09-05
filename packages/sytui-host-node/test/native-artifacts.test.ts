@@ -43,6 +43,7 @@ interface NativeProvenanceSchema {
     readonly cargo: Readonly<{
       readonly offline: boolean;
       readonly source: string;
+      readonly gnuTargetConfigurations: Readonly<Record<string, unknown>>;
       readonly targetConfigurations: Readonly<Record<string, unknown>>;
     }>;
     readonly cargoArgs: readonly string[];
@@ -139,6 +140,7 @@ function isNativeProvenanceSchema(value: unknown): value is NativeProvenanceSche
     isRecord(cargo) &&
     typeof cargo.offline === "boolean" &&
     typeof cargo.source === "string" &&
+    isRecord(cargo.gnuTargetConfigurations) &&
     isRecord(cargo.targetConfigurations) &&
     Array.isArray(cargoArgs) &&
     cargoArgs.every((argument): argument is string => typeof argument === "string") &&
@@ -197,6 +199,28 @@ describe("native artifact release matrix", () => {
     expect(schema.build.cargo).toMatchObject({
       offline: false,
       source: "crates.io",
+      gnuTargetConfigurations: {
+        "aarch64-unknown-linux-gnu": {
+          producer: {
+            image:
+              "quay.io/pypa/manylinux_2_28_aarch64@sha256:ad74e53b713f3b07d8c889c526dc0c6500da9827b45e38739570875fef52e28f",
+            closureSha256: "b609ee872c5395e68840c987f87e640bd44316a49b6a502a1114b78123940f99",
+            glibcBaseline: "2.28",
+            driver: "usr/bin/gcc",
+            readelf: "usr/bin/readelf",
+          },
+        },
+        "x86_64-unknown-linux-gnu": {
+          producer: {
+            image:
+              "quay.io/pypa/manylinux_2_28_x86_64@sha256:53390351aeb4688114b02c36a23b3e6ce1166ee9b7afc5df1a4f776354fc764c",
+            closureSha256: "44b4b2edcda4d83186c3e84488a5ee92ecd540d1c956f2da9f88fc98929bfa31",
+            glibcBaseline: "2.28",
+            driver: "usr/bin/gcc",
+            readelf: "usr/bin/readelf",
+          },
+        },
+      },
       targetConfigurations: {
         "aarch64-unknown-linux-musl": {
           rustflags: ["-C", "target-feature=-crt-static"],
@@ -241,6 +265,8 @@ describe("native artifact release matrix", () => {
       "release-toolchain.json",
       "scripts/release-toolchain.mjs",
       "scripts/windows-producer.mjs",
+      "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
+      "packages/sytui-host-node/scripts/native-producer.mjs",
     ]);
     const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
     expect(buildScript).not.toContain("--offline");

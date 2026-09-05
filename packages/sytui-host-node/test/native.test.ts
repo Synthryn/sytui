@@ -19,6 +19,7 @@ import {
   type NativeArtifactCell,
   verifyArtifactIntegrity,
 } from "../src/native-artifact.ts";
+import { assertGlibcRuntimeSupported } from "../src/native-glibc.ts";
 import { selectAttestedProvenanceCell } from "../src/native-loader.ts";
 import {
   assertNativeAttestationShape,
@@ -103,6 +104,14 @@ function producerToolchain(target: string): Record<string, unknown> {
   const identity = NATIVE_PROVENANCE_SCHEMA.producerToolchains[target];
   if (!isRecord(identity)) throw new Error(`fixture producer toolchain is missing: ${target}`);
   return cloneRecord(identity);
+}
+
+function gnuLinkerConfiguration(target: string): Record<string, unknown> {
+  const configurations = NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations;
+  if (!isRecord(configurations) || !isRecord(configurations[target])) {
+    throw new Error(`fixture GNU producer is missing: ${target}`);
+  }
+  return cloneRecord(configurations[target]);
 }
 
 function validAttestationFixture(): Record<string, unknown> {
@@ -208,6 +217,7 @@ function validProvenanceCellFixture(): Record<string, unknown> {
       required: true,
       files: NATIVE_PROVENANCE_SCHEMA.paths.provenanceNoticeFiles.map(provenanceDigest),
     },
+    glibc: null,
     symbol: { tool: "fixture", symbol: NATIVE_PROVENANCE_SCHEMA.nativeSymbol },
     load: { performed: false, reason: "fixture" },
     build,
@@ -238,6 +248,7 @@ function alternateProvenanceCellFixture(base: Record<string, unknown>): Record<s
   const target = "x86_64-unknown-linux-gnu";
   cell.cell = "linux-x64-gnu";
   cell.target = target;
+  cell.glibc = { family: "glibc", baseline: "2.28", maximumRequired: "2.28" };
   cell.attestation = "dist/native/sytui-napi-linux-x64-gnu.node.provenance.json";
   const artifact = nestedRecord(cell, "artifact");
   artifact.path = "dist/native/sytui-napi-linux-x64-gnu.node";
@@ -247,6 +258,7 @@ function alternateProvenanceCellFixture(base: Record<string, unknown>): Record<s
   build.target = target;
   build.cargoArgs = [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, target];
   build.toolchain = producerToolchain(target);
+  build.linker = gnuLinkerConfiguration(target);
   nestedRecord(cell, "toolchain").rustc = "rustc fixture linux";
   nestedRecord(cell, "reproducibility").rebuild = {
     checked: true,
@@ -934,6 +946,7 @@ describe("host native loader", () => {
       toolchain: cloneRecord(nestedRecord(aggregateCell, "toolchain")),
       reproducibility: cloneRecord(nestedRecord(aggregateCell, "reproducibility")),
       notices: cloneRecord(nestedRecord(aggregateCell, "notices")),
+      glibc: null,
       artifact: cloneRecord(nestedRecord(aggregateCell, "artifact")),
       cells: [aggregateCell, alternateCell],
       symbol: cloneRecord(nestedRecord(aggregateCell, "symbol")),
@@ -1035,6 +1048,27 @@ describe("host native loader", () => {
         runtimeVersion: "22.23.2",
       }),
     ).toThrowError(/SYTUI_NATIVE_PLATFORM_UNSUPPORTED/u);
+  });
+
+  it("rejects an older glibc host before native loading", () => {
+    const provenance = {
+      aggregate: true,
+      cells: [
+        {
+          cell: "linux-x64-gnu",
+          glibc: { family: "glibc", baseline: "2.28", maximumRequired: "2.17" },
+        },
+      ],
+    };
+    const cell = { id: "linux-x64-gnu", libc: "gnu" };
+    expect(() =>
+      assertGlibcRuntimeSupported(cell, provenance, "artifact.node", testArtifactFailure, "2.27"),
+    ).toThrowError(
+      /SYTUI_NATIVE_PLATFORM_UNSUPPORTED: host GLIBC_2\.27 is older than the supported GLIBC_2\.28 baseline; use a host with glibc 2\.28 or newer/u,
+    );
+    expect(() =>
+      assertGlibcRuntimeSupported(cell, provenance, "artifact.node", testArtifactFailure, "2.28"),
+    ).not.toThrow();
   });
 
   it("exposes bounded input, resize, output, close, and diagnostics through the facade", async () => {

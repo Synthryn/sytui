@@ -883,7 +883,6 @@ function assertAggregateProvenanceMutations({
   const singleCell = JSON.parse(validProvenance);
   const attestation = JSON.parse(validMetadata);
   const alternateConfigCell = CONFIG.cells.find((candidate) => candidate.id === "linux-x64-gnu");
-  assert.ok(alternateConfigCell);
   const aggregateCell = {
     ...singleCell,
     input: {
@@ -911,15 +910,14 @@ function assertAggregateProvenanceMutations({
   const alternateCell = JSON.parse(JSON.stringify(aggregateCell));
   alternateCell.cell = alternateConfigCell.id;
   alternateCell.target = alternateConfigCell.target;
+  alternateCell.glibc = { family: "glibc", baseline: "2.28", maximumRequired: "2.28" };
   alternateCell.attestation = alternateConfigCell.attestation;
   alternateCell.artifact.path = alternateConfigCell.artifact;
   alternateCell.artifact.sha256 = "b".repeat(64);
-  alternateCell.artifact.bytes = 2;
-  alternateCell.toolchain.rustc = "rustc fixture linux";
   alternateCell.reproducibility.rebuild = { checked: true, sha256: "b".repeat(64) };
-  alternateCell.symbol.tool = "objdump";
-  alternateCell.load = { performed: true, reason: "fixture-loaded" };
   alternateCell.build.target = alternateConfigCell.target;
+  alternateCell.build.linker =
+    provenanceSchema.build.cargo.gnuTargetConfigurations[alternateConfigCell.target];
   alternateCell.build.toolchain = provenanceSchema.producerToolchains[alternateConfigCell.target];
   alternateCell.build.cargoArgs = [
     ...singleCell.build.cargoArgs.slice(0, -1),
@@ -927,7 +925,6 @@ function assertAggregateProvenanceMutations({
   ];
   alternateCell.input.artifact.path = alternateConfigCell.artifact;
   alternateCell.input.artifact.sha256 = alternateCell.artifact.sha256;
-  alternateCell.input.artifact.bytes = alternateCell.artifact.bytes;
   alternateCell.input.attestation.path = alternateConfigCell.attestation;
   alternateCell.input.artifactChecksum.path = `${alternateConfigCell.artifact}.sha256`;
   alternateCell.input.compatibilityAttestation = null;
@@ -944,6 +941,7 @@ function assertAggregateProvenanceMutations({
     toolchain: singleCell.toolchain,
     reproducibility: singleCell.reproducibility,
     notices: singleCell.notices,
+    glibc: singleCell.glibc,
     artifact: singleCell.artifact,
     cells: [aggregateCell, alternateCell],
     symbol: singleCell.symbol,
@@ -1118,6 +1116,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
             digestFileRecord(NOTICE_PATH, "THIRD-PARTY-NOTICES"),
           ],
         },
+        glibc: null,
         artifact: artifactRecord,
         symbol: { tool: "fixture", symbol: "napi_register_module_v1" },
         load: { performed: false, reason: "fixture" },

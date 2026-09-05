@@ -165,6 +165,8 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui-host-node/native-license-sources.json",
     "packages/sytui-host-node/native-provenance-schema.json",
     "packages/sytui-host-node/scripts/build-native.mjs",
+    "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
+    "packages/sytui-host-node/scripts/native-producer.mjs",
     "packages/sytui-host-node/scripts/native-aggregate.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
@@ -502,6 +504,7 @@ function fixtureSourceProvenance({
     toolchain: { rustc: null },
     reproducibility,
     notices: sourceNotices,
+    glibc: fixtureGlibc(cell.target),
     symbol,
     load,
     build: cellBuild,
@@ -710,6 +713,7 @@ function writeFixtureCellInput({
     toolchain: { rustc: null },
     reproducibility,
     notices: sourceNotices,
+    glibc: fixtureGlibc(config.cell.target),
     symbol,
     load,
     build: cellBuild,
@@ -771,6 +775,7 @@ function writeFixtureAggregateOutput({
     toolchain: { rustc: null },
     reproducibility: fixtureReproducibility(firstArtifact.sha256),
     notices: sourceNotices,
+    glibc: fixtureGlibc(firstCell.target),
     artifact: {
       path: firstArtifact.artifact,
       sha256: firstArtifact.sha256,
@@ -939,7 +944,11 @@ function fixtureBuild(fixture, target) {
 function fixtureLinker(target) {
   const windowsTarget = nativeProvenanceSchema.build.windowsMsvc.targets[target];
   if (windowsTarget === undefined) {
-    return nativeProvenanceSchema.build.cargo.targetConfigurations[target] ?? null;
+    return (
+      nativeProvenanceSchema.build.cargo.gnuTargetConfigurations[target] ??
+      nativeProvenanceSchema.build.cargo.targetConfigurations[target] ??
+      null
+    );
   }
   const files = [
     ...nativeProvenanceSchema.build.windowsMsvc.driverFiles.map((name) => `bin/${name}`),
@@ -968,6 +977,17 @@ function fixtureLinker(target) {
     files,
     sha256: hash.digest("hex"),
   };
+}
+
+function fixtureGlibc(target) {
+  const configuration = nativeProvenanceSchema.build.cargo.gnuTargetConfigurations[target];
+  return configuration === undefined
+    ? null
+    : {
+        family: "glibc",
+        baseline: configuration.producer.glibcBaseline,
+        maximumRequired: configuration.producer.glibcBaseline,
+      };
 }
 
 function fixtureReproducibility(sha256) {

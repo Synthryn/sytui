@@ -280,9 +280,13 @@ jobs:
           - cell: linux-arm64-gnu
             runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
+            libc: gnu
+            producer_image: quay.io/pypa/manylinux_2_28_aarch64@sha256:ad74e53b713f3b07d8c889c526dc0c6500da9827b45e38739570875fef52e28f
           - cell: linux-x64-gnu
             runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+            libc: gnu
+            producer_image: quay.io/pypa/manylinux_2_28_x86_64@sha256:53390351aeb4688114b02c36a23b3e6ce1166ee9b7afc5df1a4f776354fc764c
           - cell: linux-arm64-musl
             runner: ubuntu-24.04-arm
             host: aarch64-unknown-linux-gnu
@@ -347,6 +351,26 @@ jobs:
           docker cp "$CONTAINER_ID:/usr/local/musl/." "$SYTUI_MUSL_TOOLCHAIN_ROOT"
           docker rm "$CONTAINER_ID"
           trap - EXIT
+      - name: Extract authenticated GNU producer closure
+        if: matrix.libc == 'gnu'
+        shell: bash
+        env:
+          PRODUCER_IMAGE: ${{ matrix.producer_image }}
+          SYTUI_GNU_TOOLCHAIN_ROOT: ${{ runner.temp }}/sytui-gnu-toolchain
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          test ! -e "$SYTUI_GNU_TOOLCHAIN_ROOT"
+          mkdir -p "$SYTUI_GNU_TOOLCHAIN_ROOT"
+          docker pull "$PRODUCER_IMAGE"
+          CONTAINER_ID="$(docker create "$PRODUCER_IMAGE")"
+          trap 'docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true' EXIT
+          mapfile -t PRODUCER_PATHS < <(
+            node -e 'const schema=require("./packages/sytui-host-node/native-provenance-schema.json"); for (const path of schema.build.cargo.gnuTargetConfigurations[process.env.TARGET].producer.archivePaths) console.log(path)'
+          )
+          docker export "$CONTAINER_ID" | tar -C "$SYTUI_GNU_TOOLCHAIN_ROOT" -xf - "${PRODUCER_PATHS[@]}"
+          docker rm "$CONTAINER_ID"
+          trap - EXIT
       - name: Install dependencies
         run: npm ci
       - name: Build native artifact and package closure
@@ -356,7 +380,13 @@ jobs:
           SYTUI_NATIVE_CELL: ${{ matrix.cell }}
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
           SYTUI_MUSL_TOOLCHAIN_ROOT: ${{ matrix.libc == 'musl' && format('{0}/sytui-musl-toolchain', runner.temp) || '' }}
+          SYTUI_GNU_TOOLCHAIN_ROOT: ${{ matrix.libc == 'gnu' && format('{0}/sytui-gnu-toolchain', runner.temp) || '' }}
         run: npm run build
+      - name: Run GNU producer and GLIBC regressions
+        if: matrix.libc == 'gnu'
+        run: |
+          node --test --test-name-pattern="GNU producer|GLIBC" scripts/release-toolchain.test.mjs
+          npm --prefix packages/sytui-host-node test -- test/native.test.ts -t "older glibc"
       - name: Run Windows native producer and snapshot adversarial tests
         if: runner.os == 'Windows'
         run: |

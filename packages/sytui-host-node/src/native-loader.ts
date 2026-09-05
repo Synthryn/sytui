@@ -29,6 +29,7 @@ import {
   NativeArtifactLoadError,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load.ts";
+import { assertGlibcRuntimeSupported } from "./native-glibc.ts";
 import {
   assertNativeAttestationShape,
   assertNativeBuildProvenanceIdentity,
@@ -42,6 +43,7 @@ import {
   type ProvenanceRecord,
 } from "./native-provenance.ts";
 import {
+  readNativeProvenanceRecord,
   verifyArtifactChecksumSidecar,
   verifyCompatibilityAttestationFile,
 } from "./native-loader-integrity.ts";
@@ -70,27 +72,6 @@ function isRecord(value: unknown): value is JsonRecord {
 function requiredString(value: JsonRecord, field: string): string | null {
   const fieldValue = value[field];
   return typeof fieldValue === "string" && fieldValue.length > 0 ? fieldValue : null;
-}
-
-function readAttestation(path: string, contents?: string): JsonRecord {
-  let value: unknown;
-  try {
-    value = JSON.parse(contents ?? readFileSync(path, "utf8")) as unknown;
-  } catch (cause: unknown) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `could not read the native artifact attestation (${cause instanceof Error ? cause.message : "invalid JSON"})`,
-      path,
-    );
-  }
-  if (!isRecord(value)) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native artifact attestation is malformed",
-      path,
-    );
-  }
-  return value;
 }
 
 function fileDigest(path: string): string {
@@ -279,7 +260,7 @@ function verifyAttestationHeader(
   selection: ReturnType<typeof currentPlatformSelection>,
   attestationPath: string,
 ): AttestationHeader {
-  const attestation = readAttestation(attestationPath);
+  const attestation = readNativeProvenanceRecord(attestationPath, nativeArtifactFailure);
   assertNativeAttestationShape(attestation, attestationPath, (message, failurePath) =>
     nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, failurePath),
   );
@@ -664,12 +645,13 @@ function verifyAttestationMetadata(
       header.path,
     );
   }
-  const manifest = readAttestation(manifestPath);
-  const checksums = readAttestation(checksumsPath);
+  const manifest = readNativeProvenanceRecord(manifestPath, nativeArtifactFailure);
+  const checksums = readNativeProvenanceRecord(checksumsPath, nativeArtifactFailure);
   verifyAttestationChecksumRecords(header, descriptor, manifest, checksums);
   verifyAttestationNoticeFiles(header);
-  const provenance = readAttestation(
+  const provenance = readNativeProvenanceRecord(
     provenancePath,
+    nativeArtifactFailure,
     Buffer.from(verifiedProvenance.contents).toString("utf8"),
   );
   assertNativeBuildProvenanceIdentity(
@@ -794,6 +776,12 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   );
   verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
   const attestation = verifyNativeArtifactAttestation(selected, selection, manifest);
+  assertGlibcRuntimeSupported(
+    attestation.cell,
+    attestation.provenance,
+    artifactPath,
+    nativeArtifactFailure,
+  );
   const cacheKey = `${artifactPath}\0${attestation.artifactDigest}`;
   let loaded: unknown;
   try {

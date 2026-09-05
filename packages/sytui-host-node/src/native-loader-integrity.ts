@@ -6,13 +6,42 @@ import {
   type NativeArtifactDescriptor,
   type NativeArtifactErrorCode,
 } from "./native-artifact.ts";
-import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance.ts";
+import { NATIVE_PROVENANCE_SCHEMA, type ProvenanceRecord } from "./native-provenance.ts";
 
 type NativeArtifactFailure = (
   code: NativeArtifactErrorCode,
   message: string,
   artifactPath?: string,
 ) => Error;
+
+function isRecord(value: unknown): value is ProvenanceRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function readNativeProvenanceRecord(
+  path: string,
+  failure: NativeArtifactFailure,
+  contents?: string,
+): ProvenanceRecord {
+  let value: unknown;
+  try {
+    value = JSON.parse(contents ?? readFileSync(path, "utf8")) as unknown;
+  } catch (cause: unknown) {
+    throw failure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      `could not read the native artifact attestation (${cause instanceof Error ? cause.message : "invalid JSON"})`,
+      path,
+    );
+  }
+  if (!isRecord(value)) {
+    throw failure(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "native artifact attestation is malformed",
+      path,
+    );
+  }
+  return value;
+}
 
 export function verifyArtifactChecksumSidecar(
   packageRoot: string,
