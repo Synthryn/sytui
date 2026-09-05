@@ -49,8 +49,8 @@ export type DataGridCellRenderer = (value: DataGridCell, context: DataGridCellCo
 export interface DataGridColumn {
   readonly id: string;
   readonly label: string;
-  /** Fixed terminal-cell width for wide layouts; omitted columns share space. */
-  readonly width?: number;
+  /** Fixed, content-derived, or flexible terminal-cell width for wide layouts. */
+  readonly width?: number | "auto" | "content" | "flex";
   /** Visual alignment is retained by the cell seam for host-specific styles. */
   readonly align?: "left" | "center" | "right";
   /** Disable the header sort route for columns that are not orderable. */
@@ -91,7 +91,7 @@ interface DataGridSharedProps extends UICommonProps {
   readonly filters?: readonly DataGridFilterDescriptor[];
   /** Complete controlled state, retained by stable row and column identities. */
   readonly state?: DataGridState | DataGridStateInput;
-  /** Command emitted by sortable headers; the action ID is the column ID. */
+  /** Command emitted by sortable headers; resolve its action with `dataGridColumnIdForAction`. */
   readonly sortCommandId?: string;
   /** Render a caller-owned filter control or summary above the table header. */
   readonly renderFilter?: DataGridFilterRenderer;

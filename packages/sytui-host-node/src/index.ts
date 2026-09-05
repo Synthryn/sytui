@@ -295,6 +295,7 @@ export {
   createNativeCustomPaintRegistry,
   submitNativeCustomPaint,
 } from "./custom-paint.ts";
+export { admitNativePixelSurface } from "./pixel-surface.ts";
 export type {
   NativeCustomPaintMutationReceipt,
   NativeCustomPaintMutationRequest,

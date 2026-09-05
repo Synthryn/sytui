@@ -41,6 +41,22 @@ function artifactsFor(projected: ReturnType<typeof project>) {
 }
 
 describe("semantic native projection", () => {
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects a non-finite or unsafe numeric overlay anchor key %j",
+    (anchorKey) => {
+      const result = lowerSemanticTreeWithMetadata(
+        View({ children: Overlay({ anchorKey, children: Text({ text: "tooltip" }) }) }),
+        {
+          baseRevision: null,
+          revision: 1n,
+          sessionGeneration: 1n,
+          viewport: { columns: 20, rows: 4 },
+        },
+      );
+      expect(result.ok).toBe(false);
+    },
+  );
+
   it("carries an overlay layer to its interactive descendants", () => {
     const projected = project(
       View({

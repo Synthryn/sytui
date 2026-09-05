@@ -302,9 +302,19 @@ and token-length limits. A custom highlighter is called only for an admitted
 fenced block and must return bounded token data.
 
 `RichText`, `Transcript`, `LogViewer`, `Diff`, and `Chart` use the same
-renderer-neutral content boundary. Transcripts and logs retain bounded tails;
-diffs bound source lines and intra-line work; charts retain a text value summary
-so a 20-column or no-color view remains useful.
+renderer-neutral content boundary. Ordinary body text stays on the native
+terminal path and is selectable/searchable without a hidden duplicate. Rich
+content models expose bounded copy/search text alongside source ranges; set
+`selectable: false` only for deliberate chrome such as line numbers or list
+markers. Transcripts and logs retain bounded tails; diffs bound source lines
+and intra-line work; charts retain a text value summary so a 20-column or
+no-color view remains useful.
+
+PaintIR text can be promoted to raster output when compositing requires it.
+Raster text is not terminal-selectable, so its first-party chart path retains a
+bounded semantic text value and an explicit limitation disclosure for framework
+copy/search. This metadata is not an OS accessibility bridge, and unsupported
+desktop or screen-reader behavior must not be inferred from it.
 
 ## Media and capability fallback
 

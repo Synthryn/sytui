@@ -155,6 +155,20 @@ export function collectionActionIdForNode(
   return boundedComponentId(`sytui-action:${collection}:${nodeIdentity}:${itemIdentity}:${phase}`);
 }
 
+/** Stable item identity for an action that the projector scopes to its rendered node. */
+export function collectionActionKey(
+  collection: string,
+  itemId: UIKey | undefined,
+  index: number,
+  phase: CollectionActionPhase = "select",
+): string {
+  const itemIdentity =
+    itemId === undefined
+      ? `index-${boundedCollectionIndex(index)}`
+      : canonicalIdentifier(String(itemId));
+  return boundedComponentId(`sytui-action-key:${collection}:${itemIdentity}:${phase}`);
+}
+
 function boundedCollectionIndex(index: number): number {
   if (!Number.isSafeInteger(index) || index < 0) return 0;
   return Math.min(index, 65_535);
@@ -262,10 +276,12 @@ export function actionBindings(
   disabled: boolean,
   keys: readonly string[],
   actionId?: UIKey,
+  actionKey?: UIKey,
 ): readonly UIActionBinding[] {
   return Object.freeze([
     createActionBinding({
       ...(actionId === undefined ? {} : { actionId }),
+      ...(actionKey === undefined ? {} : { actionKey }),
       commandId,
       title,
       disabled,

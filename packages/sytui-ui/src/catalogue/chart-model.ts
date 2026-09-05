@@ -25,6 +25,8 @@ export interface ChartPointInput {
   readonly id?: ChartIdentity;
   readonly label?: string;
   readonly description?: string;
+  /** Keep a datum visible while removing it from interaction targets. */
+  readonly disabled?: boolean;
   readonly x?: number;
   readonly value?: ChartPointValue;
   readonly y?: ChartPointValue;
@@ -66,6 +68,7 @@ export interface ChartPoint {
   readonly id: string;
   readonly label: string;
   readonly description?: string;
+  readonly disabled?: boolean;
   readonly x: number | null;
   readonly value: number | null;
   readonly state: ChartPointState;
@@ -454,6 +457,7 @@ function normalizePoint(
       id,
       label,
       ...(description === undefined ? {} : { description }),
+      ...(source.disabled === true ? { disabled: true } : {}),
       x: null,
       value: finiteValue(value),
       state: "invalid",
@@ -465,6 +469,7 @@ function normalizePoint(
       id,
       label,
       ...(description === undefined ? {} : { description }),
+      ...(source.disabled === true ? { disabled: true } : {}),
       x,
       value: null,
       state: "missing",
@@ -475,6 +480,7 @@ function normalizePoint(
       id,
       label,
       ...(description === undefined ? {} : { description }),
+      ...(source.disabled === true ? { disabled: true } : {}),
       x,
       value: null,
       state: "invalid",
@@ -485,6 +491,7 @@ function normalizePoint(
     id,
     label,
     ...(description === undefined ? {} : { description }),
+    ...(source.disabled === true ? { disabled: true } : {}),
     x,
     value,
     state: "valid",

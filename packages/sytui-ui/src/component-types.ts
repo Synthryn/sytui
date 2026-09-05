@@ -136,6 +136,8 @@ export interface TabsProps extends UICommonProps {
   readonly label?: string;
   readonly items: readonly TabItem[];
   readonly activeId?: UIKey;
+  /** Terminal width used to keep the active tab in a horizontally clipped strip. */
+  readonly columns?: number;
   readonly emptyLabel?: string;
   /** Optional headless selection state used when item identity matches. */
   readonly controller?: TabsController;
@@ -228,6 +230,8 @@ export interface MenuItem {
 
 export interface MenuProps extends UICommonProps {
   readonly label?: string;
+  /** Terminal width used to keep the menu surface and actions reachable. */
+  readonly columns?: number;
   readonly items: readonly MenuItem[];
   readonly selectedId?: UIKey;
   readonly emptyLabel?: string;
@@ -271,6 +275,8 @@ export type ComboboxPartStyles = UIPartStyles<
 >;
 
 export interface ComboboxProps extends UICommonProps {
+  /** Terminal width used to bound the option surface at narrow sizes. */
+  readonly columns?: number;
   readonly label?: string;
   readonly items: readonly MenuItem[];
   readonly selectedId?: UIKey;
@@ -298,6 +304,8 @@ export interface ComboboxProps extends UICommonProps {
 
 /** A controlled context-triggered menu with a semantic menu popover. */
 export interface ContextMenuProps extends UICommonProps {
+  /** Terminal width used to keep the trigger and menu surface reachable. */
+  readonly columns?: number;
   readonly label?: string;
   readonly items: readonly MenuItem[];
   readonly selectedId?: UIKey;
@@ -367,6 +375,8 @@ export interface TableProps extends UICommonProps {
   readonly rows: readonly TableRow[];
   /** Terminal width used to choose the structural table variant. */
   readonly viewportColumns?: number;
+  /** Local height constraint used when the table is nested in a clipped surface. */
+  readonly viewportRows?: number;
   /** Horizontal content offset for fixed-width wide tables. */
   readonly offsetColumn?: number;
   /** Caller-owned vertical content offset; selection may provide a fallback. */
@@ -398,6 +408,8 @@ export type PopoverRole = "dialog" | "listbox" | "menu" | "region";
 
 export interface PopoverProps extends UICommonProps {
   readonly label?: string;
+  /** Terminal width used to bound a narrow anchored surface. */
+  readonly columns?: number;
   readonly description?: string;
   readonly open?: boolean;
   /** Opt into a transparent surface; modal popovers are opaque by default. */
@@ -407,6 +419,11 @@ export interface PopoverProps extends UICommonProps {
   /** Visual layer used by the overlay; popovers may opt into modal trapping. */
   readonly layer?: "popover" | "modal";
   readonly anchorId?: UIKey;
+  /** Path-scoped descendant key used when the owner has no explicit ID. */
+  readonly anchorKey?: UIKey;
+  /** Solved cell position relative to the nearest retained owner. */
+  readonly placementColumn?: number;
+  readonly placementRow?: number;
   readonly closeCommandId?: string;
   /** Optional dialog lifecycle state; closed controllers render no content. */
   readonly controller?: DialogController;

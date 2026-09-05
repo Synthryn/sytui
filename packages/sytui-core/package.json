@@ -23,6 +23,10 @@
       "types": "./dist/custom-surface-private.d.ts",
       "import": "./dist/custom-surface-private.js"
     },
+    "./_private/pixel-surface": {
+      "types": "./dist/pixel-surface-private.d.ts",
+      "import": "./dist/pixel-surface-private.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

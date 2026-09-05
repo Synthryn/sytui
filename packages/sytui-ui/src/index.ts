@@ -5,6 +5,8 @@ import {
   Box,
   Breadcrumb,
   Chart,
+  CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+  MAX_CHART_SEMANTIC_VALUE_LENGTH,
   CommandPalette,
   Column,
   ConfirmDialog,
@@ -14,6 +16,7 @@ import {
   FormField,
   Input,
   Inspector,
+  INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
   MAX_INSPECTOR_DEPTH,
   MAX_INSPECTOR_DESCRIPTION_LENGTH,
   MAX_INSPECTOR_ITEMS,
@@ -83,6 +86,7 @@ import { shellStyle } from "./shell-render-helpers.ts";
 import { registerCatalogueComponents } from "./catalogue/registry.ts";
 export type { DialogProps } from "./dialog.ts";
 export type * from "./data-grid.ts";
+export * from "./data-grid-columns.ts";
 export {
   applyDataGridState,
   createDataGridState,
@@ -250,6 +254,8 @@ export {
   Button,
   Checkbox,
   Chart,
+  CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
+  MAX_CHART_SEMANTIC_VALUE_LENGTH,
   CommandPalette,
   Column,
   Combobox,
@@ -267,6 +273,7 @@ export {
   VirtualizedList,
   Input,
   Inspector,
+  INSPECTOR_SENSITIVE_VALUE_DISCLOSURE,
   MAX_INSPECTOR_DEPTH,
   MAX_INSPECTOR_DESCRIPTION_LENGTH,
   MAX_INSPECTOR_ITEMS,
@@ -313,6 +320,7 @@ export type {
   BreadcrumbProps,
   CatalogueTone,
   ChartPartStyles,
+  ChartInteractionPartStyles,
   ChartPoint,
   ChartProps,
   CommandPaletteItem,
@@ -422,6 +430,7 @@ export * from "./catalogue/sparkline.ts";
 export * from "./catalogue/chart-model.ts";
 export * from "./catalogue/chart-axes.ts";
 export * from "./catalogue/chart-renderer.ts";
+export * from "./catalogue/chart-interaction.ts";
 export {
   commandPaletteItemsFromInspection,
   filterCommandPaletteItems,

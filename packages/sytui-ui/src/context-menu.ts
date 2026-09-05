@@ -27,6 +27,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
 ): UIElement => {
   const {
     children,
+    columns,
     items,
     selectedId,
     open = false,
@@ -82,6 +83,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     controller,
     emptyLabel,
     closeCommandId,
+    columns,
   });
   const panelAnchorId =
     boundedAnchorId(anchorId) ?? (trigger === undefined ? undefined : suffixedId(id, "trigger"));
@@ -109,6 +111,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     anchorId: panelAnchorId,
     role: "menu",
     layer: "popover",
+    columns,
     semantics: contextMenuSemantics(panelAnchorId, semantics),
     style: {
       layout: {
@@ -120,9 +123,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     },
     children: [panel, backdrop],
   });
-  const rootChildren: UIChild[] = [];
-  if (trigger !== undefined) rootChildren.push(trigger);
-  rootChildren.push(popover);
+  const rootChildren: UIChild[] = trigger === undefined ? [popover] : [trigger, popover];
   return NativeView(
     cleanProps({
       ...rest,

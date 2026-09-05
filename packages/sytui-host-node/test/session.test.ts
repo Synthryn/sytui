@@ -186,6 +186,20 @@ describe("SyTUI terminal session", () => {
     await session.close();
   });
 
+  it("does not treat its injected route label as fresh paste provenance", async () => {
+    const harness = createSession();
+    await harness.session.open();
+
+    expect(harness.session.feedInput("\x1b[200~old", { atMs: 1 })).toEqual([]);
+    expect(harness.session.resize(80, 24, 2)).toMatchObject([{ type: "resize" }]);
+    expect(harness.session.feedInput("stale\x1b[201~", { atMs: 3 })).toEqual([]);
+    expect(harness.session.feedInput("fresh", { atMs: 4 })).toEqual([
+      { type: "text", text: "fresh", routeGeneration: "0" },
+    ]);
+
+    await harness.session.close();
+  });
+
   it("forwards native IME commits through the configured parser", async () => {
     const harness = createSession();
     await harness.session.open();

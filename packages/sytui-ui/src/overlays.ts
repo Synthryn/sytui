@@ -32,6 +32,7 @@ import {
 } from "./component-utils.ts";
 import type { CatalogueComponent, EditorProps, PopoverProps } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { mergeUIClassName } from "./theme.ts";
 
@@ -41,9 +42,13 @@ const MAX_EDITOR_FEEDBACK_LENGTH = 4_096;
 
 /** An opt-in popover overlay with a stable dialog/menu semantic surface. */
 export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => Popover(resolvedProps));
+  }
   const {
     children,
     label = "popover",
+    columns,
     description,
     open = false,
     transparent = false,
@@ -51,6 +56,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     role = "dialog",
     layer = "popover",
     anchorId,
+    anchorKey,
     closeCommandId = "popover.close",
     controller,
     className: sourceClassName,
@@ -60,6 +66,10 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
   } = props;
   const effectiveAnchorId = popoverAnchorId(anchorId);
   const rootAnchorId = explicitOverlayAnchor(children) ?? effectiveAnchorId;
+  const contentAnchorId =
+    props.placementColumn === undefined && props.placementRow === undefined
+      ? effectiveAnchorId
+      : undefined;
   if (!(controller?.snapshot.open ?? open)) {
     return NativeView(
       cleanProps({
@@ -77,14 +87,16 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     ...(description === undefined ? {} : { description }),
   };
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
+  const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children: popoverChildren(children, effectiveAnchorId, label, layer, partStyles),
+      children: popoverChildren(children, contentAnchorId, label, layer, partStyles),
       layer,
       anchorId: rootAnchorId,
+      anchorKey: rootAnchorId === undefined ? anchorKey : undefined,
       className: popoverClassName(rootStyle, sourceClassName, transparent, partStyles),
-      style: popoverStyle(rest.style, rootStyle, partStyles),
+      style: popoverStyle(rest.style, rootStyle, partStyles, narrow),
       semantics: withRole(sourceSemantics, role, label),
       bindings:
         bindings ?? (dismissible ? dismissBindings(closeCommandId, `close ${label}`) : undefined),
@@ -131,12 +143,16 @@ function popoverStyle(
   sourceStyle: PopoverProps["style"],
   rootStyle: PopoverProps["style"],
   partStyles: PopoverProps["partStyles"],
+  narrow: boolean,
 ): PopoverProps["style"] {
   return mergeInteraction(
     mergeUIStyle(
       mergeLayout(sourceStyle, {
         direction: rootStyle?.layout?.direction ?? "column",
         overflow: rootStyle?.layout?.overflow ?? "clip",
+        ...(narrow && rootStyle?.layout?.width === undefined
+          ? { width: { kind: "percent", basisPoints: 10_000 } }
+          : {}),
       }),
       partStyles?.root?.style,
     ),

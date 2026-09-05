@@ -1,0 +1,27 @@
+export {
+  activePixelSurfaceReceipt,
+  bindPixelSurfaceNativeSession,
+  commitPixelSurfaceCleanup,
+  commitPixelSurfaceNativeReceipt,
+  commitPixelSurfaceReplacement,
+  discardPixelSurfaceNativeReceipt,
+  issuePixelSurfaceCleanupReceipt,
+  issuePixelSurfaceNativeReceipt,
+  isPixelSurfaceNativeReceiptFresh,
+  pixelSurfaceNativeBinding,
+  releasePixelSurfaceNativeReservation,
+  releasePixelSurfaceNativeReceiptOutput,
+  registerPixelSurface,
+  registerPixelSurfaceNativeSession,
+  reservePixelSurfaceNativeAdmission,
+  reservePixelSurfaceNativeReplacement,
+  takeActivePixelSurfaceReceipt,
+  takePixelSurfaceNativeReceipt,
+} from "./pixel-surface-authority.ts";
+export type {
+  PixelSurfaceNativeCapability,
+  PixelSurfaceNativeReservation,
+  PixelSurfaceNativeReceiptRecord,
+  PixelSurfaceNativeSessionAdapter,
+  PixelSurfaceNativeSessionBinding,
+} from "./pixel-surface-authority.ts";

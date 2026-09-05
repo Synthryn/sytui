@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 
-import { createElement, jsx } from "../src/elements.ts";
+import {
+  componentIdentityFor,
+  createElement,
+  createViewportElement,
+  jsx,
+  resolveViewportElement,
+} from "../src/elements.ts";
 import { retainElementUnmount } from "../src/element-lifecycle.ts";
 import { HostIdentityReconciler, type HostIdentityError } from "../src/host-identity.ts";
 import { SLICE_MAX_RECORDS } from "../src/mutation-slice.ts";
@@ -18,6 +24,12 @@ function unkeyedText(text: string): UIElement {
 
 function rootWith(children: readonly UIElement[]): UIElement {
   return createElement("view", {}, children);
+}
+
+function requiredElement(elements: readonly UIElement[], index: number): UIElement {
+  const element = elements[index];
+  if (element === undefined) throw new Error("responsive sibling is missing");
+  return element;
 }
 
 const denseNativeStyle = Object.freeze({
@@ -52,6 +64,10 @@ function denseTree(childCount: number): UIElement {
 
 const First = (_props: Readonly<object>): UIElement => createElement("text", { text: "first" });
 const Second = (_props: Readonly<object>): UIElement => createElement("text", { text: "second" });
+const ResponsiveText = (props: Readonly<{ readonly text: string }>): UIElement =>
+  createViewportElement(({ viewport }) =>
+    createElement("text", { text: `${props.text}:${String(viewport.columns)}` }),
+  );
 
 function errorMessage(error: unknown): string {
   if (!(error instanceof Error)) throw new Error("expected an Error lifecycle failure");
@@ -139,6 +155,44 @@ describe("host identity reconciliation", () => {
     expect(reordered.handles.get("root/key:first")).toEqual(firstHandle);
     expect(new TextDecoder().decode(reordered.encoded)).not.toContain("first");
     expect(new TextDecoder().decode(reordered.encoded)).not.toContain("second");
+  });
+
+  it("retains keyed viewport identity across resize and sibling reorder", () => {
+    const first = [
+      jsx(ResponsiveText, { text: "first" }, "first"),
+      jsx(ResponsiveText, { text: "second" }, "second"),
+    ];
+    const resolveRoot = (children: readonly UIElement[], columns: number): UIElement =>
+      rootWith(
+        children.map((child) => resolveViewportElement(child, { viewport: { columns, rows: 4 } })),
+      );
+    const firstElement = requiredElement(first, 0);
+    const secondElement = requiredElement(first, 1);
+    const resolved = resolveViewportElement(firstElement, {
+      viewport: { columns: 20, rows: 4 },
+    });
+    const secondResolved = resolveViewportElement(secondElement, {
+      viewport: { columns: 20, rows: 4 },
+    });
+
+    expect(resolved.key).toBe("first");
+    expect(secondResolved.key).toBe("second");
+    expect(componentIdentityFor(resolved)).toBe(ResponsiveText);
+    expect(componentIdentityFor(secondResolved)).toBe(ResponsiveText);
+
+    const reconciler = new HostIdentityReconciler({ session: 17n });
+    const narrow = reconciler.reconcile(resolveRoot(first, 20));
+    const firstHandle = narrow.handles.get("root/key:first");
+    const secondHandle = narrow.handles.get("root/key:second");
+    expect(firstHandle).toBeDefined();
+    expect(secondHandle).toBeDefined();
+
+    const wide = reconciler.reconcile(resolveRoot(first.toReversed(), 40));
+    expect(wide.handles.get("root/key:first")).toEqual(firstHandle);
+    expect(wide.handles.get("root/key:second")).toEqual(secondHandle);
+    const encoded = new TextDecoder().decode(wide.encoded);
+    expect(encoded).toContain("first:40");
+    expect(encoded).toContain("second:40");
   });
 
   it("replaces a keyed node when its host kind changes", () => {

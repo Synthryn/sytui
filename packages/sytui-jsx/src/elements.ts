@@ -73,9 +73,16 @@ export function resolveViewportElement(element: UIElement, context: RenderContex
     if (!isUIElement(next)) {
       throw new UIInputError("viewport element factory must return a UIElement");
     }
-    current = copyElementUnmountMetadata(current, next);
+    current = resolveViewportResult(current, next);
   }
   throw new UIInputError("viewport element nesting exceeds the supported limit");
+}
+
+function resolveViewportResult(source: UIElement, result: UIElement): UIElement {
+  const resolved = withKey(result, source.key);
+  const component = componentIdentities.get(source);
+  if (component !== undefined) componentIdentities.set(resolved, component);
+  return copyElementUnmountMetadata(source, resolved);
 }
 
 function keyValue(value: UIKey | null | undefined): string | null {
@@ -259,6 +266,8 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const keyed = Object.freeze({ ...element, key: normalizedKey });
   const component = componentIdentities.get(element);
   if (component !== undefined) componentIdentities.set(keyed, component);
+  const viewportFactory = viewportFactories.get(element);
+  if (viewportFactory !== undefined) viewportFactories.set(keyed, viewportFactory);
   copyElementUnmountMetadata(element, keyed);
   return keyed;
 }

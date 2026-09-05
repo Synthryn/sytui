@@ -130,6 +130,17 @@ describe("RichText", () => {
     ]);
   });
 
+  it("fails closed for unsafe link URIs without hiding their text", () => {
+    const element = RichText({
+      runs: [{ text: "run command", kind: "link", href: "javascript:alert(1)" }],
+    });
+    const link = element.children[0];
+
+    expect(link?.props).toMatchObject({ kind: "text", selectable: true });
+    expect(link?.props).not.toHaveProperty("href");
+    expect(link?.props.semantics).toBeUndefined();
+  });
+
   it("keeps source-key identity stable across equivalent resize renders", () => {
     const spans = [
       { text: "one", sourceRange: { start: 0, end: 3 } },
