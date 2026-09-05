@@ -264,7 +264,6 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:
-      CARGO_NET_OFFLINE: "false"
       NODE_OPTIONS: ""
       NODE_PATH: ""
     strategy:
@@ -373,6 +372,28 @@ jobs:
           trap - EXIT
       - name: Install dependencies
         run: npm ci
+      - name: Reject ambient GNU producer tools
+        if: matrix.libc == 'gnu'
+        shell: bash
+        env:
+          CARGO_BUILD_TARGET: ${{ matrix.target }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/sytui-gnu-shadow-target
+          SOURCE_DATE_EPOCH: 0
+          SYTUI_NATIVE_CELL: ${{ matrix.cell }}
+          SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "0"
+          SYTUI_GNU_TOOLCHAIN_ROOT: ${{ runner.temp }}/sytui-gnu-toolchain
+        run: |
+          set -euo pipefail
+          SHADOW_DIR="${RUNNER_TEMP}/sytui-gnu-shadow"
+          mkdir -p "$SHADOW_DIR"
+          for TOOL in gcc ld ld.bfd readelf objcopy; do
+            printf '#!/bin/sh\n: > "$0.invoked"\nexit 97\n' > "$SHADOW_DIR/$TOOL"
+            chmod 755 "$SHADOW_DIR/$TOOL"
+          done
+          PATH="$SHADOW_DIR:$PATH" npm --prefix packages/sytui-host-node run build:native
+          for TOOL in gcc ld ld.bfd readelf objcopy; do
+            test ! -e "$SHADOW_DIR/$TOOL.invoked"
+          done
       - name: Build native artifact and package closure
         env:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
@@ -386,6 +407,7 @@ jobs:
         if: matrix.libc == 'gnu'
         run: |
           node --test --test-name-pattern="GNU producer|GLIBC" scripts/release-toolchain.test.mjs
+          node packages/sytui-host-node/test/glibc-load-rejection.mjs
           npm --prefix packages/sytui-host-node test -- test/native.test.ts -t "older glibc"
       - name: Run Windows native producer and snapshot adversarial tests
         if: runner.os == 'Windows'

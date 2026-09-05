@@ -187,11 +187,20 @@ void test("requires an authenticated GNU producer and ignores shadow compiler to
 void test("extracts and orders the maximum required GLIBC symbol version", () => {
   assert.equal(
     maximumRequiredGlibcVersion(
-      "Name: GLIBC_2.2.5 Name: GLIBC_2.28 Name: GLIBC_PRIVATE Name: GLIBC_2.17 Name: GLIBC_2.9",
+      "Name: GLIBC_2.2.5 Name: GLIBC_2.28 Name: GLIBC_2.17 Name: GLIBC_2.9",
     ),
     "2.28",
   );
   assert.equal(maximumRequiredGlibcVersion("GCC_4.2.0"), undefined);
+  for (const requirement of ["GLIBC_PRIVATE", "GLIBC_ABI_DT_RELR", "GLIBC_2.latest"]) {
+    assert.throws(
+      () => maximumRequiredGlibcVersion(`Name: ${requirement}`),
+      new RegExp(
+        `SYTUI_NATIVE_GLIBC_REQUIREMENT_INVALID: unsupported GLIBC requirement ${requirement}`,
+        "u",
+      ),
+    );
+  }
 });
 
 void test("rejects Node preload injection at the native producer boundary", () => {
@@ -654,10 +663,8 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
   )?.[1];
   assert.ok(nativeArtifactJob);
   const jobEnvironment = nativeArtifactJob.slice(0, nativeArtifactJob.indexOf("    strategy:"));
-  assert.match(
-    jobEnvironment,
-    /    env:\n      CARGO_NET_OFFLINE: "false"\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u,
-  );
+  assert.match(jobEnvironment, /    env:\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u);
+  assert.doesNotMatch(jobEnvironment, /CARGO_NET_OFFLINE/u);
   assert.equal(nativeArtifactJob.match(/NODE_(?:OPTIONS|PATH):/gu)?.length, 2);
   for (const identity of Object.values(
     NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations,
@@ -669,6 +676,13 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
     /docker export "\$CONTAINER_ID" \| tar -C "\$SYTUI_GNU_TOOLCHAIN_ROOT"/u,
   );
   assert.match(nativeArtifactJob, /SYTUI_GNU_TOOLCHAIN_ROOT: \$\{\{ matrix\.libc == 'gnu'/u);
+  assert.match(nativeArtifactJob, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
+  assert.match(nativeArtifactJob, /PATH="\$SHADOW_DIR:\$PATH" npm/u);
+  assert.match(nativeArtifactJob, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
+  assert.match(
+    nativeArtifactJob,
+    /node packages\/sytui-host-node\/test\/glibc-load-rejection\.mjs/u,
+  );
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 

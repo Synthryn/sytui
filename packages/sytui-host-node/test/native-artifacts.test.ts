@@ -214,7 +214,7 @@ describe("native artifact release matrix", () => {
           producer: {
             image:
               "quay.io/pypa/manylinux_2_28_x86_64@sha256:53390351aeb4688114b02c36a23b3e6ce1166ee9b7afc5df1a4f776354fc764c",
-            closureSha256: "44b4b2edcda4d83186c3e84488a5ee92ecd540d1c956f2da9f88fc98929bfa31",
+            closureSha256: "890d09395314a3f3a40a8d13d85493a6a1a92da7b7d97bff3d545a027998cd9a",
             glibcBaseline: "2.28",
             driver: "usr/bin/gcc",
             readelf: "usr/bin/readelf",

@@ -266,9 +266,14 @@ function compareVersions(left, right) {
 }
 
 export function maximumRequiredGlibcVersion(output) {
-  const versions = [...output.matchAll(/\bName:\s+GLIBC_(\d+(?:\.\d+)+)\b/gu)]
-    .map((match) => match[1])
-    .filter((version) => versionParts(version) !== null);
+  const requirements = [...output.matchAll(/\bName:\s+(GLIBC_[^\s]+)/gu)].map((match) => match[1]);
+  const unsupported = requirements.find(
+    (requirement) => !/^GLIBC_\d+(?:\.\d+)+$/u.test(requirement),
+  );
+  if (unsupported !== undefined) {
+    fail("SYTUI_NATIVE_GLIBC_REQUIREMENT_INVALID", `unsupported GLIBC requirement ${unsupported}`);
+  }
+  const versions = requirements.map((requirement) => requirement.slice("GLIBC_".length));
   return versions
     .toSorted((left, right) => compareVersions(versionParts(left), versionParts(right)))
     .at(-1);
