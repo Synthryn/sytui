@@ -29,6 +29,7 @@ const mockState = vi.hoisted(() => {
     readonly kind = "mock" as const;
   }
   return {
+    beforeSupervisorReturn: null as (() => void) | null,
     supervisorCreations: 0,
     supervisor: null as ComponentSupervisor | null,
     RunnerHandle: MockComponentRunnerHandle,
@@ -46,6 +47,7 @@ vi.mock("@sytui/extension-host", () => {
       mockState.supervisorCreations += 1;
       const supervisor = mockState.supervisor;
       if (supervisor === null) throw new Error("test supervisor is not configured");
+      mockState.beforeSupervisorReturn?.();
       return { ok: true as const, value: supervisor };
     },
     componentSuccess: <Value>(value: Value) => ({ ok: true as const, value }),
@@ -262,15 +264,19 @@ function executionGate(): ComponentExecutionGate {
   };
 }
 
-function structuralSignal(onRemove: (listener: (() => void) | null) => void): AbortSignal {
+function structuralSignal(
+  onRemove: (listener: (() => void) | null, removed: () => void) => void,
+  onAdd?: (listener: () => void) => void,
+): AbortSignal {
   let listener: (() => void) | null = null;
   const signal = {
     aborted: false,
     addEventListener: (_type: string, next: () => void): void => {
       listener = next;
+      onAdd?.(next);
     },
-    removeEventListener: (_type: string, _next: () => void): void => {
-      onRemove(listener);
+    removeEventListener: (_type: string, removed: () => void): void => {
+      onRemove(listener, removed);
     },
   };
   // Deliberately provide a structural signal to exercise the untrusted boundary.
@@ -296,8 +302,14 @@ function throwingRegistrationSignal(onRemove: (sameListener: boolean) => void): 
   return signal as unknown as AbortSignal;
 }
 
+function invokeRegisteredListener(listener: (() => void) | null): void {
+  if (listener === null) throw new Error("owner signal was not registered");
+  listener();
+}
+
 describe("public extension adapter close retry", () => {
   afterEach(() => {
+    mockState.beforeSupervisorReturn = null;
     mockState.supervisorCreations = 0;
     mockState.supervisor = null;
   });
@@ -345,6 +357,67 @@ describe("public extension adapter close retry", () => {
     });
     expect(mockState.supervisorCreations).toBe(1);
     expect(removed).toBe(true);
+  });
+
+  it("closes once when the owner aborts during supervisor acquisition", async () => {
+    const supervisor = new SuccessfulCloseSupervisor();
+    let abort: (() => void) | null = null;
+    let removeCalls = 0;
+    const signal = structuralSignal(
+      (listener, removed) => {
+        expect(listener).toBe(abort);
+        expect(removed).toBe(abort);
+        removeCalls += 1;
+      },
+      (listener) => {
+        abort = listener;
+      },
+    );
+    mockState.supervisor = supervisor;
+    mockState.beforeSupervisorReturn = () => invokeRegisteredListener(abort);
+
+    const adapter = requireAdapter(
+      createSytuiExtensionAdapter({
+        manifest: null,
+        policy: null,
+        runner: runnerHandle(),
+        executionGate: executionGate(),
+        signal,
+      }),
+    );
+    const settlement: ComponentTaskSettlementInput = {
+      taskId: "task.one",
+      instanceId: EMPTY_SNAPSHOT.instanceId,
+      generation: EMPTY_SNAPSHOT.generation,
+      expectedRevision: "1",
+    };
+    const closed = {
+      ok: false,
+      error: { code: "SYTUI_EXTENSION_ADAPTER_CLOSED", redacted: true },
+    };
+
+    expect(
+      await Promise.all([
+        adapter.start(),
+        adapter.dispatch({
+          instanceId: EMPTY_SNAPSHOT.instanceId,
+          generation: EMPTY_SNAPSHOT.generation,
+          expectedRevision: null,
+          payload: {},
+        } satisfies ComponentDispatchInput),
+        adapter.restart(),
+      ]),
+    ).toMatchObject([closed, closed, closed]);
+    expect([adapter.completeTask(settlement), adapter.cancelTask(settlement)]).toMatchObject([
+      closed,
+      closed,
+    ]);
+    expect(removeCalls).toBe(1);
+    await expect(adapter.close()).resolves.toEqual({
+      ok: true,
+      value: { alreadyClosed: false, cleanupFailed: false },
+    });
+    expect(supervisor.closeAttempts).toBe(1);
   });
 
   it("coalesces an in-flight failure, then retries delayed disposal and caches success", async () => {
