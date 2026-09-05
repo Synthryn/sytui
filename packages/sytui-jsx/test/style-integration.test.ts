@@ -195,7 +195,7 @@ describe("JSX style authoring integration", () => {
       code: "style-unknown-utility",
       path: "style.utilities",
       received: "not-a-utility",
-      coreCode: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+      coreCode: "SYTUI_STYLE_UNKNOWN_UTILITY",
     });
     expect(styleError.message).toContain("choose");
 
