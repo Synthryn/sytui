@@ -72,7 +72,10 @@ function projectNativeTreeAt(
 ): UIElement {
   const resolved = resolveViewportElement(source, { viewport });
   const ownProps = nativePropsFor(resolved, presentation, viewport.columns);
-  const props = inheritNativePaint(ownProps, inheritedPaint);
+  const props = inheritNativePaint(
+    ownProps,
+    source.kind === "overlay" ? undefined : inheritedPaint,
+  );
   const sourceProvenance = nativeSourceProvenanceFor(resolved, props);
   const paint = recordValue(recordValue(props.style)?.paint);
   const children = resolved.children.map((child) =>
