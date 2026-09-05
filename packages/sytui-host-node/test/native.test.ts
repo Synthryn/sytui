@@ -324,6 +324,84 @@ function setFirstRecordPath(value: Record<string, unknown>, field: string, path:
   firstRecord(value, field).path = path;
 }
 
+function runNativeArtifactMutation(mutation: string) {
+  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+        import assert from "node:assert/strict";
+        import { copyFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+
+        const loader = await import(${JSON.stringify(loaderUrl)});
+        const options = { runtimeVersion: "22.23.2" };
+        const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
+        const originalPath = artifactPath + ".race-" + process.pid;
+        const originalDlopen = process.dlopen;
+        let mutated = false;
+        copyFileSync(artifactPath, originalPath);
+        process.dlopen = function (...args) {
+          process.dlopen = originalDlopen;
+          ${mutation}
+          mutated = true;
+          return Reflect.apply(originalDlopen, process, args);
+        };
+        try {
+          const binding = loader.loadNativeBinding(options);
+          assert.equal(typeof binding.create, "function");
+          assert.equal(mutated, true);
+          process.stdout.write("mutated");
+        } finally {
+          process.dlopen = originalDlopen;
+          rmSync(artifactPath, { force: true });
+          renameSync(originalPath, artifactPath);
+        }
+      `,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
+function runNativeLoadFailure() {
+  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+        import assert from "node:assert/strict";
+
+        const loader = await import(${JSON.stringify(loaderUrl)});
+        const options = { runtimeVersion: "22.23.2" };
+        const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
+        const originalDlopen = process.dlopen;
+        let failure;
+        process.dlopen = function (_module, filename) {
+          throw new Error("private snapshot: " + filename);
+        };
+        try {
+          loader.loadNativeBinding(options);
+        } catch (cause) {
+          failure = cause;
+        } finally {
+          process.dlopen = originalDlopen;
+        }
+        assert.equal(failure?.code, "SYTUI_NATIVE_LOAD_FAILED");
+        assert.equal(
+          failure?.message,
+          "SYTUI_NATIVE_LOAD_FAILED: Node-API failed to load the verified native artifact",
+        );
+        assert.equal(failure?.artifactPath, artifactPath);
+        process.stdout.write("redacted");
+      `,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
 describe("host native loader", () => {
   it("keeps native build metadata in the existing host package", () => {
     expect(NATIVE_BUILD_CONFIGURATION).toEqual({
@@ -339,47 +417,28 @@ describe("host native loader", () => {
   });
 
   it("loads the verified artifact when its declared path is swapped before dlopen", () => {
-    const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
-    const result = spawnSync(
-      process.execPath,
-      [
-        "--input-type=module",
-        "--eval",
-        `
-          import assert from "node:assert/strict";
-          import { copyFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-
-          const loader = await import(${JSON.stringify(loaderUrl)});
-          const options = { runtimeVersion: "22.23.2" };
-          const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
-          const originalPath = artifactPath + ".race-" + process.pid;
-          const originalDlopen = process.dlopen;
-          let swapped = false;
-          copyFileSync(artifactPath, originalPath);
-          process.dlopen = function (...args) {
-            process.dlopen = originalDlopen;
-            rmSync(artifactPath);
-            writeFileSync(artifactPath, "swapped native artifact");
-            swapped = true;
-            return Reflect.apply(originalDlopen, process, args);
-          };
-          try {
-            const binding = loader.loadNativeBinding(options);
-            assert.equal(typeof binding.create, "function");
-            assert.equal(swapped, true);
-            process.stdout.write("swapped");
-          } finally {
-            process.dlopen = originalDlopen;
-            rmSync(artifactPath, { force: true });
-            renameSync(originalPath, artifactPath);
-          }
-        `,
-      ],
-      { encoding: "utf8" },
+    const result = runNativeArtifactMutation(
+      'rmSync(artifactPath); writeFileSync(artifactPath, "swapped native artifact");',
     );
 
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe("swapped");
+    expect(result.stdout).toBe("mutated");
+  });
+
+  it("loads the immutable snapshot when the verified inode is overwritten before dlopen", () => {
+    const result = runNativeArtifactMutation(
+      'writeFileSync(artifactPath, "overwritten native artifact");',
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("mutated");
+  });
+
+  it("redacts private snapshot paths from native load failures", () => {
+    const result = runNativeLoadFailure();
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("redacted");
   });
 
   it("loads the built Node-API artifact and disposes an opaque handle", () => {
