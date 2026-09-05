@@ -34,7 +34,6 @@ export type {
 /** Options for a portable action shared by keyboard and pointer input. */
 export interface ActionBindingOptions {
   readonly actionId?: UIKey;
-  /** Stable item identity that the projector scopes to the rendered node. */
   readonly actionKey?: UIKey;
   readonly commandId: string;
   readonly title?: string;
@@ -50,9 +49,7 @@ export interface ActionBindingOptions {
 export function createActionBinding(options: ActionBindingOptions): UIActionBinding {
   return Object.freeze({
     ...(options.actionId === undefined ? {} : { actionId: options.actionId }),
-    ...(options.actionId !== undefined || options.actionKey === undefined
-      ? {}
-      : { actionKey: options.actionKey }),
+    ...(options.actionKey === undefined ? {} : { actionKey: options.actionKey }),
     commandId: options.commandId,
     title: options.title ?? options.commandId,
     disabled: options.disabled ?? false,

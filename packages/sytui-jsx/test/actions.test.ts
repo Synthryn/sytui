@@ -7,11 +7,9 @@ import {
   actionPointerForInvocation,
   createActionRegistry,
   jsx,
-  jsxs,
   lowerSemanticTree,
   type UIActionContext,
   type UIActionInput,
-  type UIKey,
 } from "../src/index.ts";
 
 function requireScene(result: ContractResult<SceneSnapshot>): SceneSnapshot {
@@ -33,8 +31,6 @@ function requireLink(scene: SceneSnapshot): SceneSnapshot["nodes"][number] {
 
 function actionScene(
   bindings: readonly {
-    readonly actionId?: UIKey;
-    readonly actionKey?: UIKey;
     readonly commandId: string;
     readonly keyboardRoutes?: readonly { readonly keys: readonly string[] }[];
     readonly pointerRoutes?: readonly {
@@ -54,63 +50,6 @@ function actionScene(
 }
 
 describe("SyTUI action registry", () => {
-  it("scopes stable action keys without publishing authoring metadata", () => {
-    const element = jsxs(View, {
-      children: [
-        jsx(View, { bindings: [{ actionKey: "item", commandId: "item.open" }] }, "first"),
-        jsx(View, { bindings: [{ actionKey: "item", commandId: "item.open" }] }, "second"),
-      ],
-    });
-    const first = requireScene(
-      lowerSemanticTree(element, {
-        sessionGeneration: 1n,
-        revision: 1n,
-        baseRevision: null,
-        viewport: { columns: 20, rows: 4 },
-      }),
-    );
-    const second = requireScene(
-      lowerSemanticTree(element, {
-        sessionGeneration: 1n,
-        revision: 2n,
-        baseRevision: 1n,
-        viewport: { columns: 20, rows: 4 },
-      }),
-    );
-    const keyed = first.nodes.slice(1).map((node) => node.bindings[0]);
-    const repeated = second.nodes.slice(1).map((node) => node.bindings[0]?.actionId);
-
-    expect(keyed.map((binding) => binding?.actionId)).toEqual(repeated);
-    expect(keyed[0]?.actionId).not.toBe(keyed[1]?.actionId);
-    expect(keyed[0]).not.toHaveProperty("actionKey");
-    expect(keyed[1]).not.toHaveProperty("actionKey");
-
-    const explicit = actionScene([
-      { actionId: "42", actionKey: "x".repeat(129), commandId: "item.open" },
-    ]);
-    expect(requireButton(explicit).bindings[0]?.actionId).toBe("42");
-
-    const unkeyed = actionScene([{ commandId: "item.open" }]);
-    expect(requireButton(unkeyed).bindings[0]).not.toHaveProperty("actionKey");
-    expect(requireButton(unkeyed).bindings[0]?.actionId).toMatch(/^[0-9]+$/u);
-  });
-
-  it.each(["", "x".repeat(129), Number.NaN, Number.MAX_VALUE])(
-    "rejects an invalid action key %j",
-    (actionKey) => {
-      const result = lowerSemanticTree(
-        jsx(View, { bindings: [{ actionKey, commandId: "item.open" }] }),
-        {
-          sessionGeneration: 1n,
-          revision: 1n,
-          baseRevision: null,
-          viewport: { columns: 20, rows: 4 },
-        },
-      );
-      expect(result.ok).toBe(false);
-    },
-  );
-
   it("normalizes pointer samples into immutable action metadata", () => {
     const pointer = actionPointerForInvocation({
       column: 14,

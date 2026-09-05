@@ -9,7 +9,12 @@ export {
   CHART_SEMANTIC_TRUNCATION_DISCLOSURE,
   MAX_CHART_SEMANTIC_VALUE_LENGTH,
 } from "./catalogue/chart.ts";
-export type { ChartPartStyles, ChartPoint, ChartProps } from "./catalogue/chart.ts";
+export type {
+  ChartInteractionPartStyles,
+  ChartPartStyles,
+  ChartPoint,
+  ChartProps,
+} from "./catalogue/chart.ts";
 export * from "./catalogue/chart-renderer.ts";
 
 export { CommandPalette } from "./catalogue/palette.ts";

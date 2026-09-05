@@ -1,4 +1,4 @@
-import type { UIKey } from "@sytui/jsx";
+import { actionIdForKey, type UIKey } from "@sytui/jsx";
 import { collectionActionIdForNode, collectionActionKey } from "./component-utils.ts";
 
 export function collectionActionMatches(
@@ -33,9 +33,7 @@ export function collectionActionMatches(
 }
 
 function nodeScopedActionId(nodeId: UIKey, actionKey: UIKey): string {
-  const nodeIdentity = canonicalIdentifier(String(nodeId));
-  const keyIdentity = canonicalIdentifier(String(actionKey));
-  return canonicalIdentifier(`action:${nodeIdentity}:key:${keyIdentity}`);
+  return actionIdForKey(nodeId, actionKey);
 }
 
 function matchesActionId(received: string, raw: string): boolean {
