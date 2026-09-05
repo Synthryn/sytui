@@ -202,20 +202,26 @@ export function openPrivateRuntimeQuarantine(
       parentLockStats.ino !== owner.lockInode
     )
       throw new Error("private runtime quarantine owner changed");
+    const payload = join(protectedParent, "payload");
+    const payloadMoved = pathExists(payload, budget);
     const trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
     let trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
     if (trashOwnership === null) {
-      // A completed payload cleanup can leave the quarantine owner behind if
-      // the final parent removal ran out of budget. Recreate the attested
-      // empty trash directory so the quarantine remains resumable.
       if (pathExists(trash, budget)) throw new Error("private runtime quarantine trash changed");
-      consumeCleanupBudget(budget);
-      mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
-      trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-      if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
+      if (payloadMoved) {
+        consumeCleanupBudget(budget);
+        mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
+        trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
+        if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
+      } else {
+        // Recreating a completed trash directory would create a fresh removal
+        // stage on every budget cutoff. This identity fails closed if it reappears.
+        trashOwnership = {
+          directoryDevice: parentStats.dev,
+          directoryInode: parentStats.ino,
+        };
+      }
     }
-    const payload = join(protectedParent, "payload");
-    const payloadMoved = pathExists(payload, budget);
     const sourceIdentity = readPrivateRuntimeSourceIdentity(protectedParent, payloadMoved, budget);
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedLockDescriptor = parentLockDescriptor;
