@@ -29,6 +29,7 @@ import {
   isChartGeometry,
   isInteractionModel,
   normalizeDatumIds,
+  normalizeChartPointerOrigin,
   normalizeTooltipBounds,
   pointRect,
   preferredDatumId,
@@ -266,10 +267,7 @@ export function createChartInteractionModel(
   const hoveredId = requestedDatumId(datums, options.hoveredId);
   const bounds = chartBounds(geometry);
   const hitTargets = createChartHitTargetsFromDatums(datums, geometry, options);
-  const pointerOrigin = pointerCoordinates(options.pointerOrigin ?? { x: 0, y: 0 }) ?? {
-    x: 0,
-    y: 0,
-  };
+  const pointerOrigin = normalizeChartPointerOrigin(options.pointerOrigin);
   const tooltipDatum = resolveChartDatumById(datums, hoveredId ?? focusedId ?? selectedIds[0]);
   const tooltipOptions = tooltipOptionsFor(options.tooltip, valueSuffix);
   const tooltip = createChartTooltipState(tooltipDatum, {

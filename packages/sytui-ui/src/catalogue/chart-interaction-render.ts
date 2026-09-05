@@ -10,15 +10,17 @@ import {
 
 import { createActionBinding } from "../actions.ts";
 import { cells, mergeInteraction, mergeLayout, mergeUIStyle } from "../component-helpers.ts";
-import { cleanProps, scopedNodeId, scopedView } from "../component-utils.ts";
+import { cleanProps, scopedNodeId, scopedNodeKey, scopedView } from "../component-utils.ts";
 import { Text } from "../controls.ts";
 import { Popover } from "../overlays.ts";
 import { tooltipContentSemantics } from "../tooltip.ts";
 import type {
+  ChartHitRect,
   ChartInteractionDatum,
   ChartInteractionModel,
   ChartTooltipState,
 } from "./chart-interaction.ts";
+import { placeChartTooltipState } from "./chart-interaction-support.ts";
 import type { ChartPartStyles } from "./chart.ts";
 
 export function chartTooltipDatum(
@@ -27,6 +29,63 @@ export function chartTooltipDatum(
 ): ChartInteractionDatum | undefined {
   if (tooltip?.open !== true || tooltip.datumId === null) return undefined;
   return interaction?.datums.find((datum) => datum.id === tooltip.datumId);
+}
+
+export function chartTooltipForMode(
+  tooltip: ChartTooltipState | undefined,
+  datum: ChartInteractionDatum | undefined,
+  viewport: ChartHitRect | undefined,
+  width: number,
+  legacy: boolean,
+): ChartTooltipState | undefined {
+  if (
+    tooltip === undefined ||
+    datum === undefined ||
+    datum.position === null ||
+    viewport === undefined
+  ) {
+    return tooltip;
+  }
+  const anchor = legacy
+    ? {
+        bottom: datum.index,
+        height: 1,
+        left: 0,
+        right: Math.max(0, width - 1),
+        top: datum.index,
+        width,
+      }
+    : {
+        bottom: datum.position.y,
+        height: 1,
+        left: datum.position.x,
+        right: datum.position.x,
+        top: datum.position.y,
+        width: 1,
+      };
+  return placeChartTooltipState(tooltip, anchor, viewport);
+}
+
+export function chartTooltipRenderState(
+  tooltip: ChartTooltipState | undefined,
+  datum: ChartInteractionDatum | undefined,
+  viewport: ChartHitRect | undefined,
+  width: number,
+  legacy: boolean,
+  ownerId: UIKey | undefined,
+): Readonly<{
+  anchorId: UIKey | undefined;
+  anchorKey: UIKey | undefined;
+  triggerId: UIKey | undefined;
+  tooltip: ChartTooltipState | undefined;
+}> {
+  const anchorId = legacy ? chartDatumNodeId(ownerId, datum) : chartTooltipAnchorId(ownerId, datum);
+  return {
+    anchorId,
+    anchorKey: ownerId === undefined ? chartTooltipAnchorKey(datum, legacy) : undefined,
+    triggerId: legacy ? anchorId : ownerId,
+    tooltip: chartTooltipForMode(tooltip, datum, viewport, width, legacy),
+  };
 }
 
 export function anchoredChartRow(
@@ -49,7 +108,7 @@ export function anchoredChartPaint(
   width: number,
   height: number,
 ): UIElement {
-  if (datum.position === null || ownerId === undefined) return paint;
+  if (datum.position === null) return paint;
   const anchor = scopedView(
     {
       style: mergeInteraction(
@@ -116,7 +175,7 @@ export function anchoredChartRowChildren(
   datum: ChartInteractionDatum | undefined,
   ownerId: UIKey | undefined,
 ): UIChild {
-  if (datum === undefined || datum.position === null || ownerId === undefined) {
+  if (datum === undefined || datum.position === null) {
     return Text({ text });
   }
   const [before, anchor, after] = splitChartTextAtColumn(text, datum.position.x);
@@ -148,6 +207,15 @@ export function chartTooltipAnchorId(
     : scopedNodeId(ownerId, "chart-tooltip-anchor", datum.id, datum.index);
 }
 
+export function chartTooltipAnchorKey(
+  datum: ChartInteractionDatum | undefined,
+  legacy: boolean,
+): UIKey | undefined {
+  return datum === undefined
+    ? undefined
+    : scopedNodeKey(legacy ? "chart-point" : "chart-tooltip-anchor", datum.id, datum.index);
+}
+
 export function chartDatumNodeId(
   ownerId: UIKey | undefined,
   datum: ChartInteractionDatum | undefined,
@@ -160,6 +228,7 @@ export function chartDatumNodeId(
 export function chartTooltipElement(
   tooltip: ChartTooltipState | undefined,
   anchorId: UIKey | undefined,
+  anchorKey: UIKey | undefined,
   triggerId: UIKey | undefined,
   ownerId: UIKey | undefined,
   style: ChartPartStyles["tooltip"],
@@ -173,7 +242,17 @@ export function chartTooltipElement(
         tooltip.datumId === null
           ? undefined
           : scopedNodeId(ownerId, "chart-tooltip-content", tooltip.datumId, 0),
-      children: Text({ text: tooltip.text }),
+      children: Text({
+        text: tooltip.text,
+        style: {
+          layout: {
+            overflow: "clip",
+            ...(tooltipWidth === undefined ? {} : { width: cells(tooltipWidth) }),
+            ...(tooltipHeight === undefined ? {} : { height: cells(tooltipHeight) }),
+          },
+          paint: { truncate: true },
+        },
+      }),
       className: style?.className,
       style: mergeInteraction(
         mergeUIStyle(
@@ -204,11 +283,19 @@ export function chartTooltipElement(
   );
   return Popover({
     anchorId,
+    anchorKey,
     children: content,
     dismissible: false,
     label: `${tooltip.label} tooltip`,
     open: true,
-    style: { interaction: { focusable: false } },
+    style: {
+      layout: {
+        overflow: "clip",
+        ...(tooltipWidth === undefined ? {} : { width: cells(tooltipWidth) }),
+        ...(tooltipHeight === undefined ? {} : { height: cells(tooltipHeight) }),
+      },
+      interaction: { focusable: false },
+    },
   });
 }
 

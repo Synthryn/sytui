@@ -320,6 +320,12 @@ export function pointerCoordinates(
   return { x: Math.trunc(x), y: Math.trunc(y) };
 }
 
+export function normalizeChartPointerOrigin(
+  origin: ChartPointPosition | undefined,
+): ChartPointPosition {
+  return pointerCoordinates(origin ?? { x: 0, y: 0 }) ?? { x: 0, y: 0 };
+}
+
 export function chartLocalPointer(pointer: ChartPointer, origin: ChartPointPosition): ChartPointer {
   const point = pointerCoordinates(pointer);
   return point === null ? pointer : { x: point.x - origin.x, y: point.y - origin.y };
@@ -428,6 +434,31 @@ export function closedTooltip(): ChartTooltipState {
     text: "",
     trigger: null,
     value: "",
+  });
+}
+
+export function placeChartTooltipState(
+  tooltip: ChartTooltipState,
+  anchor: ChartHitRect,
+  viewport: ChartHitRect,
+): ChartTooltipState {
+  const bounds = tooltipBounds(viewport, anchor, tooltip.text, tooltip.bounds?.width, undefined);
+  const trigger =
+    tooltip.trigger === null ? null : Object.freeze({ ...tooltip.trigger, bounds: anchor });
+  const content =
+    tooltip.content === null || bounds === null
+      ? null
+      : Object.freeze({ ...tooltip.content, bounds });
+  return Object.freeze({
+    ...tooltip,
+    anchor,
+    bounds,
+    trigger,
+    content,
+    parts: Object.freeze([
+      ...(trigger === null ? [] : [trigger]),
+      ...(content === null ? [] : [content]),
+    ]),
   });
 }
 

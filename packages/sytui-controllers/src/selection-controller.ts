@@ -129,6 +129,76 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
     }
   }
 
+  /** Replace controlled items and selection state with one observable snapshot. */
+  setItemsAndState(
+    items: readonly ControllerItem[],
+    state: SelectionState,
+  ): ControllerResult<SelectionSnapshot> {
+    const active = this.active("selection.set-items-and-state");
+    if (!active.ok) return active;
+    if (state === null || typeof state !== "object") {
+      return failure(
+        invalidInput("selection.set-items-and-state", "invalid", "a selection state object"),
+      );
+    }
+    try {
+      const normalized = validateItems(items);
+      const activeId =
+        state.activeId === undefined
+          ? retainedActiveId(normalized, this.snapshot.activeId, this.snapshot.activeIndex)
+          : validateOptionalTargetId(normalized, state.activeId, "selection.set-items-and-state");
+      const selectedIds =
+        state.selectedIds !== undefined
+          ? normalizeSelectedIds(
+              normalized,
+              state.selectedIds,
+              this.snapshot.selectionMode,
+              "selection.set-items-and-state",
+            )
+          : state.selectedId === undefined
+            ? retainedIds(normalized, this.snapshot.selectedIds)
+            : state.selectedId === null
+              ? Object.freeze([])
+              : normalizeSelectedIds(
+                  normalized,
+                  [state.selectedId],
+                  this.snapshot.selectionMode,
+                  "selection.set-items-and-state",
+                );
+      const anchorId =
+        state.selectionAnchorId === undefined
+          ? retainedAnchorId(normalized, this.snapshot.selectionAnchorId, selectedIds)
+          : validateOptionalTargetId(
+              normalized,
+              state.selectionAnchorId,
+              "selection.set-items-and-state",
+            );
+      const next = selectionSnapshot(
+        normalized,
+        activeId,
+        selectedIds,
+        anchorId,
+        this.snapshot.selectionMode,
+        this.snapshot.loop,
+        this.snapshot.controlled,
+        this.nextRevision(),
+        this.snapshot,
+        activeId,
+      );
+      this.#selectionExplicit = true;
+      if (sameSnapshotContent(this.snapshot, next)) return success(this.snapshot);
+      return this.commit(next);
+    } catch (cause: unknown) {
+      return failure(
+        invalidInput(
+          "selection.set-items-and-state",
+          describeCause(cause),
+          "bounded items with enabled selection IDs",
+        ),
+      );
+    }
+  }
+
   setSelectionMode(mode: SelectionMode): ControllerResult<SelectionSnapshot> {
     const active = this.active("selection.set-selection-mode");
     if (!active.ok) return active;

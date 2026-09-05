@@ -453,10 +453,10 @@ export interface PortalProps extends UICommonProps {
 }
 
 export interface OverlayProps extends UICommonProps {
-  readonly children?: UIChild;
   readonly layer?: "chrome" | "popover" | "modal" | "system";
   /** Explicit visual anchor admitted only for nested popover surfaces. */
   readonly anchorId?: UIKey;
+  readonly anchorKey?: UIKey;
 }
 
 export interface CustomSurfaceProps extends UICommonProps {

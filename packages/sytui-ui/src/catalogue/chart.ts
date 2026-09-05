@@ -48,12 +48,10 @@ import { chartAuthority } from "./chart-authority.ts";
 import { chartRootBindings, createChartDatumIds } from "./chart-interaction-support.ts";
 import {
   anchoredChartRow,
-  anchoredChartRowChildren,
   anchoredChartPaint,
-  chartDatumNodeId,
-  chartTooltipAnchorId,
   chartTooltipDatum,
   chartTooltipElement,
+  chartTooltipRenderState,
 } from "./chart-interaction-render.ts";
 import {
   padChartText,
@@ -341,7 +339,6 @@ interface ChartPointRenderOptions {
   readonly surfaceDisabled: boolean;
   readonly focused: boolean;
   readonly selected: boolean;
-  readonly tooltipAnchor: ChartInteractionDatum | undefined;
 }
 
 interface RenderPoint extends ChartPoint {
@@ -460,7 +457,16 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
         });
   const tooltipState = input.tooltip ?? input.interaction?.tooltip;
   const tooltipDatum = chartTooltipDatum(input.interaction, tooltipState);
-  const legacyRows = chartLegacyRows(input, statusRows, tooltipDatum);
+  const legacy = cellFrame === undefined && acceptedPaint.length === 0;
+  const renderedTooltip = chartTooltipRenderState(
+    tooltipState,
+    tooltipDatum,
+    input.interaction?.bounds,
+    input.width,
+    legacy,
+    input.ownerId,
+  );
+  const legacyRows = chartLegacyRows(input, statusRows);
   const cellRows = chartCellRows(input, cellFrame, tooltipDatum);
   const baseRows = chartBaseRows(
     input,
@@ -471,15 +477,11 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
     state,
     tooltipDatum,
   );
-  const anchorId = chartTooltipAnchorId(input.ownerId, tooltipDatum);
-  const triggerId =
-    cellFrame === undefined && acceptedPaint.length === 0
-      ? chartDatumNodeId(input.ownerId, tooltipDatum)
-      : input.ownerId;
   const tooltip = chartTooltipElement(
-    tooltipState,
-    anchorId,
-    triggerId,
+    renderedTooltip.tooltip,
+    renderedTooltip.anchorId,
+    renderedTooltip.anchorKey,
+    renderedTooltip.triggerId,
     input.ownerId,
     input.partStyles?.tooltip,
   );
@@ -490,6 +492,8 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
     disclosure,
     pointRelationships: acceptedPaint.length === 0 && cellFrame === undefined,
     rootFocusable:
+      input.interactionEnabled &&
+      !input.surfaceDisabled &&
       input.interaction !== undefined &&
       input.interaction.hitTargets.length > 0 &&
       (acceptedPaint.length > 0 || cellFrame !== undefined),
@@ -501,7 +505,6 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
 function chartLegacyRows(
   input: ChartVisualInput,
   statusRows: readonly UIElement[] | undefined,
-  tooltipAnchor: ChartInteractionDatum | undefined,
 ): readonly UIElement[] {
   if (statusRows !== undefined) return statusRows;
   if (input.normalized.length === 0) return [Text({ text: input.emptyLabel, tone: "muted" })];
@@ -524,24 +527,10 @@ function chartLegacyRows(
         surfaceDisabled: input.surfaceDisabled,
         selected:
           datum === undefined ? false : input.interaction?.selectedIds.includes(datum.id) === true,
-        tooltipAnchor:
-          tooltipAnchor !== undefined &&
-          tooltipAnchor.position !== null &&
-          tooltipAnchor.position.y === index
-            ? tooltipAnchor
-            : undefined,
       }),
       input.partStyles?.[point.kind] ?? input.partStyles?.series,
     );
   });
-  if (
-    tooltipAnchor !== undefined &&
-    tooltipAnchor.position !== null &&
-    tooltipAnchor.position.y >= rows.length
-  ) {
-    while (rows.length < tooltipAnchor.position.y) rows.push(Text({ text: "" }));
-    rows.push(anchoredChartRow("", tooltipAnchor, input.ownerId));
-  }
   return rows;
 }
 
@@ -671,7 +660,7 @@ function chartPoint(point: RenderPoint, options: ChartPointRenderOptions): UIEle
     cleanProps({
       bindings: chartPointBindings(point, options),
       label: point.label,
-      children: anchoredChartRowChildren(line, options.tooltipAnchor, options.ownerId),
+      children: Text({ text: line }),
       style: mergeInteraction(
         { layout: { direction: "row", overflow: "clip" } },
         {

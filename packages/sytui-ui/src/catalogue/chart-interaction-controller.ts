@@ -44,6 +44,11 @@ interface DispatchMeta {
   readonly activated: boolean;
 }
 
+interface PendingModelReplacement {
+  readonly model: ChartModel;
+  readonly options: ChartInteractionOptions;
+}
+
 function dispatchMeta(
   datumId: string | undefined,
   activated: boolean,
@@ -81,6 +86,8 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
   #listenerFailure: ControllerError | null = null;
   #disposed = false;
   #suppressPublish = false;
+  #settingModel = false;
+  readonly #pendingModelReplacements: PendingModelReplacement[] = [];
 
   constructor(model: ChartModel, options?: Omit<ChartInteractionControllerOptions, "model">);
   constructor(options: ChartInteractionControllerOptions);
@@ -217,6 +224,26 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
 
   setModel(model: ChartModel, options: ChartInteractionOptions = {}): ChartInteractionSnapshot {
     if (this.#disposed) return this.#snapshot;
+    if (this.#settingModel) {
+      this.#pendingModelReplacements.push({ model, options });
+      return this.#snapshot;
+    }
+    this.#settingModel = true;
+    try {
+      this.setModelNow(model, options);
+      while (!this.#disposed) {
+        const pending = this.#pendingModelReplacements.shift();
+        if (pending === undefined) break;
+        this.setModelNow(pending.model, pending.options);
+      }
+      return this.#snapshot;
+    } finally {
+      this.#settingModel = false;
+      if (this.#disposed) this.#pendingModelReplacements.length = 0;
+    }
+  }
+
+  private setModelNow(model: ChartModel, options: ChartInteractionOptions): void {
     const nextTooltipOptions =
       options.tooltip === undefined && options.valueSuffix === undefined
         ? this.#tooltipOptions
@@ -224,7 +251,6 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
             options.tooltip,
             options.valueSuffix ?? this.#tooltipOptions.valueSuffix,
           );
-    this.#tooltipOptions = nextTooltipOptions;
     const currentSelection = this.#selection.snapshot;
     const geometry =
       options.geometry ??
@@ -248,19 +274,16 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
       focusedId,
       loop: options.loop ?? this.#base.loop,
       pointerOrigin: options.pointerOrigin ?? this.#base.pointerOrigin,
-      valueSuffix: options.valueSuffix ?? this.#tooltipOptions.valueSuffix,
+      valueSuffix: options.valueSuffix ?? nextTooltipOptions.valueSuffix,
     });
+    const previousBase = this.#base;
+    const previousTooltipOptions = this.#tooltipOptions;
+    const previousHoveredId = this.#hoveredId;
+    const hovered = this.#hoveredId === null ? null : resolveChartDatum(next, this.#hoveredId);
     this.#suppressPublish = true;
     try {
-      const result = this.#selection.setItems(controllerItems(next.datums));
-      if (!result.ok) return this.#snapshot;
-      const state = this.#selection.setState({
-        activeId: next.focusedId,
-        selectedIds: next.selectedIds,
-      });
-      if (!state.ok) return this.#snapshot;
       this.#base = next;
-      const hovered = this.#hoveredId === null ? null : resolveChartDatum(next, this.#hoveredId);
+      this.#tooltipOptions = nextTooltipOptions;
       if (hovered === null || hovered?.disabled) {
         this.#hoveredId = null;
         this.#timing.leave();
@@ -268,8 +291,18 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
     } finally {
       this.#suppressPublish = false;
     }
-    this.publish();
-    return this.#snapshot;
+    const selectionRevision = this.#selection.snapshot.revision;
+    const state = this.#selection.setItemsAndState(controllerItems(next.datums), {
+      activeId: next.focusedId,
+      selectedIds: next.selectedIds,
+    });
+    if (!state.ok) {
+      this.#base = previousBase;
+      this.#tooltipOptions = previousTooltipOptions;
+      this.#hoveredId = previousHoveredId;
+      return;
+    }
+    if (state.value.revision === selectionRevision) this.publish();
   }
 
   resize(width: number, height: number): ChartInteractionSnapshot;

@@ -10,6 +10,7 @@ import {
 } from "./chart-interaction.ts";
 import type { ChartModel } from "./chart-model.ts";
 import type { ChartPartStyles, ChartProps } from "./chart.ts";
+import { normalizeChartPointerOrigin } from "./chart-interaction-support.ts";
 
 export interface ChartAuthorityOptions {
   readonly activeId: UIKey | null | undefined;
@@ -46,6 +47,7 @@ export interface ChartAuthority {
 export function chartAuthority(options: ChartAuthorityOptions): ChartAuthority {
   const state = interactionSnapshot(options.interaction);
   const supplied = interactionModel(state);
+  assertPointerOrigin(supplied, options.pointerOrigin);
   const model = supplied?.model ?? options.boundedModel;
   const height =
     supplied?.geometry.height ?? options.height ?? chartFallbackHeight(model, options.maxRows);
@@ -83,6 +85,17 @@ export function chartAuthority(options: ChartAuthorityOptions): ChartAuthority {
         })
       : interactionView(supplied, state);
   return { disabled, enabled, height, interaction, model, state, valueSuffix, width };
+}
+
+function assertPointerOrigin(
+  supplied: ChartInteractionModel | undefined,
+  requested: ChartPointPosition | undefined,
+): void {
+  if (supplied === undefined || requested === undefined) return;
+  const normalized = normalizeChartPointerOrigin(requested);
+  if (normalized.x !== supplied.pointerOrigin.x || normalized.y !== supplied.pointerOrigin.y) {
+    throw new TypeError("Chart pointerOrigin must match the interaction controller snapshot");
+  }
 }
 
 function interactionView(

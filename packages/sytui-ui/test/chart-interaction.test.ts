@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { renderNative, requireRender } from "./helpers.ts";
 import { Chart } from "../src/catalogue/chart.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
+import { chartInteractionIndexForAction } from "../src/chart-action-support.ts";
+import { collectionActionIdForNode } from "../src/component-utils.ts";
 import { Stack } from "../src/layout.ts";
 import {
   ChartInteractionController,
@@ -17,6 +19,7 @@ import { normalizeChart } from "../src/catalogue/chart-model.ts";
 import {
   lowerSemanticTree,
   CustomPaint,
+  View,
   type UIActionContext,
   type UIElement,
   type UIPropValue,
@@ -79,6 +82,13 @@ describe("chart interaction", () => {
       id: "disabled",
       points: [{ id: "one", label: "one", value: 1 }],
     });
+    const passive = Chart({
+      columns: 8,
+      forceCell: true,
+      id: "passive",
+      interactive: false,
+      points: [{ id: "one", label: "one", value: 1 }],
+    });
 
     expect(forced.props.style).toMatchObject({ interaction: { focusable: true } });
     expect(JSON.stringify(forced.props.bindings)).toContain("chart.inspect");
@@ -88,6 +98,8 @@ describe("chart interaction", () => {
     expect(disabled.children[0]?.props.style).toMatchObject({
       interaction: { disabled: true, focusable: false },
     });
+    expect(passive.props.style).toMatchObject({ interaction: { focusable: false } });
+    expect(passive.props.bindings).toBeUndefined();
   });
 
   it("shares one bounded datum model across focus and pointer resolution", () => {
@@ -242,7 +254,7 @@ describe("chart interaction", () => {
     expect(requireLastChild(initial).props.anchorId).toBeUndefined();
 
     const anchored = Chart({ id: "chart", interaction: controller });
-    expect(requireLastChild(anchored).props.anchorId).toBe("chart:chart-tooltip-anchor:key-two");
+    expect(requireLastChild(anchored).props.anchorId).toBe("chart:chart-point:key-two");
 
     const replacement = normalizeChart([
       {
@@ -321,6 +333,26 @@ describe("chart interaction", () => {
         nodeId: leftSecond.id,
       }),
     ).toMatchObject({ ok: true, value: { datumId: "second:same" } });
+    const leftFirst = requireDefined(datumNodes[0], "missing first scoped datum");
+    const firstBinding = requireDefined(
+      leftFirst.bindings.find(({ commandId }) => commandId === "chart.select"),
+      "missing first scoped action",
+    );
+    const rightFirst = requireDefined(datumNodes[2], "missing second chart datum");
+    expect(
+      chartInteractionIndexForAction(leftController.snapshot, firstBinding.actionId, rightFirst.id),
+    ).toBeUndefined();
+    expect(chartInteractionIndexForAction(leftController.snapshot, "first:same")).toBe(0);
+    expect(
+      chartInteractionIndexForAction(leftController.snapshot, "first:same", leftFirst.id),
+    ).toBeUndefined();
+    expect(
+      chartInteractionIndexForAction(
+        leftController.snapshot,
+        collectionActionIdForNode(undefined, "chart-point", "first:same", 0),
+        leftFirst.id,
+      ),
+    ).toBeUndefined();
   });
 
   it("uses one focus authority and publishes one consistent model replacement", () => {
@@ -339,7 +371,9 @@ describe("chart interaction", () => {
     });
 
     const published: (typeof controller.snapshot)[] = [];
+    const selectionPublished: (typeof controller.selectionController.snapshot)[] = [];
     controller.subscribe((snapshot) => published.push(snapshot));
+    controller.selectionController.subscribe((snapshot) => selectionPublished.push(snapshot));
     const replacement = normalizeChart([
       {
         id: "replacement",
@@ -359,6 +393,8 @@ describe("chart interaction", () => {
     });
 
     expect(published).toHaveLength(1);
+    expect(selectionPublished).toHaveLength(1);
+    expect(selectionPublished[0]?.items.map((item) => item.id)).toEqual(["new", "other"]);
     expect(published[0]?.model.model).toBe(replacement);
     expect(published[0]?.datums.map((datum) => datum.id)).toEqual(["new", "other"]);
     expect(published[0]).toMatchObject({
@@ -367,6 +403,43 @@ describe("chart interaction", () => {
       selectedId: "other",
       geometry: { height: 3, width: 12 },
     });
+  });
+
+  it("keeps reentrant model replacement and disposal snapshots atomic", () => {
+    const controller = new ChartInteractionController(model());
+    const middle = normalizeChart([
+      { id: "middle", kind: "line", points: [{ id: "middle", value: 2 }] },
+    ]);
+    const final = normalizeChart([
+      { id: "final", kind: "line", points: [{ id: "final", value: 3 }] },
+    ]);
+    const observed: string[] = [];
+    controller.subscribe((snapshot) =>
+      recordChartReplacement(controller, final, snapshot, observed),
+    );
+    controller.selectionController.subscribe((snapshot) =>
+      recordSelectionReplacement(controller, snapshot, observed),
+    );
+
+    controller.setModel(middle);
+
+    expect(observed).toEqual([
+      "chart:middle",
+      "selection:middle:middle",
+      "chart:final",
+      "selection:final:final",
+    ]);
+    expect(controller.snapshot.datums[0]?.id).toBe("final");
+    expect(controller.selectionController.snapshot.items[0]?.id).toBe("final");
+
+    const disposable = new ChartInteractionController(model());
+    const disposedSnapshots: string[] = [];
+    disposable.subscribe((snapshot) =>
+      disposeDuringPublication(disposable, snapshot, disposedSnapshots),
+    );
+    disposable.setModel(middle);
+    expect(disposedSnapshots).toEqual(["middle"]);
+    expect(disposable.selectionController.snapshot.items[0]?.id).toBe("middle");
   });
 
   it("keeps cell and paint tooltips anchored and translates host pointer coordinates", () => {
@@ -383,10 +456,20 @@ describe("chart interaction", () => {
       "missing tooltip bounds",
     );
 
-    const legacy = Chart({ id: "legacy", interaction: controller });
+    const legacy = Chart({
+      id: "legacy",
+      interaction: controller,
+      pointerOrigin: { x: 30, y: 10 },
+    });
     expect(anchoredSurfaceAction(legacy, false)).toBeUndefined();
-    expect(chartTooltipRect(legacy)).toMatchObject(tooltipBounds);
-    const cell = Chart({ id: "cell", forceCell: true, interaction: controller });
+    expect(chartTooltipAnchorName(legacy)).toBe("two");
+    expect(chartTooltipRect(legacy)).toMatchObject({ left: 0, top: 3 });
+    const cell = Chart({
+      id: "cell",
+      forceCell: true,
+      interaction: controller,
+      pointerOrigin: { x: 30, y: 10 },
+    });
     const surfaceAction = requireDefined(
       anchoredSurfaceAction(cell, true),
       "missing cell pointer action",
@@ -396,6 +479,7 @@ describe("chart interaction", () => {
       id: "paint",
       customPaint: CustomPaint({ node: customPaintNode() }),
       interaction: controller,
+      pointerOrigin: { x: 30, y: 10 },
     });
     expect(anchoredSurfaceAction(paint, true)).toBeDefined();
     expect(chartTooltipRect(paint)).toMatchObject(tooltipBounds);
@@ -414,6 +498,26 @@ describe("chart interaction", () => {
       },
     });
     expect(activated).toMatchObject({ ok: true, value: { datumId: "two", activated: true } });
+    expect(() => Chart({ interaction: controller, pointerOrigin: { x: 0, y: 0 } })).toThrow(
+      /pointerOrigin must match/u,
+    );
+  });
+
+  it("scopes id-less tooltip anchors across chart instances", () => {
+    const [left, right] = openTooltipControllers();
+    const first = idlessTooltipScene(left, right, 1n);
+    const firstAnchors = tooltipAnchorIds(first);
+
+    expect(firstAnchors).toHaveLength(2);
+    expect(new Set(firstAnchors).size).toBe(2);
+    expect(firstAnchors.every((id) => first.nodes.some((node) => node.id === id))).toBe(true);
+  });
+
+  it("keeps id-less tooltip anchors stable across fresh-props rerenders", () => {
+    const [left, right] = openTooltipControllers();
+    expect(tooltipAnchorIds(idlessTooltipScene(left, right, 1n))).toEqual(
+      tooltipAnchorIds(idlessTooltipScene(left, right, 2n)),
+    );
   });
 
   it("solves tooltip placement at every chart edge", () => {
@@ -437,6 +541,44 @@ describe("chart interaction", () => {
         .bounds,
     ).toMatchObject({ left: 6, top: 1 });
   });
+
+  it.each(["top-left", "top-right", "bottom-left", "bottom-right"])(
+    "places the %s tooltip inside a smaller offset chart",
+    (datumId) => {
+      const origin = { x: 3, y: 2 };
+      const controller = new ChartInteractionController(edgeModel(), {
+        height: 4,
+        margin: { bottom: 0, left: 0, right: 0, top: 0 },
+        pointerOrigin: origin,
+        tooltip: { maxWidth: 3, timing: { reducedMotion: true } },
+        width: 8,
+      });
+      controller.select(datumId);
+      controller.openTooltip();
+      const chart = Chart({
+        forceCell: true,
+        interaction: controller,
+        pointerOrigin: origin,
+      });
+      const offsetChart = View({
+        children: [
+          View({ style: { layout: { height: { kind: "cells", value: origin.y } } } }),
+          View({
+            children: [
+              View({ style: { layout: { width: { kind: "cells", value: origin.x } } } }),
+              chart,
+            ],
+            style: { layout: { direction: "row" } },
+          }),
+        ],
+      });
+      const bounds = requireDefined(controller.snapshot.tooltip.bounds, "missing edge bounds");
+
+      expect(chartTooltipRect(offsetChart, datumId, { columns: 11, rows: 6 })).toEqual(
+        offsetChartBounds(bounds, origin),
+      );
+    },
+  );
 });
 
 type LoweredScene = Extract<ReturnType<typeof lowerSemanticTree>, { readonly ok: true }>["value"];
@@ -534,17 +676,46 @@ function chartAnchor(x: number, y: number) {
   return { bottom: y, height: 1, left: x, right: x, top: y, width: 1 };
 }
 
-function chartTooltipRect(chart: UIElement) {
+function recordChartReplacement(
+  controller: ChartInteractionController,
+  final: ReturnType<typeof normalizeChart>,
+  snapshot: typeof controller.snapshot,
+  observed: string[],
+): void {
+  observed.push(`chart:${snapshot.datums[0]?.id ?? "empty"}`);
+  if (snapshot.datums[0]?.id === "middle") controller.setModel(final);
+}
+
+function recordSelectionReplacement(
+  controller: ChartInteractionController,
+  snapshot: typeof controller.selectionController.snapshot,
+  observed: string[],
+): void {
+  observed.push(
+    `selection:${snapshot.items[0]?.id ?? "empty"}:${controller.snapshot.datums[0]?.id ?? "empty"}`,
+  );
+}
+
+function disposeDuringPublication(
+  controller: ChartInteractionController,
+  snapshot: typeof controller.snapshot,
+  observed: string[],
+): void {
+  observed.push(snapshot.datums[0]?.id ?? "empty");
+  controller.dispose();
+}
+
+function chartTooltipRect(chart: UIElement, label = "two", viewport = { columns: 20, rows: 8 }) {
   const rendered = requireRender(
     renderNative(chart, {
       baseRevision: null,
       revision: 1n,
       sessionGeneration: 1n,
-      viewport: { columns: 20, rows: 8 },
+      viewport,
     }),
   );
   const tooltip = requireDefined(
-    rendered.scene.nodes.find((node) => node.semantics?.name === "two tooltip"),
+    rendered.scene.nodes.find((node) => node.semantics?.name === `${label} tooltip`),
     "missing chart tooltip",
   );
   const rect = requireDefined(
@@ -559,6 +730,94 @@ function chartTooltipRect(chart: UIElement) {
     top: rect.y,
     width: rect.width,
   };
+}
+
+function chartTooltipAnchorName(chart: UIElement): string | undefined {
+  const scene = requireScene(
+    lowerSemanticTree(chart, {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 8 },
+    }),
+  );
+  const overlay = requireDefined(
+    scene.nodes.find((node) => node.semantics?.name === "two tooltip"),
+    "missing chart tooltip overlay",
+  );
+  return scene.nodes.find((node) => node.id === overlay.anchorId)?.semantics?.name;
+}
+
+function offsetChartBounds(
+  bounds: NonNullable<ReturnType<typeof createChartTooltipState>["bounds"]>,
+  origin: Readonly<{ readonly x: number; readonly y: number }>,
+) {
+  return {
+    ...bounds,
+    bottom: bounds.bottom + origin.y,
+    left: bounds.left + origin.x,
+    right: bounds.right + origin.x,
+    top: bounds.top + origin.y,
+  };
+}
+
+function edgeModel() {
+  return normalizeChart([
+    {
+      id: "edges",
+      kind: "line",
+      points: [
+        { id: "top-left", x: 0, value: 1 },
+        { id: "top-right", x: 1, value: 1 },
+        { id: "bottom-left", x: 0, value: 0 },
+        { id: "bottom-right", x: 1, value: 0 },
+      ],
+    },
+  ]);
+}
+
+function idlessTooltipScene(
+  left: ChartInteractionController,
+  right: ChartInteractionController,
+  revision: bigint,
+): LoweredScene {
+  return requireScene(
+    lowerSemanticTree(
+      Stack({
+        children: [Chart({ interaction: left }), Chart({ forceCell: true, interaction: right })],
+      }),
+      {
+        baseRevision: revision === 1n ? null : revision - 1n,
+        revision,
+        sessionGeneration: 1n,
+        viewport: { columns: 40, rows: 16 },
+      },
+    ),
+  );
+}
+
+function openTooltipControllers(): readonly [
+  ChartInteractionController,
+  ChartInteractionController,
+] {
+  const options = {
+    height: 8,
+    tooltip: { timing: { reducedMotion: true } },
+    width: 20,
+  } as const;
+  const left = new ChartInteractionController(model(), options);
+  const right = new ChartInteractionController(model(), options);
+  left.select("two");
+  right.select("two");
+  left.openTooltip();
+  right.openTooltip();
+  return [left, right];
+}
+
+function tooltipAnchorIds(scene: LoweredScene): readonly string[] {
+  return scene.nodes
+    .filter((node) => node.semantics?.name === "two tooltip")
+    .flatMap((node) => (node.anchorId === undefined ? [] : [node.anchorId]));
 }
 
 function customPaintNode(): CustomPaintNode {
