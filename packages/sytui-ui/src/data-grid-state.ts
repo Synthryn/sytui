@@ -14,6 +14,7 @@ import type {
 } from "./data-grid-types.ts";
 import type { DataGridQuerySnapshot } from "./data-grid-resource.ts";
 import type { DataGridSource } from "./data-grid-source.ts";
+import type { VirtualizedListSelectionState } from "./virtualized-list-selection.ts";
 
 /** The two directions understood by both eager and source-backed grids. */
 export type DataGridSortDirection = "ascending" | "descending";
@@ -227,6 +228,7 @@ export interface DataGridRowsInputOptions {
   readonly materializedRows: number;
   readonly queryOffset: number | undefined;
   readonly renderCell: DataGridCellRenderer | undefined;
+  readonly selection: VirtualizedListSelectionState | undefined;
   readonly state: DataGridState;
 }
 
@@ -253,6 +255,7 @@ export function dataGridRowsInput(options: DataGridRowsInputOptions) {
     materializedRows: options.materializedRows,
     queryOffset: options.queryOffset,
     renderCell: options.renderCell,
+    selection: options.selection,
   };
 }
 

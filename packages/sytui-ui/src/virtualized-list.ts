@@ -57,7 +57,7 @@ import {
   type VirtualizedListController,
   type VirtualizedListKey,
   type VirtualizedListPartStyles,
-  type VirtualizedListSelectionState,
+  type VirtualizedListSelectionOptions,
 } from "./virtualized-list-selection.ts";
 
 /** Fixed style lengths stay within the shared style validator's cell bound. */
@@ -84,7 +84,8 @@ export type VirtualizedListRenderItem<Item> = (
 ) => UIChild;
 
 /** Options shared by the pure component and its stateful factory. */
-export interface VirtualizedListOptions<Item> extends UICommonProps {
+export interface VirtualizedListOptions<Item>
+  extends UICommonProps, VirtualizedListSelectionOptions {
   readonly source: VirtualListDataSource<Item>;
   readonly viewport: VirtualListViewport;
   readonly renderItem: VirtualizedListRenderItem<Item>;
@@ -92,8 +93,6 @@ export interface VirtualizedListOptions<Item> extends UICommonProps {
   readonly overscan?: number;
   /** Fixed terminal-cell height shared by every logical row. */
   readonly rowHeight?: number;
-  /** Stable selection IDs; matched without enumerating the source. */
-  readonly selection?: VirtualizedListSelectionState | SelectionController;
   /** Optional stable-ID selection controller. */
   readonly selectionController?: SelectionController;
   /** Controlled selection identity fields. */
