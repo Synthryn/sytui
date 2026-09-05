@@ -10,7 +10,12 @@ import {
 } from "../../../scripts/packaged-closure.mjs";
 
 const execFileAsync = promisify(execFile);
-const npmInvocation = resolveNpmInvocation();
+const npmInvocation = resolveNpmInvocation({
+  execPath:
+    process.platform === "win32" && typeof process.versions.bun === "string"
+      ? process.env.npm_node_execpath
+      : process.execPath,
+});
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packageNames = ["@sytui/spec", "@sytui/core", "@sytui/host-node"];
 
