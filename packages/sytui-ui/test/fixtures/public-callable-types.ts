@@ -2,10 +2,14 @@ import {
   Button,
   Chart,
   CommandPalette,
+  DataGrid,
   Editor,
   Panel,
   Text,
   createActionRegistry,
+  dataGridColumnIdForAction,
+  type DataGridColumnDefinition,
+  type DataGridColumnState,
 } from "../../dist/index.js";
 
 Button({ label: "Open", commandId: "open" });
@@ -19,6 +23,32 @@ CommandPalette({
 });
 Panel({ label: "status", children: Text({ text: "ready" }) });
 Editor({ label: "message", value: "draft" });
+
+const gridColumns: readonly DataGridColumnDefinition[] = [
+  { id: "name", label: "Name", width: "content", resizable: true },
+  { id: "state", label: "State", width: "flex" },
+];
+const gridState: DataGridColumnState = {
+  kind: "data-grid-column-state",
+  order: ["state", "name"],
+  visibility: {},
+  widths: {},
+  pinning: {},
+};
+DataGrid({
+  columns: gridColumns,
+  rows: [{ id: "build", cells: ["build", "ready"] }],
+  columnState: gridState,
+});
+dataGridColumnIdForAction(
+  {
+    nodeId: "1",
+    actionId: "2",
+    commandId: "data-grid.column.resize",
+    inputRoute: "programmatic",
+  },
+  gridColumns,
+);
 
 // @ts-expect-error Exported component callables reject misspelled literal keys.
 Button({ label: "Open", commmandId: "open" });

@@ -34,6 +34,9 @@ export function boundedUIKey(value: UIPropValue, label: string): string {
   if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") {
     throw new SemanticInputError(`${label} must be a bounded UI key`);
   }
+  if (typeof value === "number" && !Number.isSafeInteger(value)) {
+    throw new SemanticInputError(`${label} must be a bounded UI key`);
+  }
   const key = String(value);
   if (key.length === 0 || key.length > 128) {
     throw new SemanticInputError(`${label} must be a bounded UI key`);
