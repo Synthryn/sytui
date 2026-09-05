@@ -514,7 +514,7 @@ function renderShowcase(
     sidebarCloseCommandId: "showcase.drawer.close",
     statusBar: renderStatusBar(state, columns),
     children: renderMain(state, controllers, displayNameRef, columns),
-    className: cx("col bg-canvas fg-text", columns < 40 && "overflow-clip"),
+    className: cx("col fg-text", !state.drawerOpen && "bg-canvas", columns < 40 && "overflow-clip"),
   });
 }
 
