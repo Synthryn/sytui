@@ -334,7 +334,12 @@ function sourceFiles(root) {
       if (entry.isSymbolicLink()) {
         throw new Error(`cannot inspect removal inventory symlink: ${relativePath(root, path)}`);
       }
-      if (GENERATED_OR_EXTERNAL_DIRECTORIES.has(entry.name)) continue;
+      if (
+        GENERATED_OR_EXTERNAL_DIRECTORIES.has(entry.name) ||
+        (directory === root && entry.name === ".worktrees" && entry.isDirectory())
+      ) {
+        continue;
+      }
       if (entry.isDirectory()) {
         visit(path);
       } else if (TEXT_FILE.test(entry.name) && !PRIVATE_PROCESS_FILES.has(entry.name)) {
