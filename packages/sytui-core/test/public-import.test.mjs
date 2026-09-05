@@ -10,6 +10,7 @@ const PUBLIC_FACTORIES = Object.freeze([
   "createCustomPainter",
   "createCustomPaintRegistry",
   "createCustomPaintPainter",
+  "createPixelSurface",
   "createSemanticHost",
   "createStyleCompiler",
   "compileKeymap",

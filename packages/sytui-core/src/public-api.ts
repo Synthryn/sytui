@@ -238,6 +238,35 @@ export type {
   CellSurfaceFrame,
   CellSurfaceOptions,
 } from "./cell-surface.ts";
+export {
+  createPixelSurface,
+  CURRENT_PIXEL_SURFACE_REVISION,
+  MAX_PIXEL_SURFACE_BYTES,
+  MAX_PIXEL_SURFACE_DIMENSION,
+  MAX_PIXEL_SURFACE_PIXELS,
+  MAX_PIXEL_SURFACE_SEMANTIC_BYTES,
+  MAX_PIXEL_SURFACE_SOURCE_ORDER,
+  MAX_PIXEL_SURFACE_UPDATES_PER_SECOND,
+  PIXEL_SURFACE_CONTRACT_ID,
+  PIXEL_SURFACE_FORMAT,
+  RGBA8_BYTES_PER_PIXEL,
+} from "./pixel-surface.ts";
+export type {
+  PixelSurface,
+  PixelSurfaceAdmission,
+  PixelSurfaceAdmissionOptions,
+  PixelSurfaceCapabilityName,
+  PixelSurfaceCapabilityWitness,
+  PixelSurfaceDisposalReceipt,
+  PixelSurfaceFormat,
+  PixelSurfaceNativeAdmission,
+  PixelSurfaceNativeRaster,
+  PixelSurfaceNativeRequest,
+  PixelSurfaceOptions,
+  PixelSurfaceReplacement,
+  PixelSurfaceResourceIdentity,
+  PixelSurfaceSemanticSource,
+} from "./pixel-surface.ts";
 export type {
   SceneRenderCommandTarget,
   SceneRenderInteraction,

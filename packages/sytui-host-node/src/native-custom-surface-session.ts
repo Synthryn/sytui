@@ -4,6 +4,7 @@ import {
 } from "@sytui/core/_private/custom-surface";
 
 import {
+  bindNativeCustomSurfaceSession,
   isNativeCustomSurfaceRenderRequest,
   nativeCustomSurfaceReceiptOperation,
   nativeCustomSurfaceRequestDescriptor,
@@ -139,6 +140,29 @@ export function nativeCustomSurfaceSessionAdapter(
       return receipt;
     },
   });
+}
+
+export function nativeSurfaceAdapter(
+  session: object,
+  value: NativeSessionValue,
+  artifactPath: string,
+  isDisposed: () => boolean,
+  invalidNativeArtifact: NativeArtifactFailure,
+  disposedError: NativeDisposedError,
+  registerSession: (identity: object) => void,
+): void {
+  const sessionIdentity = Object.freeze({});
+  const adapter = nativeCustomSurfaceSessionAdapter(
+    value.render_custom_surface ?? value.renderCustomSurface,
+    value,
+    artifactPath,
+    sessionIdentity,
+    isDisposed,
+    invalidNativeArtifact,
+    disposedError,
+  );
+  registerSession(sessionIdentity);
+  if (adapter !== undefined) bindNativeCustomSurfaceSession(session, adapter);
 }
 
 function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {

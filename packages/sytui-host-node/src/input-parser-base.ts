@@ -22,7 +22,10 @@ import {
   INPUT_REMAINDER,
   normalizeLimits,
   inputRemainderByteLength,
+  isPrefix,
   prependInputBytes,
+  PASTE_END,
+  sameBytes,
   takeInputBytes,
   toInputRemainder,
   utf8ByteLength,
@@ -70,6 +73,12 @@ interface TimeoutRecovery {
   remainingBytes: number;
   x10Candidate: boolean;
   x10RemainingBytes: number;
+}
+
+interface PasteRecovery {
+  remainingBytes: number;
+  candidate: number[];
+  expiresAt: number;
 }
 
 class FeedResultArray extends Array<InputParserEvent> implements InputParserFeedResult {
@@ -123,6 +132,7 @@ export abstract class InputParserBase {
   protected compositionActive = false;
   protected quarantinedBytes = 0;
   protected timeoutRecovery: TimeoutRecovery | null = null;
+  protected pasteRecovery: PasteRecovery | null = null;
   protected eventLimitReached = false;
   protected events: MutableEventList = [];
   protected pendingEvents: MutableEventList = [];
@@ -159,8 +169,10 @@ export abstract class InputParserBase {
     const source = toInputRemainder(input);
     const timestamp = this.prepareTimestamp(options.atMs);
     if (timestamp === undefined) return this.finishEvents(0, source);
+    this.expirePasteRecovery(timestamp);
     const routeGeneration = options.routeGeneration ?? this.routeGeneration;
     if (routeGeneration !== this.routeGeneration) {
+      this.consumePasteRecoveryFromRemainder(source);
       this.quarantinedBytes = boundedAdd(
         this.quarantinedBytes,
         inputRemainderByteLength(source, this.parserLimits.maxInputBytes),
@@ -242,7 +254,7 @@ export abstract class InputParserBase {
       return this.finishEvents();
     }
     this.flushText();
-    this.abortPending();
+    this.abortPendingWithRecovery(timestamp);
     this.emitCompositionCancel();
     this.text = "";
     this.textBytes = 0;
@@ -267,6 +279,7 @@ export abstract class InputParserBase {
       return this.finishEvents();
     }
     this.flushText();
+    this.abortPendingWithRecovery(timestamp);
     this.pushEvent({
       type: "resize",
       columns,
@@ -348,7 +361,7 @@ export abstract class InputParserBase {
     const timestamp = this.prepareTimestamp(atMs);
     if (timestamp === undefined) return this.finishEvents();
     this.flushText();
-    this.abortPending();
+    this.abortPendingWithRecovery(timestamp);
     this.emitCompositionCancel();
     return this.finishEvents();
   }
@@ -404,7 +417,7 @@ export abstract class InputParserBase {
       return this.finishEvents();
     }
     this.flushText();
-    this.abortPending();
+    this.abortPendingWithRecovery(timestamp);
     this.pushEvent({
       type: "mouse",
       routeGeneration: this.routeGeneration,
@@ -480,7 +493,7 @@ export abstract class InputParserBase {
       return this.finishEvents();
     }
     this.flushText();
-    this.abortPending();
+    this.abortPendingWithRecovery(timestamp);
     this.pushEvent({
       type: "text",
       text: preedit,
@@ -526,7 +539,10 @@ export abstract class InputParserBase {
       return this.finishEvents();
     }
     this.flushText();
-    if (signal === "suspend") this.emitCompositionCancel();
+    this.abortPendingWithRecovery(timestamp);
+    if (signal === "suspend") {
+      this.emitCompositionCancel();
+    }
     this.pushEvent({ type: "signal", signal, routeGeneration: this.routeGeneration });
     return this.finishEvents();
   }
@@ -554,7 +570,7 @@ export abstract class InputParserBase {
   }
 
   reset(): void {
-    this.abortPending();
+    this.abortPendingWithRecovery(this.lastTimestamp);
     this.text = "";
     this.textBytes = 0;
     this.quarantinedBytes = 0;
@@ -609,6 +625,7 @@ export abstract class InputParserBase {
   }
 
   protected checkTimeout(timestamp: number): void {
+    this.expirePasteRecovery(timestamp);
     const startedAt = this.sequenceStartedAt;
     if (startedAt === undefined || timestamp - startedAt < this.parserLimits.sequenceTimeoutMs)
       return;
@@ -636,7 +653,9 @@ export abstract class InputParserBase {
       [this.state],
       "discard the stale sequence and retry the input",
     );
+    const paste = this.state === "paste" || this.state === "paste-discard";
     this.abortPending();
+    if (paste) this.armPasteRecovery(timestamp);
     if (timedOutState === "csi") {
       this.timeoutRecovery = {
         remainingBytes: Math.min(this.parserLimits.maxSequenceBytes, this.parserLimits.maxCsiBytes),
@@ -695,6 +714,53 @@ export abstract class InputParserBase {
 
   protected clearTimeoutRecovery(): void {
     this.timeoutRecovery = null;
+  }
+
+  protected abortPendingWithRecovery(atMs: number): void {
+    const paste = this.state === "paste" || this.state === "paste-discard";
+    this.abortPending();
+    if (paste) this.armPasteRecovery(atMs);
+  }
+
+  private armPasteRecovery(atMs: number): void {
+    this.pasteRecovery = {
+      remainingBytes: this.parserLimits.maxPasteBytes + PASTE_END.length,
+      candidate: [],
+      expiresAt: atMs + this.parserLimits.sequenceTimeoutMs,
+    };
+  }
+
+  private expirePasteRecovery(timestamp: number): void {
+    if (this.pasteRecovery !== null && timestamp >= this.pasteRecovery.expiresAt) {
+      this.pasteRecovery = null;
+    }
+  }
+
+  protected consumePasteRecoveryByte(byte: number, timestamp: number, account = true): boolean {
+    this.expirePasteRecovery(timestamp);
+    const recovery = this.pasteRecovery;
+    if (recovery === null) return false;
+    recovery.remainingBytes -= 1;
+    if (account) this.quarantinedBytes = boundedAdd(this.quarantinedBytes, 1);
+    recovery.candidate.push(byte);
+    if (sameBytes(recovery.candidate, PASTE_END)) {
+      this.pasteRecovery = null;
+      return true;
+    }
+    while (recovery.candidate.length > 0 && !isPrefix(recovery.candidate, PASTE_END)) {
+      recovery.candidate.shift();
+    }
+    if (recovery.remainingBytes <= 0) this.pasteRecovery = null;
+    return true;
+  }
+
+  private consumePasteRecoveryFromRemainder(source: InputRemainder): void {
+    if (this.pasteRecovery === null) return;
+    const admitted = takeInputBytes(source, this.parserLimits.maxInputBytes);
+    for (const byte of admitted.bytes) {
+      if (this.pasteRecovery === null) break;
+      this.consumePasteRecoveryByte(byte, this.lastTimestamp, false);
+    }
   }
 
   protected emitError(

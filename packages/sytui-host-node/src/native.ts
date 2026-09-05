@@ -5,14 +5,15 @@ import { nativeAppliedCommit, nativeCommitAcknowledgement } from "./native-commi
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
 import { nativeInputDrain, nativeInputFeedAcknowledgement } from "./native-input.ts";
-import { bindNativeCustomSurfaceSession } from "./native-custom-surface-private.ts";
 import { bindNativePaintSession } from "./native-custom-paint-session.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
-import { nativeCustomSurfaceSessionAdapter } from "./native-custom-surface-session.ts";
+import { nativeSurfaceAdapter } from "./native-custom-surface-session.ts";
+import { recoverNativePixelSurfaceSession } from "./native-pixel-surface-private.ts";
+import { bindNativePixelSurfaceSession } from "./native-pixel-surface-session.ts";
 import { nativeOptionalOutputMethods } from "./native-output-session.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
 import {
@@ -45,7 +46,6 @@ import type {
   InputParserSignal,
 } from "./input-parser-types.ts";
 export type { NativeBinding } from "./native-session-types.ts";
-
 const LOADED_NATIVE_SESSION_IDENTITIES = new WeakSet<object>();
 
 /** Return true only for handles created by this loaded native adapter. */
@@ -639,24 +639,6 @@ function nativeOptionalFailedCommitMethods(
   };
 }
 
-function nativeSurfaceAdapter(
-  value: NativeSessionValue,
-  artifactPath: string,
-  isDisposed: () => boolean,
-) {
-  const sessionIdentity = Object.freeze({});
-  const adapter = nativeCustomSurfaceSessionAdapter(
-    value.render_custom_surface ?? value.renderCustomSurface,
-    value,
-    artifactPath,
-    sessionIdentity,
-    isDisposed,
-    invalidNativeArtifact,
-    nativeCustomSurfaceDisposedError,
-  );
-  registerCustomSurfaceNativeSession(sessionIdentity);
-  return adapter;
-}
 function nativeOptionalAppliedCommit(
   value: unknown,
   session: NativeSessionValue,
@@ -692,6 +674,7 @@ function nativeRequiredSessionMethods(
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   state: NativeSessionState,
+  recoverPixelSurface: () => void,
 ): NativeRequiredSessionMethods {
   const dispose = value.dispose;
   const isDisposed = value.isDisposed;
@@ -707,10 +690,12 @@ function nativeRequiredSessionMethods(
   const lastFrameRevision = value.lastFrameRevision;
   return {
     dispose: guardedNativeMethod<[], void>(receiverGuard, () => {
+      recoverPixelSurface();
       dispose.call(value);
       state.disposed = true;
     }),
     close: guardedNativeMethod<[], void>(receiverGuard, () => {
+      recoverPixelSurface();
       dispose.call(value);
       state.disposed = true;
     }),
@@ -794,7 +779,9 @@ export function nativeSessionHandle(
   };
   const createdHandle: NativeSessionHandle = {
     ...nativeOptionalSessionMethods(value, artifactPath, receiverGuard),
-    ...nativeRequiredSessionMethods(value, artifactPath, receiverGuard, state),
+    ...nativeRequiredSessionMethods(value, artifactPath, receiverGuard, state, () =>
+      recoverNativePixelSurfaceSession(handle),
+    ),
     diagnostics(this: NativeSessionHandle): NativeSessionDiagnostics {
       receiverGuard(this);
       if (state.disposed || this.isDisposed()) {
@@ -827,11 +814,24 @@ export function nativeSessionHandle(
     },
   };
   handle = createdHandle;
-  const customSurfaceAdapter = nativeSurfaceAdapter(value, artifactPath, () => state.disposed);
-  if (customSurfaceAdapter !== undefined) {
-    bindNativeCustomSurfaceSession(createdHandle, customSurfaceAdapter);
-  }
+  nativeSurfaceAdapter(
+    createdHandle,
+    value,
+    artifactPath,
+    () => state.disposed,
+    invalidNativeArtifact,
+    nativeCustomSurfaceDisposedError,
+    registerCustomSurfaceNativeSession,
+  );
   bindNativePaintSession(createdHandle, value, artifactPath, () => state.disposed);
+  bindNativePixelSurfaceSession(
+    createdHandle,
+    value,
+    artifactPath,
+    () => state.disposed,
+    invalidNativeArtifact,
+    nativeCustomSurfaceDisposedError,
+  );
   LOADED_NATIVE_SESSION_IDENTITIES.add(createdHandle);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);
 }

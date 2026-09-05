@@ -184,6 +184,7 @@ describe("TextInputController editor movement and history", () => {
     command(controller, "input.select-right");
     expect(controller.snapshot.selectedText).toBe("A");
     command(controller, "input.insert", "x");
+    expect(controller.paste("x")).toMatchObject({ ok: true, value: { value: "A😀B" } });
     expect(controller.snapshot).toMatchObject({ value: "A😀B", selectedText: "A" });
     expect(controller.copy()).toEqual({ ok: true, value: "A" });
 
@@ -204,6 +205,7 @@ describe("TextInputController editor movement and history", () => {
     command(controller, "input.focus");
     command(controller, "input.insert", "x");
     command(controller, "input.select-all");
+    expect(controller.paste("x")).toMatchObject({ ok: true, value: { value: "draft" } });
     expect(controller.snapshot).toBe(before);
     expect(controller.setValue("updated")).toMatchObject({ ok: true });
     expect(controller.snapshot).toMatchObject({ value: "updated", disabled: true });
@@ -244,6 +246,50 @@ describe("TextInputController editor movement and history", () => {
       canUndo: true,
       canRedo: false,
     });
+  });
+
+  it("replaces complete Unicode selections with one undo and a collapsed caret", () => {
+    const cases = [
+      { value: "ae\u0301b", start: 1, end: 3, replacement: "\u0301", expected: "a\u0301b" },
+      {
+        value: "x👨‍👩‍👧‍👦y",
+        start: 1,
+        end: "x👨‍👩‍👧‍👦".length,
+        replacement: "X",
+        expected: "xXy",
+      },
+      {
+        value: "x🇦🇧🇨y",
+        start: 1,
+        end: "x🇦🇧".length,
+        replacement: "🇨",
+        expected: "x🇨🇨y",
+      },
+    ] as const;
+
+    for (const { value, start, end, replacement, expected } of cases) {
+      const controller = new TextInputController({ value });
+      expect(controller.setSelection(start, end)).toMatchObject({ ok: true });
+      expect(controller.paste(replacement)).toMatchObject({
+        ok: true,
+        value: { canUndo: true },
+      });
+      expect(controller.snapshot.value).toBe(expected);
+      expect(controller.snapshot.selectionStart).toBe(controller.snapshot.selectionEnd);
+      expect(controller.undo()).toMatchObject({ ok: true });
+      expect(controller.snapshot).toMatchObject({
+        value,
+        selectionStart: start,
+        selectionEnd: end,
+      });
+    }
+
+    const family = new TextInputController({ value: "x👨‍👩‍👧‍👦y" });
+    expect(family.setSelection(2, 3)).toMatchObject({ ok: false });
+    const combining = new TextInputController({ value: "xe\u0301y" });
+    expect(combining.setSelection(2, 3)).toMatchObject({ ok: false });
+    const regional = new TextInputController({ value: "x🇦🇧y" });
+    expect(regional.setSelection(2, 3)).toMatchObject({ ok: false });
   });
 
   it("exposes selected graphemes for a framework-neutral copy adapter", () => {

@@ -364,6 +364,7 @@ pub struct InputParser {
     last_timestamp: u64,
     quarantined_bytes: usize,
     timeout_recovery: Option<TimeoutRecovery>,
+    paste_recovery: Option<PasteRecovery>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -371,6 +372,13 @@ struct TimeoutRecovery {
     remaining_bytes: usize,
     x10_candidate: bool,
     x10_remaining_bytes: usize,
+}
+
+#[derive(Clone, Debug)]
+struct PasteRecovery {
+    remaining_bytes: usize,
+    candidate: Vec<u8>,
+    expires_at: u64,
 }
 
 impl Default for InputParser {
@@ -406,6 +414,7 @@ impl InputParser {
             last_timestamp: 0,
             quarantined_bytes: 0,
             timeout_recovery: None,
+            paste_recovery: None,
         }
     }
 
@@ -439,6 +448,7 @@ impl InputParser {
             last_timestamp: 0,
             quarantined_bytes: 0,
             timeout_recovery: None,
+            paste_recovery: None,
         })
     }
 
@@ -516,7 +526,7 @@ impl InputParser {
 
     /// Discard a partial record after cancellation.
     pub fn clear(&mut self) {
-        self.abort_pending();
+        self.abort_pending_with_recovery(self.last_timestamp);
         self.timeout_recovery = None;
         self.text.clear();
         self.text_bytes = 0;
@@ -610,6 +620,7 @@ impl InputParser {
             || route_generation != self.route_generation
         {
             let mut events = Vec::new();
+            self.consume_paste_recovery_bytes(bytes, at_ms, false);
             self.quarantined_bytes =
                 self.quarantined_bytes.saturating_add(bytes.len().min(self.limits.max_input_bytes));
             self.emit_error(
@@ -691,7 +702,7 @@ impl InputParser {
             return events;
         }
         self.flush_text(&mut events);
-        self.abort_pending();
+        self.abort_pending_with_recovery(at_ms);
         self.timeout_recovery = None;
         self.emit_composition_cancel(&mut events);
         self.session_generation = self.session_generation.saturating_add(1);
@@ -728,6 +739,7 @@ impl InputParser {
         } else {
             self.last_timestamp = at_ms;
             self.flush_text(&mut events);
+            self.abort_pending_with_recovery(at_ms);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
             // Keep the resize record's provenance, then fence replies emitted
             // after the viewport changes under the next generation.
@@ -753,6 +765,7 @@ impl InputParser {
         }
         self.last_timestamp = at_ms;
         self.flush_text(&mut events);
+        self.abort_pending_with_recovery(at_ms);
         if signal == TerminalSignal::Suspend {
             self.emit_composition_cancel(&mut events);
         }
@@ -815,7 +828,7 @@ impl InputParser {
             return events;
         }
         self.flush_text(&mut events);
-        self.abort_pending();
+        self.abort_pending_with_recovery(at_ms);
         self.timeout_recovery = None;
         self.emit(
             &mut events,
@@ -860,7 +873,7 @@ impl InputParser {
 
     /// Reset parser state and quarantine accounting.
     pub fn reset(&mut self) {
-        self.abort_pending();
+        self.abort_pending_with_recovery(self.last_timestamp);
         self.text.clear();
         self.text_bytes = 0;
         self.quarantined_bytes = 0;
@@ -875,6 +888,9 @@ impl InputParser {
         timestamp: u64,
         events: &mut Vec<TerminalInputEvent>,
     ) -> bool {
+        if self.consume_paste_recovery_byte(byte, timestamp, true) {
+            return true;
+        }
         if self.consume_timeout_recovery(byte) {
             return true;
         }
@@ -1740,6 +1756,7 @@ impl InputParser {
         self.utf8_expected = 0;
     }
     fn check_timeout(&mut self, timestamp: u64, events: &mut Vec<TerminalInputEvent>) {
+        self.expire_paste_recovery(timestamp);
         let Some(started) = self.sequence_started_at else { return };
         if timestamp.saturating_sub(started) < self.limits.sequence_timeout_ms {
             return;
@@ -1761,7 +1778,15 @@ impl InputParser {
             format!("{:?}", self.state),
             "discard the stale sequence and retry the input",
         );
+        let paste = matches!(self.state, InputParserState::Paste | InputParserState::PasteDiscard);
         self.abort_pending();
+        if paste {
+            self.paste_recovery = Some(PasteRecovery {
+                remaining_bytes: self.limits.max_paste_bytes.saturating_add(PASTE_END_BYTES.len()),
+                candidate: Vec::new(),
+                expires_at: timestamp.saturating_add(self.limits.sequence_timeout_ms),
+            });
+        }
         if timed_out_state == InputParserState::Csi {
             self.timeout_recovery = Some(TimeoutRecovery {
                 remaining_bytes: self.limits.max_sequence_bytes.min(self.limits.max_csi_bytes),
@@ -1806,6 +1831,56 @@ impl InputParser {
         self.quarantined_bytes = self.quarantined_bytes.saturating_add(1);
         self.timeout_recovery = (byte < 0x40 && recovery.remaining_bytes > 0).then_some(recovery);
         true
+    }
+
+    fn abort_pending_with_recovery(&mut self, at_ms: u64) {
+        let paste = matches!(self.state, InputParserState::Paste | InputParserState::PasteDiscard);
+        self.abort_pending();
+        if paste {
+            self.paste_recovery = Some(PasteRecovery {
+                remaining_bytes: self.limits.max_paste_bytes.saturating_add(PASTE_END_BYTES.len()),
+                candidate: Vec::new(),
+                expires_at: at_ms.saturating_add(self.limits.sequence_timeout_ms),
+            });
+        }
+    }
+
+    fn expire_paste_recovery(&mut self, timestamp: u64) {
+        if self.paste_recovery.as_ref().is_some_and(|recovery| timestamp >= recovery.expires_at) {
+            self.paste_recovery = None;
+        }
+    }
+
+    fn consume_paste_recovery_byte(&mut self, byte: u8, timestamp: u64, account: bool) -> bool {
+        self.expire_paste_recovery(timestamp);
+        if self.paste_recovery.is_none() {
+            return false;
+        }
+        if account {
+            self.quarantined_bytes = self.quarantined_bytes.saturating_add(1);
+        }
+        let Some(recovery) = self.paste_recovery.as_mut() else { return false };
+        recovery.remaining_bytes = recovery.remaining_bytes.saturating_sub(1);
+        recovery.candidate.push(byte);
+        if recovery.candidate == PASTE_END_BYTES {
+            self.paste_recovery = None;
+            return true;
+        }
+        while !recovery.candidate.is_empty() && !is_prefix(&recovery.candidate, PASTE_END_BYTES) {
+            recovery.candidate.remove(0);
+        }
+        if recovery.remaining_bytes == 0 {
+            self.paste_recovery = None;
+        }
+        true
+    }
+
+    fn consume_paste_recovery_bytes(&mut self, bytes: &[u8], timestamp: u64, account: bool) {
+        for byte in bytes.iter().take(self.limits.max_input_bytes) {
+            if !self.consume_paste_recovery_byte(*byte, timestamp, account) {
+                break;
+            }
+        }
     }
 }
 
@@ -2394,5 +2469,198 @@ mod tests {
         let signal = parser.signal(TerminalSignal::Suspend, 3);
         assert!(matches!(signal[0].event, InputEvent::Signal(TerminalSignal::Suspend)));
         assert_eq!(resize[0].route_generation, "next");
+    }
+
+    #[test]
+    fn bracketed_paste_is_opaque_split_stable_and_exactly_once() {
+        let input = "\x1b[200~A\n\x1b[I👩‍💻e\u{301}\x1b[201~";
+        let mut parser = InputParser::new();
+        let result = parser.feed(input.as_bytes(), 1);
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }]
+                if text == "A\n\x1b[I👩‍💻e\u{301}"
+        ));
+        assert_eq!(parser.state(), InputParserState::Ground);
+
+        let mut split = InputParser::new();
+        let mut events = Vec::new();
+        for (index, byte) in input.as_bytes().iter().enumerate() {
+            events.extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
+        }
+        assert_eq!(events, result.events);
+    }
+
+    #[test]
+    fn malformed_and_oversized_paste_are_bounded_and_recover() {
+        let mut malformed = InputParser::new();
+        let malformed_bytes =
+            [b'\x1b', b'[', b'2', b'0', b'0', b'~', 0xff, b'\x1b', b'[', b'2', b'0', b'1', b'~'];
+        let malformed_result = malformed.feed(&malformed_bytes, 1);
+        assert!(matches!(
+            malformed_result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::MalformedUtf8,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(malformed.state(), InputParserState::Ground);
+        assert!(matches!(
+            malformed.feed(b"next", 2).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
+        ));
+
+        let mut oversized = InputParser::with_limits(InputParserLimits {
+            max_paste_bytes: 3,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        let oversized_result = oversized.feed(b"\x1b[200~abcd\x1b[201~", 1);
+        assert!(matches!(
+            oversized_result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::LimitExceeded,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(oversized.state(), InputParserState::Ground);
+        assert!(matches!(
+            oversized.feed(b"next", 2).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
+        ));
+    }
+
+    #[test]
+    fn interrupted_paste_clears_on_timeout_and_route_change() {
+        let mut timed_out = InputParser::with_limits(InputParserLimits {
+            sequence_timeout_ms: 10,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        assert!(timed_out.feed(b"\x1b[200~partial", 1).events.is_empty());
+        assert!(matches!(
+            timed_out.advance(11).as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::SequenceTimeout,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(timed_out.state(), InputParserState::Ground);
+        assert!(matches!(
+            timed_out.feed_with_route(b"stale\x1b[201~", 12, "0").events.as_slice(),
+            []
+        ));
+        assert!(matches!(
+            timed_out.feed(b"next", 13).events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "next"
+        ));
+
+        let mut routed = InputParser::new();
+        assert!(routed.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(routed.begin_route("next", 2).is_empty());
+        assert!(routed.feed_with_route(b"\x1b[201~", 3, "next").events.is_empty());
+        assert!(matches!(
+            routed
+                .feed_with_route(b"\x1b[200~new\x1b[201~", 4, "next")
+                .events
+                .as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == "new"
+        ));
+
+        let mut stale_route = InputParser::new();
+        assert!(stale_route.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(stale_route.begin_route("new", 2).is_empty());
+        assert!(matches!(
+            stale_route.feed_with_route(b"\x1b[201~", 3, "old").events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::RouteTailQuarantined,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert!(matches!(
+            stale_route.feed_with_route(b"fresh", 4, "new").events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
+        ));
+
+        let mut current_route = InputParser::new();
+        assert!(current_route.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(current_route.begin_route("new", 2).is_empty());
+        assert!(current_route.feed_with_route(b"stale", 3, "new").events.is_empty());
+        assert!(current_route.feed_with_route(b"\x1b[201~", 4, "new").events.is_empty());
+        assert!(matches!(
+            current_route.feed_with_route(b"fresh", 5, "new").events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
+        ));
+    }
+
+    #[test]
+    fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
+        for operation in 0..5 {
+            let mut parser = InputParser::new();
+            assert!(parser.feed(b"\x1b[200~old", 1).events.is_empty());
+            match operation {
+                0 => {
+                    let _ = parser.composition(CompositionPhase::Cancel, "", 0, 2);
+                }
+                1 => assert!(matches!(
+                    parser.signal(TerminalSignal::Suspend, 2).as_slice(),
+                    [TerminalInputEvent { event: InputEvent::Signal(TerminalSignal::Suspend), .. }]
+                )),
+                2 => {
+                    assert!(matches!(
+                        parser.signal(TerminalSignal::Interrupt, 2).as_slice(),
+                        [TerminalInputEvent {
+                            event: InputEvent::Signal(TerminalSignal::Interrupt),
+                            ..
+                        }]
+                    ));
+                }
+                3 => parser.reset(),
+                _ => assert!(matches!(
+                    parser.resize(80, 24, 2).as_slice(),
+                    [TerminalInputEvent { event: InputEvent::Resize(_), .. }]
+                )),
+            }
+            let route = parser.route_generation().to_owned();
+            assert!(parser.feed_with_route(b"stale\x1b[201~", 3, &route).events.is_empty());
+            assert!(matches!(
+                parser.feed(b"fresh", 4).events.as_slice(),
+                [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
+            ));
+        }
+
+        let mut expiring = InputParser::with_limits(InputParserLimits {
+            sequence_timeout_ms: 10,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        assert!(expiring.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(matches!(
+            expiring.advance(11).as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::SequenceTimeout,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert!(expiring.advance(22).is_empty());
+        assert!(matches!(
+            expiring.feed_with_route(b"fresh", 23, "0").events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
+        ));
     }
 }

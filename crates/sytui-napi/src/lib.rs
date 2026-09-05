@@ -7,11 +7,13 @@
 mod custom_paint;
 mod custom_surface;
 mod error;
+mod pixel_surface;
 mod session;
 mod style_registry;
 mod terminal;
 
-use napi::bindgen_prelude::{Buffer, Function, Object};
+use napi::Env;
+use napi::bindgen_prelude::{Buffer, ExternalRef, Function, Object};
 use napi_derive::napi;
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_engine::{
@@ -35,6 +37,10 @@ pub use custom_surface::{
     NativeCustomSurfaceSpan, NativeCustomSurfaceStyle,
 };
 pub use error::{BindingError, BindingErrorKind, BindingResult};
+use pixel_surface::{
+    NativePixelSurfaceAdmission, NativePixelSurfaceAdmissionOutput, NativePixelSurfaceCapability,
+    NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,
+};
 pub use session::NativeSession;
 use session::{CommitContext, NativeOutputChunkData, SemanticEvent};
 #[cfg(test)]
@@ -1356,6 +1362,76 @@ impl NativeSession {
             .and_then(|output| native_custom_surface_output(output).map_err(napi::Error::from))
     }
 
+    /// Returns the native Kitty pixel-surface capability witness.
+    #[napi]
+    pub fn pixel_surface_capability(&self) -> napi::Result<NativePixelSurfaceCapability> {
+        self.pixel_surface_capability_handle().map_err(Into::into)
+    }
+
+    /// Returns the aggregate native pixel-surface resident-byte limit.
+    #[napi]
+    pub fn pixel_surface_max_resident_bytes(&self) -> napi::Result<u32> {
+        self.pixel_surface_max_resident_bytes_handle().map_err(Into::into)
+    }
+
+    /// Admits one native-owned RGBA pixel surface.
+    #[napi]
+    pub fn admit_pixel_surface(
+        &self,
+        env: Env,
+        request: NativePixelSurfaceRequest,
+    ) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
+        native_pixel_surface_admission(
+            &env,
+            self.admit_pixel_surface_handle(request).map_err(napi::Error::from)?,
+        )
+    }
+
+    /// Prepares a replacement while retaining the current native owner.
+    #[napi]
+    pub fn prepare_replace_pixel_surface(
+        &self,
+        env: Env,
+        current: ExternalRef<NativePixelSurfaceReceipt>,
+        request: NativePixelSurfaceRequest,
+    ) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
+        native_pixel_surface_admission(
+            &env,
+            self.prepare_replace_pixel_surface_handle(&current, request)
+                .map_err(napi::Error::from)?,
+        )
+    }
+
+    /// Commits a previously prepared replacement and returns its native swap witness.
+    #[napi]
+    pub fn commit_pixel_surface_replacement(
+        &self,
+        current: ExternalRef<NativePixelSurfaceReceipt>,
+        replacement: ExternalRef<NativePixelSurfaceReceipt>,
+    ) -> napi::Result<NativePixelSurfaceSwapAcknowledgement> {
+        self.commit_pixel_surface_replacement_handle(&current, &replacement).map_err(Into::into)
+    }
+
+    /// Releases one native-owned pixel surface and returns a cleanup receipt.
+    #[napi]
+    pub fn cleanup_pixel_surface(
+        &self,
+        env: Env,
+        receipt: ExternalRef<NativePixelSurfaceReceipt>,
+    ) -> napi::Result<ExternalRef<NativePixelSurfaceReceipt>> {
+        let cleanup = self.cleanup_pixel_surface_handle(&receipt).map_err(napi::Error::from)?;
+        ExternalRef::new(&env, cleanup)
+    }
+
+    /// Aborts one prepared native pixel-surface replacement.
+    #[napi]
+    pub fn abort_pixel_surface(
+        &self,
+        receipt: ExternalRef<NativePixelSurfaceReceipt>,
+    ) -> napi::Result<()> {
+        self.abort_pixel_surface_handle(&receipt).map_err(Into::into)
+    }
+
     /// Drains at most the requested number of completed semantic events.
     ///
     /// # Errors
@@ -1756,6 +1832,16 @@ impl NativeSession {
     pub fn set_wake_handler(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
         self.set_wake_handler_handle(function)
     }
+}
+
+fn native_pixel_surface_admission(
+    env: &Env,
+    value: NativePixelSurfaceAdmission,
+) -> napi::Result<NativePixelSurfaceAdmissionOutput> {
+    Ok(NativePixelSurfaceAdmissionOutput {
+        receipt: ExternalRef::new(env, value.receipt)?,
+        output: value.output,
+    })
 }
 
 /// Creates an opaque native session handle without exposing native state.

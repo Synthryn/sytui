@@ -684,9 +684,10 @@ describe("SyTUI Node host", () => {
     await harness.host.close();
   });
 
-  it("owns open, read, write, resize, and close through injected boundaries", async () => {
+  it("owns injected boundaries without releasing interrupted paste tails", async () => {
     const harness = createHarness({
       reads: [
+        { outcome: "input", input: `stale${ESC}[201~` },
         { outcome: "input", input: "a" },
         { outcome: "resize", columns: 100, rows: 30 },
         { outcome: "eof" },
@@ -698,6 +699,9 @@ describe("SyTUI Node host", () => {
     expect(duplicateOpen).toBe(firstOpen);
     await expect(firstOpen).resolves.toMatchObject({ state: "active" });
     expect(harness.openPlans).toHaveLength(1);
+    expect(harness.session.feedInput(`${ESC}[200~old`, { atMs: 9 })).toEqual([]);
+    expect(harness.session.resize(80, 24, 10)).toMatchObject([{ type: "resize" }]);
+    await expect(harness.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
     await expect(harness.host.read()).resolves.toMatchObject({
       outcome: "events",
       events: [{ type: "text", text: "a", routeGeneration: "1" }],
