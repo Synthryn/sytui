@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   CommandRegistry,
+  createAccessibilitySnapshot,
   EventDispatcher,
   FocusManager,
   HitTester,
   type FocusScopeDefinition,
   type InteractionTarget,
 } from "@sytui/core";
-import { InputInteractionHost } from "../src/index.ts";
+import { InputInteractionHost, type InputInteractionArtifactSnapshot } from "../src/index.ts";
 
 function target(nodeId: bigint, overrides: Partial<InteractionTarget> = {}): InteractionTarget {
   return {
@@ -33,9 +34,7 @@ function fixture(
 } {
   const dispatcher = new EventDispatcher();
   const focus = new FocusManager();
-  expect(dispatcher.replaceTargets(targets)).toEqual({ ok: true, value: true });
-  expect(focus.replaceScopes(scopes)).toEqual({ ok: true, value: true });
-  return {
+  const result = {
     dispatcher,
     focus,
     host: new InputInteractionHost({
@@ -45,11 +44,63 @@ function fixture(
       hitTester: new HitTester(),
     }),
   };
+  expect(dispatcher.replaceTargets(targets)).toEqual({ ok: true, value: true });
+  expect(focus.replaceScopes(scopes)).toEqual({ ok: true, value: true });
+  return result;
+}
+
+function publishedFixture(
+  targets: readonly InteractionTarget[],
+  scopes: readonly FocusScopeDefinition[],
+): {
+  readonly dispatcher: EventDispatcher;
+  readonly focus: FocusManager;
+  readonly host: InputInteractionHost;
+} {
+  const result = fixture(targets, scopes);
+  expect(result.host.replaceArtifacts(artifacts(targets, scopes, 1n))).toEqual({
+    ok: true,
+    value: true,
+  });
+  return result;
+}
+
+function artifacts(
+  targets: readonly InteractionTarget[],
+  scopes: readonly FocusScopeDefinition[],
+  revision: bigint,
+): InputInteractionArtifactSnapshot {
+  const accessibility = createAccessibilitySnapshot({
+    focusedNodeId: null,
+    fullResync: true,
+    nodes: [],
+    revision,
+    sessionGeneration: 1n,
+  });
+  if (!accessibility.ok) throw new Error(accessibility.error.code);
+  return Object.freeze({
+    accessibility: accessibility.value,
+    bindings: [],
+    focusOrder: Object.freeze(
+      targets
+        .filter((candidate) => candidate.visible && candidate.focusable && !candidate.disabled)
+        .map((candidate) => candidate.nodeId),
+    ),
+    focusScopes: scopes,
+    hitRegions: [],
+    parents: targets.map((candidate) => ({
+      childId: candidate.nodeId,
+      parentId: candidate.parentId,
+    })),
+    sceneRevision: revision.toString(10),
+    sessionGeneration: "1",
+    targets,
+  });
 }
 
 describe("SyTUI host focus conformance", () => {
   it("advances through the shared visible focus order after removal and disablement", () => {
-    const { dispatcher, focus, host } = fixture(
+    const { focus, host } = publishedFixture(
       [target(1n), target(2n), target(3n)],
       [{ id: "root", nodeIds: [1n, 2n, 3n] }],
     );
@@ -62,11 +113,11 @@ describe("SyTUI host focus conformance", () => {
     });
     expect(focus.state.focusedNodeId).toBe(2n);
 
-    expect(dispatcher.replaceTargets([target(1n), target(3n)])).toEqual({
-      ok: true,
-      value: true,
-    });
-    expect(focus.replaceScopes([{ id: "root", nodeIds: [1n, 3n] }])).toEqual({
+    expect(
+      host.replaceArtifacts(
+        artifacts([target(1n), target(3n)], [{ id: "root", nodeIds: [1n, 3n] }], 2n),
+      ),
+    ).toEqual({
       ok: true,
       value: true,
     });
@@ -79,11 +130,15 @@ describe("SyTUI host focus conformance", () => {
     });
     expect(focus.state.focusedNodeId).toBe(3n);
 
-    expect(dispatcher.replaceTargets([target(1n), target(3n, { disabled: true })])).toEqual({
-      ok: true,
-      value: true,
-    });
-    expect(focus.replaceScopes([{ id: "root", nodeIds: [1n] }])).toEqual({
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(1n), target(3n, { disabled: true })],
+          [{ id: "root", nodeIds: [1n] }],
+          3n,
+        ),
+      ),
+    ).toEqual({
       ok: true,
       value: true,
     });
@@ -95,6 +150,29 @@ describe("SyTUI host focus conformance", () => {
       value: { handled: true },
     });
     expect(focus.state.focusedNodeId).toBe(1n);
+  });
+
+  it("clears focus when a modal publication selects a hidden scope node", () => {
+    const { focus, host } = publishedFixture([target(1n)], [{ id: "root", nodeIds: [1n] }]);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(1n), target(10n, { visible: false })],
+          [
+            { id: "root", nodeIds: [1n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state).toMatchObject({
+      activeScopeId: "dialog",
+      focusedNodeId: null,
+      modalScopeIds: ["dialog"],
+    });
   });
 
   it("restores the invoker through keyboard dismissal without escaping a modal trap", () => {
