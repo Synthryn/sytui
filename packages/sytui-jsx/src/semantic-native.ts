@@ -75,8 +75,12 @@ function projectNativeTreeAt(
   const props = inheritNativePaint(ownProps, inheritedPaint, resolved.kind !== "overlay");
   const sourceProvenance = nativeSourceProvenanceFor(resolved, props);
   const paint = recordValue(recordValue(props.style)?.paint);
+  const inheritedChildPaint =
+    resolved.kind === "overlay" && paint === null
+      ? overlayBoundaryPaint(inheritedPaint)
+      : (paint ?? inheritedPaint);
   const children = resolved.children.map((child) =>
-    projectNativeTreeAt(child, presentation, viewport, paint ?? inheritedPaint),
+    projectNativeTreeAt(child, presentation, viewport, inheritedChildPaint),
   );
   const childrenChanged = children.some((child, index) => child !== resolved.children[index]);
   const nativeKind =
@@ -135,6 +139,15 @@ function inheritNativePaint(
     ...(nextEmphasis === undefined ? {} : { emphasis: nextEmphasis }),
   });
   return Object.freeze({ ...props, style: Object.freeze({ ...style, paint: nextPaint }) });
+}
+
+function overlayBoundaryPaint(
+  inheritedPaint: Readonly<Record<string, UIPropValue>> | undefined,
+): Readonly<Record<string, UIPropValue>> | undefined {
+  if (inheritedPaint === undefined || inheritedPaint.background === "default") {
+    return inheritedPaint;
+  }
+  return Object.freeze({ ...inheritedPaint, background: "default" });
 }
 
 function mergeNativeEmphasis(

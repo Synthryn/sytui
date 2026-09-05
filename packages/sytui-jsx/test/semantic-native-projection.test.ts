@@ -123,6 +123,48 @@ describe("semantic native projection", () => {
     });
   });
 
+  it("sanitizes a styleless resolved overlay before inheriting paint into its child", () => {
+    const defaultPaint = {
+      paint: { foreground: "default", background: "default", emphasis: [] },
+    } as const;
+    const source = View({
+      style: { paint: { foreground: "red", background: "blue", emphasis: ["bold"] } },
+      children: createViewportElement(
+        () =>
+          Overlay({ children: View({ style: defaultPaint, children: Text({ text: "modal" }) }) }),
+        undefined,
+        undefined,
+        View({ style: defaultPaint }),
+      ),
+    });
+
+    const native = projectNativeTree(source);
+    const overlay = required(native.children[0], "styleless overlay");
+    const child = required(overlay.children[0], "overlay child");
+
+    expect(overlay.props).not.toHaveProperty("style");
+    expect(child.props.style).toMatchObject({
+      paint: { foreground: "red", background: "default", emphasis: ["bold"] },
+    });
+  });
+
+  it("keeps ordinary view background inheritance unchanged", () => {
+    const defaultPaint = {
+      paint: { foreground: "default", background: "default", emphasis: [] },
+    } as const;
+    const native = projectNativeTree(
+      View({
+        style: { paint: { foreground: "red", background: "blue", emphasis: ["bold"] } },
+        children: View({ style: defaultPaint }),
+      }),
+    );
+    const child = required(native.children[0], "view child");
+
+    expect(child.props.style).toMatchObject({
+      paint: { foreground: "red", background: "blue", emphasis: ["bold"] },
+    });
+  });
+
   it("shares responsive input and resolved state style with native output", () => {
     const projected = project(
       View({
