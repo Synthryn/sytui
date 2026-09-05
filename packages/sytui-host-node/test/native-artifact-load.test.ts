@@ -41,6 +41,7 @@ vi.mock("node:fs", async (importOriginal) => {
 function firstOutputLine(child: ChildProcessWithoutNullStreams): Promise<string> {
   return new Promise((resolve, reject) => {
     let output = "";
+    let errorOutput = "";
     const timeout = setTimeout(
       () => reject(new Error("native snapshot child did not start")),
       10_000,
@@ -53,8 +54,22 @@ function firstOutputLine(child: ChildProcessWithoutNullStreams): Promise<string>
       clearTimeout(timeout);
       resolve(output.slice(0, newline));
     });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      errorOutput += chunk;
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timeout);
+      reject(new Error(`native snapshot child exited with ${String(code)}: ${errorOutput}`));
+    });
     child.once("error", reject);
   });
+}
+
+function expectedSnapshotModes(): { readonly directory: number; readonly snapshot: number } {
+  return process.platform === "win32"
+    ? { directory: 0o666, snapshot: 0o444 }
+    : { directory: 0o700, snapshot: 0o400 };
 }
 
 function childExitCode(child: ChildProcess): Promise<number | null> {
@@ -161,8 +176,8 @@ describe("native artifact snapshot loading", () => {
       }),
     ).toBe(exports);
     expect(loadedPath).toContain("sytui-native-");
-    expect(snapshotMode).toBe(0o400);
-    expect(directoryMode).toBe(0o700);
+    expect(snapshotMode).toBe(expectedSnapshotModes().snapshot);
+    expect(directoryMode).toBe(expectedSnapshotModes().directory);
     expect(existsSync(loadedPath)).toBe(false);
   });
 
