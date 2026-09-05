@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -22,10 +21,14 @@ import {
   nativeCell,
   readNativeArtifactManifest,
   selectedArtifact,
-  verifyArtifactIntegrity,
   type NativeArtifactErrorCode,
   type NativeArtifactManifest,
 } from "./native-artifact.ts";
+import {
+  loadVerifiedNativeArtifact,
+  NativeArtifactLoadError,
+  readVerifiedNativeArtifact,
+} from "./native-artifact-load.ts";
 import {
   assertNativeAttestationShape,
   assertNativeBuildProvenanceIdentity,
@@ -47,7 +50,6 @@ export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
 const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
-const requireNative = createRequire(import.meta.url);
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",
@@ -784,23 +786,24 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
   const artifactPath = resolveCheckedArtifactPath(options.artifactPath, selection, manifest);
-  if (!existsSync(artifactPath)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_MISSING",
-      `native artifact for ${nativeCell(selection)} is missing; rebuild or install a package containing this cell`,
-      artifactPath,
-    );
-  }
-  verifyArtifactIntegrity(artifactPath, selected, nativeArtifactFailure);
+  const artifactBytes = readVerifiedNativeArtifact(
+    artifactPath,
+    nativeCell(selection),
+    selected,
+    (code, message, path) => new NativeLoaderError(code, message, path),
+  );
   verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
   const attestation = verifyNativeArtifactAttestation(selected, selection, manifest);
+  const cacheKey = `${artifactPath}\0${attestation.artifactDigest}`;
   let loaded: unknown;
   try {
-    loaded = requireNative(artifactPath);
+    loaded = loadVerifiedNativeArtifact(cacheKey, artifactBytes);
   } catch (cause: unknown) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_LOAD_FAILED",
-      cause instanceof Error ? cause.message : "Node-API failed to load the artifact",
+      cause instanceof NativeArtifactLoadError
+        ? cause.message
+        : "Node-API failed to load the verified native artifact",
       artifactPath,
     );
   }
