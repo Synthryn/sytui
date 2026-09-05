@@ -412,6 +412,7 @@ function renderPopover(options: {
     dismissible: !options.loading,
     closeCommandId: options.closeCommandId,
     anchorId,
+    columns: options.columns,
     role: "listbox",
     layer: "popover",
     partStyles:

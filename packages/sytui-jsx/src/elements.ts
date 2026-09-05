@@ -259,6 +259,8 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const keyed = Object.freeze({ ...element, key: normalizedKey });
   const component = componentIdentities.get(element);
   if (component !== undefined) componentIdentities.set(keyed, component);
+  const viewportFactory = viewportFactories.get(element);
+  if (viewportFactory !== undefined) viewportFactories.set(keyed, viewportFactory);
   copyElementUnmountMetadata(element, keyed);
   return keyed;
 }

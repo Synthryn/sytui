@@ -27,6 +27,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
 ): UIElement => {
   const {
     children,
+    columns,
     items,
     selectedId,
     open = false,
@@ -82,7 +83,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     controller,
     emptyLabel,
     closeCommandId,
-    columns: props.columns,
+    columns,
   });
   const panelAnchorId =
     boundedAnchorId(anchorId) ?? (trigger === undefined ? undefined : suffixedId(id, "trigger"));
@@ -110,7 +111,7 @@ export const ContextMenu: CatalogueComponent<ContextMenuProps> = (
     anchorId: panelAnchorId,
     role: "menu",
     layer: "popover",
-    columns: props.columns,
+    columns,
     semantics: contextMenuSemantics(panelAnchorId, semantics),
     style: {
       layout: {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveViewportElement, Text } from "@sytui/jsx";
+import { jsx, resolveViewportElement, Text, type UIElement } from "@sytui/jsx";
 import {
   Combobox,
   ContextMenu,
@@ -57,8 +57,29 @@ describe("responsive rich surfaces", () => {
     expect(combobox.props.style).toMatchObject({
       layout: { width: { kind: "fraction", weight: 1 } },
     });
+    expect(context.props).not.toHaveProperty("columns");
     expect(context.children.some((child) => child.kind === "overlay")).toBe(true);
     expect(combobox.children.some((child) => child.kind === "overlay")).toBe(true);
+  });
+
+  it("keeps an explicit combobox width local inside a wide renderer viewport", () => {
+    const combobox = Combobox({
+      columns: 20,
+      items: [{ id: "one", label: "one" }],
+      open: true,
+    });
+    const wideViewport = { viewport: { columns: 80, rows: 8 } } as const;
+    const resolvedCombobox = resolveViewportElement(combobox, wideViewport);
+    const popover = requireChild(combobox, 1);
+    const panel = requireChild(popover, 0);
+    const menu = requireChild(panel, 0);
+
+    expect(resolvedCombobox).toBe(combobox);
+    expect(resolveViewportElement(popover, wideViewport)).toBe(popover);
+    expect(resolveViewportElement(menu, wideViewport)).toBe(menu);
+    expect(menu.props.style).toMatchObject({
+      layout: { width: { kind: "percent", basisPoints: 10_000 } },
+    });
   });
 
   it("bounds media fallbacks without changing the rich lease contract", () => {
@@ -117,4 +138,45 @@ describe("responsive rich surfaces", () => {
       expect(resolved.kind).toBe(surface.kind);
     }
   });
+
+  it("keeps keyed responsive surfaces live across a resize", () => {
+    const menu = jsx(Menu, { items: [{ id: "run", label: "run" }] }, "keyed-menu");
+    const popover = jsx(
+      Popover,
+      { open: true, children: Text({ text: "details" }) },
+      "keyed-popover",
+    );
+    const rich = jsx(RichText, { runs: [{ text: "details" }] }, "keyed-rich");
+    const image = jsx(Image, { alt: "preview", bounds: { columns: 80, rows: 2 } }, "keyed-image");
+    expect(resolveAt(menu, 20).props.style).toMatchObject({
+      layout: { width: { kind: "percent", basisPoints: 10_000 } },
+    });
+    expect(resolveAt(menu, 40).props.style).not.toMatchObject({
+      layout: { width: { kind: "percent", basisPoints: 10_000 } },
+    });
+    expect(resolveAt(popover, 20).props.style).toMatchObject({
+      layout: { width: { kind: "percent", basisPoints: 10_000 } },
+    });
+    expect(resolveAt(popover, 40).props.style).not.toMatchObject({
+      layout: { width: { kind: "percent", basisPoints: 10_000 } },
+    });
+    expect(resolveAt(rich, 20).props.style).toMatchObject({ conditions: ["narrow"] });
+    expect(resolveAt(rich, 40).props.style).toMatchObject({ conditions: ["wide"] });
+    expect(resolveAt(image, 20).props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 20 } },
+    });
+    expect(resolveAt(image, 40).props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 40 } },
+    });
+  });
 });
+
+function requireChild(parent: UIElement, index: number): UIElement {
+  const child = parent.children[index];
+  if (child === undefined) throw new Error(`missing child ${String(index)}`);
+  return child;
+}
+
+function resolveAt(surface: UIElement, columns: number): UIElement {
+  return resolveViewportElement(surface, { viewport: { columns, rows: 8 } });
+}
