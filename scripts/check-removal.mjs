@@ -8,6 +8,9 @@ import {
   findBracedExpressionEnd,
   lexicalLegacyModuleReferenceNames,
   lexicalModuleReferenceNames,
+  readIdentifier,
+  scanLoaderCandidates,
+  skipTrivia,
 } from "./check-removal-dynamic.mjs";
 
 /** Retired TypeScript layout and text modules. */
@@ -277,8 +280,7 @@ const PIXEL_SURFACE_CELL_WIDTH_LINES = Object.freeze([
   /^\s*cellWidth(?::\s*(?:\d+|request\.cellWidth))?,?\s*$/u,
   /^\s*\[["']geometry["'],\s*\{\s*cellWidth:\s*\d+,\s*windowWidth:\s*\d+\s*\}\],?\s*$/u,
 ]);
-const NAMED_MODULE_CLAUSE_START =
-  /(?:^|[;\r\n])[\t ]*(?:import(?:[\t ]+type)?(?:[\t ]+[A-Za-z_$][\w$]*[\t ]*,)?|export(?:[\t ]+type)?)[\t \r\n]*\{/u;
+const MODULE_DECLARATION_KEYWORD = /\b(?:import|export)\b/u;
 const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // These names belong to retained semantic packages, not retired modules.
   // Keep each exception exact so copied engine modules still fail through the
@@ -371,20 +373,47 @@ function rangeContains(text, pattern, index) {
   return false;
 }
 
-function isNamedModuleClauseReference(text, index) {
+function namedModuleClauseOpening(text, keyword, end) {
+  let position = skipTrivia(text, end);
+  if (keyword === "export") {
+    const type = readIdentifier(text, position);
+    if (type?.name === "type") position = skipTrivia(text, type.end);
+    return text[position] === "{" ? position : -1;
+  }
+  if (text[position] === "{") return position;
+  let binding = readIdentifier(text, position);
+  if (binding === null) return -1;
+  position = skipTrivia(text, binding.end);
+  if (binding.name === "type" && text[position] === "{") return position;
+  if (binding.name === "type") {
+    binding = readIdentifier(text, position);
+    if (binding === null) return -1;
+    position = skipTrivia(text, binding.end);
+  }
+  if (text[position] !== ",") return -1;
+  position = skipTrivia(text, position + 1);
+  return text[position] === "{" ? position : -1;
+}
+
+function namedModuleClauseRanges(text) {
+  const scan = scanLoaderCandidates(text);
+  if (scan.bounded) return null;
   const matcher = new RegExp(
-    NAMED_MODULE_CLAUSE_START.source,
-    `${NAMED_MODULE_CLAUSE_START.flags}g`,
+    MODULE_DECLARATION_KEYWORD.source,
+    `${MODULE_DECLARATION_KEYWORD.flags}g`,
   );
+  const ranges = [];
   let match;
   while ((match = matcher.exec(text)) !== null) {
-    const opening = match.index + match[0].lastIndexOf("{");
-    if (index <= opening) continue;
+    if (scan.executableMask[match.index] !== 1) continue;
+    const opening = namedModuleClauseOpening(text, match[0], matcher.lastIndex);
+    if (opening < 0) continue;
     const closing = findBracedExpressionEnd(text, opening + 1, text.length, 0);
-    if (closing < 0 || index < closing) return true;
+    ranges.push([opening, closing < 0 ? text.length : closing]);
+    if (closing < 0) break;
     matcher.lastIndex = closing + 1;
   }
-  return false;
+  return ranges;
 }
 
 function isRemovalAssertionReference(path, text, index) {
@@ -443,20 +472,22 @@ function packedLegacySourcePath(name, path) {
 
 function hasUnallowedSymbol(path, text, symbol) {
   const pattern = new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "gu");
+  let namedModuleClauses;
   let match;
   while ((match = pattern.exec(text)) !== null) {
-    if (!isRemovalAssertionReference(path, text, match.index)) {
+    if (isRemovalAssertionReference(path, text, match.index)) continue;
+    if (symbol === "cellWidth") {
+      if (namedModuleClauses === undefined) namedModuleClauses = namedModuleClauseRanges(text);
       if (
-        !(
-          symbol === "cellWidth" &&
-          !isNamedModuleClauseReference(text, match.index) &&
-          (isDiagnosticCellWidthReference(path, text, match.index) ||
-            isPixelSurfaceCellWidthReference(path, text, match.index))
-        )
+        namedModuleClauses !== null &&
+        !namedModuleClauses.some(([start, end]) => match.index > start && match.index < end) &&
+        (isDiagnosticCellWidthReference(path, text, match.index) ||
+          isPixelSurfaceCellWidthReference(path, text, match.index))
       ) {
-        return true;
+        continue;
       }
     }
+    return true;
   }
   return false;
 }

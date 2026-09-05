@@ -476,6 +476,8 @@ void test("allows pixel-surface cell geometry without allowing a retired export"
   for (const source of [
     `export {\n  ${widthName},\n};\n`,
     `import {\n  ${widthName},\n} from "./geometry.js";\n`,
+    `export /* retained-name */ {\n  ${widthName},\n};\n`,
+    `import /* retained-name */ {\n  ${widthName},\n} from "./geometry.js";\n`,
   ]) {
     const clause = new Map([["package/dist/pixel-surface-authority.js", source]]);
     assert.throws(
@@ -483,6 +485,15 @@ void test("allows pixel-surface cell geometry without allowing a retired export"
       /removed symbol/u,
     );
   }
+  const benign = [
+    "/* export { */",
+    'const text = "export {";',
+    "const pattern = /export {/u;",
+    "const template = `export {`;",
+    `const ${widthName} = geometryDimension(value, "${widthName}");`,
+  ].join("\n");
+  const controls = new Map([["package/dist/pixel-surface-authority.js", benign]]);
+  assert.doesNotThrow(() => assertPackedRemoval("@sytui/core", new Set(controls.keys()), controls));
 });
 
 void test("allows pixel-surface cell geometry only at exact repository paths", () => {
@@ -494,9 +505,22 @@ void test("allows pixel-surface cell geometry only at exact repository paths", (
     mkdirSync(join(path, ".."), { recursive: true });
     writeFileSync(path, source);
     assert.doesNotThrow(() => assertRepositoryRemoval(root));
+    writeFileSync(
+      path,
+      [
+        "/* export { */",
+        'const text = "export {";',
+        "const pattern = /export {/u;",
+        "const template = `export {`;",
+        `const ${widthName} = geometryDimension(value, "${widthName}");`,
+      ].join("\n"),
+    );
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
     for (const clause of [
       `export {\n  ${widthName},\n};\n`,
       `import {\n  ${widthName},\n} from "./geometry.js";\n`,
+      `export /* retained-name */ {\n  ${widthName},\n};\n`,
+      `import /* retained-name */ {\n  ${widthName},\n} from "./geometry.js";\n`,
     ]) {
       writeFileSync(path, clause);
       assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
