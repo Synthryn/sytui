@@ -709,7 +709,7 @@ fn scan_file_path(
     let opened = file
         .metadata()
         .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
-    validate_opened_path(root, path, root_is_file, &expected, &opened)
+    validate_opened_path(root, path, root_is_file, &expected, &opened, &file)
         .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
     let file_size = usize::try_from(opened.len()).unwrap_or(usize::MAX);
     if file_size > options.max_file_bytes {
@@ -720,11 +720,11 @@ fn scan_file_path(
         ));
         return Ok(());
     }
-    let bytes = read_file_bounded(file, options.max_file_bytes)
+    let bytes = read_file_bounded(&file, options.max_file_bytes)
         .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
     let current = fs::symlink_metadata(path)
         .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
-    validate_opened_path(root, path, root_is_file, &current, &opened)
+    validate_opened_path(root, path, root_is_file, &current, &opened, &file)
         .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
     if bytes.len() > options.max_file_bytes {
         state.diagnostic(SourceDiagnostic::new(
@@ -754,7 +754,7 @@ fn scan_file_path(
     Ok(())
 }
 
-fn read_file_bounded(file: fs::File, max_file_bytes: usize) -> io::Result<Vec<u8>> {
+fn read_file_bounded(file: &fs::File, max_file_bytes: usize) -> io::Result<Vec<u8>> {
     let read_limit = u64::try_from(max_file_bytes).unwrap_or(u64::MAX).saturating_add(1);
     let mut bytes = Vec::with_capacity(max_file_bytes.min(64 * 1024));
     file.take(read_limit).read_to_end(&mut bytes)?;
@@ -785,7 +785,7 @@ fn collect_files(
     let opened = handle
         .metadata()
         .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
-    validate_opened_path(root_canonical, directory, false, &expected, &opened)
+    validate_opened_path(root_canonical, directory, false, &expected, &opened, &handle)
         .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
 
     let mut entries = Vec::new();
@@ -803,7 +803,7 @@ fn collect_files(
     }
     let current = fs::symlink_metadata(directory)
         .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
-    validate_opened_path(root_canonical, directory, false, &current, &opened)
+    validate_opened_path(root_canonical, directory, false, &current, &opened, &handle)
         .map_err(|source| SourceScannerError::Io { path: directory.to_owned(), source })?;
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
@@ -901,8 +901,16 @@ fn validate_opened_path(
     root_is_file: bool,
     expected: &fs::Metadata,
     opened: &fs::Metadata,
+    opened_handle: &fs::File,
 ) -> io::Result<()> {
-    if !same_file_identity(expected, opened) {
+    #[cfg(windows)]
+    let identity_matches = same_file_identity(path, expected, opened, opened_handle)?;
+    #[cfg(not(windows))]
+    let identity_matches = {
+        let _ = opened_handle;
+        same_file_identity(expected, opened)
+    };
+    if !identity_matches {
         return Err(io::Error::other("source path changed while scanning"));
     }
     let canonical = fs::canonicalize(path)?;
@@ -922,8 +930,9 @@ fn open_file_nofollow(path: &Path) -> io::Result<fs::File> {
 #[cfg(windows)]
 fn open_file_nofollow(path: &Path) -> io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
 
-    fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(path)
+    fs::OpenOptions::new().read(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT).open(path)
 }
 
 #[cfg(all(not(unix), not(windows)))]
@@ -941,8 +950,14 @@ fn open_directory_nofollow(path: &Path) -> io::Result<fs::File> {
 #[cfg(windows)]
 fn open_directory_nofollow(path: &Path) -> io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
 
-    fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(path)
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
 }
 
 #[cfg(all(not(unix), not(windows)))]
@@ -994,11 +1009,60 @@ fn same_file_identity(left: &fs::Metadata, right: &fs::Metadata) -> bool {
 }
 
 #[cfg(windows)]
-fn same_file_identity(left: &fs::Metadata, right: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
+fn same_file_identity(
+    path: &Path,
+    expected: &fs::Metadata,
+    opened: &fs::Metadata,
+    opened_handle: &fs::File,
+) -> io::Result<bool> {
+    if expected.file_type() != opened.file_type() || expected.file_type().is_symlink() {
+        return Ok(false);
+    }
+    let current_handle =
+        if opened.is_dir() { open_directory_nofollow(path)? } else { open_file_nofollow(path)? };
+    Ok(windows_file_identity(opened_handle)? == windows_file_identity(&current_handle)?)
+}
 
-    left.volume_serial_number() == right.volume_serial_number()
-        && left.file_index() == right.file_index()
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct WindowsFileIdentity {
+    volume_serial_number: u64,
+    file_id: [u8; 16],
+}
+
+#[cfg(windows)]
+#[expect(
+    unsafe_code,
+    reason = "GetFileInformationByHandleEx is the stable Windows file-identity boundary."
+)]
+fn windows_file_identity(file: &fs::File) -> io::Result<WindowsFileIdentity> {
+    use std::{mem::size_of, os::windows::io::AsRawHandle};
+    use windows_sys::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{FILE_ID_INFO, FileIdInfo, GetFileInformationByHandleEx},
+    };
+
+    let mut information = FILE_ID_INFO::default();
+    let information_size = u32::try_from(size_of::<FILE_ID_INFO>())
+        .map_err(|_| io::Error::other("Windows file identity buffer exceeds its API limit"))?;
+    // SAFETY: `file` owns a live handle for this call, and `information` is a
+    // correctly sized, writable FILE_ID_INFO destination.
+    if unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle() as HANDLE,
+            FileIdInfo,
+            std::ptr::from_mut(&mut information).cast(),
+            information_size,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(WindowsFileIdentity {
+        volume_serial_number: information.VolumeSerialNumber,
+        file_id: information.FileId.Identifier,
+    })
 }
 
 #[cfg(all(not(unix), not(windows)))]
@@ -2440,6 +2504,28 @@ fixed = "p-python"
         assert_ne!(first.input_identity(), second.input_identity());
         assert_ne!(first.files()[0].digest(), second.files()[0].digest());
         cleanup(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_file_identity_accepts_hard_links_and_rejects_distinct_files() -> std::io::Result<()>
+    {
+        let root = fixture_root("windows-file-identity");
+        write(&root, "original.ts", br#"const classes = "p-1";"#);
+        write(&root, "distinct.ts", br#"const classes = "p-1";"#);
+        fs::hard_link(root.join("original.ts"), root.join("alias.ts"))?;
+
+        let original = super::open_file_nofollow(&root.join("original.ts"))?;
+        let alias = super::open_file_nofollow(&root.join("alias.ts"))?;
+        let distinct = super::open_file_nofollow(&root.join("distinct.ts"))?;
+        let original_identity = super::windows_file_identity(&original)?;
+        let alias_identity = super::windows_file_identity(&alias)?;
+        let distinct_identity = super::windows_file_identity(&distinct)?;
+
+        assert_eq!(original_identity, alias_identity);
+        assert_ne!(original_identity, distinct_identity);
+        cleanup(&root);
+        Ok(())
     }
 
     #[cfg(unix)]

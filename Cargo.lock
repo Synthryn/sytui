@@ -654,6 +654,7 @@ dependencies = [
  "sytui-protocol",
  "unicode-segmentation",
  "unicode-width 0.2.2",
+ "windows-sys",
 ]
 
 [[package]]
