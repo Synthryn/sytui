@@ -3,7 +3,6 @@ import {
   fstatSync,
   fsyncSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readSync,
@@ -12,7 +11,6 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import {
-  PRIVATE_RUNTIME_DIRECTORY_MODE,
   PRIVATE_RUNTIME_LOCK_MODE,
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNER_BACKUP,
@@ -25,8 +23,6 @@ import {
   capturePrivateRuntimeDirectoryOwnership,
   closePrivateRuntimeDescriptor,
   consumeCleanupBudget,
-  createPrivateRuntimeTrashReceipt,
-  ensurePrivateRuntimeTrashReceipt,
   isErrno,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
@@ -40,8 +36,6 @@ import {
   privateRuntimeOwnerPid,
   privateRuntimeOwnerStartToken,
   privateRuntimePathExists as pathExists,
-  readPrivateRuntimeTrashReceipt,
-  removePrivateRuntimeTrashReceipt,
   samePrivateRuntimeIdentity,
   writePrivateRuntimeBytes,
   type CleanupBudget,
@@ -51,6 +45,18 @@ import {
   type PrivateRuntimeSourceIdentity,
   type PrivateRuntimeTrashState,
 } from "./private-runtime-shared.ts";
+import {
+  createPrivateRuntimeTrashReceipt,
+  ensurePrivateRuntimeTrashReceipt,
+  readPrivateRuntimeTrashReceipt,
+  removePrivateRuntimeTrashReceipt,
+} from "./private-runtime-quarantine-receipt.ts";
+import {
+  createPrivateRuntimeTrash,
+  removeOrphanedInitializingTrash,
+  resolvePrivateRuntimeTrashPath,
+  retirePreReceiptPrivateRuntimeTrash,
+} from "./private-runtime-quarantine-trash.ts";
 import {
   cleanupFailedPrivateRuntimeQuarantine,
   reclaimPrivateRuntimeRemovalStages,
@@ -117,16 +123,13 @@ export function createPrivateRuntimeQuarantine(
       finalParent.ino !== parentOwnership.directoryInode
     )
       throw new Error("private runtime quarantine changed while it was created");
-    trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
-    mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
-    trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-    if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
-    createPrivateRuntimeTrashReceipt(
+    const initializedTrash = createPrivateRuntimeTrash(
       protectedParent,
       parentDirectoryDescriptor,
-      { kind: "present", ownership: trashOwnership },
       null,
     );
+    trash = initializedTrash.path;
+    trashOwnership = initializedTrash.ownership;
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedDescriptor = parentLockDescriptor;
     if (retainedDirectoryDescriptor === null || retainedDescriptor === null)
@@ -216,30 +219,42 @@ export function openPrivateRuntimeQuarantine(
       throw new Error("private runtime quarantine owner changed");
     const payload = join(protectedParent, "payload");
     const payloadMoved = pathExists(payload, budget);
-    const trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
-    const recordedTrashState = readPrivateRuntimeTrashReceipt(protectedParent, budget);
+    const canonicalTrash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
+    let trash = canonicalTrash;
+    const recordedTrashState = readPrivateRuntimeTrashReceipt(
+      protectedParent,
+      parentDirectoryDescriptor,
+      budget,
+    );
     if (recordedTrashState === "invalid")
       throw new Error("private runtime quarantine trash receipt changed");
     let trashState: PrivateRuntimeTrashState;
-    if (recordedTrashState !== "missing") trashState = recordedTrashState;
-    else {
-      let trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-      if (trashOwnership !== null)
+    if (recordedTrashState !== "missing") {
+      trashState = recordedTrashState;
+      if (trashState.kind === "present")
+        trash = resolvePrivateRuntimeTrashPath(protectedParent, canonicalTrash, trashState, budget);
+    } else {
+      if (!retirePreReceiptPrivateRuntimeTrash(parentDirectoryDescriptor, canonicalTrash, budget))
         throw new Error("private runtime quarantine trash receipt is missing");
-      if (pathExists(trash, budget)) throw new Error("private runtime quarantine trash changed");
+      if (!removeOrphanedInitializingTrash(protectedParent, parentDirectoryDescriptor, budget))
+        throw new Error("private runtime quarantine trash initialization changed");
       if (payloadMoved) {
-        consumeCleanupBudget(budget);
-        mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
-        trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
-        if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
-        trashState = { kind: "present", ownership: trashOwnership };
-      } else trashState = { kind: "absent" };
-      createPrivateRuntimeTrashReceipt(
-        protectedParent,
-        parentDirectoryDescriptor,
-        trashState,
-        budget,
-      );
+        const initializedTrash = createPrivateRuntimeTrash(
+          protectedParent,
+          parentDirectoryDescriptor,
+          budget,
+        );
+        trash = initializedTrash.path;
+        trashState = { kind: "present", ownership: initializedTrash.ownership };
+      } else {
+        trashState = { kind: "absent" };
+        createPrivateRuntimeTrashReceipt(
+          protectedParent,
+          parentDirectoryDescriptor,
+          trashState,
+          budget,
+        );
+      }
     }
     const sourceIdentity = readPrivateRuntimeSourceIdentity(protectedParent, payloadMoved, budget);
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;

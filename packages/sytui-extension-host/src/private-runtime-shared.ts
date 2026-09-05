@@ -5,15 +5,13 @@ import {
   fsyncSync,
   lstatSync,
   openSync,
-  readSync,
   readlinkSync,
-  unlinkSync,
   writeSync,
   type Stats,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
-import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
+import { decodeUtf8 } from "./trusted-bytes.ts";
 
 const TEST_PRIVATE_RUNTIME_ROOT = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
 const CONFIGURED_PRIVATE_RUNTIME_ROOT =
@@ -34,6 +32,9 @@ export const PRIVATE_RUNTIME_OWNER_BACKUP = ".sytui-owner-backup" as const;
 export const PRIVATE_RUNTIME_TRASH_DIRECTORY = ".sytui-trash" as const;
 export const PRIVATE_RUNTIME_TRASH_RECEIPT = ".sytui-trash-receipt" as const;
 export const PRIVATE_RUNTIME_TRASH_RECEIPT_HEADER = "sytui-node-worker-trash-v1" as const;
+export const PRIVATE_RUNTIME_TRASH_RECEIPT_TEMP_PREFIX = ".sytui-trash-receipt-init-" as const;
+export const PRIVATE_RUNTIME_TRASH_RECEIPT_STAGE_PREFIX = ".sytui-trash-receipt-retired-" as const;
+export const PRIVATE_RUNTIME_TRASH_INITIALIZING_PREFIX = ".sytui-trash-initializing-" as const;
 export const PRIVATE_RUNTIME_SOURCE_RECEIPT = ".sytui-source-receipt" as const;
 export const PRIVATE_RUNTIME_SOURCE_RECEIPT_HEADER = "sytui-node-worker-source-v1" as const;
 export const PRIVATE_RUNTIME_OWNERLESS_RECLAIM_PREFIX = ".sytui-ownerless-reclaim-" as const;
@@ -153,203 +154,6 @@ export function writePrivateRuntimeBytes(descriptor: number, bytes: Uint8Array):
   fsyncRuntimeDescriptor(descriptor);
 }
 
-const PRIVATE_RUNTIME_TRASH_RECEIPT_BYTES = 256;
-const PRIVATE_RUNTIME_TRASH_RECEIPT_FINALIZATION_WORK = 32;
-const PRIVATE_RUNTIME_TRASH_RECEIPT_FINALIZATION_NS = 25_000_000n;
-const PRIVATE_RUNTIME_TRASH_RECEIPT_PATTERN = new RegExp(
-  `^${PRIVATE_RUNTIME_TRASH_RECEIPT_HEADER}\\nstate=(absent|present)\\ndirectory-dev=(none|\\d+)\\ndirectory-ino=(none|\\d+)\\n$`,
-  "u",
-);
-
-export type PrivateRuntimeTrashReceiptRead = PrivateRuntimeTrashState | "invalid" | "missing";
-
-export function readPrivateRuntimeTrashReceipt(
-  parent: string,
-  budget: CleanupBudget,
-): PrivateRuntimeTrashReceiptRead {
-  const path = join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT);
-  let descriptor: number | null = null;
-  try {
-    consumeCleanupBudget(budget);
-    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
-    const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return "invalid";
-    const bytes = new Uint8Array(PRIVATE_RUNTIME_TRASH_RECEIPT_BYTES);
-    const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
-    if (length <= 0 || length >= bytes.byteLength) return "invalid";
-    return parsePrivateRuntimeTrashReceipt(decodeUtf8(bytes.subarray(0, length))) ?? "invalid";
-  } catch (cause: unknown) {
-    return isErrno(cause, "ENOENT") ? "missing" : "invalid";
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-  }
-}
-
-function parsePrivateRuntimeTrashReceipt(value: string): PrivateRuntimeTrashState | null {
-  const match = PRIVATE_RUNTIME_TRASH_RECEIPT_PATTERN.exec(value);
-  if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) return null;
-  if (match[1] === "absent")
-    return match[2] === "none" && match[3] === "none" ? { kind: "absent" } : null;
-  if (match[2] === "none" || match[3] === "none") return null;
-  const directoryDevice = Number(match[2]);
-  const directoryInode = Number(match[3]);
-  return Number.isSafeInteger(directoryDevice) && Number.isSafeInteger(directoryInode)
-    ? { kind: "present", ownership: { directoryDevice, directoryInode } }
-    : null;
-}
-
-export function createPrivateRuntimeTrashReceipt(
-  parent: string,
-  parentDescriptor: number,
-  state: PrivateRuntimeTrashState,
-  budget: CleanupBudget | null,
-): void {
-  const path = join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT);
-  let descriptor: number | null = null;
-  try {
-    if (budget !== null) consumeCleanupBudget(budget);
-    descriptor = openSync(
-      path,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | PRIVATE_RUNTIME_NOFOLLOW,
-      PRIVATE_RUNTIME_LOCK_MODE,
-    );
-    writePrivateRuntimeBytes(descriptor, encodePrivateRuntimeTrashReceipt(state));
-    const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1)
-      throw new Error("private runtime trash receipt is invalid");
-    if (budget !== null) consumeCleanupBudget(budget);
-    const pathStats = lstatSync(path);
-    if (
-      !isPrivateRuntimeLockStats(pathStats) ||
-      !samePrivateRuntimeIdentity(pathStats, stats.dev, stats.ino)
-    )
-      throw new Error("private runtime trash receipt changed");
-    if (budget !== null) consumeCleanupBudget(budget);
-    fsyncSync(parentDescriptor);
-  } catch (cause: unknown) {
-    if (descriptor !== null) unlinkPrivateRuntimeTrashReceiptAfterFailedCreate(path, descriptor);
-    throw cause;
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-  }
-}
-
-function encodePrivateRuntimeTrashReceipt(state: PrivateRuntimeTrashState): Uint8Array {
-  const directoryDevice =
-    state.kind === "present" ? String(state.ownership.directoryDevice) : "none";
-  const directoryInode = state.kind === "present" ? String(state.ownership.directoryInode) : "none";
-  return encodeUtf8(
-    `${PRIVATE_RUNTIME_TRASH_RECEIPT_HEADER}\nstate=${state.kind}\ndirectory-dev=${directoryDevice}\ndirectory-ino=${directoryInode}\n`,
-  );
-}
-
-function unlinkPrivateRuntimeTrashReceiptAfterFailedCreate(path: string, descriptor: number): void {
-  try {
-    const stats = fstatSync(descriptor, { bigint: false });
-    const pathStats = lstatSync(path);
-    if (samePrivateRuntimeIdentity(pathStats, stats.dev, stats.ino)) unlinkSync(path);
-  } catch {
-    // Preserve an uncertain receipt rather than unlinking a replacement.
-  }
-}
-
-function samePrivateRuntimeTrashState(
-  first: PrivateRuntimeTrashState,
-  second: PrivateRuntimeTrashState,
-): boolean {
-  return (
-    first.kind === second.kind &&
-    (first.kind === "absent" ||
-      (second.kind === "present" &&
-        samePrivateRuntimeDirectoryOwnership(first.ownership, second.ownership)))
-  );
-}
-
-export function ensurePrivateRuntimeTrashReceipt(
-  quarantine: PrivateRuntimeQuarantine,
-  budget: CleanupBudget,
-): boolean {
-  const parent = privateRuntimeTrashReceiptParentPath(quarantine);
-  const parentDescriptor = quarantine.parentDirectoryDescriptor;
-  if (
-    parent === null ||
-    parentDescriptor === null ||
-    !matchesPrivateRuntimeQuarantineParent(quarantine)
-  )
-    return false;
-  const receipt = readPrivateRuntimeTrashReceipt(parent, budget);
-  if (receipt === "invalid") return false;
-  if (receipt !== "missing") return samePrivateRuntimeTrashState(receipt, quarantine.trashState);
-  try {
-    createPrivateRuntimeTrashReceipt(parent, parentDescriptor, quarantine.trashState, budget);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function removePrivateRuntimeTrashReceipt(
-  quarantine: PrivateRuntimeQuarantine,
-  budget: CleanupBudget,
-): boolean {
-  const parent = privateRuntimeTrashReceiptParentPath(quarantine);
-  const parentDescriptor = quarantine.parentDirectoryDescriptor;
-  if (
-    parent === null ||
-    parentDescriptor === null ||
-    !matchesPrivateRuntimeQuarantineParent(quarantine) ||
-    !hasPrivateRuntimeTrashReceiptFinalizationBudget(budget)
-  )
-    return false;
-  const path = join(parent, PRIVATE_RUNTIME_TRASH_RECEIPT);
-  let descriptor: number | null = null;
-  try {
-    consumeCleanupBudget(budget);
-    descriptor = openSync(path, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
-    const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return false;
-    const bytes = new Uint8Array(PRIVATE_RUNTIME_TRASH_RECEIPT_BYTES);
-    const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
-    if (length <= 0 || length >= bytes.byteLength) return false;
-    const state = parsePrivateRuntimeTrashReceipt(decodeUtf8(bytes.subarray(0, length)));
-    if (state === null || !samePrivateRuntimeTrashState(state, quarantine.trashState)) return false;
-    consumeCleanupBudget(budget);
-    const pathStats = lstatSync(path);
-    if (
-      !isPrivateRuntimeLockStats(pathStats) ||
-      !samePrivateRuntimeIdentity(pathStats, stats.dev, stats.ino)
-    )
-      return false;
-    consumeCleanupBudget(budget);
-    unlinkSync(path);
-    const removedStats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(removedStats, true) || removedStats.nlink !== 0) return false;
-    consumeCleanupBudget(budget);
-    fsyncSync(parentDescriptor);
-    return !privateRuntimePathExists(path, budget);
-  } catch (cause: unknown) {
-    return descriptor === null && isErrno(cause, "ENOENT");
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-  }
-}
-
-function privateRuntimeTrashReceiptParentPath(quarantine: PrivateRuntimeQuarantine): string | null {
-  if (process.platform === "linux") {
-    return quarantine.parentDirectoryDescriptor === null
-      ? null
-      : `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}`;
-  }
-  return dirname(quarantine.payload);
-}
-
-function hasPrivateRuntimeTrashReceiptFinalizationBudget(budget: CleanupBudget): boolean {
-  return (
-    budget.maxWork - budget.work >= PRIVATE_RUNTIME_TRASH_RECEIPT_FINALIZATION_WORK &&
-    process.hrtime.bigint() + PRIVATE_RUNTIME_TRASH_RECEIPT_FINALIZATION_NS < budget.deadline
-  );
-}
-
 function writeRuntimeBytes(descriptor: number, bytes: Uint8Array, offset: number): number {
   return writeSync(descriptor, bytes, offset, bytes.byteLength - offset);
 }
@@ -457,13 +261,20 @@ export function isPrivateRuntimeDirectoryStats(stats: Stats): boolean {
 }
 
 export function isPrivateRuntimeLockStats(stats: Stats, allowUnlinked = false): boolean {
+  return (
+    isPrivateRuntimeLockLinkStats(stats, 1) ||
+    (allowUnlinked && isPrivateRuntimeLockLinkStats(stats, 0))
+  );
+}
+
+export function isPrivateRuntimeLockLinkStats(stats: Stats, links: number): boolean {
   const uid = currentUserId();
   return (
     stats.isFile() &&
     uid !== null &&
     stats.uid === uid &&
     (stats.mode & 0o077) === 0 &&
-    (stats.nlink === 1 || (allowUnlinked && stats.nlink === 0)) &&
+    stats.nlink === links &&
     Number.isSafeInteger(stats.dev) &&
     Number.isSafeInteger(stats.ino)
   );
