@@ -5,6 +5,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   dynamicModuleReferenceNames,
+  findBracedExpressionEnd,
   lexicalLegacyModuleReferenceNames,
   lexicalModuleReferenceNames,
 } from "./check-removal-dynamic.mjs";
@@ -276,6 +277,8 @@ const PIXEL_SURFACE_CELL_WIDTH_LINES = Object.freeze([
   /^\s*cellWidth(?::\s*(?:\d+|request\.cellWidth))?,?\s*$/u,
   /^\s*\[["']geometry["'],\s*\{\s*cellWidth:\s*\d+,\s*windowWidth:\s*\d+\s*\}\],?\s*$/u,
 ]);
+const NAMED_MODULE_CLAUSE_START =
+  /(?:^|[;\r\n])[\t ]*(?:import(?:[\t ]+type)?(?:[\t ]+[A-Za-z_$][\w$]*[\t ]*,)?|export(?:[\t ]+type)?)[\t \r\n]*\{/u;
 const PACKED_MODULE_STEM_ALLOWLIST = new Map([
   // These names belong to retained semantic packages, not retired modules.
   // Keep each exception exact so copied engine modules still fail through the
@@ -368,6 +371,22 @@ function rangeContains(text, pattern, index) {
   return false;
 }
 
+function isNamedModuleClauseReference(text, index) {
+  const matcher = new RegExp(
+    NAMED_MODULE_CLAUSE_START.source,
+    `${NAMED_MODULE_CLAUSE_START.flags}g`,
+  );
+  let match;
+  while ((match = matcher.exec(text)) !== null) {
+    const opening = match.index + match[0].lastIndexOf("{");
+    if (index <= opening) continue;
+    const closing = findBracedExpressionEnd(text, opening + 1, text.length, 0);
+    if (closing < 0 || index < closing) return true;
+    matcher.lastIndex = closing + 1;
+  }
+  return false;
+}
+
 function isRemovalAssertionReference(path, text, index) {
   const normalizedPath = path.replaceAll("\\", "/");
   if (!REMOVAL_ASSERTION_PATHS.has(normalizedPath)) return false;
@@ -430,6 +449,7 @@ function hasUnallowedSymbol(path, text, symbol) {
       if (
         !(
           symbol === "cellWidth" &&
+          !isNamedModuleClauseReference(text, match.index) &&
           (isDiagnosticCellWidthReference(path, text, match.index) ||
             isPixelSurfaceCellWidthReference(path, text, match.index))
         )

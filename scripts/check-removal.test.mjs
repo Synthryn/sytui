@@ -472,6 +472,17 @@ void test("allows pixel-surface cell geometry without allowing a retired export"
     () => assertPackedRemoval("@sytui/core", new Set(coreContents.keys()), coreContents),
     /removed symbol/u,
   );
+
+  for (const source of [
+    `export {\n  ${widthName},\n};\n`,
+    `import {\n  ${widthName},\n} from "./geometry.js";\n`,
+  ]) {
+    const clause = new Map([["package/dist/pixel-surface-authority.js", source]]);
+    assert.throws(
+      () => assertPackedRemoval("@sytui/core", new Set(clause.keys()), clause),
+      /removed symbol/u,
+    );
+  }
 });
 
 void test("allows pixel-surface cell geometry only at exact repository paths", () => {
@@ -483,6 +494,13 @@ void test("allows pixel-surface cell geometry only at exact repository paths", (
     mkdirSync(join(path, ".."), { recursive: true });
     writeFileSync(path, source);
     assert.doesNotThrow(() => assertRepositoryRemoval(root));
+    for (const clause of [
+      `export {\n  ${widthName},\n};\n`,
+      `import {\n  ${widthName},\n} from "./geometry.js";\n`,
+    ]) {
+      writeFileSync(path, clause);
+      assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+    }
     rmSync(path);
     const copiedPath = join(
       root,
