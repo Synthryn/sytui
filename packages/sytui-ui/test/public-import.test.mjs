@@ -16,6 +16,8 @@ const WIDGET_EXPORTS = Object.freeze([
   "CompactActions",
   "ContextMenu",
   "Column",
+  "DataGrid",
+  "DataGridColumnHeader",
   "Dialog",
   "Drawer",
   "Editor",
@@ -91,6 +93,18 @@ const CONTROLLER_EXPORTS = Object.freeze([
   "pasteTextInputFromClipboard",
 ]);
 
+const DATA_GRID_COLUMN_EXPORTS = Object.freeze([
+  "createDataGridColumnModel",
+  "createDataGridColumnState",
+  "dataGridColumnIdForAction",
+  "dataGridColumnRegions",
+  "dataGridColumnStyle",
+  "normalizeDataGridColumnState",
+  "reconcileDataGridColumnState",
+  "resolveDataGridColumns",
+  "resizeDataGridColumn",
+]);
+
 const CHART_INTERACTION_EXPORTS = Object.freeze([
   "ChartInteractionController",
   "createChartInteractionController",
@@ -124,6 +138,12 @@ test("compiled ui entrypoint exposes operational widgets and controllers", () =>
   assert.deepEqual(ui.UI_THEME_PRESET_NAMES, ["dark", "light", "high-contrast", "distinctive"]);
   for (const name of ui.UI_THEME_PRESET_NAMES) {
     assert.equal(ui.UI_THEME_PRESETS[name].id, `sytui-${name}`);
+  }
+});
+
+test("compiled ui entrypoint exposes DataGrid column state APIs", () => {
+  for (const name of DATA_GRID_COLUMN_EXPORTS) {
+    assert.equal(typeof ui[name], "function", `missing compiled @sytui/ui export: ${name}`);
   }
 });
 

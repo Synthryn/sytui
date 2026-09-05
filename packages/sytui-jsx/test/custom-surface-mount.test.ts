@@ -15,7 +15,9 @@ import {
   resolveViewportElement,
   semanticArtifactsForScene,
   Text,
+  View,
   type CustomSurfaceMountOptions,
+  type UIActionBinding,
   type UIElement,
 } from "../src/index.ts";
 
@@ -115,6 +117,69 @@ function admitSnapshot(
 }
 
 describe("mountCustomSurface", () => {
+  it("preserves node-scoped action keys until final scene projection", () => {
+    const surface = requiredSurface(
+      createCustomSurface({
+        alt: "keyed surface",
+        protocol: "demo.keyed",
+        render: () => ({ runs: [] }),
+      }),
+    );
+    const mount = (key: string) =>
+      mountCustomSurface(surface, null, {
+        key,
+        bindings: [{ actionKey: "open", commandId: "surface.open" }],
+        nativeAdmission: admitSnapshot,
+      });
+    const first = requiredProjection(View({ children: [mount("first"), mount("second")] }));
+    const second = requiredProjection(View({ children: [mount("first"), mount("second")] }));
+    const keyedIds = first.scene.nodes
+      .filter((node) => node.bindings.some((binding) => binding.commandId === "surface.open"))
+      .map((node) => node.bindings[0]?.actionId);
+    const repeatedIds = second.scene.nodes
+      .filter((node) => node.bindings.some((binding) => binding.commandId === "surface.open"))
+      .map((node) => node.bindings[0]?.actionId);
+
+    expect(keyedIds).toEqual(repeatedIds);
+    expect(keyedIds[0]).not.toBe(keyedIds[1]);
+    expect(
+      first.scene.nodes
+        .flatMap((node) => node.bindings)
+        .every((binding) => {
+          return !("actionKey" in binding);
+        }),
+    ).toBe(true);
+
+    const mounted = mount("retained");
+    const resolved = resolveViewportElement(mounted, { viewport: { columns: 20, rows: 4 } });
+    expect(resolved.props.bindings).toMatchObject([{ actionKey: "open" }]);
+    const projected = requiredProjection(mounted);
+    expect(projected.scene.nodes.flatMap((node) => node.bindings)[0]).not.toHaveProperty(
+      "actionKey",
+    );
+
+    const explicitBinding: UIActionBinding = { actionId: "42", commandId: "surface.explicit" };
+    Reflect.set(explicitBinding, "actionKey", { invalid: true });
+    const explicit = requiredProjection(
+      mountCustomSurface(surface, null, {
+        bindings: [explicitBinding],
+        nativeAdmission: admitSnapshot,
+      }),
+    );
+    expect(explicit.scene.nodes.flatMap((node) => node.bindings)[0]?.actionId).toBe("42");
+
+    const legacy = requiredProjection(
+      mountCustomSurface(surface, null, {
+        bindings: [{ commandId: "surface.legacy" }],
+        nativeAdmission: admitSnapshot,
+      }),
+    );
+    expect(legacy.scene.nodes.flatMap((node) => node.bindings)[0]).toMatchObject({
+      commandId: "surface.legacy",
+    });
+    expect(legacy.scene.nodes.flatMap((node) => node.bindings)[0]).not.toHaveProperty("actionKey");
+  });
+
   it("mounts bounded descriptor entries with semantic and hit-owner metadata", () => {
     const contexts: CustomSurfaceRenderContext[] = [];
     const surface = requiredSurface(
