@@ -29,6 +29,7 @@ const mockState = vi.hoisted(() => {
     readonly kind = "mock" as const;
   }
   return {
+    supervisorCreations: 0,
     supervisor: null as ComponentSupervisor | null,
     RunnerHandle: MockComponentRunnerHandle,
   };
@@ -42,6 +43,7 @@ vi.mock("@sytui/extension-host", () => {
       value: new mockState.RunnerHandle(),
     }),
     createComponentSupervisor: () => {
+      mockState.supervisorCreations += 1;
       const supervisor = mockState.supervisor;
       if (supervisor === null) throw new Error("test supervisor is not configured");
       return { ok: true as const, value: supervisor };
@@ -276,9 +278,73 @@ function structuralSignal(onRemove: (listener: (() => void) | null) => void): Ab
   return signal as unknown as AbortSignal;
 }
 
+function throwingRegistrationSignal(onRemove: (sameListener: boolean) => void): AbortSignal {
+  let listener: (() => void) | null = null;
+  const signal = {
+    aborted: false,
+    addEventListener: (_type: string, next: () => void): never => {
+      listener = next;
+      throw new Error("signal registration failed");
+    },
+    removeEventListener: (_type: string, current: () => void): void => {
+      onRemove(current === listener);
+      listener = null;
+    },
+  };
+  // Deliberately provide a structural signal to exercise the untrusted boundary.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return signal as unknown as AbortSignal;
+}
+
 describe("public extension adapter close retry", () => {
   afterEach(() => {
+    mockState.supervisorCreations = 0;
     mockState.supervisor = null;
+  });
+
+  it("registers the owner signal before acquiring supervisor authority", () => {
+    const supervisor = new SuccessfulCloseSupervisor();
+    mockState.supervisor = supervisor;
+    let removedRegisteredListener = false;
+
+    const result = createSytuiExtensionAdapter({
+      manifest: null,
+      policy: null,
+      runner: runnerHandle(),
+      executionGate: executionGate(),
+      signal: throwingRegistrationSignal((sameListener) => {
+        removedRegisteredListener = sameListener;
+      }),
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID", redacted: true },
+    });
+    expect(removedRegisteredListener).toBe(true);
+    expect(mockState.supervisorCreations).toBe(0);
+    expect(supervisor.closeAttempts).toBe(0);
+  });
+
+  it("rolls back owner signal registration when supervisor creation fails", () => {
+    let removed = false;
+
+    const result = createSytuiExtensionAdapter({
+      manifest: null,
+      policy: null,
+      runner: runnerHandle(),
+      executionGate: executionGate(),
+      signal: structuralSignal(() => {
+        removed = true;
+      }),
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID", redacted: true },
+    });
+    expect(mockState.supervisorCreations).toBe(1);
+    expect(removed).toBe(true);
   });
 
   it("coalesces an in-flight failure, then retries delayed disposal and caches success", async () => {
