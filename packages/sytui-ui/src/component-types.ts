@@ -230,6 +230,8 @@ export interface MenuItem {
 
 export interface MenuProps extends UICommonProps {
   readonly label?: string;
+  /** Terminal width used to keep the menu surface and actions reachable. */
+  readonly columns?: number;
   readonly items: readonly MenuItem[];
   readonly selectedId?: UIKey;
   readonly emptyLabel?: string;
@@ -273,6 +275,8 @@ export type ComboboxPartStyles = UIPartStyles<
 >;
 
 export interface ComboboxProps extends UICommonProps {
+  /** Terminal width used to bound the option surface at narrow sizes. */
+  readonly columns?: number;
   readonly label?: string;
   readonly items: readonly MenuItem[];
   readonly selectedId?: UIKey;
@@ -300,6 +304,8 @@ export interface ComboboxProps extends UICommonProps {
 
 /** A controlled context-triggered menu with a semantic menu popover. */
 export interface ContextMenuProps extends UICommonProps {
+  /** Terminal width used to keep the trigger and menu surface reachable. */
+  readonly columns?: number;
   readonly label?: string;
   readonly items: readonly MenuItem[];
   readonly selectedId?: UIKey;
@@ -402,6 +408,8 @@ export type PopoverRole = "dialog" | "listbox" | "menu" | "region";
 
 export interface PopoverProps extends UICommonProps {
   readonly label?: string;
+  /** Terminal width used to bound a narrow anchored surface. */
+  readonly columns?: number;
   readonly description?: string;
   readonly open?: boolean;
   /** Opt into a transparent surface; modal popovers are opaque by default. */

@@ -13,7 +13,6 @@ import {
   mergeInteraction,
   mergeLayout,
   mergeUIStyle,
-  withDisabled,
   withExpanded,
   withRelationships,
   withRole,
@@ -38,7 +37,13 @@ import { Text } from "./controls.ts";
 import { selectionLine } from "./selection.ts";
 import type { CatalogueComponent, MenuItem, MenuPartStyles, MenuProps } from "./component-types.ts";
 import { matchingSelectionSnapshot } from "./controllers.ts";
-import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
+import { DEFAULT_COLUMNS } from "./catalogue/shell-policy.ts";
+import {
+  menuSurfaceClassName,
+  menuSurfaceSemantics,
+  menuSurfaceStyle,
+} from "./menu-presentation.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 
 const MENU_TYPEAHEAD_KEYS = Object.freeze(
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -47,9 +52,13 @@ const MENU_TYPEAHEAD_KEYS = Object.freeze(
     .map((key) => ({ keys: [key] })),
 );
 const MAX_MENU_SUBMENU_DELAY = 60_000;
-
 /** A keyboard- and pointer-navigable menu surface. */
-export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement => {
+export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement =>
+  props.columns === undefined
+    ? withResponsiveColumns(props, (resolvedProps) => Menu(resolvedProps))
+    : renderMenu({ ...props, columns: props.columns ?? DEFAULT_COLUMNS });
+
+function renderMenu(props: MenuProps & { readonly columns: number }): UIElement {
   const {
     children,
     items,
@@ -57,6 +66,7 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     emptyLabel = "no menu items",
     loading = false,
     label = "menu",
+    columns,
     navigation = true,
     maxVisibleItems,
     controller,
@@ -75,11 +85,6 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     ...rest
   } = props;
   const dismissible = menuDismissible(sourceDismissible);
-  // Keep scheduling outside rendering while normalizing it for deterministic hosts.
-  const openDelay = boundedDelay(submenuDelay);
-  const closeDelay = boundedDelay(submenuCloseDelay);
-  void openDelay;
-  void closeDelay;
   const selection = matchingMenuSelection(controller, actionableItems(items));
   const openSubmenuId = menuOpenSubmenuId(controller);
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
@@ -109,8 +114,8 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
     label,
     navigation,
     openSubmenuId,
-    openDelay,
-    closeDelay,
+    openDelay: boundedDelay(submenuDelay),
+    closeDelay: boundedDelay(submenuCloseDelay),
     ownerId: rest.id,
     partStyles,
     role,
@@ -127,46 +132,29 @@ export const Menu: CatalogueComponent<MenuProps> = (props: MenuProps): UIElement
   const visibleChildren = menuVisibleChildren(loading, emptyLabel, renderedItems);
   const relationships = menuRelationships(rest.id, items, itemKeys, loading, visibleActionRange);
   const activeLabel = menuActiveLabel(items, activeItemId);
+  const surfaceClassName = menuSurfaceClassName(rootStyle, sourceClassName, partStyles);
+  const surfaceStyle = menuSurfaceStyle(rootStyle, partStyles, columns, surfaceDisabled);
+  const surfaceSemantics = menuSurfaceSemantics(
+    rest.semantics,
+    loading,
+    activeLabel,
+    emptyLabel,
+    surfaceDisabled,
+    relationships,
+    role,
+    label,
+  );
   return NativeView(
     cleanProps({
       ...rest,
       label,
       children: [...visibleChildren, ...(children === undefined ? [] : [children])],
-      className: mergeUIClassName(
-        mergeUIClassName(
-          rootStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-menu"] : undefined,
-          sourceClassName,
-        ),
-        partStyles?.root?.className,
-      ),
-      style: mergeInteraction(
-        mergeUIStyle(
-          mergeLayout(rootStyle, { direction: "column", overflow: "clip" }),
-          partStyles?.root?.style,
-        ),
-        { disabled: surfaceDisabled, focusable: false },
-      ),
-      semantics: withRole(
-        withRelationships(
-          withDisabled(
-            {
-              ...rest.semantics,
-              value:
-                rest.semantics?.value ?? (loading ? "loading..." : (activeLabel ?? emptyLabel)),
-              ...(loading && rest.semantics?.description === undefined
-                ? { description: "menu items are loading" }
-                : {}),
-            },
-            surfaceDisabled,
-          ),
-          loading ? [] : relationships,
-        ),
-        role,
-        label,
-      ),
+      className: surfaceClassName,
+      style: surfaceStyle,
+      semantics: surfaceSemantics,
     }),
   );
-};
+}
 
 export type { MenuItem, MenuPartStyles, MenuProps };
 

@@ -22,6 +22,7 @@ import {
 import { actionBindings, cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
 import type { CatalogueComponent, TextProps } from "./component-types.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 import { RichTextBlocks } from "./rich-text-blocks.ts";
 import type { RichTextBlock, RichTextBlockPartStyles } from "./rich-text-block-model.ts";
 
@@ -158,6 +159,9 @@ export type RichTextProps = RichTextPropsBase &
  * clipping, and semantic frame output stay on the canonical JSX path.
  */
 export const RichText: CatalogueComponent<RichTextProps> = (props: RichTextProps): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => RichText(resolvedProps));
+  }
   const {
     children,
     label = "rich text",

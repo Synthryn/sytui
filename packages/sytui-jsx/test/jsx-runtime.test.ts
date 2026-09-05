@@ -232,6 +232,35 @@ describe("SyTUI native JSX runtime", () => {
     );
   });
 
+  it("retains viewport factories when a component result receives a key", () => {
+    const responsive = jsx(
+      (_props: Readonly<object>) =>
+        createViewportElement(({ viewport }) =>
+          Text({ text: `${String(viewport.columns)} columns` }),
+        ),
+      {},
+      "responsive",
+    );
+    const options = {
+      baseRevision: null,
+      revision: 1n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    } as const;
+    const narrow = requireResult(lowerSemanticTreeWithMetadata(responsive, options));
+    const wide = requireResult(
+      lowerSemanticTreeWithMetadata(responsive, {
+        ...options,
+        baseRevision: 1n,
+        revision: 2n,
+        viewport: { columns: 40, rows: 4 },
+      }),
+    );
+
+    expect(hasTextNode(narrow.scene.nodes, "20 columns")).toBe(true);
+    expect(hasTextNode(wide.scene.nodes, "40 columns")).toBe(true);
+  });
+
   it("scopes repeated keyed descendants by their parent path", () => {
     const element = View({ children: [keyedView("one"), keyedView("two")] });
     const result = lowerSemanticTreeWithMetadata(element, {

@@ -25,7 +25,8 @@ import { Popover } from "../overlays.ts";
 import { boundedCompositeCount, compositeWindowRange } from "../composite-window.ts";
 import { mergeUIStyle, withRelationships, withRole } from "../component-helpers.ts";
 import { applyPartStyle, dismissBindings, sameKey } from "../component-utils.ts";
-import { suffixedId } from "./shell-policy.ts";
+import { DEFAULT_COLUMNS, suffixedId } from "./shell-policy.ts";
+import { withResponsiveColumns } from "../responsive.ts";
 
 /** Named styling hooks for the palette's query, result, and state cells. */
 export type CommandPalettePartStyles = UIPartStyles<
@@ -70,6 +71,8 @@ export const MAX_COMMAND_PALETTE_CONFLICTS = 8;
 export type CommandPaletteStatus = "ready" | "loading" | "error";
 
 export interface CommandPaletteProps extends UICommonProps {
+  /** Terminal width used to bound the modal palette at narrow sizes. */
+  readonly columns?: number;
   /** Caller-owned entries remain visible when an inspection is supplied. */
   readonly items?: readonly CommandPaletteItem[];
   /** A snapshot from the same command registry that dispatches actions. */
@@ -321,7 +324,14 @@ function popoverPartStyles(
 /** A controlled palette with built-in bounded search and explicit async states. */
 export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
   props: CommandPaletteProps,
-): UIElement => {
+): UIElement =>
+  props.columns === undefined
+    ? withResponsiveColumns(props, (resolvedProps) => CommandPalette(resolvedProps))
+    : renderCommandPalette({ ...props, columns: props.columns ?? DEFAULT_COLUMNS });
+
+function renderCommandPalette(
+  props: CommandPaletteProps & { readonly columns: number },
+): UIElement {
   const {
     children,
     items = [],
@@ -411,6 +421,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     closeCommandId,
     dismissible,
     maxVisibleItems,
+    columns: props.columns,
     partStyles,
   });
   const content = Stack({
@@ -427,6 +438,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     transparent,
     dismissible,
     closeCommandId,
+    columns: props.columns,
     partStyles: popoverPartStyles(partStyles),
     role: "dialog",
     layer: "modal",
@@ -438,7 +450,7 @@ export const CommandPalette: CatalogueComponent<CommandPaletteProps> = (
     style: mergeUIStyle(rest.style, { interaction: { focusable: false } }),
     children: content,
   });
-};
+}
 
 function paletteQueryInput(
   element: UIElement,
@@ -474,6 +486,7 @@ function paletteResult(options: {
   readonly loadingLabel: string;
   readonly errorLabel: string;
   readonly closeCommandId: string;
+  readonly columns: number;
   readonly dismissible: boolean;
   readonly maxVisibleItems: number | undefined;
   readonly partStyles: CommandPalettePartStyles | undefined;
@@ -538,6 +551,7 @@ function richPaletteResults(options: {
   readonly queryId: UIKey | undefined;
   readonly label: string;
   readonly closeCommandId: string;
+  readonly columns: number;
   readonly dismissible: boolean;
   readonly maxVisibleItems: number | undefined;
   readonly partStyles: CommandPalettePartStyles | undefined;
@@ -555,6 +569,7 @@ function richPaletteResults(options: {
     items: paletteMenuItems(renderedItems),
     selectedId: options.selectedId,
     closeCommandId: options.closeCommandId,
+    columns: options.columns,
     dismissible: options.dismissible,
     role: "listbox",
     partStyles:
