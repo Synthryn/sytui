@@ -17,7 +17,7 @@ const MAX_SCENE_NODE_ID = 18_446_744_073_709_551_615n;
 const MAX_ATTACHMENT_FAILURES = 16;
 const ATTACHMENT_CLEANUP_FAILURE_MESSAGE = "SyTUI input attachment cleanup failed";
 const ATTACHMENT_NOTIFICATION_FAILURE_MESSAGE = "SyTUI input attachment notification failed";
-const ATTACHMENT_PROVENANCE = Symbol("sytui.inputAttachment.provenance");
+const ATTACHMENT_PROVENANCE = Symbol.for("sytui.inputAttachment.provenance");
 
 /** Controller contract required by the facade-owned attachment lifecycle. */
 export interface SytuiInputAttachmentController extends SytuiTextInputController {

@@ -33,6 +33,8 @@ type RawProps = Readonly<object>;
 export type UIComponentIdentity = (props: RawProps) => UIElement;
 
 const MAX_VIEWPORT_RESOLUTION = 8;
+const MAX_INTERNAL_SYMBOL_PROPS = 1;
+const INPUT_ATTACHMENT_PROVENANCE = Symbol.for("sytui.inputAttachment.provenance");
 const viewportFactories = new WeakMap<UIElement, ViewportElementFactory>();
 const componentIdentities = new WeakMap<UIElement, UIComponentIdentity>();
 
@@ -223,14 +225,23 @@ function normalizePropValue(value: unknown, depth = 0): UIPropValue {
 }
 
 function normalizeProps(props: RawProps): Readonly<{ readonly [key: string]: UIPropValue }> {
+  const symbols = Object.getOwnPropertySymbols(props);
+  if (symbols.length > MAX_INTERNAL_SYMBOL_PROPS) {
+    throw new UIInputError("props contain too many internal symbol properties");
+  }
+  const symbol = symbols[0];
+  if (symbol !== undefined && symbol !== INPUT_ATTACHMENT_PROVENANCE) {
+    throw new UIInputError("props contain an unsupported symbol property");
+  }
   const entries = Object.entries(props).filter(([key]) => key !== "children");
   if (entries.length > MAX_PROPS) throw new UIInputError("prop count exceeds the supported limit");
   const normalized: { [key: string]: UIPropValue } = {};
   for (const [key, value] of entries) normalized[key] = normalizePropValue(value);
-  for (const symbol of Object.getOwnPropertySymbols(props)) {
-    if (Object.prototype.propertyIsEnumerable.call(props, symbol)) {
-      Reflect.set(normalized, symbol, Reflect.get(props, symbol));
-    }
+  if (
+    symbol === INPUT_ATTACHMENT_PROVENANCE &&
+    Object.prototype.propertyIsEnumerable.call(props, symbol)
+  ) {
+    Reflect.set(normalized, symbol, Reflect.get(props, symbol));
   }
   return Object.freeze(normalized);
 }
