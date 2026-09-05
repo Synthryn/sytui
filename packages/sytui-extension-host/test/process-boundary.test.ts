@@ -1106,7 +1106,7 @@ describe("production process boundary launchers", () => {
         payload: join(directory, "payload"),
         payloadDescriptor: null,
         trash: join(directory, ".sytui-trash"),
-        trashOwnership: directoryOwnership,
+        trashState: { kind: "present", ownership: directoryOwnership },
         ownerBackup: join(directory, ".sytui-owner-backup"),
         trashEntries: new Map(),
         requireOwner: true,

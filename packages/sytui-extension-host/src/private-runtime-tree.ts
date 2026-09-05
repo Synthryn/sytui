@@ -347,8 +347,12 @@ export function removeKnownTrashEntries(
   changedModes: Map<string, PrivateRuntimeTrashEntry>,
   budget: CleanupBudget,
 ): void {
+  const trashOwnership = privateRuntimeTrashOwnershipForRemoval(quarantine, budget);
+  if (trashOwnership === null) return;
   for (const [path, entry] of quarantine.trashEntries) {
     try {
+      if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashOwnership))
+        throw new Error("private runtime quarantine trash changed");
       if (entry.isDirectory)
         removePrivateRuntimeTree(path, entry, quarantine, changedModes, budget);
       else removePrivateRuntimeTrashFile(path, entry, quarantine, budget);
@@ -357,7 +361,20 @@ export function removeKnownTrashEntries(
       quarantine.trashEntries.delete(path);
     }
   }
-  removeUntrackedTrashEntries(quarantine, changedModes, budget);
+  removeUntrackedTrashEntries(quarantine, trashOwnership, changedModes, budget);
+}
+
+function privateRuntimeTrashOwnershipForRemoval(
+  quarantine: PrivateRuntimeQuarantine,
+  budget: CleanupBudget,
+): PrivateRuntimeDirectoryOwnership | null {
+  const state = quarantine.trashState;
+  if (state.kind === "present") {
+    if (matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, state.ownership))
+      return state.ownership;
+    if (privateRuntimePathMissing(quarantine.trash, budget)) return null;
+  } else if (privateRuntimePathMissing(quarantine.trash, budget)) return null;
+  throw new Error("private runtime quarantine trash changed");
 }
 
 export function removePrivateRuntimeTree(
@@ -439,10 +456,11 @@ export function removePrivateRuntimeTree(
 
 function removeUntrackedTrashEntries(
   quarantine: PrivateRuntimeQuarantine,
+  trashOwnership: PrivateRuntimeDirectoryOwnership,
   changedModes: Map<string, PrivateRuntimeTrashEntry>,
   budget: CleanupBudget,
 ): void {
-  if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, quarantine.trashOwnership)) {
+  if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashOwnership)) {
     try {
       lstatSync(quarantine.trash);
     } catch (cause: unknown) {
@@ -453,12 +471,16 @@ function removeUntrackedTrashEntries(
   }
   const directory = opendirSync(quarantine.trash, { bufferSize: 16 });
   try {
+    if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashOwnership))
+      throw new Error("private runtime quarantine trash changed");
     while (true) {
       consumeCleanupBudget(budget);
       const entry = directory.readSync();
       if (entry === null) return;
       const path = join(quarantine.trash, entry.name);
       if (quarantine.trashEntries.has(path)) continue;
+      if (!matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashOwnership))
+        throw new Error("private runtime quarantine trash changed");
       const stats = lstatSync(path);
       const expected = {
         device: stats.dev,
@@ -494,9 +516,11 @@ function movePrivateRuntimeEntryToTrash(
   stack: DirectoryFrame[],
 ): void {
   consumeCleanupBudget(budget);
+  const trashState = quarantine.trashState;
   if (
+    trashState.kind !== "present" ||
     !matchesPrivateRuntimeQuarantineParent(quarantine) ||
-    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, quarantine.trashOwnership)
+    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashState.ownership)
   )
     throw new Error("private runtime quarantine changed");
   const source = join(parent, name);
@@ -515,7 +539,7 @@ function movePrivateRuntimeEntryToTrash(
   consumeCleanupBudget(budget);
   if (
     !matchesPrivateRuntimeQuarantineParent(quarantine) ||
-    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, quarantine.trashOwnership)
+    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashState.ownership)
   )
     throw new Error("private runtime quarantine changed while moving an entry");
   const destinationStats = lstatSync(destination);
@@ -549,9 +573,18 @@ function removePrivateRuntimeTrashFile(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
 ): void {
+  const trashState = quarantine.trashState;
+  if (
+    trashState.kind !== "present" ||
+    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashState.ownership)
+  )
+    throw new Error("private runtime quarantine trash changed");
   consumeCleanupBudget(budget);
   const current = lstatSync(path);
-  if (!samePrivateRuntimeIdentity(current, expected.device, expected.inode))
+  if (
+    !samePrivateRuntimeIdentity(current, expected.device, expected.inode) ||
+    !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashState.ownership)
+  )
     throw new Error("private runtime trash file identity changed");
   unlinkSync(path);
   quarantine.trashEntries.delete(path);

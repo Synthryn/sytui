@@ -81,6 +81,13 @@ export interface PrivateRuntimeTrashEntry {
   readonly mode: number;
 }
 
+export type PrivateRuntimeTrashState =
+  | Readonly<{ readonly kind: "absent" }>
+  | Readonly<{
+      readonly kind: "present";
+      readonly ownership: PrivateRuntimeDirectoryOwnership;
+    }>;
+
 export interface PrivateRuntimeQuarantine {
   readonly parent: string;
   parentOwnership: PrivateRuntimeOwnership;
@@ -90,7 +97,7 @@ export interface PrivateRuntimeQuarantine {
   readonly payload: string;
   payloadDescriptor: number | null;
   readonly trash: string;
-  readonly trashOwnership: PrivateRuntimeDirectoryOwnership;
+  readonly trashState: PrivateRuntimeTrashState;
   readonly ownerBackup: string;
   readonly trashEntries: Map<string, PrivateRuntimeTrashEntry>;
   readonly requireOwner: boolean;

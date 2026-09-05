@@ -58,6 +58,82 @@ function requireProcessStartToken(): string {
 }
 
 describe("private runtime cleanup boundary", () => {
+  it.skipIf(process.platform !== "darwin")(
+    "rejects a trash tree that appears after absent-state attestation",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-absent-trash-race-"));
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const treeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-tree.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { chmodSync, existsSync, lstatSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const quarantine = mkdtempSync(join(root, 'sytui-node-worker-quarantine-2000000000-dead-'));",
+        "const ownerBytes = Buffer.from('sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
+        "const ownerPath = join(quarantine, '.sytui-owner');",
+        "writeFileSync(ownerPath, ownerBytes);",
+        "chmodSync(ownerPath, 0o600);",
+        "const directoryStats = lstatSync(quarantine);",
+        "const lockStats = lstatSync(ownerPath);",
+        "const trash = join(quarantine, '.sytui-trash');",
+        "const originalLstat = fs.lstatSync;",
+        "const originalOpendir = fs.opendirSync;",
+        "let armed = false;",
+        "let traversed = false;",
+        "fs.lstatSync = (path, ...arguments_) => armed && path === trash ? originalLstat(quarantine) : originalLstat(path, ...arguments_);",
+        "fs.opendirSync = (path, ...arguments_) => { if (armed && path === trash) traversed = true; return originalOpendir(path, ...arguments_); };",
+        "syncBuiltinESMExports();",
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { finishPrivateRuntimeQuarantine, openPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        `const { removeKnownTrashEntries } = await import(${JSON.stringify(treeUrl)});`,
+        "const opened = openPrivateRuntimeQuarantine(quarantine, { directoryDevice: directoryStats.dev, directoryInode: directoryStats.ino, lockDevice: lockStats.dev, lockInode: lockStats.ino }, ownerBytes, createCleanupBudget(4096, 60_000));",
+        "if (opened === null) process.exit(71);",
+        "const absent = opened.trashState.kind === 'absent';",
+        "const attacker = mkdtempSync(join(root, 'attacker-trash-'));",
+        "writeFileSync(join(attacker, 'foreign-marker'), 'preserve');",
+        "renameSync(attacker, trash);",
+        "armed = true;",
+        "let rejected = false;",
+        "try { removeKnownTrashEntries(opened, new Map(), createCleanupBudget(4096, 60_000)); } catch { rejected = true; }",
+        "const finished = finishPrivateRuntimeQuarantine(opened, createCleanupBudget(4096, 60_000));",
+        "const preserved = existsSync(join(trash, 'foreign-marker'));",
+        "armed = false;",
+        "closePrivateRuntimeQuarantine(opened);",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify({ absent, rejected, traversed, finished, preserved }));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            absent: true,
+            rejected: true,
+            traversed: false,
+            finished: false,
+            preserved: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "linux")(
     "fails closed when ownerless removal races a foreign replacement",
     async () => {

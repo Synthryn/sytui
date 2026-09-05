@@ -28,6 +28,7 @@ import {
   isErrno,
   isPrivateRuntimeDirectoryStats,
   isPrivateRuntimeLockStats,
+  matchesPrivateRuntimeDirectoryOwnership,
   matchesPrivateRuntimeDirectoryStats,
   matchesPrivateRuntimeQuarantineOwner,
   matchesPrivateRuntimeQuarantineDescriptors,
@@ -44,6 +45,7 @@ import {
   type PrivateRuntimeOwnership,
   type PrivateRuntimeQuarantine,
   type PrivateRuntimeSourceIdentity,
+  type PrivateRuntimeTrashState,
 } from "./private-runtime-shared.ts";
 import {
   cleanupFailedPrivateRuntimeQuarantine,
@@ -139,7 +141,7 @@ export function createPrivateRuntimeQuarantine(
       payload: join(protectedParent, "payload"),
       payloadDescriptor: null,
       trash,
-      trashOwnership,
+      trashState: { kind: "present", ownership: trashOwnership },
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
       trashEntries: new Map(),
       requireOwner,
@@ -205,6 +207,7 @@ export function openPrivateRuntimeQuarantine(
     const payload = join(protectedParent, "payload");
     const payloadMoved = pathExists(payload, budget);
     const trash = join(protectedParent, PRIVATE_RUNTIME_TRASH_DIRECTORY);
+    let trashState: PrivateRuntimeTrashState;
     let trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
     if (trashOwnership === null) {
       if (pathExists(trash, budget)) throw new Error("private runtime quarantine trash changed");
@@ -213,15 +216,11 @@ export function openPrivateRuntimeQuarantine(
         mkdirSync(trash, PRIVATE_RUNTIME_DIRECTORY_MODE);
         trashOwnership = capturePrivateRuntimeDirectoryOwnership(trash);
         if (trashOwnership === null) throw new Error("private runtime quarantine trash is invalid");
+        trashState = { kind: "present", ownership: trashOwnership };
       } else {
-        // Recreating a completed trash directory would create a fresh removal
-        // stage on every budget cutoff. This identity fails closed if it reappears.
-        trashOwnership = {
-          directoryDevice: parentStats.dev,
-          directoryInode: parentStats.ino,
-        };
+        trashState = { kind: "absent" };
       }
-    }
+    } else trashState = { kind: "present", ownership: trashOwnership };
     const sourceIdentity = readPrivateRuntimeSourceIdentity(protectedParent, payloadMoved, budget);
     const retainedDirectoryDescriptor = parentDirectoryDescriptor;
     const retainedLockDescriptor = parentLockDescriptor;
@@ -243,7 +242,7 @@ export function openPrivateRuntimeQuarantine(
       payload,
       payloadDescriptor: null,
       trash,
-      trashOwnership,
+      trashState,
       ownerBackup: join(protectedParent, PRIVATE_RUNTIME_OWNER_BACKUP),
       trashEntries: new Map(),
       requireOwner: true,
@@ -530,14 +529,21 @@ export function finishPrivateRuntimeQuarantine(
         budget,
       );
     if (pathExists(quarantine.payload, budget)) return false;
-    if (!privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)) return false;
-    if (!privateRuntimePathMissing(quarantine.trash, budget)) {
+    const trashState = quarantine.trashState;
+    if (trashState.kind === "absent") {
+      if (!privateRuntimePathMissing(quarantine.trash, budget)) return false;
+    } else if (
+      !matchesPrivateRuntimeDirectoryOwnership(quarantine.trash, trashState.ownership) ||
+      !privateRuntimeDirectoryEmptyOrMissing(quarantine.trash, budget)
+    )
+      return false;
+    else if (!privateRuntimePathMissing(quarantine.trash, budget)) {
       if (
         quarantine.parentDirectoryDescriptor === null ||
         !removePrivateRuntimeDirectoryEntryAttested(
           quarantine.parentDirectoryDescriptor,
           basename(quarantine.trash),
-          quarantine.trashOwnership,
+          trashState.ownership,
           budget,
           quarantine.trash,
         )
