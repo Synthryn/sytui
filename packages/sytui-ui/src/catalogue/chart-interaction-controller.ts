@@ -51,11 +51,24 @@ interface PendingModelReplacement {
   readonly options: ChartInteractionOptions;
 }
 
+const MAX_REENTRANT_MODEL_REPLACEMENTS = 32;
+
 function dispatchMeta(
   datumId: string | undefined,
   activated: boolean,
 ): ControllerResult<DispatchMeta> {
   return { ok: true, value: Object.freeze({ activated, datumId }) };
+}
+
+function replacementConvergenceFailure(): ControllerError {
+  return {
+    code: "controller-invalid-input",
+    expected: [`at most ${String(MAX_REENTRANT_MODEL_REPLACEMENTS)} converging replacements`],
+    operation: "chart.set-model",
+    received: ["reentrant model replacement did not converge"],
+    redacted: true,
+    remedy: "stop replacing the chart model from every replacement publication",
+  };
 }
 
 function updatedSelectionId(
@@ -90,7 +103,8 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
   #disposed = false;
   #suppressPublish = false;
   #settingModel = false;
-  readonly #pendingModelReplacements: PendingModelReplacement[] = [];
+  #pendingModelReplacement: PendingModelReplacement | null = null;
+  #replacementFailure: ControllerError | null = null;
 
   constructor(model: ChartModel, options?: Omit<ChartInteractionControllerOptions, "model">);
   constructor(options: ChartInteractionControllerOptions);
@@ -138,6 +152,10 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
 
   get listenerFailure(): ControllerError | null {
     return this.#listenerFailure;
+  }
+
+  get replacementFailure(): ControllerError | null {
+    return this.#replacementFailure;
   }
 
   subscribe(listener: ControllerListener<ChartInteractionSnapshot>): () => void {
@@ -234,22 +252,32 @@ export class ChartInteractionController implements Controller<ChartInteractionSn
 
   setModel(model: ChartModel, options: ChartInteractionOptions = {}): ChartInteractionSnapshot {
     if (this.#disposed) return this.#snapshot;
+    if (model === this.#base.model && Object.keys(options).length === 0) return this.#snapshot;
     if (this.#settingModel) {
-      this.#pendingModelReplacements.push({ model, options });
+      this.#pendingModelReplacement = { model, options };
       return this.#snapshot;
     }
     this.#settingModel = true;
+    this.#replacementFailure = null;
     try {
-      this.setModelNow(model, options);
-      while (!this.#disposed) {
-        const pending = this.#pendingModelReplacements.shift();
-        if (pending === undefined) break;
-        this.setModelNow(pending.model, pending.options);
+      let replacement: PendingModelReplacement | null = { model, options };
+      for (
+        let attempt = 0;
+        attempt < MAX_REENTRANT_MODEL_REPLACEMENTS && replacement !== null && !this.#disposed;
+        attempt += 1
+      ) {
+        this.#pendingModelReplacement = null;
+        this.setModelNow(replacement.model, replacement.options);
+        replacement = this.#pendingModelReplacement;
+      }
+      if (replacement !== null && !this.#disposed) {
+        this.#replacementFailure = replacementConvergenceFailure();
+        this.#pendingModelReplacement = null;
       }
       return this.#snapshot;
     } finally {
       this.#settingModel = false;
-      if (this.#disposed) this.#pendingModelReplacements.length = 0;
+      if (this.#disposed) this.#pendingModelReplacement = null;
     }
   }
 

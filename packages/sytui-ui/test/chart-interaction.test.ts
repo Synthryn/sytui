@@ -16,6 +16,7 @@ import {
   type ChartInteractionDatum,
 } from "../src/catalogue/chart-interaction.ts";
 import { normalizeChart } from "../src/catalogue/chart-model.ts";
+import { chartTooltipForMode } from "../src/catalogue/chart-interaction-render.ts";
 import {
   lowerSemanticTree,
   CustomPaint,
@@ -25,6 +26,22 @@ import {
   type UIPropValue,
 } from "@sytui/jsx";
 import type { CustomPaintNode } from "@sytui/core";
+
+type ChartTestMode = "legacy" | "forced" | "paint";
+const CHART_EDGE_CASES: readonly (readonly [ChartTestMode, string])[] = [
+  ["legacy", "top-left"],
+  ["legacy", "top-right"],
+  ["legacy", "bottom-left"],
+  ["legacy", "bottom-right"],
+  ["forced", "top-left"],
+  ["forced", "top-right"],
+  ["forced", "bottom-left"],
+  ["forced", "bottom-right"],
+  ["paint", "top-left"],
+  ["paint", "top-right"],
+  ["paint", "bottom-left"],
+  ["paint", "bottom-right"],
+];
 
 function model() {
   return normalizeChart([
@@ -500,6 +517,34 @@ describe("chart interaction", () => {
     expect(disposable.selectionController.snapshot.items[0]?.id).toBe("middle");
   });
 
+  it("does not requeue a subscriber's same-model replacement", () => {
+    const controller = new ChartInteractionController(model());
+    const published: string[] = [];
+    controller.subscribe((snapshot) => reapplyPublishedModel(controller, snapshot, published));
+
+    controller.setModel(singlePointModel("same", 2));
+
+    expect(published).toEqual(["same"]);
+    expect(controller.replacementFailure).toBeNull();
+  });
+
+  it("coalesces multiple reentrant replacements to the latest model", () => {
+    const controller = new ChartInteractionController(model());
+    const published: string[] = [];
+    const first = singlePointModel("first-queued", 2);
+    const second = singlePointModel("second-queued", 3);
+    const latest = singlePointModel("latest-queued", 4);
+    controller.subscribe((snapshot) =>
+      queueReplacementBurst(controller, snapshot, published, first, second, latest),
+    );
+
+    controller.setModel(singlePointModel("middle-queued", 1));
+
+    expect(published).toEqual(["middle-queued", "latest-queued"]);
+    expect(controller.snapshot.model.model).toBe(latest);
+    expect(controller.replacementFailure).toBeNull();
+  });
+
   it("keeps cell and paint tooltips anchored and translates host pointer coordinates", () => {
     const controller = new ChartInteractionController(model(), {
       height: 8,
@@ -601,9 +646,9 @@ describe("chart interaction", () => {
     ).toMatchObject({ left: 6, top: 1 });
   });
 
-  it.each(["top-left", "top-right", "bottom-left", "bottom-right"])(
-    "places the %s tooltip inside a smaller offset chart",
-    (datumId) => {
+  it.each(CHART_EDGE_CASES)(
+    "places %s %s tooltip content inside a smaller offset chart",
+    (mode, datumId) => {
       const origin = { x: 3, y: 2 };
       const controller = new ChartInteractionController(edgeModel(), {
         height: 4,
@@ -614,11 +659,7 @@ describe("chart interaction", () => {
       });
       controller.select(datumId);
       controller.openTooltip();
-      const chart = Chart({
-        forceCell: true,
-        interaction: controller,
-        pointerOrigin: origin,
-      });
+      const chart = chartForMode(mode, controller, origin);
       const offsetChart = View({
         children: [
           View({ style: { layout: { height: { kind: "cells", value: origin.y } } } }),
@@ -631,10 +672,8 @@ describe("chart interaction", () => {
           }),
         ],
       });
-      const bounds = requireDefined(controller.snapshot.tooltip.bounds, "missing edge bounds");
-
       expect(chartTooltipRect(offsetChart, datumId, { columns: 20, rows: 12 })).toEqual(
-        offsetChartBounds(bounds, origin),
+        expectedChartTooltipBounds(controller, mode, origin),
       );
     },
   );
@@ -764,6 +803,35 @@ function disposeDuringPublication(
   controller.dispose();
 }
 
+function reapplyPublishedModel(
+  controller: ChartInteractionController,
+  snapshot: typeof controller.snapshot,
+  published: string[],
+): void {
+  published.push(snapshot.datums[0]?.id ?? "empty");
+  controller.setModel(snapshot.model.model);
+}
+
+function queueReplacementBurst(
+  controller: ChartInteractionController,
+  snapshot: typeof controller.snapshot,
+  published: string[],
+  first: ReturnType<typeof normalizeChart>,
+  second: ReturnType<typeof normalizeChart>,
+  latest: ReturnType<typeof normalizeChart>,
+): void {
+  const id = snapshot.datums[0]?.id ?? "empty";
+  published.push(id);
+  if (id !== "middle-queued") return;
+  controller.setModel(first);
+  controller.setModel(second);
+  controller.setModel(latest);
+}
+
+function singlePointModel(id: string, value: number) {
+  return normalizeChart([{ id, kind: "line", points: [{ id, value }] }]);
+}
+
 function chartTooltipRect(chart: UIElement, label = "two", viewport = { columns: 20, rows: 8 }) {
   const rendered = requireRender(
     renderNative(chart, {
@@ -773,14 +841,20 @@ function chartTooltipRect(chart: UIElement, label = "two", viewport = { columns:
       viewport,
     }),
   );
-  const tooltip = requireDefined(
-    rendered.scene.nodes.find((node) => node.semantics?.name === `${label} tooltip`),
-    "missing chart tooltip",
+  const content = requireDefined(
+    rendered.scene.nodes.find((node) => node.semantics?.name === `${label} details`),
+    "missing chart tooltip content",
   );
   const rect = requireDefined(
-    rendered.result.layout.placements.find((placement) => placement.id === tooltip.id)?.rect,
-    "missing chart tooltip placement",
+    rendered.result.layout.placements.find((placement) => placement.id === content.id)?.rect,
+    "missing chart tooltip content placement",
   );
+  const textId = requireDefined(content.children[0], "missing chart tooltip text");
+  const textRect = requireDefined(
+    rendered.result.layout.placements.find((placement) => placement.id === textId)?.rect,
+    "missing chart tooltip text placement",
+  );
+  expect(textRect).toEqual(rect);
   return {
     bottom: rect.y + rect.height - 1,
     height: rect.height,
@@ -818,6 +892,43 @@ function offsetChartBounds(
     right: bounds.right + origin.x,
     top: bounds.top + origin.y,
   };
+}
+
+function chartForMode(
+  mode: ChartTestMode,
+  controller: ChartInteractionController,
+  pointerOrigin: Readonly<{ readonly x: number; readonly y: number }>,
+): UIElement {
+  if (mode === "paint") {
+    return Chart({
+      customPaint: CustomPaint({ node: customPaintNode() }),
+      interaction: controller,
+      pointerOrigin,
+    });
+  }
+  return Chart({
+    ...(mode === "forced" ? { forceCell: true } : {}),
+    interaction: controller,
+    pointerOrigin,
+  });
+}
+
+function expectedChartTooltipBounds(
+  controller: ChartInteractionController,
+  mode: ChartTestMode,
+  origin: Readonly<{ readonly x: number; readonly y: number }>,
+) {
+  const datumId = requireDefined(controller.snapshot.selectedId, "missing selected edge datum");
+  const datum = datumAt(controller.snapshot.model, datumId);
+  const tooltip = chartTooltipForMode(
+    controller.snapshot.tooltip,
+    datum,
+    controller.snapshot.bounds,
+    controller.snapshot.geometry.width,
+    mode === "legacy",
+  );
+  const bounds = requireDefined(tooltip?.bounds, "missing placed edge tooltip bounds");
+  return offsetChartBounds(bounds, origin);
 }
 
 function edgeModel() {
