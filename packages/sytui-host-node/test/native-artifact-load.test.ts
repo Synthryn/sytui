@@ -1,5 +1,11 @@
-import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
+import {
+  spawn,
+  spawnSync,
+  type ChildProcess,
+  type ChildProcessWithoutNullStreams,
+} from "node:child_process";
 import { once } from "node:events";
+import type * as fs from "node:fs";
 import {
   existsSync,
   lstatSync,
@@ -21,6 +27,11 @@ import {
   loadVerifiedNativeArtifact,
   reclaimStaleWindowsSnapshots,
 } from "../src/native-artifact-load.ts";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof fs>();
+  return { ...actual, rmSync: vi.fn<typeof fs.rmSync>(actual.rmSync) };
+});
 
 function firstOutputLine(child: ChildProcessWithoutNullStreams): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -52,6 +63,36 @@ function childExitCode(child: ChildProcess): Promise<number | null> {
     child.once("exit", resolve);
     child.once("error", reject);
   });
+}
+
+function createTestSnapshotRoot(prefix: string): string {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  if (process.platform !== "win32") return root;
+  const username = process.env.USERNAME;
+  if (username === undefined) throw new Error("Windows test account is unavailable");
+  const account = `${process.env.USERDOMAIN ?? "."}\\${username}`;
+  const acl = spawnSync(
+    join(process.env.SystemRoot ?? "C:\\Windows", "System32", "icacls.exe"),
+    [root, "/inheritance:r", "/grant:r", `${account}:(OI)(CI)F`],
+    { stdio: "ignore", windowsHide: true },
+  );
+  if (acl.status !== 0) throw new Error("could not create private Windows test root");
+  return root;
+}
+
+function synchronizeReplacementBeforeRemove(directory: string): () => string {
+  const remove = vi.mocked(rmSync);
+  const actualRemove = remove.getMockImplementation();
+  if (actualRemove === undefined) throw new Error("native snapshot remove mock is missing");
+  let deleteTarget = "";
+  remove.mockImplementationOnce((target, options) => {
+    deleteTarget = String(target);
+    if (deleteTarget === directory) renameSync(directory, `${directory}-displaced`);
+    mkdirSync(directory);
+    writeFileSync(join(directory, "foreign"), "retain");
+    actualRemove(target, options);
+  });
+  return () => deleteTarget;
 }
 
 describe("native artifact snapshot loading", () => {
@@ -145,6 +186,7 @@ describe("native artifact snapshot loading", () => {
           let loads = 0;
           process.dlopen = function (...args) {
             loads += 1;
+            bytes.fill(0);
             return Reflect.apply(originalDlopen, process, args);
           };
           const cacheKey = "windows-owner-" + process.pid;
@@ -210,8 +252,161 @@ describe("native artifact snapshot loading", () => {
     },
   );
 
+  it.runIf(process.platform === "win32")(
+    "rejects a permissive precreated Windows snapshot root",
+    () => {
+      const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-native-acl-test-"));
+      const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+            import assert from "node:assert/strict";
+            import { spawnSync } from "node:child_process";
+            import { createHash } from "node:crypto";
+            import { mkdirSync } from "node:fs";
+            import { tmpdir } from "node:os";
+            import { join } from "node:path";
+
+            const artifactLoadUrl = ${JSON.stringify(artifactLoadUrl)};
+            const identity = createHash("sha256").update(artifactLoadUrl).digest("hex").slice(0, 16);
+            const root = join(tmpdir(), "sytui-native-" + identity);
+            mkdirSync(root);
+            const systemRoot = process.env.SystemRoot ?? "C:\\\\Windows";
+            const icacls = join(systemRoot, "System32", "icacls.exe");
+            const acl = spawnSync(
+              icacls,
+              [root, "/inheritance:r", "/grant:r", "*S-1-1-0:(OI)(CI)F"],
+              { stdio: "ignore", windowsHide: true },
+            );
+            assert.equal(acl.status, 0);
+            const artifactLoad = await import(artifactLoadUrl);
+            let failure;
+            try {
+              artifactLoad.loadVerifiedNativeArtifact("permissive-root", new Uint8Array([1]), {
+                platform: "win32",
+              });
+            } catch (cause) {
+              failure = cause;
+            }
+            assert.equal(failure?.message, "native snapshot root is not owner-only");
+            process.stdout.write("rejected");
+          `,
+        ],
+        {
+          encoding: "utf8",
+          env: { ...process.env, TEMP: temporaryRoot, TMP: temporaryRoot, TMPDIR: temporaryRoot },
+          timeout: 10_000,
+          windowsHide: true,
+        },
+      );
+      try {
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stdout).toBe("rejected");
+      } finally {
+        rmSync(temporaryRoot, { force: true, recursive: true });
+      }
+    },
+  );
+
+  it("bounds the Windows snapshot root at 64 live owners", () => {
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-native-limit-test-"));
+    const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `
+          import assert from "node:assert/strict";
+          import { createHash } from "node:crypto";
+          import { lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+
+          const artifactLoadUrl = ${JSON.stringify(artifactLoadUrl)};
+          const artifactLoad = await import(artifactLoadUrl);
+          process.dlopen = (module) => Reflect.set(module, "exports", {});
+          artifactLoad.loadVerifiedNativeArtifact("limit-seed", new Uint8Array([1]), {
+            platform: "win32",
+          });
+          const identity = createHash("sha256").update(artifactLoadUrl).digest("hex").slice(0, 16);
+          const root = join(tmpdir(), "sytui-native-" + identity);
+          for (let index = 0; index < 63; index += 1) {
+            const token = index.toString(16).padStart(32, "0");
+            const name = process.pid + "-" + token + "-" + String(index).padStart(6, "0");
+            const directory = join(root, name);
+            mkdirSync(directory);
+            const stats = lstatSync(directory, { bigint: true });
+            writeFileSync(
+              join(directory, "owner.json"),
+              JSON.stringify({
+                device: stats.dev.toString(),
+                inode: stats.ino.toString(),
+                pid: process.pid,
+                schemaVersion: 1,
+                token,
+              }),
+            );
+          }
+          assert.equal(readdirSync(root).length, 64);
+          assert.throws(
+            () => artifactLoad.loadVerifiedNativeArtifact("over-limit", new Uint8Array([2]), {
+              platform: "win32",
+            }),
+            /native snapshot retention limit was reached/,
+          );
+          assert.equal(readdirSync(root).length, 64);
+          process.stdout.write("bounded");
+        `,
+      ],
+      {
+        encoding: "utf8",
+        env: { ...process.env, TEMP: temporaryRoot, TMP: temporaryRoot, TMPDIR: temporaryRoot },
+        timeout: 15_000,
+        windowsHide: true,
+      },
+    );
+    try {
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe("bounded");
+    } finally {
+      rmSync(temporaryRoot, { force: true, recursive: true });
+    }
+  });
+
+  it("keeps a synchronized replacement outside the quarantined delete", () => {
+    const temporaryRoot = createTestSnapshotRoot("sytui-native-quarantine-test-");
+    const pid = 2_147_483_647;
+    const token = "b".repeat(32);
+    const name = `${pid}-${token}-ABC123`;
+    const directory = join(temporaryRoot, name);
+    mkdirSync(directory, { mode: 0o700 });
+    const identity = lstatSync(directory, { bigint: true });
+    writeFileSync(
+      join(directory, "owner.json"),
+      JSON.stringify({
+        device: identity.dev.toString(),
+        inode: identity.ino.toString(),
+        pid,
+        schemaVersion: 1,
+        token,
+      }),
+    );
+    const deleteTarget = synchronizeReplacementBeforeRemove(directory);
+    try {
+      reclaimStaleWindowsSnapshots(temporaryRoot);
+      expect(deleteTarget()).not.toBe(directory);
+      expect(readFileSync(join(directory, "foreign"), "utf8")).toBe("retain");
+    } finally {
+      rmSync(temporaryRoot, { force: true, recursive: true });
+    }
+  });
+
   it("does not delete a foreign directory that replaces an owned snapshot path", () => {
-    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-native-identity-test-"));
+    const temporaryRoot = createTestSnapshotRoot("sytui-native-identity-test-");
     const pid = 2_147_483_647;
     const token = "a".repeat(32);
     const name = `${pid}-${token}-ABC123`;

@@ -327,6 +327,9 @@ jobs:
           SYTUI_NATIVE_CELL: ${{ matrix.cell }}
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
         run: npm run build
+      - name: Run Windows native snapshot adversarial tests
+        if: runner.os == 'Windows'
+        run: npm --prefix packages/sytui-host-node test -- test/native-artifact-load.test.ts
       - name: Verify native artifact outputs
         shell: bash
         env:

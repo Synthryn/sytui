@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,7 +96,20 @@ if (expectedCell !== undefined) {
 }
 assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-API artifact");
 
-const binding = host.loadNativeBinding();
+const originalDlopen = process.dlopen;
+let nativeLoads = 0;
+process.dlopen = function (...args) {
+  nativeLoads += 1;
+  return Reflect.apply(originalDlopen, process, args);
+};
+let binding;
+try {
+  binding = host.loadNativeBinding();
+  host.loadNativeBinding();
+} finally {
+  process.dlopen = originalDlopen;
+}
+assert.equal(nativeLoads, 1, "cached native binding initialized more than once");
 assert.equal(typeof binding.NativeSession, "function");
 assert.equal(typeof binding.create, "function");
 assert.equal(typeof host.createNativeOrchestrator, "function");
@@ -411,12 +432,23 @@ function runNpm(args, cwd) {
   });
 }
 
+function retainedWindowsSnapshot(directory) {
+  const roots = readdirSync(directory);
+  assert.equal(roots.length, 1, "Windows native snapshot root was not unique");
+  const root = join(directory, roots[0]);
+  const snapshots = readdirSync(root);
+  assert.equal(snapshots.length, 1, "Windows native snapshot ownership was not singular");
+  return join(root, snapshots[0]);
+}
+
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-host-runtime-"));
 try {
   const packsDirectory = join(temporaryDirectory, "packs");
   const consumerDirectory = join(temporaryDirectory, "consumer");
+  const nativeSnapshotDirectory = join(temporaryDirectory, "native-snapshots");
   mkdirSync(packsDirectory);
   mkdirSync(consumerDirectory);
+  if (process.platform === "win32") mkdirSync(nativeSnapshotDirectory);
   const tarballs = new Map();
   const closureTarballs =
     process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
@@ -461,14 +493,41 @@ try {
   assert.equal(relative(consumerNodeModules, installedHost).startsWith(`@sytui${sep}`), true);
   writeFileSync(join(consumerDirectory, "verify.mjs"), VERIFY_SOURCE);
 
+  const runtimeEnvironment =
+    process.platform === "win32"
+      ? {
+          ...process.env,
+          TEMP: nativeSnapshotDirectory,
+          TMP: nativeSnapshotDirectory,
+          TMPDIR: nativeSnapshotDirectory,
+        }
+      : process.env;
+
   const result = spawnSync(process.execPath, ["verify.mjs"], {
     cwd: consumerDirectory,
     stdio: "inherit",
-    env: process.env,
+    env: runtimeEnvironment,
     windowsHide: true,
   });
   if (result.error !== undefined) throw result.error;
   if (result.status !== 0) process.exitCode = result.status ?? 1;
+  if (process.platform === "win32" && result.status === 0) {
+    const staleSnapshot = retainedWindowsSnapshot(nativeSnapshotDirectory);
+    writeFileSync(
+      join(consumerDirectory, "reload.mjs"),
+      'const host = await import("@sytui/host-node"); host.loadNativeBinding();\n',
+    );
+    const reload = spawnSync(process.execPath, ["reload.mjs"], {
+      cwd: consumerDirectory,
+      stdio: "inherit",
+      env: runtimeEnvironment,
+      windowsHide: true,
+    });
+    if (reload.error !== undefined) throw reload.error;
+    assert.equal(reload.status, 0, "Windows native snapshot reclaim process failed");
+    assert.equal(existsSync(staleSnapshot), false, "stale Windows native snapshot was retained");
+    retainedWindowsSnapshot(nativeSnapshotDirectory);
+  }
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });
 }
