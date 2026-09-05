@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -27,7 +28,7 @@ const PACKED_HOST_SEGMENT = JSON.stringify(`${sep}node_modules${sep}@sytui${sep}
 const VERIFY_SOURCE = String.raw`
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -98,8 +99,10 @@ assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-A
 
 const originalDlopen = process.dlopen;
 let nativeLoads = 0;
+let nativeSnapshotPath = "";
 process.dlopen = function (...args) {
   nativeLoads += 1;
+  nativeSnapshotPath = String(args[1]);
   return Reflect.apply(originalDlopen, process, args);
 };
 let binding;
@@ -110,6 +113,9 @@ try {
   process.dlopen = originalDlopen;
 }
 assert.equal(nativeLoads, 1, "cached native binding initialized more than once");
+if (process.platform === "win32") {
+  writeFileSync(process.env.SYTUI_WINDOWS_SNAPSHOT_REPORT, nativeSnapshotPath);
+}
 assert.equal(typeof binding.NativeSession, "function");
 assert.equal(typeof binding.create, "function");
 assert.equal(typeof host.createNativeOrchestrator, "function");
@@ -432,23 +438,20 @@ function runNpm(args, cwd) {
   });
 }
 
-function retainedWindowsSnapshot(directory) {
-  const roots = readdirSync(directory);
-  assert.equal(roots.length, 1, "Windows native snapshot root was not unique");
-  const root = join(directory, roots[0]);
+function retainedWindowsSnapshot(root) {
   const snapshots = readdirSync(root);
   assert.equal(snapshots.length, 1, "Windows native snapshot ownership was not singular");
   return join(root, snapshots[0]);
 }
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-host-runtime-"));
+let windowsSnapshotRoot = "";
 try {
   const packsDirectory = join(temporaryDirectory, "packs");
   const consumerDirectory = join(temporaryDirectory, "consumer");
-  const nativeSnapshotDirectory = join(temporaryDirectory, "native-snapshots");
+  const nativeSnapshotReport = join(temporaryDirectory, "native-snapshot-path");
   mkdirSync(packsDirectory);
   mkdirSync(consumerDirectory);
-  if (process.platform === "win32") mkdirSync(nativeSnapshotDirectory);
   const tarballs = new Map();
   const closureTarballs =
     process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
@@ -497,9 +500,7 @@ try {
     process.platform === "win32"
       ? {
           ...process.env,
-          TEMP: nativeSnapshotDirectory,
-          TMP: nativeSnapshotDirectory,
-          TMPDIR: nativeSnapshotDirectory,
+          SYTUI_WINDOWS_SNAPSHOT_REPORT: nativeSnapshotReport,
         }
       : process.env;
 
@@ -512,7 +513,9 @@ try {
   if (result.error !== undefined) throw result.error;
   if (result.status !== 0) process.exitCode = result.status ?? 1;
   if (process.platform === "win32" && result.status === 0) {
-    const staleSnapshot = retainedWindowsSnapshot(nativeSnapshotDirectory);
+    const staleSnapshot = readFileSync(nativeSnapshotReport, "utf8");
+    windowsSnapshotRoot = dirname(dirname(staleSnapshot));
+    assert.equal(retainedWindowsSnapshot(windowsSnapshotRoot), staleSnapshot);
     writeFileSync(
       join(consumerDirectory, "reload.mjs"),
       'const host = await import("@sytui/host-node"); host.loadNativeBinding();\n',
@@ -526,8 +529,11 @@ try {
     if (reload.error !== undefined) throw reload.error;
     assert.equal(reload.status, 0, "Windows native snapshot reclaim process failed");
     assert.equal(existsSync(staleSnapshot), false, "stale Windows native snapshot was retained");
-    retainedWindowsSnapshot(nativeSnapshotDirectory);
+    retainedWindowsSnapshot(windowsSnapshotRoot);
   }
 } finally {
+  if (windowsSnapshotRoot.length > 0) {
+    rmSync(windowsSnapshotRoot, { recursive: true, force: true });
+  }
   rmSync(temporaryDirectory, { recursive: true, force: true });
 }

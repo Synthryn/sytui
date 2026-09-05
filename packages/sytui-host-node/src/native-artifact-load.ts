@@ -1,12 +1,12 @@
 import { Buffer } from "node:buffer";
-import { spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   closeSync,
   constants,
   existsSync,
+  fstatSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import {
   verifyArtifactIntegrity,
@@ -38,7 +38,8 @@ interface NativeSnapshotOwner {
   readonly device: string;
   readonly inode: string;
   readonly pid: number;
-  readonly schemaVersion: 1;
+  readonly processStartedAt: string | null;
+  readonly schemaVersion: 1 | 2;
   readonly token: string;
 }
 
@@ -53,15 +54,32 @@ interface NativeArtifactSnapshot {
   readonly directory: string;
   readonly fileDescriptor: number;
   readonly path: string;
+  readonly rootDescriptor: number | null;
+}
+
+interface WindowsSnapshotRoot {
+  readonly descriptor: number;
+  readonly device: string;
+  readonly directory: string;
+  readonly inode: string;
+  readonly processStartedAt: string;
 }
 
 const loadedNativeArtifacts = new Map<string, unknown>();
 const SNAPSHOT_RECLAIM_LIMIT = 64;
+const SNAPSHOT_PROCESS_START_PATTERN = /^[1-9][0-9]{0,19}$/u;
 const SNAPSHOT_TOKEN_PATTERN = /^[a-f0-9]{32}$/u;
 const SNAPSHOT_SUFFIX_PATTERN = /^[A-Za-z0-9_-]{6}$/u;
-const WINDOWS_SNAPSHOT_ACL_SCRIPT = String.raw`
+const WINDOWS_SNAPSHOT_ROOT_SCRIPT = String.raw`
 $ErrorActionPreference = "Stop"
-$path = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("__PATH__"))
+$base = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)
+if ([String]::IsNullOrWhiteSpace($base) -or -not [IO.Path]::IsPathRooted($base)) { exit 8 }
+$baseDirectory = [IO.DirectoryInfo]::new($base)
+if (
+  -not $baseDirectory.Exists -or
+  (($baseDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+) { exit 9 }
+$path = [IO.Path]::Combine($baseDirectory.FullName, "sytui-native-snapshots-v1")
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
 $security = [Security.AccessControl.DirectorySecurity]::new()
@@ -78,6 +96,11 @@ if (-not [IO.Directory]::Exists($path)) {
   [void][IO.Directory]::CreateDirectory($path, $security)
 }
 $directory = [IO.DirectoryInfo]::new($path)
+$directory.Refresh()
+if (
+  -not $directory.Exists -or
+  (($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+) { exit 10 }
 $actual = $directory.GetAccessControl(
   [Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access
 )
@@ -86,7 +109,7 @@ if (
   -not $actual.AreAccessRulesProtected -or
   -not $actual.GetOwner([Security.Principal.SecurityIdentifier]).Equals($sid) -or
   $rules.Count -ne 1
-) { exit 10 }
+) { exit 11 }
 $rule = $rules[0]
 if (
   -not $rule.IdentityReference.Equals($sid) -or
@@ -95,7 +118,26 @@ if (
   $rule.InheritanceFlags -ne $inheritance -or
   $rule.PropagationFlags -ne [Security.AccessControl.PropagationFlags]::None -or
   $rule.IsInherited
-) { exit 11 }
+) { exit 12 }
+$ownerProcess = [Diagnostics.Process]::GetProcessById(__PID__)
+$startedAt = $ownerProcess.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
+$value = $directory.FullName + [Char]0 + $startedAt
+[Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($value)))
+`;
+const WINDOWS_PROCESS_LIFETIME_SCRIPT = String.raw`
+$ErrorActionPreference = "Stop"
+try {
+  $ownerProcess = [Diagnostics.Process]::GetProcessById(__PID__)
+} catch [ArgumentException] {
+  exit 3
+}
+try {
+  $startedAt = $ownerProcess.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
+} catch {
+  exit 4
+}
+if ($startedAt -eq "__STARTED_AT__") { exit 0 }
+exit 3
 `;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -115,14 +157,6 @@ function removeSnapshot(directory: string): boolean {
   }
 }
 
-function windowsSnapshotRoot(): string {
-  const packageIdentity = createHash("sha256")
-    .update(import.meta.url)
-    .digest("hex")
-    .slice(0, 16);
-  return join(tmpdir(), `sytui-native-${packageIdentity}`);
-}
-
 function windowsPowerShell(): string {
   return join(
     process.env.SystemRoot ?? "C:\\Windows",
@@ -133,27 +167,80 @@ function windowsPowerShell(): string {
   );
 }
 
-function ensureWindowsSnapshotRoot(root: string): void {
-  const encodedPath = Buffer.from(root, "utf8").toString("base64");
-  const script = WINDOWS_SNAPSHOT_ACL_SCRIPT.replace("__PATH__", encodedPath);
+function runWindowsPowerShell(script: string): SpawnSyncReturns<string> {
   const encodedScript = Buffer.from(script, "utf16le").toString("base64");
-  const result = spawnSync(
+  return spawnSync(
     windowsPowerShell(),
     ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodedScript],
     { encoding: "utf8", timeout: 10_000, windowsHide: true },
   );
+}
+
+function openWindowsSnapshotRoot(): WindowsSnapshotRoot {
+  const result = runWindowsPowerShell(
+    WINDOWS_SNAPSHOT_ROOT_SCRIPT.replace("__PID__", String(process.pid)),
+  );
   if (result.error !== undefined || result.status !== 0) {
-    throw new NativeArtifactLoadError("native snapshot root is not owner-only");
+    throw new NativeArtifactLoadError("native snapshot root trust could not be established");
+  }
+  const encoded = result.stdout.trim();
+  if (!/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) {
+    throw new NativeArtifactLoadError("native snapshot root identity is invalid");
+  }
+  const [directory, processStartedAt, extra] = Buffer.from(encoded, "base64")
+    .toString("utf8")
+    .split("\0");
+  if (
+    directory === undefined ||
+    processStartedAt === undefined ||
+    extra !== undefined ||
+    !isAbsolute(directory) ||
+    !SNAPSHOT_PROCESS_START_PATTERN.test(processStartedAt)
+  ) {
+    throw new NativeArtifactLoadError("native snapshot root identity is invalid");
+  }
+  const pathIdentity = lstatSync(directory, { bigint: true });
+  if (!pathIdentity.isDirectory() || pathIdentity.isSymbolicLink()) {
+    throw new NativeArtifactLoadError("native snapshot root identity is invalid");
+  }
+  const descriptor = openSync(directory, constants.O_RDONLY);
+  const root: WindowsSnapshotRoot = {
+    descriptor,
+    device: pathIdentity.dev.toString(),
+    directory,
+    inode: pathIdentity.ino.toString(),
+    processStartedAt,
+  };
+  try {
+    requireWindowsSnapshotRoot(root);
+    return root;
+  } catch (cause: unknown) {
+    closeSync(descriptor);
+    throw cause;
   }
 }
 
-function ensureSnapshotRoot(root: string): void {
-  if (process.platform === "win32") ensureWindowsSnapshotRoot(root);
-  else mkdirSync(root, { mode: 0o700, recursive: true });
-  const identity = lstatSync(root);
-  if (!identity.isDirectory() || identity.isSymbolicLink()) {
-    throw new NativeArtifactLoadError("native snapshot root identity is invalid");
+function requireWindowsSnapshotRoot(root: WindowsSnapshotRoot): void {
+  const held = fstatSync(root.descriptor, { bigint: true });
+  const current = lstatSync(root.directory, { bigint: true });
+  if (
+    !held.isDirectory() ||
+    !current.isDirectory() ||
+    current.isSymbolicLink() ||
+    held.dev.toString() !== root.device ||
+    held.ino.toString() !== root.inode ||
+    current.dev.toString() !== root.device ||
+    current.ino.toString() !== root.inode
+  ) {
+    throw new NativeArtifactLoadError("native snapshot root identity changed");
   }
+}
+
+function readWindowsSnapshotRoot(root: WindowsSnapshotRoot): string[] {
+  requireWindowsSnapshotRoot(root);
+  const names = readdirSync(root.directory);
+  requireWindowsSnapshotRoot(root);
+  return names;
 }
 
 function snapshotOwner(path: string): NativeSnapshotOwner | null {
@@ -163,10 +250,12 @@ function snapshotOwner(path: string): NativeSnapshotOwner | null {
   } catch {
     return null;
   }
+  if (!isRecord(value)) return null;
+  const schemaVersion = value.schemaVersion;
+  const processStartedAt = value.processStartedAt;
   if (
-    !isRecord(value) ||
-    Object.keys(value).length !== 5 ||
-    value.schemaVersion !== 1 ||
+    (schemaVersion !== 1 && schemaVersion !== 2) ||
+    Object.keys(value).length !== (schemaVersion === 1 ? 5 : 6) ||
     typeof value.device !== "string" ||
     typeof value.inode !== "string" ||
     typeof value.pid !== "number" ||
@@ -177,11 +266,22 @@ function snapshotOwner(path: string): NativeSnapshotOwner | null {
   ) {
     return null;
   }
+  let normalizedProcessStartedAt: string | null = null;
+  if (schemaVersion === 2) {
+    if (
+      typeof processStartedAt !== "string" ||
+      !SNAPSHOT_PROCESS_START_PATTERN.test(processStartedAt)
+    ) {
+      return null;
+    }
+    normalizedProcessStartedAt = processStartedAt;
+  }
   return {
     device: value.device,
     inode: value.inode,
     pid: value.pid,
-    schemaVersion: 1,
+    processStartedAt: normalizedProcessStartedAt,
+    schemaVersion,
     token: value.token,
   };
 }
@@ -210,15 +310,19 @@ function sameSnapshotOwner(left: NativeSnapshotOwner, right: NativeSnapshotOwner
     left.device === right.device &&
     left.inode === right.inode &&
     left.pid === right.pid &&
+    left.processStartedAt === right.processStartedAt &&
+    left.schemaVersion === right.schemaVersion &&
     left.token === right.token
   );
 }
 
-function quarantineSnapshot(root: string, path: string): string | null {
+function quarantineSnapshot(root: WindowsSnapshotRoot, path: string): string | null {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const quarantine = join(root, `.reclaim-${randomBytes(16).toString("hex")}`);
+    const quarantine = join(root.directory, `.reclaim-${randomBytes(16).toString("hex")}`);
     try {
+      requireWindowsSnapshotRoot(root);
       renameSync(path, quarantine);
+      requireWindowsSnapshotRoot(root);
       return quarantine;
     } catch (cause: unknown) {
       if (errorCode(cause) === "ENOENT") return null;
@@ -239,14 +343,28 @@ function processExists(pid: number): boolean {
   }
 }
 
-export function reclaimStaleWindowsSnapshots(root = windowsSnapshotRoot()): void {
-  if (!existsSync(root)) return;
-  ensureSnapshotRoot(root);
-  const names = readdirSync(root).toSorted().slice(0, SNAPSHOT_RECLAIM_LIMIT);
+function windowsSnapshotOwnerActive(
+  owner: NativeSnapshotOwner,
+  currentProcessStartedAt: string,
+): boolean {
+  if (owner.processStartedAt === null) return processExists(owner.pid);
+  if (owner.pid === process.pid) return owner.processStartedAt === currentProcessStartedAt;
+  const script = WINDOWS_PROCESS_LIFETIME_SCRIPT.replace("__PID__", String(owner.pid)).replace(
+    "__STARTED_AT__",
+    owner.processStartedAt,
+  );
+  const result = runWindowsPowerShell(script);
+  if (result.status === 0) return true;
+  if (result.status === 3) return false;
+  return true;
+}
+
+function reclaimStaleWindowsSnapshotRoot(root: WindowsSnapshotRoot): void {
+  const names = readWindowsSnapshotRoot(root).toSorted().slice(0, SNAPSHOT_RECLAIM_LIMIT);
   for (const name of names) {
-    const path = join(root, name);
+    const path = join(root.directory, name);
     const owner = ownedSnapshot(path, name);
-    if (owner === null || processExists(owner.pid)) continue;
+    if (owner === null || windowsSnapshotOwnerActive(owner, root.processStartedAt)) continue;
     const quarantine = quarantineSnapshot(root, path);
     if (quarantine === null) continue;
     const confirmed = ownedSnapshot(quarantine, name);
@@ -254,6 +372,16 @@ export function reclaimStaleWindowsSnapshots(root = windowsSnapshotRoot()): void
     if (!removeSnapshot(quarantine)) {
       throw new NativeArtifactLoadError("stale native snapshot could not be reclaimed");
     }
+    requireWindowsSnapshotRoot(root);
+  }
+}
+
+export function reclaimStaleWindowsSnapshots(): void {
+  const root = openWindowsSnapshotRoot();
+  try {
+    reclaimStaleWindowsSnapshotRoot(root);
+  } finally {
+    closeSync(root.descriptor);
   }
 }
 
@@ -290,13 +418,14 @@ export function readVerifiedNativeArtifact(
   }
 }
 
-function writeSnapshotOwner(directory: string, token: string): void {
+function writeSnapshotOwner(directory: string, token: string, processStartedAt: string): void {
   const identity = lstatSync(directory, { bigint: true });
   const owner: NativeSnapshotOwner = {
     device: identity.dev.toString(),
     inode: identity.ino.toString(),
     pid: process.pid,
-    schemaVersion: 1,
+    processStartedAt,
+    schemaVersion: 2,
     token,
   };
   writeFileSync(join(directory, "owner.json"), JSON.stringify(owner), {
@@ -309,25 +438,33 @@ function createNativeArtifactSnapshot(
   bytes: Uint8Array,
   platform: NodeJS.Platform,
 ): NativeArtifactSnapshot {
-  const root = platform === "win32" ? windowsSnapshotRoot() : tmpdir();
-  if (platform === "win32") {
-    ensureSnapshotRoot(root);
-    reclaimStaleWindowsSnapshots(root);
-    if (readdirSync(root).length >= SNAPSHOT_RECLAIM_LIMIT) {
-      throw new NativeArtifactLoadError("native snapshot retention limit was reached");
-    }
-  }
+  const windowsRoot = platform === "win32" ? openWindowsSnapshotRoot() : null;
+  const root = windowsRoot?.directory ?? tmpdir();
   const token = randomBytes(16).toString("hex");
   const prefix = platform === "win32" ? `${process.pid}-${token}-` : "sytui-native-";
-  const directory = mkdtempSync(join(root, prefix));
-  const path = join(directory, "verified.node");
+  let directory: string | null = null;
   let fileDescriptor: number | null = null;
   try {
-    if (platform === "win32" && readdirSync(root).length > SNAPSHOT_RECLAIM_LIMIT) {
+    if (windowsRoot !== null) {
+      reclaimStaleWindowsSnapshotRoot(windowsRoot);
+      if (readWindowsSnapshotRoot(windowsRoot).length >= SNAPSHOT_RECLAIM_LIMIT) {
+        throw new NativeArtifactLoadError("native snapshot retention limit was reached");
+      }
+    }
+    directory = mkdtempSync(join(root, prefix));
+    if (windowsRoot !== null) requireWindowsSnapshotRoot(windowsRoot);
+    const path = join(directory, "verified.node");
+    if (
+      windowsRoot !== null &&
+      readWindowsSnapshotRoot(windowsRoot).length > SNAPSHOT_RECLAIM_LIMIT
+    ) {
       throw new NativeArtifactLoadError("native snapshot retention limit was reached");
     }
     writeFileSync(path, bytes, { flag: "wx", mode: platform === "win32" ? 0o600 : 0o400 });
-    if (platform === "win32") writeSnapshotOwner(directory, token);
+    if (windowsRoot !== null) {
+      writeSnapshotOwner(directory, token, windowsRoot.processStartedAt);
+      requireWindowsSnapshotRoot(windowsRoot);
+    }
     fileDescriptor = openSync(
       path,
       constants.O_RDONLY | (platform === "win32" ? 0 : constants.O_NOFOLLOW),
@@ -335,10 +472,17 @@ function createNativeArtifactSnapshot(
     if (Buffer.compare(readFileSync(fileDescriptor), bytes) !== 0) {
       throw new NativeArtifactLoadError("native artifact snapshot verification failed");
     }
-    return { directory, fileDescriptor, path };
+    if (windowsRoot !== null) requireWindowsSnapshotRoot(windowsRoot);
+    return {
+      directory,
+      fileDescriptor,
+      path,
+      rootDescriptor: windowsRoot?.descriptor ?? null,
+    };
   } catch (cause: unknown) {
     if (fileDescriptor !== null) closeSync(fileDescriptor);
-    void removeSnapshot(directory);
+    if (directory !== null) void removeSnapshot(directory);
+    if (windowsRoot !== null) closeSync(windowsRoot.descriptor);
     throw cause;
   }
 }
@@ -385,6 +529,7 @@ export function loadVerifiedNativeArtifact(
     return module.exports;
   } finally {
     closeSync(snapshot.fileDescriptor);
+    if (snapshot.rootDescriptor !== null) closeSync(snapshot.rootDescriptor);
     if (!retainSnapshot) void removeSnapshot(snapshot.directory);
   }
 }
