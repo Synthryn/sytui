@@ -207,6 +207,7 @@ jobs:
       CARGO_NET_OFFLINE: "false"
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
       SYTUI_NATIVE_EXPECTED_CELL: linux-x64-gnu
+      SYTUI_SOURCE_REVISION: ${{ github.sha }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -251,7 +252,8 @@ jobs:
       - name: Verify aggregate candidate
         run: node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
       - name: Verify package closure
-        run: node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
+        run: >-
+          node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure", { expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION });'
       - name: Run packed extension-host consumer contract
         run: npm --prefix packages/sytui-extension-host run pack:check:${{ matrix.runtime }}
       - name: Run packed Node-API smoke
@@ -428,6 +430,7 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_NET_OFFLINE: "false"
+      SYTUI_SOURCE_REVISION: ${{ github.sha }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -520,6 +523,7 @@ jobs:
     env:
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
       SYTUI_NATIVE_EXPECTED_CELL: ${{ matrix.cell }}
+      SYTUI_SOURCE_REVISION: ${{ github.sha }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -626,7 +630,8 @@ jobs:
         shell: bash
         run: node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
       - name: Verify package closure
-        run: node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
+        run: >-
+          node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure", { expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION });'
       - name: Run packed host runtime smoke
         run: npm --prefix packages/sytui-host-node run runtime:smoke:${{ matrix.runtime }}
       - name: Run native slice wake smoke
@@ -652,6 +657,7 @@ jobs:
     env:
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
       SYTUI_NATIVE_EXPECTED_CELL: ${{ matrix.cell }}
+      SYTUI_SOURCE_REVISION: ${{ github.sha }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -713,7 +719,7 @@ jobs:
       - name: Verify downloaded candidates
         run: |
           node packages/sytui/scripts/native-provenance.mjs --verify-aggregate
-          node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure");'
+          node --input-type=module -e 'import { assertPackagedClosure } from "./scripts/packaged-closure.mjs"; assertPackagedClosure("dist/packaged-closure", { expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION });'
       - name: Run musl packed runtime matrix
         env:
           SYTUI_MUSL_RUNTIME: ${{ matrix.runtime }}
@@ -731,6 +737,7 @@ jobs:
             -e SYTUI_BUN_SHA256 \
             -e SYTUI_PACKAGED_CLOSURE_DIR=/workspace/dist/packaged-closure \
             -e SYTUI_NATIVE_EXPECTED_CELL=${{ matrix.cell }} \
+            -e SYTUI_SOURCE_REVISION \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -w /workspace \
             "${{ matrix.docker_image }}" \
@@ -741,6 +748,12 @@ jobs:
                 *) echo "unexpected musl matrix cell: $SYTUI_NATIVE_EXPECTED_CELL" >&2; exit 1 ;;
               esac
               ldd --version 2>&1 | grep -qi musl
+              ! command -v git
+              CLOSURE_CHECK_ROOT="$(mktemp -d)"
+              mkdir -p "$CLOSURE_CHECK_ROOT/scripts" "$CLOSURE_CHECK_ROOT/dist"
+              cp scripts/packaged-closure.mjs scripts/check-removal.mjs scripts/check-removal-dynamic.mjs "$CLOSURE_CHECK_ROOT/scripts/"
+              cp -R dist/packaged-closure "$CLOSURE_CHECK_ROOT/dist/"
+              node --input-type=module -e "import { assertPackagedClosure } from \"$CLOSURE_CHECK_ROOT/scripts/packaged-closure.mjs\"; assertPackagedClosure(\"$CLOSURE_CHECK_ROOT/dist/packaged-closure\", { expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION });"
               node --input-type=module -e "
                 if (process.versions.node !== \"22.23.2\") throw new Error(\"unexpected Node.js version: \" + process.versions.node);
                 if (process.platform !== \"linux\") throw new Error(\"musl smoke did not run on Linux\");
