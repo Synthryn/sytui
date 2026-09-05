@@ -258,8 +258,15 @@ const DIAGNOSTIC_CAPTURE_TEST_CELL_WIDTH_LINES = Object.freeze([
   /^\s*\{\s*cellHeight:\s*\d+,\s*cellWidth:\s*\d+,\s*columns:\s*\d+,\s*rows:\s*\d+,\s*truncated:\s*(?:true|false)\s*\},?\s*$/u,
   /^\s*cellWidth:\s*dimensions\.cellWidth,\s*$/u,
 ]);
-const PIXEL_SURFACE_CELL_WIDTH_PATH =
-  /(?:^|\/)(?:packages\/sytui-core\/src\/pixel-surface-(?:authority|types|validation)|packages\/sytui-host-node\/(?:src\/(?:native-pixel-surface-private|pixel-surface)|test\/pixel-surface(?:-native-artifact)?\.test)|package\/dist\/(?:pixel-surface-(?:authority|types|validation)|native-pixel-surface-private|pixel-surface))\.(?:[cm]?(?:js|ts)|d\.[cm]?ts)$/u;
+const PIXEL_SURFACE_CELL_WIDTH_SOURCE_PATH =
+  /^packages\/(?:sytui-core\/src\/pixel-surface-(?:authority|types|validation)|sytui-host-node\/(?:src\/(?:native-pixel-surface-private|pixel-surface)|test\/pixel-surface(?:-native-artifact)?\.test))\.ts$/u;
+const PACKED_PIXEL_SURFACE_CELL_WIDTH_PATHS = new Map([
+  ["@sytui/core", /^package\/dist\/pixel-surface-(?:authority|types|validation)\.(?:js|d\.ts)$/u],
+  [
+    "@sytui/host-node",
+    /^package\/dist\/(?:native-pixel-surface-private|pixel-surface)\.(?:js|d\.ts)$/u,
+  ],
+]);
 const PIXEL_SURFACE_CELL_WIDTH_LINES = Object.freeze([
   /^\s*readonly\s+cellWidth:\s*number;?\s*$/u,
   /^\s*["']cellWidth["'],?\s*$/u,
@@ -390,14 +397,29 @@ function isDiagnosticCellWidthReference(path, text, index) {
   return DIAGNOSTIC_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
 }
 
-function isPixelSurfaceCellWidthReference(path, text, index) {
+function isPixelSurfaceCellWidthPath(path) {
   const normalizedPath = path.replaceAll("\\", "/");
-  if (!PIXEL_SURFACE_CELL_WIDTH_PATH.test(normalizedPath)) return false;
+  return (
+    PIXEL_SURFACE_CELL_WIDTH_SOURCE_PATH.test(normalizedPath) ||
+    [...PACKED_PIXEL_SURFACE_CELL_WIDTH_PATHS.values()].some((pattern) =>
+      pattern.test(normalizedPath),
+    )
+  );
+}
+
+function isPixelSurfaceCellWidthReference(path, text, index) {
+  if (!isPixelSurfaceCellWidthPath(path)) return false;
   const line = lineAt(text, index);
   if (/\b(?:import|export|from|require|createRequire|new\s+URL|resolve)\b/u.test(line)) {
     return false;
   }
   return PIXEL_SURFACE_CELL_WIDTH_LINES.some((pattern) => pattern.test(line));
+}
+
+function packedLegacySourcePath(name, path) {
+  if (PACKED_PIXEL_SURFACE_CELL_WIDTH_PATHS.get(name)?.test(path) === true) return path;
+  if (name === "@sytui/core" || isPixelSurfaceCellWidthPath(path)) return name;
+  return path;
 }
 
 function hasUnallowedSymbol(path, text, symbol) {
@@ -539,8 +561,7 @@ function assertLegacyPackedRemoval(name, files, contents) {
   if (contents instanceof Map) {
     for (const [path, value] of contents) {
       if (!ARCHIVE_TEXT_FILE.test(path) || typeof value !== "string") continue;
-      const sourcePath =
-        name === "@sytui/core" && !PIXEL_SURFACE_CELL_WIDTH_PATH.test(path) ? "@sytui/core" : path;
+      const sourcePath = packedLegacySourcePath(name, path);
       for (const violation of legacySourceViolations(sourcePath, value, {
         allowRelative: name === "@sytui/core",
       })) {

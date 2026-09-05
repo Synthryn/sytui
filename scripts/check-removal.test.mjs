@@ -433,24 +433,71 @@ void test("allows only known diagnostic capture test dimensions", () => {
 
 void test("allows pixel-surface cell geometry without allowing a retired export", () => {
   const widthName = ["cell", "Width"].join("");
-  const files = [
+  const coreFiles = [
     "pixel-surface-authority.ts",
     "pixel-surface-types.ts",
     "pixel-surface-validation.ts",
   ];
-  const contents = new Map(
-    files.map((fileName) => [
+  const coreContents = new Map(
+    coreFiles.map((fileName) => [
       `package/dist/${fileName.replace(/\.ts$/u, ".js")}`,
       readFileSync(join(ROOT, "packages/sytui-core/src", fileName), "utf8"),
     ]),
   );
-  assert.doesNotThrow(() => assertPackedRemoval("@sytui/core", new Set(contents.keys()), contents));
-
-  contents.set("package/dist/pixel-surface-authority.js", `export const ${widthName} = 1;\n`);
+  assert.doesNotThrow(() =>
+    assertPackedRemoval("@sytui/core", new Set(coreContents.keys()), coreContents),
+  );
   assert.throws(
-    () => assertPackedRemoval("@sytui/core", new Set(contents.keys()), contents),
+    () => assertPackedRemoval("@sytui/testing", new Set(coreContents.keys()), coreContents),
     /removed symbol/u,
   );
+
+  const hostFiles = ["native-pixel-surface-private.ts", "pixel-surface.ts"];
+  const hostContents = new Map(
+    hostFiles.map((fileName) => [
+      `package/dist/${fileName.replace(/\.ts$/u, ".js")}`,
+      readFileSync(join(ROOT, "packages/sytui-host-node/src", fileName), "utf8"),
+    ]),
+  );
+  assert.doesNotThrow(() =>
+    assertPackedRemoval("@sytui/host-node", new Set(hostContents.keys()), hostContents),
+  );
+  assert.throws(
+    () => assertPackedRemoval("@sytui/core", new Set(hostContents.keys()), hostContents),
+    /removed symbol/u,
+  );
+
+  coreContents.set("package/dist/pixel-surface-authority.js", `export const ${widthName} = 1;\n`);
+  assert.throws(
+    () => assertPackedRemoval("@sytui/core", new Set(coreContents.keys()), coreContents),
+    /removed symbol/u,
+  );
+});
+
+void test("allows pixel-surface cell geometry only at exact repository paths", () => {
+  const widthName = ["cell", "Width"].join("");
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-pixel-surface-"));
+  const source = `export interface Geometry {\n  readonly ${widthName}: number;\n}\n`;
+  const path = join(root, "packages", "sytui-core", "src", "pixel-surface-types.ts");
+  try {
+    mkdirSync(join(path, ".."), { recursive: true });
+    writeFileSync(path, source);
+    assert.doesNotThrow(() => assertRepositoryRemoval(root));
+    rmSync(path);
+    const copiedPath = join(
+      root,
+      "fixtures",
+      "packages",
+      "sytui-core",
+      "src",
+      "pixel-surface-types.ts",
+    );
+    mkdirSync(join(copiedPath, ".."), { recursive: true });
+    writeFileSync(copiedPath, source);
+    assert.throws(() => assertRepositoryRemoval(root), /removed symbol/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
 });
 
 void test("distinguishes semantic UI layout modules from the retired core module", () => {
