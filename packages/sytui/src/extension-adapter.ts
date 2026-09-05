@@ -67,6 +67,7 @@ export interface SytuiExtensionAdapter {
 export function createSytuiExtensionAdapter(
   options: SytuiExtensionAdapterOptions,
 ): SytuiAdapterResult<SytuiExtensionAdapter> {
+  let transaction: ReturnType<typeof createAdapterOwnershipTransaction> | undefined;
   try {
     if (!isExtensionOptions(options)) {
       return adapterFailure(
@@ -75,6 +76,7 @@ export function createSytuiExtensionAdapter(
         "provide a closed manifest, policy, trusted runner handle, and execution gate",
       );
     }
+    transaction = createAdapterOwnershipTransaction(options.signal);
     const supervisor = createComponentSupervisor(
       options.manifest,
       options.policy,
@@ -82,9 +84,13 @@ export function createSytuiExtensionAdapter(
       options.executionGate,
       options.admission,
     );
-    if (!supervisor.ok) return mapFailure(supervisor);
-    return success(createAdapter(supervisor.value, options.signal));
+    if (!supervisor.ok) {
+      transaction.rollback();
+      return mapFailure(supervisor);
+    }
+    return success(transaction.commit(supervisor.value));
   } catch (cause: unknown) {
+    transaction?.rollback();
     return adapterFailure(
       "SYTUI_EXTENSION_ADAPTER_INPUT_INVALID",
       "sytui extension adapter options are malformed",
@@ -101,55 +107,81 @@ type CloseState =
       readonly promise: Promise<SytuiAdapterResult<ComponentCloseReceipt>>;
     }>;
 
-function createAdapter(
-  supervisor: ComponentSupervisor,
-  signal: AbortSignal | undefined,
-): SytuiExtensionAdapter {
+function createAdapterOwnershipTransaction(signal: AbortSignal | undefined) {
+  let supervisor: ComponentSupervisor | null = null;
   let disposed = false;
+  let abortRequested = signal?.aborted ?? false;
   let closeState: CloseState = { kind: "idle" };
   let detachSignal: (() => void) | undefined;
 
   const adapter: SytuiExtensionAdapter = {
     get snapshot(): ComponentSupervisorSnapshot {
-      return supervisor.snapshot;
+      return ownedSupervisor().snapshot;
     },
     start: (): Promise<SytuiAdapterResult<ComponentStartReceipt>> =>
-      invoke("start", () => supervisor.start()),
+      invoke("start", () => ownedSupervisor().start()),
     dispatch: (input: ComponentDispatchInput): Promise<SytuiAdapterResult<ComponentTurnReceipt>> =>
-      invoke("dispatch", () => supervisor.dispatch(input)),
+      invoke("dispatch", () => ownedSupervisor().dispatch(input)),
     completeTask: (
       input: ComponentTaskSettlementInput,
     ): SytuiAdapterResult<ComponentTaskReceipt> =>
-      disposed ? closedFailure() : mapResult(supervisor.completeTask(input), "completeTask"),
+      disposed ? closedFailure() : mapResult(ownedSupervisor().completeTask(input), "completeTask"),
     cancelTask: (input: ComponentTaskSettlementInput): SytuiAdapterResult<ComponentTaskReceipt> =>
-      disposed ? closedFailure() : mapResult(supervisor.cancelTask(input), "cancelTask"),
+      disposed ? closedFailure() : mapResult(ownedSupervisor().cancelTask(input), "cancelTask"),
     restart: (): Promise<SytuiAdapterResult<ComponentRestartReceipt>> =>
-      invoke("restart", () => supervisor.restart()),
+      invoke("restart", () => ownedSupervisor().restart()),
     close: (): Promise<SytuiAdapterResult<ComponentCloseReceipt>> => close(),
     dispose: (): void => {
       void close();
     },
   };
 
-  if (signal !== undefined) {
-    if (signal.aborted) {
-      void close();
-    } else {
-      const abort = (): void => {
-        void close();
-      };
+  const frozenAdapter = Object.freeze(adapter);
+  if (signal !== undefined && !abortRequested) {
+    const abort = (): void => {
+      abortRequested = true;
+      if (supervisor !== null) void close();
+    };
+    try {
       signal.addEventListener("abort", abort, { once: true });
       detachSignal = (): void => signal.removeEventListener("abort", abort);
+    } catch (cause: unknown) {
+      try {
+        signal.removeEventListener("abort", abort);
+      } catch {
+        // No supervisor authority has been acquired yet.
+      }
+      throw cause;
     }
   }
-  return Object.freeze(adapter);
+  return {
+    commit: (nextSupervisor: ComponentSupervisor): SytuiExtensionAdapter => {
+      supervisor = nextSupervisor;
+      if (abortRequested) void close();
+      return frozenAdapter;
+    },
+    rollback: (): void => {
+      if (supervisor !== null) {
+        void close();
+        return;
+      }
+      const detach = detachSignal;
+      detachSignal = undefined;
+      if (detach === undefined) return;
+      try {
+        detach();
+      } catch {
+        // Registration rollback is best-effort and owns no supervisor authority.
+      }
+    },
+  };
 
   function close(): Promise<SytuiAdapterResult<ComponentCloseReceipt>> {
     if (closeState.kind !== "idle") return closeState.promise;
     disposed = true;
     const detach = detachSignal;
     detachSignal = undefined;
-    const attempt = invoke("close", () => supervisor.close());
+    const attempt = invoke("close", () => ownedSupervisor().close());
     closeState = { kind: "in-flight", promise: attempt };
     if (detach !== undefined) {
       try {
@@ -192,6 +224,11 @@ function createAdapter(
             cause,
           ),
       );
+  }
+
+  function ownedSupervisor(): ComponentSupervisor {
+    if (supervisor === null) throw new Error("the extension supervisor is not owned");
+    return supervisor;
   }
 }
 
