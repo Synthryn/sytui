@@ -4,7 +4,6 @@ import type {
   VirtualizationController,
 } from "@sytui/controllers";
 import type { UIPartStyle } from "./component-types.ts";
-import type { VirtualizedListOptions } from "./virtualized-list.ts";
 
 export type VirtualizedListKey = string | number | bigint;
 
@@ -15,6 +14,11 @@ export interface VirtualizedListSelectionState {
   readonly selectedId?: VirtualizedListKey | null;
   readonly selectedIds?: readonly VirtualizedListKey[];
   readonly selectionAnchorId?: VirtualizedListKey | null;
+}
+
+/** Selection inputs shared by virtualized collection surfaces. */
+export interface VirtualizedListSelectionOptions extends VirtualizedListSelectionState {
+  readonly selection?: VirtualizedListSelectionState | SelectionController;
 }
 
 export interface VirtualizedListPartStyles {
@@ -46,7 +50,7 @@ function isVirtualizationController(
 }
 
 export function selectionControllerFrom(
-  selection: VirtualizedListOptions<unknown>["selection"],
+  selection: VirtualizedListSelectionOptions["selection"],
   controller: VirtualizedListController | undefined,
 ): SelectionController | undefined {
   if (selection !== undefined && isSelectionController(selection)) return selection;
@@ -65,8 +69,8 @@ function isSelectionController(value: unknown): value is SelectionController {
   );
 }
 
-export function resolveSelection<Item>(
-  options: VirtualizedListOptions<Item>,
+export function resolveSelection(
+  options: VirtualizedListSelectionOptions,
   controller: SelectionController | undefined,
 ): ResolvedVirtualizedListSelection | undefined {
   const candidate = selectionCandidate(options, controller);
@@ -89,8 +93,8 @@ export function resolveSelection<Item>(
   });
 }
 
-function selectionCandidate<Item>(
-  options: VirtualizedListOptions<Item>,
+function selectionCandidate(
+  options: VirtualizedListSelectionOptions,
   controller: SelectionController | undefined,
 ): VirtualizedListSelectionState | undefined {
   if (controller !== undefined) return controller.snapshot;
@@ -100,8 +104,8 @@ function selectionCandidate<Item>(
   return options.selection;
 }
 
-function selectionStateProvided<Item>(
-  options: VirtualizedListOptions<Item>,
+function selectionStateProvided(
+  options: VirtualizedListSelectionOptions,
   candidate: VirtualizedListSelectionState | undefined,
 ): boolean {
   return (
@@ -121,8 +125,8 @@ function preferredSelectionId(
   return explicit === undefined ? (fallback ?? null) : explicit;
 }
 
-function selectionIds<Item>(
-  options: VirtualizedListOptions<Item>,
+function selectionIds(
+  options: VirtualizedListSelectionOptions,
   candidate: VirtualizedListSelectionState | undefined,
 ): readonly VirtualizedListKey[] {
   if (options.selectedIds !== undefined) return options.selectedIds;
