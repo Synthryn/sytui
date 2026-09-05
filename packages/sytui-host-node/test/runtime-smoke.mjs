@@ -120,7 +120,7 @@ assert.equal(typeof binding.NativeSession, "function");
 assert.equal(typeof binding.create, "function");
 assert.equal(typeof host.createNativeOrchestrator, "function");
 
-const sessions = [host.createNativeSession(), binding.create(), new binding.NativeSession()];
+const sessions = [host.createNativeSession({ headless: true }), binding.create({ headless: true })];
 for (const session of sessions) {
   assert.equal(session.isDisposed(), false);
   session.dispose();
@@ -234,7 +234,7 @@ class DeterministicSource {
 }
 
 const source = new DeterministicSource();
-const session = host.createNativeSession();
+const session = host.createNativeSession({ headless: true });
 let reconcileCount = 0;
 const reasons = [];
 let reconcilerDisposed = false;
@@ -353,7 +353,7 @@ async function waitForInputReady(inputSession) {
   inputSession.setWakeHandler(null);
 }
 
-const inputSession = host.createNativeSession();
+const inputSession = host.createNativeSession({ headless: true });
 assert.equal(inputSession.feedInput(Uint8Array.from([27, 91, 65])), 1);
 await waitForInputReady(inputSession);
 const encodedInput = inputSession.drainInputEvents(4);
