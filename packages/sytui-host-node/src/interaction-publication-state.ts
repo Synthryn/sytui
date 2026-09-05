@@ -47,6 +47,19 @@ export class InputInteractionPublicationState {
     return this.#leases.release(lease);
   }
 
+  checkArtifactReplacementLease(): InteractionResult<boolean> {
+    if (!this.#leases.active) return success(true);
+    return failure(
+      artifactError(
+        "interaction-target-invalid",
+        "interaction.artifacts.replace",
+        ["no active renderer publication lease"],
+        ["renderer publication is in progress"],
+        "wait for the active renderer publication to finish before replacing artifacts",
+      ),
+    );
+  }
+
   prepareArtifacts(
     artifacts: InputInteractionArtifactSnapshot,
     lease?: InputInteractionPublicationLease,
@@ -121,17 +134,8 @@ export class InputInteractionPublicationState {
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
-    if (this.#leases.active) {
-      return failure(
-        artifactError(
-          "interaction-target-invalid",
-          "interaction.artifacts.replace",
-          ["no active renderer publication lease"],
-          ["renderer publication is in progress"],
-          "wait for the active renderer publication to finish before replacing artifacts",
-        ),
-      );
-    }
+    const authorization = this.checkArtifactReplacementLease();
+    if (!authorization.ok) return authorization;
     if (isCompleteArtifactSnapshot(artifacts)) {
       const preparation = this.prepareArtifacts(artifacts);
       if (!preparation.ok) return preparation;
