@@ -40,6 +40,8 @@ import {
   stringValue,
 } from "./semantic-values.ts";
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
+import { actionIdForKey } from "./action-key.ts";
+import { boundedUIKey, pathScopedAnchorId } from "./semantic-anchor.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
@@ -260,7 +262,7 @@ function walkElement(
       : childHostIdentity(parentHostIdentity, element, childIndex);
   const props = primitiveProps(element, state.options.viewport.columns);
   const semantics = semanticInput(element);
-  const anchorId = overlayAnchorId(element);
+  const anchorId = overlayAnchorId(element, state, parentHostIdentity);
   const focused = state.focusedNodeId === id;
   const draft: NodeDraft = {
     element,
@@ -440,11 +442,17 @@ function primitiveProps(element: UIElement, columns: number): PrimitiveProps {
   }
 }
 
-function overlayAnchorId(element: UIElement): string | undefined {
+function overlayAnchorId(
+  element: UIElement,
+  state: ProjectionState,
+  parentHostIdentity: string | null,
+): string | undefined {
   if (element.kind !== "overlay") return undefined;
   const value = element.props.anchorId;
-  if (value === undefined || value === null) return undefined;
-  return identifierValue(value, "anchor ID");
+  if (value !== undefined && value !== null) return identifierValue(value, "anchor ID");
+  const requestedKey = element.props.anchorKey;
+  if (requestedKey === undefined || requestedKey === null) return undefined;
+  return pathScopedAnchorId(requestedKey, parentHostIdentity, state.drafts);
 }
 
 function inputSelectionForElement(element: UIElement, value: string): InputSelection | null {
@@ -672,7 +680,10 @@ function actionBindings(
       throw new SemanticInputError("bindings require a stable command ID");
     }
     const actionId = identifierValue(
-      source.actionId ?? `action:${nodeIdentifier}:${commandId}:${index}`,
+      source.actionId ??
+        (source.actionKey === undefined
+          ? `action:${nodeIdentifier}:${commandId}:${index}`
+          : actionIdForKey(nodeIdentifier, boundedUIKey(source.actionKey, "action key"))),
       "action ID",
       state.usedActionIds,
     );

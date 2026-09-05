@@ -56,6 +56,7 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
     role = "dialog",
     layer = "popover",
     anchorId,
+    anchorKey,
     closeCommandId = "popover.close",
     controller,
     className: sourceClassName,
@@ -65,6 +66,10 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
   } = props;
   const effectiveAnchorId = popoverAnchorId(anchorId);
   const rootAnchorId = explicitOverlayAnchor(children) ?? effectiveAnchorId;
+  const contentAnchorId =
+    props.placementColumn === undefined && props.placementRow === undefined
+      ? effectiveAnchorId
+      : undefined;
   if (!(controller?.snapshot.open ?? open)) {
     return NativeView(
       cleanProps({
@@ -86,9 +91,10 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
   return NativeOverlay(
     cleanProps({
       ...rest,
-      children: popoverChildren(children, effectiveAnchorId, label, layer, partStyles),
+      children: popoverChildren(children, contentAnchorId, label, layer, partStyles),
       layer,
       anchorId: rootAnchorId,
+      anchorKey: rootAnchorId === undefined ? anchorKey : undefined,
       className: popoverClassName(rootStyle, sourceClassName, transparent, partStyles),
       style: popoverStyle(rest.style, rootStyle, partStyles, narrow),
       semantics: withRole(sourceSemantics, role, label),
