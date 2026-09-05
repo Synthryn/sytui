@@ -410,7 +410,7 @@ function packageTarball(directory, destination) {
   const output = execFileSync(
     NPM_COMMAND,
     ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
-    { cwd: directory, encoding: "utf8" },
+    { cwd: directory, encoding: "utf8", shell: process.platform === "win32" },
   );
   const records = JSON.parse(output);
   const filename = records[0]?.filename;
@@ -426,6 +426,7 @@ function runNpm(args, cwd) {
   execFileSync(NPM_COMMAND, args, {
     cwd,
     stdio: "inherit",
+    shell: process.platform === "win32",
     env: {
       ...process.env,
       npm_config_audit: "false",
