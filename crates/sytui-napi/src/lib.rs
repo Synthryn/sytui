@@ -390,6 +390,7 @@ pub struct NativeFrameCell {
     pub kind: String,
     pub span_id: Option<String>,
     pub head_offset: Option<u32>,
+    pub style_id: String,
 }
 
 /// The cursor resolved by native composition, if one is visible or requested.
@@ -458,12 +459,15 @@ fn native_frame_cell(
     let row = index / screen.columns();
     let column = index % screen.columns();
     match cell.role() {
-        CellRole::Empty => {
-            Ok(NativeFrameCell { kind: String::from("empty"), span_id: None, head_offset: None })
-        }
+        CellRole::Empty => Ok(NativeFrameCell {
+            kind: String::from("empty"),
+            span_id: None,
+            head_offset: None,
+            style_id: native_frame_style_id(cell),
+        }),
         CellRole::Head => native_frame_head_cell(screen, index, row, column, cell, spans, span_ids),
         CellRole::Continuation { head_column } => {
-            native_frame_continuation_cell(screen, row, column, head_column, span_ids)
+            native_frame_continuation_cell(screen, row, column, head_column, cell, span_ids)
         }
     }
 }
@@ -519,7 +523,12 @@ fn native_frame_head_cell(
         source_end,
         source_node,
     });
-    Ok(NativeFrameCell { kind: String::from("head"), span_id: Some(id), head_offset: None })
+    Ok(NativeFrameCell {
+        kind: String::from("head"),
+        span_id: Some(id),
+        head_offset: None,
+        style_id: native_frame_style_id(cell),
+    })
 }
 
 fn native_frame_continuation_cell(
@@ -527,6 +536,7 @@ fn native_frame_continuation_cell(
     row: usize,
     column: usize,
     head_column: usize,
+    cell: ScreenCell,
     span_ids: &[Option<String>],
 ) -> BindingResult<NativeFrameCell> {
     let head_index = row
@@ -542,6 +552,7 @@ fn native_frame_continuation_cell(
         kind: String::from("continuation"),
         span_id: Some(span_id),
         head_offset: Some(head_offset),
+        style_id: native_frame_style_id(cell),
     })
 }
 

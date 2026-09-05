@@ -51,12 +51,20 @@ struct ScreenGlyphInput<'a> {
 
 impl<'a> ScreenGlyphInput<'a> {
     fn from_span(span: &'a CellSpan) -> Self {
+        Self::from_span_with_style(span, span.style())
+    }
+
+    fn from_span_with_style(span: &'a CellSpan, style: TextStyle) -> Self {
         Self {
-            id: span.glyph_id(),
+            id: if style == span.style() {
+                span.glyph_id()
+            } else {
+                span.glyph_id().restyled(style)
+            },
             text: span.text(),
             storage: span.text_storage(),
             width: span.width(),
-            style: span.style(),
+            style,
             source_range: span.source_range(),
             source_utf16_range: span.source_utf16_range(),
             source_tracked: span.source_tracked(),
@@ -392,8 +400,29 @@ impl ScreenBuffer {
         row: usize,
         column: usize,
     ) -> Result<(), ScreenBufferError> {
+        self.write_span_at_with_style(span, row, column, span.style())
+    }
+
+    pub(crate) fn composite_span_at(
+        &mut self,
+        span: &CellSpan,
+        row: usize,
+        column: usize,
+    ) -> Result<(), ScreenBufferError> {
+        let underlay = self.cell(row, column).map_or_else(TextStyle::default, ScreenCell::style);
+        let style = crate::render::inherit_compact_background(span.style(), underlay);
+        self.write_span_at_with_style(span, row, column, style)
+    }
+
+    fn write_span_at_with_style(
+        &mut self,
+        span: &CellSpan,
+        row: usize,
+        column: usize,
+        style: TextStyle,
+    ) -> Result<(), ScreenBufferError> {
         self.validate_span(row, column, span.width())?;
-        let glyph_input = ScreenGlyphInput::from_span(span);
+        let glyph_input = ScreenGlyphInput::from_span_with_style(span, style);
         self.validate_glyph(&glyph_input)?;
         self.clear_span(row, column, span.width());
         let glyph_index = self.ensure_glyph(&glyph_input);
@@ -407,8 +436,8 @@ impl ScreenBuffer {
                 CellRole::Continuation { head_column: column }
             };
             self.cells[index] = ScreenCell {
-                glyph: Some(span.glyph_id()),
-                style: span.style(),
+                glyph: Some(glyph_input.id),
+                style,
                 role,
                 selected: span.selected(),
                 cursor: span.cursor(),
@@ -417,6 +446,18 @@ impl ScreenBuffer {
                 glyph.references = glyph.references.saturating_add(1);
             }
         }
+        Ok(())
+    }
+
+    pub(crate) fn write_empty_style_at(
+        &mut self,
+        row: usize,
+        column: usize,
+        style: TextStyle,
+    ) -> Result<(), ScreenBufferError> {
+        let index = self.checked_index(row, column)?;
+        self.clear_index(index);
+        self.cells[index] = ScreenCell { style, ..ScreenCell::empty() };
         Ok(())
     }
 

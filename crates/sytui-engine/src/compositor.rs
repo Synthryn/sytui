@@ -6,7 +6,9 @@
 
 use std::fmt;
 
-use crate::{CursorLocation, LayoutRect, ScreenBuffer, ScreenBufferError, TextFrame, VisualLayer};
+use crate::{
+    CursorLocation, LayoutRect, ScreenBuffer, ScreenBufferError, TextFrame, TextStyle, VisualLayer,
+};
 
 /// A bounded clip in terminal-cell coordinates.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +54,7 @@ pub struct PaintSurface {
     clip: Option<CompositeClip>,
     visibility: Option<crate::CrossPlaneLogicalVisibility>,
     mask: Option<crate::CrossPlaneClipMask>,
+    background: Option<(LayoutRect, TextStyle)>,
     empty: bool,
     layer: VisualLayer,
     z_index: i32,
@@ -69,6 +72,7 @@ impl PaintSurface {
             clip: None,
             visibility: None,
             mask: None,
+            background: None,
             empty: false,
             layer,
             z_index: 0,
@@ -166,6 +170,13 @@ impl PaintSurface {
         self.origin_x = x;
         self.origin_y = y;
         self.positioned = true;
+        self
+    }
+
+    /// Paint a style behind this surface's text across absolute cell bounds.
+    #[must_use]
+    pub const fn with_background(mut self, bounds: LayoutRect, style: TextStyle) -> Self {
+        self.background = Some((bounds, style));
         self
     }
 
@@ -328,6 +339,9 @@ pub fn compose(
                 ));
             }
         }
+        if let Some((bounds, style)) = surface.background {
+            paint_background(&mut screen, surface, bounds, style)?;
+        }
         for span in surface.frame().spans() {
             let Some(row) = translated_coordinate(span.row(), surface.origin().1) else {
                 continue;
@@ -352,7 +366,7 @@ pub fn compose(
             if logical_reject || mask_reject || clip_reject {
                 continue;
             }
-            screen.write_span_at(span, row, column)?;
+            screen.composite_span_at(span, row, column)?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
             if let (Some(row), Some(column)) = (
@@ -390,6 +404,41 @@ pub fn compose(
         }
     }
     Ok(CompositeFrame { screen, cursor })
+}
+
+fn paint_background(
+    screen: &mut ScreenBuffer,
+    surface: &PaintSurface,
+    bounds: LayoutRect,
+    style: TextStyle,
+) -> Result<(), ScreenBufferError> {
+    let left = i64::from(bounds.x).max(0);
+    let top = i64::from(bounds.y).max(0);
+    let right = (i64::from(bounds.x) + i64::from(bounds.width))
+        .min(i64::try_from(screen.columns()).unwrap_or(i64::MAX));
+    let bottom = (i64::from(bounds.y) + i64::from(bounds.height))
+        .min(i64::try_from(screen.rows()).unwrap_or(i64::MAX));
+    if left >= right || top >= bottom {
+        return Ok(());
+    }
+    for row in usize::try_from(top).unwrap_or(0)..usize::try_from(bottom).unwrap_or(0) {
+        for column in usize::try_from(left).unwrap_or(0)..usize::try_from(right).unwrap_or(0) {
+            let visible = if let Some(mask) = surface.mask() {
+                mask.contains_at(
+                    i32::try_from(column).unwrap_or(i32::MAX),
+                    i32::try_from(row).unwrap_or(i32::MAX),
+                )
+            } else if let Some(visibility) = surface.visibility() {
+                visibility.contains_cell_at(row, column, 1, (0, 0))
+            } else {
+                surface.clip().is_none_or(|clip| clip.contains_span(row, column, 1))
+            };
+            if visible {
+                screen.write_empty_style_at(row, column, style)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn translated_coordinate(value: usize, offset: i32) -> Option<usize> {

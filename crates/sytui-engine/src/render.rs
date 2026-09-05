@@ -4,7 +4,8 @@ use sytui_protocol::PropertyValue;
 
 use crate::{
     DiffOperation, EngineError, EngineErrorKind, EngineResult, EngineState, FrameDiff, NodeKind,
-    SpanPatch, SpanReplacement, TextStyle, UnicodeClusterKind, UnicodeProfile,
+    SpanPatch, SpanReplacement, StyleSpanReplacement, TextStyle, UnicodeClusterKind,
+    UnicodeProfile,
 };
 
 const CLEAR_AND_HOME: &str = "\x1b[2J\x1b[H";
@@ -133,6 +134,7 @@ impl AnsiStyleTable {
 /// the retained native path self-contained when a host sends ordinary named
 /// paint values without separately constructing an ANSI style table.
 pub(crate) const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
+const COMPACT_BACKGROUND_MASK: u64 = 0xff << 16;
 
 /// Encode the bounded paint/emphasis values retained on one host node.
 pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
@@ -156,15 +158,37 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
         .and_then(property_text)
         .and_then(compact_color_code)
         .unwrap_or(0);
-    let background = node
-        .styles
-        .get("background")
-        .and_then(property_text)
-        .and_then(compact_color_code)
-        .unwrap_or(0);
+    let background = compact_background_code_for_node(node).unwrap_or(0);
     id |= u64::from(foreground) << 8;
     id |= u64::from(background) << 16;
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
+}
+
+pub(crate) fn compact_background_style_for_node(
+    node: &crate::node::RetainedNode,
+) -> Option<TextStyle> {
+    compact_background_code_for_node(node)
+        .filter(|code| *code != 0)
+        .map(|code| TextStyle::new(COMPACT_STYLE_MARKER | (u64::from(code) << 16)))
+}
+
+pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) -> TextStyle {
+    let background = underlay.id() & COMPACT_BACKGROUND_MASK;
+    if background == 0
+        || style.id() & COMPACT_BACKGROUND_MASK != 0
+        || style.id() != 0 && style.id() & COMPACT_STYLE_MARKER == 0
+    {
+        return style;
+    }
+    TextStyle::new(style.id() | COMPACT_STYLE_MARKER | background)
+}
+
+fn compact_background_code_for_node(node: &crate::node::RetainedNode) -> Option<u8> {
+    if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
+    {
+        return None;
+    }
+    node.styles.get("background").and_then(property_text).and_then(compact_color_code)
 }
 
 fn property_text(value: &PropertyValue) -> Option<&str> {
@@ -176,7 +200,11 @@ fn property_text(value: &PropertyValue) -> Option<&str> {
 
 fn compact_color_code(value: &str) -> Option<u8> {
     let normalized = value.to_ascii_lowercase();
-    let code = match normalized.as_str() {
+    let named = normalized
+        .strip_prefix("ansi16:")
+        .or_else(|| normalized.strip_prefix("ansi16-"))
+        .unwrap_or(&normalized);
+    let code = match named {
         "default" | "inherit" => 0,
         "black" => 1,
         "red" => 2,
@@ -194,17 +222,48 @@ fn compact_color_code(value: &str) -> Option<u8> {
         "bright-magenta" => 14,
         "bright-cyan" => 15,
         "bright-white" => 16,
-        _ => return None,
+        _ => {
+            if let Some(index) = normalized
+                .strip_prefix("ansi256:")
+                .or_else(|| normalized.strip_prefix("ansi256-"))
+                .and_then(|index| index.parse::<u8>().ok())
+            {
+                return Some(compact_palette_code(index));
+            }
+            return normalized
+                .strip_prefix("truecolor:")
+                .or_else(|| normalized.strip_prefix("truecolor-"))
+                .or_else(|| normalized.strip_prefix("rgb:"))
+                .or_else(|| normalized.strip_prefix("rgb-"))
+                .and_then(compact_rgb)
+                .map(nearest_ansi256)
+                .map(compact_palette_code);
+        }
     };
     Some(code)
+}
+
+fn compact_palette_code(index: u8) -> u8 {
+    index.checked_add(1).unwrap_or(16)
+}
+
+fn compact_rgb(value: &str) -> Option<(u8, u8, u8)> {
+    if value.len() != 6 {
+        return None;
+    }
+    Some((
+        u8::from_str_radix(&value[..2], 16).ok()?,
+        u8::from_str_radix(&value[2..4], 16).ok()?,
+        u8::from_str_radix(&value[4..], 16).ok()?,
+    ))
 }
 
 fn compact_style(id: u64) -> Option<AnsiStyle> {
     if id & COMPACT_STYLE_MARKER == 0 {
         return None;
     }
-    let foreground = u8::try_from((id >> 8) & 0xff).ok().and_then(compact_color);
-    let background = u8::try_from((id >> 16) & 0xff).ok().and_then(compact_color);
+    let foreground = u8::try_from((id >> 8) & 0xff).ok().map(compact_color);
+    let background = u8::try_from((id >> 16) & 0xff).ok().map(compact_color);
     Some(AnsiStyle {
         bold: id & 1 != 0,
         dim: id & (1 << 1) != 0,
@@ -216,11 +275,11 @@ fn compact_style(id: u64) -> Option<AnsiStyle> {
     })
 }
 
-fn compact_color(code: u8) -> Option<AnsiColor> {
+fn compact_color(code: u8) -> AnsiColor {
     match code {
-        0 => Some(AnsiColor::Default),
-        1..=16 => Some(AnsiColor::Ansi16(code - 1)),
-        _ => None,
+        0 => AnsiColor::Default,
+        1..=16 => AnsiColor::Ansi16(code - 1),
+        17..=u8::MAX => AnsiColor::Ansi256(code - 1),
     }
 }
 
@@ -489,6 +548,9 @@ pub fn encode_frame_diff_with_options(
                 DiffOperation::ReplaceSpan(replacement) => {
                     encode_replacement(&mut replacement_context, replacement)?;
                 }
+                DiffOperation::ReplaceStyle(replacement) => {
+                    encode_style_replacement(&mut replacement_context, replacement)?;
+                }
             }
             check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
         }
@@ -501,6 +563,55 @@ pub fn encode_frame_diff_with_options(
         check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
     }
     Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
+}
+
+fn encode_style_replacement(
+    context: &mut ReplacementContext<'_>,
+    replacement: &StyleSpanReplacement,
+) -> Result<(), AnsiEncodeError> {
+    if replacement.width == 0
+        || replacement.row >= context.rows
+        || replacement.column >= context.columns
+        || replacement.width > context.columns.saturating_sub(replacement.column)
+    {
+        return Err(AnsiEncodeError::InvalidOperation {
+            row: replacement.row,
+            column: replacement.column,
+        });
+    }
+    if context.options.plain_output {
+        plain_position(
+            context.output.output,
+            context.output.plain_cursor,
+            replacement.row,
+            replacement.column,
+        );
+    } else if context.options.capabilities.cursor {
+        context.output.output.push_str(&cursor_position(replacement.row, replacement.column));
+        context.output.output.push_str(&style_sequence(
+            context.options.styles.get(replacement.style),
+            context.options.capabilities.color_depth,
+        ));
+    } else {
+        plain_position(
+            context.output.output,
+            context.output.plain_cursor,
+            replacement.row,
+            replacement.column,
+        );
+        context.output.output.push_str(&style_sequence(
+            context.options.styles.get(replacement.style),
+            context.options.capabilities.color_depth,
+        ));
+    }
+    for _ in 0..replacement.width {
+        context.output.output.push(' ');
+    }
+    context.output.plain_cursor.column = replacement.column.saturating_add(replacement.width);
+    if !context.options.plain_output {
+        context.output.output.push_str(RESET_STYLE);
+    }
+    Ok(())
 }
 
 struct ReplacementOutput<'a> {

@@ -4,8 +4,9 @@
 )]
 
 use sytui_engine::{
-    CursorShape, DiffOperation, ScreenBuffer, TextCursor, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextSelection, TextStyle, default_unicode_profile, diff_frames,
+    CursorShape, DiffOperation, LayoutRect, PaintSurface, ScreenBuffer, TextCursor,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextSelection, TextStyle, VisualLayer, compose,
+    default_unicode_profile, diff_frames,
 };
 
 fn screen(value: &str, columns: usize, style: u64) -> ScreenBuffer {
@@ -120,4 +121,31 @@ fn first_frame_writes_only_occupied_spans() {
     let diff = diff_frames(None, &after).expect("diff");
     assert_eq!(diff.operation_count(), 1);
     assert!(!diff.is_noop());
+}
+
+#[test]
+fn styled_empty_cells_emit_one_contiguous_style_replacement() {
+    let style = TextStyle::new((1_u64 << 63) | (5 << 16));
+    let empty = TextRun::new("", TextStyle::default()).expect("empty run");
+    let frame = TextRunBuffer::new(&[empty], default_unicode_profile())
+        .expect("text buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("empty frame");
+    let after = compose(
+        4,
+        2,
+        &[PaintSurface::new(frame, VisualLayer::Content, 0)
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 2 }, style)],
+    )
+    .expect("styled screen");
+
+    let diff = diff_frames(None, after.screen()).expect("diff");
+
+    assert_eq!(diff.operation_count(), 2);
+    assert!(diff.operations().iter().all(|operation| matches!(
+        operation,
+        DiffOperation::ReplaceStyle(replacement)
+            if replacement.column == 0 && replacement.width == 4 && replacement.style == style
+    )));
 }

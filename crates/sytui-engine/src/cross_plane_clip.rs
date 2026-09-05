@@ -1065,7 +1065,7 @@ impl CrossPlaneClipChain {
         layout_geometry_hash: u64,
         placement: &LayoutPlacement,
     ) -> Result<CrossPlaneLogicalVisibility, CrossPlaneClipError> {
-        let visibility = self.resolve_logical(placement.content_rect)?;
+        let visibility = self.resolve_logical(placement.rect)?;
         let visible = if placement.visible {
             match placement.clipped_rect {
                 Some(clipped) => visibility

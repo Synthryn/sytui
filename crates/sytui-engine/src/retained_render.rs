@@ -69,7 +69,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
         let Some(node) = state.nodes.get(&node_id) else {
             continue;
         };
-        let bounds = paint_rect(pixel_placement.content_rect().device());
+        let content_bounds = paint_rect(pixel_placement.content_rect().device());
+        let bounds = paint_rect(pixel_placement.rect().device());
         if bounds.width == 0 || bounds.height == 0 {
             continue;
         }
@@ -79,7 +80,14 @@ pub(crate) fn derive_graphics_plan_with_budget(
         };
         let style = computed_style(node, placement)?;
         let clip = style_clip(&style, bounds, clip)?;
-        records.push(PlacementPaint { placement: *placement, node_id, style, bounds, clip });
+        records.push(PlacementPaint {
+            placement: *placement,
+            node_id,
+            style,
+            bounds,
+            content_bounds,
+            clip,
+        });
     }
     let normal_ids = records
         .iter()
@@ -219,6 +227,7 @@ struct PlacementPaint {
     node_id: NodeId,
     style: StyleIR,
     bounds: PaintRect,
+    content_bounds: PaintRect,
     clip: Option<PaintRect>,
 }
 
@@ -239,6 +248,7 @@ fn build_paint_nodes(
         ))
     })?;
     let bounds = record.bounds;
+    let content_bounds = record.content_bounds;
     let style = &record.style;
     let stacking = StackingMetadata::new(
         record.placement.z_index,
@@ -283,7 +293,7 @@ fn build_paint_nodes(
     }
     body.extend(border_nodes(style, bounds, stacking));
     if let Some(custom) = &node.custom_paint {
-        if !contains_rect(bounds, custom.bounds()) {
+        if !contains_rect(content_bounds, custom.bounds()) {
             return Err(FramePipelineError::Engine(EngineError::invalid_input(
                 "custom paint bounds exceed the assigned layout bounds",
             )));
@@ -291,7 +301,7 @@ fn build_paint_nodes(
         body.push(PaintNode::custom(custom.clone().with_stacking(stacking)));
     }
     if let Some(text) = text_for_node(node) {
-        if !text.is_empty() {
+        if !text.is_empty() && content_bounds.width != 0 && content_bounds.height != 0 {
             let source = native_text_source(node, text)?;
             let resource = PaintResourceRef::native_text(
                 node.handle.node().get(),
@@ -299,7 +309,7 @@ fn build_paint_nodes(
             )
             .map_err(|error| FramePipelineError::Graphics(error.into()))?;
             body.push(
-                PaintNode::native_text_with_source(resource, bounds, source)
+                PaintNode::native_text_with_source(resource, content_bounds, source)
                     .with_policy(style.text())
                     .with_stacking(stacking),
             );

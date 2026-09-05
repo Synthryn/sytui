@@ -176,3 +176,27 @@ fn equal_z_index_uses_source_order_as_a_stable_tie_breaker() {
 
     assert_eq!(composed.screen().text_at(0, 0), Some("S"));
 }
+
+#[test]
+fn clipped_background_fills_empty_cells_and_stays_behind_foreground_text() {
+    let marker = 1_u64 << 63;
+    let background = TextStyle::new(marker | (5 << 16));
+    let foreground = TextStyle::new(marker | (8 << 8));
+    let base = PaintSurface::new(frame("card", 4, foreground.id(), None), VisualLayer::Content, 0)
+        .with_origin(0, 0)
+        .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 2 }, background);
+    let overlay = PaintSurface::new(frame("", 1, 0, None), VisualLayer::Popover, 0)
+        .with_origin(0, 0)
+        .with_background(LayoutRect { x: 1, y: 0, width: 3, height: 2 }, background)
+        .with_clip(CompositeClip::new(2, 0, 2, 2));
+
+    let composed = compose(4, 2, &[base, overlay]).expect("background composition");
+
+    assert_eq!(
+        composed.screen().cell(0, 0).expect("text").style().id(),
+        marker | (8 << 8) | (5 << 16)
+    );
+    assert_eq!(composed.screen().text_at(0, 1), Some("a"));
+    assert_eq!(composed.screen().text_at(0, 2), None);
+    assert_eq!(composed.screen().cell(1, 3).expect("padding").style(), background);
+}

@@ -322,6 +322,17 @@ impl GlyphId {
     pub const fn value(self) -> u64 {
         self.0
     }
+
+    pub(crate) fn restyled(self, style: TextStyle) -> Self {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for value in [self.0, style.id()] {
+            for byte in value.to_le_bytes() {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        Self(if hash == 0 { 1 } else { hash })
+    }
 }
 
 /// The role occupied by one terminal cell.

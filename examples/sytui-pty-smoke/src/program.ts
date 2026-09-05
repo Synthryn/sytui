@@ -1,5 +1,6 @@
 import {
   createApp,
+  defineTheme,
   type AppSource,
   type RenderContext,
   type SytuiInputEvent,
@@ -11,10 +12,34 @@ import {
   type SytuiProcessSignal,
   type UIElement,
 } from "sytui";
-import { Button, createActionBinding, Stack, Text } from "sytui/ui";
+import { Button, createActionBinding, Stack, Text, withUIThemeGlyphs } from "sytui/ui";
 
 const INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const OBSERVED_CONPTY_BUILD = readConptyBuild();
+const SMOKE_THEME = withUIThemeGlyphs(
+  defineTheme({
+    id: "sytui-pty-smoke",
+    mode: "dark",
+    colorDepth: "ansi256",
+    tokens: {
+      canvas: "black",
+      surface: "black",
+      raised: "bright-black",
+      card: "blue",
+      text: "white",
+      heading: "bright-white",
+      accent: "cyan",
+      muted: "bright-black",
+      focus: "bright-cyan",
+      selection: "blue",
+      border: "bright-black",
+      success: "green",
+      warning: "yellow",
+      danger: "red",
+    },
+    glyphs: {},
+  }),
+);
 const ROOT_STYLE = Object.freeze({
   layout: Object.freeze({
     direction: "column" as const,
@@ -22,6 +47,15 @@ const ROOT_STYLE = Object.freeze({
     height: Object.freeze({ kind: "fraction" as const, weight: 1 }),
     padding: 1,
   }),
+});
+const CARD_STYLE = Object.freeze({
+  layout: Object.freeze({
+    direction: "column" as const,
+    width: Object.freeze({ kind: "cells" as const, value: 34 }),
+    height: Object.freeze({ kind: "cells" as const, value: 7 }),
+    padding: 1,
+  }),
+  paint: Object.freeze({ background: "card", foreground: "text" }),
 });
 
 interface SmokeState {
@@ -92,24 +126,30 @@ function renderSmokeView(
     id: 1n,
     style: ROOT_STYLE,
     children: [
-      Text({ text: "sytui pty smoke", tone: "accent" }),
-      Text({ text: `keyboard ${state.keyboard}` }),
-      Text({ text: `resize ${state.resize}` }),
-      Text({ text: `viewport ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
-      Text({ text: state.keyboard === "enter" ? "keyboard enter" : "", tone: "success" }),
-      Button({
-        id: 2n,
-        label: "acknowledge keyboard",
-        commandId: "pty.ack",
-        bindings: [
-          createActionBinding({
+      Stack({
+        id: "pty.card",
+        style: CARD_STYLE,
+        children: [
+          Text({ text: "sytui pty smoke", tone: "accent" }),
+          Text({ text: `keyboard ${state.keyboard}` }),
+          Text({ text: `resize ${state.resize}` }),
+          Text({ text: `viewport ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
+          Text({ text: state.keyboard === "enter" ? "keyboard enter" : "", tone: "success" }),
+          Button({
+            id: 2n,
+            label: "acknowledge keyboard",
             commandId: "pty.ack",
-            title: "acknowledge keyboard",
-            keyboardRoutes: [{ keys: ["Enter"] }],
-            pointerRoutes: [{ gesture: "activate", button: "primary" }],
+            bindings: [
+              createActionBinding({
+                commandId: "pty.ack",
+                title: "acknowledge keyboard",
+                keyboardRoutes: [{ keys: ["Enter"] }],
+                pointerRoutes: [{ gesture: "activate", button: "primary" }],
+              }),
+            ],
+            children: Text({ text: "[ press enter ]", tone: "success" }),
           }),
         ],
-        children: Text({ text: "[ press enter ]", tone: "success" }),
       }),
     ],
   });
@@ -146,10 +186,17 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
   const appOptions = {
     source,
     actions,
+    theme: SMOKE_THEME,
     advanced: {
-      ...(OBSERVED_CONPTY_BUILD === undefined
-        ? {}
-        : { environment: { conptyBuild: OBSERVED_CONPTY_BUILD } }),
+      environment: {
+        inputIsTTY: process.stdin.isTTY,
+        outputIsTTY: process.stdout.isTTY,
+        platform: process.platform,
+        rawModeAvailable: typeof process.stdin.setRawMode === "function",
+        term: process.env.TERM,
+        noColor: typeof process.env.NO_COLOR === "string" && process.env.NO_COLOR.length > 0,
+        ...(OBSERVED_CONPTY_BUILD === undefined ? {} : { conptyBuild: OBSERVED_CONPTY_BUILD }),
+      },
       onRead: (receipt: SytuiInputReadReceipt): void => {
         if (
           receipt.events.some(

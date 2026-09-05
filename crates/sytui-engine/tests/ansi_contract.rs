@@ -5,9 +5,9 @@
 
 use sytui_engine::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, AnsiStyleTable,
-    CursorShape, DiffOperation, ScreenBuffer, TextCursor, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextStyle, default_unicode_profile, diff_frames, encode_frame_diff,
-    encode_frame_diff_with_options,
+    CursorShape, DiffOperation, LayoutRect, PaintSurface, ScreenBuffer, TextCursor,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, VisualLayer, compose,
+    default_unicode_profile, diff_frames, encode_frame_diff, encode_frame_diff_with_options,
 };
 
 fn screen(value: &str, columns: usize, style: u64, options: TextLayoutOptions) -> ScreenBuffer {
@@ -193,4 +193,37 @@ fn resize_remains_the_first_wire_operation() {
     assert!(matches!(diff.operations()[0], DiffOperation::Resize { .. }));
     let frame = encode_frame_diff(&diff).expect("ANSI");
     assert!(frame.as_str().starts_with("\x1b[2J\x1b[H"));
+}
+
+#[test]
+fn styled_empty_cells_emit_background_colored_terminal_spaces() {
+    let style = TextStyle::new((1_u64 << 63) | (5 << 16));
+    let text = TextRun::new("", TextStyle::default()).expect("empty run");
+    let empty = TextRunBuffer::new(&[text], default_unicode_profile())
+        .expect("buffer")
+        .layout(1, TextLayoutOptions::default())
+        .expect("frame");
+    let composed = compose(
+        4,
+        1,
+        &[PaintSurface::new(empty, VisualLayer::Content, 0)
+            .with_origin(0, 0)
+            .with_background(LayoutRect { x: 0, y: 0, width: 4, height: 1 }, style)],
+    )
+    .expect("background");
+    let diff = diff_frames(None, composed.screen()).expect("diff");
+    let options = AnsiEncodeOptions {
+        capabilities: AnsiCapabilities {
+            color_depth: AnsiColorDepth::Ansi256,
+            synchronized_output: false,
+            cursor: true,
+            osc8: false,
+        },
+        ..AnsiEncodeOptions::default()
+    };
+
+    let output = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
+
+    assert!(output.as_str().contains("\x1b[0;39;48;5;4m    "));
+    assert!(output.spans().is_empty());
 }

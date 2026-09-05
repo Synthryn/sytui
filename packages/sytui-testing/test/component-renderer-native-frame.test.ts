@@ -95,6 +95,26 @@ describe("native component frame links", () => {
 });
 
 describe("native component frame source ownership", () => {
+  it("projects retained styles on empty native cells", () => {
+    const semantic = requiredSemantic(View({ id: 100n, children: Text({ id: 101n, text: "x" }) }));
+    const styleId = ((1n << 63n) | (237n << 16n)).toString();
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrameWithStyledEmpty("201", styleId),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry([placement("100", "200"), placement("101", "201")]),
+    );
+    const emptyStyleIds = frame.cells
+      .filter((cell) => cell.kind === "empty")
+      .map((cell) => cell.styleId);
+
+    expect(frame.styles.filter((style) => emptyStyleIds.includes(style.id))).toContainEqual(
+      expect.objectContaining({ background: "ansi256:236" }),
+    );
+  });
+
   it("keeps source offsets on the exact text owner through a view wrapper", () => {
     const semantic = requiredSemantic(View({ id: 101n, children: Text({ id: 102n, text: "x" }) }));
     const frame = nativeCellFrame(
@@ -275,13 +295,21 @@ function nativeFrame(sourceNode: string, text = "x"): NativeFrameSnapshot {
       }),
     ]),
     cells: Object.freeze([
-      Object.freeze({ kind: "head" as const, spanId: "0", headOffset: null }),
+      Object.freeze({ kind: "head" as const, spanId: "0", headOffset: null, styleId: "0" }),
       ...Array.from({ length: VIEWPORT.columns - 1 }, () =>
-        Object.freeze({ kind: "empty" as const, spanId: null, headOffset: null }),
+        Object.freeze({ kind: "empty" as const, spanId: null, headOffset: null, styleId: "0" }),
       ),
     ]),
     cursor: null,
   });
+}
+
+function nativeFrameWithStyledEmpty(sourceNode: string, styleId: string): NativeFrameSnapshot {
+  const native = nativeFrame(sourceNode);
+  const cells = native.cells.map((cell, index) =>
+    index === 1 ? Object.freeze({ ...cell, styleId }) : cell,
+  );
+  return Object.freeze({ ...native, cells: Object.freeze(cells) });
 }
 
 function nativeFrameSpans(sourceNodes: readonly string[]): NativeFrameSnapshot {
@@ -307,7 +335,12 @@ function nativeFrameSpans(sourceNodes: readonly string[]): NativeFrameSnapshot {
     ),
     cells: Object.freeze(
       sourceNodes.map((_, index) =>
-        Object.freeze({ kind: "head" as const, spanId: String(index), headOffset: null }),
+        Object.freeze({
+          kind: "head" as const,
+          spanId: String(index),
+          headOffset: null,
+          styleId: "0",
+        }),
       ),
     ),
     cursor: null,

@@ -86,15 +86,8 @@ export function nativeCellFrame(
       attributes: Object.freeze([]),
     }),
   ];
-  for (const span of native.spans) {
-    const styleId = span.styleId;
-    if (styleIds.has(styleId)) continue;
-    const style = nativeStyle(styleId);
-    if (style === null) continue;
-    const canonicalId = String(styles.length);
-    styleIds.set(styleId, canonicalId);
-    styles.push(Object.freeze({ ...style, id: canonicalId }));
-  }
+  for (const span of native.spans) internNativeStyle(span.styleId, styleIds, styles);
+  for (const cell of native.cells) internNativeStyle(cell.styleId, styleIds, styles);
   const usedLinkIds = new Set<string>();
   const linkProjection = nativeLinks(semantic.scene);
   const sourceOwnersByNativeNode = new Map<string, string>();
@@ -130,8 +123,15 @@ export function nativeCellFrame(
   });
   const cells: FrameCell[] = native.cells.map((cell) => {
     switch (cell.kind) {
-      case "empty":
-        return Object.freeze({ kind: "empty" as const, styleId: "0", linkId: null });
+      case "empty": {
+        const styleId = styleIds.get(cell.styleId);
+        if (styleId === undefined) throw new Error("native cell references an unknown style");
+        return Object.freeze({
+          kind: "empty" as const,
+          styleId,
+          linkId: null,
+        });
+      }
       case "head":
         if (cell.spanId === null) throw new Error("native head cell has no span ID");
         return Object.freeze({ kind: "head" as const, spanId: cell.spanId });
@@ -176,6 +176,19 @@ export function nativeCellFrame(
     sourceOwnersBySpan,
   );
   return frame;
+}
+
+function internNativeStyle(
+  styleId: string,
+  styleIds: Map<string, string>,
+  styles: CellStyleRecord[],
+): void {
+  if (styleIds.has(styleId)) return;
+  const style = nativeStyle(styleId);
+  if (style === null) return;
+  const canonicalId = String(styles.length);
+  styleIds.set(styleId, canonicalId);
+  styles.push(Object.freeze({ ...style, id: canonicalId }));
 }
 
 function frameCaptureOverlays(
@@ -488,7 +501,7 @@ function compactColor(code: number): string {
     "bright-cyan",
     "bright-white",
   ] as const;
-  return colors[code] ?? "default";
+  return colors[code] ?? `ansi256:${String(code - 1)}`;
 }
 
 export function nativeLayoutEvidence(

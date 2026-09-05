@@ -2962,6 +2962,9 @@ mod tests {
                     && replacement.new.as_ref().map_or(replacement.old_width, |span| span.width)
                         <= 4 - replacement.column
             }
+            sytui_engine::DiffOperation::ReplaceStyle(replacement) => {
+                replacement.column < 4 && replacement.width <= 4 - replacement.column
+            }
             sytui_engine::DiffOperation::Resize { .. } => false,
         }));
         assert_eq!(native_frame.screen().text_at(0, 0), Some("N"));
@@ -3133,8 +3136,10 @@ mod tests {
                 new_plan.clone(),
             )
             .expect("raster hover frame");
-        assert!(raster_output.diff().is_noop());
-        assert!(raster_output.ansi().bytes().is_empty());
+        assert!(raster_output.diff().operations().iter().any(|operation| {
+            matches!(operation, sytui_engine::DiffOperation::ReplaceStyle(_))
+        }));
+        assert!(!raster_output.ansi().bytes().is_empty());
         let new_kitty = local_kitty_plan(raster_output.graphics());
         let (next_bridge, hover_envelope) = bridge
             .prepare(
@@ -3145,7 +3150,7 @@ mod tests {
             )
             .expect("hover raster envelope");
         let (hover_prefix, hover_frames) = local_apc_frames(hover_envelope.as_bytes());
-        assert!(hover_prefix.is_empty());
+        assert_eq!(hover_prefix, raster_output.ansi().bytes());
         assert_eq!(hover_frames.len(), 4);
         assert!(hover_frames[0].windows(4).any(|window| window == b"a=d,"));
         assert!(hover_frames[1].windows(4).any(|window| window == b"a=d,"));
