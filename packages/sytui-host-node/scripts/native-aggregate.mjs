@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -543,7 +545,29 @@ function collectAggregateInputs(
   return { inputAttestations, inputProvenance };
 }
 
-function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers) {
+function cleanFailedAggregate(outputDirectory, cells, compatibilityAttestation, removeDirectory) {
+  const paths = new Set([
+    "manifest.json",
+    "checksums.json",
+    "provenance.json",
+    compatibilityAttestation.split("/").at(-1),
+  ]);
+  for (const cell of cells) {
+    const artifact = cell.artifact.split("/").at(-1);
+    const attestation = cell.attestation.split("/").at(-1);
+    paths.add(artifact);
+    paths.add(`${artifact}.sha256`);
+    paths.add(attestation);
+  }
+  for (const path of paths) {
+    if (path !== undefined) rmSync(join(outputDirectory, path), { force: true });
+  }
+  if (removeDirectory && existsSync(outputDirectory) && readdirSync(outputDirectory).length === 0) {
+    rmdirSync(outputDirectory);
+  }
+}
+
+function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   const {
     config: CONFIG,
     profile: PROFILE,
@@ -577,7 +601,6 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     );
   }
   mkdirSync(outputDirectory, { recursive: true });
-
   const { inputAttestations, inputProvenance } = collectAggregateInputs(
     context,
     inputDirectories,
@@ -663,7 +686,7 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     compatibilityArtifact: packageFileRecord(compatibilityPath),
     symbol: firstProvenance.symbol,
     reproducibility:
-      firstProvenance.reproducibility ?? Object.freeze({ checked: false, sha256: null }),
+      firstProvenance.reproducibility?.rebuild ?? Object.freeze({ checked: false, sha256: null }),
     load: firstProvenance.load ?? Object.freeze({ performed: false, reason: "aggregate" }),
   });
   writeJson(join(PACKAGE_ROOT, "dist", "native", "manifest.json"), {
@@ -686,7 +709,7 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
     cells: records,
   });
   const aggregateProvenance = {
-    schemaVersion: CONFIG.schemaVersion,
+    schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
     packageName: CONFIG.packageName,
     crate: CONFIG.crate,
     runtimeAbi: CONFIG.runtimeAbi,
@@ -733,6 +756,35 @@ function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers
   );
   process.stdout.write(`native: aggregate ${records.length} cells\n`);
   return Object.freeze({ cells: records.length, directory: outputDirectory });
+}
+
+function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers) {
+  const outputDirectory = join(context.packageRoot, context.config.artifactDirectory);
+  const removeOutputDirectory = !existsSync(outputDirectory);
+  if (!removeOutputDirectory) {
+    const metadata = lstatSync(outputDirectory);
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      context.fail(
+        "SYTUI_NATIVE_AGGREGATE_OUTPUT_INVALID",
+        `aggregate output is not a real directory: ${outputDirectory}`,
+      );
+    }
+  }
+  const cleanOnFailure =
+    removeOutputDirectory || readdirSync(outputDirectory, { withFileTypes: true }).length === 0;
+  try {
+    return writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers);
+  } catch (error) {
+    if (cleanOnFailure) {
+      cleanFailedAggregate(
+        outputDirectory,
+        context.cells,
+        provenanceSchema.paths.compatibilityAttestation,
+        removeOutputDirectory,
+      );
+    }
+    throw error;
+  }
 }
 
 export function createNativeAggregateHelpers(context) {

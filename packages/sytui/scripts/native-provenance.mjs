@@ -24,6 +24,7 @@ import {
   SPDX_IDS,
 } from "./native-provenance-schema.mjs";
 import * as provenanceFormat from "./native-provenance-format.mjs";
+import { assertPinnedReleaseToolchainIdentity } from "../../../scripts/release-toolchain.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -169,12 +170,12 @@ function assertExactKeys(value, keys, label) {
   return record;
 }
 
-function cargoMetadata(callback) {
+function cargoMetadata(callback, cargo = "cargo", inherited = process.env) {
   const cargoHome = mkdtempSync(join(tmpdir(), "sytui-native-metadata-cargo-home-"));
   const environment = Object.fromEntries(
     ["PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", ...CARGO_NETWORK_ENVIRONMENT].flatMap(
       (name) => {
-        const value = process.env[name];
+        const value = inherited[name];
         return value === undefined ? [] : [[name, value]];
       },
     ),
@@ -182,13 +183,13 @@ function cargoMetadata(callback) {
   environment.CARGO_HOME = cargoHome;
   environment.CARGO_NET_OFFLINE = "false";
   try {
-    execFileSync("cargo", ["fetch", "--locked"], {
+    execFileSync(cargo, ["fetch", "--locked"], {
       cwd: REPOSITORY_ROOT,
       env: environment,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const output = execFileSync("cargo", ["metadata", "--locked", "--format-version", "1"], {
+    const output = execFileSync(cargo, ["metadata", "--locked", "--format-version", "1"], {
       cwd: REPOSITORY_ROOT,
       env: environment,
       encoding: "utf8",
@@ -447,10 +448,13 @@ function generateNativeDependencyInventoryFromMetadata(metadata) {
   };
 }
 
-export function generateNativeDependencyInventory(metadata) {
-  return metadata === undefined
-    ? cargoMetadata(generateNativeDependencyInventoryFromMetadata)
-    : generateNativeDependencyInventoryFromMetadata(metadata);
+export function generateNativeDependencyInventory(metadata, options = {}) {
+  if (metadata !== undefined) return generateNativeDependencyInventoryFromMetadata(metadata);
+  return cargoMetadata(
+    generateNativeDependencyInventoryFromMetadata,
+    options.cargo,
+    options.environment,
+  );
 }
 
 function assertSha256(value, label) {
@@ -585,11 +589,8 @@ function assertInventoryShape(inventory) {
   }
 }
 
-export function assertNativeDependencyInventory({
-  inventoryPath = INVENTORY_PATH,
-  metadata,
-  verifyLockedMetadata = true,
-} = {}) {
+export function assertNativeDependencyInventory(options = {}) {
+  const { inventoryPath = INVENTORY_PATH, metadata, verifyLockedMetadata = true } = options;
   const inventory = readJson(inventoryPath, "dependency inventory");
   assertInventoryShape(inventory);
   const payload = { ...inventory };
@@ -601,7 +602,7 @@ export function assertNativeDependencyInventory({
   if (sha256(readFileSync(LICENSE_SOURCE_PATH)) !== inventory.licenseSourceManifest.sha256)
     throw new Error("native provenance license source manifest is stale");
   if (verifyLockedMetadata) {
-    const expected = generateNativeDependencyInventory(metadata);
+    const expected = generateNativeDependencyInventory(metadata, options);
     if (canonicalJson(expected) !== canonicalJson(inventory))
       throw new Error(
         "native provenance dependency inventory does not match locked Cargo metadata",
@@ -820,6 +821,10 @@ function nativeBuildInputRecords(root = REPOSITORY_ROOT) {
   return nativeBuildInputPaths(root).map((path) => digestRecord(path, root));
 }
 
+function assertPinnedBuildToolchain(build, root) {
+  assertPinnedReleaseToolchainIdentity(root, build.target, build.toolchain);
+}
+
 export function assertNativeBuildInputsClean({ root = REPOSITORY_ROOT } = {}) {
   let output;
   try {
@@ -927,16 +932,7 @@ export function createNativeArtifactAttestation({
   cell = configCellForTarget(target),
   noticePath = ROOT_NOTICE_PATH,
   buildInputRoot = REPOSITORY_ROOT,
-  buildInputs = Object.freeze({
-    producer: provenanceSchema.build.producer,
-    profile: process.env.SYTUI_NATIVE_PROFILE === "debug" ? "debug" : "release",
-    sourceDateEpoch: process.env.SOURCE_DATE_EPOCH ?? "0",
-    incremental: false,
-    target: target.triple,
-    cargoPackage: NATIVE_CRATE_NAME,
-    cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple],
-    cargo: { ...provenanceSchema.build.cargo },
-  }),
+  buildInputs,
 }) {
   assertNativeBuildInputsClean({ root: buildInputRoot });
   const buildHostRoot = join(buildInputRoot, "packages/sytui-host-node");
@@ -975,7 +971,7 @@ export function createNativeArtifactAttestation({
     notice: digestRecord(noticePath, buildInputRoot),
   });
   const payload = {
-    schemaVersion: "0.2",
+    schemaVersion: provenanceSchema.schemaVersion,
     packageName: NATIVE_PACKAGE_NAME,
     crate: NATIVE_CRATE_NAME,
     artifact,
@@ -999,6 +995,7 @@ export function createNativeArtifactAttestation({
     buildRecords: Object.freeze({ manifest, checksums, provenance }),
   };
   assertAttestationShape(payload, buildInputRoot);
+  assertPinnedBuildToolchain(payload.build, buildInputRoot);
   writeFileSync(metadataPath, provenanceFormat.prettyJson(payload));
   return Object.freeze(payload);
 }
@@ -1017,6 +1014,7 @@ export function assertNativeArtifactAttestationEnvelope({
   assertNativeBuildInputsClean({ root: buildInputRoot });
   const attestation = readMetadata(metadataPath, "artifact attestation");
   assertAttestationShape(attestation, buildInputRoot);
+  assertPinnedBuildToolchain(attestation.build, buildInputRoot);
   const artifactBytes = readFileSync(artifactPath);
   if (
     attestation.artifact !== expectedCell.artifact ||
@@ -1095,6 +1093,7 @@ export function assertNativeArtifactAttestation({
     );
   const attestation = readMetadata(metadataPath, "artifact attestation");
   assertAttestationShape(attestation, buildInputRoot);
+  assertPinnedBuildToolchain(attestation.build, buildInputRoot);
   const artifactBytes = readFileSync(artifactPath);
   const selectedArtifactPath = artifactRelativePath ?? relativePackagePath(artifactPath);
   if (

@@ -18,6 +18,10 @@ import { CANONICAL_FINDING_ROWS, RELEASE_TASK_IDS } from "./plan-validator.mjs";
 const ROOT = resolve(import.meta.dirname, "..");
 const EXTENSION_API_SOURCE = "packages/sytui-extension-sdk/src/extension-api.ts";
 
+function compareOrdinal(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function hostCargoExecutable() {
   const rustup = spawnSync("rustup", ["which", "cargo"], {
     encoding: "utf8",
@@ -60,7 +64,7 @@ function fixtureToolchainTreeSha256(directory) {
     const normalizedPath = relativePath.replaceAll("\\", "/");
     hash.update(`directory\0${normalizedPath}\0`);
     for (const entry of readdirSync(path, { withFileTypes: true }).toSorted((left, right) =>
-      left.name.localeCompare(right.name),
+      compareOrdinal(left.name, right.name),
     )) {
       const entryPath = join(path, entry.name);
       const entryRelativePath = join(relativePath, entry.name);
@@ -117,9 +121,9 @@ export function writeMinimalReleaseFixture() {
     mkdirSync(directory, { recursive: true });
     cpSync(join(ROOT, `crates/${directoryName}/Cargo.toml`), join(directory, "Cargo.toml"));
     mkdirSync(join(directory, "src"), { recursive: true });
-    writeFileSync(join(directory, "src/lib.rs"), "");
+    writeFileSync(join(directory, "src/lib.rs"), "// fixture\n");
   }
-  writeTrustedRustupFixture(fixture);
+  const trustedToolchain = writeTrustedRustupFixture(fixture);
   cpSync(
     join(ROOT, "packages/sytui/release-metadata.json"),
     join(fixture, "packages/sytui/release-metadata.json"),
@@ -165,11 +169,31 @@ export function writeMinimalReleaseFixture() {
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-schema.mjs",
     "packages/sytui/scripts/native-provenance-format.mjs",
+    "scripts/release-toolchain.mjs",
   ]) {
     const target = join(fixture, path);
     mkdirSync(join(target, ".."), { recursive: true });
     cpSync(join(ROOT, path), target);
   }
+  const fixtureProvenanceSchemaPath = join(
+    fixture,
+    "packages/sytui-host-node/native-provenance-schema.json",
+  );
+  const fixtureProvenanceSchema = JSON.parse(readFileSync(fixtureProvenanceSchemaPath, "utf8"));
+  const releaseToolchain = JSON.parse(
+    readFileSync(join(fixture, "release-toolchain.json"), "utf8"),
+  );
+  const pinnedToolchain = releaseToolchain.toolchains[trustedToolchain.target];
+  assert.ok(pinnedToolchain);
+  fixtureProvenanceSchema.producerToolchains[trustedToolchain.target] = {
+    channel: releaseToolchain.channel,
+    target: trustedToolchain.target,
+    cargoSha256: pinnedToolchain.cargoSha256,
+    rustcSha256: pinnedToolchain.rustcSha256,
+    sysroot: `${releaseToolchain.channel}-${trustedToolchain.target}`,
+    toolchainTreeSha256: pinnedToolchain.toolchainTreeSha256,
+  };
+  writeFileSync(fixtureProvenanceSchemaPath, `${JSON.stringify(fixtureProvenanceSchema)}\n`);
   writeMinimalPlan(fixture);
   for (const entry of Object.values(readPackageDirectories())) {
     const target = join(fixture, "packages", entry.directoryName);
@@ -281,7 +305,11 @@ if (args[0] === "metadata") {
   );
   writeFileSync(
     rustc,
-    `#!${process.execPath}\nprocess.stdout.write("rustc 1.85.0 (fixture)\\n");\n`,
+    `#!${process.execPath}
+import { resolve } from "node:path";
+const args = process.argv.slice(2);
+process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(import.meta.dirname, "..") + "\\n" : "rustc 1.85.0 (fixture)\\n");
+`,
   );
   for (const executable of [rustdoc, cargoFmt, rustfmt, cargoClippy, clippyDriver]) {
     writeFileSync(
@@ -474,7 +502,13 @@ function fixtureSourceAttestation({
   sourceProvenanceRecord,
   cellBuild,
   sourceRevision,
+  sourceTreeSha256,
+  nativeBuildInputs,
 }) {
+  const nativeManifest = JSON.parse(
+    readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json"), "utf8"),
+  );
+  const specManifest = JSON.parse(readFileSync(join(fixture, "spec/sytui/manifest.json"), "utf8"));
   return {
     schemaVersion: nativeProvenanceSchema.schemaVersion,
     packageName: nativeProvenanceSchema.packageName,
@@ -489,23 +523,22 @@ function fixtureSourceAttestation({
       version: nativeProvenanceSchema.nativeApiVersion,
     },
     sourceRevision,
-    sourceTreeSha256: "a".repeat(64),
-    nativeBuildInputs: nativeProvenanceSchema.paths.requiredNativeBuildInputs.map((path) =>
-      fixtureFileRecord(fixture, path),
-    ),
+    sourceTreeSha256,
+    nativeBuildInputs,
     source,
     spec: {
-      contractId: "sytui.native.slice",
-      contractRevision: "0.1",
-      specRevision: "0.8",
-      nativeManifestDigest: fixtureFileRecord(fixture, "spec/sytui/native-slice-manifest.json")
-        .sha256,
-      specManifestDigest: fixtureFileRecord(fixture, "spec/sytui/manifest.json").sha256,
+      contractId: nativeManifest.contractId,
+      contractRevision: nativeManifest.revision,
+      specRevision: nativeManifest.specRevision,
+      nativeManifestDigest: nativeManifest.manifestDigest,
+      specManifestDigest: specManifest.manifestDigest,
     },
-    dependencyInventorySha256: fixtureFileRecord(
-      fixture,
-      "packages/sytui-host-node/native-dependency-inventory.json",
-    ).sha256,
+    dependencyInventorySha256: JSON.parse(
+      readFileSync(
+        join(fixture, "packages/sytui-host-node/native-dependency-inventory.json"),
+        "utf8",
+      ),
+    ).inventorySha256,
     noticeSha256: fixtureFileRecord(fixture, "THIRD-PARTY-NOTICES").sha256,
     noticeFiles: [fixtureFileRecord(fixture, "THIRD-PARTY-NOTICES")],
     manifestSha256: sourceManifestRecord.sha256,
@@ -529,8 +562,10 @@ function writeFixtureCellInput({
   sourceNotices,
   symbol,
   load,
+  sourceTreeSha256,
+  nativeBuildInputs,
 }) {
-  const cellBuild = fixtureBuild(config.cell.target);
+  const cellBuild = fixtureBuild(fixture, config.cell.target);
   const reproducibility = fixtureReproducibility(config.sha256);
   const sourceManifest = fixtureSourceManifest(
     config.config,
@@ -578,6 +613,8 @@ function writeFixtureCellInput({
     sourceProvenanceRecord,
     cellBuild,
     sourceRevision,
+    sourceTreeSha256,
+    nativeBuildInputs,
   });
   const sourceAttestationBytes = Buffer.from(`${JSON.stringify(sourceAttestation)}\n`);
   const inputDirectory = join(sourceRoot, `sytui-native-${config.cell.id}`);
@@ -771,14 +808,22 @@ function writeFixtureAggregateOutput({
   );
 }
 
-export function writeAggregateCandidate(fixture) {
+export function writeAggregateCandidate(
+  fixture,
+  {
+    sourceRevision = "a".repeat(40),
+    sourceTreeSha256 = "a".repeat(64),
+    nativeBuildInputs = nativeProvenanceSchema.paths.requiredNativeBuildInputs.map((path) =>
+      fixtureFileRecord(fixture, path),
+    ),
+  } = {},
+) {
   const config = JSON.parse(
     readFileSync(join(fixture, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
   );
   const packageRoot = join(fixture, "packages/sytui-host-node");
   const outputDirectory = join(packageRoot, config.artifactDirectory);
   mkdirSync(outputDirectory, { recursive: true });
-  const sourceRevision = "a".repeat(40);
   const sourceRoot = join(packageRoot, ".native-cells");
   const source = Object.fromEntries(
     Object.entries(nativeProvenanceSchema.paths.attestationSource).map(([field, path]) => [
@@ -803,6 +848,8 @@ export function writeAggregateCandidate(fixture) {
       config: { config, cell, artifact, bytes, sha256: artifact.sha256 },
       sourceRoot,
       sourceRevision,
+      sourceTreeSha256,
+      nativeBuildInputs,
       source,
       sourceNotices,
       symbol,
@@ -851,7 +898,12 @@ function readPackageDirectories() {
   );
 }
 
-function fixtureBuild(target) {
+function fixtureBuild(fixture, target) {
+  const schema = JSON.parse(
+    readFileSync(join(fixture, "packages/sytui-host-node/native-provenance-schema.json"), "utf8"),
+  );
+  const toolchain = schema.producerToolchains[target];
+  assert.ok(toolchain);
   return {
     producer: nativeProvenanceSchema.build.producer,
     profile: "release",
@@ -861,6 +913,7 @@ function fixtureBuild(target) {
     cargoPackage: nativeProvenanceSchema.crate,
     cargoArgs: [...nativeProvenanceSchema.build.cargoArgs, target],
     cargo: { ...nativeProvenanceSchema.build.cargo },
+    toolchain,
   };
 }
 

@@ -16,6 +16,7 @@ interface CanonicalProvenanceSchema {
     readonly cargo: Readonly<Record<string, unknown>>;
     readonly cargoArgs: readonly string[];
   }>;
+  readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly fields: Readonly<Record<string, readonly string[]>> &
     Readonly<{
       readonly digestRecord: readonly string[];
@@ -31,6 +32,7 @@ interface CanonicalProvenanceSchema {
       readonly provenanceSymbol: readonly string[];
       readonly provenanceLoad: readonly string[];
       readonly provenanceInstall: readonly string[];
+      readonly producerToolchain: readonly string[];
       readonly buildInputs: readonly string[];
       readonly buildProvenanceCell: readonly string[];
       readonly buildProvenanceAggregate: readonly string[];
@@ -64,6 +66,20 @@ function isStringRecord(value: unknown): value is Readonly<Record<string, string
   return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
 }
 
+function isRecordMap(value: unknown): value is Readonly<Record<string, ProvenanceRecord>> {
+  return isRecord(value) && Object.values(value).every(isRecord);
+}
+
+function isCanonicalBuildPolicy(value: unknown): value is CanonicalProvenanceSchema["build"] {
+  return (
+    isRecord(value) &&
+    typeof value.producer === "string" &&
+    isStringArray(value.profiles) &&
+    isRecord(value.cargo) &&
+    isStringArray(value.cargoArgs)
+  );
+}
+
 function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenanceSchema {
   if (!isRecord(value)) return false;
   const build = value.build;
@@ -79,11 +95,8 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
     !Number.isSafeInteger(value.nativeApiVersion) ||
     typeof value.nativeSymbol !== "string" ||
     !isRecord(value.install) ||
-    !isRecord(build) ||
-    typeof build.producer !== "string" ||
-    !isStringArray(build.profiles) ||
-    !isRecord(build.cargo) ||
-    !isStringArray(build.cargoArgs) ||
+    !isCanonicalBuildPolicy(build) ||
+    !isRecordMap(value.producerToolchains) ||
     !isRecord(fields) ||
     !isRecord(paths)
   ) {
@@ -103,6 +116,7 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
     "provenanceSymbol",
     "provenanceLoad",
     "provenanceInstall",
+    "producerToolchain",
     "buildInputs",
     "buildProvenanceCell",
     "buildProvenanceAggregate",
@@ -257,6 +271,7 @@ function buildProfileIsSupported(value: unknown): boolean {
 function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
   if (!isRecord(value) || !hasExactKeys(value, BUILD_INPUT_FIELDS)) return null;
   const cargo = value.cargo;
+  const toolchain = value.toolchain;
   if (
     typeof value.producer !== "string" ||
     value.producer !== provenanceSchema.build.producer ||
@@ -275,7 +290,17 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
       JSON.stringify([...provenanceSchema.build.cargoArgs, value.target]) ||
     !isRecord(cargo) ||
     !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
-    !BUILD_CARGO_FIELDS.every((field) => cargo[field] === provenanceSchema.build.cargo[field])
+    !BUILD_CARGO_FIELDS.every((field) => cargo[field] === provenanceSchema.build.cargo[field]) ||
+    !isRecord(toolchain) ||
+    !hasExactKeys(toolchain, provenanceSchema.fields.producerToolchain) ||
+    typeof toolchain.channel !== "string" ||
+    toolchain.channel.length === 0 ||
+    toolchain.target !== value.target ||
+    !validDigest(toolchain.cargoSha256) ||
+    !validDigest(toolchain.rustcSha256) ||
+    toolchain.sysroot !== `${toolchain.channel}-${toolchain.target}` ||
+    !validDigest(toolchain.toolchainTreeSha256) ||
+    canonicalJson(toolchain) !== canonicalJson(provenanceSchema.producerToolchains[value.target])
   ) {
     return null;
   }

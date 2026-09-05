@@ -4,6 +4,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "../packages/sytui/scripts/native-provenance-schema.mjs";
+import { assertPinnedReleaseToolchainIdentity } from "./release-toolchain.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const NATIVE_PACKAGE_NAME = "@sytui/host-node";
@@ -390,13 +391,18 @@ function assertFileRecord(record, path, logicalPath, root, label) {
 }
 
 function strictNativeSchema(root) {
+  const schema = readJson(
+    join(root, "packages/sytui-host-node/native-provenance-schema.json"),
+    "native provenance schema",
+    root,
+  );
   return createNativeProvenanceSchema({
-    provenanceSchema: nativeProvenanceSchema,
+    provenanceSchema: schema,
     repositoryRoot: root,
-    nativePackageName: nativeProvenanceSchema.packageName,
-    nativeCrateName: nativeProvenanceSchema.crate,
-    nativeApiVersion: nativeProvenanceSchema.nativeApiVersion,
-    nativeBuildProvenanceSchemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
+    nativePackageName: schema.packageName,
+    nativeCrateName: schema.crate,
+    nativeApiVersion: schema.nativeApiVersion,
+    nativeBuildProvenanceSchemaVersion: schema.buildProvenanceSchemaVersion,
     sourceRevisionPattern: /^[a-f0-9]{40}$/u,
     sha256Pattern: /^[a-f0-9]{64}$/u,
     canonicalJson,
@@ -630,6 +636,11 @@ function assertPreservedCellInput({
   }
   const sourceAttestation = readJson(sourceAttestationPath, `${cell.id} source attestation`, root);
   strictSchema.assertAttestationShape(sourceAttestation, root);
+  assertPinnedReleaseToolchainIdentity(
+    root,
+    sourceAttestation.build.target,
+    sourceAttestation.build.toolchain,
+  );
   const expectedTarget = {
     triple: cell.target,
     platform: cell.os,
@@ -959,7 +970,7 @@ export function assertNativeAggregateCandidate(root = ROOT) {
   if (
     checksums.schemaVersion !== config.schemaVersion ||
     checksums.algorithm !== "sha256" ||
-    provenance.schemaVersion !== config.schemaVersion ||
+    provenance.schemaVersion !== nativeProvenanceSchema.buildProvenanceSchemaVersion ||
     provenance.packageName !== config.packageName ||
     provenance.crate !== config.crate ||
     provenance.runtimeAbi !== config.runtimeAbi ||
@@ -1040,6 +1051,11 @@ export function assertNativeAggregateCandidate(root = ROOT) {
     }
     const attestation = readJson(attestationPath, `${cell.id} attestation`, root);
     strictSchema.assertAttestationShape(attestation, root);
+    assertPinnedReleaseToolchainIdentity(
+      root,
+      attestation.build.target,
+      attestation.build.toolchain,
+    );
     const expectedTarget = {
       triple: cell.target,
       platform: cell.os,

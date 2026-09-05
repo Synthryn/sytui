@@ -7,42 +7,42 @@
     "aarch64-apple-darwin": {
       "cargoSha256": "dcfda0c91c578ea2a199cb2af9c53796711607cbd8f8ea618dc87dc0febae2cf",
       "rustcSha256": "cf4750269faa6c5eba9489e0b92850e2de7e260489d69d89bcfaf23f9fe46015",
-      "toolchainTreeSha256": "10b95a7a07f59ced7fe731f742de89b58e47234050d99dca9e93ca23d3985e36"
+      "toolchainTreeSha256": "b251d5006c9a45d385626f8c713335b7e42f809e0745b4f807a1f1ba117b8d71"
     },
     "x86_64-apple-darwin": {
       "cargoSha256": "b09abcf199596ddd5778a12e6d37c711a86f7eb0efd43eac767f3bc63f59df1e",
       "rustcSha256": "9d12de6bbe72e6c764bacf3c48bd2459a7893dca86ee4130879581b00fdea6b6",
-      "toolchainTreeSha256": "770dcc8909839cdf6bc5827f98697165418bac58c5e0764848f8ceee4e0f6a38"
+      "toolchainTreeSha256": "48483a9da49a75cc935c180b06a665e039615a13b43e6551b00feb2e215ed348"
     },
     "aarch64-unknown-linux-gnu": {
       "cargoSha256": "888e12949093ceadb868274c38aed329242750b46fb2c25f14f4fecfb34397ef",
       "rustcSha256": "15a2862496e6af4a91cd36c20e39386a7f2fec62c95076e430b360e03d11cca9",
-      "toolchainTreeSha256": "7a6756fcd27019c3ba35c45ee46356acaf30d20341e09754ebbd9a0d72c8ad98"
+      "toolchainTreeSha256": "9a55111c9157292ca8b7fa133f3798562f4ac22e4ab2ee1e2a3330a8955da81d"
     },
     "x86_64-unknown-linux-gnu": {
       "cargoSha256": "1815642e0eaa0cf4ea86c3ba4299c21c4f2d68ae4a427881ea1f33070b2aae9b",
       "rustcSha256": "07d5a76ba859dc045883efd538d96c7b86cf10166f4e834afbb5981012b461c3",
-      "toolchainTreeSha256": "10ad21ecf4479a1d0e2e528c75d1b512297eabd70f5c7cb00252a02f81775e9f"
+      "toolchainTreeSha256": "85191f38358eca1a0bf58f220138d35579592982d6d880bc1928430bba72f7d1"
     },
     "aarch64-unknown-linux-musl": {
       "cargoSha256": "e3d21a55c09fe176b858f40984b18171bbb8f3a3f125be26f0cf44294845078e",
       "rustcSha256": "4b3429a12b8c2747cc0deeb1e332114db73cc17534a4fbddb12b4afd02f33a4e",
-      "toolchainTreeSha256": "01e4792d4aec7534f1bb94138aa2913ee11966fd967d0634cd21296ebb1c4b6f"
+      "toolchainTreeSha256": "0c78c88461ab910c4d824a5191c7aa4b703adb6313dc8834530cea5804918573"
     },
     "x86_64-unknown-linux-musl": {
       "cargoSha256": "092652e48feb074aeff41905737bb2a191d9fe2b44e9d2cff9e33e17401a9b26",
       "rustcSha256": "1cc475962eef9429329e4af0125fee544eff8c6c1244510ffca70f213d1baf64",
-      "toolchainTreeSha256": "536fcc9e628140c962d00a9619687ef357708b9ead0f088746cefc6a44907f1f"
+      "toolchainTreeSha256": "5c4953a8d101241bc634a44dd91a53318745692451e5757996a992818ee7ed9d"
     },
     "aarch64-pc-windows-msvc": {
       "cargoSha256": "78bcffed1be2462d29d80e9e831118e9778084c88e598bfade91facd5c04e9b0",
       "rustcSha256": "d8b38ed1e246715854261f1b741c6b7f432af9dc8c6f5ef2ab482a8b9c3c7122",
-      "toolchainTreeSha256": "02bcca223a1a889edb27b91e0f5a99d47fcfa65fbe1d09efd220e250a25c9ddf"
+      "toolchainTreeSha256": "f7ca3ca337cdb083bbf86f70610d825716653e344be30db2d9a3e87dd48a7b86"
     },
     "x86_64-pc-windows-msvc": {
       "cargoSha256": "53900e8cce23cd9d5487b5163ca14477c9efe1d46690478a666bc2187c81331e",
       "rustcSha256": "f0ec9ec1f9766a2d6083ba2ea9dc7a43e44b6251a79a0388cdb9897247babeb4",
-      "toolchainTreeSha256": "7623b99a583926ed14ffde461d5f9edd3e0e4af0f184a9ecc36627cba75f4271"
+      "toolchainTreeSha256": "8712ab4db98c21ed2c4610940b2d1edb220b1015f626e2c3737679d9b5e4f773"
     }
   }
 }

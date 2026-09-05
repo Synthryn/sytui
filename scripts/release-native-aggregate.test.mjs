@@ -1,12 +1,49 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { assertPackedNativeProvenance } from "../packages/sytui/scripts/pack-native-extraction.mjs";
+import {
+  nativeBuildInputRecords,
+  sourceTreeSha256,
+} from "../packages/sytui/scripts/native-provenance.mjs";
 import { assertNativeAggregateCandidate } from "./release-check.mjs";
-import { writeAggregateCandidate, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+import {
+  runFixtureGit,
+  writeAggregateCandidate,
+  writeMinimalReleaseFixture,
+} from "./release-check-fixture.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
+
+function writeAuthenticatedAggregateInputs() {
+  const fixture = writeMinimalReleaseFixture();
+  writeAggregateCandidate(fixture, {
+    sourceRevision: runFixtureGit(fixture, ["rev-parse", "HEAD"]).trim(),
+    sourceTreeSha256: sourceTreeSha256(fixture),
+    nativeBuildInputs: nativeBuildInputRecords(fixture),
+  });
+  return fixture;
+}
+
+function runFixtureAggregate(fixture) {
+  const buildScript = pathToFileURL(
+    join(fixture, "packages/sytui-host-node/scripts/build-native.mjs"),
+  ).href;
+  const inputRoot = join(fixture, "packages/sytui-host-node/.native-cells");
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `import { aggregateNativeBuild } from ${JSON.stringify(buildScript)}; aggregateNativeBuild(${JSON.stringify(inputRoot)});`,
+    ],
+    { cwd: fixture, encoding: "utf8", env: process.env },
+  );
+}
 
 void test("rejects stale aggregate checksum records and checksum files", () => {
   const fixture = writeMinimalReleaseFixture();
@@ -126,6 +163,82 @@ void test("rejects simultaneous forged cell provenance and attestation", () => {
       () => assertNativeAggregateCandidate(fixture),
       /checksum is stale|artifact bytes are not preserved/u,
     );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+void test("rejects a consistent substituted attestation and provenance producer identity", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const manifest = JSON.parse(
+      readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
+    );
+    const cell = manifest.cells[0];
+    assert.ok(cell);
+    const attestationPath = join(packageRoot, cell.attestation);
+    const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
+    attestation.build.toolchain.cargoSha256 = "d".repeat(64);
+    writeFileSync(attestationPath, `${JSON.stringify(attestation)}\n`);
+    const provenancePath = join(packageRoot, "dist/native/provenance.json");
+    const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
+    provenance.cells[0].build.toolchain.cargoSha256 = "d".repeat(64);
+    writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
+    assert.throws(() => assertNativeAggregateCandidate(fixture), /producer toolchain is invalid/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+void test("produces distinct build provenance and attestation revisions accepted after packing", () => {
+  const fixture = writeAuthenticatedAggregateInputs();
+  const staging = join(fixture, "packed");
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const outputDirectory = join(packageRoot, "dist/native");
+    rmSync(outputDirectory, { force: true, recursive: true });
+    const aggregate = runFixtureAggregate(fixture);
+    assert.equal(aggregate.status, 0, aggregate.stderr);
+    const provenance = JSON.parse(readFileSync(join(outputDirectory, "provenance.json"), "utf8"));
+    const manifest = JSON.parse(readFileSync(join(outputDirectory, "manifest.json"), "utf8"));
+    const attestation = JSON.parse(
+      readFileSync(join(packageRoot, manifest.cells[0].attestation), "utf8"),
+    );
+    assert.equal(provenance.schemaVersion, "0.2");
+    assert.equal(attestation.schemaVersion, "0.3");
+
+    mkdirSync(staging);
+    cpSync(packageRoot, join(staging, "package"), { recursive: true });
+    const tarball = join(fixture, "native-package.tgz");
+    const packed = spawnSync(
+      process.platform === "win32" ? "tar.exe" : "tar",
+      ["-czf", tarball, "-C", staging, "package"],
+      { encoding: "utf8", env: process.env },
+    );
+    assert.equal(packed.status, 0, packed.stderr);
+    assert.doesNotThrow(() =>
+      assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+void test("cleans a failed aggregate output directory", () => {
+  const fixture = writeAuthenticatedAggregateInputs();
+  try {
+    const packageRoot = join(fixture, "packages/sytui-host-node");
+    const outputDirectory = join(packageRoot, "dist/native");
+    rmSync(outputDirectory, { force: true, recursive: true });
+    const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));
+    const lastCell = config.cells.at(-1);
+    assert.ok(lastCell);
+    rmSync(join(packageRoot, ".native-cells", `sytui-native-${lastCell.id}`, lastCell.attestation));
+    const aggregate = runFixtureAggregate(fixture);
+    assert.equal(aggregate.status, 1);
+    assert.match(aggregate.stderr, /must have exactly one packed path/u);
+    assert.equal(existsSync(outputDirectory), false);
   } finally {
     rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }

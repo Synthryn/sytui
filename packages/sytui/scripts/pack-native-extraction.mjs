@@ -39,6 +39,7 @@ const SCHEMA_FIELDS = Object.freeze([
   "provenanceSymbol",
   "provenanceLoad",
   "provenanceInstall",
+  "producerToolchain",
   "buildInputs",
   "buildProvenanceCell",
   "buildProvenanceAggregate",
@@ -173,14 +174,15 @@ function assertPackagedSchema(schema) {
       "nativeSymbol",
       "install",
       "build",
+      "producerToolchains",
       "fields",
       "paths",
     ],
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.2" ||
-    verified.buildProvenanceSchemaVersion !== "0.1" ||
+    verified.schemaVersion !== "0.3" ||
+    verified.buildProvenanceSchemaVersion !== "0.2" ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
@@ -212,6 +214,12 @@ function assertPackagedSchema(schema) {
   const cargo = assertExactKeys(build.cargo, ["offline", "source"], "schema Cargo policy");
   if (cargo.offline !== false || cargo.source !== "crates.io" || !Array.isArray(build.cargoArgs)) {
     throw new Error("packed native provenance schema Cargo policy is invalid");
+  }
+  if (
+    !isRecord(verified.producerToolchains) ||
+    Object.values(verified.producerToolchains).some((toolchain) => !isRecord(toolchain))
+  ) {
+    throw new Error("packed native provenance producer toolchains are invalid");
   }
   const fields = assertExactKeys(verified.fields, SCHEMA_FIELDS, "schema fields");
   for (const field of SCHEMA_FIELDS) {
@@ -337,6 +345,29 @@ function assertPackagedConfig(config, schema) {
   }
   if (!artifactPaths.has(verified.compatibilityArtifact)) {
     throw new Error("packed native provenance compatibility artifact is not declared");
+  }
+  const producerTargets = Object.keys(schema.producerToolchains);
+  if (
+    canonicalJson(producerTargets) !== canonicalJson(verified.cells.map(({ target }) => target))
+  ) {
+    throw new Error("packed native provenance producer toolchain targets are stale");
+  }
+  for (const target of producerTargets) {
+    const toolchain = assertExactKeys(
+      schema.producerToolchains[target],
+      schema.fields.producerToolchain,
+      `producer toolchain ${target}`,
+    );
+    if (
+      toolchain.target !== target ||
+      typeof toolchain.channel !== "string" ||
+      toolchain.sysroot !== `${toolchain.channel}-${target}` ||
+      !SHA256_PATTERN.test(toolchain.cargoSha256 ?? "") ||
+      !SHA256_PATTERN.test(toolchain.rustcSha256 ?? "") ||
+      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "")
+    ) {
+      throw new Error(`packed native provenance producer toolchain ${target} is invalid`);
+    }
   }
   return verified;
 }

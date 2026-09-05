@@ -119,7 +119,12 @@ function isRecord(value) {
 
 function createBuildInputValidator(context) {
   const schema = context.provenanceSchema ?? DEFAULT_SCHEMA;
-  const { nativeCrateName: NATIVE_CRATE_NAME, canonicalJson, assertExactKeys } = context;
+  const {
+    nativeCrateName: NATIVE_CRATE_NAME,
+    sha256Pattern: SHA256_PATTERN,
+    canonicalJson,
+    assertExactKeys,
+  } = context;
   return function assertNativeBuildInputsShape(value, label) {
     const build = assertExactKeys(value, schema.fields.buildInputs, label);
     if (
@@ -145,6 +150,24 @@ function createBuildInputValidator(context) {
     const cargo = assertExactKeys(build.cargo, Object.keys(schema.build.cargo), `${label} cargo`);
     if (canonicalJson(cargo) !== canonicalJson(schema.build.cargo)) {
       throw new Error(`native provenance ${label} cargo source is invalid`);
+    }
+    const toolchain = assertExactKeys(
+      build.toolchain,
+      schema.fields.producerToolchain,
+      `${label} producer toolchain`,
+    );
+    const expectedToolchain = schema.producerToolchains?.[build.target];
+    if (
+      typeof toolchain.channel !== "string" ||
+      toolchain.channel === "" ||
+      toolchain.target !== build.target ||
+      !SHA256_PATTERN.test(toolchain.cargoSha256 ?? "") ||
+      !SHA256_PATTERN.test(toolchain.rustcSha256 ?? "") ||
+      toolchain.sysroot !== `${toolchain.channel}-${toolchain.target}` ||
+      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "") ||
+      canonicalJson(toolchain) !== canonicalJson(expectedToolchain)
+    ) {
+      throw new Error(`native provenance ${label} producer toolchain is invalid`);
     }
     return build;
   };
@@ -744,6 +767,7 @@ function createDocumentValidator(
 }
 
 function createAggregateCandidateValidator(context) {
+  const schema = context.provenanceSchema ?? DEFAULT_SCHEMA;
   const { canonicalJson, assertRecord, assertExactKeys, sha256Pattern: SHA256_PATTERN } = context;
   function recordsByCell(records, cells, label, fields) {
     if (!Array.isArray(records)) {
@@ -896,7 +920,7 @@ function createAggregateCandidateValidator(context) {
       !isRecord(checksums) ||
       checksums.schemaVersion !== config.schemaVersion ||
       checksums.algorithm !== "sha256" ||
-      provenance.schemaVersion !== config.schemaVersion ||
+      provenance.schemaVersion !== schema.buildProvenanceSchemaVersion ||
       provenance.packageName !== config.packageName ||
       provenance.crate !== config.crate ||
       provenance.runtimeAbi !== config.runtimeAbi

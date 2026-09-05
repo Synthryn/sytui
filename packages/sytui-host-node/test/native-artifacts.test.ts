@@ -38,6 +38,7 @@ interface NativeArtifactConfig {
 }
 
 interface NativeProvenanceSchema {
+  readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly build: Readonly<{
     readonly cargo: Readonly<{ readonly offline: boolean; readonly source: string }>;
     readonly cargoArgs: readonly string[];
@@ -119,7 +120,14 @@ function isNativeBuildManifest(value: unknown): value is NativeBuildManifest {
 }
 
 function isNativeProvenanceSchema(value: unknown): value is NativeProvenanceSchema {
-  if (!isRecord(value) || !isRecord(value.build) || !isRecord(value.paths)) return false;
+  if (
+    !isRecord(value) ||
+    !isRecord(value.build) ||
+    !isRecord(value.producerToolchains) ||
+    !isRecord(value.paths)
+  ) {
+    return false;
+  }
   const cargo = value.build.cargo;
   const cargoArgs = value.build.cargoArgs;
   const paths = value.paths;
@@ -189,6 +197,9 @@ describe("native artifact release matrix", () => {
       "sytui-napi",
       "--target",
     ]);
+    expect(Object.keys(schema.producerToolchains)).toEqual(
+      readConfig().cells.map(({ target }) => target),
+    );
     expect(schema.paths.nativeBuildInputRoots).not.toContain("vendor");
     expect(schema.paths.nativeBuildInputDirectoryRoots).not.toContain("vendor");
     expect(schema.paths.nativeBuildInputFileRoots).not.toContain(".cargo/config");
@@ -197,6 +208,8 @@ describe("native artifact release matrix", () => {
       "Cargo.toml",
       "Cargo.lock",
       "rust-toolchain.toml",
+      "release-toolchain.json",
+      "scripts/release-toolchain.mjs",
     ]);
     const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
     expect(buildScript).not.toContain("--offline");
