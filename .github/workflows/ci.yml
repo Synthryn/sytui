@@ -135,13 +135,20 @@ jobs:
           GOEXPERIMENT=cgocheck2 go test -count=1 ./...
       - name: Run a fresh Go module
         run: npm run test:go:fresh
-      - name: Build and install the Python binding
+      - name: Build and install the Python wheel
         env:
           CARGO_NET_OFFLINE: "true"
         run: |
+          python -m venv "$RUNNER_TEMP/sytui-wheel-build-venv"
+          "$RUNNER_TEMP/sytui-wheel-build-venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "maturin==1.9.4"
+          "$RUNNER_TEMP/sytui-wheel-build-venv/bin/maturin" build --manifest-path crates/sytui-pyo3/Cargo.toml --release --locked --out "$RUNNER_TEMP/sytui-wheels"
+          shopt -s nullglob
+          wheels=("$RUNNER_TEMP/sytui-wheels"/sytui-*.whl)
+          test "${#wheels[@]}" -eq 1
+          [[ "${wheels[0]##*/}" == sytui-0.0.0-cp38-abi3-*.whl ]]
           python -m venv "$RUNNER_TEMP/sytui-conformance-venv"
-          "$RUNNER_TEMP/sytui-conformance-venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir "maturin==1.9.4"
-          "$RUNNER_TEMP/sytui-conformance-venv/bin/maturin" develop --manifest-path crates/sytui-pyo3/Cargo.toml --release
+          "$RUNNER_TEMP/sytui-conformance-venv/bin/python" -m pip install --disable-pip-version-check --no-index --no-deps "${wheels[0]}"
+          PYTHONDONTWRITEBYTECODE=1 "$RUNNER_TEMP/sytui-conformance-venv/bin/python" -m unittest discover -s crates/sytui-pyo3/tests -v
           echo "$RUNNER_TEMP/sytui-conformance-venv/bin" >> "$GITHUB_PATH"
       - name: Check conformance exit policy
         run: node --test scripts/cross-language-exit-status.test.mjs scripts/cross-language-python-preflight.test.mjs

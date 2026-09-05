@@ -12,3 +12,4 @@ requires-python = ">=3.8"
 [tool.maturin]
 bindings = "pyo3"
 python-source = "python"
+python-packages = ["sytui_reconciler"]
