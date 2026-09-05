@@ -78,7 +78,6 @@ export {
   SHOWCASE_THEMES,
 } from "./themes.ts";
 
-const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
 const PROJECT_ITEMS = Object.freeze([
   Object.freeze({ id: "core", label: "core", description: "renderer and contracts" }),
   Object.freeze({ id: "ui", label: "ui", description: "public component catalogue" }),
@@ -213,7 +212,7 @@ export function createShowcaseModel(): ShowcaseModel {
   const displayNameRef = createInputRef(controllers.displayName);
   const stateSource = createAppSource<ShowcaseState>({
     initialState: {
-      columns: VIEWPORT.columns,
+      columns: 80,
       paletteOpen: false,
       dialogOpen: false,
       sampleDialogOpen: false,
@@ -500,6 +499,8 @@ function renderShowcase(
   context?: RenderContext,
 ): UIElement {
   const columns = context?.viewport.columns ?? state.columns;
+  const narrow = columns < 40;
+  const drawerMountedOpen = state.drawerOpen && narrow && (context?.viewport.rows ?? 0) > 2;
   return AppShell({
     id: "showcase",
     label: "sytui showcase",
@@ -514,7 +515,7 @@ function renderShowcase(
     sidebarCloseCommandId: "showcase.drawer.close",
     statusBar: renderStatusBar(state, columns),
     children: renderMain(state, controllers, displayNameRef, columns),
-    className: cx("col bg-canvas fg-text", columns < 40 && "overflow-clip"),
+    className: cx("col fg-text", !drawerMountedOpen && "bg-canvas", narrow && "overflow-clip"),
   });
 }
 

@@ -62,22 +62,81 @@ describe("SyTUI showcase consumer", () => {
   });
 
   it("shares command actions between pointer and keyboard routes", async () => {
+    const pointerModel = createShowcaseModel();
+    const pointerRenderer = testRender(pointerModel.source, {
+      viewport: { columns: 20, rows: 16 },
+      actions: pointerModel.actions,
+      theme: SHOWCASE_THEME,
+    });
+    let pointerCommandId: string | null = null;
+    let pointerHandled = false;
+    try {
+      const drawerButton = regionForRole(pointerRenderer, "button", "open catalogue navigation");
+      const pointer = await pointerRenderer.user.click(drawerButton.column, drawerButton.row);
+      if (!pointer.ok) throw new Error(pointer.error.remedy);
+      pointerCommandId = pointer.value.command?.commandId ?? null;
+      pointerHandled = pointer.value.handled;
+      expect(pointerCommandId).toBe("showcase.drawer.open");
+      expect(pointerHandled).toBe(true);
+      await pointerRenderer.user.idle();
+      expect(pointerModel.source.getSnapshot().drawerOpen).toBe(true);
+    } finally {
+      expect(pointerRenderer.dispose().ok).toBe(true);
+      pointerModel.dispose();
+    }
+
+    const keyboardModel = createShowcaseModel();
+    const keyboardRenderer = testRender(keyboardModel.source, {
+      viewport: { columns: 20, rows: 16 },
+      actions: keyboardModel.actions,
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      const focus = await keyboardRenderer.user.keyboard("Tab");
+      expect(focus).toMatchObject({ ok: true, value: { handled: true } });
+      const keyboard = await keyboardRenderer.user.keyboard("Enter");
+      if (!keyboard.ok) throw new Error(keyboard.error.remedy);
+      expect(keyboard.value.command?.commandId).toBe(pointerCommandId);
+      expect(keyboard.value.handled).toBe(pointerHandled);
+      await keyboardRenderer.user.idle();
+      expect(keyboardModel.source.getSnapshot().drawerOpen).toBe(true);
+    } finally {
+      expect(keyboardRenderer.dispose().ok).toBe(true);
+      keyboardModel.dispose();
+    }
+  });
+
+  it("restores the light canvas after an open narrow drawer becomes wide", async () => {
     const model = createShowcaseModel();
     const renderer = testRender(model.source, {
       viewport: { columns: 20, rows: 16 },
       actions: model.actions,
-      theme: SHOWCASE_THEME,
+      theme: SHOWCASE_LIGHT_THEME,
     });
     try {
-      const drawerButton = regionForRole(renderer, "button", "open catalogue navigation");
-      expect((await renderer.user.click(drawerButton.column, drawerButton.row)).ok).toBe(true);
-      await renderer.user.idle();
+      await invokeShowcaseAction(model, "showcase.drawer.open");
+      expect((await renderer.user.idle()).ok).toBe(true);
       expect(model.source.getSnapshot().drawerOpen).toBe(true);
-      expect((await renderer.user.keyboard("Escape")).ok).toBe(true);
-      await renderer.user.idle();
-      expect(model.source.getSnapshot().drawerOpen).toBe(false);
-      const keyboard = await renderer.user.keyboard("Enter");
-      expect(keyboard.ok).toBe(true);
+      expect((await renderer.user.resize({ columns: 80, rows: 24 })).ok).toBe(true);
+      expect(rootBackground(renderer)).toBe("white");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
+  it("keeps the light canvas when compact rows remove the open drawer", async () => {
+    const model = createShowcaseModel();
+    const renderer = testRender(model.source, {
+      viewport: { columns: 20, rows: 16 },
+      actions: model.actions,
+      theme: SHOWCASE_LIGHT_THEME,
+    });
+    try {
+      await invokeShowcaseAction(model, "showcase.drawer.open");
+      expect((await renderer.user.idle()).ok).toBe(true);
+      expect((await renderer.user.resize({ columns: 20, rows: 2 })).ok).toBe(true);
+      expect(rootBackground(renderer)).toBe("white");
     } finally {
       expect(renderer.dispose().ok).toBe(true);
       model.dispose();
@@ -300,4 +359,12 @@ function regionForRole(
 function requireNodeId(value: string | null | undefined, label: string): string {
   if (value === null || value === undefined) throw new Error(`missing node ID for ${label}`);
   return value;
+}
+
+function rootBackground(renderer: ReturnType<typeof testRender>): string {
+  const scene = renderer.output.scene;
+  const rootId = scene.roots[0]?.nodeId;
+  const root = scene.nodes.find((node) => node.id === rootId);
+  if (root === undefined) throw new Error("showcase scene root is missing");
+  return root.style.paint.background;
 }
