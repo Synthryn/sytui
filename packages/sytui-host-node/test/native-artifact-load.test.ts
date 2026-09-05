@@ -1,9 +1,58 @@
-import { dirname } from "node:path";
-import { existsSync, rmSync, statSync } from "node:fs";
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { loadVerifiedNativeArtifact } from "../src/native-artifact-load.ts";
+import {
+  loadVerifiedNativeArtifact,
+  reclaimStaleWindowsSnapshots,
+} from "../src/native-artifact-load.ts";
+
+function firstOutputLine(child: ChildProcessWithoutNullStreams): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let output = "";
+    const timeout = setTimeout(
+      () => reject(new Error("native snapshot child did not start")),
+      5_000,
+    );
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      output += chunk;
+      const newline = output.indexOf("\n");
+      if (newline < 0) return;
+      clearTimeout(timeout);
+      resolve(output.slice(0, newline));
+    });
+    child.once("error", reject);
+  });
+}
+
+function requiredFirst(values: readonly string[]): string {
+  const first = values[0];
+  if (first === undefined) throw new Error("native snapshot directory was missing");
+  return first;
+}
+
+function childExitCode(child: ChildProcess): Promise<number | null> {
+  return new Promise((resolve, reject) => {
+    child.once("exit", resolve);
+    child.once("error", reject);
+  });
+}
 
 describe("native artifact snapshot loading", () => {
   it("uses and removes a private snapshot when Linux procfs is unavailable", () => {
@@ -45,26 +94,140 @@ describe("native artifact snapshot loading", () => {
     );
   });
 
-  it("retains one Windows snapshot for the cached module lifetime", () => {
-    let loadedPath = "";
-    const exports = Object.freeze({ create: () => undefined });
-    const dlopen = vi.spyOn(process, "dlopen").mockImplementation((module, filename) => {
-      loadedPath = filename;
-      Reflect.set(module, "exports", exports);
-    });
+  it.runIf(process.platform === "win32")(
+    "retains one Windows snapshot for the cached module lifetime",
+    () => {
+      let loadedPath = "";
+      const exports = Object.freeze({ create: () => undefined });
+      const dlopen = vi.spyOn(process, "dlopen").mockImplementation((module, filename) => {
+        loadedPath = filename;
+        Reflect.set(module, "exports", exports);
+      });
 
-    const first = loadVerifiedNativeArtifact("windows-cache", Buffer.from("verified"), {
-      platform: "win32",
-    });
-    const second = loadVerifiedNativeArtifact("windows-cache", Buffer.from("verified"), {
-      platform: "win32",
-    });
+      const first = loadVerifiedNativeArtifact("windows-cache", Buffer.from("verified"), {
+        platform: "win32",
+      });
+      const second = loadVerifiedNativeArtifact("windows-cache", Buffer.from("verified"), {
+        platform: "win32",
+      });
 
-    expect(first).toBe(exports);
-    expect(second).toBe(exports);
-    expect(dlopen).toHaveBeenCalledTimes(1);
-    expect(existsSync(loadedPath)).toBe(true);
-    rmSync(dirname(loadedPath), { force: true, recursive: true });
-    expect(existsSync(loadedPath)).toBe(false);
+      expect(first).toBe(exports);
+      expect(second).toBe(exports);
+      expect(dlopen).toHaveBeenCalledTimes(1);
+      expect(existsSync(loadedPath)).toBe(true);
+      rmSync(dirname(loadedPath), { force: true, recursive: true });
+      expect(existsSync(loadedPath)).toBe(false);
+    },
+  );
+
+  it.runIf(process.platform === "win32")(
+    "reclaims the retained Windows snapshot on the next process invocation",
+    async () => {
+      const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-native-owner-test-"));
+      const artifactLoadUrl = new URL("../src/native-artifact-load.ts", import.meta.url).href;
+      const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+      const child = spawn(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+
+          const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
+          const loader = await import(${JSON.stringify(loaderUrl)});
+          const artifactPath = loader.resolveNativeArtifactPath(undefined, {
+            runtimeVersion: "22.23.2",
+          });
+          const bytes = readFileSync(artifactPath);
+          const originalDlopen = process.dlopen;
+          let loads = 0;
+          process.dlopen = function (...args) {
+            loads += 1;
+            return Reflect.apply(originalDlopen, process, args);
+          };
+          const cacheKey = "windows-owner-" + process.pid;
+          const first = artifactLoad.loadVerifiedNativeArtifact(cacheKey, bytes, {
+            platform: "win32",
+          });
+          const second = artifactLoad.loadVerifiedNativeArtifact(cacheKey, bytes, {
+            platform: "win32",
+          });
+          assert.equal(first, second);
+          assert.equal(loads, 1);
+          process.stdout.write("loads:1\\n");
+          process.stdin.resume();
+          `,
+        ],
+        {
+          env: { ...process.env, TEMP: temporaryRoot, TMP: temporaryRoot, TMPDIR: temporaryRoot },
+          stdio: ["pipe", "pipe", "pipe"],
+        },
+      );
+      try {
+        expect(await firstOutputLine(child)).toBe("loads:1");
+        const roots = readdirSync(temporaryRoot);
+        expect(roots).toHaveLength(1);
+        expect(roots[0]).toMatch(/^sytui-native-/u);
+        const snapshotRoot = join(temporaryRoot, requiredFirst(roots));
+        expect(readdirSync(snapshotRoot)).toHaveLength(1);
+        child.stdin.end();
+        await once(child, "exit");
+        expect(readdirSync(snapshotRoot)).toHaveLength(1);
+        const reclaim = spawn(
+          process.execPath,
+          [
+            "--input-type=module",
+            "--eval",
+            `
+              const artifactLoad = await import(${JSON.stringify(artifactLoadUrl)});
+              artifactLoad.reclaimStaleWindowsSnapshots();
+            `,
+          ],
+          {
+            env: { ...process.env, TEMP: temporaryRoot, TMP: temporaryRoot, TMPDIR: temporaryRoot },
+            stdio: "ignore",
+          },
+        );
+        const reclaimCode = await childExitCode(reclaim);
+        expect(reclaimCode).toBe(0);
+        expect(readdirSync(snapshotRoot)).toHaveLength(0);
+      } finally {
+        child.kill();
+        rmSync(temporaryRoot, { force: true, recursive: true });
+      }
+    },
+  );
+
+  it("does not delete a foreign directory that replaces an owned snapshot path", () => {
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-native-identity-test-"));
+    const pid = 2_147_483_647;
+    const token = "a".repeat(32);
+    const name = `${pid}-${token}-ABC123`;
+    const directory = join(temporaryRoot, name);
+    const displaced = join(temporaryRoot, `${name}-displaced`);
+    mkdirSync(directory, { mode: 0o700 });
+    const identity = lstatSync(directory, { bigint: true });
+    const device = identity.dev.toString();
+    const inode = identity.ino.toString();
+    writeFileSync(
+      join(directory, "owner.json"),
+      JSON.stringify({ device, inode, pid, schemaVersion: 1, token }),
+    );
+    try {
+      renameSync(directory, displaced);
+      mkdirSync(directory);
+      writeFileSync(
+        join(directory, "owner.json"),
+        JSON.stringify({ device, inode, pid, schemaVersion: 1, token }),
+      );
+      writeFileSync(join(directory, "foreign"), "retain");
+      reclaimStaleWindowsSnapshots(temporaryRoot);
+      expect(readFileSync(join(directory, "foreign"), "utf8")).toBe("retain");
+      expect(existsSync(displaced)).toBe(true);
+    } finally {
+      rmSync(temporaryRoot, { force: true, recursive: true });
+    }
   });
 });

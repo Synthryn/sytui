@@ -1,11 +1,15 @@
 import { Buffer } from "node:buffer";
+import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
   constants,
   existsSync,
+  lstatSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readdirSync,
   rmdirSync,
   rmSync,
   unlinkSync,
@@ -28,6 +32,14 @@ type NativeArtifactLoadFailure = (
   artifactPath?: string,
 ) => Error;
 
+interface NativeSnapshotOwner {
+  readonly device: string;
+  readonly inode: string;
+  readonly pid: number;
+  readonly schemaVersion: 1;
+  readonly token: string;
+}
+
 export class NativeArtifactLoadError extends Error {}
 
 export interface NativeArtifactLoadOptions {
@@ -41,13 +53,14 @@ interface NativeArtifactSnapshot {
   readonly path: string;
 }
 
-interface LoadedNativeArtifact {
-  readonly exports: unknown;
-  readonly retainedSnapshot: string | null;
-}
+const loadedNativeArtifacts = new Map<string, unknown>();
+const SNAPSHOT_RECLAIM_LIMIT = 64;
+const SNAPSHOT_TOKEN_PATTERN = /^[a-f0-9]{32}$/u;
+const SNAPSHOT_SUFFIX_PATTERN = /^[A-Za-z0-9_-]{6}$/u;
 
-const loadedNativeArtifacts = new Map<string, LoadedNativeArtifact>();
-let cleanupRegistered = false;
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 function errorCode(cause: unknown): unknown {
   return cause !== null && typeof cause === "object" ? Reflect.get(cause, "code") : undefined;
@@ -58,21 +71,97 @@ function removeSnapshot(directory: string): boolean {
     rmSync(directory, { force: true, recursive: true });
     return true;
   } catch {
-    // Exit cleanup must not replace a successful native load with a process failure.
     return false;
   }
 }
 
-function cleanupRetainedNativeSnapshots(): void {
-  for (const artifact of loadedNativeArtifacts.values()) {
-    if (artifact.retainedSnapshot !== null) removeSnapshot(artifact.retainedSnapshot);
+function windowsSnapshotRoot(): string {
+  const packageIdentity = createHash("sha256")
+    .update(import.meta.url)
+    .digest("hex")
+    .slice(0, 16);
+  return join(tmpdir(), `sytui-native-${packageIdentity}`);
+}
+
+function ensureSnapshotRoot(root: string): void {
+  mkdirSync(root, { mode: 0o700, recursive: true });
+  if (!lstatSync(root).isDirectory()) {
+    throw new NativeArtifactLoadError("native snapshot root identity is invalid");
   }
 }
 
-function registerSnapshotCleanup(): void {
-  if (cleanupRegistered) return;
-  cleanupRegistered = true;
-  process.once("exit", cleanupRetainedNativeSnapshots);
+function snapshotOwner(path: string): NativeSnapshotOwner | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(readFileSync(join(path, "owner.json"), "utf8")) as unknown;
+  } catch {
+    return null;
+  }
+  if (
+    !isRecord(value) ||
+    Object.keys(value).length !== 5 ||
+    value.schemaVersion !== 1 ||
+    typeof value.device !== "string" ||
+    typeof value.inode !== "string" ||
+    typeof value.pid !== "number" ||
+    !Number.isSafeInteger(value.pid) ||
+    value.pid < 1 ||
+    typeof value.token !== "string" ||
+    !SNAPSHOT_TOKEN_PATTERN.test(value.token)
+  ) {
+    return null;
+  }
+  return {
+    device: value.device,
+    inode: value.inode,
+    pid: value.pid,
+    schemaVersion: 1,
+    token: value.token,
+  };
+}
+
+function ownedSnapshot(path: string, name: string): NativeSnapshotOwner | null {
+  const owner = snapshotOwner(path);
+  if (owner === null) return null;
+  const suffix = name.slice(`${owner.pid}-${owner.token}-`.length);
+  let identity: ReturnType<typeof lstatSync>;
+  try {
+    identity = lstatSync(path, { bigint: true });
+  } catch {
+    return null;
+  }
+  return name.startsWith(`${owner.pid}-${owner.token}-`) &&
+    SNAPSHOT_SUFFIX_PATTERN.test(suffix) &&
+    identity.isDirectory() &&
+    identity.dev.toString() === owner.device &&
+    identity.ino.toString() === owner.inode
+    ? owner
+    : null;
+}
+
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (cause: unknown) {
+    return errorCode(cause) !== "ESRCH";
+  }
+}
+
+export function reclaimStaleWindowsSnapshots(root = windowsSnapshotRoot()): void {
+  if (!existsSync(root)) return;
+  ensureSnapshotRoot(root);
+  const names = readdirSync(root).toSorted().slice(0, SNAPSHOT_RECLAIM_LIMIT);
+  for (const name of names) {
+    const path = join(root, name);
+    const owner = ownedSnapshot(path, name);
+    if (owner === null || processExists(owner.pid)) continue;
+    const confirmed = ownedSnapshot(path, name);
+    if (confirmed === null || confirmed.pid !== owner.pid) continue;
+    if (!removeSnapshot(path)) {
+      throw new NativeArtifactLoadError("stale native snapshot could not be reclaimed");
+    }
+  }
 }
 
 export function readVerifiedNativeArtifact(
@@ -108,15 +197,41 @@ export function readVerifiedNativeArtifact(
   }
 }
 
+function writeSnapshotOwner(directory: string, token: string): void {
+  const identity = lstatSync(directory, { bigint: true });
+  const owner: NativeSnapshotOwner = {
+    device: identity.dev.toString(),
+    inode: identity.ino.toString(),
+    pid: process.pid,
+    schemaVersion: 1,
+    token,
+  };
+  writeFileSync(join(directory, "owner.json"), JSON.stringify(owner), {
+    flag: "wx",
+    mode: 0o600,
+  });
+}
+
 function createNativeArtifactSnapshot(
   bytes: Uint8Array,
   platform: NodeJS.Platform,
 ): NativeArtifactSnapshot {
-  const directory = mkdtempSync(join(tmpdir(), "sytui-native-"));
+  const root = platform === "win32" ? windowsSnapshotRoot() : tmpdir();
+  if (platform === "win32") {
+    ensureSnapshotRoot(root);
+    reclaimStaleWindowsSnapshots(root);
+    if (readdirSync(root).length >= SNAPSHOT_RECLAIM_LIMIT) {
+      throw new NativeArtifactLoadError("native snapshot retention limit was reached");
+    }
+  }
+  const token = randomBytes(16).toString("hex");
+  const prefix = platform === "win32" ? `${process.pid}-${token}-` : "sytui-native-";
+  const directory = mkdtempSync(join(root, prefix));
   const path = join(directory, "verified.node");
   let fileDescriptor: number | null = null;
   try {
     writeFileSync(path, bytes, { flag: "wx", mode: platform === "win32" ? 0o600 : 0o400 });
+    if (platform === "win32") writeSnapshotOwner(directory, token);
     fileDescriptor = openSync(
       path,
       constants.O_RDONLY | (platform === "win32" ? 0 : constants.O_NOFOLLOW),
@@ -143,14 +258,14 @@ export function loadVerifiedNativeArtifact(
   options: NativeArtifactLoadOptions = {},
 ): unknown {
   const cached = loadedNativeArtifacts.get(cacheKey);
-  if (cached !== undefined) return cached.exports;
+  if (cached !== undefined) return cached;
 
   const platform = options.platform ?? process.platform;
   const descriptorPathAvailable = options.descriptorPathAvailable ?? existsSync;
   const snapshot = createNativeArtifactSnapshot(bytes, platform);
   const module: { exports: unknown } = { exports: {} };
   const descriptorPath = descriptorLoadPath(platform, snapshot.fileDescriptor);
-  let retainedSnapshot: string | null = null;
+  let retainSnapshot = false;
   try {
     const useDescriptor = descriptorPath !== null && descriptorPathAvailable(descriptorPath);
     if (useDescriptor) {
@@ -169,15 +284,11 @@ export function loadVerifiedNativeArtifact(
         throw cause;
       }
     }
-    if (platform === "win32") {
-      // Windows loads by pathname, so retain the mapped snapshot for the module lifetime.
-      retainedSnapshot = snapshot.directory;
-    }
-    loadedNativeArtifacts.set(cacheKey, { exports: module.exports, retainedSnapshot });
-    if (retainedSnapshot !== null) registerSnapshotCleanup();
+    retainSnapshot = platform === "win32";
+    loadedNativeArtifacts.set(cacheKey, module.exports);
     return module.exports;
   } finally {
     closeSync(snapshot.fileDescriptor);
-    if (retainedSnapshot === null) void removeSnapshot(snapshot.directory);
+    if (!retainSnapshot) void removeSnapshot(snapshot.directory);
   }
 }
