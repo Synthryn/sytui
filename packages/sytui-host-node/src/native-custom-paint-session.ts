@@ -11,6 +11,7 @@ import { NativeLoaderError } from "./native.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeDisposedError = () => Error;
+const FREEZE = Object.freeze;
 type NativeCommitAcknowledgementParser = (
   value: unknown,
   artifactPath: string,
@@ -32,7 +33,7 @@ export function nativePaintAdapter(
     value.commit_custom_paint ?? value.commitCustomPaint,
     value,
     artifactPath,
-    Object.freeze({}),
+    FREEZE({}),
     isDisposed,
     nativeCommitAcknowledgement,
     nativePaintArtifactFailure,
@@ -74,7 +75,7 @@ export function nativeCustomPaintSessionAdapter(
 ): NativeCustomPaintSessionAdapter | undefined {
   if (typeof commitCustomPaint !== "function") return undefined;
   const invalidArtifact = (message: string): Error => invalidNativeArtifact(message, artifactPath);
-  return Object.freeze({
+  return FREEZE({
     sessionIdentity,
     commit(request: NativeCustomPaintMutationRequest): NativeCustomPaintMutationReceipt {
       if (isDisposed()) throw disposedError();
@@ -87,7 +88,7 @@ export function nativeCustomPaintSessionAdapter(
         artifactPath,
         invalidNativeArtifact,
       );
-      return Object.freeze({ kind: "custom-paint-mutation", ...acknowledgement });
+      return FREEZE({ kind: "custom-paint-mutation", ...acknowledgement });
     },
   });
 }
