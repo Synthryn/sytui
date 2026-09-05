@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
+import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -50,6 +51,7 @@ const SCHEMA_FIELDS = Object.freeze([
   "windowsProducerSignature",
   "provenanceReproducibility",
   "provenanceRebuild",
+  "provenanceGlibc",
   "provenanceNotices",
   "provenanceSymbol",
   "provenanceLoad",
@@ -196,8 +198,8 @@ function assertPackagedSchema(schema) {
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.5" ||
-    verified.buildProvenanceSchemaVersion !== "0.4" ||
+    verified.schemaVersion !== "0.6" ||
+    verified.buildProvenanceSchemaVersion !== "0.5" ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
@@ -228,12 +230,13 @@ function assertPackagedSchema(schema) {
   }
   const cargo = assertExactKeys(
     build.cargo,
-    ["offline", "source", "targetConfigurations"],
+    ["offline", "source", "gnuTargetConfigurations", "targetConfigurations"],
     "schema Cargo policy",
   );
   if (cargo.offline !== false || cargo.source !== "crates.io" || !Array.isArray(build.cargoArgs)) {
     throw new Error("packed native provenance schema Cargo policy is invalid");
   }
+  assertPackagedGnuProducers(cargo, assertExactKeys, assertSafeRelativePathValue);
   const targetConfigurations = assertExactKeys(
     cargo.targetConfigurations,
     ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"],

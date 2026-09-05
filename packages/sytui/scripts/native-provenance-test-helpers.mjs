@@ -7,7 +7,11 @@ import { assertNativeArtifactAttestation } from "./native-provenance.mjs";
 export function fixtureWindowsLinker(provenanceSchema, target) {
   const windowsTarget = provenanceSchema.build.windowsMsvc.targets[target];
   if (windowsTarget === undefined) {
-    return provenanceSchema.build.cargo.targetConfigurations[target] ?? null;
+    return (
+      provenanceSchema.build.cargo.gnuTargetConfigurations[target] ??
+      provenanceSchema.build.cargo.targetConfigurations[target] ??
+      null
+    );
   }
   const files = [
     ...provenanceSchema.build.windowsMsvc.driverFiles.map((name) => `bin/${name}`),

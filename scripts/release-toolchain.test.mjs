@@ -21,13 +21,18 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import {
-  authenticateMuslLinkerClosure,
   assertNativeArtifactHasNoProducerPaths,
   assertNativeProducerRuntime,
   assertHermeticBuildEnvironment,
   buildEnvironment,
   cargoTargetLinkerEnvironment,
 } from "../packages/sytui-host-node/scripts/build-native.mjs";
+import {
+  authenticateGnuProducerClosure,
+  authenticateMuslLinkerClosure,
+  gnuProducerToolEnvironment,
+  maximumRequiredGlibcVersion,
+} from "../packages/sytui-host-node/scripts/native-producer.mjs";
 import {
   lockWindowsProducerFiles,
   snapshotWindowsMsvcProducer,
@@ -119,6 +124,83 @@ void test("requires an authenticated musl linker closure before Cargo", () => {
       ),
     /must be unset for non-musl builds/u,
   );
+});
+
+void test("requires an authenticated GNU producer and ignores shadow compiler tools", () => {
+  assert.equal(authenticateGnuProducerClosure({ target: "aarch64-apple-darwin" }, {}), null);
+  assert.throws(
+    () =>
+      authenticateGnuProducerClosure(
+        { target: "x86_64-unknown-linux-gnu" },
+        { SYTUI_GNU_TOOLCHAIN_ROOT: "/missing" },
+      ),
+    /SYTUI_NATIVE_LINKER_UNTRUSTED/u,
+  );
+  assert.throws(
+    () =>
+      authenticateGnuProducerClosure(
+        { target: "x86_64-unknown-linux-musl" },
+        { SYTUI_GNU_TOOLCHAIN_ROOT: "/unexpected" },
+      ),
+    /must be unset for non-GNU builds/u,
+  );
+
+  const configuration =
+    NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations["x86_64-unknown-linux-gnu"];
+  const root = "/authenticated/gnu";
+  const gnuProducer = {
+    root,
+    configuration,
+    linker: `${root}/usr/bin/gcc`,
+    readelf: `${root}/usr/bin/readelf`,
+  };
+  const environment = buildEnvironment(
+    "/tmp/target",
+    {
+      os: "linux",
+      platformAbi: "gnu",
+      target: "x86_64-unknown-linux-gnu",
+    },
+    {
+      binDirectory: "/authenticated/rust/bin",
+      rustc: "/authenticated/rust/bin/rustc",
+      target: "x86_64-unknown-linux-gnu",
+      toolchainDirectory: "/authenticated/rust",
+    },
+    null,
+    { HOME: "/tmp/home", PATH: "/attacker" },
+    ROOT,
+    null,
+    gnuProducer,
+  );
+  assert.equal(environment.PATH.includes("/attacker"), false);
+  assert.equal(environment.PATH, "/authenticated/rust/bin:/authenticated/gnu/usr/bin");
+  assert.equal(
+    environment.CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER,
+    join(ROOT, configuration.producer.linkerWrapper),
+  );
+  assert.deepEqual(gnuProducerToolEnvironment(gnuProducer), {
+    PATH: "/authenticated/gnu/usr/bin",
+  });
+});
+
+void test("extracts and orders the maximum required GLIBC symbol version", () => {
+  assert.equal(
+    maximumRequiredGlibcVersion(
+      "Name: GLIBC_2.2.5 Name: GLIBC_2.28 Name: GLIBC_2.17 Name: GLIBC_2.9",
+    ),
+    "2.28",
+  );
+  assert.equal(maximumRequiredGlibcVersion("GCC_4.2.0"), undefined);
+  for (const requirement of ["GLIBC_PRIVATE", "GLIBC_ABI_DT_RELR", "GLIBC_2.latest"]) {
+    assert.throws(
+      () => maximumRequiredGlibcVersion(`Name: ${requirement}`),
+      new RegExp(
+        `SYTUI_NATIVE_GLIBC_REQUIREMENT_INVALID: unsupported GLIBC requirement ${requirement}`,
+        "u",
+      ),
+    );
+  }
 });
 
 void test("rejects Node preload injection at the native producer boundary", () => {
@@ -557,7 +639,7 @@ void test("authenticates a clean runner toolchain independently of process local
   }
 });
 
-void test("installs authenticated producer trees in every native-building CI job", () => {
+void test("installs authenticated Rust and GNU producer trees in every native-building CI job", () => {
   const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
   for (const [job, toolchain] of [
     ["check", "1.85.0-x86_64-unknown-linux-gnu"],
@@ -581,11 +663,26 @@ void test("installs authenticated producer trees in every native-building CI job
   )?.[1];
   assert.ok(nativeArtifactJob);
   const jobEnvironment = nativeArtifactJob.slice(0, nativeArtifactJob.indexOf("    strategy:"));
-  assert.match(
-    jobEnvironment,
-    /    env:\n      CARGO_NET_OFFLINE: "false"\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u,
-  );
+  assert.match(jobEnvironment, /    env:\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u);
+  assert.doesNotMatch(jobEnvironment, /CARGO_NET_OFFLINE/u);
   assert.equal(nativeArtifactJob.match(/NODE_(?:OPTIONS|PATH):/gu)?.length, 2);
+  for (const identity of Object.values(
+    NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations,
+  )) {
+    assert.equal(nativeArtifactJob.includes(`producer_image: ${identity.producer.image}`), true);
+  }
+  assert.match(
+    nativeArtifactJob,
+    /docker export "\$CONTAINER_ID" \| tar -C "\$SYTUI_GNU_TOOLCHAIN_ROOT"/u,
+  );
+  assert.match(nativeArtifactJob, /SYTUI_GNU_TOOLCHAIN_ROOT: \$\{\{ matrix\.libc == 'gnu'/u);
+  assert.match(nativeArtifactJob, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
+  assert.match(nativeArtifactJob, /PATH="\$SHADOW_DIR:\$PATH" npm/u);
+  assert.match(nativeArtifactJob, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
+  assert.match(
+    nativeArtifactJob,
+    /node packages\/sytui-host-node\/test\/glibc-load-rejection\.mjs/u,
+  );
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 

@@ -1,6 +1,15 @@
 import { createRequire } from "node:module";
 import { NATIVE_BUILD_CONFIGURATION, type NativeArtifactCell } from "./native-artifact.ts";
 import {
+  validProvenanceArtifact,
+  validProvenanceGlibc,
+  validProvenanceInstall,
+  validProvenanceLoad,
+  validProvenanceReproducibility,
+  validProvenanceSymbol,
+  validProvenanceToolchain,
+} from "./native-provenance-release.ts";
+import {
   validWindowsProducer,
   type WindowsMsvcConfiguration,
 } from "./windows-producer-provenance.ts";
@@ -35,6 +44,7 @@ interface CanonicalProvenanceSchema {
       readonly windowsProducerSignature: readonly string[];
       readonly provenanceReproducibility: readonly string[];
       readonly provenanceRebuild: readonly string[];
+      readonly provenanceGlibc: readonly string[];
       readonly provenanceNotices: readonly string[];
       readonly provenanceSymbol: readonly string[];
       readonly provenanceLoad: readonly string[];
@@ -137,6 +147,7 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
     "windowsProducer",
     "provenanceReproducibility",
     "provenanceRebuild",
+    "provenanceGlibc",
     "provenanceNotices",
     "provenanceSymbol",
     "provenanceLoad",
@@ -188,6 +199,9 @@ const BUILD_CARGO_FIELDS = Object.keys(provenanceSchema.build.cargo);
 const LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.targetConfigurations)
   ? provenanceSchema.build.cargo.targetConfigurations
   : {};
+const GNU_LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.gnuTargetConfigurations)
+  ? provenanceSchema.build.cargo.gnuTargetConfigurations
+  : {};
 const WINDOWS_MSVC_CONFIGURATION = provenanceSchema.build.windowsMsvc;
 const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
   config: provenanceSchema.paths.attestationSource.config,
@@ -215,7 +229,13 @@ const REPRODUCIBILITY_SEMANTIC_FIELDS = [
   "incremental",
   "pathRemapPrefix",
 ] as const;
-const AGGREGATE_FIRST_CELL_FIELDS = ["toolchain", "reproducibility", "symbol", "load"] as const;
+const AGGREGATE_FIRST_CELL_FIELDS = [
+  "toolchain",
+  "reproducibility",
+  "glibc",
+  "symbol",
+  "load",
+] as const;
 
 export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[]): boolean {
   const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));
@@ -339,7 +359,10 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
     !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
     canonicalJson(cargo) !== canonicalJson(provenanceSchema.build.cargo) ||
     (WINDOWS_MSVC_CONFIGURATION.targets[value.target] === undefined
-      ? canonicalJson(value.linker) !== canonicalJson(LINKER_CONFIGURATIONS[value.target] ?? null)
+      ? canonicalJson(value.linker) !==
+        canonicalJson(
+          GNU_LINKER_CONFIGURATIONS[value.target] ?? LINKER_CONFIGURATIONS[value.target] ?? null,
+        )
       : !isRecord(value.linker) ||
         !validWindowsProducer(
           value.linker,
@@ -519,31 +542,6 @@ export function validProvenanceSource(value: unknown): value is ProvenanceRecord
   );
 }
 
-function validProvenanceToolchain(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, provenanceSchema.fields.provenanceToolchain) &&
-    (value.rustc === null || (typeof value.rustc === "string" && value.rustc.length > 0))
-  );
-}
-
-function validProvenanceReproducibility(value: unknown): boolean {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, provenanceSchema.fields.provenanceReproducibility) ||
-    typeof value.sourceDateEpoch !== "string" ||
-    value.sourceDateEpoch.length === 0 ||
-    value.incremental !== false ||
-    value.pathRemapPrefix !== "/sytui" ||
-    !isRecord(value.rebuild) ||
-    !hasExactKeys(value.rebuild, provenanceSchema.fields.provenanceRebuild) ||
-    typeof value.rebuild.checked !== "boolean"
-  ) {
-    return false;
-  }
-  return value.rebuild.checked ? validDigest(value.rebuild.sha256) : value.rebuild.sha256 === null;
-}
-
 function validProvenanceNotices(value: unknown): boolean {
   if (!isRecord(value) || !hasExactKeys(value, provenanceSchema.fields.provenanceNotices))
     return false;
@@ -557,49 +555,6 @@ function validProvenanceNotices(value: unknown): boolean {
       ),
     ) === JSON.stringify(provenanceSchema.paths.provenanceNoticeFiles) &&
     files.every(validProvenanceFileRecord)
-  );
-}
-
-function validProvenanceSymbol(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, provenanceSchema.fields.provenanceSymbol) &&
-    value.symbol === NATIVE_SYMBOL &&
-    typeof value.tool === "string" &&
-    value.tool.length > 0
-  );
-}
-
-function validProvenanceLoad(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, provenanceSchema.fields.provenanceLoad) &&
-    typeof value.performed === "boolean" &&
-    typeof value.reason === "string" &&
-    value.reason.length > 0
-  );
-}
-
-function validProvenanceInstall(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, provenanceSchema.fields.provenanceInstall) &&
-    value.downloads === NATIVE_INSTALL_POLICY.downloads &&
-    value.fallback === NATIVE_INSTALL_POLICY.fallback &&
-    value.mode === NATIVE_INSTALL_POLICY.mode
-  );
-}
-
-function validProvenanceArtifact(value: unknown): value is ProvenanceRecord {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, provenanceSchema.fields.digestRecord) &&
-    typeof value.path === "string" &&
-    value.path.length > 0 &&
-    validDigest(value.sha256) &&
-    typeof value.bytes === "number" &&
-    Number.isSafeInteger(value.bytes) &&
-    value.bytes > 0
   );
 }
 
@@ -627,13 +582,32 @@ function validProvenanceDocumentMetadata(
 ): boolean {
   if (
     !validProvenanceSource(provenance.source) ||
-    !validProvenanceToolchain(provenance.toolchain) ||
-    !validProvenanceReproducibility(provenance.reproducibility) ||
+    !validProvenanceToolchain(provenance.toolchain, provenanceSchema.fields.provenanceToolchain) ||
+    !validProvenanceReproducibility(
+      provenance.reproducibility,
+      provenanceSchema.fields.provenanceReproducibility,
+      provenanceSchema.fields.provenanceRebuild,
+      validDigest,
+    ) ||
+    !validProvenanceGlibc(
+      provenance.glibc,
+      provenance.target,
+      GNU_LINKER_CONFIGURATIONS,
+      provenanceSchema.fields.provenanceGlibc,
+    ) ||
     !validProvenanceNotices(provenance.notices) ||
-    !validProvenanceSymbol(provenance.symbol) ||
-    !validProvenanceLoad(provenance.load) ||
-    !validProvenanceInstall(provenance.install) ||
-    !validProvenanceArtifact(provenance.artifact)
+    !validProvenanceSymbol(
+      provenance.symbol,
+      provenanceSchema.fields.provenanceSymbol,
+      NATIVE_SYMBOL,
+    ) ||
+    !validProvenanceLoad(provenance.load, provenanceSchema.fields.provenanceLoad) ||
+    !validProvenanceInstall(
+      provenance.install,
+      provenanceSchema.fields.provenanceInstall,
+      NATIVE_INSTALL_POLICY,
+    ) ||
+    !validProvenanceArtifact(provenance.artifact, provenanceSchema.fields.digestRecord, validDigest)
   ) {
     return false;
   }
@@ -794,14 +768,40 @@ export function isCompleteProvenanceReleaseMetadata(provenanceCell: ProvenanceRe
       ...PROVENANCE_CELL_FIELDS,
       ...(provenanceCell.input === undefined ? [] : ["input"]),
     ]) &&
-    validProvenanceArtifact(provenanceCell.artifact) &&
+    validProvenanceArtifact(
+      provenanceCell.artifact,
+      provenanceSchema.fields.digestRecord,
+      validDigest,
+    ) &&
     validProvenanceSource(provenanceCell.source) &&
-    validProvenanceToolchain(provenanceCell.toolchain) &&
-    validProvenanceReproducibility(provenanceCell.reproducibility) &&
+    validProvenanceToolchain(
+      provenanceCell.toolchain,
+      provenanceSchema.fields.provenanceToolchain,
+    ) &&
+    validProvenanceReproducibility(
+      provenanceCell.reproducibility,
+      provenanceSchema.fields.provenanceReproducibility,
+      provenanceSchema.fields.provenanceRebuild,
+      validDigest,
+    ) &&
+    validProvenanceGlibc(
+      provenanceCell.glibc,
+      provenanceCell.target,
+      GNU_LINKER_CONFIGURATIONS,
+      provenanceSchema.fields.provenanceGlibc,
+    ) &&
     validProvenanceNotices(provenanceCell.notices) &&
-    validProvenanceSymbol(provenanceCell.symbol) &&
-    validProvenanceLoad(provenanceCell.load) &&
-    validProvenanceInstall(provenanceCell.install) &&
+    validProvenanceSymbol(
+      provenanceCell.symbol,
+      provenanceSchema.fields.provenanceSymbol,
+      NATIVE_SYMBOL,
+    ) &&
+    validProvenanceLoad(provenanceCell.load, provenanceSchema.fields.provenanceLoad) &&
+    validProvenanceInstall(
+      provenanceCell.install,
+      provenanceSchema.fields.provenanceInstall,
+      NATIVE_INSTALL_POLICY,
+    ) &&
     provenanceCell.schemaVersion === provenanceSchema.buildProvenanceSchemaVersion &&
     provenanceCell.packageName === provenanceSchema.packageName &&
     provenanceCell.crate === provenanceSchema.crate &&
