@@ -10,6 +10,8 @@ import type { UIPartStyles } from "./component-types.ts";
 import { cells, mergeLayout, mergeUIStyle, withRole } from "./component-helpers.ts";
 import { applyPartStyle, cleanProps } from "./component-utils.ts";
 import { Text } from "./controls.ts";
+import { boundedColumns } from "./catalogue/shell-policy.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 import { mergeUIClassName } from "./theme.ts";
 import {
   MEDIA_SURFACE_PROTOCOL,
@@ -193,6 +195,8 @@ export interface MediaCapabilityHandoff {
 }
 
 export interface MediaProps extends UICommonProps, MediaIntent {
+  /** Terminal width used to keep the cell fallback inside its local container. */
+  readonly columns?: number;
   readonly capabilities?: MediaCapabilities;
   /** Session generation used to validate the host-issued lease. */
   readonly generation?: string;
@@ -258,11 +262,15 @@ export { createMediaCapabilityHandoff } from "./media-handoff.ts";
 
 /** A capability-gated image surface with a readable text fallback. */
 export const Media = (props: MediaProps): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => Media(resolvedProps));
+  }
   const {
     children,
     alt,
     source,
     bounds,
+    columns,
     capabilities,
     generation: requestedGeneration,
     lease,
@@ -332,7 +340,7 @@ export const Media = (props: MediaProps): UIElement => {
       ...rest,
       children: children === undefined ? child : [child, children],
       className: mergeClassName(rest.className, partStyles?.root?.className),
-      style: mediaStyle(rootStyle, safeBounds),
+      style: mediaStyle(rootStyle, safeBounds, columns),
       semantics,
     }),
   );
@@ -341,9 +349,9 @@ export const Media = (props: MediaProps): UIElement => {
 /** Image is an explicit alias so both catalogue naming conventions compose. */
 export const Image = Media;
 
-function mediaStyle(style: UIStyle | undefined, bounds: MediaBounds): UIStyle {
+function mediaStyle(style: UIStyle | undefined, bounds: MediaBounds, columns: number): UIStyle {
   return mergeLayout(style, {
-    width: cells(bounds.columns),
+    width: cells(Math.min(bounds.columns, boundedColumns(columns))),
     height: cells(bounds.rows),
     overflow: "clip",
   });

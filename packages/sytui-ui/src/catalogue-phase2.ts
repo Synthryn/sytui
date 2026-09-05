@@ -581,6 +581,8 @@ function accordionBindings(commandId: string, label: string, disabled: boolean) 
 export interface TooltipProps extends Omit<UICommonProps, "id"> {
   readonly id: UIKey;
   readonly content: string;
+  /** Terminal width used to keep the live detail surface reachable. */
+  readonly columns?: number;
   readonly label?: string;
   readonly open?: boolean;
   readonly controller?: TooltipTimingController;
@@ -591,10 +593,14 @@ export interface TooltipProps extends Omit<UICommonProps, "id"> {
 
 /** A focus- and pointer-discoverable tooltip with an optional live surface. */
 export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => Tooltip(resolvedProps));
+  }
   const {
     children,
     className: sourceClassName,
     content: sourceContent,
+    columns,
     label: sourceLabel = "tooltip",
     open = false,
     controller,
@@ -607,6 +613,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
   } = props;
   const label = boundedText(sourceLabel, MAX_PHASE2_LABEL_LENGTH, "tooltip");
   const content = boundedText(sourceContent, MAX_PHASE2_VALUE_LENGTH, "tooltip unavailable");
+  const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
   const resolvedOpen = controller?.snapshot.open ?? open;
   const contentId = id === undefined ? undefined : `${String(id)}:content`;
   const trigger = NativeView(
@@ -614,10 +621,17 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
       id,
       children: children === undefined ? Text({ text: label }) : children,
       className: mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], sourceClassName),
-      style: mergeInteraction(mergeLayout(undefined, { direction: "row", overflow: "clip" }), {
-        disabled: false,
-        focusable: true,
-      }),
+      style: mergeInteraction(
+        mergeLayout(undefined, {
+          direction: "row",
+          overflow: "clip",
+          ...(narrow ? { width: { kind: "percent", basisPoints: 10_000 } } : {}),
+        }),
+        {
+          disabled: false,
+          focusable: true,
+        },
+      ),
       semantics: tooltipTriggerSemantics({ label, contentId, open: resolvedOpen }),
       bindings: bindings ?? [
         ...actionBindings(
@@ -676,6 +690,7 @@ export const Tooltip: CatalogueComponent<TooltipProps> = (props: TooltipProps): 
               Popover({
                 open: true,
                 anchorId: id,
+                columns,
                 dismissible: false,
                 label: `${label} placement`,
                 style: { interaction: { focusable: false } },

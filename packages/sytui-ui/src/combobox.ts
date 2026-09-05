@@ -38,11 +38,15 @@ import type {
   UIPartStyle,
 } from "./component-types.ts";
 import { mergeUIClassName } from "./theme.ts";
+import { withResponsiveColumns } from "./responsive.ts";
 
 const MAX_COMBOBOX_TEXT_LENGTH = 4_096;
 
 /** A controlled query input paired with a keyboard- and pointer-safe menu. */
 export const Combobox: CatalogueComponent<ComboboxProps> = (props: ComboboxProps): UIElement => {
+  if (props.columns === undefined) {
+    return withResponsiveColumns(props, (resolvedProps) => Combobox(resolvedProps));
+  }
   return renderCombobox(props);
 };
 
@@ -107,6 +111,7 @@ function renderCombobox(props: ComboboxProps): UIElement {
       maxVisibleItems: model.maxVisibleItems,
       selectCommandId: model.selectCommandId,
       closeCommandId: model.closeCommandId,
+      columns: props.columns,
       partStyles: menuPartStyles(model.partStyles),
       style: { layout: { direction: "column", overflow: "scroll" } },
     }),
@@ -119,6 +124,7 @@ function renderCombobox(props: ComboboxProps): UIElement {
     expanded: model.expanded,
     closeCommandId: model.closeCommandId,
     loading: model.loading,
+    columns: props.columns,
     partStyles: model.partStyles,
   });
   return NativeView(
@@ -136,6 +142,7 @@ function renderCombobox(props: ComboboxProps): UIElement {
       label: model.label,
       style: mergeLayout(mergeUIStyle(model.style, model.partStyles?.root?.style), {
         direction: "column",
+        width: model.style?.layout?.width ?? fraction(1),
         overflow: "clip",
       }),
       semantics: withRole(
@@ -361,6 +368,7 @@ function renderPopover(options: {
   readonly expanded: boolean;
   readonly closeCommandId: string;
   readonly loading: boolean;
+  readonly columns?: number;
   readonly partStyles: ComboboxPartStyles | undefined;
 }): UIElement {
   const anchorId = suffixedId(options.id, "input");
