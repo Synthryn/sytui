@@ -160,11 +160,14 @@ function createBuildInputValidator(context) {
     if (
       typeof toolchain.channel !== "string" ||
       toolchain.channel === "" ||
+      typeof toolchain.host !== "string" ||
+      toolchain.host === "" ||
       toolchain.target !== build.target ||
       !SHA256_PATTERN.test(toolchain.cargoSha256 ?? "") ||
       !SHA256_PATTERN.test(toolchain.rustcSha256 ?? "") ||
-      toolchain.sysroot !== `${toolchain.channel}-${toolchain.target}` ||
+      toolchain.sysroot !== `${toolchain.channel}-${toolchain.host}` ||
       !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "") ||
+      !SHA256_PATTERN.test(toolchain.targetRustStdTreeSha256 ?? "") ||
       canonicalJson(toolchain) !== canonicalJson(expectedToolchain)
     ) {
       throw new Error(`native provenance ${label} producer toolchain is invalid`);

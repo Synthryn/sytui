@@ -145,8 +145,12 @@ and extraheader values.
 The release gate isolates HOME, Cargo, npm, and Git configuration while
 preserving proxy and certificate settings needed to reach crates.io. It
 validates the pinned Rust toolchain and its recorded provenance before running
-child gates. Release checks support Linux and macOS; Windows fails closed until
-its MSVC and SDK environment can be validated.
+child gates. The pin authenticates the exact `minimal` host component set
+(`cargo`, `rustc`, host `rust-std`, `rustfmt`, and `clippy`) by file content;
+cross-compilation `rust-std` archives are pinned separately against the host
+that executes Cargo and rustc. Additional, missing, or changed components fail
+closed. Release checks support Linux and macOS; Windows fails closed until its
+MSVC and SDK environment can be validated.
 The [architecture guide](docs/architecture.md) describes the source owners,
 native event wake/drain handoff, real-worktree contribution flow, and the
 release-bound validation command.

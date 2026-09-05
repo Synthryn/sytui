@@ -268,6 +268,24 @@ function buildProfileIsSupported(value: unknown): boolean {
   return typeof value === "string" && provenanceSchema.build.profiles.includes(value);
 }
 
+function isPinnedProducerToolchain(value: unknown, target: string): value is ProvenanceRecord {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, provenanceSchema.fields.producerToolchain) &&
+    typeof value.channel === "string" &&
+    value.channel.length > 0 &&
+    typeof value.host === "string" &&
+    value.host.length > 0 &&
+    value.target === target &&
+    validDigest(value.cargoSha256) &&
+    validDigest(value.rustcSha256) &&
+    value.sysroot === `${value.channel}-${value.host}` &&
+    validDigest(value.toolchainTreeSha256) &&
+    validDigest(value.targetRustStdTreeSha256) &&
+    canonicalJson(value) === canonicalJson(provenanceSchema.producerToolchains[target])
+  );
+}
+
 function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
   if (!isRecord(value) || !hasExactKeys(value, BUILD_INPUT_FIELDS)) return null;
   const cargo = value.cargo;
@@ -291,16 +309,7 @@ function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
     !isRecord(cargo) ||
     !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
     !BUILD_CARGO_FIELDS.every((field) => cargo[field] === provenanceSchema.build.cargo[field]) ||
-    !isRecord(toolchain) ||
-    !hasExactKeys(toolchain, provenanceSchema.fields.producerToolchain) ||
-    typeof toolchain.channel !== "string" ||
-    toolchain.channel.length === 0 ||
-    toolchain.target !== value.target ||
-    !validDigest(toolchain.cargoSha256) ||
-    !validDigest(toolchain.rustcSha256) ||
-    toolchain.sysroot !== `${toolchain.channel}-${toolchain.target}` ||
-    !validDigest(toolchain.toolchainTreeSha256) ||
-    canonicalJson(toolchain) !== canonicalJson(provenanceSchema.producerToolchains[value.target])
+    !isPinnedProducerToolchain(toolchain, value.target)
   ) {
     return null;
   }
