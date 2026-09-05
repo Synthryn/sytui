@@ -122,6 +122,13 @@ export function writeMinimalReleaseFixture() {
     cpSync(join(ROOT, `crates/${directoryName}/Cargo.toml`), join(directory, "Cargo.toml"));
     mkdirSync(join(directory, "src"), { recursive: true });
     writeFileSync(join(directory, "src/lib.rs"), "// fixture\n");
+    if (directoryName === "sytui-pyo3") {
+      mkdirSync(join(directory, "tests"), { recursive: true });
+      cpSync(
+        join(ROOT, "crates/sytui-pyo3/tests/sytui_tests.rs"),
+        join(directory, "tests/sytui_tests.rs"),
+      );
+    }
   }
   const trustedToolchain = writeTrustedRustupFixture(fixture);
   cpSync(
