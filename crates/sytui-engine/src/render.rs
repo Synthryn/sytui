@@ -134,7 +134,9 @@ impl AnsiStyleTable {
 /// the retained native path self-contained when a host sends ordinary named
 /// paint values without separately constructing an ANSI style table.
 pub(crate) const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
-const COMPACT_BACKGROUND_MASK: u64 = 0xff << 16;
+const COMPACT_COLOR_MASK: u64 = 0x1ff;
+const COMPACT_BACKGROUND_SHIFT: u32 = 17;
+const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_MASK << COMPACT_BACKGROUND_SHIFT;
 
 /// Encode the bounded paint/emphasis values retained on one host node.
 pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
@@ -160,16 +162,16 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
         .unwrap_or(0);
     let background = compact_background_code_for_node(node).unwrap_or(0);
     id |= u64::from(foreground) << 8;
-    id |= u64::from(background) << 16;
+    id |= u64::from(background) << COMPACT_BACKGROUND_SHIFT;
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
 }
 
 pub(crate) fn compact_background_style_for_node(
     node: &crate::node::RetainedNode,
 ) -> Option<TextStyle> {
-    compact_background_code_for_node(node)
-        .filter(|code| *code != 0)
-        .map(|code| TextStyle::new(COMPACT_STYLE_MARKER | (u64::from(code) << 16)))
+    compact_background_code_for_node(node).filter(|code| *code != 0).map(|code| {
+        TextStyle::new(COMPACT_STYLE_MARKER | (u64::from(code) << COMPACT_BACKGROUND_SHIFT))
+    })
 }
 
 pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) -> TextStyle {
@@ -183,7 +185,7 @@ pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) 
     TextStyle::new(style.id() | COMPACT_STYLE_MARKER | background)
 }
 
-fn compact_background_code_for_node(node: &crate::node::RetainedNode) -> Option<u8> {
+fn compact_background_code_for_node(node: &crate::node::RetainedNode) -> Option<u16> {
     if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
     {
         return None;
@@ -198,7 +200,7 @@ fn property_text(value: &PropertyValue) -> Option<&str> {
     }
 }
 
-fn compact_color_code(value: &str) -> Option<u8> {
+fn compact_color_code(value: &str) -> Option<u16> {
     let normalized = value.to_ascii_lowercase();
     let named = normalized
         .strip_prefix("ansi16:")
@@ -243,8 +245,8 @@ fn compact_color_code(value: &str) -> Option<u8> {
     Some(code)
 }
 
-fn compact_palette_code(index: u8) -> u8 {
-    index.checked_add(1).unwrap_or(16)
+fn compact_palette_code(index: u8) -> u16 {
+    u16::from(index) + 17
 }
 
 fn compact_rgb(value: &str) -> Option<(u8, u8, u8)> {
@@ -262,8 +264,10 @@ fn compact_style(id: u64) -> Option<AnsiStyle> {
     if id & COMPACT_STYLE_MARKER == 0 {
         return None;
     }
-    let foreground = u8::try_from((id >> 8) & 0xff).ok().map(compact_color);
-    let background = u8::try_from((id >> 16) & 0xff).ok().map(compact_color);
+    let foreground = u16::try_from((id >> 8) & COMPACT_COLOR_MASK).ok().map(compact_color);
+    let background = u16::try_from((id >> COMPACT_BACKGROUND_SHIFT) & COMPACT_COLOR_MASK)
+        .ok()
+        .map(compact_color);
     Some(AnsiStyle {
         bold: id & 1 != 0,
         dim: id & (1 << 1) != 0,
@@ -275,11 +279,11 @@ fn compact_style(id: u64) -> Option<AnsiStyle> {
     })
 }
 
-fn compact_color(code: u8) -> AnsiColor {
+fn compact_color(code: u16) -> AnsiColor {
     match code {
-        0 => AnsiColor::Default,
-        1..=16 => AnsiColor::Ansi16(code - 1),
-        17..=u8::MAX => AnsiColor::Ansi256(code - 1),
+        1..=16 => AnsiColor::Ansi16(u8::try_from(code - 1).unwrap_or(0)),
+        17..=272 => AnsiColor::Ansi256(u8::try_from(code - 17).unwrap_or(u8::MAX)),
+        _ => AnsiColor::Default,
     }
 }
 

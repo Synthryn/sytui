@@ -97,7 +97,7 @@ describe("native component frame links", () => {
 describe("native component frame source ownership", () => {
   it("projects retained styles on empty native cells", () => {
     const semantic = requiredSemantic(View({ id: 100n, children: Text({ id: 101n, text: "x" }) }));
-    const styleId = ((1n << 63n) | (237n << 16n)).toString();
+    const styleId = ((1n << 63n) | (272n << 17n)).toString();
     const frame = nativeCellFrame(
       semantic,
       nativeFrameWithStyledEmpty("201", styleId),
@@ -110,8 +110,11 @@ describe("native component frame source ownership", () => {
       .filter((cell) => cell.kind === "empty")
       .map((cell) => cell.styleId);
 
+    expect(frame.styles).toContainEqual(
+      expect.objectContaining({ background: "default", id: "0" }),
+    );
     expect(frame.styles.filter((style) => emptyStyleIds.includes(style.id))).toContainEqual(
-      expect.objectContaining({ background: "ansi256:236" }),
+      expect.objectContaining({ background: "ansi256:255" }),
     );
   });
 

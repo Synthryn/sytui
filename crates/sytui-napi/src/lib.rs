@@ -55,6 +55,8 @@ pub use style_registry::{
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
 const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
+const COMPACT_COLOR_MASK: u64 = 0x1ff;
+const COMPACT_BACKGROUND_SHIFT: u32 = 17;
 const SELECTION_BACKGROUND_CODE: u64 = 5;
 
 /// Synchronous acknowledgement returned after a mutation batch is accepted.
@@ -563,8 +565,8 @@ fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
     }
     let selected = COMPACT_STYLE_MARKER
         | (style & 0x1f)
-        | (style & (0xff << 8))
-        | (SELECTION_BACKGROUND_CODE << 16);
+        | (style & (COMPACT_COLOR_MASK << 8))
+        | (SELECTION_BACKGROUND_CODE << COMPACT_BACKGROUND_SHIFT);
     selected.to_string()
 }
 

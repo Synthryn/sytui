@@ -197,7 +197,7 @@ fn resize_remains_the_first_wire_operation() {
 
 #[test]
 fn styled_empty_cells_emit_background_colored_terminal_spaces() {
-    let style = TextStyle::new((1_u64 << 63) | (5 << 16));
+    let style = TextStyle::new((1_u64 << 63) | (272 << 17));
     let text = TextRun::new("", TextStyle::default()).expect("empty run");
     let empty = TextRunBuffer::new(&[text], default_unicode_profile())
         .expect("buffer")
@@ -224,6 +224,6 @@ fn styled_empty_cells_emit_background_colored_terminal_spaces() {
 
     let output = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
-    assert!(output.as_str().contains("\x1b[0;39;48;5;4m    "));
+    assert!(output.as_str().contains("\x1b[0;39;48;5;255m    "));
     assert!(output.spans().is_empty());
 }

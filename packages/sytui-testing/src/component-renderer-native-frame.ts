@@ -475,8 +475,8 @@ function nativeStyle(styleId: string): NativeStyleInput | null {
   ];
   return {
     id: styleId,
-    foreground: compactColor(Number((id >> 8n) & 0xffn)),
-    background: compactColor(Number((id >> 16n) & 0xffn)),
+    foreground: compactColor(Number((id >> 8n) & 0x1ffn)),
+    background: compactColor(Number((id >> 17n) & 0x1ffn)),
     attributes: Object.freeze(attributes),
   };
 }
@@ -501,7 +501,7 @@ function compactColor(code: number): string {
     "bright-cyan",
     "bright-white",
   ] as const;
-  return colors[code] ?? `ansi256:${String(code - 1)}`;
+  return colors[code] ?? `ansi256:${String(code - 17)}`;
 }
 
 export function nativeLayoutEvidence(

@@ -125,7 +125,7 @@ fn first_frame_writes_only_occupied_spans() {
 
 #[test]
 fn styled_empty_cells_emit_one_contiguous_style_replacement() {
-    let style = TextStyle::new((1_u64 << 63) | (5 << 16));
+    let style = TextStyle::new((1_u64 << 63) | (5 << 17));
     let empty = TextRun::new("", TextStyle::default()).expect("empty run");
     let frame = TextRunBuffer::new(&[empty], default_unicode_profile())
         .expect("text buffer")

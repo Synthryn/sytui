@@ -68,7 +68,10 @@ mod text_runs;
 mod tree;
 mod unicode;
 
-pub use compositor::{CompositeClip, CompositeFrame, CompositorError, PaintSurface, compose};
+pub use compositor::{
+    CompositeClip, CompositeFrame, CompositorError, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
+    PaintSurface, compose,
+};
 pub use container_query::{
     ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
     ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,

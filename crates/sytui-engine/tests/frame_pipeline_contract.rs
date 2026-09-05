@@ -379,7 +379,7 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
             style(card, "width", PropertyValue::Integer(8)),
             style(card, "height", PropertyValue::Integer(4)),
             style(card, "padding", PropertyValue::Integer(1)),
-            style(card, "background", PropertyValue::Text(text("ansi256:236"))),
+            style(card, "background", PropertyValue::Text(text("truecolor:eeeeee"))),
             style(text_node, "foreground", PropertyValue::Text(text("ansi256:7"))),
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
         ],
@@ -390,8 +390,8 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
     engine.layout(LayoutViewport { columns: 8, rows: 4 }).expect("layout");
 
     let frame = engine.commit_frame(8).expect("frame");
-    let background = 237_u64 << 16;
-    let foreground = 8_u64 << 8;
+    let background = 272_u64 << 17;
+    let foreground = 24_u64 << 8;
     for (index, cell) in frame.screen().cells().iter().enumerate() {
         assert_eq!(cell.style().id() & background, background, "cell {index}");
     }
@@ -428,7 +428,7 @@ fn native_pipeline_leaves_nonopaque_backgrounds_on_the_graphics_path() {
 
     let frame = engine.commit_frame(4).expect("frame");
     for cell in frame.screen().cells() {
-        assert_eq!(cell.style().id() & (0xff << 16), 5 << 16);
+        assert_eq!(cell.style().id() & (0x1ff << 17), 5 << 17);
     }
 }
 
@@ -602,8 +602,8 @@ fn native_pipeline_clips_scrolled_nested_backgrounds_to_the_viewport() {
     engine.layout(LayoutViewport { columns: 4, rows: 2 }).expect("layout");
 
     let frame = engine.commit_frame(4).expect("frame");
-    let blue = 5_u64 << 16;
-    let red = 2_u64 << 16;
+    let blue = 5_u64 << 17;
+    let red = 2_u64 << 17;
     for column in 0..4 {
         assert_eq!(frame.screen().cell(0, column).expect("child").style().id() & red, red);
         assert_eq!(frame.screen().cell(1, column).expect("root").style().id() & blue, blue);
@@ -988,7 +988,7 @@ fn native_pipeline_handles_text_root_with_child_text() {
 }
 
 #[test]
-fn retained_paint_orders_border_box_background_before_border_edges() {
+fn fixed_height_padded_border_clips_text_and_matches_retained_paint() {
     let root = handle(1);
     let card = handle(2);
     let batch = MutationBatch::new(
@@ -996,10 +996,11 @@ fn retained_paint_orders_border_box_background_before_border_edges() {
         vec![
             Mutation::CreateRoot { handle: root },
             Mutation::CreateView { handle: card, parent: root },
+            property(card, "text", PropertyValue::Text(text("abcdefghijkl"))),
             style(root, "width", PropertyValue::Integer(6)),
-            style(root, "height", PropertyValue::Integer(3)),
+            style(root, "height", PropertyValue::Integer(4)),
             style(card, "width", PropertyValue::Integer(6)),
-            style(card, "height", PropertyValue::Integer(3)),
+            style(card, "height", PropertyValue::Integer(4)),
             style(card, "padding", PropertyValue::Integer(1)),
             style(card, "background", PropertyValue::Text(text("blue"))),
             style(card, "border", PropertyValue::Text(text("white"))),
@@ -1009,7 +1010,18 @@ fn retained_paint_orders_border_box_background_before_border_edges() {
     .expect("batch");
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
-    let layout = engine.layout(LayoutViewport { columns: 6, rows: 3 }).expect("layout");
+    let layout = engine.layout(LayoutViewport { columns: 6, rows: 4 }).expect("layout");
+    let cells = engine.commit_frame(6).expect("cell frame");
+    assert_eq!(cells.screen().text_at(0, 0), None);
+    assert_eq!(cells.screen().text_at(1, 1), Some("a"));
+    assert_eq!(cells.screen().text_at(2, 1), Some("e"));
+    assert_eq!(cells.screen().text_at(2, 4), Some("h"));
+    assert_eq!(cells.screen().text_at(3, 1), None);
+    assert_eq!(cells.screen().cell(3, 1).expect("bottom padding").role(), CellRole::Empty);
+    assert_eq!(
+        cells.screen().cell(3, 1).expect("bottom padding").style().id() & (5 << 17),
+        5 << 17
+    );
     let generation = PixelGeometryGeneration::new(1, "test", 1).expect("generation");
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
@@ -1019,7 +1031,7 @@ fn retained_paint_orders_border_box_background_before_border_edges() {
             generation.clone(),
         ),
         PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(48, 48).expect("window"),
+            PixelDimensions::try_new(48, 64).expect("window"),
             generation.clone(),
         ),
     )
@@ -1034,9 +1046,11 @@ fn retained_paint_orders_border_box_background_before_border_edges() {
     let nodes = frame.graphics().paint().expect("paint").iter().collect::<Vec<_>>();
 
     assert!(matches!(nodes.first(), Some(PaintNode::Rect(rect))
-        if rect.bounds == sytui_engine::PaintRect::new(0, 0, 48, 48)));
+        if rect.bounds == sytui_engine::PaintRect::new(0, 0, 48, 64)));
     assert!(matches!(nodes.get(1), Some(PaintNode::Rect(edge))
         if edge.bounds == sytui_engine::PaintRect::new(0, 0, 48, 1)));
+    assert!(matches!(nodes.last(), Some(PaintNode::NativeTextAnchor(text))
+        if text.bounds == sytui_engine::PaintRect::new(8, 16, 32, 32)));
 }
 
 #[test]

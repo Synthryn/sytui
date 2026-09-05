@@ -253,15 +253,7 @@ fn build_layout_composite(
     let mut materialized_frame_bytes = 0_usize;
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
-        let Some(visibility) = *visibility else {
-            continue;
-        };
-        let Some(content_clip) = visibility.visible_bounds() else { continue };
-        if content_clip.width == 0
-            || content_clip.height == 0
-            || placement.rect.width == 0
-            || placement.rect.height == 0
-        {
+        if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
         let layer = if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
@@ -270,10 +262,12 @@ fn build_layout_composite(
         };
         let background = crate::render::compact_background_style_for_node(node);
         if placement.is_overlay {
-            let text = text_for_node(node).filter(|text| {
-                !text.is_empty()
-                    && placement.content_rect.width != 0
-                    && placement.content_rect.height != 0
+            let text = visibility.and_then(|_| {
+                text_for_node(node).filter(|text| {
+                    !text.is_empty()
+                        && placement.content_rect.width != 0
+                        && placement.content_rect.height != 0
+                })
             });
             let frame = if let Some(text) = text {
                 let key = overlay_paint_key(node, placement, options.profile)?;
@@ -315,9 +309,9 @@ fn build_layout_composite(
             } else {
                 continue;
             };
-            surfaces.push(surface_for_frame(frame, placement, visibility, layer, background));
+            surfaces.push(surface_for_frame(frame, placement, *visibility, layer, background));
         } else if let Some(surface) =
-            materialize_surface_for_node(node, placement, visibility, layer, options.profile)?
+            materialize_surface_for_node(node, placement, *visibility, layer, options.profile)?
         {
             surfaces.push(surface);
         }
@@ -614,12 +608,13 @@ fn materialization_rows(
 fn materialize_surface_for_node(
     node: &crate::node::RetainedNode,
     placement: &crate::layout::LayoutPlacement,
-    visibility: crate::CrossPlaneLogicalVisibility,
+    visibility: Option<crate::CrossPlaneLogicalVisibility>,
     layer: VisualLayer,
     profile: UnicodeProfile,
 ) -> Result<Option<PaintSurface>, FramePipelineError> {
     let background = crate::render::compact_background_style_for_node(node);
-    let Some(text) = text_for_node(node).filter(|text| !text.is_empty()) else {
+    let Some(text) = visibility.and_then(|_| text_for_node(node).filter(|text| !text.is_empty()))
+    else {
         return background.map_or(Ok(None), |background| {
             Ok(Some(surface_for_frame(
                 empty_surface_frame(profile)?,
@@ -844,17 +839,25 @@ fn input_offset(
 fn surface_for_frame(
     frame: TextFrame,
     placement: &crate::layout::LayoutPlacement,
-    visibility: crate::CrossPlaneLogicalVisibility,
+    visibility: Option<crate::CrossPlaneLogicalVisibility>,
     layer: VisualLayer,
     background: Option<TextStyle>,
 ) -> PaintSurface {
-    let surface =
+    let mut surface =
         PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
             .with_z_index(placement.z_index)
-            .with_origin(placement.content_rect.x, placement.content_rect.y)
-            .with_logical_visibility(visibility);
+            .with_origin(placement.content_rect.x, placement.content_rect.y);
+    if let Some(visibility) = visibility {
+        surface = surface.with_logical_visibility(visibility);
+    }
     match background {
-        Some(style) => surface.with_background(placement.rect, style),
+        Some(style) => {
+            let surface = surface.with_background(placement.rect, style);
+            match placement.clipped_rect {
+                Some(clip) => surface.with_background_clip(clip.into()),
+                None => surface,
+            }
+        }
         None => surface,
     }
 }
