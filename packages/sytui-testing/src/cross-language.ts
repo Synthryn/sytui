@@ -273,7 +273,7 @@ export function runCrossLanguageConformance(
     observedFixtureCount,
     unsupportedFixtureCount,
     passedFixtureCount,
-    equal: passedFixtureCount === fixtures.length,
+    equal: passedFixtureCount === fixtures.length && availableAdapterCount === adapters.length,
     fixtures: results,
   };
   const reportJson = normalizeJsonValue(reportPayload);
@@ -295,7 +295,7 @@ function fixtureStatus(
 ): CrossLanguageFixtureResult["status"] {
   if (adapters.some((adapter) => adapter.status === "failed")) return "failed";
   if (differences.length > 0) return "mismatch";
-  if (blocked || adapters.some((adapter) => adapter.status === "unavailable")) return "unavailable";
+  if (blocked) return "unavailable";
   if (unobservedRequiredFields.length > 0) return "unsupported";
   return "passed";
 }
