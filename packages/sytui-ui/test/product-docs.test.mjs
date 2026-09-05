@@ -20,6 +20,7 @@ const DOCUMENTS = Object.freeze([
   "packages/sytui-extension-host/README.md",
   "packages/sytui-testing/README.md",
   "packages/sytui-spec/README.md",
+  "packages/sytui/docs/product-guide.md",
 ]);
 
 function compileFixture(path) {

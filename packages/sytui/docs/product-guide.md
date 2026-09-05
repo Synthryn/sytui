@@ -410,7 +410,7 @@ relationships, and live-region policy. Every interactive surface needs a
 stable accessible name and a route that can be reached by keyboard and pointer
 input when pointer input is supported. A disabled control keeps its semantic
 identity but does not dispatch. Empty and failure surfaces retain a useful name
-and message. The [closed accessibility schema](../../spec/sytui/schemas/accessibility.schema.json)
+and message. The [closed accessibility schema](../../../spec/sytui/schemas/accessibility.schema.json)
 defines the wire fields and limits.
 
 For a headless semantic view, project source nodes and open a bounded text
