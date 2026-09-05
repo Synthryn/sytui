@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import nativeProvenanceSchema from "../packages/sytui-host-node/native-provenance-schema.json" with { type: "json" };
@@ -58,27 +50,35 @@ function hostTarget() {
   throw new Error(`unsupported test host: ${process.platform}/${process.arch}`);
 }
 
-function fixtureToolchainTreeSha256(directory) {
+function fixtureComponentTreeSha256(directory, component, target) {
   const hash = createHash("sha256");
-  function visit(path, relativePath) {
-    const normalizedPath = relativePath.replaceAll("\\", "/");
-    hash.update(`directory\0${normalizedPath}\0`);
-    for (const entry of readdirSync(path, { withFileTypes: true }).toSorted((left, right) =>
-      compareOrdinal(left.name, right.name),
-    )) {
-      const entryPath = join(path, entry.name);
-      const entryRelativePath = join(relativePath, entry.name);
-      if (entry.isDirectory()) {
-        visit(entryPath, entryRelativePath);
-        continue;
-      }
-      assert.equal(entry.isFile(), true);
-      hash.update(`file\0${entryRelativePath.replaceAll("\\", "/")}\0`);
-      hash.update(createHash("sha256").update(readFileSync(entryPath)).digest("hex"));
-      hash.update("\0");
-    }
+  hash.update(`component\0${component}-${target}\0`);
+  const manifest = join(directory, "lib", "rustlib", `manifest-${component}-${target}`);
+  const entries = readFileSync(manifest, "utf8")
+    .split(/\r?\n/u)
+    .filter((entry) => entry !== "")
+    .toSorted(compareOrdinal);
+  for (const entry of entries) {
+    assert.equal(entry.startsWith("file:"), true);
+    const relativePath = entry.slice("file:".length);
+    hash.update(`file\0${relativePath}\0`);
+    hash.update(
+      createHash("sha256")
+        .update(readFileSync(join(directory, relativePath)))
+        .digest("hex"),
+    );
+    hash.update("\0");
   }
-  visit(directory, ".");
+  return hash.digest("hex");
+}
+
+function fixtureToolchainTreeSha256(directory, components, target) {
+  const hash = createHash("sha256");
+  for (const component of components) {
+    hash.update(`component\0${component}-${target}\0`);
+    hash.update(fixtureComponentTreeSha256(directory, component, target));
+    hash.update("\0");
+  }
   return hash.digest("hex");
 }
 
@@ -184,16 +184,21 @@ export function writeMinimalReleaseFixture() {
   const releaseToolchain = JSON.parse(
     readFileSync(join(fixture, "release-toolchain.json"), "utf8"),
   );
-  const pinnedToolchain = releaseToolchain.toolchains[trustedToolchain.target];
-  assert.ok(pinnedToolchain);
-  fixtureProvenanceSchema.producerToolchains[trustedToolchain.target] = {
-    channel: releaseToolchain.channel,
-    target: trustedToolchain.target,
-    cargoSha256: pinnedToolchain.cargoSha256,
-    rustcSha256: pinnedToolchain.rustcSha256,
-    sysroot: `${releaseToolchain.channel}-${trustedToolchain.target}`,
-    toolchainTreeSha256: pinnedToolchain.toolchainTreeSha256,
-  };
+  const pinnedHost = releaseToolchain.hosts[trustedToolchain.target];
+  assert.ok(pinnedHost);
+  for (const [target, pinnedTarget] of Object.entries(releaseToolchain.targets)) {
+    if (pinnedTarget.host !== trustedToolchain.target) continue;
+    fixtureProvenanceSchema.producerToolchains[target] = {
+      channel: releaseToolchain.channel,
+      host: pinnedTarget.host,
+      target,
+      cargoSha256: pinnedHost.cargoSha256,
+      rustcSha256: pinnedHost.rustcSha256,
+      sysroot: `${releaseToolchain.channel}-${pinnedTarget.host}`,
+      toolchainTreeSha256: pinnedHost.toolchainTreeSha256,
+      targetRustStdTreeSha256: pinnedTarget.targetRustStdTreeSha256,
+    };
+  }
   writeFileSync(fixtureProvenanceSchemaPath, `${JSON.stringify(fixtureProvenanceSchema)}\n`);
   writeMinimalPlan(fixture);
   for (const entry of Object.values(readPackageDirectories())) {
@@ -350,14 +355,26 @@ process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(im
     join(rustlibDirectory, `manifest-rust-std-${target}`),
     `file:lib/rustlib/${target}/lib/${sysroot.split("/").at(-1)}\n`,
   );
+  writeFileSync(
+    join(rustlibDirectory, "components"),
+    `clippy-preview-${target}\ncargo-${target}\nrust-std-${target}\nrustfmt-preview-${target}\nrustc-${target}\n`,
+  );
   mkdirSync(join(rustupHome, "update-hashes"), { recursive: true });
   const provenancePath = join(fixture, "release-toolchain.json");
   const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
   provenance.rustupHome = "root";
-  provenance.toolchains[target] = {
+  provenance.hosts[target] = {
     cargoSha256: createHash("sha256").update(readFileSync(cargo)).digest("hex"),
     rustcSha256: createHash("sha256").update(readFileSync(rustc)).digest("hex"),
-    toolchainTreeSha256: fixtureToolchainTreeSha256(toolchainDirectory),
+    toolchainTreeSha256: fixtureToolchainTreeSha256(
+      toolchainDirectory,
+      provenance.hostComponents,
+      target,
+    ),
+  };
+  provenance.targets[target] = {
+    host: target,
+    targetRustStdTreeSha256: fixtureComponentTreeSha256(toolchainDirectory, "rust-std", target),
   };
   writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
   writeFileSync(
