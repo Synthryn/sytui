@@ -152,6 +152,25 @@ describe("SyTUI host focus conformance", () => {
     expect(focus.state.focusedNodeId).toBe(1n);
   });
 
+  it("retains roving focus when a composite replaces its focused stop", () => {
+    const { focus, host } = publishedFixture(
+      [target(5n), target(1n), target(7n)],
+      [{ id: "root", nodeIds: [5n, 1n, 7n] }],
+    );
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(5n), target(1n, { focusable: false }), target(2n), target(7n)],
+          [{ id: "root", nodeIds: [5n, 2n, 7n] }],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
   it("clears focus when a modal publication selects a hidden scope node", () => {
     const { focus, host } = publishedFixture([target(1n)], [{ id: "root", nodeIds: [1n] }]);
     expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });

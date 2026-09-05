@@ -70,13 +70,24 @@ function reconcileFocus(
     previousFocusedNodeId !== null &&
     enabled.has(previousFocusedNodeId.toString(10)) &&
     artifacts.focusOrder.includes(previousFocusedNodeId);
+  const previousTarget =
+    previousFocusedNodeId === null
+      ? undefined
+      : artifacts.targets.find((target) => target.nodeId === previousFocusedNodeId);
   const current = registries.focus.state.focusedNodeId;
   const currentValid =
     current !== null &&
     enabled.has(current.toString(10)) &&
     artifacts.focusOrder.includes(current) &&
     (activeScope === undefined || activeScope.nodeIds.includes(current));
-  if (previousValid && currentValid) return success(true);
+  // Keep FocusManager's same-position replacement for roving composites.
+  const retainedRovingFocus =
+    currentValid &&
+    previousTarget !== undefined &&
+    previousTarget.visible &&
+    !previousTarget.disabled &&
+    !previousTarget.focusable;
+  if ((previousValid && currentValid) || retainedRovingFocus) return success(true);
   const candidate =
     artifacts.focusOrder.find(
       (nodeId) =>
