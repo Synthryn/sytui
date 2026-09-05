@@ -670,7 +670,8 @@ export function verifyArtifactIntegrity(
   path: string,
   descriptor: NativeArtifactDescriptor,
   fail: Failure,
-): void {
+  fileDescriptor?: number,
+): Uint8Array {
   if (descriptor.sha256 === undefined) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -678,9 +679,9 @@ export function verifyArtifactIntegrity(
       path,
     );
   }
-  let actual: string;
+  let bytes: Uint8Array;
   try {
-    actual = createHash("sha256").update(readFileSync(path)).digest("hex");
+    bytes = readFileSync(fileDescriptor ?? path);
   } catch (cause: unknown) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -688,6 +689,7 @@ export function verifyArtifactIntegrity(
       path,
     );
   }
+  const actual = createHash("sha256").update(bytes).digest("hex");
   if (actual !== descriptor.sha256) {
     throw fail(
       "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED",
@@ -695,4 +697,5 @@ export function verifyArtifactIntegrity(
       path,
     );
   }
+  return bytes;
 }

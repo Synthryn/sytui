@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -335,6 +336,50 @@ describe("host native loader", () => {
       napiVersion: 4,
     });
     expect(basename(resolveNativeArtifactPath())).toBe("sytui-napi.node");
+  });
+
+  it("loads the verified artifact when its declared path is swapped before dlopen", () => {
+    const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `
+          import assert from "node:assert/strict";
+          import { copyFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+
+          const loader = await import(${JSON.stringify(loaderUrl)});
+          const options = { runtimeVersion: "22.23.2" };
+          const artifactPath = loader.resolveNativeArtifactPath(undefined, options);
+          const originalPath = artifactPath + ".race-" + process.pid;
+          const originalDlopen = process.dlopen;
+          let swapped = false;
+          copyFileSync(artifactPath, originalPath);
+          process.dlopen = function (...args) {
+            process.dlopen = originalDlopen;
+            rmSync(artifactPath);
+            writeFileSync(artifactPath, "swapped native artifact");
+            swapped = true;
+            return Reflect.apply(originalDlopen, process, args);
+          };
+          try {
+            const binding = loader.loadNativeBinding(options);
+            assert.equal(typeof binding.create, "function");
+            assert.equal(swapped, true);
+            process.stdout.write("swapped");
+          } finally {
+            process.dlopen = originalDlopen;
+            rmSync(artifactPath, { force: true });
+            renameSync(originalPath, artifactPath);
+          }
+        `,
+      ],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe("swapped");
   });
 
   it("loads the built Node-API artifact and disposes an opaque handle", () => {

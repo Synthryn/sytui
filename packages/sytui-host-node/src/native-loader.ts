@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { closeSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -22,10 +21,10 @@ import {
   nativeCell,
   readNativeArtifactManifest,
   selectedArtifact,
-  verifyArtifactIntegrity,
   type NativeArtifactErrorCode,
   type NativeArtifactManifest,
 } from "./native-artifact.ts";
+import { loadOpenedNativeArtifact, openVerifiedNativeArtifact } from "./native-artifact-load.ts";
 import {
   assertNativeAttestationShape,
   assertNativeBuildProvenanceIdentity,
@@ -47,8 +46,8 @@ export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
 const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
-const requireNative = createRequire(import.meta.url);
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
+const loadedNativeArtifacts = new Map<string, unknown>();
 const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",
   "darwin-x64": "x86_64-apple-darwin",
@@ -784,40 +783,46 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   const selected = selectedArtifact(manifest, selection, nativeArtifactFailure);
   const artifactPath = resolveCheckedArtifactPath(options.artifactPath, selection, manifest);
-  if (!existsSync(artifactPath)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_MISSING",
-      `native artifact for ${nativeCell(selection)} is missing; rebuild or install a package containing this cell`,
-      artifactPath,
-    );
-  }
-  verifyArtifactIntegrity(artifactPath, selected, nativeArtifactFailure);
-  verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
-  const attestation = verifyNativeArtifactAttestation(selected, selection, manifest);
-  let loaded: unknown;
-  try {
-    loaded = requireNative(artifactPath);
-  } catch (cause: unknown) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_LOAD_FAILED",
-      cause instanceof Error ? cause.message : "Node-API failed to load the artifact",
-      artifactPath,
-    );
-  }
-  const artifactIdentity = verifiedNativeArtifactIdentity(
-    {
-      artifactPath,
-      artifactSize: attestation.artifactSize,
-      artifactDigest: attestation.artifactDigest,
-      attestation: attestation.value,
-      attestationPath: attestation.path,
-      cell: attestation.cell,
-      descriptor: selected,
-      provenance: attestation.provenance,
-    },
-    (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
+  const artifact = openVerifiedNativeArtifact(
+    artifactPath,
+    nativeCell(selection),
+    selected,
+    (code, message, path) => new NativeLoaderError(code, message, path),
   );
-  return asNativeBinding(loaded, artifactPath, artifactIdentity);
+  try {
+    verifyArtifactChecksumSidecar(PACKAGE_ROOT, selected, nativeArtifactFailure);
+    const attestation = verifyNativeArtifactAttestation(selected, selection, manifest);
+    const cacheKey = `${artifactPath}\0${attestation.artifactDigest}`;
+    let loaded = loadedNativeArtifacts.get(cacheKey);
+    if (!loadedNativeArtifacts.has(cacheKey)) {
+      try {
+        loaded = loadOpenedNativeArtifact(artifact);
+      } catch (cause: unknown) {
+        throw new NativeLoaderError(
+          "SYTUI_NATIVE_LOAD_FAILED",
+          cause instanceof Error ? cause.message : "Node-API failed to load the artifact",
+          artifactPath,
+        );
+      }
+      loadedNativeArtifacts.set(cacheKey, loaded);
+    }
+    const artifactIdentity = verifiedNativeArtifactIdentity(
+      {
+        artifactPath,
+        artifactSize: attestation.artifactSize,
+        artifactDigest: attestation.artifactDigest,
+        attestation: attestation.value,
+        attestationPath: attestation.path,
+        cell: attestation.cell,
+        descriptor: selected,
+        provenance: attestation.provenance,
+      },
+      (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
+    );
+    return asNativeBinding(loaded, artifactPath, artifactIdentity);
+  } finally {
+    closeSync(artifact.fileDescriptor);
+  }
 }
 
 export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {
