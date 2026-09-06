@@ -132,6 +132,7 @@ function runCommand(command, args, options) {
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 120_000,
     windowsHide: true,
+    shell: process.platform === "win32" && command === NPM_COMMAND,
   });
   if (result.error !== undefined) {
     throw new Error(`${options.label} failed: ${result.error.message}`, { cause: result.error });

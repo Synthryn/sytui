@@ -104,6 +104,11 @@ test("checks source and native package notices against their canonical files", (
   }
 });
 
+test("uses the Windows shell policy for npm.cmd pack commands", () => {
+  const source = readFileSync(join(import.meta.dirname, "pack-check.mjs"), "utf8");
+  assert.match(source, /shell: process\.platform === "win32" && command === NPM_COMMAND,/u);
+});
+
 test("rejects mutated packaged GNU dynamic dependency policies", () => {
   const validCargo = JSON.parse(JSON.stringify(provenanceSchema.build.cargo));
   assert.doesNotThrow(() =>
