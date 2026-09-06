@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import nativeProvenanceSchema from "../../sytui-host-node/native-provenance-schema.json" with { type: "json" };
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";
@@ -35,34 +36,10 @@ const MUSL_PRODUCER_IDENTITIES = Object.freeze({
     closureSha256: "9c3fcac483d814152aca1db0e0ece70803a5b106888af81e24c8ec2ce86947a2",
   }),
 });
+const DARWIN_APPLE_POLICY = nativeProvenanceSchema.build.darwinApple;
 const PACKED_ARCHIVE_PATH_PATTERN =
   /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[\\])(?!.*\/\/)package(?:\/|$)/u;
-const SCHEMA_FIELDS = Object.freeze([
-  "digestRecord",
-  "attestationCell",
-  "attestationTarget",
-  "attestationNodeApi",
-  "attestation",
-  "attestationSource",
-  "attestationSpec",
-  "attestationBuildRecords",
-  "provenanceToolchain",
-  "windowsProducer",
-  "windowsProducerSignature",
-  "provenanceReproducibility",
-  "provenanceRebuild",
-  "provenanceGlibc",
-  "provenanceNotices",
-  "provenanceSymbol",
-  "provenanceLoad",
-  "provenanceInstall",
-  "producerToolchain",
-  "buildInputs",
-  "buildProvenanceCell",
-  "buildProvenanceAggregate",
-  "buildProvenanceInput",
-  "buildProvenanceSource",
-]);
+const SCHEMA_FIELDS = Object.freeze(Object.keys(nativeProvenanceSchema.fields));
 const SCHEMA_PATHS = Object.freeze([
   "nativeBuildInputRoots",
   "nativeBuildInputFileRoots",
@@ -218,7 +195,7 @@ function assertPackagedSchema(schema) {
   }
   const build = assertExactKeys(
     verified.build,
-    ["producer", "profiles", "cargo", "windowsMsvc", "cargoArgs"],
+    ["producer", "profiles", "cargo", "windowsMsvc", "darwinApple", "cargoArgs"],
     "schema build policy",
   );
   if (
@@ -235,6 +212,14 @@ function assertPackagedSchema(schema) {
   );
   if (cargo.offline !== false || cargo.source !== "crates.io" || !Array.isArray(build.cargoArgs)) {
     throw new Error("packed native provenance schema Cargo policy is invalid");
+  }
+  const darwinApple = assertExactKeys(
+    build.darwinApple,
+    ["sdk", "requiredFiles", "signatureFiles"],
+    "schema Darwin Apple policy",
+  );
+  if (canonicalJson(darwinApple) !== canonicalJson(DARWIN_APPLE_POLICY)) {
+    throw new Error("packed native provenance schema Darwin Apple policy is invalid");
   }
   assertPackagedGnuProducers(cargo, assertExactKeys, assertSafeRelativePathValue);
   const targetConfigurations = assertExactKeys(

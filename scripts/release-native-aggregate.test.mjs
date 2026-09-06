@@ -246,6 +246,34 @@ void test("produces distinct build provenance and attestation revisions accepted
     assert.doesNotThrow(() =>
       assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
     );
+
+    for (const mutate of [
+      (darwinApple) => {
+        darwinApple.unexpected = true;
+      },
+      (darwinApple) => {
+        darwinApple.sdk = "macosx-attacker";
+      },
+    ]) {
+      const schemaPath = join(staging, "package/native-provenance-schema.json");
+      const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
+      mutate(schema.build.darwinApple);
+      writeFileSync(schemaPath, `${JSON.stringify(schema)}\n`);
+      const tampered = spawnSync(
+        process.platform === "win32" ? "tar.exe" : "tar",
+        ["-czf", tarball, "-C", staging, "package"],
+        { encoding: "utf8", env: process.env },
+      );
+      assert.equal(tampered.status, 0, tampered.stderr);
+      assert.throws(
+        () => assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
+        /Darwin Apple policy (?:has unexpected fields|is invalid)/u,
+      );
+      const canonicalSchema = JSON.parse(
+        readFileSync(join(packageRoot, "native-provenance-schema.json"), "utf8"),
+      );
+      writeFileSync(schemaPath, `${JSON.stringify(canonicalSchema)}\n`);
+    }
   } finally {
     rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
