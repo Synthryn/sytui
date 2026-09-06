@@ -1206,13 +1206,14 @@ describe("production process boundary launchers", () => {
       ).href;
       const source = [
         'import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";',
-        "const directory = mkdtempSync(`/tmp/sytui-node-worker-${String(process.pid)}-`);",
+        "const runtimeRoot = mkdtempSync('/tmp/sytui-live-pid-token-'); process.env.NODE_ENV = 'test'; process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT = runtimeRoot; process.env.TMPDIR = runtimeRoot;",
+        "const directory = mkdtempSync(`${runtimeRoot}/sytui-node-worker-${String(process.pid)}-`);",
         "writeFileSync(`${directory}/.sytui-owner`, `sytui-node-worker-owner-v1\\npid=${String(process.pid)}\\nstart=reused-pid-token\\n`);",
         "chmodSync(`${directory}/.sytui-owner`, 0o600);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "initializePrivateRuntime();",
         "const preserved = existsSync(directory);",
-        "rmSync(directory, { recursive: true, force: true });",
+        "rmSync(directory, { recursive: true, force: true }); rmSync(runtimeRoot, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify({ preserved }));",
       ].join("\n");
       const result = await runConcurrentWorkerProbe(source);
