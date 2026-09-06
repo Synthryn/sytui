@@ -2939,11 +2939,12 @@ mod tests {
         assert_eq!(backdrop.modal_scope.as_ref().map(|scope| scope.generation.as_str()), Some("1"));
         assert_eq!(session.feed_input_handle(b"\x1b[<0;2;1M").expect("modal pointer input"), 1);
         let input = drain_ready_input(&session, 1);
+        assert_eq!(input.events[0].target.as_ref().expect("modal native target").node, "9001");
         let input_batch = EventBatch::decode(&input.bytes).expect("modal pointer event batch");
         let SemanticEvent::Pointer { target, .. } = &input_batch.events()[0] else {
             panic!("expected modal pointer input event");
         };
-        assert_eq!(target.as_ref().expect("modal pointer target").node().get(), 1);
+        assert_eq!(target.as_ref().expect("modal pointer target").node().get(), 9001);
     }
 
     #[test]
@@ -3077,11 +3078,12 @@ mod tests {
         assert_eq!(child_hit.rect.height, 1);
         assert_eq!(session.feed_input_handle(b"\x1b[<0;2;1M").expect("pointer input"), 1);
         let input = drain_ready_input(&session, 1);
+        assert_eq!(input.events[0].target.as_ref().expect("native target").node, "9002");
         let input_batch = EventBatch::decode(&input.bytes).expect("pointer event batch");
         let SemanticEvent::Pointer { target, .. } = &input_batch.events()[0] else {
             panic!("expected pointer input event");
         };
-        assert_eq!(target.as_ref().expect("pointer target").node().get(), 2);
+        assert_eq!(target.as_ref().expect("pointer target").node().get(), 9002);
     }
 
     #[test]
@@ -3916,7 +3918,7 @@ mod tests {
         let input = drain_ready_input(&session, 1);
         assert_eq!(input.events[0].kind, "mouse");
         let target = input.events[0].target.as_ref().expect("recovered runtime target");
-        assert_eq!(target.node, "2");
+        assert_eq!(target.node, "9001");
         assert_eq!(target.generation, "1");
 
         let mut next_context = full_frame_context("5", "1", 40, 10);

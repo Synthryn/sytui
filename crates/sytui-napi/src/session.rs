@@ -1605,11 +1605,21 @@ fn execute_commit(
             if let Some(context) = recovery_context.as_ref() {
                 // Recovery retags input admitted while the output edge was uncertain,
                 // including completions that were already published to native state.
-                refresh_pending_input_witness(&mut guard, &candidate, transaction, context);
-                refresh_completed_input_witness(&mut guard, &candidate, transaction, context);
+                if let Err(error) =
+                    refresh_pending_input_witness(&mut guard, &candidate, transaction, context)
+                {
+                    guard.completed_input.push_back(CompletedInput::Error(error));
+                }
+                if let Err(error) =
+                    refresh_completed_input_witness(&mut guard, &candidate, transaction, context)
+                {
+                    guard.completed_input.push_back(CompletedInput::Error(error));
+                }
             }
-        } else {
-            refresh_pending_input_witness(&mut guard, &candidate, transaction, &applied_context);
+        } else if let Err(error) =
+            refresh_pending_input_witness(&mut guard, &candidate, transaction, &applied_context)
+        {
+            guard.completed_input.push_back(CompletedInput::Error(error));
         }
         runtime.engine = candidate;
         finish_in_flight(&mut guard, true);
@@ -1741,7 +1751,7 @@ fn execute_input(
         runtime.terminal.disable_graphics_probes();
     }
     if let Some(event) = pending.protocol_event.as_mut() {
-        match resolve_input_target(&runtime.engine, event) {
+        match resolve_input_target(&runtime.engine, event, &pending.context.target_bindings) {
             Ok(target) => pending.target = target,
             Err(error) => {
                 publish_input_error(state, signal, notifier, error);
@@ -1815,18 +1825,55 @@ fn refresh_pending_input_witness(
     engine: &Engine,
     transaction: u64,
     context: &CommitContext,
-) {
-    for work in &mut state.work {
-        let pending = match work {
-            PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => pending,
-            PendingWork::Commit(_) => continue,
-        };
-        pending.transaction = transaction;
-        pending.context = context.clone();
-        if let Some(event) = pending.protocol_event.as_mut() {
-            pending.target = refresh_input_target(engine, event);
+) -> BindingResult<()> {
+    let work = std::mem::take(&mut state.work);
+    let mut retained = VecDeque::with_capacity(work.len());
+    let mut first_error = None;
+    for work in work {
+        match work {
+            PendingWork::Commit(commit) => retained.push_back(PendingWork::Commit(commit)),
+            PendingWork::Input(mut pending) => {
+                pending.transaction = transaction;
+                pending.context = context.clone();
+                match pending.protocol_event.as_mut() {
+                    Some(event) => {
+                        match refresh_input_target(engine, event, &pending.context.target_bindings)
+                        {
+                            Ok(target) => {
+                                pending.target = target;
+                                retained.push_back(PendingWork::Input(pending));
+                            }
+                            Err(error) => {
+                                first_error.get_or_insert(error);
+                            }
+                        }
+                    }
+                    None => retained.push_back(PendingWork::Input(pending)),
+                }
+            }
+            PendingWork::Resize { mut pending, columns, rows } => {
+                pending.transaction = transaction;
+                pending.context = context.clone();
+                match pending.protocol_event.as_mut() {
+                    Some(event) => {
+                        match refresh_input_target(engine, event, &pending.context.target_bindings)
+                        {
+                            Ok(target) => {
+                                pending.target = target;
+                                retained.push_back(PendingWork::Resize { pending, columns, rows });
+                            }
+                            Err(error) => {
+                                first_error.get_or_insert(error);
+                            }
+                        }
+                    }
+                    None => retained.push_back(PendingWork::Resize { pending, columns, rows }),
+                }
+            }
         }
     }
+    state.work = retained;
+    first_error.map_or(Ok(()), Err)
 }
 
 fn commit_order(transaction: u64, context: &CommitContext) -> (u64, u64, u64, u64) {
@@ -1838,16 +1885,34 @@ fn refresh_completed_input_witness(
     engine: &Engine,
     transaction: u64,
     context: &CommitContext,
-) {
-    for completed in &mut state.completed_input {
-        let CompletedInput::Event(pending) = completed else { continue };
-        let pending = pending.as_mut();
+) -> BindingResult<()> {
+    let completed = std::mem::take(&mut state.completed_input);
+    let mut retained = VecDeque::with_capacity(completed.len());
+    let mut first_error = None;
+    for completed in completed {
+        let CompletedInput::Event(mut pending) = completed else {
+            retained.push_back(completed);
+            continue;
+        };
         pending.transaction = transaction;
         pending.context = context.clone();
-        if let Some(event) = pending.protocol_event.as_mut() {
-            pending.target = refresh_input_target(engine, event);
+        match pending.protocol_event.as_mut() {
+            Some(event) => {
+                match refresh_input_target(engine, event, &pending.context.target_bindings) {
+                    Ok(target) => {
+                        pending.target = target;
+                        retained.push_back(CompletedInput::Event(pending));
+                    }
+                    Err(error) => {
+                        first_error.get_or_insert(error);
+                    }
+                }
+            }
+            None => retained.push_back(CompletedInput::Event(pending)),
         }
     }
+    state.completed_input = retained;
+    first_error.map_or(Ok(()), Err)
 }
 
 enum WorkerOutcome {
@@ -2059,14 +2124,18 @@ fn publish_input_error(
 fn resolve_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
+    target_bindings: &[TargetBinding],
 ) -> BindingResult<Option<InputTarget>> {
     if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
-        *target = engine
+        let resolved = engine
             .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
             .map_err(|error| {
                 BindingError::invalid_input(format!("pointer targeting failed: {error}"))
             })?;
-        return Ok(target.map(|target| InputTarget {
+        let public_target =
+            resolved.map(|target| bound_target_handle(target, target_bindings)).transpose()?;
+        *target = public_target;
+        return Ok(public_target.map(|target| InputTarget {
             session: target.session().get(),
             node: target.node().get(),
             generation: target.generation().get(),
@@ -2075,11 +2144,87 @@ fn resolve_input_target(
     Ok(None)
 }
 
-fn refresh_input_target(engine: &Engine, event: &mut ProtocolSemanticEvent) -> Option<InputTarget> {
+fn bound_target_handle(
+    target: HostHandle,
+    target_bindings: &[TargetBinding],
+) -> BindingResult<HostHandle> {
+    let native_node = target.node().get();
+    let Some(binding) = target_bindings.iter().find(|binding| binding.native_node == native_node)
+    else {
+        return Err(BindingError::invalid_input(format!(
+            "pointer target native node {native_node} has no public target binding"
+        )));
+    };
+    if binding.generation != target.generation().get() {
+        return Err(BindingError::invalid_input(format!(
+            "pointer target generation mismatch for native node {native_node}"
+        )));
+    }
+    let node = NodeId::new(binding.public_node)
+        .map_err(|_| BindingError::invalid_input("public pointer target node is invalid"))?;
+    let generation = NodeGeneration::new(binding.generation)
+        .map_err(|_| BindingError::invalid_input("public pointer target generation is invalid"))?;
+    Ok(HostHandle::new(target.session(), node, generation))
+}
+
+fn refresh_input_target(
+    engine: &Engine,
+    event: &mut ProtocolSemanticEvent,
+    target_bindings: &[TargetBinding],
+) -> BindingResult<Option<InputTarget>> {
     if let ProtocolSemanticEvent::Pointer { target, .. } = event {
         *target = None;
     }
-    resolve_input_target(engine, event).ok().flatten()
+    resolve_input_target(engine, event, target_bindings)
+}
+
+#[cfg(test)]
+mod input_target_tests {
+    use super::{TargetBinding, bound_target_handle};
+    use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
+
+    #[test]
+    fn maps_native_pointer_handles_to_public_target_witnesses() {
+        let target = HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(45).expect("native node"),
+            NodeGeneration::new(7).expect("generation"),
+        );
+        let binding = TargetBinding { public_node: 9001, native_node: 45, generation: 7 };
+
+        let witness = bound_target_handle(target, &[binding]).expect("mapped target");
+
+        assert_eq!(witness.session().get(), 1);
+        assert_eq!(witness.node().get(), 9001);
+        assert_eq!(witness.generation().get(), 7);
+    }
+
+    #[test]
+    fn rejects_an_unbound_native_pointer_handle() {
+        let target = HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(45).expect("native node"),
+            NodeGeneration::new(7).expect("generation"),
+        );
+
+        let error = bound_target_handle(target, &[]).expect_err("missing binding must reject");
+
+        assert_eq!(error.message(), "pointer target native node 45 has no public target binding");
+    }
+
+    #[test]
+    fn rejects_a_stale_native_pointer_generation() {
+        let target = HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(45).expect("native node"),
+            NodeGeneration::new(7).expect("generation"),
+        );
+        let binding = TargetBinding { public_node: 9001, native_node: 45, generation: 8 };
+
+        let error = bound_target_handle(target, &[binding]).expect_err("stale binding must reject");
+
+        assert_eq!(error.message(), "pointer target generation mismatch for native node 45");
+    }
 }
 
 fn native_input_event(pending: &PendingInput) -> BindingResult<NativeInputEvent> {
