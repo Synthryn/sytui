@@ -118,9 +118,11 @@ describe("component renderer overlay text capture", () => {
       { viewport: { columns: 32, rows: 4 } },
     );
     try {
-      expect(renderer.native.applied.nativeFrame?.spans.map((span) => span.text).join("")).toBe(
-        "POPOVERUND",
-      );
+      const nativeFrameText = renderer.native.applied.nativeFrame?.spans
+        .map((span) => span.text)
+        .join("");
+      expect(nativeFrameText).toBe("POPOVER");
+      expect(nativeFrameText).not.toContain("BACKGROUND");
       expect(renderer.screen.text).toBe("POPOVER");
       const inspector = requireVisualInspector(renderer.output);
       expect(inspector.captureText()).toBe("POPOVER");
