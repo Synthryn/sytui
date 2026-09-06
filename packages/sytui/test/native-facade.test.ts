@@ -584,6 +584,45 @@ describe("native public facade bridge", () => {
     await bridge.dispose();
   });
 
+  it("repaints from an empty baseline when a scene removes retained nodes", async () => {
+    const renderRoot = createSytuiRenderRoot({ defaultViewport: { columns: 20, rows: 8 } });
+    const tracked = trackNativeRoot(renderRoot);
+    const context = {
+      ...renderContext,
+      interaction: { ...renderContext.interaction, viewport: { columns: 20, rows: 8 } },
+    };
+    const initialOutput = tracked.renderRoot(
+      View({ children: Array.from({ length: 8 }, (_, index) => Text({ text: `row ${index}` })) }),
+      context,
+    );
+    const session = new FakeNativeSession();
+    const source = sourceFixture({ current: null });
+    const bridge = createNativeFacadeBridge({
+      source,
+      viewport: { columns: 20, rows: 8 },
+      rootProvider: tracked.rootProvider,
+      rootCommitSource: tracked,
+      sessionFactory: () => session,
+    });
+
+    initialOutput.onPrepare?.();
+    initialOutput.onCommit?.();
+    await bridge.start();
+
+    const shorterOutput = tracked.renderRoot(
+      View({ children: [Text({ text: "short" })] }),
+      context,
+    );
+    shorterOutput.onPrepare?.();
+    shorterOutput.onCommit?.();
+    await bridge.whenIdle();
+
+    expect(session.contexts).toHaveLength(2);
+    expect(session.contexts[0]?.fullFrame).not.toBe(true);
+    expect(session.contexts[1]?.fullFrame).toBe(true);
+    await bridge.dispose();
+  });
+
   it("replays an artifact-less commit after uncertain native output", async () => {
     const listener = { current: null as (() => void) | null };
     const errors: unknown[] = [];

@@ -158,7 +158,13 @@ function reconcileNativeFacade<State>(
     options.capabilitySnapshot?.(),
     options.modes,
   );
-  const contextWithBaseline = nativeContextWithBaseline(context, consumeFullFrame());
+  // A removed retained node can leave a larger previous paint footprint than
+  // the next scene. Start that commit from an empty terminal baseline so the
+  // terminal clears the old cells before painting the shorter scene.
+  const contextWithBaseline = nativeContextWithBaseline(
+    context,
+    consumeFullFrame() || hasRemovedNativeNodes(result.batch),
+  );
   const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
   options.pendingCommitQueue.push(
     Object.freeze({
@@ -184,6 +190,12 @@ function reconcileNativeFacade<State>(
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
   return Object.freeze({ bytes: result.encoded, context: contextWithBaseline });
+}
+
+function hasRemovedNativeNodes(batch: {
+  readonly operations: readonly { readonly kind: string }[];
+}): boolean {
+  return batch.operations.some((operation) => operation.kind === "delete");
 }
 
 function takeNativeOverlayFollowup<State>(
