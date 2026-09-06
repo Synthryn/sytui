@@ -8,11 +8,9 @@ import {
   validProvenanceReproducibility,
   validProvenanceSymbol,
   validProvenanceToolchain,
+  verifyBuildInputShape,
 } from "./native-provenance-release.ts";
-import {
-  validWindowsProducer,
-  type WindowsMsvcConfiguration,
-} from "./windows-producer-provenance.ts";
+import { type WindowsMsvcConfiguration } from "./windows-producer-provenance.ts";
 
 interface CanonicalProvenanceSchema {
   readonly schemaVersion: string;
@@ -28,6 +26,11 @@ interface CanonicalProvenanceSchema {
     readonly profiles: readonly string[];
     readonly cargo: Readonly<Record<string, unknown>>;
     readonly windowsMsvc: Readonly<WindowsMsvcConfiguration>;
+    readonly darwinApple: Readonly<{
+      readonly sdk: string;
+      readonly requiredFiles: readonly string[];
+      readonly signatureFiles: readonly string[];
+    }>;
     readonly cargoArgs: readonly string[];
   }>;
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -42,6 +45,10 @@ interface CanonicalProvenanceSchema {
       readonly provenanceToolchain: readonly string[];
       readonly windowsProducer: readonly string[];
       readonly windowsProducerSignature: readonly string[];
+      readonly darwinProducer: readonly string[];
+      readonly darwinProducerXcode: readonly string[];
+      readonly darwinProducerSdk: readonly string[];
+      readonly darwinProducerSignature: readonly string[];
       readonly provenanceReproducibility: readonly string[];
       readonly provenanceRebuild: readonly string[];
       readonly provenanceGlibc: readonly string[];
@@ -89,6 +96,7 @@ function isRecordMap(value: unknown): value is Readonly<Record<string, Provenanc
 
 function isCanonicalBuildPolicy(value: unknown): value is CanonicalProvenanceSchema["build"] {
   const windowsMsvc = isRecord(value) ? value.windowsMsvc : undefined;
+  const darwinApple = isRecord(value) ? value.darwinApple : undefined;
   return (
     isRecord(value) &&
     typeof value.producer === "string" &&
@@ -110,6 +118,10 @@ function isCanonicalBuildPolicy(value: unknown): value is CanonicalProvenanceSch
         typeof target.arch === "string" &&
         typeof target.machine === "number",
     ) &&
+    isRecord(darwinApple) &&
+    typeof darwinApple.sdk === "string" &&
+    isStringArray(darwinApple.requiredFiles) &&
+    isStringArray(darwinApple.signatureFiles) &&
     isStringArray(value.cargoArgs)
   );
 }
@@ -145,6 +157,11 @@ function isCanonicalProvenanceSchema(value: unknown): value is CanonicalProvenan
     "attestationBuildRecords",
     "provenanceToolchain",
     "windowsProducer",
+    "windowsProducerSignature",
+    "darwinProducer",
+    "darwinProducerXcode",
+    "darwinProducerSdk",
+    "darwinProducerSignature",
     "provenanceReproducibility",
     "provenanceRebuild",
     "provenanceGlibc",
@@ -187,6 +204,15 @@ export const NATIVE_PROVENANCE_SCHEMA = provenanceSchema;
 export type ProvenanceRecord = Readonly<Record<string, unknown>>;
 export type ProvenanceFailure = (message: string, path: string) => Error;
 
+const verifyBuildInput = (value: unknown): ProvenanceRecord | null =>
+  verifyBuildInputShape(
+    value,
+    provenanceSchema,
+    NATIVE_BUILD_CONFIGURATION.crate,
+    validDigest,
+    validProvenanceFileRecord,
+  );
+
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 const NATIVE_SYMBOL = provenanceSchema.nativeSymbol;
@@ -194,15 +220,6 @@ const NATIVE_INSTALL_POLICY = provenanceSchema.install;
 const PROVENANCE_CELL_FIELDS = provenanceSchema.fields.buildProvenanceCell;
 const PROVENANCE_INPUT_FIELDS = provenanceSchema.fields.buildProvenanceInput;
 const PROVENANCE_SOURCE_FIELDS = provenanceSchema.fields.buildProvenanceSource;
-const BUILD_INPUT_FIELDS = provenanceSchema.fields.buildInputs;
-const BUILD_CARGO_FIELDS = Object.keys(provenanceSchema.build.cargo);
-const LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.targetConfigurations)
-  ? provenanceSchema.build.cargo.targetConfigurations
-  : {};
-const GNU_LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.gnuTargetConfigurations)
-  ? provenanceSchema.build.cargo.gnuTargetConfigurations
-  : {};
-const WINDOWS_MSVC_CONFIGURATION = provenanceSchema.build.windowsMsvc;
 const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
   config: provenanceSchema.paths.attestationSource.config,
   cargoLock: provenanceSchema.paths.attestationSource.cargoLock,
@@ -218,6 +235,9 @@ const PROVENANCE_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze(
   config: provenanceSchema.paths.provenanceSource.config,
   cargoLock: provenanceSchema.paths.provenanceSource.cargoLock,
 });
+const GNU_LINKER_CONFIGURATIONS = isRecord(provenanceSchema.build.cargo.gnuTargetConfigurations)
+  ? provenanceSchema.build.cargo.gnuTargetConfigurations
+  : {};
 const BUILD_RECORD_PATHS: Readonly<Record<string, string>> = Object.freeze({
   manifest: provenanceSchema.paths.buildRecords.manifest,
   checksums: provenanceSchema.paths.buildRecords.checksums,
@@ -317,68 +337,6 @@ function buildProfileIsSupported(value: unknown): boolean {
   return typeof value === "string" && provenanceSchema.build.profiles.includes(value);
 }
 
-function isPinnedProducerToolchain(value: unknown, target: string): value is ProvenanceRecord {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, provenanceSchema.fields.producerToolchain) &&
-    typeof value.channel === "string" &&
-    value.channel.length > 0 &&
-    typeof value.host === "string" &&
-    value.host.length > 0 &&
-    value.target === target &&
-    validDigest(value.cargoSha256) &&
-    validDigest(value.rustcSha256) &&
-    value.sysroot === `${value.channel}-${value.host}` &&
-    validDigest(value.toolchainTreeSha256) &&
-    validDigest(value.targetRustStdTreeSha256) &&
-    canonicalJson(value) === canonicalJson(provenanceSchema.producerToolchains[target])
-  );
-}
-
-function verifyBuildInputShape(value: unknown): ProvenanceRecord | null {
-  if (!isRecord(value) || !hasExactKeys(value, BUILD_INPUT_FIELDS)) return null;
-  const cargo = value.cargo;
-  const toolchain = value.toolchain;
-  if (
-    typeof value.producer !== "string" ||
-    value.producer !== provenanceSchema.build.producer ||
-    !buildProfileIsSupported(value.profile) ||
-    typeof value.sourceDateEpoch !== "string" ||
-    value.sourceDateEpoch.length === 0 ||
-    value.incremental !== false ||
-    typeof value.target !== "string" ||
-    value.target.length === 0 ||
-    typeof value.cargoPackage !== "string" ||
-    value.cargoPackage !== NATIVE_BUILD_CONFIGURATION.crate ||
-    !Array.isArray(value.cargoArgs) ||
-    value.cargoArgs.length === 0 ||
-    value.cargoArgs.some((argument) => typeof argument !== "string" || argument.length === 0) ||
-    JSON.stringify(value.cargoArgs) !==
-      JSON.stringify([...provenanceSchema.build.cargoArgs, value.target]) ||
-    !isRecord(cargo) ||
-    !hasExactKeys(cargo, BUILD_CARGO_FIELDS) ||
-    canonicalJson(cargo) !== canonicalJson(provenanceSchema.build.cargo) ||
-    (WINDOWS_MSVC_CONFIGURATION.targets[value.target] === undefined
-      ? canonicalJson(value.linker) !==
-        canonicalJson(
-          GNU_LINKER_CONFIGURATIONS[value.target] ?? LINKER_CONFIGURATIONS[value.target] ?? null,
-        )
-      : !isRecord(value.linker) ||
-        !validWindowsProducer(
-          value.linker,
-          value.target,
-          WINDOWS_MSVC_CONFIGURATION,
-          provenanceSchema.fields.windowsProducer,
-          provenanceSchema.fields.windowsProducerSignature,
-          validProvenanceFileRecord,
-        )) ||
-    !isPinnedProducerToolchain(toolchain, value.target)
-  ) {
-    return null;
-  }
-  return value;
-}
-
 function fail(failure: ProvenanceFailure, message: string, path: string): never {
   throw failure(message, path);
 }
@@ -449,7 +407,7 @@ function assertAttestationRecords(
   ) {
     fail(failure, "native artifact attestation notice records are invalid", path);
   }
-  if (verifyBuildInputShape(attestation.build) === null) {
+  if (verifyBuildInput(attestation.build) === null) {
     fail(failure, "native artifact attestation build inputs are invalid", path);
   }
   const buildRecords = attestation.buildRecords;
@@ -618,7 +576,7 @@ function validProvenanceDocumentMetadata(
       buildProfileIsSupported(provenance.profile)
     );
   }
-  return verifyBuildInputShape(provenance.build) !== null;
+  return verifyBuildInput(provenance.build) !== null;
 }
 
 function aggregateMetadataMatchesFirst(
@@ -762,7 +720,7 @@ export function assertNativeBuildProvenanceIdentity(
 }
 
 export function isCompleteProvenanceReleaseMetadata(provenanceCell: ProvenanceRecord): boolean {
-  const build = verifyBuildInputShape(provenanceCell.build);
+  const build = verifyBuildInput(provenanceCell.build);
   return (
     hasExactKeys(provenanceCell, [
       ...PROVENANCE_CELL_FIELDS,
@@ -819,7 +777,7 @@ export function isCompleteProvenanceReleaseMetadata(provenanceCell: ProvenanceRe
 }
 
 export function isValidBuildInput(value: unknown): value is ProvenanceRecord {
-  return verifyBuildInputShape(value) !== null;
+  return verifyBuildInput(value) !== null;
 }
 
 export function assertProvenanceCellShape(

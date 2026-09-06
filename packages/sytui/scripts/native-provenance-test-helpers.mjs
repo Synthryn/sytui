@@ -7,6 +7,34 @@ import { assertNativeArtifactAttestation } from "./native-provenance.mjs";
 export function fixtureWindowsLinker(provenanceSchema, target) {
   const windowsTarget = provenanceSchema.build.windowsMsvc.targets[target];
   if (windowsTarget === undefined) {
+    const darwinConfiguration = provenanceSchema.build.darwinApple;
+    const darwinTargetArch =
+      target === "aarch64-apple-darwin" ? "arm64" : target === "x86_64-apple-darwin" ? "x64" : null;
+    if (darwinTargetArch !== null) {
+      const files = darwinConfiguration.requiredFiles.map((path) => ({
+        path,
+        sha256: "a".repeat(64),
+        bytes: 1,
+      }));
+      const hash = createHash("sha256");
+      for (const file of files)
+        hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
+      return {
+        kind: "apple-clang",
+        targetArch: darwinTargetArch,
+        xcode: { kind: "xcode", version: "16.4", build: "16F6" },
+        sdk: { name: darwinConfiguration.sdk, version: "15.5", build: "24F74" },
+        signatures: darwinConfiguration.signatureFiles.map((path) => ({
+          path,
+          identifier: "com.apple.fixture",
+          teamIdentifier: "not set",
+          cdhash: "b".repeat(40),
+          authority: "Software Signing",
+        })),
+        files,
+        sha256: hash.digest("hex"),
+      };
+    }
     return (
       provenanceSchema.build.cargo.gnuTargetConfigurations[target] ??
       provenanceSchema.build.cargo.targetConfigurations[target] ??

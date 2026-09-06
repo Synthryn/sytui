@@ -1,7 +1,140 @@
+import {
+  darwinTargetArch,
+  validDarwinProducer,
+  type DarwinAppleConfiguration,
+} from "./darwin-producer-provenance.ts";
+import {
+  validWindowsProducer,
+  type WindowsMsvcConfiguration,
+} from "./windows-producer-provenance.ts";
+
 type JsonRecord = Readonly<Record<string, unknown>>;
 
 function isRecord(value: unknown): value is JsonRecord {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function canonicalValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalValue);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([left], [right]) => left.localeCompare(right))
+      .map(([key, entry]) => [key, canonicalValue(entry)]),
+  );
+}
+
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonicalValue(value)) ?? "";
+}
+
+function hasExactKeys(value: JsonRecord, fields: readonly string[]): boolean {
+  return JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted());
+}
+
+interface BuildInputSchema {
+  readonly crate: string;
+  readonly build: Readonly<{
+    readonly producer: string;
+    readonly profiles: readonly string[];
+    readonly cargo: Readonly<{
+      readonly targetConfigurations?: Readonly<Record<string, unknown>>;
+      readonly gnuTargetConfigurations?: Readonly<Record<string, unknown>>;
+      readonly [key: string]: unknown;
+    }>;
+    readonly cargoArgs: readonly string[];
+    readonly windowsMsvc: Readonly<WindowsMsvcConfiguration>;
+    readonly darwinApple: Readonly<DarwinAppleConfiguration>;
+  }>;
+  readonly fields: Readonly<Record<string, readonly string[]>>;
+  readonly producerToolchains: Readonly<Record<string, JsonRecord>>;
+}
+
+function pinnedProducerToolchain(
+  value: unknown,
+  target: string,
+  schema: BuildInputSchema,
+  validDigest: (value: unknown) => value is string,
+): value is JsonRecord {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, schema.fields.producerToolchain) &&
+    typeof value.channel === "string" &&
+    value.channel.length > 0 &&
+    typeof value.host === "string" &&
+    value.host.length > 0 &&
+    value.target === target &&
+    validDigest(value.cargoSha256) &&
+    validDigest(value.rustcSha256) &&
+    value.sysroot === `${value.channel}-${value.host}` &&
+    validDigest(value.toolchainTreeSha256) &&
+    validDigest(value.targetRustStdTreeSha256) &&
+    canonicalJson(value) === canonicalJson(schema.producerToolchains[target])
+  );
+}
+
+export function verifyBuildInputShape(
+  value: unknown,
+  schema: BuildInputSchema,
+  nativeCrateName: string,
+  validDigest: (value: unknown) => value is string,
+  validFile: (value: unknown) => value is JsonRecord,
+): JsonRecord | null {
+  if (!isRecord(value) || !hasExactKeys(value, schema.fields.buildInputs)) return null;
+  const cargo = value.cargo;
+  const toolchain = value.toolchain;
+  if (
+    typeof value.producer !== "string" ||
+    value.producer !== schema.build.producer ||
+    typeof value.profile !== "string" ||
+    !schema.build.profiles.includes(value.profile) ||
+    typeof value.sourceDateEpoch !== "string" ||
+    value.sourceDateEpoch.length === 0 ||
+    value.incremental !== false ||
+    typeof value.target !== "string" ||
+    value.target.length === 0 ||
+    typeof value.cargoPackage !== "string" ||
+    value.cargoPackage !== nativeCrateName ||
+    !Array.isArray(value.cargoArgs) ||
+    value.cargoArgs.length === 0 ||
+    value.cargoArgs.some((argument) => typeof argument !== "string" || argument.length === 0) ||
+    JSON.stringify(value.cargoArgs) !== JSON.stringify([...schema.build.cargoArgs, value.target]) ||
+    !isRecord(cargo) ||
+    !hasExactKeys(cargo, Object.keys(schema.build.cargo)) ||
+    canonicalJson(cargo) !== canonicalJson(schema.build.cargo) ||
+    (darwinTargetArch(value.target) !== null
+      ? !validDarwinProducer(
+          value.linker,
+          value.target,
+          schema.build.darwinApple,
+          schema.fields.darwinProducer,
+          schema.fields.darwinProducerXcode,
+          schema.fields.darwinProducerSdk,
+          schema.fields.darwinProducerSignature,
+          validDigest,
+          validFile,
+        )
+      : schema.build.windowsMsvc.targets[value.target] === undefined
+        ? canonicalJson(value.linker) !==
+          canonicalJson(
+            schema.build.cargo.gnuTargetConfigurations?.[value.target] ??
+              schema.build.cargo.targetConfigurations?.[value.target] ??
+              null,
+          )
+        : !isRecord(value.linker) ||
+          !validWindowsProducer(
+            value.linker,
+            value.target,
+            schema.build.windowsMsvc,
+            schema.fields.windowsProducer,
+            schema.fields.windowsProducerSignature,
+            validFile,
+          )) ||
+    !pinnedProducerToolchain(toolchain, value.target, schema, validDigest)
+  ) {
+    return null;
+  }
+  return value;
 }
 
 function versionParts(value: unknown): readonly number[] | null {

@@ -152,6 +152,18 @@ function windowsProducerPaths(configuration) {
   ].toSorted(compareOrdinal);
 }
 
+function darwinProducerDigest(files) {
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
+  return hash.digest("hex");
+}
+
+function darwinTargetArch(target) {
+  if (target === "aarch64-apple-darwin") return "arm64";
+  if (target === "x86_64-apple-darwin") return "x64";
+  return null;
+}
+
 function createBuildInputValidator(context) {
   const schema = context.provenanceSchema ?? DEFAULT_SCHEMA;
   const {
@@ -188,7 +200,76 @@ function createBuildInputValidator(context) {
       throw new Error(`native provenance ${label} cargo source is invalid`);
     }
     const windowsTarget = schema.build.windowsMsvc?.targets?.[build.target];
-    if (windowsTarget === undefined) {
+    const darwinArch = darwinTargetArch(build.target);
+    if (darwinArch !== null) {
+      const configuration = schema.build.darwinApple;
+      const linker = assertExactKeys(
+        build.linker,
+        schema.fields.darwinProducer,
+        `${label} Darwin producer`,
+      );
+      const xcode = assertExactKeys(
+        linker.xcode,
+        schema.fields.darwinProducerXcode,
+        `${label} Darwin Xcode identity`,
+      );
+      const sdk = assertExactKeys(
+        linker.sdk,
+        schema.fields.darwinProducerSdk,
+        `${label} Darwin SDK identity`,
+      );
+      if (
+        configuration === undefined ||
+        linker.kind !== "apple-clang" ||
+        linker.targetArch !== darwinArch ||
+        (xcode.kind !== "xcode" && xcode.kind !== "command-line-tools") ||
+        typeof xcode.version !== "string" ||
+        !/^\d+(?:\.\d+){1,3}$/u.test(xcode.version) ||
+        typeof xcode.build !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(xcode.build) ||
+        sdk.name !== configuration.sdk ||
+        typeof sdk.version !== "string" ||
+        !/^\d+(?:\.\d+){1,3}$/u.test(sdk.version) ||
+        typeof sdk.build !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(sdk.build) ||
+        !Array.isArray(linker.signatures) ||
+        linker.signatures.length !== configuration.signatureFiles.length ||
+        linker.signatures.some((signature) => {
+          const record = assertExactKeys(
+            signature,
+            schema.fields.darwinProducerSignature,
+            `${label} Darwin producer signature`,
+          );
+          return (
+            typeof record.path !== "string" ||
+            typeof record.identifier !== "string" ||
+            record.identifier === "" ||
+            typeof record.teamIdentifier !== "string" ||
+            record.teamIdentifier === "" ||
+            typeof record.cdhash !== "string" ||
+            !/^[a-f0-9]+$/u.test(record.cdhash) ||
+            typeof record.authority !== "string" ||
+            record.authority === ""
+          );
+        }) ||
+        canonicalJson(linker.signatures.map(({ path }) => path)) !==
+          canonicalJson(configuration.signatureFiles) ||
+        !Array.isArray(linker.files)
+      ) {
+        throw new Error(`native provenance ${label} Darwin producer identity is invalid`);
+      }
+      const files = linker.files.map((file) =>
+        assertDigestRecord(file, `${label} Darwin producer file`),
+      );
+      if (
+        canonicalJson(files.map(({ path }) => path)) !==
+          canonicalJson(configuration.requiredFiles) ||
+        !SHA256_PATTERN.test(linker.sha256 ?? "") ||
+        linker.sha256 !== darwinProducerDigest(files)
+      ) {
+        throw new Error(`native provenance ${label} Darwin producer files are invalid`);
+      }
+    } else if (windowsTarget === undefined) {
       const expectedLinker =
         schema.build.cargo.gnuTargetConfigurations?.[build.target] ??
         schema.build.cargo.targetConfigurations?.[build.target] ??

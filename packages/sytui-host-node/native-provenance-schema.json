@@ -265,6 +265,18 @@
         }
       }
     },
+    "darwinApple": {
+      "sdk": "macosx",
+      "requiredFiles": [
+        "bin/clang",
+        "bin/ld",
+        "bin/nm",
+        "bin/xcrun",
+        "bin/xcode-select",
+        "sdk/SDKSettings.json"
+      ],
+      "signatureFiles": ["bin/clang", "bin/ld", "bin/nm", "bin/xcrun", "bin/xcode-select"]
+    },
     "cargoArgs": ["build", "--locked", "--package", "sytui-napi", "--target"]
   },
   "producerToolchains": {
@@ -418,6 +430,10 @@
       "sha256"
     ],
     "windowsProducerSignature": ["path", "subject", "signerSha256", "rootSha256"],
+    "darwinProducer": ["kind", "targetArch", "xcode", "sdk", "signatures", "files", "sha256"],
+    "darwinProducerXcode": ["kind", "version", "build"],
+    "darwinProducerSdk": ["name", "version", "build"],
+    "darwinProducerSignature": ["path", "identifier", "teamIdentifier", "cdhash", "authority"],
     "provenanceReproducibility": ["sourceDateEpoch", "incremental", "pathRemapPrefix", "rebuild"],
     "provenanceRebuild": ["checked", "sha256"],
     "provenanceGlibc": ["family", "baseline", "maximumRequired"],

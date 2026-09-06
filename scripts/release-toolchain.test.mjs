@@ -28,6 +28,7 @@ import {
   cargoTargetLinkerEnvironment,
 } from "../packages/sytui-host-node/scripts/build-native.mjs";
 import {
+  authenticateDarwinProducer,
   authenticateGnuProducerClosure,
   authenticateMuslLinkerClosure,
   gnuProducerToolEnvironment,
@@ -105,6 +106,91 @@ function trustedSignature(configuration) {
 function unlockedSnapshot() {
   return { assertHeld() {}, release() {} };
 }
+
+function writeDarwinProducerFixture(root, target) {
+  const configuration = NATIVE_PROVENANCE_SCHEMA.build.darwinApple;
+  const developerDir = join(root, "Developer");
+  const sdkRoot = join(developerDir, "SDKs", "MacOSX.sdk");
+  const bin = join(developerDir, "bin");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(sdkRoot, { recursive: true });
+  for (const path of [
+    join(bin, "clang"),
+    join(bin, "ld"),
+    join(bin, "nm"),
+    join(bin, "xcrun"),
+    join(bin, "xcode-select"),
+    join(bin, "xcodebuild"),
+    join(bin, "codesign"),
+  ]) {
+    writeFileSync(path, path.split("/").at(-1));
+  }
+  writeFileSync(
+    join(sdkRoot, "SDKSettings.json"),
+    JSON.stringify({ Version: "15.5", ProductBuildVersion: "24F74" }),
+  );
+  const tools = {
+    codesign: join(bin, "codesign"),
+    xcodeSelect: join(bin, "xcode-select"),
+    xcodebuild: join(bin, "xcodebuild"),
+    xcrun: join(bin, "xcrun"),
+  };
+  const paths = Object.fromEntries(
+    ["clang", "ld", "nm", "xcodebuild"].map((name) => [name, join(bin, name)]),
+  );
+  const run = (command, args) => {
+    const output = { error: undefined, status: 0, stderr: "", stdout: "" };
+    if (command === tools.xcodeSelect && args[0] === "-p") output.stdout = `${developerDir}\n`;
+    else if (command === tools.xcodebuild && args[0] === "-version")
+      output.stdout = "Xcode 16.4\nBuild version 16F6\n";
+    else if (command === tools.xcrun && args.includes("--show-sdk-path"))
+      output.stdout = `${sdkRoot}\n`;
+    else if (command === tools.xcrun && args.includes("--show-sdk-build-version"))
+      output.stdout = "24F74\n";
+    else if (command === tools.xcrun && args.includes("--find"))
+      output.stdout = `${paths[args.at(-1)] ?? join(bin, args.at(-1))}\n`;
+    else if (command === tools.codesign && args[0] === "-dv")
+      output.stderr =
+        "Identifier=com.apple.fixture\nTeamIdentifier=not set\nCDHash=0123456789abcdef\nAuthority=Software Signing\n";
+    return output;
+  };
+  return { configuration, developerDir, sdkRoot, target, tools, run };
+}
+
+void test("authenticates Apple clang, linker, Xcode, and SDK inputs before Cargo", () => {
+  const target = process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-darwin-producer-"));
+  const producerFixture = writeDarwinProducerFixture(fixture, target);
+  try {
+    assert.throws(
+      () => authenticateDarwinProducer({ target }, {}, { platform: "linux" }),
+      /requires a macOS host/u,
+    );
+    const producer = authenticateDarwinProducer(
+      { arch: target.startsWith("aarch64") ? "arm64" : "x64", target },
+      {},
+      {
+        commands: producerFixture.tools,
+        developerRoots: [realpathSync(producerFixture.developerDir)],
+        platform: "darwin",
+        run: producerFixture.run,
+      },
+    );
+    assert.ok(producer);
+    assert.equal(producer.identity.kind, "apple-clang");
+    assert.equal(producer.identity.xcode.build, "16F6");
+    assert.equal(producer.identity.sdk.build, "24F74");
+    assert.deepEqual(
+      producer.identity.files.map(({ path }) => path),
+      producerFixture.configuration.requiredFiles,
+    );
+    assert.doesNotThrow(() => producer.assertUnchanged());
+    writeFileSync(join(producerFixture.developerDir, "bin", "clang"), "tampered");
+    assert.throws(() => producer.assertUnchanged(), /changed after authentication/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
 
 void test("requires an authenticated musl linker closure before Cargo", () => {
   assert.equal(authenticateMuslLinkerClosure({ target: "x86_64-unknown-linux-gnu" }, {}), null);
@@ -230,9 +316,18 @@ void test("remaps every native producer source root and rejects leaked paths", (
     const targetRoot = join(fixture, "target root");
     const toolchainRoot = join(fixture, "toolchain root");
     const artifact = join(fixture, "artifact.node");
-    for (const path of [repositoryRoot, cargoHome, targetRoot, toolchainRoot]) {
+    const developerRoot = join(fixture, "Developer");
+    const sdkRoot = join(developerRoot, "SDKs", "MacOSX.sdk");
+    for (const path of [repositoryRoot, cargoHome, targetRoot, toolchainRoot, sdkRoot]) {
       mkdirSync(path, { recursive: true });
     }
+    const darwinProducer = {
+      developerDir: developerRoot,
+      sdkRoot,
+      clang: join(developerRoot, "usr", "bin", "clang"),
+      linker: join(developerRoot, "usr", "bin", "ld"),
+      nm: join(developerRoot, "usr", "bin", "nm"),
+    };
     const toolchain = {
       binDirectory: join(toolchainRoot, "bin"),
       rustc: join(toolchainRoot, "bin", "rustc"),
@@ -246,6 +341,10 @@ void test("remaps every native producer source root and rejects leaked paths", (
       null,
       { PATH: process.env.PATH, HOME: home, CARGO_HOME: cargoHome },
       repositoryRoot,
+      undefined,
+      undefined,
+      undefined,
+      darwinProducer,
     );
     assert.equal(Object.hasOwn(environment, "RUSTFLAGS"), false);
     const flags = environment.CARGO_ENCODED_RUSTFLAGS.split("\u001f");

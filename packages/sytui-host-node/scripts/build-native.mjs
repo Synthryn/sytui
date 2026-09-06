@@ -29,6 +29,7 @@ import * as windowsProducerTools from "../../../scripts/windows-producer.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {
   authenticateGnuProducerClosure,
+  authenticateDarwinProducer,
   authenticateMuslLinkerClosure,
   inspectNativeArtifact,
 } from "./native-producer.mjs";
@@ -220,7 +221,13 @@ export function deterministicLinkerFlags(cell) {
   return "";
 }
 
-export function cargoTargetLinkerEnvironment(cell, muslClosure, windowsProducer, gnuProducer) {
+export function cargoTargetLinkerEnvironment(
+  cell,
+  muslClosure,
+  windowsProducer,
+  gnuProducer,
+  darwinProducer,
+) {
   const name = `CARGO_TARGET_${cell.target.replaceAll("-", "_").toUpperCase()}_LINKER`;
   if (WINDOWS_MSVC_CONFIGURATION.targets[cell.target] !== undefined) {
     if (windowsProducer === null || windowsProducer === undefined) {
@@ -234,6 +241,12 @@ export function cargoTargetLinkerEnvironment(cell, muslClosure, windowsProducer,
       fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `GNU producer is missing for ${cell.target}`);
     }
     return { [name]: join(REPOSITORY_ROOT, gnuConfiguration.producer.linkerWrapper) };
+  }
+  if (cell.os === "darwin") {
+    if (darwinProducer === null || darwinProducer === undefined) {
+      fail("SYTUI_NATIVE_LINKER_UNTRUSTED", `Apple producer is missing for ${cell.target}`);
+    }
+    return { [name]: darwinProducer.clang };
   }
   const targetConfiguration = TARGET_CONFIGURATIONS[cell.target];
   if (targetConfiguration === undefined) return {};
@@ -281,6 +294,7 @@ export function nativeBuildPathRemaps(
   repositoryRoot = REPOSITORY_ROOT,
   windowsProducer,
   gnuProducer,
+  darwinProducer,
 ) {
   const cargoHome = cargoHomeDirectory(environment);
   if (cargoHome === null) {
@@ -305,6 +319,10 @@ export function nativeBuildPathRemaps(
   if (gnuProducer !== null && gnuProducer !== undefined) {
     entries.push([gnuProducer.root, "/gnu-producer"]);
   }
+  if (darwinProducer !== null && darwinProducer !== undefined) {
+    entries.push([darwinProducer.developerDir, "/apple-developer"]);
+    entries.push([darwinProducer.sdkRoot, "/apple-sdk"]);
+  }
   return [
     ...new Map(
       entries.flatMap(([path, logical]) => buildPathAliases(path).map((alias) => [alias, logical])),
@@ -324,6 +342,7 @@ export function buildEnvironment(
   windowsProducer,
   gnuProducer,
   linkAudit,
+  darwinProducer,
 ) {
   assertHermeticBuildEnvironment(inherited, repositoryRoot);
   const pathRemaps = nativeBuildPathRemaps(
@@ -334,6 +353,7 @@ export function buildEnvironment(
     repositoryRoot,
     windowsProducer,
     gnuProducer,
+    darwinProducer,
   );
   const flags = [
     ...pathRemaps.map(({ path, logical }) => `--remap-path-prefix=${path}=${logical}`),
@@ -358,6 +378,10 @@ export function buildEnvironment(
     delete environment.PATH;
     delete environment.Path;
   }
+  if (darwinProducer !== null && darwinProducer !== undefined) {
+    delete environment.PATH;
+    delete environment.Path;
+  }
   return {
     ...environment,
     ...windowsExecutableEnvironment,
@@ -371,10 +395,19 @@ export function buildEnvironment(
         ...new Set([
           toolchain.binDirectory,
           ...(gnuProducer === null || gnuProducer === undefined
-            ? typeof path === "string"
-              ? [path]
+            ? darwinProducer === null || darwinProducer === undefined
+              ? typeof path === "string"
+                ? [path]
+                : []
               : []
             : [dirname(gnuProducer.linker), dirname(gnuProducer.readelf)]),
+          ...(darwinProducer === null || darwinProducer === undefined
+            ? []
+            : [
+                dirname(darwinProducer.clang),
+                dirname(darwinProducer.linker),
+                dirname(darwinProducer.nm),
+              ]),
         ]),
       ].join(delimiter),
     RUSTC: toolchain.rustc,
@@ -386,7 +419,21 @@ export function buildEnvironment(
         }),
     SOURCE_DATE_EPOCH: inherited.SOURCE_DATE_EPOCH ?? "0",
     CARGO_ENCODED_RUSTFLAGS: encodeRustFlags(flags),
-    ...cargoTargetLinkerEnvironment(cell, muslClosure, windowsProducer, gnuProducer),
+    ...(darwinProducer === null || darwinProducer === undefined
+      ? {}
+      : {
+          CC: darwinProducer.clang,
+          CXX: darwinProducer.clang,
+          DEVELOPER_DIR: darwinProducer.developerDir,
+          SDKROOT: darwinProducer.sdkRoot,
+        }),
+    ...cargoTargetLinkerEnvironment(
+      cell,
+      muslClosure,
+      windowsProducer,
+      gnuProducer,
+      darwinProducer,
+    ),
   };
 }
 
@@ -682,8 +729,17 @@ export function assertCargoConfigurationIsHermetic(environment, repositoryRoot =
   }
 }
 
-function runCargoBuild(cell, targetRoot, toolchain, muslClosure, windowsProducer, gnuProducer) {
+function runCargoBuild(
+  cell,
+  targetRoot,
+  toolchain,
+  muslClosure,
+  windowsProducer,
+  gnuProducer,
+  darwinProducer,
+) {
   windowsProducer?.assertUnchanged();
+  darwinProducer?.assertUnchanged();
   const linkAudit = windowsProducer?.prepareLinkAudit(targetRoot);
   const args = ["build", "--locked", "--package", CONFIG.crate, "--target", cell.target];
   if (PROFILE === "release") args.push("--release");
@@ -697,6 +753,7 @@ function runCargoBuild(cell, targetRoot, toolchain, muslClosure, windowsProducer
     windowsProducer,
     gnuProducer,
     linkAudit,
+    darwinProducer,
   );
   try {
     const result = spawnSync(toolchain.cargo, args, {
@@ -710,10 +767,12 @@ function runCargoBuild(cell, targetRoot, toolchain, muslClosure, windowsProducer
       fail("SYTUI_NATIVE_BUILD_FAILED", `cargo exited with ${String(result.status)}`);
     }
     windowsProducer?.verifyLinkAudit(linkAudit, environment);
+    darwinProducer?.assertUnchanged();
   } finally {
     if (linkAudit !== undefined) rmSync(linkAudit.root, { force: true, recursive: true });
   }
   windowsProducer?.assertUnchanged();
+  darwinProducer?.assertUnchanged();
 
   const buildRoot = join(targetRoot, cell.target, PROFILE);
   const names =
@@ -750,7 +809,7 @@ export function assertNativeArtifactHasNoProducerPaths(artifactPath, pathRemaps)
   }
 }
 
-function nativeBuildInputs(cell, toolchain, windowsProducer) {
+function nativeBuildInputs(cell, toolchain, windowsProducer, darwinProducer) {
   return Object.freeze({
     producer: provenanceSchema.build.producer,
     profile: PROFILE,
@@ -765,6 +824,7 @@ function nativeBuildInputs(cell, toolchain, windowsProducer) {
       windowsProducer?.identity ??
       GNU_TARGET_CONFIGURATIONS[cell.target] ??
       TARGET_CONFIGURATIONS[cell.target] ??
+      darwinProducer?.identity ??
       null,
   });
 }
@@ -810,7 +870,15 @@ function loadCheck(artifactPath, cell) {
   return Object.freeze({ performed: true, reason: "host-cell" });
 }
 
-function verifyRebuild(cell, artifactPath, toolchain, muslClosure, windowsProducer, gnuProducer) {
+function verifyRebuild(
+  cell,
+  artifactPath,
+  toolchain,
+  muslClosure,
+  windowsProducer,
+  gnuProducer,
+  darwinProducer,
+) {
   if (!VERIFY_REPRODUCIBLE) return Object.freeze({ checked: false, sha256: null });
   const firstRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-a-"));
   const secondRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-b-"));
@@ -822,6 +890,7 @@ function verifyRebuild(cell, artifactPath, toolchain, muslClosure, windowsProduc
       muslClosure,
       windowsProducer,
       gnuProducer,
+      darwinProducer,
     );
     const second = runCargoBuild(
       cell,
@@ -830,6 +899,7 @@ function verifyRebuild(cell, artifactPath, toolchain, muslClosure, windowsProduc
       muslClosure,
       windowsProducer,
       gnuProducer,
+      darwinProducer,
     );
     const firstDigest = sha256(first);
     const secondDigest = sha256(second);
@@ -1036,6 +1106,7 @@ function runAuthenticatedBuild(cell, toolchain) {
   const targetRoot = cargoTargetRoot();
   const muslClosure = authenticateMuslLinkerClosure(cell);
   const gnuProducer = authenticateGnuProducerClosure(cell);
+  const darwinProducer = authenticateDarwinProducer(cell);
   const windowsProducer = windowsProducerTools.snapshotWindowsMsvcProducer({
     cell,
     configuration: WINDOWS_MSVC_CONFIGURATION,
@@ -1049,6 +1120,7 @@ function runAuthenticatedBuild(cell, toolchain) {
       REPOSITORY_ROOT,
       windowsProducer,
       gnuProducer,
+      darwinProducer,
     );
     const environment = buildEnvironment(
       targetRoot,
@@ -1059,6 +1131,8 @@ function runAuthenticatedBuild(cell, toolchain) {
       REPOSITORY_ROOT,
       windowsProducer,
       gnuProducer,
+      undefined,
+      darwinProducer,
     );
     const producerIdentity = verifyPinnedReleaseToolchain(toolchain, environment);
     assertProducerIdentityIsShipped(cell, producerIdentity);
@@ -1074,6 +1148,7 @@ function runAuthenticatedBuild(cell, toolchain) {
       muslClosure,
       windowsProducer,
       gnuProducer,
+      darwinProducer,
     );
     assertNativeArtifactHasNoProducerPaths(sourcePath, pathRemaps);
     const { symbol, glibc } = inspectNativeArtifact({
@@ -1081,6 +1156,7 @@ function runAuthenticatedBuild(cell, toolchain) {
       cell,
       windowsProducer,
       gnuProducer,
+      darwinProducer,
       nativeSymbol: NAPI_REGISTER_SYMBOL,
       crate: CONFIG.crate,
     });
@@ -1091,15 +1167,17 @@ function runAuthenticatedBuild(cell, toolchain) {
       muslClosure,
       windowsProducer,
       gnuProducer,
+      darwinProducer,
     );
     authenticateMuslLinkerClosure(cell);
     authenticateGnuProducerClosure(cell);
+    darwinProducer?.assertUnchanged();
     windowsProducer?.assertUnchanged();
     assertPinnedReleaseToolchainUnchanged(toolchain);
     mkdirSync(dirname(destination), { recursive: true });
     copyFileSync(sourcePath, destination);
     const load = loadCheck(destination, cell);
-    const buildInputs = nativeBuildInputs(cell, producerIdentity, windowsProducer);
+    const buildInputs = nativeBuildInputs(cell, producerIdentity, windowsProducer, darwinProducer);
     writeMetadata(cell, destination, symbol, rebuild, load, buildInputs, toolchain, glibc);
     const attestationPath = join(PACKAGE_ROOT, cell.attestation);
     createNativeArtifactAttestation({
@@ -1122,6 +1200,7 @@ function runAuthenticatedBuild(cell, toolchain) {
     return Object.freeze({ cell: cell.id, artifact: destination, sha256: sha256(destination) });
   } finally {
     windowsProducer?.cleanup();
+    darwinProducer?.cleanup();
   }
 }
 

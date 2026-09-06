@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -114,6 +115,33 @@ function gnuLinkerConfiguration(target: string): Record<string, unknown> {
   return cloneRecord(configurations[target]);
 }
 
+function darwinLinkerConfiguration(target: string): Record<string, unknown> {
+  const configuration = NATIVE_PROVENANCE_SCHEMA.build.darwinApple;
+  const targetArch = target === "aarch64-apple-darwin" ? "arm64" : "x64";
+  const files = configuration.requiredFiles.map((path) => ({
+    path,
+    sha256: "a".repeat(64),
+    bytes: 1,
+  }));
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file.path}\0${file.sha256}\0${String(file.bytes)}\0`);
+  return {
+    kind: "apple-clang",
+    targetArch,
+    xcode: { kind: "xcode", version: "16.4", build: "16F6" },
+    sdk: { name: configuration.sdk, version: "15.5", build: "24F74" },
+    signatures: configuration.signatureFiles.map((path) => ({
+      path,
+      identifier: "com.apple.fixture",
+      teamIdentifier: "not set",
+      cdhash: "b".repeat(40),
+      authority: "Software Signing",
+    })),
+    files,
+    sha256: hash.digest("hex"),
+  };
+}
+
 function validAttestationFixture(): Record<string, unknown> {
   const source = Object.fromEntries(
     Object.entries(NATIVE_PROVENANCE_SCHEMA.paths.attestationSource).map(([field, path]) => [
@@ -137,7 +165,7 @@ function validAttestationFixture(): Record<string, unknown> {
     cargoArgs: [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, "aarch64-apple-darwin"],
     cargo: { ...NATIVE_PROVENANCE_SCHEMA.build.cargo },
     toolchain: producerToolchain("aarch64-apple-darwin"),
-    linker: null,
+    linker: darwinLinkerConfiguration("aarch64-apple-darwin"),
   };
   const cell = {
     id: "darwin-arm64",
