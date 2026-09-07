@@ -6,13 +6,12 @@ import {
   type ContractError,
 } from "@sytui/spec";
 
-import type { CustomPaintColor } from "./custom-paint.ts";
 import { DEFAULT_THEME, resolveThemeColor, resolveTheme } from "./style-theme.ts";
 import type { ResolvedTheme } from "./style.ts";
+import { parseTailwindColor } from "./tailwind-colors.ts";
 import {
   invalid,
   isSupportedTerminalColor,
-  parseTerminalColor,
   validateBound,
   validateColorReference,
 } from "./style-validation.ts";
@@ -36,14 +35,13 @@ export const SVG_UTILITY_PROPERTIES = Object.freeze([
 export type SvgUtilityProperty = (typeof SVG_UTILITY_PROPERTIES)[number];
 
 /**
- * The current PaintIR path payload has a fill but no SVG DOM or stroke model.
  * Keep this reason stable so unsupported family diagnostics can be consumed by
  * build tooling without pretending that a browser SVG renderer exists.
  */
 export const SVG_UNSUPPORTED_REASON =
-  "SVG presentation has no current StyleIR/PaintIR route; custom paint supports filled paths only.";
+  "SVG presentation has no current StyleIR/PaintIR style-attachment route for existing geometry.";
 export const SVG_UNSUPPORTED_REMEDY =
-  "Use a supported terminal paint utility or construct a custom-paint path explicitly.";
+  "Use a supported terminal paint utility or attach custom paint to explicit geometry.";
 export const SVG_UNSUPPORTED_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY" as const;
 
 /** Arbitrary Tailwind values are source data, not browser CSS declarations. */
@@ -56,7 +54,6 @@ export type SvgUtilityValue =
       readonly kind: "color";
       readonly authored: string;
       readonly resolved: string;
-      readonly customPaint: CustomPaintColor | null;
     }>
   | Readonly<{ readonly kind: "width"; readonly value: number | string }>
   | Readonly<{ readonly kind: "opacity"; readonly value: number }>
@@ -77,18 +74,11 @@ export interface ParsedSvgUtility {
   readonly value: SvgUtilityValue;
 }
 
-export type SvgUtilityClassification =
-  | Readonly<{
-      readonly kind: "custom-paint-fill";
-      readonly parsed: ParsedSvgUtility;
-      readonly target: "custom-paint-path-fill";
-      readonly color: CustomPaintColor;
-    }>
-  | Readonly<{
-      readonly kind: "unsupported";
-      readonly parsed: ParsedSvgUtility;
-      readonly diagnostic: SvgUtilityDiagnostic;
-    }>;
+export type SvgUtilityClassification = Readonly<{
+  readonly kind: "unsupported";
+  readonly parsed: ParsedSvgUtility;
+  readonly diagnostic: SvgUtilityDiagnostic;
+}>;
 
 /**
  * The static tokens represented by the canonical SVG inventory. Pattern
@@ -132,9 +122,9 @@ export function validateSvgUtility(
 }
 
 /**
- * Resolve one utility to the only currently truthful vector route, or retain a
- * stable unsupported-property diagnostic. Unknown utility families return null
- * so the coordinator can offer the token to another family.
+ * Resolve one utility to a stable unsupported-property diagnostic. Unknown
+ * utility families return null so the coordinator can offer the token to
+ * another family.
  */
 export function classifySvgUtility(
   token: string,
@@ -142,15 +132,6 @@ export function classifySvgUtility(
 ): SvgUtilityClassification | null {
   const parsed = parseSvgUtility(token, theme);
   if (parsed === null) return null;
-  const customPaint = parsed.value.kind === "color" ? parsed.value.customPaint : null;
-  if (parsed.property === "fill" && customPaint !== null) {
-    return Object.freeze({
-      color: customPaint,
-      kind: "custom-paint-fill",
-      parsed,
-      target: "custom-paint-path-fill",
-    });
-  }
   return Object.freeze({
     diagnostic: unsupportedDiagnostic(parsed),
     kind: "unsupported",
@@ -173,10 +154,7 @@ export function resolveSvgUtility(
       "SYTUI_STYLE_UNKNOWN_UTILITY",
     );
   }
-  if (classified.kind === "unsupported") {
-    return Object.freeze({ ok: false, error: diagnosticError(classified.diagnostic) });
-  }
-  return Object.freeze({ ok: true, value: classified });
+  return Object.freeze({ ok: false, error: diagnosticError(classified.diagnostic) });
 }
 
 /** Expose the stable unsupported diagnostic without constructing a ContractResult. */
@@ -231,9 +209,6 @@ function parsePaintValue(
 ): SvgUtilityValue {
   if (raw === "none") return Object.freeze({ kind: "none" });
   if (raw === "current") return Object.freeze({ kind: "current-color" });
-  if (raw === "inherit" || raw === "transparent") {
-    return Object.freeze({ kind: "arbitrary", value: raw });
-  }
 
   const arbitrary = unwrapArbitrary(raw, property, token);
   if (arbitrary !== null) {
@@ -242,6 +217,9 @@ function parsePaintValue(
     }
     const known = tryColor(arbitrary, theme);
     if (known !== null) return known;
+    if (looksMalformedColor(arbitrary)) {
+      invalid("a bounded Tailwind or theme color value", `${token}=${arbitrary}`);
+    }
     return Object.freeze({ kind: "arbitrary", value: arbitrary });
   }
 
@@ -260,6 +238,10 @@ function parsePaintValue(
 function tryColor(value: string, theme: ResolvedTheme): SvgUtilityValue | null {
   if (value === "current") return Object.freeze({ kind: "current-color" });
   if (value === "none") return Object.freeze({ kind: "none" });
+  const tailwind = parseTailwindColor(value);
+  if (tailwind !== null) {
+    return Object.freeze({ authored: value, kind: "color", resolved: value });
+  }
   if (
     !isSupportedTerminalColor(value) &&
     !Object.hasOwn(theme.tokens, value) &&
@@ -273,12 +255,14 @@ function tryColor(value: string, theme: ResolvedTheme): SvgUtilityValue | null {
     }
   }
   const resolved = resolveThemeColor(value, theme, "truecolor");
-  const parsed = parseTerminalColor(resolved);
-  const customPaint =
-    parsed?.kind === "truecolor"
-      ? Object.freeze({ red: parsed.red, green: parsed.green, blue: parsed.blue, alpha: 255 })
-      : null;
-  return Object.freeze({ authored: value, customPaint, kind: "color", resolved });
+  return Object.freeze({ authored: value, kind: "color", resolved });
+}
+
+function looksMalformedColor(value: string): boolean {
+  return (
+    /^(?:#|var\(|(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color-mix)\()/iu.test(value) ||
+    /^[a-z]+-\d+(?:\/|$)/iu.test(value)
+  );
 }
 
 function parseOpacity(raw: string, property: string, token: string): number {
@@ -364,7 +348,7 @@ function diagnosticError(diagnostic: SvgUtilityDiagnostic): ContractError {
       contractRevision: SYTUI_CORE_REVISION,
     }),
     expected: [
-      `a supported terminal route for SVG ${diagnostic.property} or an explicit custom-paint path`,
+      `a supported terminal route for SVG ${diagnostic.property} or an explicit geometry attachment`,
     ],
     operation: "boundary.parse",
     received: [diagnostic.utility],

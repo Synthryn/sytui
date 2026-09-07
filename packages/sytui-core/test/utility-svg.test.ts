@@ -42,15 +42,16 @@ describe("SVG utility family", () => {
     });
   });
 
-  it("uses the current custom-paint path fill route only for concrete truecolor", () => {
-    const result = classifySvgUtility("fill-brand", resolvedTheme());
+  it("uses the bounded Tailwind color parser without claiming a geometry route", () => {
+    const result = classifySvgUtility("fill-red-500/50");
+    const parsed = parseSvgUtility("fill-brand", resolvedTheme());
 
     expect(result).toMatchObject({
-      kind: "custom-paint-fill",
-      target: "custom-paint-path-fill",
-      color: { red: 10, green: 20, blue: 30, alpha: 255 },
-      parsed: { value: { kind: "color", authored: "brand", resolved: "truecolor:0a141e" } },
+      kind: "unsupported",
+      parsed: { value: { kind: "color", authored: "red-500/50", resolved: "red-500/50" } },
     });
+    expect(parsed).toMatchObject({ value: { kind: "color", authored: "brand" } });
+    expect(result).not.toMatchObject({ kind: "custom-paint-fill" });
   });
 
   it("returns stable unsupported diagnostics instead of claiming SVG DOM support", () => {
@@ -94,10 +95,13 @@ describe("SVG utility family", () => {
     const width = parseSvgUtility("stroke-[3px]");
     const opacity = parseSvgUtility("fill-opacity-[.5]");
 
-    expect(arbitrary).toMatchObject({ value: { kind: "arbitrary", value: "var(--brand)" } });
+    expect(arbitrary).toMatchObject({
+      value: { kind: "color", authored: "var(--brand)", resolved: "var(--brand)" },
+    });
     expect(width).toMatchObject({ value: { kind: "width", value: "3px" } });
     expect(opacity).toMatchObject({ value: { kind: "opacity", value: 0.5 } });
     expect(() => parseSvgUtility(`fill-[${"x".repeat(97)}]`)).toThrow(/=97$/u);
+    expect(() => parseSvgUtility("fill-[red-999]")).toThrow(/red-999/u);
   });
 
   it("leaves unknown utility families for the coordinator and reports admission failures", () => {
