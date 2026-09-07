@@ -1,0 +1,27 @@
+[project]
+site_name = "SyTUI"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Home" = "index.md" },
+  { "Architecture" = "architecture.md" },
+  { "Getting started" = ["getting-started/index.md"] },
+  { "Guides" = ["guides/index.md"] },
+  { "Reference" = ["reference/index.md"] },
+]
+
+[project.theme]
+variant = "modern"
+font = false
+features = [
+  "content.code.copy",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+  "search.suggest",
+]
