@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import test from "node:test";
+
+const ROOT = resolve(import.meta.dirname);
+const SITE = resolve(ROOT, "site");
+const REQUIRED = [
+  "concepts/index.md",
+  "concepts/terminal-model.md",
+  "concepts/lifecycle.md",
+  "support/index.md",
+  "support/troubleshooting.md",
+];
+
+function markdownFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = resolve(directory, entry.name);
+    return entry.isDirectory() ? markdownFiles(path) : entry.name.endsWith(".md") ? [path] : [];
+  });
+}
+
+test("ships the concepts and support pages", () => {
+  for (const relativePath of REQUIRED) {
+    assert.equal(existsSync(resolve(SITE, relativePath)), true, relativePath);
+  }
+});
+
+test("keeps site-relative Markdown links resolvable", () => {
+  const markdownLink = /\[[^\]]+\]\(([^)]+)\)/gu;
+  const broken = markdownFiles(SITE).flatMap((documentPath) => {
+    const source = readFileSync(documentPath, "utf8");
+    return [...source.matchAll(markdownLink)].flatMap((match) => {
+      const target = match[1]?.trim();
+      if (target === undefined || target.length === 0) return [];
+      if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/iu.test(target)) return [];
+      const localTarget = target.split(/[?#]/u, 1)[0];
+      if (localTarget.length === 0) return [];
+      const targetPath = resolve(dirname(documentPath), localTarget);
+      return existsSync(targetPath) ? [] : [`${documentPath} -> ${target}`];
+    });
+  });
+  assert.deepEqual(broken, []);
+});
+
+test("links the canonical support matrix from one status page", () => {
+  const source = readFileSync(resolve(SITE, "support/index.md"), "utf8");
+  const target = "../../../packages/sytui/STABILITY.md";
+  assert.equal(source.split(target).length - 1, 1);
+  assert.match(source, /private incubation alpha/u);
+  assert.match(source, /0\.0\.0` and `private: true/u);
+});
