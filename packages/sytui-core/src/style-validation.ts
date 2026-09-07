@@ -732,6 +732,7 @@ export type StyleFailureCode =
   | "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
   | "SYTUI_BOUNDARY_MALFORMED_VALUE"
   | "SYTUI_BOUNDARY_UNSAFE_NUMBER"
+  | "SYTUI_STYLE_UNSUPPORTED_PROPERTY"
   | "SYTUI_REQUIRED_FEATURE_UNAVAILABLE";
 
 export class StyleInputError extends Error {
@@ -756,6 +757,9 @@ export function canonicalStyleFailureCode(error: StyleInputError): ContractError
   if (error.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED") return "SYTUI_STYLE_LIMIT_EXCEEDED";
   if (error.code === "SYTUI_REQUIRED_FEATURE_UNAVAILABLE") {
     return "SYTUI_STYLE_UNSUPPORTED_CAPABILITY";
+  }
+  if (error.code === "SYTUI_STYLE_UNSUPPORTED_PROPERTY") {
+    return "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
   }
   const expected = typeof error.expected === "string" ? error.expected.toLowerCase() : "";
   if (expected.includes("recognized sytui utility")) return "SYTUI_STYLE_UNKNOWN_UTILITY";
