@@ -1,4 +1,6 @@
 import { types as nodeTypes } from "node:util";
+import { createHash } from "node:crypto";
+import { sha256Text } from "@sytui/spec";
 
 export const CAPTURE_PROVENANCE_SCHEMA = "sytui.capture-provenance:0.1" as const;
 export const CAPTURE_EVIDENCE_SCHEMA = CAPTURE_PROVENANCE_SCHEMA;
@@ -44,11 +46,13 @@ export interface CapturePixelGeometry {
 export interface CaptureKittyPayloadMarkers {
   readonly start: string;
   readonly end: string;
+  readonly payloadHash: string;
 }
 
 export interface CaptureGraphicsWitness {
   readonly kind: "kitty";
   readonly frame: string;
+  readonly screenshotHash: string;
 }
 
 export interface CaptureLiveness {
@@ -66,15 +70,26 @@ export interface CaptureScreenshot {
 export interface CaptureProvenance {
   readonly schema: typeof CAPTURE_PROVENANCE_SCHEMA;
   readonly renderRoute: CaptureRenderRoute;
+  readonly screenshotHash: string;
   readonly screenshot: CaptureScreenshot;
   readonly environment: CaptureEnvironment;
   readonly terminal: CaptureTerminal;
   readonly mux: CaptureMux;
   readonly actualSgrDepth: CaptureSgrDepth;
   readonly liveness: CaptureLiveness;
+  readonly rawKittyPayloadHash?: string;
   readonly pixelGeometry?: CapturePixelGeometry;
   readonly graphicsWitness?: CaptureGraphicsWitness;
   readonly rawKittyPayloadMarkers?: CaptureKittyPayloadMarkers;
+}
+
+export interface SyntheticCaptureProvenance {
+  readonly schema: typeof CAPTURE_PROVENANCE_SCHEMA;
+  readonly renderRoute: "synthetic";
+  readonly screenshotHash: string;
+  readonly rawKittyPayloadHash: null;
+  readonly graphicsWitnessHash: null;
+  readonly cellGeometry: CaptureCellGeometry;
 }
 
 export type CaptureEvidence = CaptureProvenance;
@@ -99,7 +114,11 @@ export class CaptureProvenanceValidationError extends Error {
  */
 export function validateCaptureProvenance(value: unknown): CaptureProvenance {
   const record = readRecord(value, "capture");
+  if (record.schema !== CAPTURE_PROVENANCE_SCHEMA) {
+    invalid("schema", `must equal ${CAPTURE_PROVENANCE_SCHEMA}`);
+  }
   const renderRoute = readRoute(record.renderRoute);
+  const screenshotHash = readSha256(record.screenshotHash, "screenshotHash");
   const screenshot = readScreenshot(record.screenshot, renderRoute);
   const environment = readEnvironment(record.environment);
   const terminal = readTerminal(record.terminal);
@@ -108,8 +127,12 @@ export function validateCaptureProvenance(value: unknown): CaptureProvenance {
   const liveness = readLiveness(record.liveness);
   const pixelGeometry =
     screenshot.kind === "pixel" ? readPixelGeometry(record.pixelGeometry) : undefined;
-  const graphicsWitness = optionalGraphicsWitness(record.graphicsWitness);
+  const graphicsWitness = optionalGraphicsWitness(record.graphicsWitness, screenshotHash);
   const rawKittyPayloadMarkers = optionalKittyMarkers(record.rawKittyPayloadMarkers);
+  const rawKittyPayloadHash =
+    record.rawKittyPayloadHash === undefined
+      ? undefined
+      : readSha256(record.rawKittyPayloadHash, "rawKittyPayloadHash");
 
   if (environment.NO_COLOR && actualSgrDepth !== "none") {
     invalid("actualSgrDepth", "NO_COLOR captures must report none");
@@ -125,11 +148,20 @@ export function validateCaptureProvenance(value: unknown): CaptureProvenance {
     if (rawKittyPayloadMarkers === undefined) {
       invalid("rawKittyPayloadMarkers", "kitty-rich requires raw Kitty markers");
     }
+    if (rawKittyPayloadHash === undefined) {
+      invalid("rawKittyPayloadHash", "kitty-rich requires a raw payload hash");
+    }
+    if (rawKittyPayloadHash !== rawKittyPayloadMarkers.payloadHash) {
+      invalid("rawKittyPayloadHash", "must match rawKittyPayloadMarkers.payloadHash");
+    }
     if (mux.name === "tmux" && !mux.passthrough) {
       invalid("mux.passthrough", "tmux Kitty claims require passthrough evidence");
     }
     if (mux.name === "tmux" && mux.passthroughEvidence === null) {
       invalid("mux.passthroughEvidence", "tmux Kitty claims require passthrough evidence");
+    }
+    if (mux.name === "tmux" && !isSha256(mux.passthroughEvidence)) {
+      invalid("mux.passthroughEvidence", "tmux Kitty claims require a verifiable evidence hash");
     }
     if (hasFreezeFullChrome(screenshot)) {
       invalid("screenshot.chrome", "Freeze -c full chrome is not physical evidence");
@@ -144,10 +176,47 @@ export function validateCaptureProvenance(value: unknown): CaptureProvenance {
     mux,
     ...(pixelGeometry === undefined ? {} : { pixelGeometry }),
     ...(rawKittyPayloadMarkers === undefined ? {} : { rawKittyPayloadMarkers }),
+    ...(rawKittyPayloadHash === undefined ? {} : { rawKittyPayloadHash }),
     renderRoute,
     schema: CAPTURE_PROVENANCE_SCHEMA,
+    screenshotHash,
     screenshot,
     terminal,
+  });
+}
+
+/** Hash raw terminal bytes without lossy text decoding. */
+export function hashCaptureBytes(value: Uint8Array): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+/** Derive Kitty framing markers and a byte hash from one raw output buffer. */
+export function createKittyPayloadMarkers(value: Uint8Array): CaptureKittyPayloadMarkers {
+  const raw = new TextDecoder("utf-8", { fatal: true }).decode(value);
+  const start = "\u001b_G";
+  const end = "\u001b\\";
+  if (!raw.includes(start) || !raw.includes(end)) {
+    invalid("rawKittyPayload", "must contain Kitty start and end markers");
+  }
+  return Object.freeze({ end, payloadHash: hashCaptureBytes(value), start });
+}
+
+/** Provenance emitted by the deterministic diagnostic PNG producer. */
+export function createSyntheticCaptureProvenance(
+  base64: string,
+  cellWidth: number,
+  cellHeight: number,
+): SyntheticCaptureProvenance {
+  const screenshotHash = readSha256(base64Hash(base64), "screenshotHash");
+  const width = readPositiveNumber(cellWidth, "cellGeometry.width");
+  const height = readPositiveNumber(cellHeight, "cellGeometry.height");
+  return Object.freeze({
+    cellGeometry: Object.freeze({ height, width }),
+    graphicsWitnessHash: null,
+    rawKittyPayloadHash: null,
+    renderRoute: "synthetic",
+    schema: CAPTURE_PROVENANCE_SCHEMA,
+    screenshotHash,
   });
 }
 
@@ -156,9 +225,70 @@ export function assertCaptureProvenance(value: unknown): asserts value is Captur
   validateCaptureProvenance(value);
 }
 
-export const validateCaptureEvidence = validateCaptureProvenance;
-export const assertCaptureEvidence = assertCaptureProvenance;
+export function validateCaptureEvidence(
+  value: unknown,
+): CaptureProvenance | SyntheticCaptureProvenance {
+  const record = readRecord(value, "capture");
+  if (record.kind === "png" && record.provenance !== undefined) {
+    return validateSyntheticCapture(record);
+  }
+  return validateCaptureProvenance(value);
+}
+
+export function assertCaptureEvidence(
+  value: unknown,
+): asserts value is CaptureProvenance | SyntheticCaptureProvenance {
+  validateCaptureEvidence(value);
+}
+
 export { CaptureProvenanceValidationError as CaptureEvidenceValidationError };
+
+function validateSyntheticCapture(
+  record: Readonly<Record<string, unknown>>,
+): SyntheticCaptureProvenance {
+  if (record.schema !== "sytui.visual-capture:0.1") {
+    invalid("schema", "must equal sytui.visual-capture:0.1");
+  }
+  const base64 = readText(record.base64, "base64");
+  const artifactHash = readSha256(record.artifactHash, "artifactHash");
+  if (sha256Text(base64) !== artifactHash) invalid("artifactHash", "must match base64");
+  if (record.renderRoute !== "synthetic") {
+    invalid("renderRoute", "diagnostic PNGs must be labeled synthetic");
+  }
+  const provenance = readSyntheticProvenance(record.provenance);
+  if (provenance.screenshotHash !== artifactHash) {
+    invalid("provenance.screenshotHash", "must match artifactHash");
+  }
+  return provenance;
+}
+
+function readSyntheticProvenance(value: unknown): SyntheticCaptureProvenance {
+  const record = readRecord(value, "provenance");
+  if (record.schema !== CAPTURE_PROVENANCE_SCHEMA) {
+    invalid("provenance.schema", `must equal ${CAPTURE_PROVENANCE_SCHEMA}`);
+  }
+  if (record.renderRoute !== "synthetic") {
+    invalid("provenance.renderRoute", "must be synthetic");
+  }
+  const screenshotHash = readSha256(record.screenshotHash, "provenance.screenshotHash");
+  if (record.rawKittyPayloadHash !== null) {
+    invalid("provenance.rawKittyPayloadHash", "synthetic captures cannot claim Kitty bytes");
+  }
+  if (record.graphicsWitnessHash !== null) {
+    invalid("provenance.graphicsWitnessHash", "synthetic captures cannot claim graphics");
+  }
+  const cell = readRecord(record.cellGeometry, "provenance.cellGeometry");
+  const width = readPositiveNumber(cell.width, "provenance.cellGeometry.width");
+  const height = readPositiveNumber(cell.height, "provenance.cellGeometry.height");
+  return Object.freeze({
+    cellGeometry: Object.freeze({ height, width }),
+    graphicsWitnessHash: null,
+    rawKittyPayloadHash: null,
+    renderRoute: "synthetic",
+    schema: CAPTURE_PROVENANCE_SCHEMA,
+    screenshotHash,
+  });
+}
 
 function readRecord(value: unknown, field: string): Readonly<Record<string, unknown>> {
   if (!isRecord(value)) invalid(field, "must be a plain object");
@@ -221,7 +351,7 @@ function readTerminal(value: unknown): CaptureTerminal {
   const record = readRecord(value, "terminal");
   return Object.freeze({
     name: readText(record.name, "terminal.name"),
-    version: readText(record.version, "terminal.version"),
+    version: readVersion(record.version, "terminal.version"),
   });
 }
 
@@ -237,6 +367,7 @@ function readMux(value: unknown): CaptureMux {
   if (name !== "none" && (version === null || version.length === 0)) {
     invalid("mux.version", "a multiplexer version is required");
   }
+  const knownVersion = version === null ? null : readVersion(version, "mux.version");
   if (typeof record.passthrough !== "boolean") invalid("mux.passthrough", "must be boolean");
   const passthroughEvidence = record.passthroughEvidence;
   if (passthroughEvidence !== null && typeof passthroughEvidence !== "string") {
@@ -246,7 +377,7 @@ function readMux(value: unknown): CaptureMux {
     name,
     passthrough: record.passthrough,
     passthroughEvidence,
-    version,
+    version: knownVersion,
   });
 }
 
@@ -283,11 +414,22 @@ function readPixelGeometry(value: unknown): CapturePixelGeometry {
   });
 }
 
-function optionalGraphicsWitness(value: unknown): CaptureGraphicsWitness | undefined {
+function optionalGraphicsWitness(
+  value: unknown,
+  screenshotHash: string,
+): CaptureGraphicsWitness | undefined {
   if (value === undefined) return undefined;
   const record = readRecord(value, "graphicsWitness");
   if (record.kind !== "kitty") invalid("graphicsWitness.kind", "must be kitty");
-  return Object.freeze({ frame: readText(record.frame, "graphicsWitness.frame"), kind: "kitty" });
+  const witnessHash = readSha256(record.screenshotHash, "graphicsWitness.screenshotHash");
+  if (witnessHash !== screenshotHash) {
+    invalid("graphicsWitness.screenshotHash", "must match screenshotHash");
+  }
+  return Object.freeze({
+    frame: readText(record.frame, "graphicsWitness.frame"),
+    kind: "kitty",
+    screenshotHash: witnessHash,
+  });
 }
 
 function optionalKittyMarkers(value: unknown): CaptureKittyPayloadMarkers | undefined {
@@ -295,9 +437,10 @@ function optionalKittyMarkers(value: unknown): CaptureKittyPayloadMarkers | unde
   const record = readRecord(value, "rawKittyPayloadMarkers");
   const start = readText(record.start, "rawKittyPayloadMarkers.start");
   const end = readText(record.end, "rawKittyPayloadMarkers.end");
+  const payloadHash = readSha256(record.payloadHash, "rawKittyPayloadMarkers.payloadHash");
   if (!start.includes("\u001b_G")) invalid("rawKittyPayloadMarkers.start", "must include ESC_G");
   if (!end.includes("\u001b\\")) invalid("rawKittyPayloadMarkers.end", "must include ESC\\");
-  return Object.freeze({ end, start });
+  return Object.freeze({ end, payloadHash, start });
 }
 
 function hasFreezeFullChrome(screenshot: CaptureScreenshot): boolean {
@@ -308,6 +451,31 @@ function hasFreezeFullChrome(screenshot: CaptureScreenshot): boolean {
 function readText(value: unknown, field: string): string {
   if (typeof value !== "string" || value.length === 0) invalid(field, "must be non-empty text");
   return value;
+}
+
+function readSha256(value: unknown, field: string): string {
+  if (!isSha256(value)) invalid(field, "must be a SHA-256 hash");
+  return value;
+}
+
+function readVersion(value: unknown, field: string): string {
+  const version = readText(value, field);
+  if (/^(?:unknown|unavailable|none|n\/a)$/iu.test(version)) {
+    invalid(field, "must be an observed version");
+  }
+  if (!/^v?\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$/u.test(version)) {
+    invalid(field, "must be a recognized numeric version");
+  }
+  return version;
+}
+
+function isSha256(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+}
+
+function base64Hash(value: string): string {
+  if (value.length === 0) invalid("base64", "must be non-empty text");
+  return sha256Text(value);
 }
 
 function readPositiveNumber(value: unknown, field: string): number {

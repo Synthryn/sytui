@@ -1,4 +1,5 @@
 import { sha256Text, type CellFrame } from "@sytui/spec";
+import { createSyntheticCaptureProvenance } from "./capture-provenance.ts";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
 import { diagnosticContext } from "./diagnostics-shared.ts";
@@ -529,7 +530,9 @@ function encodePng(frame: CellFrame, options: DiagnosticFrameCaptureOptions): Vi
     height,
     kind: "png",
     mimeType: "image/png",
+    provenance: createSyntheticCaptureProvenance(base64, requestedCellWidth, requestedCellHeight),
     redacted: true,
+    renderRoute: "synthetic",
     schema: "sytui.visual-capture:0.1",
     truncated: truncated || boundedWidth !== width,
     width: boundedWidth,
@@ -744,11 +747,7 @@ function concatBytes(...chunks: readonly Uint8Array[]): Uint8Array {
   return output;
 }
 
-function boundedDimension(value: number, maximum: number): number {
-  if (!Number.isSafeInteger(value) || value < 0) return 0;
-  return Math.min(maximum, value);
-}
+const boundedDimension = (v: number, m: number): number =>
+  Number.isSafeInteger(v) && v >= 0 ? Math.min(m, v) : 0;
 
-function isWhitespace(value: string): boolean {
-  return value === " " || value === "\t" || value === "\n" || value === "\r";
-}
+const isWhitespace = (v: string): boolean => " \t\n\r".includes(v);

@@ -1,4 +1,5 @@
 import type { ScenarioRunnerResult } from "./types.ts";
+import type { SyntheticCaptureProvenance } from "./capture-provenance.ts";
 
 export const VISUAL_INSPECTOR_SCHEMA = "sytui.visual-inspector:0.1" as const;
 export const VISUAL_CAPTURE_SCHEMA = "sytui.visual-capture:0.1" as const;
@@ -265,6 +266,8 @@ export interface VisualPngCapture {
   readonly truncated: boolean;
   readonly redacted: true;
   readonly artifactHash: string;
+  readonly renderRoute: "synthetic";
+  readonly provenance: SyntheticCaptureProvenance;
 }
 
 export interface ReadOnlyVisualInspector {

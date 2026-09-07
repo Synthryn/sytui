@@ -42,6 +42,9 @@ export {
   CAPTURE_PROVENANCE_SCHEMA,
   CaptureEvidenceValidationError,
   CaptureProvenanceValidationError,
+  createKittyPayloadMarkers,
+  createSyntheticCaptureProvenance,
+  hashCaptureBytes,
   validateCaptureEvidence,
   validateCaptureProvenance,
 } from "./capture-provenance.ts";
@@ -61,6 +64,7 @@ export type {
   CaptureScreenshot,
   CaptureScreenshotKind,
   CaptureSgrDepth,
+  SyntheticCaptureProvenance,
   CaptureTerminal,
 } from "./capture-provenance.ts";
 export {

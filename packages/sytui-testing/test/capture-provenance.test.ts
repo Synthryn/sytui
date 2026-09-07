@@ -3,8 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   CAPTURE_PROVENANCE_SCHEMA,
   CaptureProvenanceValidationError,
+  createKittyPayloadMarkers,
+  hashCaptureBytes,
+  validateCaptureEvidence,
   validateCaptureProvenance,
 } from "../src/capture-provenance.ts";
+import { captureDiagnosticPng } from "../src/diagnostics-capture.ts";
 
 function baseCapture(overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   return {
@@ -14,6 +18,8 @@ function baseCapture(overrides: Readonly<Record<string, unknown>> = {}): Record<
     mux: { name: "none", passthrough: false, passthroughEvidence: null, version: null },
     renderRoute: "cell",
     screenshot: { kind: "cell" },
+    schema: CAPTURE_PROVENANCE_SCHEMA,
+    screenshotHash: "a".repeat(64),
     terminal: { name: "kitty", version: "0.40.1" },
     ...overrides,
   };
@@ -21,13 +27,22 @@ function baseCapture(overrides: Readonly<Record<string, unknown>> = {}): Record<
 
 function richCapture(overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   return baseCapture({
-    graphicsWitness: { frame: "frame-1", kind: "kitty" },
+    graphicsWitness: {
+      frame: "frame-1",
+      kind: "kitty",
+      screenshotHash: "a".repeat(64),
+    },
     mux: { name: "none", passthrough: false, passthroughEvidence: null, version: null },
     pixelGeometry: {
       cell: { height: 16, width: 8 },
       font: { family: "monospace", size: 13 },
     },
-    rawKittyPayloadMarkers: { end: "\u001b\\", start: "\u001b_G" },
+    rawKittyPayloadMarkers: {
+      end: "\u001b\\",
+      payloadHash: "b".repeat(64),
+      start: "\u001b_G",
+    },
+    rawKittyPayloadHash: "b".repeat(64),
     renderRoute: "kitty-rich",
     screenshot: { kind: "pixel" },
     ...overrides,
@@ -48,13 +63,33 @@ describe("capture provenance", () => {
       "graphicsWitness",
     );
     expect(() =>
+      validateCaptureProvenance(richCapture({ rawKittyPayloadHash: undefined })),
+    ).toThrow("rawKittyPayloadHash");
+    expect(() =>
       validateCaptureProvenance(richCapture({ rawKittyPayloadMarkers: undefined })),
     ).toThrow("rawKittyPayloadMarkers");
     expect(() =>
       validateCaptureProvenance(
-        richCapture({ rawKittyPayloadMarkers: { end: "\u001b\\", start: "not-kitty" } }),
+        richCapture({
+          rawKittyPayloadMarkers: {
+            end: "\u001b\\",
+            payloadHash: "b".repeat(64),
+            start: "not-kitty",
+          },
+        }),
       ),
     ).toThrow("ESC_G");
+    expect(() =>
+      validateCaptureProvenance(
+        richCapture({
+          graphicsWitness: {
+            frame: "frame-1",
+            kind: "kitty",
+            screenshotHash: "c".repeat(64),
+          },
+        }),
+      ),
+    ).toThrow("screenshotHash");
   });
 
   it("requires environment, terminal, mux, SGR, and liveness metadata", () => {
@@ -78,6 +113,35 @@ describe("capture provenance", () => {
         }),
       ),
     ).toThrow("NO_COLOR");
+  });
+
+  it("requires the exact schema and observed numeric versions", () => {
+    expect(() => validateCaptureProvenance(baseCapture({ schema: undefined }))).toThrow("schema");
+    expect(() => validateCaptureProvenance(baseCapture({ schema: "unknown" }))).toThrow("schema");
+    expect(() =>
+      validateCaptureProvenance(baseCapture({ terminal: { name: "kitty", version: "unknown" } })),
+    ).toThrow("terminal.version");
+    expect(() =>
+      validateCaptureProvenance(
+        baseCapture({
+          mux: { name: "tmux", passthrough: false, passthroughEvidence: null, version: "unknown" },
+        }),
+      ),
+    ).toThrow("mux.version");
+  });
+
+  it("hashes raw bytes without text re-encoding", () => {
+    expect(hashCaptureBytes(Uint8Array.from([0, 255, 27, 95, 71]))).toBe(
+      "9cb580820ef590611c3e5cfaef89a0fd9b3cffe1771593619ab86a9455f07801",
+    );
+    expect(createKittyPayloadMarkers(Uint8Array.from([27, 95, 71, 97, 27, 92]))).toEqual({
+      end: "\u001b\\",
+      payloadHash: "6a830a8551618cd2617ce6fd056c2e61e68dd6e051e50e58c321276b0d25a224",
+      start: "\u001b_G",
+    });
+    expect(() => createKittyPayloadMarkers(Uint8Array.from([1, 2, 3]))).toThrow(
+      "Kitty start and end",
+    );
   });
 
   it("requires font and cell geometry for pixel screenshots", () => {
@@ -127,7 +191,7 @@ describe("capture provenance", () => {
           mux: {
             name: "tmux",
             passthrough: true,
-            passthroughEvidence: "tmux passthrough observed",
+            passthroughEvidence: "b".repeat(64),
             version: "3.4",
           },
         }),
@@ -154,6 +218,41 @@ describe("capture provenance", () => {
     const code = getValidationCode(error);
     expect(code).toBe("SYTUI_CAPTURE_PROVENANCE_INVALID");
   });
+
+  it("admits real diagnostic PNG output only as synthetic evidence", () => {
+    const capture = requirePngCapture(
+      captureDiagnosticPng({
+        columns: 2,
+        rows: 1,
+        spans: [],
+        styles: [],
+      }),
+    );
+    expect(capture.renderRoute).toBe("synthetic");
+    expect(capture.provenance.schema).toBe(CAPTURE_PROVENANCE_SCHEMA);
+    expect(validateCaptureEvidence(capture)).toMatchObject({ renderRoute: "synthetic" });
+    expect(() =>
+      validateCaptureEvidence({
+        ...capture,
+        artifactHash: "0".repeat(64),
+      }),
+    ).toThrow("artifactHash");
+    expect(() =>
+      validateCaptureEvidence({
+        ...capture,
+        provenance: { ...capture.provenance, schema: "unknown" },
+      }),
+    ).toThrow("provenance.schema");
+    expect(() =>
+      validateCaptureEvidence({
+        ...capture,
+        schema: "unknown",
+      }),
+    ).toThrow("schema");
+    expect(() => validateCaptureEvidence({ ...capture, renderRoute: undefined })).toThrow(
+      "renderRoute",
+    );
+  });
 });
 
 function captureError(action: () => unknown): unknown {
@@ -168,4 +267,11 @@ function captureError(action: () => unknown): unknown {
 function getValidationCode(error: unknown): string {
   if (error instanceof CaptureProvenanceValidationError) return error.code;
   return "missing-validation-error";
+}
+
+function requirePngCapture(
+  result: ReturnType<typeof captureDiagnosticPng>,
+): NonNullable<Extract<typeof result, { readonly ok: true }>["value"]> {
+  if (!result.ok) throw new Error(`unexpected PNG capture failure: ${result.error.code}`);
+  return result.value;
 }
