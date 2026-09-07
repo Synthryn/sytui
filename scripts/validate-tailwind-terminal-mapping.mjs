@@ -26,6 +26,39 @@ export const DIAGNOSTIC_CODES = Object.freeze({
   unsupported: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
 });
 
+const ROUTE_REASONS = Object.freeze({
+  "exact-cell": "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+  "exact-rich": "StyleIR retains this namespace as a typed PaintIR intent.",
+  "approximated-cell-fallback":
+    "The bounded cell approximation is explicit; no unsupported rich route is claimed.",
+  "semantic-only": "The value changes terminal state or capability evaluation, not paint geometry.",
+  unsupported: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+});
+const DIAGNOSTIC_TEXT = Object.freeze({
+  "exact-cell": {
+    reason: "The namespace has a deterministic cell representation.",
+    remedy: "Use the mapped StyleIR value; no capability upgrade is required.",
+  },
+  "exact-rich": {
+    reason: "The namespace is retained as a typed PaintIR rich intent.",
+    remedy:
+      "Use a pixel-geometry or interactive-graphics route; provide a cell alternative when needed.",
+  },
+  "approximated-cell-fallback": {
+    reason: "Rich detail is retained where available and the cell fallback is explicit.",
+    remedy: "Accept the documented cell approximation or request a rich-capable route.",
+  },
+  "semantic-only": {
+    reason: "The namespace affects state, routing, or selection rather than terminal paint.",
+    remedy: "Bind the value to a supported state, capability, or route condition.",
+  },
+  unsupported: {
+    reason: "The namespace has no safe terminal or PaintIR representation.",
+    remedy:
+      "Replace the property with a supported terminal utility or handle the diagnostic explicitly.",
+  },
+});
+
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
@@ -58,6 +91,12 @@ function isObject(value) {
 function requireString(errors, value, path) {
   if (typeof value !== "string" || value.length === 0)
     errors.push(`${path} must be a non-empty string`);
+}
+
+function requireOptionalString(errors, value, path) {
+  if (value !== null && value !== undefined && (typeof value !== "string" || value.length === 0)) {
+    errors.push(`${path} must be null or a non-empty string`);
+  }
 }
 
 function requireStringArray(errors, value, path) {
@@ -95,43 +134,86 @@ function requireDiagnostic(errors, diagnostic, classification, path) {
   if (diagnostic.code !== DIAGNOSTIC_CODES[classification]) {
     errors.push(`${path}.code does not match ${classification}`);
   }
+  if (diagnostic.reason !== DIAGNOSTIC_TEXT[classification]?.reason) {
+    errors.push(`${path}.reason is unstable`);
+  }
+  if (diagnostic.remedy !== DIAGNOSTIC_TEXT[classification]?.remedy) {
+    errors.push(`${path}.remedy is unstable`);
+  }
 }
 
 function requireClassification(errors, value, path) {
   requireEnum(errors, value, CLASSIFICATIONS, path);
 }
 
-function validateRouteForClassification(errors, classification, route, path) {
-  if (
-    classification === "unsupported" &&
-    (route?.cell !== "diagnostic" || route?.rich !== "diagnostic")
-  ) {
-    errors.push(`${path} unsupported mappings must diagnose both routes`);
-  }
-  if (
-    classification === "semantic-only" &&
-    (route?.cell !== "semantic" || route?.rich !== "semantic")
-  ) {
-    errors.push(`${path} semantic-only mappings must use the semantic route`);
-  }
-  if (classification === "approximated-cell-fallback" && route?.cell !== "cell-fallback") {
-    errors.push(`${path} approximated mappings must use the cell-fallback route`);
-  }
-  if (classification === "exact-rich" && route?.rich !== "paintir") {
-    errors.push(`${path} exact-rich mappings must use PaintIR on the rich route`);
+function routeForClassification(classification) {
+  switch (classification) {
+    case "exact-cell":
+      return { cell: "cell", rich: "cell", reason: ROUTE_REASONS[classification] };
+    case "exact-rich":
+      return { cell: "diagnostic", rich: "paintir", reason: ROUTE_REASONS[classification] };
+    case "approximated-cell-fallback":
+      return {
+        cell: "cell-fallback",
+        rich: "diagnostic",
+        reason: ROUTE_REASONS[classification],
+      };
+    case "semantic-only":
+      return { cell: "semantic", rich: "semantic", reason: ROUTE_REASONS[classification] };
+    default:
+      return {
+        cell: "diagnostic",
+        rich: "diagnostic",
+        reason: ROUTE_REASONS.unsupported,
+      };
   }
 }
 
-function expectedCatalogClassification(entry) {
-  if (!entry) return "unsupported";
-  if (entry.access === "context-only") return "semantic-only";
-  if (entry.fallback === "cell") return "exact-cell";
-  if (entry.fallback === "enhanced-cell") return "approximated-cell-fallback";
-  return "unsupported";
+export function expectedCatalogMapping(entry) {
+  if (!entry)
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  if (entry.support === "unsupported") {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
+  if (entry.access === "context-only") {
+    return { classification: "semantic-only", route: routeForClassification("semantic-only") };
+  }
+  if (entry.cellOutcome === "direct" && entry.richOutcome === "cell") {
+    return { classification: "exact-cell", route: routeForClassification("exact-cell") };
+  }
+  if (entry.cellOutcome === "approximation") {
+    return {
+      classification: "approximated-cell-fallback",
+      route: routeForClassification("approximated-cell-fallback"),
+    };
+  }
+  if (entry.cellOutcome === "unsupported" && entry.richOutcome === "paintir") {
+    return { classification: "exact-rich", route: routeForClassification("exact-rich") };
+  }
+  return { classification: "unsupported", route: routeForClassification("unsupported") };
+}
+
+function validateRouteForClassification(errors, classification, route, path) {
+  const expected = routeForClassification(classification);
+  if (route?.cell !== expected.cell || route?.rich !== expected.rich) {
+    if (classification === "unsupported") {
+      errors.push(`${path} unsupported mappings must diagnose both routes`);
+    } else if (classification === "semantic-only") {
+      errors.push(`${path} semantic-only mappings must use the semantic route`);
+    } else if (classification === "approximated-cell-fallback") {
+      errors.push(`${path} approximated mappings must use the cell-fallback route`);
+    } else if (classification === "exact-rich") {
+      errors.push(`${path} exact-rich mappings must use PaintIR on the rich route`);
+    } else {
+      errors.push(`${path} route does not match its classification`);
+    }
+  }
+  if (route?.reason !== expected.reason) errors.push(`${path} route reason is unstable`);
 }
 
 function validateCatalogRoute(errors, mapping, catalogEntries, path) {
   const property = mapping.property;
+  requireOptionalString(errors, property, `${path}.property`);
   if (property === null || property === undefined) {
     if (mapping.classification !== "unsupported") {
       errors.push(`${path} without a StyleIR property must be unsupported`);
@@ -145,27 +227,27 @@ function validateCatalogRoute(errors, mapping, catalogEntries, path) {
     }
     return;
   }
-  const expected = expectedCatalogClassification(catalogEntry);
-  if (mapping.classification !== expected) {
+  const expected = expectedCatalogMapping(catalogEntry);
+  if (mapping.classification !== expected.classification) {
     errors.push(`${path} claims unsupported StyleIR semantics`);
   }
-  if (
-    expected === "exact-cell" &&
-    (mapping.route.cell !== "cell" || mapping.route.rich !== "cell")
-  ) {
-    errors.push(`${path} exact-cell route disagrees with StyleIR catalog`);
-  }
-  if (
-    expected === "unsupported" &&
-    (mapping.route.cell !== "diagnostic" || mapping.route.rich !== "diagnostic")
-  ) {
-    errors.push(`${path} unsupported StyleIR entry cannot claim a route`);
+  if (mapping.route?.cell !== expected.route.cell || mapping.route?.rich !== expected.route.rich) {
+    if (expected.classification === "unsupported") {
+      errors.push(`${path} unsupported StyleIR entry cannot claim a route`);
+    } else {
+      errors.push(`${path} route disagrees with StyleIR catalog`);
+    }
   }
 }
 
 function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
-  const catalogEntries = new Map(styleCatalog.entries.map((entry) => [entry.name, entry]));
-  const inventoryEntries = inventory.entries;
+  const catalogEntries = new Map(
+    (Array.isArray(styleCatalog.entries) ? styleCatalog.entries : []).map((entry) => [
+      entry.name,
+      entry,
+    ]),
+  );
+  const inventoryEntries = Array.isArray(inventory.entries) ? inventory.entries : [];
   if (!Array.isArray(manifest.entries) || manifest.entries.length !== inventoryEntries.length) {
     errors.push("entries must have one mapping per canonical inventory entry");
   } else {
@@ -183,11 +265,17 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       if (JSON.stringify(entry.tokens) !== JSON.stringify(source.tokens)) {
         errors.push(`${path}.tokens do not match the canonical inventory`);
       }
+      for (const key of ["kind", "category", "categories", "occurrences", "flags"]) {
+        if (JSON.stringify(entry[key]) !== JSON.stringify(source[key])) {
+          errors.push(`${path}.${key} does not match the canonical inventory`);
+        }
+      }
       requireString(errors, entry.label, `${path}.label`);
       requireStringArray(errors, entry.tokens, `${path}.tokens`);
       requireString(errors, entry.kind, `${path}.kind`);
       requireString(errors, entry.category, `${path}.category`);
       requireStringArray(errors, entry.categories, `${path}.categories`);
+      requireOptionalString(errors, entry.property, `${path}.property`);
       requireClassification(errors, entry.classification, `${path}.classification`);
       requireRoute(errors, entry.route, `${path}.route`);
       requireDiagnostic(errors, entry.diagnostic, entry.classification, `${path}.diagnostic`);
@@ -196,31 +284,34 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
     }
   }
 
-  const expectedNamespaces = new Map();
-  for (const page of inventory.utilityNamespaces ?? []) {
-    for (const namespace of page.namespaces ?? []) {
-      const pages = expectedNamespaces.get(namespace) ?? [];
-      pages.push(page.page);
-      expectedNamespaces.set(namespace, pages);
-    }
-  }
+  const expectedNamespaces = Array.isArray(inventory.utilityNamespaces)
+    ? inventory.utilityNamespaces
+    : [];
   if (
     !Array.isArray(manifest.utilityNamespaces) ||
-    manifest.utilityNamespaces.length !== expectedNamespaces.size
+    manifest.utilityNamespaces.length !== expectedNamespaces.length
   ) {
     errors.push("utilityNamespaces must classify each unique canonical namespace exactly once");
   } else {
     const actual = new Map();
-    for (const [index, mapping] of manifest.utilityNamespaces.entries()) {
+    for (const [index, source] of expectedNamespaces.entries()) {
+      const mapping = manifest.utilityNamespaces[index];
       const path = `utilityNamespaces[${index}]`;
+      if (!isObject(mapping)) {
+        errors.push(`${path} must be an object`);
+        continue;
+      }
       requireString(errors, mapping.namespace, `${path}.namespace`);
+      requireOptionalString(errors, mapping.property, `${path}.property`);
       if (actual.has(mapping.namespace))
         errors.push(`${path}.namespace is duplicated: ${mapping.namespace}`);
       actual.set(mapping.namespace, mapping);
-      const expectedPages = expectedNamespaces.get(mapping.namespace);
-      if (!expectedPages) errors.push(`${path}.namespace is not in the canonical inventory`);
-      else if (JSON.stringify(mapping.pages) !== JSON.stringify(expectedPages)) {
-        errors.push(`${path}.pages do not match the canonical inventory`);
+      if (
+        mapping.namespace !== source.namespace ||
+        mapping.kind !== source.kind ||
+        mapping.source !== source.source
+      ) {
+        errors.push(`${path} does not match the canonical inventory`);
       }
       requireClassification(errors, mapping.classification, `${path}.classification`);
       requireRoute(errors, mapping.route, `${path}.route`);
@@ -228,12 +319,13 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       validateRouteForClassification(errors, mapping.classification, mapping.route, path);
       validateCatalogRoute(errors, mapping, catalogEntries, path);
     }
-    for (const namespace of expectedNamespaces.keys()) {
-      if (!actual.has(namespace)) errors.push(`namespace is unclassified: ${namespace}`);
+    for (const source of expectedNamespaces) {
+      if (!actual.has(source.namespace))
+        errors.push(`namespace is unclassified: ${source.namespace}`);
     }
   }
 
-  const expectedVariants = inventory.variants ?? [];
+  const expectedVariants = Array.isArray(inventory.variants) ? inventory.variants : [];
   if (!Array.isArray(manifest.variants) || manifest.variants.length !== expectedVariants.length) {
     errors.push("variants must classify every canonical variant exactly once");
   } else {
@@ -241,10 +333,15 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
     for (const [index, source] of expectedVariants.entries()) {
       const mapping = manifest.variants[index];
       const path = `variants[${index}]`;
+      if (!isObject(mapping)) {
+        errors.push(`${path} must be an object`);
+        continue;
+      }
       if (
         mapping.name !== source.name ||
         mapping.token !== source.token ||
-        mapping.kind !== source.kind
+        mapping.kind !== source.kind ||
+        mapping.docs !== source.docs
       ) {
         errors.push(`${path} does not match the canonical inventory`);
       }
@@ -257,7 +354,7 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
     }
   }
 
-  const expectedAliases = inventory.legacyAliases ?? [];
+  const expectedAliases = Array.isArray(inventory.legacyAliases) ? inventory.legacyAliases : [];
   if (
     !Array.isArray(manifest.legacyAliases) ||
     manifest.legacyAliases.length !== expectedAliases.length
@@ -268,6 +365,10 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
     for (const [index, source] of expectedAliases.entries()) {
       const mapping = manifest.legacyAliases[index];
       const path = `legacyAliases[${index}]`;
+      if (!isObject(mapping)) {
+        errors.push(`${path} must be an object`);
+        continue;
+      }
       if (
         mapping.label !== source.label ||
         JSON.stringify(mapping.flags) !== JSON.stringify(source.flags)
@@ -289,10 +390,19 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
     errors.push("styleProperties must be a non-empty array");
     return;
   }
-  const catalogEntries = new Map(styleCatalog.entries.map((entry) => [entry.name, entry]));
+  const catalogEntries = new Map(
+    (Array.isArray(styleCatalog.entries) ? styleCatalog.entries : []).map((entry) => [
+      entry.name,
+      entry,
+    ]),
+  );
   const mapped = new Set();
   for (const [index, entry] of manifest.styleProperties.entries()) {
     const path = `styleProperties[${index}]`;
+    if (!isObject(entry)) {
+      errors.push(`${path} must be an object`);
+      continue;
+    }
     requireString(errors, entry.property, `${path}.property`);
     requireString(errors, entry.namespace, `${path}.namespace`);
     if (entry.namespace !== entry.property) errors.push(`${path}.namespace must equal property`);
@@ -311,24 +421,24 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
       if (entry.catalogFallback !== catalogEntry.fallback) {
         errors.push(`${path}.catalogFallback disagrees with StyleIR catalog`);
       }
-      const expected = expectedCatalogClassification(catalogEntry);
-      if (entry.classification !== expected)
+      const expected = expectedCatalogMapping(catalogEntry);
+      if (entry.classification !== expected.classification)
         errors.push(`${path} claims unsupported StyleIR semantics`);
-      if (
-        expected === "exact-cell" &&
-        (entry.route.cell !== "cell" || entry.route.rich !== "cell")
-      ) {
-        errors.push(`${path} exact-cell route disagrees with StyleIR catalog`);
+      if (entry.route?.cell !== expected.route.cell || entry.route?.rich !== expected.route.rich) {
+        if (expected.classification === "unsupported") {
+          errors.push(`${path} unsupported StyleIR entry cannot claim a route`);
+        } else {
+          errors.push(`${path} route disagrees with StyleIR catalog`);
+        }
       }
-      if (
-        expected === "unsupported" &&
-        (entry.route.cell !== "diagnostic" || entry.route.rich !== "diagnostic")
-      ) {
-        errors.push(`${path} unsupported StyleIR entry cannot claim a route`);
-      }
+    } else if (entry.classification !== "unsupported") {
+      errors.push(`${path} references an unknown StyleIR property with a supported route`);
     }
   }
-  for (const name of styleCatalog.idNameLock?.map((entry) => entry.name) ?? []) {
+  const catalogNames = Array.isArray(styleCatalog.idNameLock)
+    ? styleCatalog.idNameLock.map((entry) => entry.name)
+    : [];
+  for (const name of catalogNames) {
     if (!mapped.has(name)) errors.push(`style catalog property is unclassified: ${name}`);
   }
 }
@@ -343,20 +453,35 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
     errors.push("contractId is invalid");
   if (manifest.revision !== "0.2") errors.push("revision must be 0.2");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
+  if (manifest.styleCatalog !== `${styleCatalog.contractId}@${styleCatalog.revision}`)
+    errors.push("style catalog revision drifted");
   if (manifest.inventory?.path !== "spec/tailwind-compat.json")
     errors.push("inventory path is not canonical");
   if (manifest.inventory?.schemaVersion !== inventory.schemaVersion)
     errors.push("inventory schema revision drifted");
-  if (manifest.inventory?.revision !== "1.0") errors.push("inventory revision must be 1.0");
+  if (manifest.inventory?.revision !== inventory.schemaVersion)
+    errors.push("inventory revision drifted");
   if (manifest.inventory?.hashAlgorithm !== "sha256")
     errors.push('inventory hashAlgorithm must be exactly "sha256"');
   if (manifest.inventory?.digest !== inventoryDigest)
     errors.push("inventory digest does not match exact inventory bytes");
+  const inventoryCounts = {
+    entries: Array.isArray(inventory.entries) ? inventory.entries.length : 0,
+    namespaces: Array.isArray(inventory.utilityNamespaces) ? inventory.utilityNamespaces.length : 0,
+    variants: Array.isArray(inventory.variants) ? inventory.variants.length : 0,
+    aliases: Array.isArray(inventory.legacyAliases) ? inventory.legacyAliases.length : 0,
+  };
+  if (
+    !isObject(manifest.inventory?.counts) ||
+    Object.entries(inventoryCounts).some(([key, count]) => manifest.inventory.counts[key] !== count)
+  ) {
+    errors.push("inventory counts do not match the canonical inventory");
+  }
   if (manifest.mappingDigest !== createMappingDigest(manifest))
     errors.push("mappingDigest is stale or non-canonical");
   if (!Array.isArray(inventory.sources) || inventory.sources.length === 0)
     errors.push("inventory sources are missing");
-  for (const source of inventory.sources ?? []) {
+  for (const source of Array.isArray(inventory.sources) ? inventory.sources : []) {
     if (source.hashAlgorithm !== "sha256")
       errors.push(`inventory source ${source.id} must use sha256`);
   }
@@ -371,6 +496,10 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
     requireString(errors, descriptor.remedy, `classifications.${classification}.remedy`);
     if (descriptor.code !== DIAGNOSTIC_CODES[classification])
       errors.push(`classifications.${classification}.code is unstable`);
+    if (descriptor.reason !== DIAGNOSTIC_TEXT[classification].reason)
+      errors.push(`classifications.${classification}.reason is unstable`);
+    if (descriptor.remedy !== DIAGNOSTIC_TEXT[classification].remedy)
+      errors.push(`classifications.${classification}.remedy is unstable`);
   }
   validateMappedCollections(errors, manifest, inventory, styleCatalog);
   validateStyleProperties(errors, manifest, styleCatalog);

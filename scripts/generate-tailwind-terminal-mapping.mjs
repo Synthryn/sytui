@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import {
+  createMappingDigest,
+  expectedCatalogMapping,
+  INVENTORY_PATH,
+  MANIFEST_PATH,
+  STYLE_CATALOG_PATH,
+} from "./validate-tailwind-terminal-mapping.mjs";
+
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function diagnostic(classifications, classification) {
+  const descriptor = classifications[classification];
+  return { code: descriptor.code, reason: descriptor.reason, remedy: descriptor.remedy };
+}
+
+function decorate(base, property, catalogEntries, classifications) {
+  const expected = expectedCatalogMapping(property ? catalogEntries.get(property) : null);
+  return {
+    ...base,
+    property: property ?? null,
+    classification: expected.classification,
+    route: expected.route,
+    diagnostic: diagnostic(classifications, expected.classification),
+  };
+}
+
+export function reconcileMapping(template, inventory, styleCatalog, inventoryDigest) {
+  const catalogEntries = new Map(styleCatalog.entries.map((entry) => [entry.name, entry]));
+  const entries = new Map((template.entries ?? []).map((entry) => [entry.label, entry]));
+  const namespaces = new Map(
+    (template.utilityNamespaces ?? []).map((entry) => [entry.namespace, entry]),
+  );
+  const classifications = template.classifications;
+  const semanticRoute = expectedCatalogMapping({ access: "context-only" }).route;
+
+  const manifest = {
+    ...template,
+    inventory: {
+      path: "spec/tailwind-compat.json",
+      schemaVersion: inventory.schemaVersion,
+      revision: inventory.schemaVersion,
+      digest: inventoryDigest,
+      hashAlgorithm: "sha256",
+      counts: {
+        entries: inventory.entries.length,
+        namespaces: inventory.utilityNamespaces.length,
+        variants: inventory.variants.length,
+        aliases: inventory.legacyAliases.length,
+      },
+    },
+    entries: inventory.entries.map((source) =>
+      decorate(
+        { ...source, property: entries.get(source.label)?.property ?? null },
+        entries.get(source.label)?.property ?? null,
+        catalogEntries,
+        classifications,
+      ),
+    ),
+    utilityNamespaces: inventory.utilityNamespaces.map((source) => {
+      const previous = namespaces.get(source.namespace);
+      return decorate(
+        { ...source, property: previous?.property ?? null },
+        previous?.property ?? null,
+        catalogEntries,
+        classifications,
+      );
+    }),
+    variants: inventory.variants.map((source) => ({
+      ...source,
+      classification: "semantic-only",
+      route: semanticRoute,
+      diagnostic: diagnostic(classifications, "semantic-only"),
+    })),
+    legacyAliases: inventory.legacyAliases.map((source) => {
+      const expected = expectedCatalogMapping(null);
+      return {
+        ...source,
+        classification: expected.classification,
+        route: expected.route,
+        diagnostic: diagnostic(classifications, expected.classification),
+      };
+    }),
+    styleProperties: template.styleProperties.map((entry) => {
+      const expected = expectedCatalogMapping(catalogEntries.get(entry.property) ?? null);
+      return {
+        ...entry,
+        classification: expected.classification,
+        route: expected.route,
+        diagnostic: diagnostic(classifications, expected.classification),
+        catalogFallback: catalogEntries.get(entry.property)?.fallback ?? "unsupported",
+      };
+    }),
+  };
+  manifest.mappingDigest = createMappingDigest(manifest);
+  return manifest;
+}
+
+if (process.argv[1] === import.meta.filename) {
+  const inventoryBytes = readFileSync(INVENTORY_PATH);
+  const manifest = reconcileMapping(
+    readJson(MANIFEST_PATH),
+    JSON.parse(inventoryBytes),
+    readJson(STYLE_CATALOG_PATH),
+    sha256(inventoryBytes),
+  );
+  const output = `${JSON.stringify(manifest, null, 2)}\n`;
+  if (process.argv.includes("--write")) writeFileSync(MANIFEST_PATH, output);
+  else process.stdout.write(output);
+}
