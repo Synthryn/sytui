@@ -664,7 +664,7 @@ function utilityCascadeKey(parsed: ParsedStyleUtility): string {
         ? "020"
         : body.startsWith("p-")
           ? "030"
-          : body.startsWith("w-") || body.startsWith("min-w-")
+          : body.startsWith("w-") || body.startsWith("min-w-") || body.startsWith("size-")
             ? "040"
             : body.startsWith("h-") || body.startsWith("min-h-")
               ? "050"

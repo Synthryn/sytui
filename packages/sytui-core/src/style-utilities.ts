@@ -61,6 +61,23 @@ import {
 } from "./style-utility-table-replaced.ts";
 import { applyEffectsUtility, validateEffectsUtility } from "./utility-effects.ts";
 import { applySpacingUtility, validateSpacingUtility } from "./utility-spacing.ts";
+import { applyFlexGridUtility, validateFlexGridUtility } from "./utility-flex-grid.ts";
+import {
+  applySizingUtility,
+  resolveSizingUtility,
+  type SizingResolution,
+} from "./style-utility-sizing.ts";
+import {
+  parseTailwindBackgroundUtility,
+  richPaintForTailwindBackground,
+} from "./tailwind-backgrounds.ts";
+import { applyMotionUtility, validateMotionUtility } from "./utility-motion.ts";
+import { classifySvgUtility } from "./utility-svg.ts";
+import {
+  applyPseudoUtility,
+  parsePseudoUtility,
+  validatePseudoUtility,
+} from "./style-utility-pseudo.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
 const MAX_UTILITY_COUNT = 256;
@@ -71,18 +88,189 @@ interface UtilityFamily {
 }
 
 const UTILITY_FAMILIES: readonly UtilityFamily[] = [
+  // Keep overlapping namespaces in one place: pseudo content wins over
+  // alignment, flex/grid wins over display, sizing wins over cell shorthands,
+  // and Tailwind backgrounds win over semantic theme-color paint utilities.
+  { apply: applyPseudoContentUtility, validate: validatePseudoContentUtility },
+  { apply: applyFlexGridUtility, validate: validateFlexGridUtility },
+  { apply: applySizingUtilityAdapter, validate: validateSizingUtilityAdapter },
   { apply: applyLayoutPositionUtility, validate: validateLayoutPositionUtility },
   { apply: applySpacingUtility, validate: validateSpacingUtility },
   { apply: applyInteractivityUtility, validate: validateInteractivityUtility },
+  { apply: applyMotionUtilityAdapter, validate: validateMotionUtilityAdapter },
   { apply: applyTransformUtility, validate: validateTransformUtility },
+  { apply: applySvgUtility, validate: validateSvgUtility },
   { apply: applyTypographyUtility, validate: validateTypographyUtility },
   { apply: applyBorderUtility, validate: validateBorderUtility },
   { apply: applyTableReplacedUtility, validate: validateTableReplacedUtility },
   { apply: applyEffectsUtility, validate: validateEffectsUtility },
   { apply: applyLayoutUtility, validate: validateLayoutUtility },
   { apply: applyInteractionUtility, validate: validateInteractionUtility },
+  { apply: applyTailwindBackgroundUtility, validate: validateTailwindBackgroundUtility },
   { apply: applyPaintUtility, validate: validatePaintUtility },
 ];
+
+function validateSizingUtilityAdapter(utility: string, _theme: ResolvedTheme): boolean {
+  const resolution = resolveSizingUtility(utility);
+  if (resolution.kind === "unrecognized") return false;
+  if (resolution.kind !== "resolved") throw sizingFailure(resolution);
+  return true;
+}
+
+function applySizingUtilityAdapter(
+  target: MutableStyle,
+  utility: string,
+  _theme: ResolvedTheme,
+): boolean {
+  const resolution = resolveSizingUtility(utility);
+  if (resolution.kind === "unrecognized") return false;
+  if (resolution.kind !== "resolved") throw sizingFailure(resolution);
+  return applySizingUtility(target, utility);
+}
+
+function sizingFailure(resolution: SizingResolution): StyleInputError {
+  const property = resolution.property ?? "size";
+  const diagnostic = resolution.diagnostic;
+  if (diagnostic?.code === "SYTUI_THEME_UNRESOLVED") {
+    return new StyleInputError(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+      `a resolved theme ${property} sizing value`,
+      resolution.utility,
+      diagnostic.remedy,
+    );
+  }
+  if (diagnostic?.code === "SYTUI_STYLE_INVALID_VALUE") {
+    return new StyleInputError(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+      `a valid ${property} sizing value`,
+      resolution.utility,
+      diagnostic.remedy,
+    );
+  }
+  return new StyleInputError(
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    `a retained StyleIR ${property} utility`,
+    resolution.utility,
+    diagnostic?.remedy ?? "replace the sizing utility with a retained StyleIR mapping and retry",
+  );
+}
+
+function validateTailwindBackgroundUtility(utility: string, _theme: ResolvedTheme): boolean {
+  const parsed = parseTailwindBackgroundUtility(utility);
+  if (!parsed.ok) {
+    if (parsed.kind === "unrecognized") return false;
+    unsupportedStyleUtility(parsed.diagnostic.property, utility, parsed.diagnostic.remedy);
+  }
+  const paint = richPaintForTailwindBackground(parsed.value);
+  if (parsed.value.kind === "color" && paint.cellFallback.kind === "solid") return true;
+  unsupportedStyleUtility(
+    parsed.value.kind === "gradient" ? "background-gradient" : "background-color",
+    utility,
+    "replace the background with an exact terminal color or handle the diagnostic explicitly",
+  );
+}
+
+function applyTailwindBackgroundUtility(
+  target: MutableStyle,
+  utility: string,
+  _theme: ResolvedTheme,
+): boolean {
+  const parsed = parseTailwindBackgroundUtility(utility);
+  if (!parsed.ok) {
+    if (parsed.kind === "unrecognized") return false;
+    unsupportedStyleUtility(parsed.diagnostic.property, utility, parsed.diagnostic.remedy);
+  }
+  const paint = richPaintForTailwindBackground(parsed.value);
+  const fallback = paint.cellFallback;
+  if (parsed.value.kind === "color" && fallback.kind === "solid" && fallback.color !== undefined) {
+    target.paint.background = fallback.color;
+    return true;
+  }
+  unsupportedStyleUtility(
+    parsed.value.kind === "gradient" ? "background-gradient" : "background-color",
+    utility,
+    "replace the background with an exact terminal color or handle the diagnostic explicitly",
+  );
+}
+
+function validateMotionUtilityAdapter(utility: string, theme: ResolvedTheme): boolean {
+  try {
+    return validateMotionUtility(utility, theme);
+  } catch (cause: unknown) {
+    throw normalizeUnavailableUtility(cause, "motion", utility);
+  }
+}
+
+function applyMotionUtilityAdapter(
+  target: MutableStyle,
+  utility: string,
+  _theme: ResolvedTheme,
+): boolean {
+  try {
+    return applyMotionUtility(target, utility);
+  } catch (cause: unknown) {
+    throw normalizeUnavailableUtility(cause, "motion", utility);
+  }
+}
+
+function validateSvgUtility(utility: string, theme: ResolvedTheme): boolean {
+  const classified = classifySvgUtility(utility, theme);
+  if (classified === null) return false;
+  unsupportedStyleUtility(
+    `SVG ${classified.parsed.property}`,
+    utility,
+    classified.diagnostic.remedy,
+  );
+}
+
+function applySvgUtility(_target: MutableStyle, utility: string, theme: ResolvedTheme): boolean {
+  return validateSvgUtility(utility, theme);
+}
+
+function validatePseudoContentUtility(utility: string, theme: ResolvedTheme): boolean {
+  const parsed = parsePseudoUtility(utility);
+  if (parsed === undefined) return false;
+  try {
+    return validatePseudoUtility(utility, theme);
+  } catch (cause: unknown) {
+    throw normalizeUnavailableUtility(cause, `pseudo/content ${parsed.property}`, utility);
+  }
+}
+
+function applyPseudoContentUtility(
+  target: MutableStyle,
+  utility: string,
+  _theme: ResolvedTheme,
+): boolean {
+  const parsed = parsePseudoUtility(utility);
+  if (parsed === undefined) return false;
+  try {
+    return applyPseudoUtility(target, utility);
+  } catch (cause: unknown) {
+    throw normalizeUnavailableUtility(cause, `pseudo/content ${parsed.property}`, utility);
+  }
+}
+
+function unsupportedStyleUtility(property: string, utility: string, remedy: string): never {
+  throw new StyleInputError(
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    `a retained StyleIR ${property} utility`,
+    utility,
+    remedy,
+  );
+}
+
+function normalizeUnavailableUtility(cause: unknown, property: string, utility: string): unknown {
+  if (cause instanceof StyleInputError && cause.code === "SYTUI_REQUIRED_FEATURE_UNAVAILABLE") {
+    return new StyleInputError(
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      `a retained StyleIR ${property} utility`,
+      utility,
+      cause.remedy,
+    );
+  }
+  return cause;
+}
 
 export interface MutableStyle {
   readonly layout: {
