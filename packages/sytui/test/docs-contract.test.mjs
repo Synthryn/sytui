@@ -9,6 +9,7 @@ const REPOSITORY_ROOT = join(PACKAGE_ROOT, "../..");
 const TYPESCRIPT_CLI = join(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const PRODUCT_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/product-guide.ts");
 const MIGRATION_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/migration-guide.tsx");
+const GETTING_STARTED_FIXTURE = join(import.meta.dirname, "fixtures/getting-started.tsx");
 const FACADE_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui/package.json");
 const HOST_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui-host-node/package.json");
 const NATIVE_ARTIFACT_MANIFEST = join(
@@ -508,6 +509,77 @@ test("compiles the public migration guide before and after recipes", () => {
       "--verbatimModuleSyntax",
       "--isolatedModules",
       MIGRATION_GUIDE_FIXTURE,
+    ],
+    { cwd: PACKAGE_ROOT, encoding: "utf8" },
+  );
+  assert.equal(
+    result.status,
+    0,
+    [result.stdout, result.stderr].filter((output) => output.length > 0).join("\n"),
+  );
+});
+
+test("keeps the getting-started tutorial linked and compile-checked", () => {
+  const siteRoot = join(REPOSITORY_ROOT, "docs/site/getting-started");
+  const pages = [
+    "index.md",
+    "first-app.md",
+    "stateful-dashboard.md",
+    "input-and-lifecycle.md",
+    "styling.md",
+    "testing.md",
+  ].map((name) => readFileSync(join(siteRoot, name), "utf8"));
+  const index = pages[0];
+  assert.ok(index);
+  for (const heading of [
+    "## Requirements",
+    "## Install from this checkout",
+    "first-app.md",
+    "stateful-dashboard.md",
+    "input-and-lifecycle.md",
+    "styling.md",
+    "testing.md",
+  ]) {
+    assert.equal(index.includes(heading), true, `missing getting-started entry: ${heading}`);
+  }
+  for (const page of pages) {
+    assert.doesNotMatch(page, /from\s+["']@sytui\/(?!testing["'])/u);
+    for (const match of page.matchAll(/\]\(([^)#]+)(?:#[^)]+)?\)/gu)) {
+      const target = match[1];
+      assert.ok(target);
+      assert.equal(
+        existsSync(join(siteRoot, target)) ||
+          existsSync(join(REPOSITORY_ROOT, "docs/site", target)),
+        true,
+        `missing getting-started link target: ${target}`,
+      );
+    }
+  }
+
+  const result = spawnSync(
+    process.execPath,
+    [
+      TYPESCRIPT_CLI,
+      "--ignoreConfig",
+      "--noEmit",
+      "--strict",
+      "--target",
+      "ES2022",
+      "--module",
+      "ESNext",
+      "--moduleResolution",
+      "Bundler",
+      "--jsx",
+      "react-jsx",
+      "--jsxImportSource",
+      "sytui",
+      "--skipLibCheck",
+      "--allowImportingTsExtensions",
+      "--exactOptionalPropertyTypes",
+      "--noUncheckedIndexedAccess",
+      "--verbatimModuleSyntax",
+      "--isolatedModules",
+      GETTING_STARTED_FIXTURE,
     ],
     { cwd: PACKAGE_ROOT, encoding: "utf8" },
   );

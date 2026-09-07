@@ -1,32 +1,60 @@
 # Start here
 
-Use a checkout and the local packed workflow for a first run.
+Build a small terminal app from the checkout, then grow it into a stateful
+dashboard. Follow the pages in order:
+
+1. [Build your first app](first-app.md)
+2. [Add state and actions](stateful-dashboard.md)
+3. [Handle resize, input, and close](input-and-lifecycle.md)
+4. [Style the screen](styling.md)
+5. [Test behavior](testing.md)
+
+Before choosing a runtime or terminal route, check the [public boundary and
+support status](../reference/index.md). That page owns the current incubator,
+runtime, and support details.
 
 ## Requirements
 
 - Node.js `>=22 <25`
 - npm
-- A POSIX shell for the PTY smoke example
+- A POSIX shell for the PTY smoke step in [Test behavior](testing.md)
 
-## First run
+## Install from this checkout
 
-From the repository root, build the package set:
+SyTUI is consumed from local package archives in this checkout. From the
+repository root, build the package set and verify the packed facade first:
 
 ```sh
 npm run build
-```
-
-Use the minimal example on the [home page](../index.md), then read the
-package-owned `packages/sytui/docs/quickstart.md` in the checkout for the
-offline packed-consumer runbook and caller-owned lifecycle form.
-
-## Verify the local package
-
-Run the packed-consumer check rather than relying on workspace links:
-
-```sh
 npm --prefix packages/sytui run pack:check
 ```
 
-Check the [reference and support page](../reference/index.md) for the documented
-support boundary before choosing a runtime or terminal route.
+To install the complete local closure in a new app, create the app directory
+and pack each workspace package into a temporary directory:
+
+```sh
+set -eu
+export SYTUI_ROOT="$(pwd)"
+export APP_ROOT="$(mktemp -d)/hello-sytui"
+export PACK_DIR="$(mktemp -d)"
+
+node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
+
+for package in \
+  sytui-spec sytui-core sytui-controllers sytui-extension-sdk \
+  sytui-extension-host sytui-host-node sytui-jsx sytui-ui \
+  sytui-testing sytui; do
+  npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
+  (cd "$SYTUI_ROOT/packages/$package" && npm pack \
+    --ignore-scripts --pack-destination "$PACK_DIR" --silent)
+done
+
+npm --prefix "$APP_ROOT" install --offline --ignore-scripts \
+  --no-audit --no-fund --package-lock=false --no-save \
+  "$PACK_DIR"/sytui-*.tgz
+npm --prefix "$APP_ROOT" run check
+```
+
+The starter command writes a strict project to a new empty directory. The
+pages that follow show the public imports and the smallest changes needed when
+you replace the generated screen with your own app.
