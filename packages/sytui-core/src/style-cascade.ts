@@ -1,0 +1,592 @@
+import type { CssDeclaration, CssTypedDeclaration } from "@sytui/spec";
+
+const freeze = Object.freeze;
+
+/** Hard bound for one admitted cascade input. */
+export const MAX_STYLE_CASCADE_DECLARATIONS = 512;
+/** Hard bound for one selector used for specificity. */
+export const MAX_STYLE_CASCADE_SELECTOR_BYTES = 4_096;
+
+export const STYLE_CASCADE_ORIGINS = ["ua", "theme", "component", "utility", "inline"] as const;
+export type StyleCascadeOrigin = (typeof STYLE_CASCADE_ORIGINS)[number];
+/** Layers are named origins in the terminal style model. */
+export type StyleCascadeLayer = StyleCascadeOrigin;
+
+/** CSS specificity, ordered from IDs to type selectors. */
+export interface StyleSpecificity {
+  readonly id: number;
+  readonly classLike: number;
+  readonly type: number;
+}
+
+export const ZERO_STYLE_SPECIFICITY: StyleSpecificity = freeze({ id: 0, classLike: 0, type: 0 });
+
+/** Initial/inheritance metadata needed to resolve CSS-wide keywords. */
+export interface StyleCascadePropertyMetadata {
+  readonly initial?: unknown;
+  readonly initialValue?: unknown;
+  readonly inherited?: boolean;
+  readonly inheritance?: "inherited" | "not-inherited";
+}
+
+/** A declaration admitted by the bounded CSS AST or a typed style source. */
+export interface StyleCascadeDeclaration {
+  readonly property: string;
+  readonly value: unknown;
+  readonly important?: boolean;
+  readonly origin?: StyleCascadeOrigin;
+  readonly layer?: StyleCascadeLayer;
+  readonly selector?: string;
+  readonly specificity?: StyleSpecificity | readonly [number, number, number];
+  readonly order?: number;
+  readonly sourceOrder?: number;
+}
+
+/** A matched rule. Matching is intentionally owned by the caller. */
+export interface StyleCascadeRule {
+  readonly selector?: string;
+  readonly declarations: readonly (
+    | StyleCascadeDeclaration
+    | CssDeclaration
+    | CssTypedDeclaration
+  )[];
+  readonly origin?: StyleCascadeOrigin;
+  readonly layer?: StyleCascadeLayer;
+  readonly order?: number;
+  readonly sourceOrder?: number;
+}
+
+export interface ResolvedStyleDeclaration extends StyleCascadeDeclaration {
+  readonly value: unknown;
+  readonly important: boolean;
+  readonly origin: StyleCascadeOrigin;
+  readonly layer: StyleCascadeLayer;
+  readonly specificity: StyleSpecificity;
+  readonly order: number;
+}
+
+export interface StyleCascadeResult {
+  readonly declarations: readonly ResolvedStyleDeclaration[];
+  readonly values: ReadonlyMap<string, unknown>;
+  readonly get: (property: string) => ResolvedStyleDeclaration | undefined;
+}
+
+export interface StyleCascadeOptions {
+  readonly origin?: StyleCascadeOrigin;
+  readonly layer?: StyleCascadeLayer;
+  readonly parent?: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>>;
+  readonly properties?:
+    | ReadonlyMap<string, StyleCascadePropertyMetadata>
+    | Readonly<Record<string, StyleCascadePropertyMetadata>>;
+}
+
+const ORIGIN_RANK: Readonly<Record<StyleCascadeOrigin, number>> = freeze({
+  ua: 0,
+  theme: 1,
+  component: 2,
+  utility: 3,
+  inline: 4,
+});
+
+/** Existing style properties with explicit terminal inheritance semantics. */
+export const DEFAULT_STYLE_CASCADE_PROPERTIES: Readonly<
+  Record<string, StyleCascadePropertyMetadata>
+> = freeze({
+  color: freeze({ initial: "default", inherited: true }),
+  foreground: freeze({ initial: "default", inherited: true }),
+  background: freeze({ initial: "default", inherited: false }),
+  "background-color": freeze({ initial: "default", inherited: false }),
+  border: freeze({ initial: null, inherited: false }),
+  "border-color": freeze({ initial: "default", inherited: false }),
+  emphasis: freeze({ initial: freeze([]), inherited: true }),
+  direction: freeze({ initial: "column", inherited: false }),
+  width: freeze({ initial: freeze({ kind: "auto" }), inherited: false }),
+  height: freeze({ initial: freeze({ kind: "auto" }), inherited: false }),
+  gap: freeze({ initial: 0, inherited: false }),
+  padding: freeze({ initial: 0, inherited: false }),
+  overflow: freeze({ initial: "visible", inherited: false }),
+  "overflow-x": freeze({ initial: "visible", inherited: false }),
+  "overflow-y": freeze({ initial: "visible", inherited: false }),
+  "scrollbar-width": freeze({ initial: 0, inherited: false }),
+  scrollbarWidth: freeze({ initial: 0, inherited: false }),
+  minWidth: freeze({ initial: null, inherited: false }),
+  minHeight: freeze({ initial: null, inherited: false }),
+  "min-width": freeze({ initial: null, inherited: false }),
+  "min-height": freeze({ initial: null, inherited: false }),
+  "font-weight": freeze({ initial: "normal", inherited: true }),
+  "font-style": freeze({ initial: "normal", inherited: true }),
+  "line-height": freeze({ initial: "normal", inherited: true }),
+  "border-radius": freeze({ initial: 0, inherited: false }),
+  opacity: freeze({ initial: 1, inherited: false }),
+  radius: freeze({ initial: 0, inherited: false }),
+  truncate: freeze({ initial: false, inherited: false }),
+  disabled: freeze({ initial: false, inherited: false }),
+  focusable: freeze({ initial: false, inherited: false }),
+  pointerEvents: freeze({ initial: "auto", inherited: false }),
+  "pointer-events": freeze({ initial: "auto", inherited: false }),
+  glyphProfile: freeze({ initial: "unicode", inherited: true }),
+  "glyph-profile": freeze({ initial: "unicode", inherited: true }),
+});
+
+/** Return a CSS selector's bounded specificity without matching it. */
+export function selectorSpecificity(selector: string): StyleSpecificity {
+  if (typeof selector !== "string") throw new TypeError("CSS selector must be a string");
+  if (new TextEncoder().encode(selector).byteLength > MAX_STYLE_CASCADE_SELECTOR_BYTES) {
+    throw new RangeError("CSS selector exceeds its byte limit");
+  }
+  const selectors = splitSelectorList(selector);
+  if (selectors.length === 0) throw new TypeError("CSS selector must not be empty");
+  let winner = ZERO_STYLE_SPECIFICITY;
+  for (const candidate of selectors) {
+    const current = specificityForCompound(candidate);
+    if (compareSpecificity(current, winner) > 0) winner = current;
+  }
+  return freeze({ ...winner });
+}
+
+/** Alias retained for callers that use the CSS terminology. */
+export const calculateSpecificity = selectorSpecificity;
+
+export function compareSpecificity(left: StyleSpecificity, right: StyleSpecificity): number {
+  return left.id - right.id || left.classLike - right.classLike || left.type - right.type;
+}
+
+/** Resolve already-matched declarations by origin, layer, specificity, and order. */
+export function cascadeStyleDeclarations(
+  declarations: readonly (StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration)[],
+  options: StyleCascadeOptions = {},
+): StyleCascadeResult {
+  if (declarations.length > MAX_STYLE_CASCADE_DECLARATIONS) {
+    throw new RangeError("CSS declaration count exceeds its limit");
+  }
+  const candidates = declarations.map((declaration, index) =>
+    normalizeDeclaration(declaration, index, options),
+  );
+  return resolveCandidates(candidates, options);
+}
+
+/** Flatten matched rules before resolving their declarations. */
+export function cascadeStyleRules(
+  rules: readonly StyleCascadeRule[],
+  options: StyleCascadeOptions = {},
+): StyleCascadeResult {
+  const declarations: StyleCascadeDeclaration[] = [];
+  let order = 0;
+  for (const rule of rules) {
+    if (rule === null || typeof rule !== "object") {
+      throw new TypeError("CSS rule declarations must be an array");
+    }
+    const ruleDeclarations = rule.declarations;
+    const ruleOrder = rule.order ?? rule.sourceOrder ?? order;
+    for (const [declarationIndex, declaration] of ruleDeclarations.entries()) {
+      if (declarations.length >= MAX_STYLE_CASCADE_DECLARATIONS) {
+        throw new RangeError("CSS declaration count exceeds its limit");
+      }
+      declarations.push({
+        ...declaration,
+        selector: declarationSelector(declaration) ?? rule.selector,
+        origin: declarationOrigin(declaration) ?? rule.origin,
+        layer: declarationLayer(declaration) ?? rule.layer,
+        order:
+          declarationOrder(declaration) ??
+          declarationSourceOrder(declaration) ??
+          ruleOrder + declarationIndex,
+      });
+      order += 1;
+    }
+  }
+  return cascadeStyleDeclarations(declarations, options);
+}
+
+/** Resolve declarations and expose a stable property-to-value map. */
+export const resolveStyleCascade = cascadeStyleDeclarations;
+
+function resolveCandidates(
+  candidates: readonly ResolvedStyleDeclaration[],
+  options: StyleCascadeOptions,
+): StyleCascadeResult {
+  const byProperty = new Map<string, ResolvedStyleDeclaration[]>();
+  for (const candidate of candidates) {
+    const values = byProperty.get(candidate.property);
+    if (values === undefined) byProperty.set(candidate.property, [candidate]);
+    else values.push(candidate);
+  }
+  const declarations: ResolvedStyleDeclaration[] = [];
+  const values = new Map<string, unknown>();
+  for (const property of [...byProperty.keys()].toSorted(compareText)) {
+    const propertyCandidates = byProperty.get(property);
+    if (propertyCandidates === undefined) continue;
+    const winner = resolveProperty(propertyCandidates, property, options);
+    declarations.push(winner);
+    values.set(property, winner.value);
+  }
+  const frozenDeclarations = freeze(
+    declarations.toSorted((left, right) => compareText(left.property, right.property)),
+  );
+  const frozenValues = new Map(values);
+  return freeze({
+    declarations: frozenDeclarations,
+    values: frozenValues,
+    get: (property: string) =>
+      declarations.find((declaration) => declaration.property === property),
+  });
+}
+
+function resolveProperty(
+  candidates: readonly ResolvedStyleDeclaration[],
+  property: string,
+  options: StyleCascadeOptions,
+): ResolvedStyleDeclaration {
+  const sorted = candidates.toSorted(compareDeclarations).toReversed();
+  const winner = sorted[0];
+  if (winner === undefined) throw new Error("CSS cascade property had no candidates");
+  const value = resolveCssWideValue(winner, sorted, property, options);
+  return freeze({ ...winner, value });
+}
+
+function compareDeclarations(
+  left: ResolvedStyleDeclaration,
+  right: ResolvedStyleDeclaration,
+): number {
+  const important = Number(left.important) - Number(right.important);
+  if (important !== 0) return important;
+  const origin = importanceOriginRank(left) - importanceOriginRank(right);
+  if (origin !== 0) return origin;
+  const layer = ORIGIN_RANK[left.layer] - ORIGIN_RANK[right.layer];
+  if (layer !== 0) return layer;
+  const specificity = compareSpecificity(left.specificity, right.specificity);
+  return specificity || left.order - right.order;
+}
+
+function importanceOriginRank(declaration: ResolvedStyleDeclaration): number {
+  // Inline is the unlayered author origin and remains the final tie breaker.
+  // Named origin layers are still explicit, rather than depending on object or
+  // class-string insertion order.
+  return ORIGIN_RANK[declaration.origin];
+}
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function resolveCssWideValue(
+  winner: ResolvedStyleDeclaration,
+  sorted: readonly ResolvedStyleDeclaration[],
+  property: string,
+  options: StyleCascadeOptions,
+): unknown {
+  const keyword = cssWideKeyword(winner.value);
+  if (keyword === "revert") {
+    const lower = sorted.find(
+      (candidate) => ORIGIN_RANK[candidate.origin] < ORIGIN_RANK[winner.origin],
+    );
+    if (lower !== undefined) return resolveCssWideValue(lower, sorted, property, options);
+  } else if (keyword === "initial") {
+    return initialValue(property, options);
+  } else if (keyword === "inherit") {
+    return inheritedValue(property, options);
+  } else if (keyword === "unset") {
+    return metadataFor(property, options).inherited
+      ? inheritedValue(property, options)
+      : initialValue(property, options);
+  } else {
+    return winner.value;
+  }
+  return metadataFor(property, options).inherited
+    ? inheritedValue(property, options)
+    : initialValue(property, options);
+}
+
+function inheritedValue(property: string, options: StyleCascadeOptions): unknown {
+  const parent = options.parent;
+  const value = readValue(parent, property);
+  return value === undefined ? initialValue(property, options) : value;
+}
+
+function initialValue(property: string, options: StyleCascadeOptions): unknown {
+  return metadataFor(property, options).initial;
+}
+
+function metadataFor(property: string, options: StyleCascadeOptions): StyleCascadePropertyMetadata {
+  const metadata = readPropertyMetadata(options.properties, property);
+  const source = metadata ?? DEFAULT_STYLE_CASCADE_PROPERTIES[property];
+  if (source === undefined) return { initial: undefined, inherited: false };
+  return {
+    initial: source.initial !== undefined ? source.initial : source.initialValue,
+    inherited: source.inherited ?? source.inheritance === "inherited",
+  };
+}
+
+function normalizeDeclaration(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+  index: number,
+  options: StyleCascadeOptions,
+): ResolvedStyleDeclaration {
+  if (declaration === null || typeof declaration !== "object") {
+    throw new TypeError("CSS declaration must be an object");
+  }
+  const property = declaration.property.trim().toLowerCase();
+  if (property.length === 0) throw new TypeError("CSS declaration property must not be empty");
+  const raw = declarationValue(declaration);
+  const important = declaration.important === true || hasImportantSuffix(raw);
+  const value = important && typeof raw === "string" ? stripImportant(raw) : raw;
+  const origin = declarationOrigin(declaration) ?? options.origin ?? "utility";
+  const layer = declarationLayer(declaration) ?? options.layer ?? origin;
+  const selector = declarationSelector(declaration);
+  const specificity =
+    selector === undefined
+      ? normalizeSpecificity(declarationSpecificity(declaration))
+      : selectorSpecificity(selector);
+  const order = declarationOrder(declaration) ?? declarationSourceOrder(declaration) ?? index;
+  if (!Number.isSafeInteger(order) || order < 0 || order >= MAX_STYLE_CASCADE_DECLARATIONS) {
+    throw new RangeError("CSS declaration order exceeds its limit");
+  }
+  if (!isCascadeOrigin(origin) || !isCascadeOrigin(layer)) {
+    throw new TypeError("CSS declaration origin is unsupported");
+  }
+  return freeze({
+    ...declaration,
+    property,
+    value,
+    important,
+    origin,
+    layer,
+    specificity,
+    order,
+  });
+}
+
+function normalizeSpecificity(
+  specificity: StyleSpecificity | readonly [number, number, number] | undefined,
+): StyleSpecificity {
+  if (specificity === undefined) return ZERO_STYLE_SPECIFICITY;
+  if (isSpecificityTuple(specificity)) {
+    if (
+      specificity.length !== 3 ||
+      specificity.some((value) => !Number.isSafeInteger(value) || value < 0)
+    ) {
+      throw new TypeError("CSS specificity tuple is invalid");
+    }
+    return freeze({ id: specificity[0], classLike: specificity[1], type: specificity[2] });
+  }
+  if (
+    !Number.isSafeInteger(specificity.id) ||
+    !Number.isSafeInteger(specificity.classLike) ||
+    !Number.isSafeInteger(specificity.type) ||
+    specificity.id < 0 ||
+    specificity.classLike < 0 ||
+    specificity.type < 0
+  ) {
+    throw new TypeError("CSS specificity is invalid");
+  }
+  return freeze({
+    id: specificity.id,
+    classLike: specificity.classLike,
+    type: specificity.type,
+  });
+}
+
+function isSpecificityTuple(
+  value: StyleSpecificity | readonly [number, number, number] | undefined,
+): value is readonly [number, number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((entry) => Number.isSafeInteger(entry) && entry >= 0)
+  );
+}
+
+function declarationValue(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): unknown {
+  return "parsed" in declaration ? declaration.parsed : declaration.value;
+}
+
+function declarationOrigin(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): StyleCascadeOrigin | undefined {
+  return "origin" in declaration ? declaration.origin : undefined;
+}
+
+function declarationLayer(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): StyleCascadeLayer | undefined {
+  return "layer" in declaration ? declaration.layer : undefined;
+}
+
+function declarationSelector(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): string | undefined {
+  return "selector" in declaration ? declaration.selector : undefined;
+}
+
+function declarationSpecificity(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): StyleSpecificity | readonly [number, number, number] | undefined {
+  return "specificity" in declaration ? declaration.specificity : undefined;
+}
+
+function declarationOrder(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): number | undefined {
+  return "order" in declaration ? declaration.order : undefined;
+}
+
+function declarationSourceOrder(
+  declaration: StyleCascadeDeclaration | CssDeclaration | CssTypedDeclaration,
+): number | undefined {
+  return "sourceOrder" in declaration ? declaration.sourceOrder : undefined;
+}
+
+function readValue(
+  source: ReadonlyMap<string, unknown> | Readonly<Record<string, unknown>> | undefined,
+  key: string,
+): unknown {
+  if (source === undefined) return undefined;
+  if (isReadonlyMap(source)) return source.get(key);
+  return source[key];
+}
+
+function readPropertyMetadata(
+  source:
+    | ReadonlyMap<string, StyleCascadePropertyMetadata>
+    | Readonly<Record<string, StyleCascadePropertyMetadata>>
+    | undefined,
+  key: string,
+): StyleCascadePropertyMetadata | undefined {
+  if (source === undefined) return undefined;
+  if (isReadonlyMap(source)) return source.get(key);
+  return source[key];
+}
+
+function isCascadeOrigin(value: string): value is StyleCascadeOrigin {
+  return (
+    value === "ua" ||
+    value === "theme" ||
+    value === "component" ||
+    value === "utility" ||
+    value === "inline"
+  );
+}
+
+function isReadonlyMap<Value>(
+  value: ReadonlyMap<string, Value> | Readonly<Record<string, Value>>,
+): value is ReadonlyMap<string, Value> {
+  return typeof value.get === "function";
+}
+
+function cssWideKeyword(value: unknown): "initial" | "inherit" | "unset" | "revert" | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  return normalized === "initial" ||
+    normalized === "inherit" ||
+    normalized === "unset" ||
+    normalized === "revert"
+    ? normalized
+    : undefined;
+}
+
+function hasImportantSuffix(value: unknown): boolean {
+  return typeof value === "string" && /!important\s*$/iu.test(value);
+}
+
+function stripImportant(value: string): string {
+  return value.replace(/\s*!important\s*$/iu, "").trim();
+}
+
+function splitSelectorList(selector: string): readonly string[] {
+  const result: string[] = [];
+  let start = 0;
+  let depth = 0;
+  for (let index = 0; index < selector.length; index += 1) {
+    const character = selector[index];
+    if (character === "(" || character === "[" || character === "{") depth += 1;
+    else if (character === ")" || character === "]" || character === "}") depth -= 1;
+    else if (character === "," && depth === 0) {
+      const part = selector.slice(start, index).trim();
+      if (part.length > 0) result.push(part);
+      start = index + 1;
+    }
+    if (depth < 0) throw new TypeError("CSS selector delimiters are unbalanced");
+  }
+  if (depth !== 0) throw new TypeError("CSS selector delimiters are unbalanced");
+  const last = selector.slice(start).trim();
+  if (last.length > 0) result.push(last);
+  return result;
+}
+
+function specificityForCompound(selector: string): StyleSpecificity {
+  let id = 0;
+  let classLike = 0;
+  let type = 0;
+  for (let index = 0; index < selector.length; index += 1) {
+    const character = selector[index];
+    if (character === "#") {
+      id += 1;
+      index = skipIdentifier(selector, index + 1) - 1;
+    } else if (character === "." || character === "[") {
+      classLike += 1;
+      if (character === ".") index = skipIdentifier(selector, index + 1) - 1;
+      else index = skipBalanced(selector, index, "[", "]");
+    } else if (character === ":") {
+      const pseudo = selector[index + 1] === ":";
+      if (pseudo) {
+        type += 1;
+        index += 1;
+      } else {
+        const nameStart = index + 1;
+        const nameEnd = skipIdentifier(selector, nameStart);
+        const name = selector.slice(nameStart, nameEnd).toLowerCase();
+        const argumentStart = selector[nameEnd] === "(" ? nameEnd : -1;
+        const pseudoElement =
+          name === "before" || name === "after" || name === "first-line" || name === "first-letter";
+        if (pseudoElement) type += 1;
+        else if (name !== "where")
+          classLike += name === "is" || name === "not" || name === "has" ? 0 : 1;
+        if (argumentStart >= 0) {
+          const argumentEnd = skipBalanced(selector, argumentStart, "(", ")");
+          if (name === "is" || name === "not" || name === "has") {
+            const nested = selectorSpecificity(selector.slice(argumentStart + 1, argumentEnd));
+            id += nested.id;
+            classLike += nested.classLike;
+            type += nested.type;
+          }
+          index = argumentEnd;
+        } else {
+          index = Math.max(index, nameEnd - 1);
+        }
+      }
+    } else if (isTypeStart(selector, index)) {
+      type += 1;
+      index = skipIdentifier(selector, index) - 1;
+    }
+  }
+  return freeze({ id, classLike, type });
+}
+
+function isTypeStart(selector: string, index: number): boolean {
+  const character = selector[index];
+  if (character === "*" || character === "&" || character === ">" || /\s/u.test(character ?? ""))
+    return false;
+  if (!/[A-Za-z_]/u.test(character ?? "")) return false;
+  const previous = selector[index - 1];
+  return previous === undefined || /[\s>+~,]/u.test(previous);
+}
+
+function skipIdentifier(value: string, start: number): number {
+  let index = start;
+  while (index < value.length && /[A-Za-z0-9_-]/u.test(value[index] ?? "")) index += 1;
+  return index;
+}
+
+function skipBalanced(value: string, start: number, opener: string, closer: string): number {
+  let depth = 0;
+  for (let index = start; index < value.length; index += 1) {
+    if (value[index] === opener) depth += 1;
+    else if (value[index] === closer) {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  throw new TypeError("CSS selector delimiters are unbalanced");
+}

@@ -474,3 +474,27 @@ export type {
   StyleVariantRelationshipContext,
   StyleVariantStatus,
 } from "./style-variants.ts";
+export {
+  calculateSpecificity,
+  cascadeStyleDeclarations,
+  cascadeStyleRules,
+  compareSpecificity,
+  DEFAULT_STYLE_CASCADE_PROPERTIES,
+  MAX_STYLE_CASCADE_DECLARATIONS,
+  MAX_STYLE_CASCADE_SELECTOR_BYTES,
+  resolveStyleCascade,
+  selectorSpecificity,
+  STYLE_CASCADE_ORIGINS,
+  ZERO_STYLE_SPECIFICITY,
+} from "./style-cascade.ts";
+export type {
+  ResolvedStyleDeclaration,
+  StyleCascadeDeclaration,
+  StyleCascadeLayer,
+  StyleCascadeOptions,
+  StyleCascadeOrigin,
+  StyleCascadePropertyMetadata,
+  StyleCascadeResult,
+  StyleCascadeRule,
+  StyleSpecificity,
+} from "./style-cascade.ts";

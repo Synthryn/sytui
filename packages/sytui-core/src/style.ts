@@ -598,7 +598,7 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
   }
   applyAuthorStyle(mutable, input.componentVariant, "component variant");
   const utilities = expandUtilities(input.utilities, theme);
-  for (const utility of utilities) {
+  for (const utility of orderUtilityCascade(utilities)) {
     applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
   }
   applyAuthorStyle(mutable, input.style, "typed style");
@@ -618,6 +618,84 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
       style: toDeclaredStyle(lowered.ir),
     }),
   );
+}
+
+/**
+ * Utility source order is a generated stylesheet concern, not class-string
+ * insertion order. Keep equal-property candidates stable across equivalent
+ * class lists while preserving the authored order of additive emphasis.
+ */
+function orderUtilityCascade(utilities: readonly string[]): readonly string[] {
+  return utilities
+    .map((utility, index) => ({ utility, index }))
+    .toSorted((left, right) => {
+      if (isAdditiveEmphasis(left.utility) && isAdditiveEmphasis(right.utility)) {
+        return left.index - right.index;
+      }
+      return compareCascadeText(utilityCascadeKey(left.utility), utilityCascadeKey(right.utility));
+    })
+    .map(({ utility }) => utility);
+}
+
+function utilityCascadeKey(utility: string): string {
+  const parts = utility.split(":");
+  const body = parts.at(-1) ?? utility;
+  if (isAdditiveEmphasis(utility)) {
+    return `200:${body}`;
+  }
+  if (body === "truncate") return `210:${body}`;
+  if (body === "disabled") return `220:${body}`;
+  const family =
+    body === "row" || body === "col" || body === "grow"
+      ? "010"
+      : body.startsWith("gap-")
+        ? "020"
+        : body.startsWith("p-")
+          ? "030"
+          : body.startsWith("w-") || body.startsWith("min-w-")
+            ? "040"
+            : body.startsWith("h-") || body.startsWith("min-h-")
+              ? "050"
+              : body.startsWith("overflow-")
+                ? "060"
+                : body.startsWith("fg-") || body.startsWith("text-")
+                  ? "070"
+                  : body.startsWith("bg-")
+                    ? "080"
+                    : body.startsWith("border-")
+                      ? "090"
+                      : body.startsWith("opacity-") || body.startsWith("rounded-")
+                        ? "100"
+                        : "190";
+  return `${family}:${variantCascadeRank(parts)}:${body}:${utility}`;
+}
+
+function isAdditiveEmphasis(utility: string): boolean {
+  const body = utility.split(":").at(-1) ?? utility;
+  return (
+    body === "bold" ||
+    body === "dim" ||
+    body === "inverse" ||
+    body === "italic" ||
+    body === "underline"
+  );
+}
+
+function variantCascadeRank(parts: readonly string[]): string {
+  let rank = 0;
+  for (const prefix of parts) {
+    rank +=
+      prefix === "mono" || prefix === "ansi16" || prefix === "ansi256" || prefix === "truecolor"
+        ? 2
+        : prefix.startsWith("@")
+          ? 3
+          : 1;
+  }
+  return String(rank).padStart(2, "0");
+}
+
+function compareCascadeText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function createStyleState(input: Partial<StyleState> | undefined): StyleState {
