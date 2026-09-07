@@ -1,0 +1,65 @@
+# Markdown, code, and transcripts
+
+## Stream bounded output
+
+Use retained controllers for append-only output. Keep Markdown, code, and
+transcript bodies on the same terminal-native content path.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import {
+  Markdown,
+  MarkdownController,
+  Panel,
+  Transcript,
+  TranscriptController,
+  CodeBlock,
+} from "sytui/ui";
+
+const markdown = new MarkdownController();
+markdown.append("# Results\n\n");
+markdown.append("The answer is arriving in chunks.");
+
+const transcript = new TranscriptController({ maxEntries: 10_000 });
+transcript.append({
+  id: "tool-1",
+  kind: "plain",
+  role: "tool",
+  content: "running tests",
+});
+
+const view = (
+  <Panel label="output" className="col gap-1 overflow-scroll">
+    <Markdown controller={markdown} label="result" streaming />
+    <CodeBlock code="npm test" language="sh" />
+    <Transcript controller={transcript} label="activity" />
+  </Panel>
+);
+
+void view;
+```
+
+Validate content behavior headlessly, including a compact viewport and the
+stream's cleanup path:
+
+```sh
+npm --prefix examples/sytui-agent-console run test
+```
+
+`Markdown` admits headings, paragraphs, links, lists, quotes, tables, and
+fenced code. `CodeBlock` accepts bounded fenced code and an optional language
+label. `Transcript` keeps a bounded tail. Unsupported markup remains text;
+terminal control sequences never become link authority.
+
+Terminal caveats:
+
+- The source and block limits are part of the public contract. Truncation is a
+  visible state, not a claim of complete output.
+- Ordinary text remains selectable/searchable through the terminal path. A
+  future or host-promoted raster surface is not automatically terminal text.
+- Rich content does not establish desktop screen-reader or OS accessibility
+  parity; use the documented semantic projection where needed.
+
+See [Reference](../reference/index.md) for the public boundary. The detailed
+content contract is `packages/sytui/docs/product-guide.md` in the checkout.

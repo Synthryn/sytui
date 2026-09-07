@@ -2,18 +2,13 @@
 
 Use the guide that matches the task in front of you:
 
-- **Make a screen:** start with `sytui` and `sytui/ui`, then keep state and
-  actions in ordinary TypeScript.
-- **Give it a visual system:** use the documented `className` utilities and
-  semantic theme tokens for layout, spacing, colors, emphasis, focus, and
-  terminal capabilities. This is terminal styling, not browser CSS.
-- **Handle narrow terminals:** prefer semantic layout and responsive catalogue
-  components; the renderer still measures in terminal cells.
-- **Add rich content:** treat media and other rich content as optional terminal
-  features; use a documented text fallback where the contract provides one.
-- **Test behavior:** use deterministic headless tests for component and user
-  interaction behavior, then add a real PTY check when terminal lifecycle or
-  physical output is the risk.
+- **Make a screen:** start with the [responsive layout recipe](responsive-layout.md).
+- **Collect input:** use the [forms and editor recipe](forms-editor.md).
+- **Move through a product:** use [navigation and overlays](navigation-overlays.md).
+- **Show data:** use [tables and virtualization](tables-virtualization.md).
+- **Render output:** use [Markdown, code, and transcripts](markdown-code-transcript.md).
+- **Keep a visual system:** use [themes and utilities](themes-utilities.md).
+- **Prove behavior:** use the [testing recipe](testing.md).
 
 The smallest public screen uses only the facade and catalogue:
 
@@ -51,3 +46,7 @@ Choose SyTUI when a TypeScript team needs a readable terminal application with
 keyboard and pointer interaction, resize behavior, and deterministic tests. It
 fits developer tools, dashboards, and agent consoles; it is not a browser UI
 runtime or a promise of arbitrary CSS behavior.
+
+These cookbook pages are short task recipes, not a second API reference. They
+use only shipped public entrypoints and point to the package guides when a
+workflow needs limits or advanced lifecycle details.
