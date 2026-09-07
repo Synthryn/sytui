@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import { cellFallbackForPaint } from "../src/style-rich.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
+import { canonicalStyleFailureCode, StyleInputError } from "../src/style-validation.ts";
 import {
   applyEffectsUtility,
   EFFECTS_UNSUPPORTED_PROPERTY_CODE,
   effectsUtilityDiagnostic,
-  EffectsUtilityError,
   MAX_EFFECT_ARBITRARY_VALUE,
   validateEffectsUtility,
 } from "../src/utility-effects.ts";
@@ -16,6 +16,16 @@ function theme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function styleErrorCode(error: unknown): string {
+  if (!(error instanceof StyleInputError)) throw new Error("missing style error");
+  return error.code;
+}
+
+function canonicalErrorCode(error: unknown): string {
+  if (!(error instanceof StyleInputError)) throw new Error("missing style error");
+  return canonicalStyleFailureCode(error);
 }
 
 describe("effects utility family", () => {
@@ -56,7 +66,7 @@ describe("effects utility family", () => {
     expect(target.paint.shadow).toMatchObject({
       offset: { x: 0, y: 4 },
       blurRadius: 6,
-      spread: -1,
+      spread: 0,
       color: "black",
     });
 
@@ -87,21 +97,34 @@ describe("effects utility family", () => {
   it("recognizes browser-only blend, filter, and backdrop forms and reports them stably", () => {
     const unsupported = [
       "mix-blend-multiply",
-      "bg-blend-screen",
       "filter-[blur(4px)]",
       "filter",
       "blur-md",
       "blur",
       "backdrop-blur-sm",
       "backdrop-blur",
+      "backdrop-opacity-50",
+      "backdrop-opacity-[50%]",
       "backdrop-filter-none",
       "text-shadow-sm",
+      "shadow-inner",
     ];
     const target = createMutableStyle();
     for (const utility of unsupported) {
-      expect(validateEffectsUtility(utility, theme())).toBe(true);
+      expect(() => validateEffectsUtility(utility, theme())).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      let validationError: unknown;
+      try {
+        validateEffectsUtility(utility, theme());
+      } catch (error: unknown) {
+        validationError = error;
+      }
+      expect(validationError).toBeInstanceOf(StyleInputError);
+      expect(styleErrorCode(validationError)).toBe(EFFECTS_UNSUPPORTED_PROPERTY_CODE);
+      expect(canonicalErrorCode(validationError)).toBe(EFFECTS_UNSUPPORTED_PROPERTY_CODE);
       const before = JSON.stringify(target.paint);
-      expect(() => applyEffectsUtility(target, utility)).toThrow(EffectsUtilityError);
+      expect(() => applyEffectsUtility(target, utility)).toThrow(EFFECTS_UNSUPPORTED_PROPERTY_CODE);
       expect(target.paint).toMatchObject(JSON.parse(before));
       const diagnostic = effectsUtilityDiagnostic(utility);
       expect(diagnostic).toMatchObject({
@@ -112,6 +135,7 @@ describe("effects utility family", () => {
   });
 
   it("does not claim malformed or unknown effect values", () => {
+    expect(validateEffectsUtility("bg-blend-screen", theme())).toBe(false);
     expect(() => validateEffectsUtility("mix-blend-nope", theme())).toThrow(
       "SYTUI_BOUNDARY_MALFORMED_VALUE",
     );

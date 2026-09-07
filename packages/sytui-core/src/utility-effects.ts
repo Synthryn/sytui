@@ -3,7 +3,13 @@ import type { StyleShadow } from "@sytui/spec";
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { boundedOpacityPercent } from "./style-rich.ts";
-import { invalid, isSupportedTerminalColor, limit, unsafe } from "./style-validation.ts";
+import {
+  StyleInputError,
+  invalid,
+  isSupportedTerminalColor,
+  limit,
+  unsafe,
+} from "./style-validation.ts";
 import { boundedUtilityNumber, utilityValue } from "./style-utility-values.ts";
 
 /** Keep effect source values small enough to remain useful diagnostic input. */
@@ -47,15 +53,17 @@ const FILTER_FAMILIES = [
   "sepia",
 ] as const;
 
+const BACKDROP_FAMILIES = [...FILTER_FAMILIES, "opacity"] as const;
+
 const SHADOW_PRESETS: Readonly<Record<string, StyleShadow>> = Object.freeze({
   "shadow-2xs": shadow(0, 1, 2, 0),
   "shadow-xs": shadow(0, 1, 3, 0),
   "shadow-sm": shadow(0, 1, 3, 0),
   shadow: shadow(0, 1, 3, 0),
-  "shadow-md": shadow(0, 4, 6, -1),
-  "shadow-lg": shadow(0, 10, 15, -3),
-  "shadow-xl": shadow(0, 20, 25, -5),
-  "shadow-2xl": shadow(0, 25, 50, -12),
+  "shadow-md": shadow(0, 4, 6, 0),
+  "shadow-lg": shadow(0, 10, 15, 0),
+  "shadow-xl": shadow(0, 20, 25, 0),
+  "shadow-2xl": shadow(0, 25, 50, 0),
 });
 
 /** Canonical effects namespaces owned by this family. */
@@ -64,11 +72,10 @@ export const EFFECTS_UTILITY_NAMESPACES = Object.freeze([
   "shadow",
   "text-shadow",
   "mix-blend-mode",
-  "background-blend-mode",
   "filter",
   ...FILTER_FAMILIES,
   "backdrop-filter",
-  ...FILTER_FAMILIES.map((name) => `backdrop-${name}`),
+  ...BACKDROP_FAMILIES.map((name) => `backdrop-${name}`),
 ]);
 
 export type EffectsUnsupportedFamily =
@@ -85,18 +92,6 @@ export interface EffectsUtilityDiagnostic {
   readonly utility: string;
   readonly reason: string;
   readonly remedy: string;
-}
-
-/** Stable error for an effect which must not be silently dropped. */
-export class EffectsUtilityError extends Error {
-  readonly code = EFFECTS_UNSUPPORTED_PROPERTY_CODE;
-  readonly diagnostic: EffectsUtilityDiagnostic;
-
-  constructor(diagnostic: EffectsUtilityDiagnostic) {
-    super(`${diagnostic.code}: ${diagnostic.utility}`);
-    this.name = "EffectsUtilityError";
-    this.diagnostic = Object.freeze(diagnostic);
-  }
 }
 
 /** Return the stable unsupported-property record without mutating a style. */
@@ -124,30 +119,32 @@ export function validateEffectsUtility(utility: string, theme: ResolvedTheme): b
   if (Object.hasOwn(SHADOW_PRESETS, utility)) return true;
   if (utility.startsWith("shadow-")) {
     validateShadowSuffix(utility.slice("shadow-".length), theme);
+    const unsupported = unsupportedFamily(utility);
+    if (unsupported !== null) throw unsupportedEffects(unsupported, utility);
     return true;
   }
   if (utility === "shadow") return true;
 
   if (utility.startsWith("text-shadow")) {
     validateUnsupportedValue(utility, "text-shadow");
-    return true;
+    throw unsupportedEffects("text-shadow", utility);
   }
   if (utility.startsWith("inset-shadow")) {
     validateUnsupportedValue(utility, "inset-shadow");
-    return true;
+    throw unsupportedEffects("inset-shadow", utility);
   }
 
   if (isBlendUtility(utility)) {
     validateBlendUtility(utility);
-    return true;
+    throw unsupportedEffects("blend", utility);
   }
   if (isFilterUtility(utility)) {
     validateFilterUtility(utility);
-    return true;
+    throw unsupportedEffects("filter", utility);
   }
   if (isBackdropUtility(utility)) {
     validateBackdropUtility(utility);
-    return true;
+    throw unsupportedEffects("backdrop-filter", utility);
   }
   return false;
 }
@@ -171,6 +168,8 @@ export function applyEffectsUtility(target: MutableStyle, utility: string): bool
   }
   if (utility.startsWith("shadow-")) {
     const suffix = utility.slice("shadow-".length);
+    const unsupported = unsupportedFamily(utility);
+    if (unsupported !== null) throw unsupportedEffects(unsupported, utility);
     if (suffix.startsWith("[")) {
       target.paint.shadow = parseArbitraryShadow(suffix);
       return true;
@@ -188,8 +187,18 @@ export function applyEffectsUtility(target: MutableStyle, utility: string): bool
   }
 
   const family = unsupportedFamily(utility);
-  if (family !== null) throw new EffectsUtilityError(effectsUtilityDiagnostic(utility));
+  if (family !== null) throw unsupportedEffects(family, utility);
   return false;
+}
+
+function unsupportedEffects(family: EffectsUnsupportedFamily, utility: string): StyleInputError {
+  const diagnostic = effectsUtilityDiagnostic(utility);
+  return new StyleInputError(
+    EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+    `a typed StyleIR ${family} property`,
+    `${family}: ${utility}; ${diagnostic.reason}`,
+    diagnostic.remedy,
+  );
 }
 
 function shadow(x: number, y: number, blurRadius: number, spread: number): StyleShadow {
@@ -242,7 +251,9 @@ function parseOpacityUtility(value: string): number {
 }
 
 function validateShadowSuffix(suffix: string, theme: ResolvedTheme): void {
-  if (suffix === "none" || suffix === "initial" || suffix === "inherit") return;
+  if (suffix === "none" || suffix === "initial" || suffix === "inherit" || suffix === "inner") {
+    return;
+  }
   if (suffix.startsWith("[")) {
     parseShadowArbitrary(suffix);
     return;
@@ -272,6 +283,9 @@ function parseShadowArbitrary(suffix: string): StyleShadow {
     invalid("shadow offsets and radii in cells or px", raw);
   }
   const values = lengths.map(parseShadowLength);
+  if (values[3] !== undefined && values[3] < 0) {
+    invalid("a non-negative shadow spread", String(values[3]));
+  }
   const color = hasColor ? parts.at(-1) : "black";
   if (color === undefined || !isSupportedTerminalColor(color)) {
     invalid("a terminal shadow color", color ?? "missing");
@@ -297,14 +311,13 @@ function parseShadowLength(value: string): number {
 }
 
 function isBlendUtility(utility: string): boolean {
-  return utility.startsWith("mix-blend-") || utility.startsWith("bg-blend-");
+  return utility.startsWith("mix-blend-");
 }
 
 function validateBlendUtility(utility: string): void {
-  const prefix = utility.startsWith("mix-blend-") ? "mix-blend-" : "bg-blend-";
-  const value = utility.slice(prefix.length);
+  const value = utility.slice("mix-blend-".length);
   if (value.startsWith("[")) {
-    validateUnsupportedValue(utility, prefix.slice(0, -1));
+    validateUnsupportedValue(utility, "blend");
     return;
   }
   if (!BLEND_MODES.has(value)) invalid("a canonical blend mode", value);
@@ -337,7 +350,7 @@ function isBackdropUtility(utility: string): boolean {
   return (
     utility === "backdrop-filter" ||
     utility === "backdrop-filter-none" ||
-    FILTER_FAMILIES.some(
+    BACKDROP_FAMILIES.some(
       (family) => utility === `backdrop-${family}` || utility.startsWith(`backdrop-${family}-`),
     )
   );
@@ -345,7 +358,7 @@ function isBackdropUtility(utility: string): boolean {
 
 function validateBackdropUtility(utility: string): void {
   if (utility === "backdrop-filter" || utility === "backdrop-filter-none") return;
-  const prefix = FILTER_FAMILIES.find(
+  const prefix = BACKDROP_FAMILIES.find(
     (family) => utility === `backdrop-${family}` || utility.startsWith(`backdrop-${family}-`),
   );
   if (prefix === undefined) return;
@@ -385,12 +398,14 @@ function boundedRawValue(value: string, family: string): string {
 }
 
 function unsupportedFamily(utility: string): EffectsUnsupportedFamily | null {
-  if (utility.startsWith("mix-blend-") || utility.startsWith("bg-blend-")) return "blend";
+  if (utility.startsWith("mix-blend-")) return "blend";
   if (utility.startsWith("text-shadow") || utility.startsWith("text-shadow-")) {
     return "text-shadow";
   }
   if (utility.startsWith("inset-shadow")) return "inset-shadow";
-  if (utility === "shadow-initial" || utility === "shadow-inherit") return "box-shadow";
+  if (utility === "shadow-initial" || utility === "shadow-inherit" || utility === "shadow-inner") {
+    return "box-shadow";
+  }
   if (isBackdropUtility(utility)) return "backdrop-filter";
   if (isFilterUtility(utility)) return "filter";
   return null;
