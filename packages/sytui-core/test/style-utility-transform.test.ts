@@ -70,13 +70,29 @@ const CANONICAL_TRANSFORM_UTILITIES = [
 
 describe("transform utility family", () => {
   it.each(CANONICAL_TRANSFORM_UTILITIES)("recognizes canonical token %s", (utility) => {
-    expect(validateTransformUtility(utility, DEFAULT_THEME)).toBe(true);
+    expect(() => validateTransformUtility(utility, DEFAULT_THEME)).toThrow(StyleInputError);
   });
 
   it("does not claim unrelated utilities", () => {
     expect(validateTransformUtility("gap-2", DEFAULT_THEME)).toBe(false);
     expect(validateTransformUtility("transforming", DEFAULT_THEME)).toBe(false);
     expect(validateTransformUtility("-transform-none", DEFAULT_THEME)).toBe(false);
+  });
+
+  it("reports supported-but-unlowerable tokens as unsupported properties", () => {
+    let thrown: unknown;
+    try {
+      validateTransformUtility("rotate-45", DEFAULT_THEME);
+    } catch (error: unknown) {
+      thrown = error;
+    }
+
+    expect(thrown).toMatchObject({
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      expected: "a typed StyleIR transform property",
+      received: `rotate: rotate-45; ${TRANSFORM_UNSUPPORTED_REASON}`,
+      remedy: TRANSFORM_UNSUPPORTED_REMEDY,
+    });
   });
 
   it("bounds malformed and oversized arbitrary values", () => {
@@ -100,8 +116,8 @@ describe("transform utility family", () => {
 
     expect(thrown).toBeInstanceOf(StyleInputError);
     expect(thrown).toMatchObject({
-      code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-      expected: "a typed StyleIR transform field",
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      expected: "a typed StyleIR transform property",
       received: `rotate: rotate-45; ${TRANSFORM_UNSUPPORTED_REASON}`,
       remedy: TRANSFORM_UNSUPPORTED_REMEDY,
     });

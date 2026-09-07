@@ -82,7 +82,9 @@ const STATIC_TRANSFORM_UTILITIES: ReadonlyMap<string, TransformProperty> = new M
  */
 export function validateTransformUtility(utility: string, _theme: ResolvedTheme): boolean {
   validateUtilityToken(utility);
-  return parseTransformUtility(utility) !== null;
+  const parsed = parseTransformUtility(utility);
+  if (parsed === null) return false;
+  throw unsupportedTransform(parsed.property, utility);
 }
 
 /**
@@ -95,10 +97,14 @@ export function applyTransformUtility(target: MutableStyle, utility: string): bo
   validateUtilityToken(utility);
   const parsed = parseTransformUtility(utility);
   if (parsed === null) return false;
-  throw new StyleInputError(
-    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    "a typed StyleIR transform field",
-    `${parsed.property}: ${utility}; ${TRANSFORM_UNSUPPORTED_REASON}`,
+  throw unsupportedTransform(parsed.property, utility);
+}
+
+function unsupportedTransform(property: TransformProperty, utility: string): StyleInputError {
+  return new StyleInputError(
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    "a typed StyleIR transform property",
+    `${property}: ${utility}; ${TRANSFORM_UNSUPPORTED_REASON}`,
     TRANSFORM_UNSUPPORTED_REMEDY,
   );
 }
