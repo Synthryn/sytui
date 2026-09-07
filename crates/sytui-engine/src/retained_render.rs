@@ -15,9 +15,10 @@ use crate::style_ir::{
 use crate::{
     EngineError, EngineState, FramePipelineError, GradientStop, GraphicsBudget,
     GraphicsFramePlacement, GraphicsFramePlan, GraphicsFrameResource, LayoutAxis, LayoutInsets,
-    LayoutLength, LayoutOverflow, LayoutResult, NativeTextPolicy, NativeTextSource, PaintColor,
-    PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef, PaintStackingContext,
-    PixelGeometry, RasterPromotionContext, RasterPromotionProfile, RgbaSurface, StackingMetadata,
+    LayoutLength, LayoutOverflow, LayoutResult, NativeTextPolicy, NativeTextSource, PaintClip,
+    PaintClipChain, PaintColor, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
+    PaintStackingContext, PixelGeometry, RasterPromotionContext, RasterPromotionProfile,
+    RgbaSurface, StackingMetadata,
 };
 
 const STYLE_DIRECTION: &str = "direction";
@@ -123,6 +124,27 @@ pub(crate) fn derive_graphics_plan_with_budget(
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
     })?;
     preflight_raster_promotions(&promotion, budget)?;
+    let promoted_source_orders = promotion
+        .promotions()
+        .iter()
+        .flat_map(|context| context.source_orders().iter().copied())
+        .collect::<BTreeSet<_>>();
+    let direct_graphics = if profile.raster.is_supported() {
+        let mut groups = BTreeMap::new();
+        for entry in order.entries().iter().copied().filter(|entry| {
+            direct_graphics_required(*entry, &order)
+                && !promoted_source_orders.contains(&entry.source_order)
+        }) {
+            groups
+                .entry((entry.context, entry.z_index, entry.order))
+                .or_insert_with(Vec::new)
+                .push(entry);
+        }
+        groups
+    } else {
+        BTreeMap::new()
+    };
+    preflight_direct_graphics(&direct_graphics, promotion.promotions().len(), budget)?;
     let mut raster_items = Vec::new();
     if profile.raster.is_supported() {
         for context in promotion.promotions() {
@@ -157,7 +179,26 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 surface,
             });
         }
+        for ((context, z_index, _), entries) in direct_graphics {
+            let Some(surface) = raster_graphics_group(&entries, context, &order, budget)? else {
+                continue;
+            };
+            let bounds = surface.absolute_bounds();
+            let visible = context_visible_bounds(
+                &order,
+                context,
+                bounds,
+                paint_rect(geometry.device_bounds()),
+            )?;
+            raster_items.push(RasterizedContext {
+                source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
+                z_index,
+                visible,
+                surface,
+            });
+        }
     }
+    raster_items.sort_by_key(|item| item.source_order);
 
     let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
         geometry, paint, profile, budget,
@@ -231,6 +272,10 @@ struct PlacementPaint {
     clip: Option<PaintRect>,
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "One retained placement keeps its paint order and child contexts atomic."
+)]
 fn build_paint_nodes(
     nodes: &BTreeMap<NodeId, crate::node::RetainedNode>,
     records: &[PlacementPaint],
@@ -270,19 +315,25 @@ fn build_paint_nodes(
     }
     if let Some(gradient) = style.paint().gradient() {
         let end = end_point(bounds, "gradient", "graphics paint")?;
-        body.push(
-            PaintNode::gradient(
-                bounds,
-                PaintPoint::new(bounds.x, bounds.y),
-                end,
-                gradient
-                    .stops()
-                    .iter()
-                    .map(|stop| GradientStop::new(stop.position(), stop.color()))
-                    .collect(),
-            )
-            .with_stacking(stacking),
-        );
+        let gradient = PaintNode::gradient(
+            bounds,
+            PaintPoint::new(bounds.x, bounds.y),
+            end,
+            gradient
+                .stops()
+                .iter()
+                .map(|stop| GradientStop::new(stop.position(), stop.color()))
+                .collect(),
+        )
+        .with_stacking(stacking);
+        if style.paint().radius() == 0 {
+            body.push(gradient);
+        } else {
+            let clip =
+                PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, style.paint().radius()))
+                    .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+            body.push(PaintNode::clip_chain(clip, vec![gradient]).with_stacking(stacking));
+        }
     } else if style.paint().background().alpha != 0 {
         let background = if style.paint().radius() == 0 {
             PaintNode::rect(bounds, style.paint().background())
@@ -343,6 +394,205 @@ struct RasterizedContext {
     z_index: i32,
     visible: Option<PaintRect>,
     surface: RgbaSurface,
+}
+
+fn preflight_direct_graphics(
+    groups: &BTreeMap<(crate::PaintContextId, i32, u64), Vec<crate::PaintOrderEntry<'_>>>,
+    promoted_count: usize,
+    budget: GraphicsBudget,
+) -> Result<(), FramePipelineError> {
+    let count = promoted_count.checked_add(groups.len()).ok_or_else(|| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+            crate::GraphicsBudgetError::ArithmeticOverflow {
+                operation: crate::GraphicsBudgetArithmetic::Count,
+            },
+        ))
+    })?;
+    budget.check_resources(count).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_surfaces(count).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_placements(count).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    let mut pixels = 0_usize;
+    let mut bytes = 0_usize;
+    for entry in groups.values().flat_map(|entries| entries.iter()) {
+        let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
+        let entry_pixels =
+            budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+            })?;
+        pixels = pixels.checked_add(entry_pixels).ok_or_else(|| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::Pixels,
+                },
+            ))
+        })?;
+        let entry_bytes =
+            entry_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                    },
+                ))
+            })?;
+        bytes = bytes.checked_add(entry_bytes).ok_or_else(|| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                crate::GraphicsBudgetError::ArithmeticOverflow {
+                    operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+                },
+            ))
+        })?;
+        budget.check_decoded_bytes(bytes).map_err(|error| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+        })?;
+    }
+    budget.check_pixels(pixels).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    Ok(())
+}
+
+fn graphics_node_bounds(node: &PaintNode) -> Result<Option<PaintRect>, FramePipelineError> {
+    match node {
+        PaintNode::Shadow(shadow) => crate::raster_shadow::shadow_effect_bounds(
+            shadow.bounds,
+            shadow.offset,
+            shadow.blur_radius,
+            shadow.spread,
+        )
+        .map(Some)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))),
+        PaintNode::Rect(rect) => Ok(Some(rect.bounds)),
+        PaintNode::RoundedRect(rect) => Ok(Some(rect.bounds)),
+        PaintNode::Gradient(gradient) => Ok(Some(gradient.bounds)),
+        PaintNode::Image(_)
+        | PaintNode::CellSurface(_)
+        | PaintNode::NativeTextAnchor(_)
+        | PaintNode::Clip(_)
+        | PaintNode::ClipChain(_)
+        | PaintNode::Transform(_)
+        | PaintNode::OpacityGroup(_)
+        | PaintNode::Custom(_) => Ok(None),
+    }
+}
+
+fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrder<'_>) -> bool {
+    match entry.node {
+        PaintNode::Rect(rect) => {
+            rect.fill.alpha != u8::MAX || effective_context_opacity(order, entry.context) != u8::MAX
+        }
+        PaintNode::RoundedRect(rect) => rect.radius != 0,
+        PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
+        _ => false,
+    }
+}
+
+fn raster_graphics_group(
+    entries: &[crate::PaintOrderEntry<'_>],
+    context: crate::PaintContextId,
+    order: &PaintOrder<'_>,
+    budget: GraphicsBudget,
+) -> Result<Option<RgbaSurface>, FramePipelineError> {
+    let mut bounds = None;
+    for entry in entries {
+        bounds = union_rect(bounds, graphics_node_bounds(entry.node)?);
+    }
+    let Some(bounds) = bounds else { return Ok(None) };
+    budget.check_surface(bounds.width, bounds.height).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    let mut surface = RgbaSurface::with_origin(bounds.width, bounds.height, bounds.x, bounds.y)
+        .map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+        })?;
+    let alpha = effective_context_opacity(order, context);
+    for entry in entries {
+        match entry.node {
+            PaintNode::Rect(rect) => {
+                crate::raster_solid::fill_rect(
+                    &mut surface,
+                    rect.bounds,
+                    scale_alpha(rect.fill, alpha),
+                );
+            }
+            PaintNode::RoundedRect(rect) => {
+                crate::raster_solid::fill_rounded_rect(
+                    &mut surface,
+                    rect.bounds,
+                    rect.radius,
+                    scale_alpha(rect.fill, alpha),
+                );
+            }
+            PaintNode::Gradient(gradient_node) => {
+                let gradient = crate::raster_gradient::GradientRaster::linear(
+                    gradient_node.start,
+                    gradient_node.end,
+                    gradient_node.stops.iter().map(|stop| {
+                        GradientStop::new(stop.position, scale_alpha(stop.color, alpha))
+                    }),
+                )
+                .map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?;
+                let Some(local) = surface.to_local_rect(gradient_node.bounds) else {
+                    continue;
+                };
+                let clip = crate::RgbaSurfaceRect::new(
+                    u32::try_from(local.x).map_err(|_| {
+                        FramePipelineError::Engine(EngineError::invalid_input(
+                            "direct gradient bounds are outside the raster surface",
+                        ))
+                    })?,
+                    u32::try_from(local.y).map_err(|_| {
+                        FramePipelineError::Engine(EngineError::invalid_input(
+                            "direct gradient bounds are outside the raster surface",
+                        ))
+                    })?,
+                    local.width,
+                    local.height,
+                );
+                gradient.rasterize(&mut surface, Some(clip)).map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?;
+            }
+            PaintNode::Shadow(shadow) => {
+                crate::raster_shadow::raster_shadow(
+                    &mut surface,
+                    shadow.bounds,
+                    shadow.offset,
+                    shadow.blur_radius,
+                    shadow.spread,
+                    scale_alpha(shadow.color, alpha),
+                    Some(bounds),
+                )
+                .map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?;
+            }
+            _ => continue,
+        }
+    }
+    if let Some(scope) = context_clip(order, context)? {
+        let visibility = scope.resolve_with_mask(bounds).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+        })?;
+        if visibility.is_empty() {
+            return Ok(None);
+        }
+        if let Some(mask) = visibility.mask() {
+            mask.apply(&mut surface).map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+            })?;
+        } else if let Some(visible) = visibility.visible_bounds() {
+            clear_outside(&mut surface, visible);
+        }
+    }
+    if surface.data().iter().all(|byte| *byte == 0) { Ok(None) } else { Ok(Some(surface)) }
 }
 
 fn preflight_raster_promotions(
@@ -1038,6 +1288,26 @@ fn intersect_rect(left: PaintRect, right: PaintRect) -> Option<PaintRect> {
         u32::try_from(max_x.checked_sub(i64::from(x))?).ok()?,
         u32::try_from(max_y.checked_sub(i64::from(y))?).ok()?,
     ))
+}
+
+fn union_rect(left: Option<PaintRect>, right: Option<PaintRect>) -> Option<PaintRect> {
+    match (left, right) {
+        (None, value) | (value, None) => value,
+        (Some(left), Some(right)) => {
+            let left_right = i64::from(left.x) + i64::from(left.width);
+            let right_right = i64::from(right.x) + i64::from(right.width);
+            let left_bottom = i64::from(left.y) + i64::from(left.height);
+            let right_bottom = i64::from(right.y) + i64::from(right.height);
+            let x = left.x.min(right.x);
+            let y = left.y.min(right.y);
+            Some(PaintRect::new(
+                x,
+                y,
+                u32::try_from(left_right.max(right_right) - i64::from(x)).ok()?,
+                u32::try_from(left_bottom.max(right_bottom) - i64::from(y)).ok()?,
+            ))
+        }
+    }
 }
 
 fn contains_rect(container: PaintRect, value: PaintRect) -> bool {

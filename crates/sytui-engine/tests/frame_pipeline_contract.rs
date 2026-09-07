@@ -1137,6 +1137,80 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
 }
 
 #[test]
+fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
+    let root = handle(1);
+    let panel = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: panel, parent: root },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(panel, "width", PropertyValue::Integer(4)),
+            style(panel, "height", PropertyValue::Integer(2)),
+            style(panel, "background", PropertyValue::Text(text("blue"))),
+            style(panel, "radius", PropertyValue::Integer(1)),
+            style(panel, "gradient", PropertyValue::Text(text("0:red;10000:blue"))),
+            style(panel, "shadow", PropertyValue::Text(text("1,1,1,0,black"))),
+            style(panel, "opacity", PropertyValue::Integer(128)),
+            Mutation::Append { parent: root, child: panel },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("rich paint batch");
+
+    let mut graphics_engine = Engine::new();
+    graphics_engine.apply_batch(&batch).expect("rich paint batch applies");
+    let layout =
+        graphics_engine.layout(LayoutViewport { columns: 4, rows: 2 }).expect("rich paint layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 16).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(32, 32).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("geometry witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("pixel geometry")
+        .expect("observed geometry");
+    let frame = graphics_engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+        .expect("rich graphics frame");
+    let paint = frame.graphics().paint().expect("retained paint");
+    assert!(paint.iter().any(|node| matches!(node, PaintNode::ClipChain(_))));
+    assert!(paint.iter().any(|node| matches!(node, PaintNode::Gradient(_))));
+    assert!(paint.iter().any(|node| matches!(node, PaintNode::Shadow(_))));
+    assert!(paint.iter().any(|node| matches!(node, PaintNode::OpacityGroup(_))));
+    assert!(!frame.graphics().resources().is_empty());
+    assert!(
+        frame
+            .graphics()
+            .resources()
+            .iter()
+            .flat_map(|resource| resource.rgba().chunks_exact(4))
+            .any(|pixel| pixel[3] != 0)
+    );
+    assert!(!frame.graphics().damage().is_empty());
+
+    let mut first_cells = Engine::new();
+    first_cells.apply_batch(&batch).expect("first cell batch applies");
+    let first = first_cells.commit_frame(4).expect("first cell frame");
+    let mut second_cells = Engine::new();
+    second_cells.apply_batch(&batch).expect("second cell batch applies");
+    let second = second_cells.commit_frame(4).expect("second cell frame");
+    assert_eq!(first.screen().cells(), second.screen().cells());
+    assert_eq!(first.ansi().bytes(), second.ansi().bytes());
+}
+
+#[test]
 fn graphics_budget_rejection_publishes_cells_with_a_diagnostic_fallback() {
     let root = handle(1);
     let text_node = handle(2);
