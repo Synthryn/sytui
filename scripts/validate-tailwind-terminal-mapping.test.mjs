@@ -6,6 +6,8 @@ import {
   INVENTORY_PATH,
   MANIFEST_PATH,
   STYLE_CATALOG_PATH,
+  expectedVariantMapping,
+  matchVariantCatalogVariant,
   sha256,
   validateMapping,
 } from "./validate-tailwind-terminal-mapping.mjs";
@@ -87,6 +89,77 @@ test("rejects source metadata drift in a canonical namespace or variant", () => 
   const variantMutated = clone(manifest);
   variantMutated.variants[0].token = "mutated:";
   assert.ok(errorsFor(variantMutated).some((error) => /variants\[0\] does not match/u.test(error)));
+});
+
+test("classifies variants from bounded StyleIR contracts", () => {
+  for (const [name, property, dependency, capability] of [
+    ["hover", "hover", "state", "mouse"],
+    ["focus", "focus", "state", "none"],
+    ["motion-safe", "reduced-motion", "reduced-motion", "none"],
+    ["motion-reduce", "reduced-motion", "reduced-motion", "none"],
+  ]) {
+    const mapping = manifest.variants.find((entry) => entry.name === name);
+    assert.ok(mapping, name);
+    assert.equal(mapping.classification, "semantic-only", name);
+    assert.equal(mapping.catalogPrefix, name);
+    assert.equal(mapping.property, property);
+    assert.equal(mapping.dependency, dependency);
+    assert.equal(mapping.requiredCapability, capability);
+    assert.equal(mapping.supported, true);
+  }
+
+  for (const name of ["group", "peer", "@sm", "before", "visited", "print", "odd", "portrait"]) {
+    const mapping = manifest.variants.find((entry) => entry.name === name);
+    assert.ok(mapping, name);
+    assert.equal(mapping.classification, "unsupported", name);
+    assert.deepEqual(mapping.route, {
+      cell: "diagnostic",
+      rich: "diagnostic",
+      reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+    });
+    assert.equal(mapping.supported, false, name);
+  }
+
+  const keyframes = expectedVariantMapping(
+    { name: "keyframes", kind: "source" },
+    catalog.variantInventory,
+  );
+  assert.equal(keyframes.catalogPrefix, "keyframes");
+  assert.equal(keyframes.supported, false);
+  assert.equal(keyframes.classification, "unsupported");
+  assert.equal(
+    matchVariantCatalogVariant({ name: "group-hover", kind: "source" }, catalog.variantInventory)
+      ?.supported,
+    false,
+  );
+});
+
+test("rejects variant catalog metadata or support claims that drift", () => {
+  const capabilityMutated = clone(manifest);
+  capabilityMutated.variants.find((entry) => entry.name === "hover").requiredCapability = "none";
+  assert.ok(
+    errorsFor(capabilityMutated).some((error) =>
+      /requiredCapability does not match StyleIR variant catalog/u.test(error),
+    ),
+  );
+
+  const supportMutated = clone(manifest);
+  supportMutated.variants.find((entry) => entry.name === "before").classification = "semantic-only";
+  supportMutated.variants.find((entry) => entry.name === "before").route = {
+    cell: "semantic",
+    rich: "semantic",
+    reason: "The value changes terminal state or capability evaluation, not paint geometry.",
+  };
+  supportMutated.variants.find((entry) => entry.name === "before").diagnostic = {
+    code: "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
+    reason: "The namespace affects state, routing, or selection rather than terminal paint.",
+    remedy: "Bind the value to a supported state, capability, or route condition.",
+  };
+  assert.ok(
+    errorsFor(supportMutated).some((error) =>
+      /classification does not match StyleIR variant support/u.test(error),
+    ),
+  );
 });
 
 test("matches effective StyleIR outcomes instead of accepted-but-unlowered properties", () => {

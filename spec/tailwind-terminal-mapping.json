@@ -67165,16 +67165,26 @@
       "kind": "source",
       "token": "@:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67182,16 +67192,29 @@
       "kind": "docs",
       "token": "@2xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67199,16 +67222,29 @@
       "kind": "docs",
       "token": "@2xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67216,16 +67252,29 @@
       "kind": "docs",
       "token": "@3xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67233,16 +67282,29 @@
       "kind": "docs",
       "token": "@3xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67250,16 +67312,29 @@
       "kind": "docs",
       "token": "@4xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67267,16 +67342,29 @@
       "kind": "docs",
       "token": "@5xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67284,16 +67372,29 @@
       "kind": "docs",
       "token": "@6xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67301,16 +67402,29 @@
       "kind": "docs",
       "token": "@7xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67318,16 +67432,29 @@
       "kind": "container",
       "token": "@container-size:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67335,16 +67462,29 @@
       "kind": "docs",
       "token": "@lg:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67352,16 +67492,29 @@
       "kind": "source",
       "token": "@max:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67369,16 +67522,29 @@
       "kind": "container",
       "token": "@max-[960px]:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67386,16 +67552,29 @@
       "kind": "docs",
       "token": "@max-2xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67403,16 +67582,29 @@
       "kind": "docs",
       "token": "@max-2xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67420,16 +67612,29 @@
       "kind": "docs",
       "token": "@max-3xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67437,16 +67642,29 @@
       "kind": "docs",
       "token": "@max-3xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67454,16 +67672,29 @@
       "kind": "docs",
       "token": "@max-4xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67471,16 +67702,29 @@
       "kind": "docs",
       "token": "@max-5xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67488,16 +67732,29 @@
       "kind": "docs",
       "token": "@max-6xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67505,16 +67762,29 @@
       "kind": "docs",
       "token": "@max-7xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67522,16 +67792,29 @@
       "kind": "docs",
       "token": "@max-lg:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67539,16 +67822,29 @@
       "kind": "docs",
       "token": "@max-md:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67556,16 +67852,29 @@
       "kind": "docs",
       "token": "@max-sm:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67573,16 +67882,29 @@
       "kind": "docs",
       "token": "@max-xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67590,16 +67912,29 @@
       "kind": "docs",
       "token": "@max-xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67607,16 +67942,29 @@
       "kind": "docs",
       "token": "@md:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67624,16 +67972,29 @@
       "kind": "source",
       "token": "@min:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67641,16 +68002,29 @@
       "kind": "container",
       "token": "@min-[475px]:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67658,16 +68032,29 @@
       "kind": "docs",
       "token": "@sm:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67675,6 +68062,18 @@
       "kind": "responsive",
       "token": "@sm/main:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "@<viewport-condition>",
+      "property": "viewport-width",
+      "dependency": "viewport",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "viewport",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "viewport"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -67692,16 +68091,29 @@
       "kind": "docs",
       "token": "@xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67709,16 +68121,29 @@
       "kind": "docs",
       "token": "@xs:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": "@<container-condition>",
+      "property": null,
+      "dependency": "container",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "container",
+      "supported": false,
+      "supportReason": "container-query stabilization is deferred until measured container dependencies exist",
+      "dependencies": [
+        "container",
+        "layout-generation"
+      ],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67726,16 +68151,26 @@
       "kind": "source",
       "token": "*:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67743,16 +68178,26 @@
       "kind": "source",
       "token": "**:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67760,16 +68205,26 @@
       "kind": "responsive",
       "token": "2xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67777,6 +68232,18 @@
       "kind": "source",
       "token": "active:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "active",
+      "property": "active",
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -67794,16 +68261,26 @@
       "kind": "source",
       "token": "after:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67811,16 +68288,26 @@
       "kind": "source",
       "token": "any-pointer-coarse:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67828,16 +68315,26 @@
       "kind": "source",
       "token": "any-pointer-fine:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67845,16 +68342,26 @@
       "kind": "source",
       "token": "any-pointer-none:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67862,16 +68369,26 @@
       "kind": "source",
       "token": "aria:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67879,16 +68396,26 @@
       "kind": "docs",
       "token": "aria-busy:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67896,16 +68423,26 @@
       "kind": "docs",
       "token": "aria-checked:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67913,16 +68450,26 @@
       "kind": "docs",
       "token": "aria-disabled:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67930,16 +68477,26 @@
       "kind": "docs",
       "token": "aria-expanded:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67947,16 +68504,26 @@
       "kind": "docs",
       "token": "aria-hidden:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67964,16 +68531,26 @@
       "kind": "docs",
       "token": "aria-pressed:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67981,16 +68558,26 @@
       "kind": "docs",
       "token": "aria-readonly:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -67998,16 +68585,26 @@
       "kind": "docs",
       "token": "aria-required:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68015,16 +68612,26 @@
       "kind": "docs",
       "token": "aria-selected:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68032,16 +68639,26 @@
       "kind": "source",
       "token": "autofill:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68049,16 +68666,26 @@
       "kind": "source",
       "token": "backdrop:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68066,16 +68693,26 @@
       "kind": "source",
       "token": "before:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68083,6 +68720,18 @@
       "kind": "source",
       "token": "checked:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "checked",
+      "property": "checked",
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68100,16 +68749,26 @@
       "kind": "source",
       "token": "contrast-less:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68117,16 +68776,26 @@
       "kind": "source",
       "token": "contrast-more:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68134,16 +68803,26 @@
       "kind": "source",
       "token": "dark:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68151,16 +68830,26 @@
       "kind": "source",
       "token": "data:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68168,16 +68857,26 @@
       "kind": "source",
       "token": "default:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68185,16 +68884,26 @@
       "kind": "source",
       "token": "details-content:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68202,6 +68911,18 @@
       "kind": "source",
       "token": "disabled:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "disabled",
+      "property": "disabled",
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68219,16 +68940,26 @@
       "kind": "source",
       "token": "empty:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68236,16 +68967,26 @@
       "kind": "source",
       "token": "enabled:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68253,16 +68994,26 @@
       "kind": "source",
       "token": "even:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68270,16 +69021,26 @@
       "kind": "source",
       "token": "file:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68287,16 +69048,26 @@
       "kind": "source",
       "token": "first:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68304,16 +69075,26 @@
       "kind": "source",
       "token": "first-letter:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68321,16 +69102,26 @@
       "kind": "source",
       "token": "first-line:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68338,16 +69129,26 @@
       "kind": "source",
       "token": "first-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68355,6 +69156,18 @@
       "kind": "source",
       "token": "focus:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "focus",
+      "property": "focus",
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68372,6 +69185,18 @@
       "kind": "source",
       "token": "focus-visible:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "focus-visible",
+      "property": "focus-visible",
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68389,6 +69214,18 @@
       "kind": "source",
       "token": "focus-within:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "focus-within",
+      "property": "focus-within",
+      "dependency": "state",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68406,16 +69243,26 @@
       "kind": "source",
       "token": "forced-colors:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68423,16 +69270,26 @@
       "kind": "source",
       "token": "group:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68440,16 +69297,26 @@
       "kind": "source",
       "token": "has:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68457,6 +69324,18 @@
       "kind": "source",
       "token": "hover:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "hover",
+      "property": "hover",
+      "dependency": "state",
+      "requiredCapability": "mouse",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "frame",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "state"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68474,16 +69353,26 @@
       "kind": "source",
       "token": "in:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68491,16 +69380,26 @@
       "kind": "source",
       "token": "in-range:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68508,16 +69407,26 @@
       "kind": "source",
       "token": "indeterminate:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68525,16 +69434,26 @@
       "kind": "source",
       "token": "inert:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68542,16 +69461,26 @@
       "kind": "source",
       "token": "invalid:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68559,16 +69488,26 @@
       "kind": "source",
       "token": "inverted-colors:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68576,16 +69515,26 @@
       "kind": "source",
       "token": "landscape:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68593,16 +69542,26 @@
       "kind": "source",
       "token": "last:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68610,16 +69569,26 @@
       "kind": "source",
       "token": "last-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68627,16 +69596,26 @@
       "kind": "docs",
       "token": "lg:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68644,16 +69623,26 @@
       "kind": "source",
       "token": "ltr:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68661,16 +69650,26 @@
       "kind": "source",
       "token": "marker:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68678,16 +69677,26 @@
       "kind": "source",
       "token": "max:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68695,16 +69704,26 @@
       "kind": "docs",
       "token": "max-2xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68712,16 +69731,26 @@
       "kind": "docs",
       "token": "max-lg:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68729,16 +69758,26 @@
       "kind": "docs",
       "token": "max-md:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68746,16 +69785,26 @@
       "kind": "docs",
       "token": "max-sm:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68763,16 +69812,26 @@
       "kind": "docs",
       "token": "max-xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68780,16 +69839,26 @@
       "kind": "docs",
       "token": "md:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68797,16 +69866,26 @@
       "kind": "source",
       "token": "min:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68814,6 +69893,19 @@
       "kind": "source",
       "token": "motion-reduce:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "motion-reduce",
+      "property": "reduced-motion",
+      "dependency": "reduced-motion",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "capability-profile",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "reduced-motion",
+        "generation"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68831,6 +69923,19 @@
       "kind": "source",
       "token": "motion-safe:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+      "catalogPrefix": "motion-safe",
+      "property": "reduced-motion",
+      "dependency": "reduced-motion",
+      "requiredCapability": "none",
+      "exactTier": false,
+      "unknownPolicy": "inactive",
+      "generation": "capability-profile",
+      "supported": true,
+      "supportReason": null,
+      "dependencies": [
+        "reduced-motion",
+        "generation"
+      ],
       "classification": "semantic-only",
       "route": {
         "cell": "semantic",
@@ -68848,16 +69953,26 @@
       "kind": "source",
       "token": "noscript:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68865,16 +69980,26 @@
       "kind": "source",
       "token": "not:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68882,16 +70007,26 @@
       "kind": "source",
       "token": "nth:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68899,16 +70034,26 @@
       "kind": "source",
       "token": "nth-last:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68916,16 +70061,26 @@
       "kind": "source",
       "token": "nth-last-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68933,16 +70088,26 @@
       "kind": "source",
       "token": "nth-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68950,16 +70115,26 @@
       "kind": "source",
       "token": "odd:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68967,16 +70142,26 @@
       "kind": "source",
       "token": "only:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -68984,16 +70169,26 @@
       "kind": "source",
       "token": "only-of-type:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69001,16 +70196,26 @@
       "kind": "source",
       "token": "open:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69018,16 +70223,26 @@
       "kind": "source",
       "token": "optional:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69035,16 +70250,26 @@
       "kind": "docs",
       "token": "orientation:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69052,16 +70277,26 @@
       "kind": "source",
       "token": "out-of-range:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69069,16 +70304,26 @@
       "kind": "source",
       "token": "peer:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69086,16 +70331,26 @@
       "kind": "source",
       "token": "placeholder:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69103,16 +70358,26 @@
       "kind": "source",
       "token": "placeholder-shown:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69120,16 +70385,26 @@
       "kind": "source",
       "token": "pointer-coarse:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69137,16 +70412,26 @@
       "kind": "source",
       "token": "pointer-fine:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69154,16 +70439,26 @@
       "kind": "source",
       "token": "pointer-none:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69171,16 +70466,26 @@
       "kind": "source",
       "token": "portrait:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69188,16 +70493,26 @@
       "kind": "docs",
       "token": "prefers-color-scheme:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69205,16 +70520,26 @@
       "kind": "docs",
       "token": "prefers-contrast:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69222,16 +70547,26 @@
       "kind": "docs",
       "token": "prefers-reduced-motion:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69239,16 +70574,26 @@
       "kind": "source",
       "token": "print:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69256,16 +70601,26 @@
       "kind": "source",
       "token": "read-only:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69273,16 +70628,26 @@
       "kind": "source",
       "token": "required:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69290,16 +70655,26 @@
       "kind": "source",
       "token": "rtl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69307,16 +70682,26 @@
       "kind": "docs",
       "token": "scripting:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69324,16 +70709,26 @@
       "kind": "source",
       "token": "selection:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69341,16 +70736,26 @@
       "kind": "docs",
       "token": "sm:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69358,16 +70763,26 @@
       "kind": "source",
       "token": "starting:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69375,16 +70790,26 @@
       "kind": "source",
       "token": "supports:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69392,16 +70817,26 @@
       "kind": "source",
       "token": "target:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69409,16 +70844,26 @@
       "kind": "source",
       "token": "user-invalid:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69426,16 +70871,26 @@
       "kind": "source",
       "token": "user-valid:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69443,16 +70898,26 @@
       "kind": "source",
       "token": "valid:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69460,16 +70925,26 @@
       "kind": "source",
       "token": "visited:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     },
     {
@@ -69477,16 +70952,26 @@
       "kind": "docs",
       "token": "xl:",
       "docs": "https://tailwindcss.com/docs/hover-focus-and-other-states",
-      "classification": "semantic-only",
+      "catalogPrefix": null,
+      "property": null,
+      "dependency": null,
+      "requiredCapability": null,
+      "exactTier": null,
+      "unknownPolicy": null,
+      "generation": null,
+      "supported": false,
+      "supportReason": "No matching StyleIR variant contract exists.",
+      "dependencies": [],
+      "classification": "unsupported",
       "route": {
-        "cell": "semantic",
-        "rich": "semantic",
-        "reason": "The value changes terminal state or capability evaluation, not paint geometry."
+        "cell": "diagnostic",
+        "rich": "diagnostic",
+        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_SEMANTIC_ONLY",
-        "reason": "The namespace affects state, routing, or selection rather than terminal paint.",
-        "remedy": "Bind the value to a supported state, capability, or route condition."
+        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        "reason": "The namespace has no safe terminal or PaintIR representation.",
+        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
       }
     }
   ],
@@ -69917,5 +71402,5 @@
       }
     }
   ],
-  "mappingDigest": "6bc7c707276194adee31865aa397fb5ee6e354dbb72f9232a08ab6fd3dff7338"
+  "mappingDigest": "2a9a3f5e176fb7c8d0dcbde1b0e8f6a47cddec6f3a4b7847be1f1448687a78f9"
 }

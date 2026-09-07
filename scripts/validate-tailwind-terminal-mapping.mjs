@@ -58,6 +58,7 @@ const DIAGNOSTIC_TEXT = Object.freeze({
       "Replace the property with a supported terminal utility or handle the diagnostic explicitly.",
   },
 });
+export const UNMATCHED_VARIANT_REASON = "No matching StyleIR variant contract exists.";
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -193,6 +194,88 @@ export function expectedCatalogMapping(entry) {
   return { classification: "unsupported", route: routeForClassification("unsupported") };
 }
 
+function variantMatchesPattern(pattern, value) {
+  let patternCursor = 0;
+  let valueCursor = 0;
+  while (patternCursor < pattern.length) {
+    const open = pattern.indexOf("<", patternCursor);
+    if (open < 0) return value.slice(valueCursor) === pattern.slice(patternCursor);
+    const literal = pattern.slice(patternCursor, open);
+    if (!value.slice(valueCursor).startsWith(literal)) return false;
+    valueCursor += literal.length;
+    const close = pattern.indexOf(">", open);
+    if (close < 0) return false;
+    const nextOpen = pattern.indexOf("<", close + 1);
+    if (nextOpen < 0) {
+      const suffix = pattern.slice(close + 1);
+      const remaining = value.slice(valueCursor);
+      if (!remaining.endsWith(suffix)) return false;
+      return remaining.slice(0, remaining.length - suffix.length).length > 0;
+    }
+    const nextLiteral = pattern.slice(close + 1, nextOpen);
+    const nextLiteralStart = value.slice(valueCursor).indexOf(nextLiteral);
+    if (nextLiteralStart <= 0) return false;
+    valueCursor += nextLiteralStart + nextLiteral.length;
+    patternCursor = nextOpen;
+  }
+  return valueCursor === value.length;
+}
+
+function variantPatternAllowed(contract, source) {
+  // Tailwind's `@...` forms are container variants unless the inventory
+  // explicitly identifies the source as a responsive condition.
+  return contract.prefix !== "@<viewport-condition>" || source.kind === "responsive";
+}
+
+export function matchVariantCatalogVariant(source, catalogVariants) {
+  if (!Array.isArray(catalogVariants) || typeof source?.name !== "string") return null;
+  const exact = catalogVariants.find((contract) => contract.prefix === source.name);
+  if (exact) return exact;
+  return (
+    catalogVariants.find(
+      (contract) =>
+        contract.prefix.includes("<") &&
+        variantPatternAllowed(contract, source) &&
+        variantMatchesPattern(contract.prefix, source.name),
+    ) ?? null
+  );
+}
+
+export function expectedVariantMapping(source, catalogVariants) {
+  const contract = matchVariantCatalogVariant(source, catalogVariants);
+  if (!contract) {
+    return {
+      catalogPrefix: null,
+      property: null,
+      dependency: null,
+      requiredCapability: null,
+      exactTier: null,
+      unknownPolicy: null,
+      generation: null,
+      supported: false,
+      supportReason: UNMATCHED_VARIANT_REASON,
+      dependencies: [],
+      classification: "unsupported",
+      route: routeForClassification("unsupported"),
+    };
+  }
+  const supported = contract.supported === true;
+  return {
+    catalogPrefix: contract.prefix,
+    property: supported && contract.property ? contract.property : null,
+    dependency: contract.dependency,
+    requiredCapability: contract.requiredCapability,
+    exactTier: contract.exactTier,
+    unknownPolicy: contract.unknownPolicy,
+    generation: contract.generation,
+    supported,
+    supportReason: contract.supportReason ?? null,
+    dependencies: [...contract.dependencies],
+    classification: supported ? "semantic-only" : "unsupported",
+    route: routeForClassification(supported ? "semantic-only" : "unsupported"),
+  };
+}
+
 function validateRouteForClassification(errors, classification, route, path) {
   const expected = routeForClassification(classification);
   if (route?.cell !== expected.cell || route?.rich !== expected.rich) {
@@ -247,6 +330,9 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       entry,
     ]),
   );
+  const catalogVariants = Array.isArray(styleCatalog.variantInventory)
+    ? styleCatalog.variantInventory
+    : [];
   const inventoryEntries = Array.isArray(inventory.entries) ? inventory.entries : [];
   if (!Array.isArray(manifest.entries) || manifest.entries.length !== inventoryEntries.length) {
     errors.push("entries must have one mapping per canonical inventory entry");
@@ -345,12 +431,40 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       ) {
         errors.push(`${path} does not match the canonical inventory`);
       }
+      const expected = expectedVariantMapping(source, catalogVariants);
+      for (const key of [
+        "catalogPrefix",
+        "property",
+        "dependency",
+        "requiredCapability",
+        "exactTier",
+        "unknownPolicy",
+        "generation",
+        "supported",
+        "supportReason",
+        "dependencies",
+      ]) {
+        if (JSON.stringify(mapping[key]) !== JSON.stringify(expected[key])) {
+          errors.push(`${path}.${key} does not match StyleIR variant catalog`);
+        }
+      }
       if (names.has(mapping.name)) errors.push(`${path}.name is duplicated: ${mapping.name}`);
       names.add(mapping.name);
-      requireClassification(errors, mapping.classification, `${path}.classification`);
+      if (mapping.classification !== expected.classification) {
+        errors.push(`${path}.classification does not match StyleIR variant support`);
+      }
+      requireOptionalString(errors, mapping.property, `${path}.property`);
       requireRoute(errors, mapping.route, `${path}.route`);
       requireDiagnostic(errors, mapping.diagnostic, mapping.classification, `${path}.diagnostic`);
       validateRouteForClassification(errors, mapping.classification, mapping.route, path);
+      if (expected.supported) {
+        const property = catalogEntries.get(expected.property);
+        if (!property) {
+          errors.push(`${path} references a missing StyleIR variant property`);
+        } else if (expected.catalogPrefix !== "disabled" && property.access !== "context-only") {
+          errors.push(`${path} targets an authorable StyleIR property from a supported variant`);
+        }
+      }
     }
   }
 
@@ -500,6 +614,30 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
       errors.push(`classifications.${classification}.reason is unstable`);
     if (descriptor.remedy !== DIAGNOSTIC_TEXT[classification].remedy)
       errors.push(`classifications.${classification}.remedy is unstable`);
+  }
+  if (!Array.isArray(styleCatalog.variantInventory) || styleCatalog.variantInventory.length === 0) {
+    errors.push("style catalog variantInventory is missing");
+  } else {
+    const prefixes = new Set();
+    for (const [index, variant] of styleCatalog.variantInventory.entries()) {
+      const path = `styleCatalog.variantInventory[${index}]`;
+      if (!isObject(variant)) {
+        errors.push(`${path} must be an object`);
+        continue;
+      }
+      requireString(errors, variant.prefix, `${path}.prefix`);
+      if (prefixes.has(variant.prefix)) errors.push(`${path}.prefix is duplicated`);
+      prefixes.add(variant.prefix);
+      requireString(errors, variant.dependency, `${path}.dependency`);
+      requireString(errors, variant.requiredCapability, `${path}.requiredCapability`);
+      requireString(errors, variant.unknownPolicy, `${path}.unknownPolicy`);
+      requireString(errors, variant.generation, `${path}.generation`);
+      if (!Array.isArray(variant.dependencies) || variant.dependencies.length === 0) {
+        errors.push(`${path}.dependencies must be a non-empty array`);
+      }
+      if (variant.supported === false)
+        requireString(errors, variant.supportReason, `${path}.supportReason`);
+    }
   }
   validateMappedCollections(errors, manifest, inventory, styleCatalog);
   validateStyleProperties(errors, manifest, styleCatalog);

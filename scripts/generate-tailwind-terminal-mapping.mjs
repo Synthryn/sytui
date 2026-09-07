@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import {
   createMappingDigest,
   expectedCatalogMapping,
+  expectedVariantMapping,
   INVENTORY_PATH,
   MANIFEST_PATH,
   STYLE_CATALOG_PATH,
@@ -36,7 +37,6 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     (template.utilityNamespaces ?? []).map((entry) => [entry.namespace, entry]),
   );
   const classifications = template.classifications;
-  const semanticRoute = expectedCatalogMapping({ access: "context-only" }).route;
 
   const manifest = {
     ...template,
@@ -70,12 +70,14 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
         classifications,
       );
     }),
-    variants: inventory.variants.map((source) => ({
-      ...source,
-      classification: "semantic-only",
-      route: semanticRoute,
-      diagnostic: diagnostic(classifications, "semantic-only"),
-    })),
+    variants: inventory.variants.map((source) => {
+      const expected = expectedVariantMapping(source, styleCatalog.variantInventory);
+      return {
+        ...source,
+        ...expected,
+        diagnostic: diagnostic(classifications, expected.classification),
+      };
+    }),
     legacyAliases: inventory.legacyAliases.map((source) => {
       const expected = expectedCatalogMapping(null);
       return {
