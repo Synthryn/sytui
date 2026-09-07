@@ -1,13 +1,15 @@
 #![expect(
+    clippy::disallowed_methods,
     clippy::expect_used,
     clippy::print_stderr,
-    reason = "Performance fixtures use immediate-failure setup and opt-in diagnostics."
+    reason = "Opt-in benchmark diagnostics use the process monotonic clock and environment gate; fixtures use immediate-failure setup."
 )]
 
 use std::{
     fs,
     hint::black_box,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
 
@@ -19,6 +21,7 @@ use sytui_engine::{
 };
 
 const DIAGNOSTIC_SAMPLES: usize = 9;
+static NEXT_FIXTURE_ID: AtomicU64 = AtomicU64::new(1);
 
 fn report_timing(label: &str, samples: &mut [u128]) {
     if std::env::var_os("SYTUI_STYLE_PERF_DIAGNOSTICS").is_none() || samples.is_empty() {
@@ -156,16 +159,49 @@ fn interner_and_style_cache_counts_distinguish_hits_from_distinct_sources() {
     });
 }
 
-fn scanner_fixture(name: &str, files: usize) -> PathBuf {
-    let root = std::env::temp_dir().join(name);
-    let _ = fs::remove_dir_all(&root);
-    fs::create_dir_all(root.join("src")).expect("scanner fixture directory");
-    for index in 0..files {
-        let path = root.join(format!("src/{index:03}.ts"));
-        fs::write(path, br#"export const classes = "p-1 text-red-500";"#)
-            .expect("scanner fixture source");
+struct ScannerFixture {
+    root: PathBuf,
+}
+
+impl ScannerFixture {
+    fn new(name: &str, files: usize) -> Self {
+        let root = exclusive_temp_dir(name).expect("exclusive scanner fixture directory");
+        let fixture = Self { root };
+        fs::create_dir_all(fixture.root.join("src")).expect("scanner fixture directory");
+        for index in 0..files {
+            let path = fixture.root.join(format!("src/{index:03}.ts"));
+            fs::write(path, br#"export const classes = "p-1 text-red-500";"#)
+                .expect("scanner fixture source");
+        }
+        fixture
     }
-    root
+
+    fn path(&self) -> &Path {
+        &self.root
+    }
+}
+
+impl Drop for ScannerFixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn exclusive_temp_dir(name: &str) -> std::io::Result<PathBuf> {
+    loop {
+        let id = NEXT_FIXTURE_ID.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir()
+            .join(format!("sytui-style-perf-{name}-{}-{id}", std::process::id()));
+        match fs::create_dir(&root) {
+            Ok(()) => return Ok(root),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+fn scanner_fixture(name: &str, files: usize) -> ScannerFixture {
+    ScannerFixture::new(name, files)
 }
 
 fn scan_fixture(root: &Path, max_files: usize) -> sytui_engine::SourceScanResult {
@@ -182,8 +218,8 @@ fn scan_fixture(root: &Path, max_files: usize) -> sytui_engine::SourceScanResult
 fn source_scanner_scales_with_file_and_candidate_bounds() {
     let small_root = scanner_fixture("sytui-style-perf-scan-small", 4);
     let large_root = scanner_fixture("sytui-style-perf-scan-large", 16);
-    let small = scan_fixture(&small_root, 32);
-    let large = scan_fixture(&large_root, 32);
+    let small = scan_fixture(small_root.path(), 32);
+    let large = scan_fixture(large_root.path(), 32);
 
     assert_eq!(small.files().len(), 4);
     assert_eq!(small.candidates().len(), 4);
@@ -199,7 +235,7 @@ fn source_scanner_scales_with_file_and_candidate_bounds() {
         candidate.kind() == SourceCandidateKind::String && candidate.source() == "p-1 text-red-500"
     }));
 
-    let capped = scan_fixture(&large_root, 8);
+    let capped = scan_fixture(large_root.path(), 8);
     assert_eq!(capped.files().len(), 8);
     assert_eq!(capped.candidates().len(), 8);
     assert!(
@@ -209,8 +245,24 @@ fn source_scanner_scales_with_file_and_candidate_bounds() {
             .any(|diagnostic| { diagnostic.kind() == SourceDiagnosticKind::ScanLimitExceeded })
     );
 
-    measure("scanner-small", || scan_fixture(&small_root, 32));
-    measure("scanner-large", || scan_fixture(&large_root, 32));
-    let _ = fs::remove_dir_all(small_root);
-    let _ = fs::remove_dir_all(large_root);
+    measure("scanner-small", || scan_fixture(small_root.path(), 32));
+    measure("scanner-large", || scan_fixture(large_root.path(), 32));
+}
+
+#[test]
+fn scanner_fixtures_are_exclusive_for_parallel_invocations() {
+    let workers = (0..8)
+        .map(|_| {
+            std::thread::spawn(|| {
+                let fixture = scanner_fixture("sytui-style-perf-scan-parallel", 2);
+                let result = scan_fixture(fixture.path(), 2);
+                (fixture, result.files().len(), result.candidates().len())
+            })
+        })
+        .collect::<Vec<_>>();
+    for worker in workers {
+        let (_fixture, files, candidates) = worker.join().expect("parallel scanner worker");
+        assert_eq!(files, 2);
+        assert_eq!(candidates, 2);
+    }
 }
