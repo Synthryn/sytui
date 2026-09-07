@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
 const SCRIPT_ROOT = dirname(new URL(import.meta.url).pathname);
 const REPOSITORY_ROOT = resolve(SCRIPT_ROOT, "..");
-const GUIDE_ROOT = resolve(REPOSITORY_ROOT, "docs/site/guides");
+const SITE_ROOT = resolve(REPOSITORY_ROOT, "docs/site");
+const GUIDE_ROOT = resolve(SITE_ROOT, "guides");
 const TYPESCRIPT_CLI = resolve(
   createRequire(import.meta.url).resolve("typescript"),
   "..",
@@ -26,6 +27,16 @@ const GUIDE_FILES = [
   "testing.md",
 ];
 const MARKDOWN_FILES = ["index.md", ...GUIDE_FILES];
+const APPROVED_REPOSITORY_LINKS = new Set(["../../../packages/sytui/STABILITY.md"]);
+
+function isExternalLink(target) {
+  return /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu.test(target);
+}
+
+function isWithin(root, path) {
+  const pathFromRoot = relative(root, path);
+  return pathFromRoot === "" || (!pathFromRoot.startsWith("..") && !pathFromRoot.startsWith(sep));
+}
 
 function snippets(document) {
   return [...document.matchAll(/```(tsx|ts)\n([\s\S]*?)\n```/gu)].map(
@@ -89,9 +100,17 @@ void test("keeps cookbook links inside the rendered guide", () => {
   for (const guideFile of MARKDOWN_FILES) {
     const document = readFileSync(resolve(GUIDE_ROOT, guideFile), "utf8");
     for (const [, target] of document.matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)) {
-      const path = target.split("#", 1)[0];
-      if (path.length === 0 || path.startsWith("http")) continue;
-      assert.ok(existsSync(resolve(GUIDE_ROOT, path)), `${guideFile} links to missing ${target}`);
+      const path = (target ?? "").trim().split(/[?#]/u, 1)[0];
+      if (path.length === 0 || isExternalLink(path)) continue;
+      const targetPath = resolve(dirname(resolve(GUIDE_ROOT, guideFile)), path);
+      assert.ok(
+        APPROVED_REPOSITORY_LINKS.has(path) || isWithin(SITE_ROOT, targetPath),
+        `${guideFile} links outside docs/site: ${target}`,
+      );
+      assert.ok(
+        APPROVED_REPOSITORY_LINKS.has(path) || existsSync(targetPath),
+        `${guideFile} links to missing ${target}`,
+      );
     }
   }
 });

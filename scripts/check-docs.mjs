@@ -7,8 +7,15 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const ZENSICAL_VERSION = "0.0.59";
+const DOCS_TESTS = Object.freeze([
+  "scripts/check-docs.test.mjs",
+  "scripts/docs-cookbook.test.mjs",
+  "docs/site-contract.test.mjs",
+  "packages/sytui/test/docs-contract.test.mjs",
+]);
 const MARKDOWN_LINK = /!?(?:\[[^\]]*\])\(\s*(?:<([^>\n]*)>|([^\s)\n]+))/gu;
 const FENCE = /^\s*(`{3,}|~{3,})/u;
+const APPROVED_REPOSITORY_LINKS = new Set(["../../../packages/sytui/STABILITY.md"]);
 
 function markdownFiles(directory) {
   return readdirSync(directory, { withFileTypes: true })
@@ -66,6 +73,17 @@ export function findBrokenLinks({ root = ROOT, docsDir } = {}) {
         const target = (match[1] ?? match[2] ?? "").trim();
         if (target.length === 0 || target.startsWith("#") || isExternalLink(target)) continue;
         const path = resolve(documentPath, "..", localPath(target));
+        if (
+          !isWithin(effectiveDocsDir, path) &&
+          !APPROVED_REPOSITORY_LINKS.has(localPath(target))
+        ) {
+          broken.push({
+            document: relative(root, documentPath),
+            line: lineIndex + 1,
+            target,
+          });
+          continue;
+        }
         if (existsSync(path)) continue;
         broken.push({
           document: relative(root, documentPath),
@@ -164,16 +182,12 @@ export function runDocsChecks({
     return 1;
   }
 
-  const contract = spawn(
-    process.execPath,
-    ["--test", "packages/sytui/test/docs-contract.test.mjs"],
-    {
-      cwd: root,
-      env,
-      shell: false,
-      stdio: "inherit",
-    },
-  );
+  const contract = spawn(process.execPath, ["--test", ...DOCS_TESTS], {
+    cwd: root,
+    env,
+    shell: false,
+    stdio: "inherit",
+  });
   if (contract.error !== undefined) {
     process.stderr.write(`docs: docs-contract test failed to start: ${contract.error.message}\n`);
     return 1;

@@ -33,6 +33,18 @@ test("reports missing local markdown targets with source locations", () => {
   }
 });
 
+test("rejects local links that escape the publishable docs root", () => {
+  const { root, docsDir } = fixture();
+  try {
+    writeFileSync(join(docsDir, "guide.md"), "# Guide\n\n[Outside](../README.md)\n");
+    assert.deepEqual(findBrokenLinks({ root, docsDir }), [
+      { document: "docs/guide.md", line: 3, target: "../README.md" },
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("reports missing navigation pages", () => {
   const { root, docsDir } = fixture();
   try {
@@ -70,7 +82,16 @@ test("runs the pinned clean strict build and existing docs contract", () => {
     assert.deepEqual(calls, [
       ["zensical", ["--version"]],
       ["zensical", ["build", "--clean", "--strict", "--config-file", join(root, "zensical.toml")]],
-      [process.execPath, ["--test", "packages/sytui/test/docs-contract.test.mjs"]],
+      [
+        process.execPath,
+        [
+          "--test",
+          "scripts/check-docs.test.mjs",
+          "scripts/docs-cookbook.test.mjs",
+          "docs/site-contract.test.mjs",
+          "packages/sytui/test/docs-contract.test.mjs",
+        ],
+      ],
     ]);
     assert.equal(findBrokenLinks({ root, docsDir }).length, 0);
   } finally {
