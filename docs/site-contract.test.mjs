@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve, sep } from "node:path";
 import test from "node:test";
 
 const ROOT = resolve(import.meta.dirname);
 const SITE = resolve(ROOT, "site");
+const ZENSICAL = resolve(ROOT, "../zensical.toml");
 const REQUIRED = [
   "concepts/index.md",
   "concepts/terminal-model.md",
@@ -18,6 +19,11 @@ function markdownFiles(directory) {
     const path = resolve(directory, entry.name);
     return entry.isDirectory() ? markdownFiles(path) : entry.name.endsWith(".md") ? [path] : [];
   });
+}
+
+function isWithin(root, path) {
+  const relativePath = relative(root, path);
+  return relativePath === "" || (relativePath !== ".." && !relativePath.startsWith(`..${sep}`));
 }
 
 test("ships the concepts and support pages", () => {
@@ -37,15 +43,27 @@ test("keeps site-relative Markdown links resolvable", () => {
       const localTarget = target.split(/[?#]/u, 1)[0];
       if (localTarget.length === 0) return [];
       const targetPath = resolve(dirname(documentPath), localTarget);
-      return existsSync(targetPath) ? [] : [`${documentPath} -> ${target}`];
+      return isWithin(SITE, targetPath) && existsSync(targetPath)
+        ? []
+        : [`${documentPath} -> ${target}`];
     });
   });
   assert.deepEqual(broken, []);
 });
 
+test("keeps concepts and support pages reachable from navigation", () => {
+  const source = readFileSync(ZENSICAL, "utf8");
+  for (const relativePath of REQUIRED) {
+    assert.match(
+      source,
+      new RegExp(`(?:[\"'])${relativePath.replaceAll("/", "\\/")}(?:[\"'])`, "u"),
+    );
+  }
+});
+
 test("links the canonical support matrix from one status page", () => {
   const source = readFileSync(resolve(SITE, "support/index.md"), "utf8");
-  const target = "../../../packages/sytui/STABILITY.md";
+  const target = "../reference/stability.md";
   assert.equal(source.split(target).length - 1, 1);
   assert.match(source, /private incubation alpha/u);
   assert.match(source, /0\.0\.0` and `private: true/u);

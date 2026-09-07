@@ -5,9 +5,24 @@ site_dir = "site"
 
 nav = [
   { "Home" = "index.md" },
-  { "Start here" = "getting-started/index.md" },
-  { "Build" = "guides/index.md" },
-  { "Reference" = "reference/index.md" },
+  { "Getting started" = [
+    "getting-started/index.md",
+  ] },
+  { "Concepts" = [
+    "concepts/index.md",
+    "concepts/terminal-model.md",
+    "concepts/lifecycle.md",
+  ] },
+  { "Guides" = [
+    "guides/index.md",
+  ] },
+  { "Reference" = [
+    "reference/index.md",
+  ] },
+  { "Support" = [
+    "support/index.md",
+    "support/troubleshooting.md",
+  ] },
 ]
 
 extra_css = ["assets/stylesheets/extra.css"]

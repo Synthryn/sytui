@@ -3,8 +3,8 @@
 SyTUI is **private incubation alpha** for controlled consumers. Every package
 currently reports version `0.0.0` and `private: true`; no package is published
 to a public registry, and no package is ready to be called stable. Read the
-[canonical support and stability matrix](../../../packages/sytui/STABILITY.md)
-for the complete release boundary.
+[canonical support and stability matrix](../reference/stability.md) for the
+complete release boundary.
 
 ## What supported means
 
