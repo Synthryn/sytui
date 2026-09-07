@@ -1,8 +1,8 @@
 //! Bounded Kitty graphics capability query and reply handling.
 //!
 //! The query is deliberately smaller than a graphics upload.  A successful
-//! reply proves only the exact RGB/direct query sent here and static media;
-//! it does not prove PNG, RGBA, compression, placement, or composition.
+//! reply proves only the exact raw/direct query sent here and static media;
+//! it does not prove other encodings, compression, placement, or composition.
 
 use core::{fmt, num::NonZeroU32};
 
@@ -18,14 +18,22 @@ use crate::{
 
 /// The image id used by the fixed Kitty probe fixture.
 pub const KITTY_GRAPHICS_QUERY_ID: u32 = 31;
+/// The image id used by the independent raw-RGBA probe fixture.
+pub const KITTY_RGBA_GRAPHICS_QUERY_ID: u32 = 32;
 /// The one-pixel RGB query payload (`0x00 0x00 0x00`, base64 encoded).
 pub const KITTY_GRAPHICS_QUERY_PAYLOAD: &[u8] = b"AAAA";
+/// The one-pixel RGBA query payload (`0x00 0x00 0x00 0x00`, base64 encoded).
+pub const KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD: &[u8] = b"AAAAAA==";
 /// The KGP query without the independent device-attributes query.
 pub const KITTY_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
+/// The exact raw-RGBA KGP query without the independent device-attributes query.
+pub const KITTY_RGBA_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32;AAAAAA==\x1b\\";
 /// The primary device-attributes query paired with [`KITTY_GRAPHICS_QUERY`].
 pub const KITTY_DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
 /// The complete bounded query written by [`KittyGraphicsProbe`].
 pub const KITTY_PROBE_QUERY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c";
+/// The complete bounded raw-RGBA query paired with the DA1 query.
+pub const KITTY_RGBA_PROBE_QUERY: &[u8] = b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32;AAAAAA==\x1b\\\x1b[c";
 /// Compatibility spelling for the complete Kitty capability query.
 pub const KITTY_QUERY: &[u8] = KITTY_PROBE_QUERY;
 /// Maximum bytes emitted by one encoded Kitty capability query.
@@ -240,13 +248,33 @@ impl KittyProbeCapabilities {
     /// Build the exact projection proven by a successful KGP query.
     #[must_use]
     pub fn supported(generation: ProbeGeneration, route: TransferRouteEvidence) -> Self {
-        Self::from_state(generation, route, CapabilityEvidence::Supported)
+        Self::supported_for_encoding(generation, route, GraphicsEncoding::RawRgb)
+    }
+
+    /// Build the exact projection proven for one raw pixel encoding.
+    #[must_use]
+    pub fn supported_for_encoding(
+        generation: ProbeGeneration,
+        route: TransferRouteEvidence,
+        encoding: GraphicsEncoding,
+    ) -> Self {
+        Self::from_state(generation, route, CapabilityEvidence::Supported, encoding)
     }
 
     /// Build a negative projection for an explicit KGP error response.
     #[must_use]
     pub fn rejected(generation: ProbeGeneration, route: TransferRouteEvidence) -> Self {
-        Self::from_state(generation, route, CapabilityEvidence::Unsupported)
+        Self::rejected_for_encoding(generation, route, GraphicsEncoding::RawRgb)
+    }
+
+    /// Build a negative projection for one explicitly rejected raw encoding.
+    #[must_use]
+    pub fn rejected_for_encoding(
+        generation: ProbeGeneration,
+        route: TransferRouteEvidence,
+        encoding: GraphicsEncoding,
+    ) -> Self {
+        Self::from_state(generation, route, CapabilityEvidence::Unsupported, encoding)
     }
 
     /// Return whether the query proved static Kitty media on this route.
@@ -261,6 +289,18 @@ impl KittyProbeCapabilities {
         self.encoding.supports_encoding(GraphicsEncoding::RawRgb)
     }
 
+    /// Return whether the exact raw RGBA encoding was proven.
+    #[must_use]
+    pub const fn supports_rgba(&self) -> bool {
+        self.encoding.supports_encoding(GraphicsEncoding::RawRgba)
+    }
+
+    /// Compatibility spelling for [`Self::supports_rgba`].
+    #[must_use]
+    pub const fn supports_raw_rgba(&self) -> bool {
+        self.supports_rgba()
+    }
+
     /// Return whether the exact direct transfer was proven.
     #[must_use]
     pub const fn supports_direct_transfer(&self) -> bool {
@@ -271,6 +311,7 @@ impl KittyProbeCapabilities {
         generation: ProbeGeneration,
         route: TransferRouteEvidence,
         state: CapabilityEvidence,
+        encoding_kind: GraphicsEncoding,
     ) -> Self {
         let session_generation = generation.session();
         let source = CapabilityEvidenceSource::ProbeReply;
@@ -282,7 +323,7 @@ impl KittyProbeCapabilities {
             1,
         );
         let mut encoding = GraphicsCapabilityProfile::unknown(session_generation);
-        let _ = encoding.merge_encoding(GraphicsEncoding::RawRgb, record);
+        let _ = encoding.merge_encoding(encoding_kind, record);
         let transfer_observation = TransferCapabilityObservation::new(
             TransferMedia::Direct,
             record,
@@ -366,6 +407,8 @@ pub struct KittyProbeRequest {
     pub spec: ProbeSpec,
     /// Reply verbosity requested by the query.
     pub reply_policy: KittyReplyPolicy,
+    /// Raw encoding tested by this request.
+    pub encoding: GraphicsEncoding,
 }
 
 impl KittyProbeRequest {
@@ -387,6 +430,8 @@ pub struct KittyProbeStart {
     pub generation: ProbeGeneration,
     /// Complete APC + DA query bytes.
     pub query: Vec<u8>,
+    /// Raw encoding tested by this request.
+    pub encoding: GraphicsEncoding,
 }
 
 impl KittyProbeStart {
@@ -422,6 +467,7 @@ pub struct KittyGraphicsProbe {
     token: Option<ProbeToken>,
     force_new_id: bool,
     reply_policy: KittyReplyPolicy,
+    encoding: GraphicsEncoding,
     saw_device_attributes: bool,
     device_attributes: Option<KittyDeviceAttributes>,
     status: KittyProbeStatus,
@@ -443,15 +489,44 @@ impl KittyGraphicsProbe {
     /// Construct a probe with explicit route evidence.
     #[must_use]
     pub fn new(route: TransferRouteEvidence) -> Self {
+        Self::with_encoding_unchecked(route, GraphicsEncoding::RawRgb)
+    }
+
+    /// Construct a probe for an exact raw RGB or raw RGBA KGP query.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyProbeError::UnsupportedEncoding`] for encodings that
+    /// cannot be proven by this bounded raw-pixel probe.
+    pub fn with_encoding(
+        route: TransferRouteEvidence,
+        encoding: GraphicsEncoding,
+    ) -> Result<Self, KittyProbeError> {
+        validate_probe_encoding(encoding)?;
+        Ok(Self::with_encoding_unchecked(route, encoding))
+    }
+
+    /// Construct a raw-RGBA probe for a native physical graphics route.
+    pub fn raw_rgba(route: TransferRouteEvidence) -> Result<Self, KittyProbeError> {
+        Self::with_encoding(route, GraphicsEncoding::RawRgba)
+    }
+
+    fn with_encoding_unchecked(route: TransferRouteEvidence, encoding: GraphicsEncoding) -> Self {
+        let first_id = match encoding {
+            GraphicsEncoding::RawRgba => KITTY_RGBA_GRAPHICS_QUERY_ID,
+            _ => KITTY_GRAPHICS_QUERY_ID,
+        };
+        let id = KittyQueryId(NonZeroU32::new(first_id).unwrap_or(NonZeroU32::MIN));
         Self {
             route,
-            id: KittyQueryId::default(),
-            allocator: KittyQueryIdAllocator::default(),
+            id,
+            allocator: KittyQueryIdAllocator { next: first_id, allocated: 0, exhausted: false },
             generation: None,
             request: None,
             token: None,
             force_new_id: false,
             reply_policy: KittyReplyPolicy::Normal,
+            encoding,
             saw_device_attributes: false,
             device_attributes: None,
             status: KittyProbeStatus::Pending,
@@ -475,6 +550,7 @@ impl KittyGraphicsProbe {
             token: None,
             force_new_id: false,
             reply_policy: KittyReplyPolicy::Normal,
+            encoding: GraphicsEncoding::RawRgb,
             saw_device_attributes: false,
             device_attributes: None,
             status: KittyProbeStatus::Pending,
@@ -491,7 +567,12 @@ impl KittyGraphicsProbe {
     ///
     /// The output is bounded by [`MAX_KITTY_QUERY_BYTES`].
     pub fn encode_query(id: KittyQueryId) -> Vec<u8> {
-        Self::encode_query_with_reply_policy(id, KittyReplyPolicy::Normal)
+        Self::encode_query_for_encoding(id, GraphicsEncoding::RawRgb)
+    }
+
+    /// Encode an exact raw RGB or raw RGBA query using normal replies.
+    pub fn encode_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncoding) -> Vec<u8> {
+        Self::encode_query_for_encoding_with_reply_policy(id, encoding, KittyReplyPolicy::Normal)
     }
 
     /// Encode a complete query with an explicit bounded reply policy.
@@ -504,6 +585,25 @@ impl KittyGraphicsProbe {
         id: KittyQueryId,
         reply_policy: KittyReplyPolicy,
     ) -> Vec<u8> {
+        Self::encode_query_for_encoding_with_reply_policy(
+            id,
+            GraphicsEncoding::RawRgb,
+            reply_policy,
+        )
+    }
+
+    /// Encode an exact raw RGB or raw RGBA query with a bounded reply policy.
+    #[must_use]
+    pub fn encode_query_for_encoding_with_reply_policy(
+        id: KittyQueryId,
+        encoding: GraphicsEncoding,
+        reply_policy: KittyReplyPolicy,
+    ) -> Vec<u8> {
+        let (format, payload) = match encoding {
+            GraphicsEncoding::RawRgb => (24, KITTY_GRAPHICS_QUERY_PAYLOAD),
+            GraphicsEncoding::RawRgba => (32, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD),
+            _ => return Vec::new(),
+        };
         let mut query = Vec::with_capacity(DEFAULT_KITTY_QUERY_BYTES);
         query.extend_from_slice(b"\x1b_Gi=");
         query.extend_from_slice(id.get().to_string().as_bytes());
@@ -511,7 +611,11 @@ impl KittyGraphicsProbe {
             query.extend_from_slice(b",q=");
             query.push(b'0' + reply_policy.quiet().wire());
         }
-        query.extend_from_slice(b",s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c");
+        query.extend_from_slice(b",s=1,v=1,a=q,t=d,f=");
+        query.extend_from_slice(format.to_string().as_bytes());
+        query.push(b';');
+        query.extend_from_slice(payload);
+        query.extend_from_slice(b"\x1b\\\x1b[c");
         debug_assert!(query.len() <= MAX_KITTY_QUERY_BYTES);
         query
     }
@@ -519,7 +623,7 @@ impl KittyGraphicsProbe {
     /// Return the query bytes for this probe's current id.
     #[must_use]
     pub fn query_bytes(&self) -> Vec<u8> {
-        Self::encode_query_with_reply_policy(self.id, self.reply_policy)
+        Self::encode_query_for_encoding_with_reply_policy(self.id, self.encoding, self.reply_policy)
     }
 
     /// Return the reply verbosity used by the next query.
@@ -532,6 +636,18 @@ impl KittyGraphicsProbe {
     #[must_use]
     pub const fn id(&self) -> KittyQueryId {
         self.id
+    }
+
+    /// Return the exact raw encoding tested by this probe.
+    #[must_use]
+    pub const fn encoding(&self) -> GraphicsEncoding {
+        self.encoding
+    }
+
+    /// Return the route evidence carried by this probe.
+    #[must_use]
+    pub const fn route(&self) -> TransferRouteEvidence {
+        self.route
     }
 
     /// Return the currently captured coordinator generation, if started.
@@ -625,10 +741,21 @@ impl KittyGraphicsProbe {
             query_bytes: query.len(),
             deadline_ms: DEFAULT_KITTY_PROBE_DEADLINE_MS,
             max_retries: 0,
-            image_query_bytes: KITTY_GRAPHICS_QUERY_PAYLOAD.len(),
+            image_query_bytes: match self.encoding {
+                GraphicsEncoding::RawRgb => KITTY_GRAPHICS_QUERY_PAYLOAD.len(),
+                GraphicsEncoding::RawRgba => KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD.len(),
+                _ => 0,
+            },
         };
         let spec = ProbeSpec::new(KITTY_PROBE_NAME, request, matcher)?;
-        let prepared = KittyProbeRequest { id: self.id, generation, query, spec, reply_policy };
+        let prepared = KittyProbeRequest {
+            id: self.id,
+            generation,
+            query,
+            spec,
+            reply_policy,
+            encoding: self.encoding,
+        };
         self.request = Some(prepared.clone());
         self.saw_device_attributes = false;
         self.device_attributes = None;
@@ -686,6 +813,7 @@ impl KittyGraphicsProbe {
             id: request.id,
             generation: request.generation.clone(),
             query: request.query.clone(),
+            encoding: request.encoding,
         })
     }
 
@@ -762,13 +890,18 @@ impl KittyGraphicsProbe {
                 self.request = None;
                 self.token = None;
                 self.status = match parse_payload(self.id, payload) {
-                    Ok(KittyProbeReply::Success { .. }) => KittyProbeStatus::Supported(
-                        KittyProbeCapabilities::supported(generation.clone(), self.route),
-                    ),
-                    Ok(KittyProbeReply::Error { message, .. }) => KittyProbeStatus::Rejected {
-                        capabilities: KittyProbeCapabilities::rejected(
+                    Ok(KittyProbeReply::Success { .. }) => {
+                        KittyProbeStatus::Supported(KittyProbeCapabilities::supported_for_encoding(
                             generation.clone(),
                             self.route,
+                            self.encoding,
+                        ))
+                    }
+                    Ok(KittyProbeReply::Error { message, .. }) => KittyProbeStatus::Rejected {
+                        capabilities: KittyProbeCapabilities::rejected_for_encoding(
+                            generation.clone(),
+                            self.route,
+                            self.encoding,
                         ),
                         message,
                     },
@@ -951,6 +1084,8 @@ pub enum KittyProbeError {
     IdExhausted,
     /// The generated query exceeded the local hard bound.
     QueryTooLarge { bytes: usize },
+    /// The bounded probe supports only raw RGB and raw RGBA payloads.
+    UnsupportedEncoding { encoding: GraphicsEncoding },
     /// A second one-shot query was requested while the first is pending.
     AlreadyPending,
     /// No prepared request is available to bind to a dispatcher token.
@@ -972,6 +1107,9 @@ impl fmt::Display for KittyProbeError {
             Self::IdExhausted => formatter.write_str("Kitty graphics id namespace is exhausted"),
             Self::QueryTooLarge { bytes } => {
                 write!(formatter, "Kitty graphics query is too large: {bytes} bytes")
+            }
+            Self::UnsupportedEncoding { encoding } => {
+                write!(formatter, "Kitty graphics probe encoding is unsupported: {encoding:?}")
             }
             Self::AlreadyPending => formatter.write_str("Kitty graphics probe is already pending"),
             Self::NotPrepared => formatter.write_str("Kitty graphics probe is not prepared"),
@@ -1007,6 +1145,15 @@ pub fn kitty_probe_query_with_reply_policy(
     KittyGraphicsProbe::encode_query_with_reply_policy(id, reply_policy)
 }
 
+/// Build a complete bounded KGP + DA query for one raw pixel encoding.
+///
+/// Unsupported encodings return an empty vector; callers that need a typed
+/// error should use [`KittyGraphicsProbe::with_encoding`] first.
+#[must_use]
+pub fn kitty_probe_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncoding) -> Vec<u8> {
+    KittyGraphicsProbe::encode_query_for_encoding(id, encoding)
+}
+
 /// Build only the KGP APC query for a positive wire id.
 pub fn kitty_graphics_query(id: KittyQueryId) -> Vec<u8> {
     let mut query = Vec::with_capacity(DEFAULT_KITTY_QUERY_BYTES);
@@ -1014,6 +1161,14 @@ pub fn kitty_graphics_query(id: KittyQueryId) -> Vec<u8> {
     query.extend_from_slice(id.get().to_string().as_bytes());
     query.extend_from_slice(b",s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
     query
+}
+
+fn validate_probe_encoding(encoding: GraphicsEncoding) -> Result<(), KittyProbeError> {
+    if matches!(encoding, GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba) {
+        Ok(())
+    } else {
+        Err(KittyProbeError::UnsupportedEncoding { encoding })
+    }
 }
 
 #[cfg(test)]
@@ -1097,6 +1252,39 @@ mod tests {
         assert_eq!(kitty_graphics_query(KittyQueryId::default()), KITTY_GRAPHICS_QUERY);
         assert!(request.query.len() <= MAX_KITTY_QUERY_BYTES);
         assert_eq!(probe.start(generation), Err(KittyProbeError::AlreadyPending));
+    }
+
+    #[test]
+    fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
+        let generation = ProbeGeneration::default();
+        let mut probe = KittyGraphicsProbe::raw_rgba(route(0)).expect("raw RGBA probe");
+        let request = probe.start(generation.clone()).expect("raw RGBA request");
+        assert_eq!(request.encoding, GraphicsEncoding::RawRgba);
+        assert_eq!(request.query, KITTY_RGBA_PROBE_QUERY);
+        assert_eq!(request.spec.request.image_query_bytes, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD.len());
+        assert_eq!(
+            KittyGraphicsProbe::encode_query_for_encoding(
+                KittyQueryId::new(42).expect("query id"),
+                GraphicsEncoding::RawRgba,
+            ),
+            b"\x1b_Gi=42,s=1,v=1,a=q,t=d,f=32;AAAAAA==\x1b\\\x1b[c"
+        );
+        assert!(matches!(
+            KittyGraphicsProbe::with_encoding(route(0), GraphicsEncoding::Png),
+            Err(KittyProbeError::UnsupportedEncoding { encoding: GraphicsEncoding::Png })
+        ));
+
+        let mut coordinator = AsyncProbeCoordinator::default();
+        let query_id = request.id;
+        let start = coordinator.start(request.spec, &request.query, 0).expect("admit query");
+        probe.bind(start.clone()).expect("bind query");
+        let events =
+            coordinator.receive(apc(0, "0", query_id.get(), "OK"), 1).expect("receive reply");
+        probe.apply_events(&events);
+        let capabilities = probe.status().capabilities().expect("capabilities");
+        assert!(probe.status().is_supported());
+        assert!(capabilities.supports_rgba());
+        assert!(!capabilities.supports_rgb());
     }
 
     #[test]

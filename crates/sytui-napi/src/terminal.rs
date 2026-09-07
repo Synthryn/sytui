@@ -1042,6 +1042,21 @@ impl NativeTerminal {
             current_generation.route().to_owned(),
         )
         .map_err(|_| BindingError::invalid_state("native graphics probe generation is invalid"))?;
+        let switch_to_rgba = self.kitty_probe.as_ref().is_some_and(|probe| {
+            probe.encoding() == GraphicsEncoding::RawRgb
+                && !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+        });
+        if switch_to_rgba {
+            let route =
+                self.kitty_probe.as_ref().map(KittyGraphicsProbe::route).ok_or_else(|| {
+                    BindingError::internal("native Kitty RGB probe disappeared before RGBA probe")
+                })?;
+            self.kitty_probe = Some(KittyGraphicsProbe::raw_rgba(route).map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native Kitty RGBA probe setup failed: {error}"
+                ))
+            })?);
+        }
         let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
         if probe.token().is_some()
             || !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
@@ -1172,7 +1187,10 @@ impl NativeTerminal {
             self.trusted_graphics = None;
             return;
         };
-        if !geometry.supports_compositing() || !graphics.supports_media() {
+        if !geometry.supports_compositing()
+            || !graphics.supports_media()
+            || !graphics.supports_rgba()
+        {
             self.trusted_graphics = None;
             return;
         }
@@ -1238,10 +1256,20 @@ impl NativeTerminal {
     fn trusted_graphics_evidence(&self) -> Option<&TrustedGraphicsEvidence> {
         let evidence = self.trusted_graphics.as_ref()?;
         let generation = self.probe_generation();
+        let size = self.session_size();
+        let cell = evidence.geometry.observed.cell_dimensions?;
+        let window = evidence.geometry.observed.window_pixels?;
+        let expected_window = (
+            u32::from(size.columns).checked_mul(cell.width)?,
+            u32::from(size.rows).checked_mul(cell.height)?,
+        );
         if evidence.graphics.generation != generation
             || evidence.geometry.session_generation() != generation.session()
+            || evidence.resize_generation != self.resize_generation
             || !evidence.geometry.supports_compositing()
             || !evidence.graphics.supports_media()
+            || window.width != expected_window.0
+            || window.height != expected_window.1
         {
             return None;
         }
@@ -1338,6 +1366,9 @@ impl NativeTerminal {
                 evidence,
             ),
         );
+        // Test plans use resize generation one; keep the injected fixture
+        // aligned with that explicit geometry witness.
+        self.resize_generation = 1;
         self.trusted_graphics =
             Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
         Ok(())
