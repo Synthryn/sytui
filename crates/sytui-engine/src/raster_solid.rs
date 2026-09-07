@@ -525,7 +525,7 @@ fn paint_clipped_if<F>(
     }
 }
 
-fn blend_pixel(destination: &mut [u8], source: PaintColor) {
+pub(crate) fn blend_pixel(destination: &mut [u8], source: PaintColor) {
     let source_alpha = u32::from(source.alpha);
     if source_alpha == u32::from(u8::MAX) {
         destination[..RGBA_BYTES_PER_PIXEL].copy_from_slice(&[

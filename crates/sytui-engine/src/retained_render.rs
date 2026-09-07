@@ -123,7 +123,6 @@ pub(crate) fn derive_graphics_plan_with_budget(
     let order = paint.analyze_stacking().map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
     })?;
-    preflight_raster_promotions(&promotion, budget)?;
     let promoted_source_orders = promotion
         .promotions()
         .iter()
@@ -135,16 +134,31 @@ pub(crate) fn derive_graphics_plan_with_budget(
             direct_graphics_required(*entry, &order)
                 && !promoted_source_orders.contains(&entry.source_order)
         }) {
-            groups
-                .entry((entry.context, entry.z_index, entry.order))
-                .or_insert_with(Vec::new)
-                .push(entry);
+            let owner = opacity_owner_context(&order, entry.context);
+            let (z_index, order_hint) =
+                order.context(owner).map_or((entry.z_index, entry.order), |context| {
+                    (context.z_index(), context.order())
+                });
+            groups.entry((owner, z_index, order_hint)).or_insert_with(Vec::new).push(entry);
         }
-        groups
+        let mut direct_groups = Vec::new();
+        for ((context, z_index, _), entries) in groups {
+            let Some(bounds) = direct_group_bounds(&entries)? else { continue };
+            direct_groups.push(DirectRasterGroup {
+                context,
+                z_index,
+                source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
+                bounds,
+                entries,
+            });
+        }
+        direct_groups
     } else {
-        BTreeMap::new()
+        Vec::new()
     };
-    preflight_direct_graphics(&direct_graphics, promotion.promotions().len(), budget)?;
+    if profile.raster.is_supported() {
+        preflight_raster_work(&promotion, &order, &direct_graphics, budget)?;
+    }
     let mut raster_items = Vec::new();
     if profile.raster.is_supported() {
         for context in promotion.promotions() {
@@ -179,20 +193,22 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 surface,
             });
         }
-        for ((context, z_index, _), entries) in direct_graphics {
-            let Some(surface) = raster_graphics_group(&entries, context, &order, budget)? else {
+        for group in direct_graphics {
+            let Some(surface) =
+                raster_graphics_group(&group.entries, group.context, group.bounds, &order, budget)?
+            else {
                 continue;
             };
             let bounds = surface.absolute_bounds();
             let visible = context_visible_bounds(
                 &order,
-                context,
+                group.context,
                 bounds,
                 paint_rect(geometry.device_bounds()),
             )?;
             raster_items.push(RasterizedContext {
-                source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
-                z_index,
+                source_order: group.source_order,
+                z_index: group.z_index,
                 visible,
                 surface,
             });
@@ -326,14 +342,7 @@ fn build_paint_nodes(
                 .collect(),
         )
         .with_stacking(stacking);
-        if style.paint().radius() == 0 {
-            body.push(gradient);
-        } else {
-            let clip =
-                PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, style.paint().radius()))
-                    .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-            body.push(PaintNode::clip_chain(clip, vec![gradient]).with_stacking(stacking));
-        }
+        body.push(gradient);
     } else if style.paint().background().alpha != 0 {
         let background = if style.paint().radius() == 0 {
             PaintNode::rect(bounds, style.paint().background())
@@ -382,6 +391,14 @@ fn build_paint_nodes(
                 .with_stacking(stacking),
         ]
     };
+    let body = if style.paint().radius() == 0 {
+        body
+    } else {
+        let clip =
+            PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, style.paint().radius()))
+                .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+        vec![PaintNode::clip_chain(clip, body).with_stacking(stacking)]
+    };
     if let Some(clip) = record.clip {
         Ok(vec![PaintNode::clip(clip, body).with_stacking(stacking)])
     } else {
@@ -396,12 +413,38 @@ struct RasterizedContext {
     surface: RgbaSurface,
 }
 
-fn preflight_direct_graphics(
-    groups: &BTreeMap<(crate::PaintContextId, i32, u64), Vec<crate::PaintOrderEntry<'_>>>,
-    promoted_count: usize,
+struct DirectRasterGroup<'a> {
+    context: crate::PaintContextId,
+    z_index: i32,
+    source_order: usize,
+    bounds: PaintRect,
+    entries: Vec<crate::PaintOrderEntry<'a>>,
+}
+
+fn direct_group_bounds(
+    entries: &[crate::PaintOrderEntry<'_>],
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    entries
+        .iter()
+        .try_fold(None, |bounds, entry| Ok(union_rect(bounds, graphics_node_bounds(entry.node)?)))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "One preflight pass accounts all retained raster surfaces before allocation."
+)]
+fn preflight_raster_work(
+    promotion: &crate::RasterPromotionPlan,
+    order: &PaintOrder<'_>,
+    direct_groups: &[DirectRasterGroup<'_>],
     budget: GraphicsBudget,
 ) -> Result<(), FramePipelineError> {
-    let count = promoted_count.checked_add(groups.len()).ok_or_else(|| {
+    let promoted = promotion
+        .promotions()
+        .iter()
+        .filter(|context| promotion_context_admitted(context, promotion, order))
+        .collect::<Vec<_>>();
+    let count = promoted.len().checked_add(direct_groups.len()).ok_or_else(|| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
             crate::GraphicsBudgetError::ArithmeticOverflow {
                 operation: crate::GraphicsBudgetArithmetic::Count,
@@ -411,50 +454,154 @@ fn preflight_direct_graphics(
     budget.check_resources(count).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
-    budget.check_surfaces(count).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
     budget.check_placements(count).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
     let mut pixels = 0_usize;
     let mut bytes = 0_usize;
-    for entry in groups.values().flat_map(|entries| entries.iter()) {
-        let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
+    let mut work = 0_usize;
+    let mut scratch_surfaces = 0_usize;
+    for context in promoted {
+        let bounds = context.bounds();
+        let context_pixels =
+            budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+            })?;
+        pixels =
+            checked_graphics_add(pixels, context_pixels, crate::GraphicsBudgetArithmetic::Pixels)?;
+        bytes = checked_graphics_add(
+            bytes,
+            context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+        )?;
+        work = checked_graphics_add(
+            work,
+            context_pixels.checked_mul(context.source_orders().len().max(1)).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::Count,
+        )?;
+    }
+    for group in direct_groups {
+        let bounds = group.bounds;
         let entry_pixels =
             budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
                 FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
             })?;
-        pixels = pixels.checked_add(entry_pixels).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                crate::GraphicsBudgetError::ArithmeticOverflow {
-                    operation: crate::GraphicsBudgetArithmetic::Pixels,
-                },
-            ))
-        })?;
-        let entry_bytes =
+        pixels =
+            checked_graphics_add(pixels, entry_pixels, crate::GraphicsBudgetArithmetic::Pixels)?;
+        bytes = checked_graphics_add(
+            bytes,
             entry_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
                 FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
                     crate::GraphicsBudgetError::ArithmeticOverflow {
                         operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
                     },
                 ))
-            })?;
-        bytes = bytes.checked_add(entry_bytes).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                crate::GraphicsBudgetError::ArithmeticOverflow {
-                    operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
-                },
-            ))
-        })?;
-        budget.check_decoded_bytes(bytes).map_err(|error| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-        })?;
+            })?,
+            crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+        )?;
+        work = checked_graphics_add(
+            work,
+            entry_pixels.checked_mul(group.entries.len().max(1)).ok_or_else(|| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                    crate::GraphicsBudgetError::ArithmeticOverflow {
+                        operation: crate::GraphicsBudgetArithmetic::Count,
+                    },
+                ))
+            })?,
+            crate::GraphicsBudgetArithmetic::Count,
+        )?;
+        for entry in &group.entries {
+            if context_clip_until(order, entry.context, Some(group.context))?.is_none() {
+                continue;
+            }
+            let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
+            let scratch_pixels =
+                budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
+                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+                })?;
+            scratch_surfaces =
+                checked_graphics_add(scratch_surfaces, 1, crate::GraphicsBudgetArithmetic::Count)?;
+            pixels = checked_graphics_add(
+                pixels,
+                scratch_pixels,
+                crate::GraphicsBudgetArithmetic::Pixels,
+            )?;
+            bytes = checked_graphics_add(
+                bytes,
+                scratch_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
+                    FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+                        crate::GraphicsBudgetError::ArithmeticOverflow {
+                            operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
+                        },
+                    ))
+                })?,
+                crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
+            )?;
+            work =
+                checked_graphics_add(work, scratch_pixels, crate::GraphicsBudgetArithmetic::Count)?;
+        }
     }
+    let total_surfaces =
+        checked_graphics_add(count, scratch_surfaces, crate::GraphicsBudgetArithmetic::Count)?;
+    budget.check_surfaces(total_surfaces).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
+    budget.check_decoded_bytes(bytes).map_err(|error| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+    })?;
     budget.check_pixels(pixels).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
+    if pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster pixel count exceeds the promotion bound",
+        )));
+    }
+    if bytes > crate::MAX_RASTER_PROMOTION_BYTES {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster byte count exceeds the promotion bound",
+        )));
+    }
+    if work > crate::MAX_RASTER_PROMOTION_WORK {
+        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
+            "retained raster work exceeds the promotion bound",
+        )));
+    }
     Ok(())
+}
+
+fn checked_graphics_add(
+    left: usize,
+    right: usize,
+    operation: crate::GraphicsBudgetArithmetic,
+) -> Result<usize, FramePipelineError> {
+    left.checked_add(right).ok_or_else(|| {
+        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
+            crate::GraphicsBudgetError::ArithmeticOverflow { operation },
+        ))
+    })
+}
+
+fn promotion_context_admitted(
+    context: &RasterPromotionContext,
+    promotion: &crate::RasterPromotionPlan,
+    order: &PaintOrder<'_>,
+) -> bool {
+    !context.source_orders().iter().any(|source_order| {
+        promotion.fallbacks().iter().any(|fallback| fallback.source_order() == *source_order)
+    }) && context_has_raster_output(context, order)
 }
 
 fn graphics_node_bounds(node: &PaintNode) -> Result<Option<PaintRect>, FramePipelineError> {
@@ -495,14 +642,10 @@ fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrde
 fn raster_graphics_group(
     entries: &[crate::PaintOrderEntry<'_>],
     context: crate::PaintContextId,
+    bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
-    let mut bounds = None;
-    for entry in entries {
-        bounds = union_rect(bounds, graphics_node_bounds(entry.node)?);
-    }
-    let Some(bounds) = bounds else { return Ok(None) };
     budget.check_surface(bounds.width, bounds.height).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
@@ -510,71 +653,28 @@ fn raster_graphics_group(
         .map_err(|error| {
             FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
         })?;
-    let alpha = effective_context_opacity(order, context);
     for entry in entries {
-        match entry.node {
-            PaintNode::Rect(rect) => {
-                crate::raster_solid::fill_rect(
-                    &mut surface,
-                    rect.bounds,
-                    scale_alpha(rect.fill, alpha),
-                );
-            }
-            PaintNode::RoundedRect(rect) => {
-                crate::raster_solid::fill_rounded_rect(
-                    &mut surface,
-                    rect.bounds,
-                    rect.radius,
-                    scale_alpha(rect.fill, alpha),
-                );
-            }
-            PaintNode::Gradient(gradient_node) => {
-                let gradient = crate::raster_gradient::GradientRaster::linear(
-                    gradient_node.start,
-                    gradient_node.end,
-                    gradient_node.stops.iter().map(|stop| {
-                        GradientStop::new(stop.position, scale_alpha(stop.color, alpha))
-                    }),
-                )
-                .map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?;
-                let Some(local) = surface.to_local_rect(gradient_node.bounds) else {
-                    continue;
-                };
-                let clip = crate::RgbaSurfaceRect::new(
-                    u32::try_from(local.x).map_err(|_| {
-                        FramePipelineError::Engine(EngineError::invalid_input(
-                            "direct gradient bounds are outside the raster surface",
-                        ))
-                    })?,
-                    u32::try_from(local.y).map_err(|_| {
-                        FramePipelineError::Engine(EngineError::invalid_input(
-                            "direct gradient bounds are outside the raster surface",
-                        ))
-                    })?,
-                    local.width,
-                    local.height,
-                );
-                gradient.rasterize(&mut surface, Some(clip)).map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?;
-            }
-            PaintNode::Shadow(shadow) => {
-                crate::raster_shadow::raster_shadow(
-                    &mut surface,
-                    shadow.bounds,
-                    shadow.offset,
-                    shadow.blur_radius,
-                    shadow.spread,
-                    scale_alpha(shadow.color, alpha),
-                    Some(bounds),
-                )
-                .map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?;
-            }
-            _ => continue,
+        let alpha = relative_context_opacity(order, entry.context, context);
+        let Some(entry_bounds) = graphics_node_bounds(entry.node)? else { continue };
+        let nested_clip = context_clip_until(order, entry.context, Some(context))?;
+        if let Some(nested_clip) = nested_clip {
+            budget.check_surface(entry_bounds.width, entry_bounds.height).map_err(|error| {
+                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
+            })?;
+            let mut local = RgbaSurface::with_origin(
+                entry_bounds.width,
+                entry_bounds.height,
+                entry_bounds.x,
+                entry_bounds.y,
+            )
+            .map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+            })?;
+            raster_graphics_entry(&mut local, entry.node, entry_bounds, alpha)?;
+            apply_clip(&mut local, &nested_clip, entry_bounds)?;
+            blend_surface(&mut surface, &local);
+        } else {
+            raster_graphics_entry(&mut surface, entry.node, bounds, alpha)?;
         }
     }
     if let Some(scope) = context_clip(order, context)? {
@@ -592,102 +692,127 @@ fn raster_graphics_group(
             clear_outside(&mut surface, visible);
         }
     }
+    scale_surface_alpha(&mut surface, effective_context_opacity(order, context));
     if surface.data().iter().all(|byte| *byte == 0) { Ok(None) } else { Ok(Some(surface)) }
 }
 
-fn preflight_raster_promotions(
-    promotion: &crate::RasterPromotionPlan,
-    budget: GraphicsBudget,
+fn raster_graphics_entry(
+    surface: &mut RgbaSurface,
+    node: &PaintNode,
+    surface_bounds: PaintRect,
+    alpha: u8,
 ) -> Result<(), FramePipelineError> {
-    let mut pixels = 0_usize;
-    let mut bytes = 0_usize;
-    let mut work = 0_usize;
-    let mut surfaces = 0_usize;
-    budget.check_resources(promotion.promotions().len()).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    budget.check_surfaces(promotion.promotions().len()).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    budget.check_placements(promotion.promotions().len()).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    for context in promotion.promotions() {
-        let context_pixels =
-            budget.check_dimensions(context.bounds().width, context.bounds().height).map_err(
-                |error| FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error)),
-            )?;
-        pixels = pixels.checked_add(context_pixels).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                crate::GraphicsBudgetError::ArithmeticOverflow {
-                    operation: crate::GraphicsBudgetArithmetic::Pixels,
-                },
-            ))
-        })?;
-        let context_bytes =
-            context_pixels.checked_mul(crate::RGBA_BYTES_PER_PIXEL).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                    crate::GraphicsBudgetError::ArithmeticOverflow {
-                        operation: crate::GraphicsBudgetArithmetic::DecodedBytes,
-                    },
-                ))
+    match node {
+        PaintNode::Rect(rect) => {
+            crate::raster_solid::fill_rect(surface, rect.bounds, scale_alpha(rect.fill, alpha));
+        }
+        PaintNode::RoundedRect(rect) => {
+            crate::raster_solid::fill_rounded_rect(
+                surface,
+                rect.bounds,
+                rect.radius,
+                scale_alpha(rect.fill, alpha),
+            );
+        }
+        PaintNode::Gradient(gradient_node) => {
+            let gradient = crate::raster_gradient::GradientRaster::linear(
+                gradient_node.start,
+                gradient_node.end,
+                gradient_node
+                    .stops
+                    .iter()
+                    .map(|stop| GradientStop::new(stop.position, scale_alpha(stop.color, alpha))),
+            )
+            .map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
             })?;
-        budget.check_decoded_bytes(context_bytes).map_err(|error| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-        })?;
-        bytes = bytes.checked_add(context_bytes).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                crate::GraphicsBudgetError::ArithmeticOverflow {
-                    operation: crate::GraphicsBudgetArithmetic::AggregateDecodedBytes,
-                },
-            ))
-        })?;
-        budget.check_decoded_bytes(bytes).map_err(|error| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-        })?;
-        let context_work =
-            context_pixels.checked_mul(context.source_orders().len().max(1)).ok_or_else(|| {
-                FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                    crate::GraphicsBudgetError::ArithmeticOverflow {
-                        operation: crate::GraphicsBudgetArithmetic::Count,
-                    },
-                ))
+            let Some(local) = surface.to_local_rect(gradient_node.bounds) else { return Ok(()) };
+            let clip = crate::RgbaSurfaceRect::new(
+                u32::try_from(local.x).map_err(|_| {
+                    FramePipelineError::Engine(EngineError::invalid_input(
+                        "direct gradient bounds are outside the raster surface",
+                    ))
+                })?,
+                u32::try_from(local.y).map_err(|_| {
+                    FramePipelineError::Engine(EngineError::invalid_input(
+                        "direct gradient bounds are outside the raster surface",
+                    ))
+                })?,
+                local.width,
+                local.height,
+            );
+            gradient.rasterize(surface, Some(clip)).map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
             })?;
-        work = work.checked_add(context_work).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                crate::GraphicsBudgetError::ArithmeticOverflow {
-                    operation: crate::GraphicsBudgetArithmetic::Count,
-                },
-            ))
-        })?;
-        surfaces = surfaces.checked_add(1).ok_or_else(|| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(
-                crate::GraphicsBudgetError::ArithmeticOverflow {
-                    operation: crate::GraphicsBudgetArithmetic::Count,
-                },
-            ))
-        })?;
-        budget.check_surfaces(surfaces).map_err(|error| {
-            FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-        })?;
-    }
-    budget.check_pixels(pixels).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    if pixels > crate::MAX_RASTER_PROMOTION_PIXELS {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster pixel count exceeds the promotion bound",
-        )));
-    }
-    budget.check_decoded_bytes(bytes).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    if work > crate::MAX_RASTER_PROMOTION_WORK {
-        return Err(FramePipelineError::Graphics(crate::GraphicsFramePlanError::limit(
-            "retained raster work exceeds the promotion bound",
-        )));
+        }
+        PaintNode::Shadow(shadow) => {
+            crate::raster_shadow::raster_shadow(
+                surface,
+                shadow.bounds,
+                shadow.offset,
+                shadow.blur_radius,
+                shadow.spread,
+                scale_alpha(shadow.color, alpha),
+                Some(surface_bounds),
+            )
+            .map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+            })?;
+        }
+        _ => {}
     }
     Ok(())
+}
+
+fn apply_clip(
+    surface: &mut RgbaSurface,
+    clip: &crate::CrossPlaneClipChain,
+    bounds: PaintRect,
+) -> Result<(), FramePipelineError> {
+    let visibility = clip
+        .resolve_with_mask(bounds)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    if visibility.is_empty() {
+        surface.data_mut().fill(0);
+    } else if let Some(mask) = visibility.mask() {
+        mask.apply(surface).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+        })?;
+    } else if let Some(visible) = visibility.visible_bounds() {
+        clear_outside(surface, visible);
+    }
+    Ok(())
+}
+
+fn blend_surface(destination: &mut RgbaSurface, source: &RgbaSurface) {
+    let (destination_x, destination_y) = destination.origin();
+    let (source_x, source_y) = source.origin();
+    for y in 0..source.height() {
+        for x in 0..source.width() {
+            let absolute_x = i64::from(source_x) + i64::from(x);
+            let absolute_y = i64::from(source_y) + i64::from(y);
+            let Ok(destination_x) = u32::try_from(absolute_x - i64::from(destination_x)) else {
+                continue;
+            };
+            let Ok(destination_y) = u32::try_from(absolute_y - i64::from(destination_y)) else {
+                continue;
+            };
+            let Some(source_pixel) = source.pixel(x, y) else { continue };
+            let Some(destination_pixel) = destination.pixel_mut(destination_x, destination_y)
+            else {
+                continue;
+            };
+            crate::raster_solid::blend_pixel(
+                destination_pixel,
+                PaintColor::rgba(
+                    source_pixel[0],
+                    source_pixel[1],
+                    source_pixel[2],
+                    source_pixel[3],
+                ),
+            );
+        }
+    }
 }
 
 fn context_has_raster_output(context: &RasterPromotionContext, order: &PaintOrder<'_>) -> bool {
@@ -1168,7 +1293,7 @@ fn raster_promotion_context(
         if !source_orders.contains(&entry.source_order) {
             continue;
         }
-        let alpha = effective_context_opacity(order, entry.context);
+        let alpha = relative_context_opacity(order, entry.context, context.context());
         match entry.node {
             PaintNode::Rect(rect) => {
                 crate::raster_solid::fill_rect(
@@ -1256,6 +1381,7 @@ fn raster_promotion_context(
             clear_outside(&mut surface, visible);
         }
     }
+    scale_surface_alpha(&mut surface, effective_context_opacity(order, context.context()));
     if surface.data().iter().all(|byte| *byte == 0) { Ok(None) } else { Ok(Some(surface)) }
 }
 
@@ -1268,6 +1394,53 @@ fn effective_context_opacity(order: &PaintOrder<'_>, context: crate::PaintContex
         current = context.parent();
     }
     u8::try_from(alpha).unwrap_or(u8::MAX)
+}
+
+fn relative_context_opacity(
+    order: &PaintOrder<'_>,
+    entry: crate::PaintContextId,
+    group: crate::PaintContextId,
+) -> u8 {
+    if entry == group {
+        return u8::MAX;
+    }
+    let mut current = Some(entry);
+    let mut alpha = u16::from(u8::MAX);
+    while let Some(id) = current {
+        if id == group {
+            return u8::try_from(alpha).unwrap_or(u8::MAX);
+        }
+        let Some(context) = order.context(id) else { return u8::MAX };
+        alpha = alpha.saturating_mul(u16::from(context.opacity())).saturating_add(127) / 255;
+        current = context.parent();
+    }
+    u8::MAX
+}
+
+fn opacity_owner_context(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+) -> crate::PaintContextId {
+    let mut owner = context;
+    let mut current = Some(context);
+    while let Some(id) = current {
+        let Some(value) = order.context(id) else { break };
+        if value.kind() == crate::PaintStackingContextKind::Opacity {
+            owner = id;
+        }
+        current = value.parent();
+    }
+    owner
+}
+
+fn scale_surface_alpha(surface: &mut RgbaSurface, opacity: u8) {
+    if opacity == u8::MAX {
+        return;
+    }
+    for pixel in surface.data_mut().chunks_exact_mut(crate::RGBA_BYTES_PER_PIXEL) {
+        let alpha = u16::from(pixel[3]).saturating_mul(u16::from(opacity));
+        pixel[3] = u8::try_from((alpha + 127) / 255).unwrap_or(u8::MAX);
+    }
 }
 
 fn intersect_rect(left: PaintRect, right: PaintRect) -> Option<PaintRect> {
@@ -1391,9 +1564,20 @@ fn context_clip(
     order: &PaintOrder<'_>,
     context: crate::PaintContextId,
 ) -> Result<Option<crate::CrossPlaneClipChain>, FramePipelineError> {
+    context_clip_until(order, context, None)
+}
+
+fn context_clip_until(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    stop: Option<crate::PaintContextId>,
+) -> Result<Option<crate::CrossPlaneClipChain>, FramePipelineError> {
     let mut scopes = Vec::new();
     let mut current = Some(context);
     while let Some(id) = current {
+        if stop == Some(id) {
+            break;
+        }
         let Some(context) = order.context(id) else { break };
         if let Some(scope) = context.scope() {
             scopes.push(scope);

@@ -1150,8 +1150,12 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
             style(panel, "width", PropertyValue::Integer(4)),
             style(panel, "height", PropertyValue::Integer(2)),
             style(panel, "background", PropertyValue::Text(text("blue"))),
-            style(panel, "radius", PropertyValue::Integer(1)),
-            style(panel, "gradient", PropertyValue::Text(text("0:red;10000:blue"))),
+            style(panel, "radius", PropertyValue::Integer(4)),
+            style(
+                panel,
+                "gradient",
+                PropertyValue::Text(text("0:truecolor:ff000080;10000:truecolor:0000ff80")),
+            ),
             style(panel, "shadow", PropertyValue::Text(text("1,1,1,0,black"))),
             style(panel, "opacity", PropertyValue::Integer(128)),
             Mutation::Append { parent: root, child: panel },
@@ -1189,7 +1193,17 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     assert!(paint.iter().any(|node| matches!(node, PaintNode::Gradient(_))));
     assert!(paint.iter().any(|node| matches!(node, PaintNode::Shadow(_))));
     assert!(paint.iter().any(|node| matches!(node, PaintNode::OpacityGroup(_))));
-    assert!(!frame.graphics().resources().is_empty());
+    assert_eq!(frame.graphics().resources().len(), 1);
+    let resource = frame.graphics().resources().first().expect("rich resource");
+    assert_eq!((resource.width(), resource.height()), (34, 34));
+    let sample = |x: usize, y: usize| {
+        let index = (y * usize::try_from(resource.width()).expect("width") + x) * 4;
+        &resource.rgba()[index..index + 4]
+    };
+    assert_eq!(sample(0, 0), [0, 0, 0, 0]);
+    assert_eq!(sample(1, 1), [172, 0, 6, 92]);
+    assert_eq!(sample(16, 16), [62, 0, 66, 128]);
+    assert_eq!(sample(31, 31), [0, 0, 0, 0]);
     assert!(
         frame
             .graphics()
@@ -1208,6 +1222,130 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     let second = second_cells.commit_frame(4).expect("second cell frame");
     assert_eq!(first.screen().cells(), second.screen().cells());
     assert_eq!(first.ansi().bytes(), second.ansi().bytes());
+}
+
+#[test]
+fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() {
+    let root = handle(1);
+    let left = handle(2);
+    let right = handle(3);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: left, parent: root },
+            Mutation::CreateView { handle: right, parent: root },
+            style(root, "direction", PropertyValue::Text(text("row"))),
+            style(root, "width", PropertyValue::Integer(16)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(left, "width", PropertyValue::Integer(8)),
+            style(left, "height", PropertyValue::Integer(1)),
+            style(left, "background", PropertyValue::Text(text("red"))),
+            style(left, "radius", PropertyValue::Integer(1)),
+            style(left, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+            style(right, "width", PropertyValue::Integer(8)),
+            style(right, "height", PropertyValue::Integer(1)),
+            style(right, "background", PropertyValue::Text(text("blue"))),
+            style(right, "radius", PropertyValue::Integer(1)),
+            style(right, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+            Mutation::Append { parent: root, child: left },
+            Mutation::Append { parent: root, child: right },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("thin rich paint batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("thin rich paint batch applies");
+    let layout =
+        engine.layout(LayoutViewport { columns: 16, rows: 1 }).expect("thin rich paint layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(1, 4).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(16, 4).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("geometry witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("pixel geometry")
+        .expect("observed geometry");
+    let budget =
+        GraphicsBudget::with_bounds(240, 1_024, 10, 6, 60, 2, 2, 2, 1).expect("thin group budget");
+    let frame = engine
+        .commit_frame_with_pixel_geometry_profile_and_budget(
+            FramePipelineOptions::new(16),
+            geometry,
+            RasterPromotionProfile::conservative(),
+            budget,
+        )
+        .expect("cell-safe budget fallback");
+    assert!(frame.graphics().is_cell_only_fallback());
+    assert!(frame.graphics().resources().is_empty());
+    assert_eq!(frame.graphics().surface_count(), 0);
+    assert_eq!(
+        frame.graphics().fallback_error().expect("budget diagnostic").budget_limit(),
+        Some(GraphicsBudgetLimit::DecodedBytes)
+    );
+}
+
+#[test]
+fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
+    let root = handle(1);
+    let child = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(4)),
+            style(root, "background", PropertyValue::Text(text("red"))),
+            style(root, "opacity", PropertyValue::Integer(128)),
+            style(child, "width", PropertyValue::Integer(4)),
+            style(child, "height", PropertyValue::Integer(4)),
+            style(child, "background", PropertyValue::Text(text("blue"))),
+            style(child, "radius", PropertyValue::Integer(4)),
+            style(child, "opacity", PropertyValue::Integer(128)),
+            Mutation::Append { parent: root, child },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("nested opacity batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("nested opacity batch applies");
+    let layout =
+        engine.layout(LayoutViewport { columns: 4, rows: 4 }).expect("nested opacity layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 8).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(32, 32).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("geometry witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("pixel geometry")
+        .expect("observed geometry");
+    let frame = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+        .expect("nested opacity frame");
+    assert_eq!(frame.graphics().resources().len(), 1);
+    let resource = frame.graphics().resources().first().expect("nested opacity resource");
+    let index = (16 * usize::try_from(resource.width()).expect("width") + 16) * 4;
+    assert_eq!(&resource.rgba()[index..index + 4], [120, 82, 125, 128]);
+    assert_eq!(&resource.rgba()[0..4], [205, 49, 49, 128]);
 }
 
 #[test]
