@@ -55,6 +55,10 @@ pub const DEFAULT_MAX_FILE_BYTES: usize = 1_048_576;
 pub const DEFAULT_MAX_CANDIDATES: usize = 16_384;
 /// Maximum bytes retained by one extracted candidate.
 pub const DEFAULT_MAX_TOKEN_BYTES: usize = 128;
+/// Maximum dynamic expressions retained by one scan.
+pub const DEFAULT_MAX_DYNAMIC_SLOTS: usize = 16_384;
+/// Maximum UTF-8 bytes retained by all dynamic expressions in one scan.
+pub const DEFAULT_MAX_DYNAMIC_SLOT_BYTES: usize = 1_048_576;
 /// Maximum source files retained by one scan.
 pub const DEFAULT_MAX_FILES: usize = 16_384;
 /// Maximum UTF-8 bytes retained in one normalized source path.
@@ -79,6 +83,8 @@ const MAX_RAW_STRING_HASHES: usize = 256;
 const ABSOLUTE_MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 const ABSOLUTE_MAX_CANDIDATES: usize = 1_048_576;
 const ABSOLUTE_MAX_TOKEN_BYTES: usize = 1 << 20;
+const ABSOLUTE_MAX_DYNAMIC_SLOTS: usize = 1_048_576;
+const ABSOLUTE_MAX_DYNAMIC_SLOT_BYTES: usize = 64 * 1024 * 1024;
 const ABSOLUTE_MAX_FILES: usize = 1_048_576;
 const ABSOLUTE_MAX_PATH_BYTES: usize = 1 << 20;
 const ABSOLUTE_MAX_DIRECTORY_DEPTH: usize = 256;
@@ -106,6 +112,10 @@ pub struct SourceScannerOptions {
     pub max_candidates: usize,
     /// Maximum bytes accepted for one candidate token.
     pub max_token_bytes: usize,
+    /// Maximum dynamic expressions retained over the complete scan.
+    pub max_dynamic_slots: usize,
+    /// Maximum UTF-8 bytes retained by dynamic expressions over the complete scan.
+    pub max_dynamic_slot_bytes: usize,
     /// Maximum source files retained over the complete scan.
     pub max_files: usize,
     /// Maximum UTF-8 bytes retained in one normalized source path.
@@ -132,6 +142,8 @@ impl Default for SourceScannerOptions {
             max_file_bytes: DEFAULT_MAX_FILE_BYTES,
             max_candidates: DEFAULT_MAX_CANDIDATES,
             max_token_bytes: DEFAULT_MAX_TOKEN_BYTES,
+            max_dynamic_slots: DEFAULT_MAX_DYNAMIC_SLOTS,
+            max_dynamic_slot_bytes: DEFAULT_MAX_DYNAMIC_SLOT_BYTES,
             max_files: DEFAULT_MAX_FILES,
             max_path_bytes: DEFAULT_MAX_PATH_BYTES,
             max_directory_depth: DEFAULT_MAX_DIRECTORY_DEPTH,
@@ -236,6 +248,14 @@ impl SourceScannerOptions {
         self.max_file_bytes = max_file_bytes;
         self.max_candidates = max_candidates;
         self.max_token_bytes = max_token_bytes;
+        self
+    }
+
+    /// Set explicit dynamic-expression retention bounds.
+    #[must_use]
+    pub fn with_dynamic_limits(mut self, max_slots: usize, max_bytes: usize) -> Self {
+        self.max_dynamic_slots = max_slots;
+        self.max_dynamic_slot_bytes = max_bytes;
         self
     }
 }
@@ -518,6 +538,7 @@ pub struct SourceScanResult {
     files: Vec<SourceFile>,
     candidates: Vec<SourceCandidate>,
     dynamic_slots: Vec<SourceDynamicSlot>,
+    dynamic_slot_bytes: usize,
     diagnostics: Vec<SourceDiagnostic>,
 }
 
@@ -526,9 +547,10 @@ impl SourceScanResult {
         files: Vec<SourceFile>,
         candidates: Vec<SourceCandidate>,
         dynamic_slots: Vec<SourceDynamicSlot>,
+        dynamic_slot_bytes: usize,
         diagnostics: Vec<SourceDiagnostic>,
     ) -> Self {
-        Self { files, candidates, dynamic_slots, diagnostics }
+        Self { files, candidates, dynamic_slots, dynamic_slot_bytes, diagnostics }
     }
 
     /// Return admitted files in normalized path order.
@@ -550,6 +572,16 @@ impl SourceScanResult {
     /// Alias for [`Self::dynamic_slots`].
     pub fn dynamic_values(&self) -> &[SourceDynamicSlot] {
         self.dynamic_slots()
+    }
+
+    /// Return the retained dynamic-expression count.
+    pub fn dynamic_slot_count(&self) -> usize {
+        self.dynamic_slots.len()
+    }
+
+    /// Return the retained dynamic-expression UTF-8 byte total.
+    pub const fn dynamic_slot_bytes(&self) -> usize {
+        self.dynamic_slot_bytes
     }
 
     /// Return bounded discovery diagnostics in deterministic order.
@@ -732,6 +764,7 @@ struct ScanState {
     files: Vec<SourceFile>,
     candidates: Vec<SourceCandidate>,
     dynamic_slots: Vec<SourceDynamicSlot>,
+    dynamic_slot_bytes: usize,
     diagnostics: DiagnosticSink,
     scanned_files: usize,
     stopped: bool,
@@ -743,6 +776,7 @@ impl ScanState {
             files: Vec::new(),
             candidates: Vec::new(),
             dynamic_slots: Vec::new(),
+            dynamic_slot_bytes: 0,
             diagnostics: DiagnosticSink::new(max_diagnostics),
             scanned_files: 0,
             stopped: false,
@@ -774,6 +808,31 @@ impl ScanState {
         self.stopped = true;
     }
 
+    fn dynamic_slot(
+        &mut self,
+        identity: &str,
+        span: ByteSpan,
+        source: &str,
+        options: &SourceScannerOptions,
+    ) -> bool {
+        if self.stopped {
+            return false;
+        }
+        let Some(bytes) = self.dynamic_slot_bytes.checked_add(source.len()) else {
+            self.scan_limit();
+            return false;
+        };
+        if self.dynamic_slots.len() >= options.max_dynamic_slots
+            || bytes > options.max_dynamic_slot_bytes
+        {
+            self.scan_limit();
+            return false;
+        }
+        self.dynamic_slots.push(SourceDynamicSlot::new(identity, span, source));
+        self.dynamic_slot_bytes = bytes;
+        true
+    }
+
     const fn stopped(&self) -> bool {
         self.stopped
     }
@@ -793,7 +852,13 @@ impl ScanState {
                 .then_with(|| left.span.cmp(&right.span))
                 .then_with(|| left.kind.cmp(&right.kind))
         });
-        SourceScanResult::new(self.files, self.candidates, self.dynamic_slots, diagnostics)
+        SourceScanResult::new(
+            self.files,
+            self.candidates,
+            self.dynamic_slots,
+            self.dynamic_slot_bytes,
+            diagnostics,
+        )
     }
 }
 
@@ -1086,6 +1151,8 @@ fn validate_scan_limits(options: &SourceScannerOptions) -> bool {
     options.max_file_bytes > ABSOLUTE_MAX_FILE_BYTES
         || options.max_candidates > ABSOLUTE_MAX_CANDIDATES
         || options.max_token_bytes > ABSOLUTE_MAX_TOKEN_BYTES
+        || options.max_dynamic_slots > ABSOLUTE_MAX_DYNAMIC_SLOTS
+        || options.max_dynamic_slot_bytes > ABSOLUTE_MAX_DYNAMIC_SLOT_BYTES
         || options.max_files > ABSOLUTE_MAX_FILES
         || options.max_path_bytes > ABSOLUTE_MAX_PATH_BYTES
         || options.max_directory_depth > ABSOLUTE_MAX_DIRECTORY_DEPTH
@@ -1369,8 +1436,8 @@ fn scan_file_source(
         return;
     }
     let remaining = options.max_candidates.saturating_sub(state.candidates.len());
-    extract_literals(identity, source, remaining, &mut literals, state);
-    extract_dynamic_attribute_slots(identity, source, &literals, state);
+    extract_literals(identity, source, remaining, options, &mut literals, state);
+    extract_dynamic_attribute_slots(identity, source, &literals, options, state);
     for candidate in &literals {
         for candidate in filter_blocklisted_candidate(candidate, &options.blocklist) {
             if state.candidates.len() >= options.max_candidates {
@@ -1625,6 +1692,7 @@ fn extract_literals(
     identity: &str,
     source: &str,
     candidate_limit: usize,
+    options: &SourceScannerOptions,
     literals: &mut Vec<SourceCandidate>,
     state: &mut ScanState,
 ) {
@@ -1673,7 +1741,7 @@ fn extract_literals(
             || constructed_call(source, opening.start, ending.end)
         {
             if ending.dynamic {
-                record_template_slots(identity, source, content_span, state);
+                record_template_slots(identity, source, content_span, options, state);
             }
             state.diagnostic(SourceDiagnostic::new(
                 Some(identity.to_owned()),
@@ -1700,7 +1768,13 @@ fn extract_literals(
     }
 }
 
-fn record_template_slots(identity: &str, source: &str, content: ByteSpan, state: &mut ScanState) {
+fn record_template_slots(
+    identity: &str,
+    source: &str,
+    content: ByteSpan,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+) {
     let bytes = source.as_bytes();
     let mut cursor = content.start();
     while cursor + 2 <= content.end() {
@@ -1724,12 +1798,10 @@ fn record_template_slots(identity: &str, source: &str, content: ByteSpan, state:
                 .len()
                 .saturating_add(expression_start);
             if let Some(span) = ByteSpan::new(trimmed_start, trimmed_end) {
-                if !span.is_empty() {
-                    state.dynamic_slots.push(SourceDynamicSlot::new(
-                        identity,
-                        span,
-                        &source[span.as_range()],
-                    ));
+                if !span.is_empty()
+                    && !state.dynamic_slot(identity, span, &source[span.as_range()], options)
+                {
+                    return;
                 }
             }
         }
@@ -1741,6 +1813,7 @@ fn extract_dynamic_attribute_slots(
     identity: &str,
     source: &str,
     literals: &[SourceCandidate],
+    options: &SourceScannerOptions,
     state: &mut ScanState,
 ) {
     let bytes = source.as_bytes();
@@ -1796,7 +1869,9 @@ fn extract_dynamic_attribute_slots(
             let start =
                 marker + 1 + source[marker + 1..expression_end].find(expression).unwrap_or(0);
             if let Some(span) = ByteSpan::new(start, start.saturating_add(expression.len())) {
-                state.dynamic_slots.push(SourceDynamicSlot::new(identity, span, expression));
+                if !state.dynamic_slot(identity, span, expression, options) {
+                    return;
+                }
             }
         }
         if !is_template_expression {
@@ -2696,17 +2771,25 @@ fn expand_braces_bounded(pattern: &str, depth: usize) -> Option<Vec<String>> {
     if depth >= MAX_GLOB_EXPANSIONS {
         return None;
     }
-    let Some(open) = pattern.find('{') else {
+    let Some(open) = find_unescaped(pattern, '{', 0) else {
         return Some(vec![pattern.to_owned()]);
     };
-    let Some(close) = pattern[open + 1..].find('}') else {
+    let Some(close) = matching_brace(pattern, open) else {
         return Some(vec![pattern.to_owned()]);
     };
-    let close = open + 1 + close;
-    if !pattern[open + 1..close].contains(',') {
-        return Some(vec![pattern.to_owned()]);
-    }
-    let alternatives = pattern[open + 1..close].split(',');
+    let body = &pattern[open + 1..close];
+    let alternatives = if let Some(range) = numeric_range(body) {
+        range
+    } else {
+        let alternatives = split_brace_alternatives(body);
+        if alternatives.len() <= 1 {
+            if body.contains("..") {
+                return None;
+            }
+            return Some(vec![pattern.to_owned()]);
+        }
+        alternatives
+    };
     let mut expanded = Vec::new();
     for alternative in alternatives {
         let replacement = format!("{}{}{}", &pattern[..open], alternative, &pattern[close + 1..]);
@@ -2718,6 +2801,114 @@ fn expand_braces_bounded(pattern: &str, depth: usize) -> Option<Vec<String>> {
         }
     }
     if expanded.is_empty() { Some(vec![pattern.to_owned()]) } else { Some(expanded) }
+}
+
+fn find_unescaped(source: &str, needle: char, start: usize) -> Option<usize> {
+    let mut escaped = false;
+    for (offset, character) in source[start..].char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if character == '\\' {
+            escaped = true;
+        } else if character == needle {
+            return Some(start + offset);
+        }
+    }
+    None
+}
+
+fn matching_brace(source: &str, open: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    let mut escaped = false;
+    for (offset, character) in source[open..].char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if character == '\\' {
+            escaped = true;
+            continue;
+        }
+        match character {
+            '{' => depth = depth.checked_add(1)?,
+            '}' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(open + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn split_brace_alternatives(body: &str) -> Vec<String> {
+    let mut alternatives = Vec::new();
+    let mut start = 0;
+    let mut depth = 0_usize;
+    let mut escaped = false;
+    for (offset, character) in body.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if character == '\\' {
+            escaped = true;
+            continue;
+        }
+        match character {
+            '{' => depth = depth.saturating_add(1),
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                alternatives.push(body[start..offset].to_owned());
+                start = offset + character.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    alternatives.push(body[start..].to_owned());
+    alternatives
+}
+
+fn numeric_range(body: &str) -> Option<Vec<String>> {
+    let parts = body.split("..").collect::<Vec<_>>();
+    if parts.len() != 2 && parts.len() != 3 {
+        return None;
+    }
+    let start = parts[0].parse::<i64>().ok()?;
+    let end = parts[1].parse::<i64>().ok()?;
+    let default_step = if start <= end { 1 } else { -1 };
+    let step = parts.get(2).map_or(Some(default_step), |value| value.parse().ok())?;
+    if step == 0 || (start < end && step < 0) || (start > end && step > 0) {
+        return None;
+    }
+    if start == end {
+        return Some(vec![start.to_string()]);
+    }
+    let distance = i128::from(end) - i128::from(start);
+    let step = i128::from(step);
+    let count = (distance.unsigned_abs() / step.unsigned_abs())
+        + u128::from(distance.unsigned_abs() % step.unsigned_abs() != 0)
+        + 1;
+    if count > MAX_GLOB_EXPANSIONS as u128 {
+        return None;
+    }
+    let mut values = Vec::with_capacity(count as usize);
+    let mut current = start;
+    loop {
+        values.push(current.to_string());
+        if current == end {
+            break;
+        }
+        current = current.checked_add(i64::try_from(step).ok()?)?;
+        if (step > 0 && current > end) || (step < 0 && current < end) {
+            break;
+        }
+    }
+    Some(values)
 }
 
 fn source_digest(bytes: &[u8]) -> u64 {
@@ -2886,6 +3077,72 @@ mod tests {
             diagnostic.kind() == SourceDiagnosticKind::ConstructedFragment
                 && diagnostic.remedy().is_some()
         }));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn safelist_supports_nested_numeric_ranges_and_deduplicates() {
+        let root = fixture_root("safelist-range");
+        let options =
+            SourceScannerOptions::default().with_safelist(["bg-red-{50,{100..900..100},950}"]);
+        let result = SourceScanner::new(options).scan(&root).expect("scan");
+        let values =
+            result.candidates().iter().map(|candidate| candidate.source()).collect::<Vec<_>>();
+        assert_eq!(values.len(), 11);
+        assert_eq!(values.first(), Some(&"bg-red-50"));
+        assert_eq!(values.last(), Some(&"bg-red-950"));
+        assert!(values.contains(&"bg-red-500"));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn invalid_and_oversized_ranges_stop_with_a_stable_limit_diagnostic() {
+        for (name, pattern) in [("invalid-step", "p-{1..5..0}"), ("overflow", "p-{1..100000..1}")] {
+            let root = fixture_root(name);
+            let options = SourceScannerOptions::default().with_safelist([pattern]);
+            let result = SourceScanner::new(options).scan(&root).expect("scan");
+            assert!(result.candidates().is_empty());
+            assert!(
+                result
+                    .diagnostics()
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::ScanLimitExceeded)
+            );
+            cleanup(&root);
+        }
+    }
+
+    #[test]
+    fn dynamic_slot_limits_apply_across_files_and_bytes() {
+        let root = fixture_root("dynamic-limits");
+        write(&root, "a.tsx", br"<Box className={first} />;");
+        write(&root, "b.tsx", br"<Box className={second} />;");
+        let result = SourceScanner::new(SourceScannerOptions::default().with_dynamic_limits(1, 32))
+            .scan(&root)
+            .expect("scan");
+        assert_eq!(result.dynamic_slots().len(), 1);
+        assert_eq!(result.dynamic_slot_count(), 1);
+        assert_eq!(result.dynamic_slot_bytes(), "first".len());
+        assert_eq!(result.dynamic_slots()[0].source(), "first");
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::ScanLimitExceeded)
+        );
+
+        let result = SourceScanner::new(
+            SourceScannerOptions::default().with_dynamic_limits(8, "first".len()),
+        )
+        .scan(&root)
+        .expect("scan");
+        assert_eq!(result.dynamic_slots().len(), 1);
+        assert!(
+            result
+                .diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.kind() == SourceDiagnosticKind::ScanLimitExceeded)
+        );
         cleanup(&root);
     }
 
