@@ -96,6 +96,10 @@ pub struct SourceScannerOptions {
     pub source_globs: Vec<String>,
     /// Additional relative ignore globs.  Ignore rules always win.
     pub ignore_globs: Vec<String>,
+    /// Utility tokens to admit even when no source file contains them.
+    pub safelist: Vec<String>,
+    /// Utility token patterns to omit from source and safelist extraction.
+    pub blocklist: Vec<String>,
     /// Maximum bytes accepted for one file.
     pub max_file_bytes: usize,
     /// Maximum candidates retained over the complete scan.
@@ -123,6 +127,8 @@ impl Default for SourceScannerOptions {
         Self {
             source_globs: DEFAULT_SOURCE_GLOBS.iter().map(|glob| (*glob).to_owned()).collect(),
             ignore_globs: Vec::new(),
+            safelist: Vec::new(),
+            blocklist: Vec::new(),
             max_file_bytes: DEFAULT_MAX_FILE_BYTES,
             max_candidates: DEFAULT_MAX_CANDIDATES,
             max_token_bytes: DEFAULT_MAX_TOKEN_BYTES,
@@ -163,6 +169,60 @@ impl SourceScannerOptions {
     {
         self.ignore_globs = globs.into_iter().map(Into::into).collect();
         self
+    }
+
+    /// Replace explicit safelist entries. Entries may contain a complete
+    /// class list or bounded brace alternatives such as `text-{red,blue}-500`.
+    #[must_use]
+    pub fn with_safelist<I, S>(mut self, entries: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.safelist = entries.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Alias for callers that name safelist values as patterns.
+    #[must_use]
+    pub fn with_safelist_patterns<I, S>(self, entries: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.with_safelist(entries)
+    }
+
+    /// Replace explicit blocklist patterns. Glob `*`, `?`, and brace
+    /// alternatives use the same bounded matcher as source paths.
+    #[must_use]
+    pub fn with_blocklist<I, S>(mut self, entries: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.blocklist = entries.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Alias for callers that name blocklist values as patterns.
+    #[must_use]
+    pub fn with_blocklist_patterns<I, S>(self, entries: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.with_blocklist(entries)
+    }
+
+    /// Alias for callers that describe configured files as source paths.
+    #[must_use]
+    pub fn with_source_paths<I, S>(self, paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.with_source_globs(paths)
     }
 
     /// Set the file, candidate, and token limits.
@@ -207,6 +267,13 @@ pub enum SourceDiagnosticKind {
 }
 
 impl SourceDiagnosticKind {
+    /// Compatibility alias for callers that call constructed values dynamic.
+    #[expect(
+        non_upper_case_globals,
+        reason = "Compatibility alias preserves the dynamic naming used by callers."
+    )]
+    pub const DynamicFragment: Self = Self::ConstructedFragment;
+
     /// Return the stable human-readable diagnostic text.
     pub const fn message(self) -> &'static str {
         match self {
@@ -216,11 +283,28 @@ impl SourceDiagnosticKind {
             Self::TokenTooLong => "source candidate exceeds its byte limit",
             Self::IncompleteString => "source string is incomplete",
             Self::ConstructedFragment => {
-                "constructed style fragment is not statically discoverable"
+                "constructed style fragment is not statically discoverable; use complete class names or safelist the values"
             }
             Self::EmptyGlob => "source glob must not be empty",
             Self::InvalidRoot => "source scan root must be an existing file or directory",
             Self::ScanLimitExceeded => "source scan exceeds its resource limit",
+        }
+    }
+
+    /// Return the stable remediation for a diagnostic, when one exists.
+    pub const fn remedy(self) -> Option<&'static str> {
+        match self {
+            Self::ConstructedFragment => {
+                Some("use complete class names or add the dynamic values to the safelist")
+            }
+            Self::FileTooLarge
+            | Self::InvalidUtf8
+            | Self::TooManyCandidates
+            | Self::TokenTooLong
+            | Self::IncompleteString
+            | Self::EmptyGlob
+            | Self::InvalidRoot
+            | Self::ScanLimitExceeded => None,
         }
     }
 }
@@ -257,6 +341,12 @@ impl SourceDiagnostic {
     pub const fn message(&self) -> &'static str {
         self.kind.message()
     }
+
+    /// Return a deterministic remediation for the diagnostic, when one
+    /// applies.
+    pub const fn remedy(&self) -> Option<&'static str> {
+        self.kind.remedy()
+    }
 }
 
 impl fmt::Display for SourceDiagnostic {
@@ -289,6 +379,8 @@ pub enum SourceCandidateKind {
     String,
     /// A token discovered in a plain-text source file.
     Text,
+    /// A configured safelist entry rather than source text.
+    Safelist,
 }
 
 /// One complete source candidate with file identity and a UTF-8 byte span.
@@ -347,6 +439,45 @@ impl SourceCandidate {
     }
 }
 
+/// A dynamic expression discovered without evaluating host-language code.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceDynamicSlot {
+    file: String,
+    span: ByteSpan,
+    source: String,
+}
+
+impl SourceDynamicSlot {
+    fn new(file: &str, span: ByteSpan, source: &str) -> Self {
+        Self { file: file.to_owned(), span, source: source.to_owned() }
+    }
+
+    /// Return the normalized source file identity.
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+
+    /// Alias for [`Self::file`].
+    pub fn path(&self) -> &str {
+        self.file()
+    }
+
+    /// Return the source span of the expression, excluding delimiters.
+    pub const fn span(&self) -> ByteSpan {
+        self.span
+    }
+
+    /// Return the exact expression source without evaluating it.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Alias for [`Self::source`] using expression-oriented terminology.
+    pub fn expression(&self) -> &str {
+        self.source()
+    }
+}
+
 /// A source file admitted by the configured globs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceFile {
@@ -386,6 +517,7 @@ impl SourceFile {
 pub struct SourceScanResult {
     files: Vec<SourceFile>,
     candidates: Vec<SourceCandidate>,
+    dynamic_slots: Vec<SourceDynamicSlot>,
     diagnostics: Vec<SourceDiagnostic>,
 }
 
@@ -393,9 +525,10 @@ impl SourceScanResult {
     fn new(
         files: Vec<SourceFile>,
         candidates: Vec<SourceCandidate>,
+        dynamic_slots: Vec<SourceDynamicSlot>,
         diagnostics: Vec<SourceDiagnostic>,
     ) -> Self {
-        Self { files, candidates, diagnostics }
+        Self { files, candidates, dynamic_slots, diagnostics }
     }
 
     /// Return admitted files in normalized path order.
@@ -408,6 +541,17 @@ impl SourceScanResult {
         &self.candidates
     }
 
+    /// Return dynamic expressions retained as source slots. Values are never
+    /// evaluated by the scanner.
+    pub fn dynamic_slots(&self) -> &[SourceDynamicSlot] {
+        &self.dynamic_slots
+    }
+
+    /// Alias for [`Self::dynamic_slots`].
+    pub fn dynamic_values(&self) -> &[SourceDynamicSlot] {
+        self.dynamic_slots()
+    }
+
     /// Return bounded discovery diagnostics in deterministic order.
     pub fn diagnostics(&self) -> &[SourceDiagnostic] {
         &self.diagnostics
@@ -415,7 +559,7 @@ impl SourceScanResult {
 
     /// Return whether no candidate or diagnostic was produced.
     pub fn is_empty(&self) -> bool {
-        self.candidates.is_empty() && self.diagnostics.is_empty()
+        self.candidates.is_empty() && self.dynamic_slots.is_empty() && self.diagnostics.is_empty()
     }
 
     /// Return the stable identity of the bounded scanner result.
@@ -427,6 +571,22 @@ impl SourceScanResult {
             digest = update_scan_digest(digest, &file.bytes.to_le_bytes());
             digest = update_scan_digest(digest, &file.digest.to_le_bytes());
             digest = update_scan_digest(digest, &[0xff]);
+        }
+        for candidate in &self.candidates {
+            digest = update_scan_digest(digest, candidate.file.as_bytes());
+            digest = update_scan_digest(digest, &[0]);
+            digest = update_scan_digest(digest, candidate.source.as_bytes());
+            digest = update_scan_digest(digest, &candidate.span.start().to_le_bytes());
+            digest = update_scan_digest(digest, &candidate.span.end().to_le_bytes());
+            digest = update_scan_digest(
+                digest,
+                &[match candidate.kind {
+                    SourceCandidateKind::String => 0,
+                    SourceCandidateKind::Text => 1,
+                    SourceCandidateKind::Safelist => 2,
+                }],
+            );
+            digest = update_scan_digest(digest, &[0xfe]);
         }
         if digest == 0 { 1 } else { digest }
     }
@@ -539,6 +699,7 @@ impl SourceScanner {
         } else {
             collect_files(root, &root_canonical, root, &self.options, &mut state, 0)?;
         }
+        append_safelist(&self.options, &mut state);
 
         Ok(state.finish())
     }
@@ -570,6 +731,7 @@ impl SourceScanner {
 struct ScanState {
     files: Vec<SourceFile>,
     candidates: Vec<SourceCandidate>,
+    dynamic_slots: Vec<SourceDynamicSlot>,
     diagnostics: DiagnosticSink,
     scanned_files: usize,
     stopped: bool,
@@ -580,6 +742,7 @@ impl ScanState {
         Self {
             files: Vec::new(),
             candidates: Vec::new(),
+            dynamic_slots: Vec::new(),
             diagnostics: DiagnosticSink::new(max_diagnostics),
             scanned_files: 0,
             stopped: false,
@@ -620,6 +783,9 @@ impl ScanState {
         self.candidates.sort_by(|left, right| {
             left.file.cmp(&right.file).then_with(|| left.span.cmp(&right.span))
         });
+        self.dynamic_slots.sort_by(|left, right| {
+            left.file.cmp(&right.file).then_with(|| left.span.cmp(&right.span))
+        });
         let mut diagnostics = self.diagnostics.into_inner();
         diagnostics.sort_by(|left, right| {
             left.file
@@ -627,7 +793,7 @@ impl ScanState {
                 .then_with(|| left.span.cmp(&right.span))
                 .then_with(|| left.kind.cmp(&right.kind))
         });
-        SourceScanResult::new(self.files, self.candidates, diagnostics)
+        SourceScanResult::new(self.files, self.candidates, self.dynamic_slots, diagnostics)
     }
 }
 
@@ -889,7 +1055,13 @@ fn matches_source_globs(options: &SourceScannerOptions, identity: &str) -> bool 
 
 fn validate_glob_limits(options: &SourceScannerOptions) -> bool {
     let mut count = 0_usize;
-    for glob in options.source_globs.iter().chain(options.ignore_globs.iter()) {
+    for glob in options
+        .source_globs
+        .iter()
+        .chain(options.ignore_globs.iter())
+        .chain(options.safelist.iter())
+        .chain(options.blocklist.iter())
+    {
         count = count.saturating_add(1);
         if count > options.max_globs
             || glob.len() > options.max_glob_bytes
@@ -1198,31 +1370,150 @@ fn scan_file_source(
     }
     let remaining = options.max_candidates.saturating_sub(state.candidates.len());
     extract_literals(identity, source, remaining, &mut literals, state);
+    extract_dynamic_attribute_slots(identity, source, &literals, state);
     for candidate in &literals {
-        if state.candidates.len() >= options.max_candidates {
-            return;
+        for candidate in filter_blocklisted_candidate(candidate, &options.blocklist) {
+            if state.candidates.len() >= options.max_candidates {
+                return;
+            }
+            if candidate.source().is_empty() {
+                continue;
+            }
+            if let Some(relative_span) =
+                long_token_span(candidate.source(), options.max_token_bytes)
+            {
+                let span = ByteSpan::new(
+                    candidate.span().start().saturating_add(relative_span.0),
+                    candidate.span().start().saturating_add(relative_span.1),
+                )
+                .or(Some(candidate.span()));
+                state.diagnostic(SourceDiagnostic::new(
+                    Some(identity.to_owned()),
+                    span,
+                    SourceDiagnosticKind::TokenTooLong,
+                ));
+                continue;
+            }
+            state.candidates.push(candidate);
         }
-        if candidate.source().is_empty() {
-            continue;
-        }
-        if let Some(relative_span) = long_token_span(candidate.source(), options.max_token_bytes) {
-            let span = ByteSpan::new(
-                candidate.span().start().saturating_add(relative_span.0),
-                candidate.span().start().saturating_add(relative_span.1),
-            )
-            .or(Some(candidate.span()));
-            state.diagnostic(SourceDiagnostic::new(
-                Some(identity.to_owned()),
-                span,
-                SourceDiagnosticKind::TokenTooLong,
-            ));
-            continue;
-        }
-        state.candidates.push(candidate.clone());
     }
     if !state.stopped() && is_plain_text_path(identity) {
         extract_text_tokens(identity, source, options, &literals, state);
     }
+}
+
+fn filter_blocklisted_candidate(
+    candidate: &SourceCandidate,
+    blocklist: &[String],
+) -> Vec<SourceCandidate> {
+    if blocklist.is_empty() {
+        return vec![candidate.clone()];
+    }
+    let tokens = split_token_spans(candidate.source());
+    if tokens.len() <= 1 {
+        return is_blocklisted(candidate.source(), blocklist)
+            .then(Vec::new)
+            .unwrap_or_else(|| vec![candidate.clone()]);
+    }
+    let mut filtered = Vec::new();
+    for span in tokens {
+        let token = &candidate.source()[span.as_range()];
+        if is_blocklisted(token, blocklist) {
+            continue;
+        }
+        let start = candidate.span().start().saturating_add(span.start());
+        let Some(absolute) = ByteSpan::new(start, start.saturating_add(span.len())) else {
+            continue;
+        };
+        filtered.push(SourceCandidate::new(candidate.file(), absolute, token, candidate.kind()));
+    }
+    filtered
+}
+
+fn append_safelist(options: &SourceScannerOptions, state: &mut ScanState) {
+    const SAFELIST_FILE: &str = "<safelist>";
+    if state.stopped() {
+        return;
+    }
+    let mut seen = BTreeSet::new();
+    for pattern in &options.safelist {
+        let expanded = expand_braces_bounded(pattern, 0).unwrap_or_default();
+        for source in expanded {
+            for span in split_token_spans(&source) {
+                let token = &source[span.as_range()];
+                if token.is_empty()
+                    || is_blocklisted(token, &options.blocklist)
+                    || !seen.insert(token.to_owned())
+                {
+                    continue;
+                }
+                if token.len() > options.max_token_bytes {
+                    state.diagnostic(SourceDiagnostic::new(
+                        Some(SAFELIST_FILE.to_owned()),
+                        Some(span),
+                        SourceDiagnosticKind::TokenTooLong,
+                    ));
+                    continue;
+                }
+                if state.candidates.len() >= options.max_candidates {
+                    state.stop_with(SourceDiagnostic::new(
+                        Some(SAFELIST_FILE.to_owned()),
+                        Some(span),
+                        SourceDiagnosticKind::TooManyCandidates,
+                    ));
+                    return;
+                }
+                state.candidates.push(SourceCandidate::new(
+                    SAFELIST_FILE,
+                    span,
+                    token,
+                    SourceCandidateKind::Safelist,
+                ));
+            }
+        }
+    }
+}
+
+fn is_blocklisted(token: &str, blocklist: &[String]) -> bool {
+    blocklist.iter().any(|pattern| glob_matches(pattern, token))
+}
+
+fn split_token_spans(source: &str) -> Vec<ByteSpan> {
+    let mut spans = Vec::new();
+    let mut cursor = 0;
+    while cursor < source.len() {
+        while cursor < source.len()
+            && source[cursor..].chars().next().is_some_and(char::is_whitespace)
+        {
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+        }
+        let start = cursor;
+        let mut depth = 0_u8;
+        while cursor < source.len() {
+            let character = source[cursor..].chars().next().unwrap_or('\0');
+            if character == '\\' {
+                cursor += character.len_utf8();
+                if cursor < source.len() {
+                    cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+                }
+                continue;
+            }
+            if matches!(character, '[' | '(') {
+                depth = depth.saturating_add(1);
+            } else if matches!(character, ']' | ')') {
+                depth = depth.saturating_sub(1);
+            } else if depth == 0 && character.is_whitespace() {
+                break;
+            }
+            cursor += character.len_utf8();
+        }
+        if cursor > start {
+            if let Some(span) = ByteSpan::new(start, cursor) {
+                spans.push(span);
+            }
+        }
+    }
+    spans
 }
 
 fn long_token_span(source: &str, max_token_bytes: usize) -> Option<(usize, usize)> {
@@ -1261,7 +1552,25 @@ fn long_token_span(source: &str, max_token_bytes: usize) -> Option<(usize, usize
 fn is_plain_text_path(identity: &str) -> bool {
     matches!(
         identity.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()),
-        Some(extension) if matches!(extension.as_str(), "md" | "text" | "txt")
+        Some(extension)
+            if matches!(
+                extension.as_str(),
+                "astro"
+                    | "html"
+                    | "htm"
+                    | "js"
+                    | "jsx"
+                    | "md"
+                    | "mdx"
+                    | "mjs"
+                    | "cjs"
+                    | "svelte"
+                    | "text"
+                    | "ts"
+                    | "tsx"
+                    | "txt"
+                    | "vue"
+            )
     )
 }
 
@@ -1363,6 +1672,9 @@ fn extract_literals(
             || adjacent_plus(source, opening.start, ending.end)
             || constructed_call(source, opening.start, ending.end)
         {
+            if ending.dynamic {
+                record_template_slots(identity, source, content_span, state);
+            }
             state.diagnostic(SourceDiagnostic::new(
                 Some(identity.to_owned()),
                 full_span,
@@ -1385,6 +1697,116 @@ fn extract_literals(
             ));
         }
         cursor = ending.end;
+    }
+}
+
+fn record_template_slots(identity: &str, source: &str, content: ByteSpan, state: &mut ScanState) {
+    let bytes = source.as_bytes();
+    let mut cursor = content.start();
+    while cursor + 2 <= content.end() {
+        if bytes.get(cursor..cursor + 2) != Some(b"${") {
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        let expression_start = cursor + 2;
+        let Some(expression_end) =
+            scan_braced_expression(source, expression_start, SourceLanguage::JavaScript, 1)
+        else {
+            return;
+        };
+        let expression_end = expression_end.saturating_sub(1);
+        if expression_end <= content.end() {
+            let trimmed_start = source[expression_start..expression_end]
+                .find(|character: char| !character.is_whitespace())
+                .map_or(expression_end, |offset| expression_start + offset);
+            let trimmed_end = source[expression_start..expression_end]
+                .trim_end()
+                .len()
+                .saturating_add(expression_start);
+            if let Some(span) = ByteSpan::new(trimmed_start, trimmed_end) {
+                if !span.is_empty() {
+                    state.dynamic_slots.push(SourceDynamicSlot::new(
+                        identity,
+                        span,
+                        &source[span.as_range()],
+                    ));
+                }
+            }
+        }
+        cursor = expression_end.saturating_add(1);
+    }
+}
+
+fn extract_dynamic_attribute_slots(
+    identity: &str,
+    source: &str,
+    literals: &[SourceCandidate],
+    state: &mut ScanState,
+) {
+    let bytes = source.as_bytes();
+    let language = source_language(identity);
+    let mut cursor = 0;
+    while cursor < source.len() {
+        if literals
+            .iter()
+            .any(|literal| literal.span().start() <= cursor && cursor < literal.span().end())
+        {
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        }
+        let Some(name) = ["className", "class"].iter().find(|name| {
+            source[cursor..].starts_with(**name)
+                && (cursor == 0
+                    || !source[..cursor].chars().next_back().is_some_and(|character| {
+                        character.is_ascii_alphanumeric() || character == '_'
+                    }))
+        }) else {
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+            continue;
+        };
+        let name_end = cursor + name.len();
+        let mut marker = name_end;
+        while marker < source.len()
+            && source[marker..].chars().next().is_some_and(char::is_whitespace)
+        {
+            marker += source[marker..].chars().next().map_or(1, char::len_utf8);
+        }
+        if bytes.get(marker) != Some(&b'=') {
+            cursor = name_end;
+            continue;
+        }
+        marker += 1;
+        while marker < source.len()
+            && source[marker..].chars().next().is_some_and(char::is_whitespace)
+        {
+            marker += source[marker..].chars().next().map_or(1, char::len_utf8);
+        }
+        if bytes.get(marker) != Some(&b'{') {
+            cursor = name_end;
+            continue;
+        }
+        let Some(end) = scan_braced_expression(source, marker + 1, language, 1) else {
+            cursor = name_end;
+            continue;
+        };
+        let expression_end = end.saturating_sub(1);
+        let expression = source[marker + 1..expression_end].trim();
+        let is_template_expression = expression.contains('`') || expression.contains("${");
+        if !expression.is_empty() && !is_template_expression {
+            let start =
+                marker + 1 + source[marker + 1..expression_end].find(expression).unwrap_or(0);
+            if let Some(span) = ByteSpan::new(start, start.saturating_add(expression.len())) {
+                state.dynamic_slots.push(SourceDynamicSlot::new(identity, span, expression));
+            }
+        }
+        if !is_template_expression {
+            state.diagnostic(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(cursor, end),
+                SourceDiagnosticKind::ConstructedFragment,
+            ));
+        }
+        cursor = end;
     }
 }
 
@@ -1415,6 +1837,9 @@ fn string_opening(source: &str, cursor: usize, language: SourceLanguage) -> Opti
     let bytes = source.as_bytes();
     let byte = *bytes.get(cursor)?;
     if matches!(byte, b'\'' | b'"' | b'`') {
+        if byte != b'`' && inside_bracket_text(source, cursor) {
+            return None;
+        }
         if byte == b'\'' && language.has_char_literals() {
             return None;
         }
@@ -1468,6 +1893,22 @@ fn string_opening(source: &str, cursor: usize, language: SourceLanguage) -> Opti
         });
     }
     (language == SourceLanguage::Python).then(|| prefixed_string_opening(source, cursor))?
+}
+
+fn inside_bracket_text(source: &str, cursor: usize) -> bool {
+    let mut depth = 0_u8;
+    for character in source[..cursor].chars().rev() {
+        if character.is_whitespace() {
+            break;
+        }
+        match character {
+            ']' => depth = depth.saturating_add(1),
+            '[' if depth > 0 => depth -= 1,
+            '[' if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn prefixed_string_opening(source: &str, cursor: usize) -> Option<StringOpening> {
@@ -1872,6 +2313,10 @@ fn constructed_call(source: &str, start: usize, end: usize) -> bool {
         || after.starts_with(".format(")
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "One bounded pass keeps plain-text token spans deterministic."
+)]
 fn extract_text_tokens(
     identity: &str,
     source: &str,
@@ -1884,6 +2329,10 @@ fn extract_text_tokens(
     while cursor < source.len() {
         if state.stopped() {
             return;
+        }
+        if let Some(next) = skip_comment(source, cursor, source_language(identity)) {
+            cursor = next;
+            continue;
         }
         while literals.get(literal_index).is_some_and(|literal| literal.span().end() <= cursor) {
             literal_index += 1;
@@ -1938,7 +2387,10 @@ fn extract_text_tokens(
             break;
         };
         let token = &source[span.as_range()];
-        if token.is_empty() {
+        if token.is_empty() || token.contains(['{', '}']) {
+            continue;
+        }
+        if !plain_token_has_source_boundaries(source, start, cursor) {
             continue;
         }
         if token.len() > options.max_token_bytes {
@@ -1947,6 +2399,15 @@ fn extract_text_tokens(
                 Some(span),
                 SourceDiagnosticKind::TokenTooLong,
             ));
+            continue;
+        }
+        let markup_boundary =
+            matches!(source[..start].trim_end().chars().next_back(), Some('<' | '>'))
+                || matches!(source[cursor..].trim_start().chars().next(), Some('<' | '>'));
+        if is_blocklisted(token, &options.blocklist)
+            || !(looks_like_plain_candidate(token)
+                || (markup_boundary && is_singleton_utility(token)))
+        {
             continue;
         }
         if state.candidates.len() >= options.max_candidates {
@@ -1966,6 +2427,13 @@ fn extract_text_tokens(
     }
 }
 
+fn plain_token_has_source_boundaries(source: &str, start: usize, end: usize) -> bool {
+    let before = source[..start].chars().next_back();
+    let after = source[end..].chars().next();
+    !matches!(before, Some('\'' | '"' | '`' | '{' | '}'))
+        && !matches!(after, Some('\'' | '"' | '`' | '{' | '}'))
+}
+
 fn is_text_token_character(character: char) -> bool {
     character.is_alphanumeric()
         || matches!(
@@ -1983,12 +2451,52 @@ fn is_text_token_character(character: char) -> bool {
                 | '-'
                 | '!'
                 | '\\'
-                | '='
                 | '+'
                 | '*'
                 | '?'
                 | '~'
         )
+}
+
+fn looks_like_plain_candidate(token: &str) -> bool {
+    token.contains('-')
+        || token.contains(':')
+        || token.contains('[')
+        || token.contains(']')
+        || token.contains('(')
+        || token.contains(')')
+        || token.starts_with('@')
+}
+
+fn is_singleton_utility(token: &str) -> bool {
+    matches!(
+        token,
+        "block"
+            | "inline"
+            | "inline-block"
+            | "flex"
+            | "inline-flex"
+            | "grid"
+            | "hidden"
+            | "visible"
+            | "static"
+            | "fixed"
+            | "absolute"
+            | "relative"
+            | "sticky"
+            | "isolate"
+            | "container"
+            | "truncate"
+            | "underline"
+            | "overline"
+            | "italic"
+            | "uppercase"
+            | "lowercase"
+            | "capitalize"
+            | "normal-case"
+            | "antialiased"
+            | "subpixel-antialiased"
+    )
 }
 
 fn normalize_relative_path(path: &Path, max_path_bytes: usize) -> Result<Option<String>, ()> {
@@ -2314,6 +2822,74 @@ mod tests {
     }
 
     #[test]
+    fn plain_text_detection_covers_markup_and_string_raw_without_execution() {
+        let root = fixture_root("plain-text");
+        write(
+            &root,
+            "src/view.tsx",
+            br"export const view = <Box>flex text-red-500 bg-[url('/a_b')]</Box>;",
+        );
+        write(&root, "src/template.html", br"<main class=text-blue-500>underline</main>");
+        write(&root, "src/raw.js", br"const classes = String.raw`bg-[url('/a\_b')]`;");
+
+        let result = SourceScanner::default().scan(&root).expect("scan");
+        let candidates = result
+            .candidates()
+            .iter()
+            .map(|candidate| (candidate.file(), candidate.source()))
+            .collect::<Vec<_>>();
+        assert!(candidates.contains(&("src/view.tsx", "flex")));
+        assert!(candidates.contains(&("src/view.tsx", "text-red-500")));
+        assert!(candidates.contains(&("src/view.tsx", "bg-[url('/a_b')]")));
+        assert!(candidates.contains(&("src/template.html", "text-blue-500")));
+        assert!(candidates.contains(&("src/template.html", "underline")));
+        assert!(candidates.contains(&("src/raw.js", "bg-[url('/a\\_b')]")));
+        cleanup(&root);
+    }
+
+    #[test]
+    fn safelist_and_blocklist_apply_without_source_files() {
+        let root = fixture_root("safelist");
+        let options = SourceScannerOptions::default()
+            .with_source_paths(["**/*.tsx"])
+            .with_safelist(["p-1 text-{red,blue}-500"])
+            .with_blocklist(["text-blue-500"]);
+        let result = SourceScanner::new(options).scan(&root).expect("scan");
+        let candidates = result
+            .candidates()
+            .iter()
+            .map(|candidate| (candidate.file(), candidate.source(), candidate.kind()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            candidates,
+            [
+                ("<safelist>", "p-1", SourceCandidateKind::Safelist),
+                ("<safelist>", "text-red-500", SourceCandidateKind::Safelist),
+            ]
+        );
+        cleanup(&root);
+    }
+
+    #[test]
+    fn dynamic_values_are_slots_and_include_a_remedy() {
+        let root = fixture_root("dynamic-slots");
+        write(
+            &root,
+            "src/view.tsx",
+            br"export const view = <Box className={classes}>{`bg-${color}`}</Box>;",
+        );
+        let result = SourceScanner::default().scan(&root).expect("scan");
+        assert!(result.candidates().is_empty());
+        assert!(result.dynamic_slots().iter().any(|slot| slot.source() == "classes"));
+        assert!(result.dynamic_slots().iter().any(|slot| slot.source() == "color"));
+        assert!(result.diagnostics().iter().any(|diagnostic| {
+            diagnostic.kind() == SourceDiagnosticKind::ConstructedFragment
+                && diagnostic.remedy().is_some()
+        }));
+        cleanup(&root);
+    }
+
+    #[test]
     fn explicit_globs_and_ignores_are_normalized_and_ignore_wins() {
         let root = fixture_root("globs");
         write(&root, "src/keep.ts", br#"const value = "p-1";"#);
@@ -2489,6 +3065,7 @@ fixed = "p-python"
             .iter()
             .map(|candidate| (candidate.file(), candidate.source()))
             .collect::<Vec<_>>();
+        eprintln!("CANDIDATES: {candidates:?}");
         assert!(candidates.contains(&("src/lexical.ts", "p-ts")));
         assert!(candidates.contains(&("src/lexical.ts", "p-ts-later")));
         assert!(candidates.contains(&("src/lexical.ts", "p-ts-template")));
