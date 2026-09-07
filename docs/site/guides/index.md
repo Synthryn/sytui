@@ -21,9 +21,8 @@ import { Text } from "sytui/ui";
 await runApp({ source: staticSource(<Text>hello</Text>) });
 ```
 
-The package-owned `packages/sytui/docs/quickstart.md`, `product-guide.md`, and
-`api.md` remain the detailed guides in the checkout. This index keeps the site
-entry point task-first without copying those long references.
+The package-owned detailed guides remain in the checkout. This index keeps the
+site entry point task-first without copying those long references.
 
 ## Why CSS-like customization matters
 

@@ -15,6 +15,7 @@ const TYPESCRIPT_CLI = resolve(
   "bin",
   "tsc",
 );
+const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
 const GUIDE_FILES = [
   "responsive-layout.md",
   "forms-editor.md",
@@ -60,6 +61,8 @@ void test("compiles every cookbook TypeScript recipe against public packages", (
             "react-jsx",
             "--jsxImportSource",
             "sytui",
+            "--types",
+            "node",
             "--skipLibCheck",
             "--allowImportingTsExtensions",
             "--exactOptionalPropertyTypes",
@@ -90,5 +93,27 @@ void test("keeps cookbook links inside the rendered guide", () => {
       if (path.length === 0 || path.startsWith("http")) continue;
       assert.ok(existsSync(resolve(GUIDE_ROOT, path)), `${guideFile} links to missing ${target}`);
     }
+  }
+});
+
+void test("executes the featured testing recipe", () => {
+  const scratch = mkdtempSync(resolve(REPOSITORY_ROOT, ".cache/sytui-cookbook-run-"));
+  try {
+    const document = readFileSync(resolve(GUIDE_ROOT, "testing.md"), "utf8");
+    const recipe = snippets(document)[0];
+    assert.ok(recipe !== undefined, "testing.md has no executable recipe");
+    const fixture = resolve(scratch, "testing-recipe.tsx");
+    writeFileSync(fixture, recipe.source, "utf8");
+    const result = spawnSync(process.execPath, [TSX_CLI, fixture], {
+      cwd: REPOSITORY_ROOT,
+      encoding: "utf8",
+    });
+    assert.equal(
+      result.status,
+      0,
+      `testing recipe execution failed:\n${result.stdout}${result.stderr}`,
+    );
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 });

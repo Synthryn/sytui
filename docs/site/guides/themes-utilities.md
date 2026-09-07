@@ -59,5 +59,5 @@ Terminal caveats:
 - Full Tailwind, arbitrary CSS selectors, plugins, and browser cascade support
   are not part of this contract.
 
-See [Reference](../reference/index.md) for the public boundary. The complete
-utility vocabulary is in `packages/sytui/docs/api.md` in the checkout.
+Next: add a theme preset only when the application needs a second palette;
+keep one semantic token vocabulary across both.

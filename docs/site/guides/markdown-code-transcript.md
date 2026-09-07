@@ -61,5 +61,5 @@ Terminal caveats:
 - Rich content does not establish desktop screen-reader or OS accessibility
   parity; use the documented semantic projection where needed.
 
-See [Reference](../reference/index.md) for the public boundary. The detailed
-content contract is `packages/sytui/docs/product-guide.md` in the checkout.
+Next: add a bounded stream test that proves truncation stays visible instead
+of implying complete output.

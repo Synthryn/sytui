@@ -52,6 +52,5 @@ Terminal caveats:
 - Validate both keyboard and pointer activation where the host supports a
   pointer; both routes should reach the same command ID.
 
-See [Reference](../reference/index.md) for the public boundary. The detailed
-editor and clipboard contract is `packages/sytui/docs/product-guide.md` in the
-checkout.
+Next: move to `DocumentEditor` when line windows, undo, or save/cancel routes
+become part of the workflow.

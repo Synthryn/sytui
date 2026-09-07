@@ -61,5 +61,5 @@ Terminal caveats:
 - Keep empty, loading, failure, and truncation states visible. Never imply
   that omitted rows were rendered in full.
 
-See [Reference](../reference/index.md) for the public boundary. The detailed
-data contract is `packages/sytui/docs/product-guide.md` in the checkout.
+Next: replace the bounded query stub with the caller-owned indexed source and
+keep its request limit visible in tests.

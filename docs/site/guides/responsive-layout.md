@@ -53,5 +53,5 @@ Terminal caveats:
 - This recipe does not imply browser CSS, Tailwind breakpoints, or a pixel
   renderer.
 
-See [Reference](../reference/index.md) for the public boundary. The detailed
-package guide is `packages/sytui/docs/api.md` in the checkout.
+Next: add an app-owned resize assertion around this view before wiring remote
+data.

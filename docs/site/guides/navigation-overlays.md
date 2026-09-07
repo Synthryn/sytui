@@ -57,5 +57,5 @@ Terminal caveats:
 - A narrow terminal still needs a named, reachable toggle for drawer content;
   do not hide navigation behind colour alone.
 
-See [Reference](../reference/index.md) for the public boundary. The detailed
-keymap contract is `packages/sytui/docs/api.md` in the checkout.
+Next: add one command-palette result and exercise its command through both
+keyboard and pointer routes.

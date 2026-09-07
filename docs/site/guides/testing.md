@@ -1,35 +1,60 @@
 # Testing a terminal screen
 
-## Start with a deterministic headless test
+## Exercise the public input path
 
-Use `@sytui/testing` for semantic interaction and resize checks. It does not
-open a terminal or depend on a PTY.
+Use `@sytui/testing` for semantic interaction and resize checks. This recipe
+attaches the public `TextInputController` binding, drives focus and text input,
+then renders the controller state again before checking a narrow capture.
 
 ```tsx
 /** @jsxImportSource sytui */
 
-import { expect } from "vitest";
+import assert from "node:assert/strict";
+import { createInputRef } from "sytui";
 import { testRender } from "@sytui/testing";
-import { Input } from "sytui/ui";
+import { Input, TextInputController } from "sytui/ui";
 
-const renderer = testRender(() => Input({ label: "query", value: "" }), {
+const controller = new TextInputController({ maxLength: 80 });
+const inputRef = createInputRef(controller);
+const makeView = () =>
+  inputRef.attach(Input({ controller, value: controller.snapshot.value, label: "query" }));
+const renderer = testRender(makeView, {
   viewport: { columns: 80, rows: 24 },
 });
 
 try {
-  await renderer.user.text("ready");
-  await renderer.user.resize(20, 8);
-  expect(renderer.screen.captureText()).toContain("ready");
+  const input = renderer.screen.getByRole("textbox", { name: "query" });
+  const focused = await renderer.user.keyboard("Tab");
+  const filled = await renderer.user.fill("ready");
+  assert.equal(input.role, "textbox");
+  assert.equal(focused.ok, true);
+  if (!focused.ok) throw new Error("focus route was not accepted");
+  assert.equal(focused.value.handled, true);
+  assert.equal(filled.ok, true);
+  if (!filled.ok) throw new Error("fill route was not accepted");
+  assert.equal(filled.value.handled, true);
+  assert.equal(controller.snapshot.value, "ready");
+  renderer.rerender(makeView);
+  const resized = await renderer.user.resize(20, 8);
+  assert.equal(resized.ok, true);
+  if (!resized.ok) throw new Error("resize route was not accepted");
+  const narrow = renderer.screen.captureText();
+  assert.match(narrow, /ready/);
 } finally {
   renderer.dispose();
+  controller.dispose();
 }
 ```
 
-Run the focused example checks first, then the repository gate:
+The keyboard, fill, and resize calls return input receipts. Checking `ok` and
+`value.handled` catches an unbound route instead of treating a no-op as a
+passing test. `renderer.rerender(makeView)` is deliberate: the component is
+authored again from the controller snapshot after the semantic event.
+
+Run the focused cookbook behavior test under the supported Node line:
 
 ```sh
-npm --prefix examples/sytui-agent-console run test
-npm run check
+mise exec node@22.23.2 -- node scripts/docs-cookbook.test.mjs
 ```
 
 Assert observable behavior: accessible names, command outcomes, focus,
@@ -55,5 +80,5 @@ Terminal caveats:
 - Dispose renderers, controllers, and harnesses in `finally`; do not add sleeps
   or retry loops to hide lifecycle races.
 
-See [Start here](../getting-started/index.md) for the packed workflow. The
-testing package README is `packages/sytui-testing/README.md` in the checkout.
+The next step is a PTY check only for lifecycle or physical-output risk; keep
+semantic input assertions in the headless lane.
