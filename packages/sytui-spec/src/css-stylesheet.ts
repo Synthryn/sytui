@@ -12,13 +12,44 @@ import {
   type CssResult,
 } from "./css-syntax.ts";
 import { createCssOffsetMap, type CssOffsetMap } from "./css-result.ts";
-import { createCssSourceMap, type CssSourceMap } from "./css-source-map.ts";
+import { createCssSourceMap } from "./css-source-map.ts";
 import {
   parseCssDeclarationsWithValues,
   rebaseCssValue,
   type CssTypedDeclaration,
   type CssValue,
 } from "./css-values.ts";
+import type {
+  CssAtRule,
+  CssAtRulePrelude,
+  CssBlockItem,
+  CssCommentNode,
+  CssDeclarationNode,
+  CssKeyframeRule,
+  CssKnownAtRule,
+  CssRuleBlock,
+  CssSelector,
+  CssSelectorList,
+  CssStyleRule,
+  CssStylesheet,
+  CssStylesheetNode,
+} from "./css-stylesheet-types.ts";
+export type {
+  CssAtRule,
+  CssAtRulePrelude,
+  CssBlockItem,
+  CssCommentNode,
+  CssDeclarationNode,
+  CssKeyframeRule,
+  CssKnownAtRule,
+  CssRuleBlock,
+  CssSelector,
+  CssSelectorList,
+  CssStyleRule,
+  CssStylesheet,
+  CssStylesheetNode,
+  CssSourceRange,
+} from "./css-stylesheet-types.ts";
 export type { CssSourceMap, CssSourcePosition } from "./css-source-map.ts";
 
 /** Limits applied before a stylesheet AST is allocated. */
@@ -36,87 +67,7 @@ export const CSS_STYLESHEET_LIMITS: CssStylesheetParseLimits = Object.freeze({
 export interface CssStylesheetParseOptions extends Partial<CssStylesheetParseLimits> {
   readonly limits?: Partial<CssStylesheetParseLimits>;
 }
-export interface CssSourceRange {
-  readonly start: number;
-  readonly end: number;
-}
-export interface CssSelector extends CssSourceRange {
-  readonly kind: "selector";
-  readonly raw: string;
-  readonly tokens: readonly CssToken[];
-  readonly nested: boolean;
-}
-export interface CssSelectorList extends CssSourceRange {
-  readonly kind: "selector-list";
-  readonly raw: string;
-  readonly selectors: readonly CssSelector[];
-}
-export interface CssAtRulePrelude extends CssSourceRange {
-  readonly kind: "at-rule-prelude";
-  readonly raw: string;
-  readonly tokens: readonly CssToken[];
-}
-export interface CssCommentNode extends CssSourceRange {
-  readonly kind: "comment";
-  readonly raw: string;
-  readonly value: string;
-}
-export interface CssDeclarationNode extends CssSourceRange {
-  readonly kind: "declaration";
-  readonly declaration: CssTypedDeclaration;
-}
-export type CssKnownAtRule =
-  | "media"
-  | "container"
-  | "supports"
-  | "layer"
-  | "theme"
-  | "utility"
-  | "keyframes";
-export interface CssStyleRule extends CssSourceRange {
-  readonly kind: "style-rule";
-  readonly selector: CssSelectorList;
-  readonly block: CssRuleBlock;
-}
-export interface CssAtRule extends CssSourceRange {
-  readonly kind: "at-rule";
-  readonly atRule: CssKnownAtRule;
-  readonly name: string;
-  readonly rawName: string;
-  readonly prelude: CssAtRulePrelude;
-  readonly block: CssRuleBlock | null;
-}
-export interface CssKeyframeRule extends CssSourceRange {
-  readonly kind: "keyframe";
-  readonly selector: CssSelectorList;
-  readonly block: CssRuleBlock;
-}
-export type CssStylesheetNode = CssStyleRule | CssAtRule | CssCommentNode;
-export type CssBlockItem =
-  | CssDeclarationNode
-  | CssStyleRule
-  | CssAtRule
-  | CssKeyframeRule
-  | CssCommentNode;
-export interface CssRuleBlock extends CssSourceRange {
-  readonly kind: "block";
-  readonly contentStart: number;
-  readonly contentEnd: number;
-  readonly items: readonly CssBlockItem[];
-  readonly declarations: readonly CssTypedDeclaration[];
-  readonly rules: readonly (CssStyleRule | CssAtRule | CssKeyframeRule)[];
-  readonly comments: readonly CssCommentNode[];
-}
-export interface CssStylesheet extends CssSourceRange {
-  readonly kind: "stylesheet";
-  readonly source: string;
-  readonly bytes: number;
-  readonly sourceMap: CssSourceMap;
-  readonly nodes: readonly CssStylesheetNode[];
-  readonly rules: readonly (CssStyleRule | CssAtRule)[];
-  readonly comments: readonly CssCommentNode[];
-}
-type BlockMode = "root" | "style" | "declarations" | "keyframes";
+type BlockMode = "stylesheet" | "rules" | "style" | "declarations" | "keyframes";
 
 interface Parser {
   readonly source: string;
@@ -169,7 +120,7 @@ export function parseCssStylesheet(
     selectors: 0,
     comments: 0,
   };
-  const items = parseItems(parser, "root", 0, null);
+  const items = parseItems(parser, "stylesheet", 0, null);
   if (!items.ok) return items;
   if (parser.index !== parser.tokens.length)
     return failureAt(
@@ -237,7 +188,7 @@ function parseItems(
       continue;
     }
     if (token.kind === "at-keyword") {
-      const atRule = parseAtRule(parser, depth);
+      const atRule = parseAtRule(parser, depth, mode);
       if (!atRule.ok) return atRule;
       items.push(atRule.value);
       continue;
@@ -269,7 +220,7 @@ function parseQualified(
       "a CSS rule or declaration",
     );
   if (boundary.kind === "semicolon" || boundary.kind === "close-brace") {
-    if (mode === "root" || mode === "keyframes")
+    if (mode === "stylesheet" || mode === "rules" || mode === "keyframes")
       return failureAt(
         parser,
         "SYTUI_STYLE_INVALID_VALUE",
@@ -290,6 +241,10 @@ function parseQualified(
     );
   const selector = parseSelectorList(parser, start, boundary.index);
   if (!selector.ok) return selector;
+  if (mode === "keyframes") {
+    const keyframeSelector = validateKeyframeSelector(parser, selector.value);
+    if (!keyframeSelector.ok) return keyframeSelector;
+  }
   const rule = parseStyleOrKeyframe(
     parser,
     selector.value,
@@ -341,7 +296,7 @@ function parseStyleOrKeyframe(
   );
 }
 
-function parseAtRule(parser: Parser, depth: number): CssResult<CssAtRule> {
+function parseAtRule(parser: Parser, depth: number, mode: BlockMode): CssResult<CssAtRule> {
   const atToken = parser.tokens[parser.index];
   if (atToken?.kind !== "at-keyword")
     return failureAt(parser, "SYTUI_STYLE_TOKENIZER", atToken, "an at-keyword");
@@ -353,6 +308,14 @@ function parseAtRule(parser: Parser, depth: number): CssResult<CssAtRule> {
       "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
       atToken,
       "one of @media, @container, @supports, @layer, @theme, @utility, or @keyframes",
+      atToken.raw,
+    );
+  if (!isAtRuleAllowed(mode, name))
+    return failureAt(
+      parser,
+      "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
+      atToken,
+      `@${name} is not allowed in a ${mode} block`,
       atToken.raw,
     );
   const boundary = scanBoundary(parser.tokens, parser.index + 1);
@@ -367,6 +330,7 @@ function parseAtRule(parser: Parser, depth: number): CssResult<CssAtRule> {
   if (!prelude.ok) return prelude;
   const validation = validateAtRulePrelude(parser, name, prelude.value, atToken);
   if (!validation.ok) return validation;
+  if (!accountRule(parser, atToken)) return limitFailure(parser, atToken);
   parser.index = boundary.index;
   if (boundary.kind === "semicolon") {
     if (name !== "layer")
@@ -394,9 +358,13 @@ function parseAtRule(parser: Parser, depth: number): CssResult<CssAtRule> {
       "bounded stylesheet nesting",
     );
   parser.index = boundary.index;
-  const mode: BlockMode =
-    name === "keyframes" ? "keyframes" : name === "theme" || name === "utility" ? "style" : "root";
-  const parsed = parseBlock(parser, boundary.index, mode, depth + 1);
+  const blockMode: BlockMode =
+    name === "keyframes"
+      ? "keyframes"
+      : name === "theme" || name === "utility"
+        ? "declarations"
+        : "rules";
+  const parsed = parseBlock(parser, boundary.index, blockMode, depth + 1);
   if (!parsed.ok) return parsed;
   return finishAtRule(parser, atToken, rawName, name, prelude.value, parsed.value.block);
 }
@@ -409,7 +377,6 @@ function finishAtRule(
   prelude: CssAtRulePrelude,
   block: CssRuleBlock | null,
 ): CssResult<CssAtRule> {
-  if (!accountNode(parser, atToken)) return limitFailure(parser, atToken);
   const end = block?.end ?? parser.tokens[parser.index - 1]?.end ?? atToken.end;
   return cssSuccess(
     Object.freeze({
@@ -663,6 +630,7 @@ function validateAtRulePrelude(
     name === "media" ||
     name === "container" ||
     name === "supports" ||
+    name === "layer" ||
     name === "utility" ||
     name === "keyframes";
   if (requiresPrelude && prelude.tokens.every(isCssTrivia))
@@ -675,11 +643,48 @@ function validateAtRulePrelude(
   return cssSuccess(true);
 }
 
+function isAtRuleAllowed(mode: BlockMode, name: CssKnownAtRule): boolean {
+  if (mode === "stylesheet") return true;
+  return (
+    (mode === "rules" || mode === "style") &&
+    (name === "media" || name === "container" || name === "supports" || name === "layer")
+  );
+}
+
+function validateKeyframeSelector(parser: Parser, selector: CssSelectorList): CssResult<true> {
+  for (const arm of selector.selectors) {
+    const tokens = arm.tokens.filter((token) => !isCssTrivia(token));
+    const token = tokens[0];
+    const validKeyword =
+      token?.kind === "ident" &&
+      (token.value.toLowerCase() === "from" || token.value.toLowerCase() === "to");
+    const validPercentage =
+      token?.kind === "percentage" &&
+      Number.isFinite(token.value) &&
+      token.value >= 0 &&
+      token.value <= 100;
+    if (tokens.length !== 1 || (!validKeyword && !validPercentage))
+      return failureAt(
+        parser,
+        "SYTUI_STYLE_INVALID_VALUE",
+        token ?? parser.tokens[0],
+        "from, to, or a percentage from 0% through 100%",
+      );
+  }
+  return cssSuccess(true);
+}
+
 function scanBoundary(tokens: readonly CssToken[], start: number): Boundary {
   const stack: CssToken["kind"][] = [];
   for (let index = start; index < tokens.length; index += 1) {
     const token = tokens[index];
     if (token === undefined) break;
+    if (token.kind === "open-brace") {
+      if (stack.length === 0 && !isCustomPropertyPrelude(tokens, start, index))
+        return { index, kind: "open-brace" };
+      stack.push(token.kind);
+      continue;
+    }
     if (isOpener(token)) {
       stack.push(token.kind);
       continue;
@@ -693,25 +698,21 @@ function scanBoundary(tokens: readonly CssToken[], start: number): Boundary {
     }
     if (stack.length === 0) {
       if (token.kind === "semicolon") return { index, kind: "semicolon" };
-      if (token.kind === "open-brace") {
-        if (isCustomPropertyPrelude(tokens, start, index)) {
-          stack.push(token.kind);
-          continue;
-        }
-        return { index, kind: "open-brace" };
-      }
     }
   }
   return { index: tokens.length, kind: "eof" };
 }
 
 function isCustomPropertyPrelude(tokens: readonly CssToken[], start: number, end: number): boolean {
-  const first = tokens.slice(start, end).find((token) => !isCssTrivia(token));
-  return (
-    first?.kind === "ident" &&
-    first.value.startsWith("--") &&
-    tokens.slice(start, end).some((token) => token.kind === "colon")
-  );
+  let first: CssToken | undefined;
+  let hasColon = false;
+  for (let index = start; index < end; index += 1) {
+    const token = tokens[index];
+    if (token === undefined) continue;
+    if (!isCssTrivia(token) && first === undefined) first = token;
+    if (token.kind === "colon") hasColon = true;
+  }
+  return first?.kind === "ident" && first.value.startsWith("--") && hasColon;
 }
 
 function updateDelimiterStack(stack: CssToken["kind"][], token: CssToken): void {

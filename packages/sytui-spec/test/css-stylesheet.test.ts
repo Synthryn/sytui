@@ -27,6 +27,10 @@ function atRule(rule: CssStylesheet["rules"][number] | undefined): CssAtRule {
   return rule;
 }
 
+function utf8Offset(source: string, index: number): number {
+  return new TextEncoder().encode(source.slice(0, index)).byteLength;
+}
+
 describe("bounded CSS stylesheet parser", () => {
   it("parses selector lists, declarations, nesting, and comments", () => {
     const source = "/* keep */ .card, .panel { color: red; & > .item { padding: 1rem } }";
@@ -134,6 +138,74 @@ describe("bounded CSS stylesheet parser", () => {
     ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_STYLE_LIMIT_EXCEEDED" },
+    });
+  });
+
+  it("enforces context-specific at-rules and keyframe arms", () => {
+    const nestedTheme = "é { @theme { --color-brand: red; } }";
+    expect(parseCssStylesheet(nestedTheme)).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
+        offset: utf8Offset(nestedTheme, nestedTheme.indexOf("@theme")),
+      },
+    });
+
+    const emptyLayer = "@layer { .a { color: red } }";
+    expect(parseCssStylesheet(emptyLayer)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE", offset: 0 },
+    });
+
+    const invalidKeyframe = "@keyframes spin { 101% { opacity: 1 } }";
+    expect(parseCssStylesheet(invalidKeyframe)).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_STYLE_INVALID_VALUE",
+        offset: utf8Offset(invalidKeyframe, invalidKeyframe.indexOf("101%")),
+      },
+    });
+
+    const nestedKeyframeAtRule = "@keyframes spin { from { @media screen { opacity: 0 } } }";
+    expect(parseCssStylesheet(nestedKeyframeAtRule)).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
+        offset: utf8Offset(nestedKeyframeAtRule, nestedKeyframeAtRule.indexOf("@media")),
+      },
+    });
+  });
+
+  it("counts statement and block at-rules and tracks nested custom-property braces", () => {
+    const limited = "@layer base; @layer components { .a {} }";
+    expect(parseCssStylesheet(limited, { maxRules: 1 })).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_STYLE_LIMIT_EXCEEDED",
+        offset: utf8Offset(limited, limited.indexOf("@layer", 1)),
+      },
+    });
+
+    const source = "é { --tokens: { first: { second: red } }; color: blue; }";
+    const result = stylesheet(source);
+    const rule = styleRule(result.rules[0]);
+    expect(rule.block.declarations.map((declaration) => declaration.property)).toEqual([
+      "--tokens",
+      "color",
+    ]);
+    expect(rule.block.declarations[0]).toMatchObject({
+      value: "{ first: { second: red } }",
+      parsed: { kind: "raw" },
+    });
+    expect(rule.block.declarations[1]?.start).toBe(utf8Offset(source, source.indexOf("color")));
+
+    const nestedLimit = "é { --tokens: { first: { second: red } }; }";
+    expect(parseCssStylesheet(nestedLimit, { maxNesting: 2 })).toMatchObject({
+      ok: false,
+      error: {
+        code: "SYTUI_STYLE_NESTING_TOO_DEEP",
+        offset: utf8Offset(nestedLimit, nestedLimit.indexOf("{ second")),
+      },
     });
   });
 });
