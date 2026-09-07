@@ -36,6 +36,34 @@ export {
 export { minimizeScenario } from "./minimizer.ts";
 export { PRIVACY_LIMITS, redactJsonValue, redactText } from "./privacy.ts";
 export {
+  assertCaptureEvidence,
+  assertCaptureProvenance,
+  CAPTURE_EVIDENCE_SCHEMA,
+  CAPTURE_PROVENANCE_SCHEMA,
+  CaptureEvidenceValidationError,
+  CaptureProvenanceValidationError,
+  validateCaptureEvidence,
+  validateCaptureProvenance,
+} from "./capture-provenance.ts";
+export type {
+  CaptureEvidence,
+  CaptureCellGeometry,
+  CaptureEnvironment,
+  CaptureFontGeometry,
+  CaptureGraphicsWitness,
+  CaptureKittyPayloadMarkers,
+  CaptureLiveness,
+  CaptureMux,
+  CaptureMuxName,
+  CapturePixelGeometry,
+  CaptureProvenance,
+  CaptureRenderRoute,
+  CaptureScreenshot,
+  CaptureScreenshotKind,
+  CaptureSgrDepth,
+  CaptureTerminal,
+} from "./capture-provenance.ts";
+export {
   ADAPTER_CONFORMANCE_SCHEMA_REVISION,
   ADAPTER_FIXTURE_CORPUS,
   ADAPTER_TEST_KIT_REVISION,
