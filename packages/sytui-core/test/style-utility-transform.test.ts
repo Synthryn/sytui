@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_THEME } from "../src/style-theme.ts";
+import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
 import {
   applyTransformUtility,
   MAX_TRANSFORM_VALUE_BYTES,
@@ -93,6 +94,7 @@ describe("transform utility family", () => {
       received: `rotate: rotate-45; ${TRANSFORM_UNSUPPORTED_REASON}`,
       remedy: TRANSFORM_UNSUPPORTED_REMEDY,
     });
+    expect(diagnoseStyleFailure(thrown).code).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
   });
 
   it("bounds malformed and oversized arbitrary values", () => {
