@@ -1,5 +1,8 @@
-// This is a source-only migration fixture. The classes intentionally remain browser Tailwind.
-export const DashboardGridSource = String.raw`
+// Source-only Tailwind migration fixture snapshot.
+export function DashboardGrid() {
+  // @ts-expect-error -- source-only fixture preserves browser Tailwind props.
+  // oxlint-disable-next-line typescript/no-unsafe-return -- source-only fixture preserves browser Tailwind props.
+  return (
     <view className="min-h-screen bg-gray-50 p-4 text-gray-900 sm:p-6 lg:p-8 dark:bg-gray-950 dark:text-gray-100">
       <view className="mx-auto max-w-7xl">
         <view className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -86,4 +89,5 @@ export const DashboardGridSource = String.raw`
         </view>
       </view>
     </view>
-`;
+  );
+}

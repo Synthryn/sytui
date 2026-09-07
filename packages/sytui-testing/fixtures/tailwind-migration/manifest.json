@@ -1,11 +1,25 @@
 {
-  "revision": "0.1",
+  "revision": "0.2",
   "source": "Tailwind migration fixture corpus",
   "fixtures": [
     {
       "id": "responsive-card-profile",
-      "file": "responsive-card-profile.tsx",
       "purpose": "Responsive card/profile composition",
+      "provenance": {
+        "source": "Tailwind CSS documentation patterns",
+        "sourceUrl": "https://tailwindcss.com/docs/responsive-design",
+        "adaptation": "component tags adapted for SyTUI; class and style values unchanged"
+      },
+      "original": {
+        "file": "original/responsive-card-profile.tsx",
+        "bytes": 2700,
+        "sha256": "5d3d135ff38a089f1dba97177363d32622126bca07dd49b98a59e06c342c3abe"
+      },
+      "migrated": {
+        "file": "migrated/responsive-card-profile.tsx",
+        "bytes": 2717,
+        "sha256": "09ae5532510ddd419301e3ead1dcdeb9c4ba697609a11094745dbe7aa86787ec"
+      },
       "classNameValues": [
         "mx-auto flex max-w-sm flex-col overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 sm:max-w-2xl sm:flex-row dark:bg-gray-800 dark:ring-white/10",
         "relative shrink-0",
@@ -123,8 +137,22 @@
     },
     {
       "id": "dashboard-grid",
-      "file": "dashboard-grid.tsx",
       "purpose": "Responsive grid dashboard",
+      "provenance": {
+        "source": "Tailwind CSS documentation patterns",
+        "sourceUrl": "https://tailwindcss.com/docs/grid-template-columns",
+        "adaptation": "component tags adapted for SyTUI; class and style values unchanged"
+      },
+      "original": {
+        "file": "original/dashboard-grid.tsx",
+        "bytes": 5164,
+        "sha256": "9d5c4b5188bd31add51cc15ebb8deafbb812035bde62ea4917e75760df198b29"
+      },
+      "migrated": {
+        "file": "migrated/dashboard-grid.tsx",
+        "bytes": 5200,
+        "sha256": "34b1806d1c52eac248eb9eed7052f2903d2f6a5201d1b3e415d50359e859d93a"
+      },
       "classNameValues": [
         "min-h-screen bg-gray-50 p-4 text-gray-900 sm:p-6 lg:p-8 dark:bg-gray-950 dark:text-gray-100",
         "mx-auto max-w-7xl",
@@ -254,8 +282,22 @@
     },
     {
       "id": "form",
-      "file": "form.tsx",
       "purpose": "Form states and validation variants",
+      "provenance": {
+        "source": "Tailwind CSS documentation patterns",
+        "sourceUrl": "https://tailwindcss.com/docs/hover-focus-and-other-states",
+        "adaptation": "component tags adapted for SyTUI; class and style values unchanged"
+      },
+      "original": {
+        "file": "original/form.tsx",
+        "bytes": 3969,
+        "sha256": "5476ba85212e5254eb5d55c3c988adbd74509bf908cca238a08f82eab248f180"
+      },
+      "migrated": {
+        "file": "migrated/form.tsx",
+        "bytes": 3991,
+        "sha256": "aa6e1d4fe208cc517abb0bd639e52ce5184266016ae430df2970861fa3f9023a"
+      },
       "classNameValues": [
         "mx-auto max-w-2xl space-y-8 rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-900/5 dark:bg-gray-900 dark:ring-white/10",
         "text-xl font-semibold tracking-tight text-gray-900 dark:text-white",
@@ -359,8 +401,22 @@
     },
     {
       "id": "prose-table",
-      "file": "prose-table.tsx",
       "purpose": "Prose content and table",
+      "provenance": {
+        "source": "Tailwind CSS documentation patterns",
+        "sourceUrl": "https://tailwindcss.com/docs/typography-plugin",
+        "adaptation": "component tags adapted for SyTUI; class and style values unchanged"
+      },
+      "original": {
+        "file": "original/prose-table.tsx",
+        "bytes": 3310,
+        "sha256": "066590be4186d54205ca772726ab691bdf94165962bfe7c48fd181c67c66718d"
+      },
+      "migrated": {
+        "file": "migrated/prose-table.tsx",
+        "bytes": 3328,
+        "sha256": "6c23aafd35c274f07ffff055658367fd7e1ef745edf024eb1430452c19306e21"
+      },
       "classNameValues": [
         "prose prose-slate max-w-none dark:prose-invert",
         "text-2xl font-semibold tracking-tight",
@@ -462,8 +518,22 @@
     },
     {
       "id": "modal",
-      "file": "modal.tsx",
       "purpose": "Modal and backdrop states",
+      "provenance": {
+        "source": "Tailwind CSS documentation patterns",
+        "sourceUrl": "https://tailwindcss.com/docs/position",
+        "adaptation": "component tags adapted for SyTUI; class and style values unchanged"
+      },
+      "original": {
+        "file": "original/modal.tsx",
+        "bytes": 2240,
+        "sha256": "664c3b4245e0fed2122440305194c326e9433caf67d85071cfd375d58eb6bf0d"
+      },
+      "migrated": {
+        "file": "migrated/modal.tsx",
+        "bytes": 2264,
+        "sha256": "6650e564807e0d7df8690cf353bcd8274e2f5b835eb346ea6354388c3951fe85"
+      },
       "classNameValues": [
         "fixed inset-0 z-50 grid place-items-center bg-gray-950/50 p-4 backdrop-blur-sm dark:bg-black/70",
         "w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl ring-1 ring-black/10 dark:bg-gray-900 dark:ring-white/10",
@@ -554,8 +624,22 @@
     },
     {
       "id": "arbitrary-values-and-inline-styles",
-      "file": "arbitrary-values-and-inline-styles.tsx",
       "purpose": "Arbitrary values, properties, and inline CSS",
+      "provenance": {
+        "source": "Tailwind CSS documentation patterns",
+        "sourceUrl": "https://tailwindcss.com/docs/adding-custom-styles#using-arbitrary-values",
+        "adaptation": "component tags adapted for SyTUI; class and style values unchanged"
+      },
+      "original": {
+        "file": "original/arbitrary-values-and-inline-styles.tsx",
+        "bytes": 2303,
+        "sha256": "5240effc3d2e0005523faec8441d90a97313e4bdb4d10eaae895b32dbf561e53"
+      },
+      "migrated": {
+        "file": "migrated/arbitrary-values-and-inline-styles.tsx",
+        "bytes": 2315,
+        "sha256": "7186798ea1129006bdf56f8c9839ec554dc0fa996d199de907322f6b5154ab3b"
+      },
       "classNameValues": [
         "w-[calc(100%-2rem)] max-w-[72rem] bg-[#316ff6] p-[clamp(1rem,3vw,3rem)] text-[13px] leading-[1.15] text-white [mask-type:luminance] [--brand:theme(colors.indigo.500)]",
         "grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-[18px]",
@@ -614,7 +698,7 @@
         "text-white/80"
       ],
       "inlineStyleObjects": [
-        "color: \"#f8fafc\",\n              backgroundColor: \"rgb(15 23 42 / 0.24)\",\n              \"--brand\": \"#a5b4fc\","
+        "\n              color: \"#f8fafc\",\n              backgroundColor: \"rgb(15 23 42 / 0.24)\",\n              \"--brand\": \"#a5b4fc\",\n            "
       ],
       "inlineStyleStrings": [
         "border: 1px solid rgba(255,255,255,.24); background: linear-gradient(135deg, #312e81, #1e1b4b);"

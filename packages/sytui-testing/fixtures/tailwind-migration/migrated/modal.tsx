@@ -1,5 +1,8 @@
-// This is a source-only migration fixture. The classes intentionally remain browser Tailwind.
-export const ConfirmationModalSource = String.raw`
+// Source-only Tailwind migration fixture snapshot.
+export function ConfirmationModal() {
+  // @ts-expect-error -- source-only fixture preserves browser Tailwind props.
+  // oxlint-disable-next-line typescript/no-unsafe-return -- source-only fixture preserves browser Tailwind props.
+  return (
     <overlay
       className="fixed inset-0 z-50 grid place-items-center bg-gray-950/50 p-4 backdrop-blur-sm dark:bg-black/70"
       layer="modal"
@@ -32,4 +35,5 @@ export const ConfirmationModalSource = String.raw`
         </view>
       </view>
     </overlay>
-`;
+  );
+}

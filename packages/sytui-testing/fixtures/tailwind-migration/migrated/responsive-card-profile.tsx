@@ -1,5 +1,8 @@
-// This is a source-only migration fixture. The classes intentionally remain browser Tailwind.
-export const ResponsiveCardProfileSource = String.raw`
+// Source-only Tailwind migration fixture snapshot.
+export function ResponsiveCardProfile() {
+  // @ts-expect-error -- source-only fixture preserves browser Tailwind props.
+  // oxlint-disable-next-line typescript/no-unsafe-return -- source-only fixture preserves browser Tailwind props.
+  return (
     <view className="mx-auto flex max-w-sm flex-col overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 sm:max-w-2xl sm:flex-row dark:bg-gray-800 dark:ring-white/10">
       <view className="relative shrink-0">
         <view className="h-48 w-full bg-gray-200 object-cover sm:h-auto sm:w-48 dark:bg-gray-700" />
@@ -39,4 +42,5 @@ export const ResponsiveCardProfileSource = String.raw`
         </view>
       </view>
     </view>
-`;
+  );
+}

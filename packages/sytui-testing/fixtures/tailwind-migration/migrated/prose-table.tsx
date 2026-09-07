@@ -1,5 +1,8 @@
-// This is a source-only migration fixture. The classes intentionally remain browser Tailwind.
-export const ProseTableSource = String.raw`
+// Source-only Tailwind migration fixture snapshot.
+export function ProseTable() {
+  // @ts-expect-error -- source-only fixture preserves browser Tailwind props.
+  // oxlint-disable-next-line typescript/no-unsafe-return -- source-only fixture preserves browser Tailwind props.
+  return (
     <view className="prose prose-slate max-w-none dark:prose-invert">
       <text className="text-2xl font-semibold tracking-tight">Release notes</text>
       <text className="mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -48,4 +51,5 @@ export const ProseTableSource = String.raw`
         </view>
       </view>
     </view>
-`;
+  );
+}

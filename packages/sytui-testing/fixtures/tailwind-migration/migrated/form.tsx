@@ -1,5 +1,8 @@
-// This is a source-only migration fixture. The classes intentionally remain browser Tailwind.
-export const ProfileFormSource = String.raw`
+// Source-only Tailwind migration fixture snapshot.
+export function ProfileForm() {
+  // @ts-expect-error -- source-only fixture preserves browser Tailwind props.
+  // oxlint-disable-next-line typescript/no-unsafe-return -- source-only fixture preserves browser Tailwind props.
+  return (
     <view className="mx-auto max-w-2xl space-y-8 rounded-2xl bg-white p-8 shadow-sm ring-1 ring-gray-900/5 dark:bg-gray-900 dark:ring-white/10">
       <view>
         <text className="text-xl font-semibold tracking-tight text-gray-900 dark:text-white">
@@ -59,4 +62,5 @@ export const ProfileFormSource = String.raw`
         </view>
       </view>
     </view>
-`;
+  );
+}
