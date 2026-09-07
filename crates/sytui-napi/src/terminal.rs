@@ -999,7 +999,7 @@ impl NativeTerminal {
         if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             return Ok(());
         }
-        let generation = self.probe_generation();
+        let generation = self.probe_generation().clone();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
@@ -1270,6 +1270,9 @@ impl NativeTerminal {
     fn trusted_graphics_evidence(&self) -> Option<&TrustedGraphicsEvidence> {
         let evidence = self.trusted_graphics.as_ref()?;
         let generation = self.probe_generation();
+        if generation.session() == 0 {
+            return None;
+        }
         let size = self.session_size();
         let cell = evidence.geometry.observed.cell_dimensions?;
         let window = evidence.geometry.observed.window_pixels?;
@@ -2540,6 +2543,32 @@ mod tests {
             .expect("cell fallback");
         let output = terminal.take_output(usize::MAX).expect("output");
 
+        assert_eq!(output, b"cells");
+        assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
+    }
+
+    #[test]
+    fn zero_session_graphics_evidence_falls_back_to_cells() {
+        let mut terminal =
+            NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+        terminal
+            .install_trusted_graphics_for_test(0, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("zero-generation test evidence");
+        terminal.test_graphics = true;
+        let evidence = terminal.trusted_graphics.as_mut().expect("trusted graphics");
+        evidence.graphics.encoding = sytui_terminal::GraphicsCapabilityProfile::partial(0);
+        evidence.graphics.composition = sytui_terminal::CompositionCapabilities::supported(0);
+
+        assert!(terminal.trusted_graphics_geometry().is_none());
+        terminal
+            .write_committed_graphics_frame(
+                b"cells",
+                Some(&committed_graphics_fixture(0)),
+                8,
+                &AtomicBool::new(false),
+            )
+            .expect("cell fallback");
+        let output = terminal.take_output(usize::MAX).expect("output");
         assert_eq!(output, b"cells");
         assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
     }
