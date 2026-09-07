@@ -1,8 +1,8 @@
+import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "@sytui/spec";
+
 import type { ResolvedTheme, StyleAttribute } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
-import { StyleInputError } from "./style-validation.ts";
 import { boundedUtilityNumber } from "./style-utility-values.ts";
-import { applyPaintUtility, validatePaintUtility } from "./style-utility-paint.ts";
 
 const EMPHASIS_UTILITIES: Readonly<Record<string, StyleAttribute>> = Object.freeze({
   bold: "bold",
@@ -12,13 +12,9 @@ const EMPHASIS_UTILITIES: Readonly<Record<string, StyleAttribute>> = Object.free
 
 const SUPPORTED_UTILITIES = new Set([
   "bold",
-  "font-bold",
-  "font-normal",
   "glyph-profile-ascii",
   "glyph-profile-unicode",
   "italic",
-  "not-italic",
-  "no-underline",
   "truncate",
   "underline",
 ]);
@@ -46,7 +42,6 @@ const UNSUPPORTED_EXACT_UTILITIES = new Set([
   "align",
   "antialiased",
   "columns",
-  "content",
   "diagonal-fractions",
   "glyph-profile",
   "hyphens",
@@ -74,7 +69,6 @@ const UNSUPPORTED_PREFIXES = [
   "break-",
   "column-",
   "columns-",
-  "content-",
   "decoration-",
   "font-",
   "hyphens-",
@@ -104,16 +98,15 @@ const UNSUPPORTED_PREFIXES = [
  */
 export function validateTypographyUtility(utility: string, _theme: ResolvedTheme): boolean {
   if (SUPPORTED_UTILITIES.has(utility)) return true;
-  if (UNSUPPORTED_TEXT_UTILITIES.has(utility)) return true;
-  if (isTextSizeUtility(utility)) return true;
-  if (UNSUPPORTED_EXACT_UTILITIES.has(utility)) return true;
-  if (utility === "text-opacity") return true;
+  if (utility.startsWith("text-")) {
+    if (isUnsupportedTypographyUtility(utility)) unsupportedTypography(utility);
+    return false;
+  }
   if (utility.startsWith("tab-") && /^\d+$/u.test(utility.slice("tab-".length))) {
     boundedUtilityNumber(utility.slice("tab-".length), "tab size");
-    return true;
+    unsupportedTypography(utility);
   }
-  if (UNSUPPORTED_PREFIXES.some((prefix) => utility.startsWith(prefix))) return true;
-  if (utility.startsWith("text-")) return validatePaintUtility(utility, _theme);
+  if (isUnsupportedTypographyUtility(utility)) unsupportedTypography(utility);
   return false;
 }
 
@@ -122,22 +115,6 @@ export function applyTypographyUtility(target: MutableStyle, utility: string): b
   const attribute = EMPHASIS_UTILITIES[utility];
   if (attribute !== undefined) {
     addAttribute(target.paint.emphasis, attribute);
-    return true;
-  }
-  if (utility === "font-bold") {
-    addAttribute(target.paint.emphasis, "bold");
-    return true;
-  }
-  if (utility === "font-normal") {
-    removeAttribute(target.paint.emphasis, "bold");
-    return true;
-  }
-  if (utility === "not-italic") {
-    removeAttribute(target.paint.emphasis, "italic");
-    return true;
-  }
-  if (utility === "no-underline") {
-    removeAttribute(target.paint.emphasis, "underline");
     return true;
   }
   if (utility === "truncate") {
@@ -152,18 +129,17 @@ export function applyTypographyUtility(target: MutableStyle, utility: string): b
     return true;
   }
   if (utility.startsWith("text-")) {
-    if (isTypographyUtility(utility)) unsupportedTypography(utility);
-    return applyPaintUtility(target, utility);
+    if (isUnsupportedTypographyUtility(utility)) unsupportedTypography(utility);
+    return false;
   }
-  if (isTypographyUtility(utility)) {
+  if (isUnsupportedTypographyUtility(utility)) {
     unsupportedTypography(utility);
   }
   return false;
 }
 
-function isTypographyUtility(utility: string): boolean {
+function isUnsupportedTypographyUtility(utility: string): boolean {
   return (
-    SUPPORTED_UTILITIES.has(utility) ||
     UNSUPPORTED_TEXT_UTILITIES.has(utility) ||
     isTextSizeUtility(utility) ||
     UNSUPPORTED_EXACT_UTILITIES.has(utility) ||
@@ -176,19 +152,23 @@ function isTextSizeUtility(utility: string): boolean {
 }
 
 function unsupportedTypography(utility: string): never {
-  throw new StyleInputError(
-    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    "a terminal-cell typography utility with a supported fallback",
-    utility,
-    "replace the browser typography utility with terminal text, emphasis, color, or truncation semantics",
-  );
+  const result = contractFailure({
+    class: "invalid-input",
+    code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    context: contractErrorContext({
+      contractId: "sytui.core",
+      contractRevision: SYTUI_CORE_REVISION,
+    }),
+    expected: ["a supported terminal-cell typography or text utility"],
+    operation: "boundary.parse",
+    received: [utility],
+    remedy:
+      "replace the browser typography utility with terminal text, emphasis, color, or truncation semantics",
+  });
+  if (result.ok) throw new Error("typography utility rejection unexpectedly succeeded");
+  throw Object.assign(new Error(`unsupported typography utility: ${utility}`), result.error);
 }
 
 function addAttribute(attributes: StyleAttribute[], attribute: StyleAttribute): void {
   if (!attributes.includes(attribute)) attributes.push(attribute);
-}
-
-function removeAttribute(attributes: StyleAttribute[], attribute: StyleAttribute): void {
-  const index = attributes.indexOf(attribute);
-  if (index >= 0) attributes.splice(index, 1);
 }

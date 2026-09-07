@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_THEME, resolveTheme } from "../src/style.ts";
+import { styleDiagnosticFailureFromError } from "../src/style-diagnostics.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
 import {
   applyTypographyUtility,
@@ -13,39 +14,47 @@ function resolvedDefaultTheme() {
   return result.value;
 }
 
+function capture(callback: () => unknown): unknown {
+  try {
+    callback();
+  } catch (error: unknown) {
+    return error;
+  }
+  return undefined;
+}
+
 describe("typography utility family", () => {
   it("reuses terminal emphasis and truncation semantics", () => {
     const target = createMutableStyle();
 
-    for (const utility of ["bold", "italic", "underline", "font-bold"]) {
+    for (const utility of ["bold", "italic", "underline"]) {
       expect(applyTypographyUtility(target, utility)).toBe(true);
     }
     expect(target.paint.emphasis).toEqual(["bold", "italic", "underline"]);
-
-    expect(applyTypographyUtility(target, "font-normal")).toBe(true);
-    expect(applyTypographyUtility(target, "not-italic")).toBe(true);
-    expect(applyTypographyUtility(target, "no-underline")).toBe(true);
-    expect(target.paint.emphasis).toEqual([]);
 
     expect(applyTypographyUtility(target, "truncate")).toBe(true);
     expect(target.paint.truncate).toBe(true);
     expect(target.layout.overflow).toBe("clip");
   });
 
-  it("leaves color utilities to the color family", () => {
+  it("leaves color utilities and flow content utilities to neighboring families", () => {
     const theme = resolvedDefaultTheme();
 
-    expect(validateTypographyUtility("text-accent", theme)).toBe(true);
+    expect(validateTypographyUtility("text-accent", theme)).toBe(false);
     expect(validateTypographyUtility("fg-accent", theme)).toBe(false);
     const target = createMutableStyle();
-    expect(applyTypographyUtility(target, "text-accent")).toBe(true);
-    expect(target.paint.foreground).toBe("accent");
+    expect(applyTypographyUtility(target, "text-accent")).toBe(false);
+    expect(target.paint.foreground).toBe("default");
+
+    expect(validateTypographyUtility("content-center", theme)).toBe(false);
+    expect(applyTypographyUtility(createMutableStyle(), "content-center")).toBe(false);
   });
 
   it("recognizes canonical browser typography, list, column, and break tokens", () => {
     const theme = resolvedDefaultTheme();
     const utilities = [
       "font-sans",
+      "font-bold",
       "text-center",
       "text-decoration-dotted",
       "text-wrap-balance",
@@ -61,13 +70,15 @@ describe("typography utility family", () => {
     ];
 
     for (const utility of utilities) {
-      expect(validateTypographyUtility(utility, theme), utility).toBe(true);
-      expect(() => applyTypographyUtility(createMutableStyle(), utility)).toThrowError(
-        expect.objectContaining({
-          code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-          received: utility,
-        }),
-      );
+      const error = capture(() => validateTypographyUtility(utility, theme));
+      expect(error, utility).toMatchObject({
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        received: [utility],
+      });
+      expect(styleDiagnosticFailureFromError(error)).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
     }
 
     const target = createMutableStyle();
@@ -79,9 +90,11 @@ describe("typography utility family", () => {
   it("keeps numeric tab values bounded before rejecting the browser feature", () => {
     const theme = resolvedDefaultTheme();
 
-    expect(validateTypographyUtility("tab-4", theme)).toBe(true);
-    expect(() => validateTypographyUtility("tab-32769", theme)).toThrowError(
-      expect.objectContaining({ code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" }),
-    );
+    expect(capture(() => validateTypographyUtility("tab-4", theme))).toMatchObject({
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    });
+    expect(capture(() => validateTypographyUtility("tab-32769", theme))).toMatchObject({
+      code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+    });
   });
 });
