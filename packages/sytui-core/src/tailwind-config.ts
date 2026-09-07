@@ -18,7 +18,11 @@ const MAX_UTILITIES = 1_024;
 const MAX_UTILITY_NAME_LENGTH = 256;
 const MAX_SELECTOR_LENGTH = 512;
 const MAX_PREFIX_LENGTH = 64;
-export type TailwindPluginFunction = (...args: never[]) => unknown;
+const MAX_SERIALIZED_CONFIG_LENGTH = 1_048_576;
+export const MAX_TAILWIND_PRESET_DEPTH = 32;
+export const MAX_TAILWIND_PRESET_NODES = 1_024;
+export const MAX_TAILWIND_PRESET_EDGES = 2_048;
+export const MAX_TAILWIND_PRESET_LAYERS = 1_024;
 
 const CONFIG_KEYS = new Set([
   "theme",
@@ -100,9 +104,9 @@ export interface TailwindConfig {
   readonly utilities: readonly TailwindUtilityDeclaration[];
 }
 
-/** A host-owned function registry. Registered callbacks are identified, never called or evaluated. */
+/** Host-owned plugin IDs accepted by the serialized registered-plugin declaration. */
 export interface TailwindConfigParseOptions {
-  readonly registeredFunctions?: ReadonlyMap<TailwindPluginFunction, string>;
+  readonly registeredPluginIds?: ReadonlySet<string>;
 }
 
 export type TailwindConfigFailureCode =
@@ -130,7 +134,10 @@ export class TailwindConfigInputError extends Error {
   }
 }
 
-/** Parse and normalize a Tailwind-compatible data configuration without evaluating code. */
+/**
+ * Parse a serialized JSON snapshot without evaluating configuration code.
+ * Live objects are rejected before any reflective operation, including Proxy traps.
+ */
 export function parseTailwindConfig(
   input: unknown,
   options: TailwindConfigParseOptions = {},
@@ -142,13 +149,18 @@ export function parseTailwindConfig(
   }
 }
 
-/** Normalize a configuration or throw a bounded input error for callers that already handle errors. */
+/** Normalize a serialized JSON snapshot or throw a bounded input error. */
 export function normalizeTailwindConfig(
   input: unknown,
   options: TailwindConfigParseOptions = {},
 ): TailwindConfig {
+  const snapshot = decodeSnapshot(input);
   const layers: Readonly<Record<string, unknown>>[] = [];
-  collectLayers(input, layers, new Set<object>());
+  collectLayers(snapshot, layers, new Set<object>(), new Set<object>(), 0, {
+    edges: 0,
+    layers: 0,
+    nodes: 0,
+  });
 
   let theme: Readonly<Record<string, TailwindConfigValue>> = freezeRecord({});
   let prefix = "";
@@ -191,6 +203,19 @@ export function normalizeTailwindConfig(
   });
 }
 
+function decodeSnapshot(input: unknown): unknown {
+  if (typeof input !== "string") {
+    invalid("a serialized JSON Tailwind configuration snapshot", typeof input);
+  }
+  if (input.length > MAX_SERIALIZED_CONFIG_LENGTH)
+    limit("serialized configuration length", input.length);
+  try {
+    return JSON.parse(input) as unknown;
+  } catch {
+    invalid("a valid serialized JSON Tailwind configuration snapshot", "invalid JSON");
+  }
+}
+
 interface ParsedLayer {
   readonly theme:
     | Readonly<{
@@ -213,17 +238,37 @@ function collectLayers(
   value: unknown,
   layers: Readonly<Record<string, unknown>>[],
   ancestors: Set<object>,
+  expanded: Set<object>,
+  depth: number,
+  budget: PresetBudget,
 ): void {
+  if (depth > MAX_TAILWIND_PRESET_DEPTH) limit("preset nesting depth", depth);
   const config = record(value, "Tailwind configuration");
   if (ancestors.has(config)) invalid("an acyclic Tailwind preset graph", "cycle");
+  if (expanded.has(config)) return;
+  budget.nodes += 1;
+  if (budget.nodes > MAX_TAILWIND_PRESET_NODES) limit("preset node count", budget.nodes);
+  expanded.add(config);
   const nextAncestors = new Set(ancestors).add(config);
   const presets = property(config, "presets");
   if (presets !== undefined) {
     const values = array(presets, "Tailwind presets");
-    if (values.length > MAX_PLUGINS) limit("preset count", values.length);
-    for (const preset of values) collectLayers(preset, layers, nextAncestors);
+    for (const preset of values) {
+      budget.edges += 1;
+      if (budget.edges > MAX_TAILWIND_PRESET_EDGES) limit("preset edge count", budget.edges);
+      collectLayers(preset, layers, nextAncestors, expanded, depth + 1, budget);
+    }
   }
+  budget.layers += 1;
+  if (budget.layers > MAX_TAILWIND_PRESET_LAYERS)
+    limit("accumulated preset layer count", budget.layers);
   layers.push(config);
+}
+
+interface PresetBudget {
+  edges: number;
+  layers: number;
+  nodes: number;
 }
 
 function parseLayer(
@@ -436,10 +481,6 @@ function parsePlugin(
   label: string,
   options: TailwindConfigParseOptions,
 ): TailwindPluginDeclaration {
-  if (isTailwindPluginFunction(value)) {
-    const id = registeredFunctionId(value, options, label);
-    return freeze({ id, kind: "registered", options: null, utilities: [], variants: [] });
-  }
   if (typeof value === "string") {
     validatePluginId(value, label);
     return freeze({ id: value, kind: "package", options: null, utilities: [], variants: [] });
@@ -451,8 +492,15 @@ function parsePlugin(
   let kind: TailwindPluginDeclaration["kind"] = "package";
   let idValue = property(plugin, "name") ?? property(plugin, "id");
   if (handler !== undefined) {
-    if (isTailwindPluginFunction(handler)) {
-      idValue = registeredFunctionId(handler, options, `${label}.handler`);
+    if (isRecord(handler) && property(handler, "registered") !== undefined) {
+      for (const key of ownKeys(handler)) {
+        if (key !== "registered") invalid("registered plugin handler keys", key);
+      }
+      const registeredId = string(property(handler, "registered"), `${label}.handler.registered`);
+      if (!options.registeredPluginIds?.has(registeredId)) {
+        invalid("a host-registered plugin identifier", registeredId);
+      }
+      idValue = registeredId;
       kind = "registered";
     } else {
       idValue = string(handler, `${label}.handler`);
@@ -667,22 +715,6 @@ function cloneData(value: unknown, label: string, depth: number): TailwindConfig
     result[key] = cloneData(property(source, key), `${label}.${key}`, depth + 1);
   }
   return dataRecord(result);
-}
-
-function registeredFunctionId(
-  value: TailwindPluginFunction,
-  options: TailwindConfigParseOptions,
-  label: string,
-): string {
-  const id = options.registeredFunctions?.get(value);
-  if (id === undefined)
-    invalid("a registered Tailwind plugin function", `${label}=unregistered function`);
-  validatePluginId(id, label);
-  return id;
-}
-
-function isTailwindPluginFunction(value: unknown): value is TailwindPluginFunction {
-  return typeof value === "function";
 }
 
 function validatePluginId(value: string, label: string): void {

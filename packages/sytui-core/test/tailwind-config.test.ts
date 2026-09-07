@@ -6,9 +6,16 @@ function requireConfig(
   input: unknown,
   options?: Parameters<typeof parseTailwindConfig>[1],
 ): TailwindConfig {
-  const result = parseTailwindConfig(input, options);
+  const result = parseTailwindConfig(JSON.stringify(input), options);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function parseSnapshot(
+  input: unknown,
+  options?: Parameters<typeof parseTailwindConfig>[1],
+): ReturnType<typeof parseTailwindConfig> {
+  return parseTailwindConfig(JSON.stringify(input), options);
 }
 
 describe("Tailwind configuration boundary", () => {
@@ -89,46 +96,69 @@ describe("Tailwind configuration boundary", () => {
     expect(Object.isFrozen(config.plugins)).toBe(true);
   });
 
-  it("allows registered plugin callbacks without invoking them", () => {
-    let called = false;
-    const plugin = () => {
-      called = true;
-    };
+  it("allows registered plugin declarations without evaluating code", () => {
     const config = requireConfig(
-      { plugins: [plugin] },
-      { registeredFunctions: new Map([[plugin, "safe-plugin"]]) },
+      { plugins: [{ handler: { registered: "safe-plugin" } }] },
+      { registeredPluginIds: new Set(["safe-plugin"]) },
     );
 
     expect(config.plugins).toEqual([
       { id: "safe-plugin", kind: "registered", options: null, utilities: [], variants: [] },
     ]);
-    expect(called).toBe(false);
-    expect(parseTailwindConfig({ theme: { colors: { dynamic: plugin } } })).toMatchObject({
+    expect(config.plugins[0]?.kind).toBe("registered");
+  });
+
+  it("rejects live objects before reflective inspection", () => {
+    let traps = 0;
+    const proxy = new Proxy(
+      { theme: {} },
+      {
+        getPrototypeOf: () => {
+          traps += 1;
+          throw new Error("proxy trap");
+        },
+        ownKeys: () => {
+          traps += 1;
+          throw new Error("proxy trap");
+        },
+        get: () => {
+          traps += 1;
+          throw new Error("proxy trap");
+        },
+      },
+    );
+    expect(parseTailwindConfig(proxy)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+    });
+    expect(traps).toBe(0);
+  });
+
+  it("rejects malformed serialized snapshots and out-of-bounds paths", () => {
+    expect(parseTailwindConfig("not json")).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+    });
+    expect(parseSnapshot({ plugins: [{ handler: { registered: "unknown" } }] })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+    });
+    expect(parseSnapshot({ content: ["a".repeat(1_025)] })).toMatchObject({
       ok: false,
       error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
     });
   });
 
-  it("rejects executable plugins, accessors, cycles, and out-of-bounds paths", () => {
-    expect(parseTailwindConfig({ plugins: [() => undefined] })).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-    });
-    const accessor: Record<string, unknown> = {};
-    Object.defineProperty(accessor, "prefix", { get: () => "tw-" });
-    expect(parseTailwindConfig(accessor)).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-    });
-    const cycle: { theme?: unknown } = {};
-    cycle.theme = cycle;
-    expect(parseTailwindConfig(cycle)).toMatchObject({
+  it("bounds preset depth, nodes, edges, and accumulated layers", () => {
+    let nested: Record<string, unknown> = {};
+    for (let index = 0; index < 34; index += 1) nested = { presets: [nested] };
+    expect(parseSnapshot(nested)).toMatchObject({
       ok: false,
       error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" },
     });
-    expect(parseTailwindConfig({ content: ["a".repeat(1_025)] })).toMatchObject({
+    expect(parseSnapshot({ presets: Array.from({ length: 2_049 }, () => ({})) })).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+      error: { code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED" },
     });
   });
 
