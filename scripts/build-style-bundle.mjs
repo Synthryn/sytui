@@ -696,15 +696,13 @@ function writeOutputs(
   writeAtomic(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
   writeAtomic(
     manifestPath,
-    `${JSON.stringify(generatedManifest(metadata, snapshot, manifestPath, sourceMapPath), null, 2)}\n`,
+    `${JSON.stringify(generatedManifest(metadata, snapshot, manifestPath, sourceMapPath))}\n`,
   );
-  writeAtomic(
-    sourceMapPath,
-    `${JSON.stringify(generatedSourceMap(metadata, snapshot), null, 2)}\n`,
-  );
+  writeAtomic(sourceMapPath, `${JSON.stringify(generatedSourceMap(metadata, snapshot))}\n`);
 }
 
 function generatedManifest(metadata, snapshot, manifestPath, sourceMapPath) {
+  const sourceRecords = compactSourceRecords(snapshot);
   return {
     format: "sytui.style-manifest",
     version: 1,
@@ -716,14 +714,18 @@ function generatedManifest(metadata, snapshot, manifestPath, sourceMapPath) {
     scanIdentity: snapshot.inputIdentity,
     dependencyIdentity: snapshot.dependencyIdentity,
     files: snapshot.files,
-    candidates: snapshot.candidateRecords,
-    dynamicSlots: snapshot.dynamicSlots,
+    sources: sourceRecords.sources,
+    candidates: sourceRecords.candidates,
+    dynamicSlots: sourceRecords.dynamicSlots,
+    candidateCount: snapshot.candidates,
+    dynamicSlotCount: snapshot.dynamicSlots.length,
     diagnostics: snapshot.diagnosticRecords,
     sourceMap: relative(dirname(manifestPath), sourceMapPath) || basename(sourceMapPath),
   };
 }
 
 function generatedSourceMap(metadata, snapshot) {
+  const sourceRecords = compactSourceRecords(snapshot);
   return {
     format: "sytui.style-source-map",
     version: 1,
@@ -732,9 +734,34 @@ function generatedSourceMap(metadata, snapshot) {
     bundleInputIdentity: metadata.bundleInputIdentity,
     scanIdentity: snapshot.inputIdentity,
     dependencyIdentity: snapshot.dependencyIdentity,
-    sources: snapshot.files.map((file) => file.path),
-    entries: snapshot.candidateRecords,
+    sources: sourceRecords.sources,
+    entries: sourceRecords.candidates,
+    dynamicSlots: sourceRecords.dynamicSlots,
   };
+}
+
+function compactSourceRecords(snapshot) {
+  const sources = [
+    ...new Set([
+      ...snapshot.files.map((file) => file.path),
+      ...snapshot.candidateRecords.map((candidate) => candidate.file),
+      ...snapshot.dynamicSlots.map((slot) => slot.file),
+    ]),
+  ].toSorted((left, right) => left.localeCompare(right));
+  const indexes = new Map(sources.map((source, index) => [source, index]));
+  const sourceIndex = (file) => indexes.get(file);
+  const candidates = snapshot.candidateRecords.map((candidate) => [
+    sourceIndex(candidate.file),
+    candidate.span[0],
+    candidate.span[1],
+    candidate.kind,
+  ]);
+  const dynamicSlots = snapshot.dynamicSlots.map((slot) => [
+    sourceIndex(slot.file),
+    slot.span[0],
+    slot.span[1],
+  ]);
+  return { sources, candidates, dynamicSlots };
 }
 
 function writeAtomic(path, value) {
