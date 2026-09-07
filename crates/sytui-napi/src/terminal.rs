@@ -19,8 +19,8 @@ use sytui_terminal::{
     CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, InputEvent,
     InputReplyKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe,
-    MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform, PlatformError,
-    ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
+    KittyQueryIdAllocator, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform,
+    PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
     TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
     TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferMedia, TransferRoute,
     TransferRouteEvidence, WritePolicy, WriteReceipt,
@@ -779,6 +779,9 @@ pub(super) struct NativeTerminal {
     graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
     kitty_probe: Option<KittyGraphicsProbe>,
+    // Probe ids have their own monotonic namespace; runtime image ids remain
+    // owned by the retained Kitty bridge and are never allocated here.
+    kitty_query_ids: KittyQueryIdAllocator,
     resize_generation: u64,
     #[cfg(test)]
     test_graphics: bool,
@@ -951,6 +954,7 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
+            kitty_query_ids: KittyQueryIdAllocator::default(),
             resize_generation: 0,
             #[cfg(test)]
             test_graphics: false,
@@ -982,6 +986,7 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
+            kitty_query_ids: KittyQueryIdAllocator::default(),
             resize_generation: 0,
             #[cfg(test)]
             test_graphics: false,
@@ -1010,8 +1015,21 @@ impl NativeTerminal {
             ),
         );
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(KittyGraphicsProbe::new(route));
+        self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.start_next_graphics_probe(0)
+    }
+
+    fn new_kitty_probe(
+        &mut self,
+        route: TransferRouteEvidence,
+        encoding: GraphicsEncoding,
+    ) -> BindingResult<KittyGraphicsProbe> {
+        let id = self.kitty_query_ids.allocate().map_err(|error| {
+            BindingError::invalid_state(format!("native Kitty probe id allocation failed: {error}"))
+        })?;
+        KittyGraphicsProbe::with_id_and_encoding(route, id.get(), encoding).map_err(|error| {
+            BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
+        })
     }
 
     fn start_next_graphics_probe(&mut self, at_ms: u64) -> BindingResult<()> {
@@ -1051,11 +1069,7 @@ impl NativeTerminal {
                 self.kitty_probe.as_ref().map(KittyGraphicsProbe::route).ok_or_else(|| {
                     BindingError::internal("native Kitty RGB probe disappeared before RGBA probe")
                 })?;
-            self.kitty_probe = Some(KittyGraphicsProbe::raw_rgba(route).map_err(|error| {
-                BindingError::invalid_state(format!(
-                    "native Kitty RGBA probe setup failed: {error}"
-                ))
-            })?);
+            self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
         }
         let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
         if probe.token().is_some()
@@ -1170,7 +1184,7 @@ impl NativeTerminal {
             ),
         );
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(KittyGraphicsProbe::new(route));
+        self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.start_next_graphics_probe(0)
     }
 

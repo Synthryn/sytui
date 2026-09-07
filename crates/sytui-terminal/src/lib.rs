@@ -248,10 +248,10 @@ pub use kitty_probe::{
     KittyGraphicsCapabilities, KittyGraphicsProbe, KittyGraphicsProbeResult, KittyGraphicsReply,
     KittyProbe, KittyProbeCapabilities, KittyProbeError, KittyProbeId, KittyProbeIdAllocator,
     KittyProbeReply, KittyProbeRequest, KittyProbeResult, KittyProbeStart, KittyProbeStatus,
-    KittyQueryId, MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES,
-    is_device_attributes, kitty_graphics_query, kitty_probe_query, kitty_probe_query_for_encoding,
-    kitty_probe_query_with_reply_policy, parse_device_attributes, parse_kitty_graphics_reply,
-    parse_kitty_reply, parse_kitty_reply_payload,
+    KittyQueryId, KittyQueryIdAllocator, MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES,
+    MAX_KITTY_REPLY_BYTES, is_device_attributes, kitty_graphics_query, kitty_probe_query,
+    kitty_probe_query_for_encoding, kitty_probe_query_with_reply_policy, parse_device_attributes,
+    parse_kitty_graphics_reply, parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use kitty_recovery::{
     DEFAULT_KITTY_RECOVERY_ACTIONS, DEFAULT_KITTY_RECOVERY_RESETS, KittyRecovery,

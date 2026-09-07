@@ -539,6 +539,20 @@ impl KittyGraphicsProbe {
     ///
     /// Returns [`KittyProbeError::InvalidId`] when `id` is zero.
     pub fn with_id(route: TransferRouteEvidence, id: u32) -> Result<Self, KittyProbeError> {
+        Self::with_id_and_encoding(route, id, GraphicsEncoding::RawRgb)
+    }
+
+    /// Construct a probe with an explicit first wire id and raw encoding.
+    ///
+    /// The caller owns the id allocator used to choose `id`; this adapter
+    /// retains the following ids only for reprobes that stay inside the same
+    /// adapter instance.
+    pub fn with_id_and_encoding(
+        route: TransferRouteEvidence,
+        id: u32,
+        encoding: GraphicsEncoding,
+    ) -> Result<Self, KittyProbeError> {
+        validate_probe_encoding(encoding)?;
         let id = KittyQueryId::new(id)?;
         let allocator = KittyQueryIdAllocator::new(id.get())?;
         Ok(Self {
@@ -550,7 +564,7 @@ impl KittyGraphicsProbe {
             token: None,
             force_new_id: false,
             reply_policy: KittyReplyPolicy::Normal,
-            encoding: GraphicsEncoding::RawRgb,
+            encoding,
             saw_device_attributes: false,
             device_attributes: None,
             status: KittyProbeStatus::Pending,
@@ -1530,6 +1544,74 @@ mod tests {
         ));
         assert_eq!(probe.token(), Some(current.token));
         assert!(matches!(probe.status(), KittyProbeStatus::Pending));
+    }
+
+    #[test]
+    fn replacement_rgba_probe_uses_a_fresh_id_after_delayed_old_reply() {
+        let mut ids = KittyQueryIdAllocator::default();
+        let _rgb_id = ids.allocate().expect("RGB query id");
+        let old_id = ids.allocate().expect("first RGBA query id");
+        let replacement_id = ids.allocate().expect("replacement RGBA query id");
+        assert_eq!(old_id.get(), 32);
+        assert_eq!(replacement_id.get(), 33);
+
+        let mut coordinator = AsyncProbeCoordinator::default();
+        let old_generation = ProbeGeneration::default();
+        let old_route = route(0);
+        let mut old = KittyGraphicsProbe::with_id_and_encoding(
+            old_route,
+            old_id.get(),
+            GraphicsEncoding::RawRgba,
+        )
+        .expect("old RGBA probe");
+        let old_request = old.start(old_generation.clone()).expect("old request");
+        let old_start =
+            coordinator.start(old_request.spec, &old_request.query, 0).expect("admit old request");
+        old.bind(old_start.clone()).expect("bind old request");
+
+        let replacement_generation = ProbeGeneration::new(1, "route-1").expect("generation");
+        let cancelled =
+            coordinator.reconnect(replacement_generation.clone(), 2).expect("reconnect");
+        old.apply_events(&cancelled);
+
+        let mut replacement = KittyGraphicsProbe::with_id_and_encoding(
+            route(1),
+            replacement_id.get(),
+            GraphicsEncoding::RawRgba,
+        )
+        .expect("replacement RGBA probe");
+        let replacement_request =
+            replacement.start(replacement_generation.clone()).expect("replacement request");
+        let replacement_start = coordinator
+            .start(replacement_request.spec, &replacement_request.query, 2)
+            .expect("admit replacement request");
+        replacement.bind(replacement_start).expect("bind replacement request");
+
+        let delayed = coordinator
+            .receive(apc(0, "0", old_id.get(), "OK"), 3)
+            .expect("classify delayed reply");
+        replacement.apply_events(&delayed);
+        assert!(matches!(replacement.status(), KittyProbeStatus::Pending));
+
+        let current = coordinator
+            .receive(
+                apc(
+                    replacement_generation.session(),
+                    replacement_generation.route(),
+                    replacement_id.get(),
+                    "OK",
+                ),
+                4,
+            )
+            .expect("complete replacement reply");
+        replacement.apply_events(&current);
+        assert!(replacement.status().is_supported());
+        assert!(
+            replacement
+                .status()
+                .capabilities()
+                .is_some_and(|capabilities| { capabilities.supports_rgba() })
+        );
     }
 
     #[test]
