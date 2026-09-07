@@ -806,6 +806,15 @@ export function unavailable(feature: string): never {
   );
 }
 
+export function unsupportedProperty(property: string, received: string): never {
+  throw new StyleInputError(
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    `a terminal-supported ${property} utility`,
+    received,
+    "replace the unsupported property with a terminal-supported utility and retry",
+  );
+}
+
 export function styleFailure(cause: unknown): ContractResult<never> {
   if (cause instanceof StyleInputError) {
     return contractFailure({
@@ -813,7 +822,8 @@ export function styleFailure(cause: unknown): ContractResult<never> {
       class:
         cause.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
           ? "resource-limit"
-          : cause.code === "SYTUI_REQUIRED_FEATURE_UNAVAILABLE"
+          : cause.code === "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" ||
+              cause.code === "SYTUI_STYLE_UNSUPPORTED_PROPERTY"
             ? "unavailable-capability"
             : "invalid-input",
       operation: "boundary.parse",

@@ -1,52 +1,47 @@
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
-import { unavailable } from "./style-validation.ts";
+import { unsupportedProperty } from "./style-validation.ts";
 
 const UNSUPPORTED_UTILITY_PATTERNS: readonly [RegExp, string][] = [
-  [/^appearance-(?:auto|none)$/u, "terminal appearance semantics"],
-  [/^cursor-(?:.+)$/u, "browser pointer cursor semantics"],
-  [/^touch-(?:.+)$/u, "browser touch-action semantics"],
-  [/^resize(?:-(?:none|x|y))?$/u, "browser resize semantics"],
-  [/^select-(?:auto|none|text|all)$/u, "browser user-selection semantics"],
-  [/^overflow-[xy]-auto$/u, "automatic terminal overflow semantics"],
-  [/^scroll-(?:auto|smooth)$/u, "browser scroll behavior"],
-  [/^scrolling-(?:auto|touch)$/u, "browser scroll behavior"],
+  [/^appearance-(?:auto|none)$/u, "appearance"],
+  [/^cursor-(?:.+)$/u, "cursor"],
+  [/^pointer-events-(?:auto|none)$/u, "pointer-events"],
+  [/^touch-(?:.+)$/u, "touch-action"],
+  [/^resize(?:-(?:none|x|y))?$/u, "resize"],
+  [/^select-(?:auto|none|text|all)$/u, "user-select"],
+  [/^caret-(?:.+)$/u, "caret-color"],
+  [/^accent-(?:auto|.+)$/u, "accent-color"],
+  [/^field-sizing-(?:.+)$/u, "field-sizing"],
+  [/^will-change-(?:.+)$/u, "will-change"],
+  [/^overflow-[xy]-auto$/u, "overflow-x/overflow-y"],
+  [/^scroll-(?:auto|smooth)$/u, "scroll-behavior"],
+  [/^scrolling-(?:auto|touch)$/u, "scroll-behavior"],
   [
     /^scroll-(?:m|mx|my|ms|me|mbs|mbe|mt|mr|mb|ml|p|px|py|ps|pe|pbs|pbe|pt|pr|pb|pl)-.+$/u,
-    "browser scroll offsets",
+    "scroll-margin/scroll-padding",
   ],
-  [/^scrollbar-(?:auto|thin|none|thumb-.+|track-.+)$/u, "browser scrollbar styling"],
+  [/^scrollbar-(?:auto|thin|none|thumb-.+|track-.+)$/u, "scrollbar-color/scrollbar-width"],
   [
     /^overscroll-(?:auto|contain|none|x-(?:auto|contain|none)|y-(?:auto|contain|none))$/u,
-    "browser overscroll behavior",
+    "overscroll-behavior",
   ],
-  [/^snap-.+$/u, "browser scroll snapping"],
+  [/^snap-.+$/u, "scroll-snap-type/scroll-snap-align/scroll-snap-stop"],
 ];
 
 /** Validate one utility owned by the interactivity family. */
 export function validateInteractivityUtility(utility: string, _theme: ResolvedTheme): boolean {
-  if (
-    utility === "focusable" ||
-    utility === "pointer-events-auto" ||
-    utility === "pointer-events-none" ||
-    isOverflowAxisUtility(utility) ||
-    utility === "scrollbar-auto" ||
-    utility === "scrollbar-thin" ||
-    utility === "scrollbar-none"
-  ) {
+  if (utility === "focusable" || isOverflowAxisUtility(utility)) {
     return true;
   }
-  return unsupportedReason(utility) !== undefined;
+  const property = unsupportedPropertyName(utility);
+  if (property !== undefined) unsupportedProperty(property, utility);
+  return false;
 }
 
 /** Apply one interactivity utility to the existing focus, pointer, and scroll model. */
 export function applyInteractivityUtility(target: MutableStyle, utility: string): boolean {
   if (utility === "focusable") {
     target.interaction.focusable = true;
-    return true;
-  }
-  if (utility === "pointer-events-auto" || utility === "pointer-events-none") {
-    target.interaction.pointerEvents = utility.endsWith("none") ? "none" : "auto";
     return true;
   }
 
@@ -57,17 +52,8 @@ export function applyInteractivityUtility(target: MutableStyle, utility: string)
     return true;
   }
 
-  if (utility === "scrollbar-auto" || utility === "scrollbar-none") {
-    target.layout.scrollbarWidth = 0;
-    return true;
-  }
-  if (utility === "scrollbar-thin") {
-    target.layout.scrollbarWidth = 1;
-    return true;
-  }
-
-  const reason = unsupportedReason(utility);
-  if (reason !== undefined) unavailable(reason);
+  const property = unsupportedPropertyName(utility);
+  if (property !== undefined) unsupportedProperty(property, utility);
   return false;
 }
 
@@ -88,9 +74,9 @@ function isOverflowValue(value: string): value is MutableStyle["layout"]["overfl
   return value === "clip" || value === "hidden" || value === "scroll" || value === "visible";
 }
 
-function unsupportedReason(utility: string): string | undefined {
-  for (const [pattern, reason] of UNSUPPORTED_UTILITY_PATTERNS) {
-    if (pattern.test(utility)) return reason;
+function unsupportedPropertyName(utility: string): string | undefined {
+  for (const [pattern, property] of UNSUPPORTED_UTILITY_PATTERNS) {
+    if (pattern.test(utility)) return property;
   }
   return undefined;
 }
