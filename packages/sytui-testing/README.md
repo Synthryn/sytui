@@ -101,6 +101,15 @@ The benchmark covers initial render, small and large updates, input-to-visible
 updates, Unicode-heavy layout, and bounded long-session memory behavior. Its
 measurements are diagnostic; they are not release claims.
 
+## Tailwind compatibility corpus
+
+`createTailwindCompatibilityCorpus` materializes a checked-in Tailwind mapping
+without sending labels or pattern placeholders to `compileStyle`.
+`runTailwindCompatibilityCorpus` executes each concrete probe under `cell` and
+`rich` profiles and records exact-cell, explicit cell-fallback, semantic, and
+unsupported diagnostic evidence. The rich profile checks typed intent and its
+cell fallback only; it is not physical pixel evidence.
+
 The `test:fast` command runs a correctness smoke suite for quick feedback. The
 full `test` command runs both the smoke and larger stress lanes:
 

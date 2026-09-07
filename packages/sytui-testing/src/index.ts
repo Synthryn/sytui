@@ -363,6 +363,28 @@ export type {
   ComponentTestWaitOptions,
 } from "./component-renderer-types.ts";
 export {
+  createTailwindCompatibilityCorpus,
+  materializeTailwindCompatibilityToken,
+  runTailwindCompatibilityCorpus,
+  TAILWIND_COMPATIBILITY_CORPUS_REVISION,
+} from "./tailwind-compatibility.ts";
+export type {
+  TailwindCompatibilityClassification,
+  TailwindCompatibilityCorpus,
+  TailwindCompatibilityCorpusCounts,
+  TailwindCompatibilityDiagnosticRecord,
+  TailwindCompatibilityManifest,
+  TailwindCompatibilityMappedRecord,
+  TailwindCompatibilityObservation,
+  TailwindCompatibilityProbe,
+  TailwindCompatibilityProbeKind,
+  TailwindCompatibilityProfile,
+  TailwindCompatibilityPropertyMapping,
+  TailwindCompatibilityReport,
+  TailwindCompatibilityRoute,
+  TailwindCompatibilityRouteRecord,
+} from "./tailwind-compatibility.ts";
+export {
   assertScreenFrame,
   assertScreenSemantic,
   createScreenQueries,

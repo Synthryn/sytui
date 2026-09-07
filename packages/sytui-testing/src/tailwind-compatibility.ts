@@ -1,0 +1,410 @@
+import { compileStyle, type StyleCompileInput } from "@sytui/core";
+
+export const TAILWIND_COMPATIBILITY_CORPUS_REVISION = "0.1" as const;
+
+export type TailwindCompatibilityClassification =
+  | "exact-cell"
+  | "exact-rich"
+  | "approximated-cell-fallback"
+  | "semantic-only"
+  | "unsupported";
+
+export type TailwindCompatibilityRoute =
+  | "cell"
+  | "cell-fallback"
+  | "paintir"
+  | "semantic"
+  | "diagnostic";
+
+export type TailwindCompatibilityProbeKind = "entry" | "namespace" | "variant" | "property";
+
+export type TailwindCompatibilityProfile = "cell" | "rich";
+
+export interface TailwindCompatibilityRouteRecord {
+  readonly cell: TailwindCompatibilityRoute;
+  readonly rich: TailwindCompatibilityRoute;
+  readonly reason: string;
+}
+
+export interface TailwindCompatibilityDiagnosticRecord {
+  readonly code: string;
+  readonly reason: string;
+  readonly remedy: string;
+}
+
+export interface TailwindCompatibilityMappedRecord {
+  readonly label?: string;
+  readonly namespace?: string;
+  readonly name?: string;
+  readonly token?: string;
+  readonly tokens?: readonly string[];
+  readonly source?: string;
+  readonly kind?: string;
+  readonly property?: string | null;
+  readonly classification: TailwindCompatibilityClassification;
+  readonly route: TailwindCompatibilityRouteRecord;
+  readonly diagnostic: TailwindCompatibilityDiagnosticRecord;
+}
+
+export interface TailwindCompatibilityManifest {
+  readonly revision?: string;
+  readonly entries: readonly TailwindCompatibilityMappedRecord[];
+  readonly utilityNamespaces: readonly TailwindCompatibilityMappedRecord[];
+  readonly variants: readonly TailwindCompatibilityMappedRecord[];
+  readonly styleProperties: readonly TailwindCompatibilityMappedRecord[];
+  readonly legacyAliases?: readonly TailwindCompatibilityMappedRecord[];
+}
+
+export interface TailwindCompatibilityProbe {
+  readonly id: string;
+  readonly kind: Exclude<TailwindCompatibilityProbeKind, "property">;
+  readonly source: string;
+  readonly label: string;
+  readonly token: string;
+  readonly classification: TailwindCompatibilityClassification;
+  readonly route: TailwindCompatibilityRouteRecord;
+  readonly diagnostic: TailwindCompatibilityDiagnosticRecord;
+}
+
+export interface TailwindCompatibilityPropertyMapping {
+  readonly id: string;
+  readonly kind: "property";
+  readonly source: string;
+  readonly label: string;
+  readonly property: string;
+  readonly classification: TailwindCompatibilityClassification;
+  readonly route: TailwindCompatibilityRouteRecord;
+  readonly diagnostic: TailwindCompatibilityDiagnosticRecord;
+}
+
+export interface TailwindCompatibilityCorpusCounts {
+  readonly entries: number;
+  readonly namespaces: number;
+  readonly variants: number;
+  readonly propertyMappings: number;
+  readonly legacyAliases: number;
+}
+
+export interface TailwindCompatibilityCorpus {
+  readonly revision: typeof TAILWIND_COMPATIBILITY_CORPUS_REVISION;
+  readonly counts: TailwindCompatibilityCorpusCounts;
+  readonly entries: readonly TailwindCompatibilityProbe[];
+  readonly namespaces: readonly TailwindCompatibilityProbe[];
+  readonly variants: readonly TailwindCompatibilityProbe[];
+  readonly propertyMappings: readonly TailwindCompatibilityPropertyMapping[];
+  readonly legacyAliases: readonly TailwindCompatibilityMappedRecord[];
+}
+
+export interface TailwindCompatibilityObservation {
+  readonly id: string;
+  readonly kind: Exclude<TailwindCompatibilityProbeKind, "property">;
+  readonly profile: TailwindCompatibilityProfile;
+  readonly token: string;
+  readonly expected: TailwindCompatibilityRoute;
+  readonly expectedDiagnosticCode: string;
+  readonly observed: "success" | "fallback" | "semantic" | "diagnostic" | "mismatch";
+  readonly code: string | null;
+  readonly fallbackEvidence: boolean;
+  readonly passed: boolean;
+}
+
+export interface TailwindCompatibilityReport {
+  readonly corpus: TailwindCompatibilityCorpus;
+  readonly observations: readonly TailwindCompatibilityObservation[];
+  readonly passed: number;
+  readonly failed: number;
+}
+
+/** Convert one inventory token or namespace into a concrete compiler probe. */
+export function materializeTailwindCompatibilityToken(value: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error("Tailwind compatibility source token must be a non-empty string");
+  }
+  const token = value
+    .replace(/^\./u, "")
+    .replaceAll("*", "1")
+    .replace(/-#(?=$|[-/])/gu, "-1");
+  if (
+    token.length === 0 ||
+    token.includes("*") ||
+    token.includes("<") ||
+    token.includes(">") ||
+    /(?:^|[-/])#(?=$|[-/])/u.test(token)
+  ) {
+    throw new Error(`Tailwind compatibility token still contains a pattern placeholder: ${value}`);
+  }
+  return token;
+}
+
+/**
+ * Build a stable executable corpus from the committed compatibility mapping.
+ * The mapping owns classification and route semantics; this module only
+ * materializes concrete probe strings and never reimplements utility parsing.
+ */
+export function createTailwindCompatibilityCorpus(manifest: unknown): TailwindCompatibilityCorpus {
+  if (!isManifest(manifest)) {
+    throw new Error("Tailwind compatibility manifest is malformed");
+  }
+  const entries = manifest.entries.map((record, index) => createProbe(record, "entry", index));
+  const namespaces = manifest.utilityNamespaces.map((record, index) =>
+    createProbe(record, "namespace", index),
+  );
+  const variants = manifest.variants.map((record, index) => createProbe(record, "variant", index));
+  const propertyMappings = manifest.styleProperties.map((record, index) => {
+    const property = record.property;
+    if (typeof property !== "string" || property.length === 0) {
+      throw new Error(`Tailwind compatibility property mapping ${index} has no property name`);
+    }
+    return Object.freeze({
+      id: `property:${index}:${property}`,
+      kind: "property" as const,
+      source: record.source ?? "styleProperties",
+      label: property,
+      property,
+      classification: record.classification,
+      route: copyRoute(record.route),
+      diagnostic: copyDiagnostic(record.diagnostic),
+    });
+  });
+  const legacyAliases = Object.freeze(
+    (manifest.legacyAliases ?? []).map((record) =>
+      Object.freeze({
+        ...record,
+        route: copyRoute(record.route),
+        diagnostic: copyDiagnostic(record.diagnostic),
+      }),
+    ),
+  );
+  return Object.freeze({
+    revision: TAILWIND_COMPATIBILITY_CORPUS_REVISION,
+    counts: Object.freeze({
+      entries: entries.length,
+      namespaces: namespaces.length,
+      variants: variants.length,
+      propertyMappings: propertyMappings.length,
+      legacyAliases: legacyAliases.length,
+    }),
+    entries: Object.freeze(entries),
+    namespaces: Object.freeze(namespaces),
+    variants: Object.freeze(variants),
+    propertyMappings: Object.freeze(propertyMappings),
+    legacyAliases,
+  });
+}
+
+/** Execute every executable corpus probe against both supported style profiles. */
+export function runTailwindCompatibilityCorpus(
+  corpus: TailwindCompatibilityCorpus,
+): TailwindCompatibilityReport {
+  const observations = [...corpus.entries, ...corpus.namespaces, ...corpus.variants].flatMap(
+    (probe) => [observeProbe(probe, "cell"), observeProbe(probe, "rich")],
+  );
+  const passed = observations.filter((observation) => observation.passed).length;
+  return Object.freeze({
+    corpus,
+    observations: Object.freeze(observations),
+    passed,
+    failed: observations.length - passed,
+  });
+}
+
+function createProbe(
+  record: TailwindCompatibilityMappedRecord,
+  kind: Exclude<TailwindCompatibilityProbeKind, "property">,
+  index: number,
+): TailwindCompatibilityProbe {
+  const source = kind === "entry" ? record.tokens?.[0] : (record.namespace ?? record.token);
+  const fallbackSource = kind === "variant" ? (record.token ?? record.name) : source;
+  if (typeof fallbackSource !== "string" || fallbackSource.length === 0) {
+    throw new Error(`Tailwind compatibility ${kind} ${index} has no materializable source token`);
+  }
+  const token =
+    kind === "variant"
+      ? materializeVariantToken(fallbackSource)
+      : kind === "namespace"
+        ? materializeNamespaceToken(fallbackSource)
+        : materializeTailwindCompatibilityToken(fallbackSource);
+  const label = record.label ?? record.namespace ?? record.name ?? token;
+  return Object.freeze({
+    id: `${kind}:${index}:${label}`,
+    kind,
+    source: record.source ?? kind,
+    label,
+    token,
+    classification: record.classification,
+    route: copyRoute(record.route),
+    diagnostic: copyDiagnostic(record.diagnostic),
+  });
+}
+
+function materializeNamespaceToken(namespace: string): string {
+  const value = materializeTailwindCompatibilityToken(namespace);
+  return value.includes("-") ? value : `${value}-1`;
+}
+
+function materializeVariantToken(value: string): string {
+  const prefix = materializeTailwindCompatibilityToken(value.replace(/:$/u, ""));
+  return `${prefix}:bg-red-500`;
+}
+
+function copyRoute(value: TailwindCompatibilityRouteRecord): TailwindCompatibilityRouteRecord {
+  return Object.freeze({ ...value });
+}
+
+function copyDiagnostic(
+  value: TailwindCompatibilityDiagnosticRecord,
+): TailwindCompatibilityDiagnosticRecord {
+  return Object.freeze({ ...value });
+}
+
+function observeProbe(
+  probe: TailwindCompatibilityProbe,
+  profile: TailwindCompatibilityProfile,
+): TailwindCompatibilityObservation {
+  const result = compileStyle(styleInputFor(profile, probe.token));
+  const expected = probe.route[profile];
+  if (!result.ok) {
+    const diagnostic = result.error.code === probe.diagnostic.code;
+    return Object.freeze({
+      id: probe.id,
+      kind: probe.kind,
+      profile,
+      token: probe.token,
+      expected,
+      expectedDiagnosticCode: probe.diagnostic.code,
+      observed: diagnostic ? "diagnostic" : "mismatch",
+      code: result.error.code,
+      fallbackEvidence: false,
+      passed: expected === "diagnostic" && diagnostic,
+    });
+  }
+  const fallbackEvidence = hasFallbackEvidence(result.value.richPaint.cellFallback);
+  const expectsFallback = expected === "cell-fallback" && profile === "cell";
+  const observed = expectsFallback
+    ? fallbackEvidence
+      ? "fallback"
+      : "mismatch"
+    : expected === "semantic"
+      ? "semantic"
+      : "success";
+  const passed =
+    expected === "cell" ||
+    (expectsFallback && fallbackEvidence) ||
+    expected === "semantic" ||
+    (expected === "paintir" && profile === "rich");
+  return Object.freeze({
+    id: probe.id,
+    kind: probe.kind,
+    profile,
+    token: probe.token,
+    expected,
+    expectedDiagnosticCode: probe.diagnostic.code,
+    observed:
+      expected === "diagnostic" || (expected === "cell-fallback" && profile === "rich")
+        ? "mismatch"
+        : observed,
+    code: null,
+    fallbackEvidence,
+    passed,
+  });
+}
+
+function styleInputFor(profile: TailwindCompatibilityProfile, token: string): StyleCompileInput {
+  return profile === "cell"
+    ? {
+        utilities: token,
+        capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
+        environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
+      }
+    : {
+        utilities: token,
+        capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
+        environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
+      };
+}
+
+function hasFallbackEvidence(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const opacity = value.opacity;
+  const gradient = value.gradient;
+  const shadow = value.shadow;
+  return (
+    (isRecord(opacity) && opacity.kind === "preblend") ||
+    (isRecord(gradient) && gradient.kind !== "none") ||
+    (isRecord(shadow) && shadow.kind !== "none") ||
+    (typeof value.radius === "number" && value.radius > 0)
+  );
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isManifest(value: unknown): value is TailwindCompatibilityManifest {
+  return (
+    isRecord(value) &&
+    (value.revision === undefined || typeof value.revision === "string") &&
+    isMappedRecordArray(value.entries) &&
+    isMappedRecordArray(value.utilityNamespaces) &&
+    isMappedRecordArray(value.variants) &&
+    isMappedRecordArray(value.styleProperties) &&
+    (value.legacyAliases === undefined || isMappedRecordArray(value.legacyAliases))
+  );
+}
+
+function isMappedRecordArray(
+  value: unknown,
+): value is readonly TailwindCompatibilityMappedRecord[] {
+  return Array.isArray(value) && value.every(isMappedRecord);
+}
+
+function isMappedRecord(value: unknown): value is TailwindCompatibilityMappedRecord {
+  return (
+    isRecord(value) &&
+    isClassification(value.classification) &&
+    isRouteRecord(value.route) &&
+    isDiagnosticRecord(value.diagnostic) &&
+    (value.source === undefined || typeof value.source === "string") &&
+    (value.tokens === undefined ||
+      (Array.isArray(value.tokens) && value.tokens.every((token) => typeof token === "string"))) &&
+    (value.property === undefined || value.property === null || typeof value.property === "string")
+  );
+}
+
+function isClassification(value: unknown): value is TailwindCompatibilityClassification {
+  return (
+    value === "exact-cell" ||
+    value === "exact-rich" ||
+    value === "approximated-cell-fallback" ||
+    value === "semantic-only" ||
+    value === "unsupported"
+  );
+}
+
+function isRouteRecord(value: unknown): value is TailwindCompatibilityRouteRecord {
+  return (
+    isRecord(value) &&
+    isRoute(value.cell) &&
+    isRoute(value.rich) &&
+    typeof value.reason === "string"
+  );
+}
+
+function isRoute(value: unknown): value is TailwindCompatibilityRoute {
+  return (
+    value === "cell" ||
+    value === "cell-fallback" ||
+    value === "paintir" ||
+    value === "semantic" ||
+    value === "diagnostic"
+  );
+}
+
+function isDiagnosticRecord(value: unknown): value is TailwindCompatibilityDiagnosticRecord {
+  return (
+    isRecord(value) &&
+    typeof value.code === "string" &&
+    typeof value.reason === "string" &&
+    typeof value.remedy === "string"
+  );
+}

@@ -9,4 +9,13 @@ describe("packed @sytui/testing native harness import", () => {
     assert.equal(testing.NATIVE_TEST_HARNESS_REVISION, "0.1");
     assert.equal(testing.NATIVE_TEST_CAPTURE_SCHEMA, "sytui.native-test-capture:0.1");
   });
+
+  it("exposes the Tailwind compatibility corpus from the public package entrypoint", () => {
+    assert.equal(typeof testing.createTailwindCompatibilityCorpus, "function");
+    assert.equal(typeof testing.materializeTailwindCompatibilityToken, "function");
+    assert.equal(typeof testing.runTailwindCompatibilityCorpus, "function");
+    assert.equal(testing.TAILWIND_COMPATIBILITY_CORPUS_REVISION, "0.1");
+    assert.equal(testing.materializeTailwindCompatibilityToken(".bg-*"), "bg-1");
+    assert.equal(testing.materializeTailwindCompatibilityToken("bg-[#0a141e]"), "bg-[#0a141e]");
+  });
 });

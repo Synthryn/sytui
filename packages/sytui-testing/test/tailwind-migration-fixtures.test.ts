@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import manifest from "../fixtures/tailwind-migration/manifest.json" with { type: "json" };
+import { compileStyle } from "@sytui/core";
 import { describe, expect, it } from "vitest";
 
 interface FixtureSource {
@@ -48,6 +49,14 @@ interface ScanManifest {
   readonly files: readonly ScanFile[];
   readonly candidates: number;
   readonly diagnostics: number;
+  readonly candidateRecords: readonly ScanCandidate[];
+}
+
+interface ScanCandidate {
+  readonly file: string;
+  readonly span: readonly [number, number];
+  readonly source: string;
+  readonly kind: string;
 }
 
 interface ExtractedStyles {
@@ -126,6 +135,39 @@ describe("Tailwind migration fixture corpus", () => {
     expect(scan.candidates).toBeGreaterThan(0);
     expect(scan.files.map((file) => file.path)).toEqual(expectedScannerFiles());
     expect(scan.files.map((file) => file.bytes)).toEqual(expectedScannerBytes());
+  });
+
+  it("feeds scanner class candidates through the public cell and rich compiler profiles", () => {
+    const scan = runRustFixtureScan();
+    const expectedClassValues = fixtureManifest.fixtures.flatMap(
+      (fixture) => fixture.classNameValues,
+    );
+    const classCandidates = scan.candidateRecords.filter(
+      (candidate) => candidate.kind === "string",
+    );
+    const scannedClassValues = new Set(classCandidates.map((candidate) => candidate.source));
+    expect(expectedClassValues.every((value) => scannedClassValues.has(value))).toBe(true);
+
+    const cellResults = classCandidates.map((candidate) =>
+      compileStyle({
+        utilities: candidate.source,
+        capabilities: { colorDepth: "ansi256", mouse: false, reducedMotion: false },
+        environment: { colorDepth: "ansi256", colorScheme: "dark", viewportWidth: 1280 },
+      }),
+    );
+    const richResults = classCandidates.map((candidate) =>
+      compileStyle({
+        utilities: candidate.source,
+        capabilities: { colorDepth: "truecolor", mouse: true, reducedMotion: false },
+        environment: { colorDepth: "truecolor", colorScheme: "dark", viewportWidth: 1280 },
+      }),
+    );
+    expect(cellResults.length).toBeGreaterThan(0);
+    expect(richResults.length).toBe(cellResults.length);
+    expect(cellResults.some((result) => result.ok)).toBe(true);
+    expect(cellResults.some((result) => !result.ok)).toBe(true);
+    expect(richResults.some((result) => result.ok)).toBe(true);
+    expect(richResults.some((result) => !result.ok)).toBe(true);
   });
 
   it("keeps browser source tags separate from SyTUI component tags", () => {
@@ -211,7 +253,9 @@ function isScanManifest(value: unknown): value is ScanManifest {
     typeof value.candidates === "number" &&
     typeof value.diagnostics === "number" &&
     Array.isArray(value.files) &&
-    value.files.every(isScanFile)
+    value.files.every(isScanFile) &&
+    Array.isArray(value.candidateRecords) &&
+    value.candidateRecords.every(isScanCandidate)
   );
 }
 
@@ -221,6 +265,18 @@ function isScanFile(value: unknown): value is ScanFile {
     typeof value.path === "string" &&
     typeof value.bytes === "number" &&
     typeof value.digest === "string"
+  );
+}
+
+function isScanCandidate(value: unknown): value is ScanCandidate {
+  return (
+    isRecord(value) &&
+    typeof value.file === "string" &&
+    Array.isArray(value.span) &&
+    value.span.length === 2 &&
+    value.span.every((offset) => typeof offset === "number") &&
+    typeof value.source === "string" &&
+    typeof value.kind === "string"
   );
 }
 
