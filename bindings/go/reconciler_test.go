@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -21,6 +22,7 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 	foundMutation := false
 	foundEvent := false
 	foundCustomPaint := false
+	foundStyleClasses := false
 	for _, vector := range fixture.Compatibility.Vectors {
 		if vector.ID == "mutation-commit" {
 			want, err := hex.DecodeString(vector.Hex)
@@ -46,6 +48,20 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 			}
 			foundCustomPaint = true
 		}
+		if vector.ID == "mutation-style-classes" {
+			want, err := hex.DecodeString(vector.Hex)
+			if err != nil {
+				t.Fatalf("decode style-classes fixture: %v", err)
+			}
+			got, err := EncodeMutations([]Mutation{
+				{Kind: MutationTagSetStyleClasses, Handle: Handle{Session: 1, Node: 2, Generation: 1}, StyleClasses: "row gap-2"},
+				{Kind: MutationTagCommit, Transaction: 1},
+			})
+			if err != nil || string(got) != string(want) {
+				t.Fatalf("style-classes fixture mismatch: got %x err=%v want %x", got, err, want)
+			}
+			foundStyleClasses = true
+		}
 		if vector.ID == "event-resize" {
 			encodedEvent, err := hex.DecodeString(vector.Hex)
 			if err != nil {
@@ -58,8 +74,57 @@ func TestReconcilerMatchesSharedMutationFixture(t *testing.T) {
 			foundEvent = true
 		}
 	}
-	if !foundMutation || !foundEvent || !foundCustomPaint {
-		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t custom-paint=%t", foundMutation, foundEvent, foundCustomPaint)
+	if !foundMutation || !foundEvent || !foundCustomPaint || !foundStyleClasses {
+		t.Fatalf("shared native wire fixture missing vectors: mutation=%t event=%t custom-paint=%t style-classes=%t", foundMutation, foundEvent, foundCustomPaint, foundStyleClasses)
+	}
+}
+
+func TestReconcilerEmitsAndRemovesStyleClasses(t *testing.T) {
+	reconciler, err := NewReconciler(ReconcilerOptions{SessionID: 6})
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	first, err := reconciler.Reconcile(Node{
+		Kind:         KindView,
+		StyleClasses: "col gap-1",
+		Children:     []Node{{Kind: KindText, Key: "status", Text: "ready", StyleClasses: "fg-text bg-canvas"}},
+	})
+	if err != nil {
+		t.Fatalf("style-class reconcile: %v", err)
+	}
+	if countMutations(first.Batch.Operations, MutationTagSetStyleClasses) != 2 {
+		t.Fatalf("style-class create operations = %+v", first.Batch.Operations)
+	}
+	second, err := reconciler.Reconcile(Node{
+		Kind:     KindView,
+		Children: []Node{{Kind: KindText, Key: "status", Text: "updated"}},
+	})
+	if err != nil {
+		t.Fatalf("style-class removal reconcile: %v", err)
+	}
+	styleOperations := mutationsOfKind(second.Batch.Operations, MutationTagSetStyleClasses)
+	if len(styleOperations) != 2 || styleOperations[0].StyleClasses != "" || styleOperations[1].StyleClasses != "" {
+		t.Fatalf("style-class removal operations = %+v", styleOperations)
+	}
+}
+
+func TestEncodeMutationBatchGatesStyleClassesByProtocolRevision(t *testing.T) {
+	_, err := EncodeMutationBatch(MutationBatch{
+		Revision: Version{Major: ProtocolMajor, Minor: 2},
+		Operations: []Mutation{
+			{Kind: MutationTagSetStyleClasses, Handle: Handle{Session: 1, Node: 2, Generation: 1}, StyleClasses: "row"},
+			{Kind: MutationTagCommit, Transaction: 1},
+		},
+	})
+	if !errors.Is(err, ErrInvalidNode) {
+		t.Fatalf("style classes on protocol 0.2 error = %v", err)
+	}
+	_, err = EncodeMutations([]Mutation{
+		{Kind: MutationTagSetStyleClasses, Handle: Handle{Session: 1, Node: 2, Generation: 1}, StyleClasses: strings.Repeat("x", MaxMutationText+1)},
+		{Kind: MutationTagCommit, Transaction: 1},
+	})
+	if !errors.Is(err, ErrInvalidNode) {
+		t.Fatalf("oversized style classes error = %v", err)
 	}
 }
 
@@ -367,6 +432,26 @@ func hasMutation(operations []Mutation, kind MutationKind) bool {
 		}
 	}
 	return false
+}
+
+func countMutations(operations []Mutation, kind MutationKind) int {
+	count := 0
+	for _, operation := range operations {
+		if operation.Kind == kind {
+			count++
+		}
+	}
+	return count
+}
+
+func mutationsOfKind(operations []Mutation, kind MutationKind) []Mutation {
+	selected := make([]Mutation, 0)
+	for _, operation := range operations {
+		if operation.Kind == kind {
+			selected = append(selected, operation)
+		}
+	}
+	return selected
 }
 
 func hasTextMutation(operations []Mutation, text string) bool {

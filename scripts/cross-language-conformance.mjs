@@ -397,7 +397,7 @@ function unsupportedFieldsFor(language) {
   const common = ["focus", "input", "cancel", "close", "events"];
   if (language === "node") return common;
   if (language === "python") return [...common, "semanticSnapshot"];
-  if (language === "go") return [...common, "style", "semanticSnapshot"];
+  if (language === "go") return [...common, "semanticSnapshot"];
   return ["scene", "style", ...common, "error", "semanticSnapshot"];
 }
 

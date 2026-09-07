@@ -116,7 +116,7 @@ func main() {
 				"accepted":    true,
 				"transaction": fmt.Sprintf("%d", commit.Transaction),
 			},
-			"style": unsupportedArtifact("Go reconciler exposes no style authoring API"),
+			"style": styleSnapshot(reconciliations),
 			"unsupported": map[string]any{
 				"events": "semantic event dispatch is owned by Rust; Go exposes no event API",
 				"focus":  "focus routing is owned by Rust; Go exposes no focus API",
@@ -144,7 +144,30 @@ func scene(stimulus map[string]any, textValue string) sytui.Node {
 	sceneValue := stimulus["scene"].(map[string]any)
 	children := sceneValue["children"].([]any)
 	child := children[0].(map[string]any)
-	return sytui.View(sytui.KeyedText(stringValue(child["key"]), textValue))
+	return sytui.Node{
+		Kind:         sytui.KindView,
+		Key:          stringValue(sceneValue["key"]),
+		StyleClasses: stringValue(sceneValue["className"]),
+		Children: []sytui.Node{{
+			Kind:         sytui.KindText,
+			Key:          stringValue(child["key"]),
+			Text:         textValue,
+			StyleClasses: stringValue(child["className"]),
+		}},
+	}
+}
+
+func styleSnapshot(reconciliations []sytui.ReconcileResult) map[string]any {
+	classes := make([]string, 0)
+	for _, reconciliation := range reconciliations {
+		for _, operation := range reconciliation.Batch.Operations {
+			if operation.Kind != sytui.MutationTagSetStyleClasses {
+				continue
+			}
+			classes = append(classes, strings.Fields(operation.StyleClasses)...)
+		}
+	}
+	return map[string]any{"classes": classes}
 }
 
 func sceneSnapshot(reconciliations []sytui.ReconcileResult, handles map[string]string) map[string]any {

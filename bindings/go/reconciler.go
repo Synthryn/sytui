@@ -40,6 +40,7 @@ type Node struct {
 	Kind          NodeKind
 	Key           string
 	Text          string
+	StyleClasses  string
 	Children      []Node
 	Component     string
 	CallbackToken uint64
@@ -228,18 +229,19 @@ type Component struct {
 type MutationKind uint8
 
 // Mutation is the subset of the native mutation contract needed by this proof.
-// Properties and styles remain outside Go's scope; custom paint uses the
-// complete typed tag-19 value below.
+// Typed properties and style values remain outside Go's scope; style-class
+// sources are passed through to Rust unchanged.
 type Mutation struct {
-	Kind        MutationKind
-	Handle      Handle
-	Parent      Handle
-	Child       Handle
-	Before      Handle
-	Text        string
-	Token       uint64
-	Transaction uint64
-	CustomPaint *CustomPaintNode
+	Kind         MutationKind
+	Handle       Handle
+	Parent       Handle
+	Child        Handle
+	Before       Handle
+	Text         string
+	StyleClasses string
+	Token        uint64
+	Transaction  uint64
+	CustomPaint  *CustomPaintNode
 }
 
 // MutationBatch is a revisioned, atomic native mutation batch.
@@ -266,10 +268,13 @@ func EncodeMutationBatch(batch MutationBatch) ([]byte, error) {
 			}
 			continue
 		}
-		if err := validateMutation(operation); err != nil {
+		if err := validateMutation(batch.Revision, operation); err != nil {
 			return nil, err
 		}
 		textBytes += len(operation.Text)
+		if operation.Kind == MutationTagSetStyleClasses {
+			textBytes += len(operation.StyleClasses)
+		}
 		if operation.Kind == MutationTagSetCustomPaint && operation.CustomPaint != nil {
 			textBytes += customPaintTextBytes(*operation.CustomPaint)
 		}
@@ -301,7 +306,7 @@ func EncodeMutations(operations []Mutation) ([]byte, error) {
 	return EncodeMutationBatch(MutationBatch{Revision: NativeProtocolVersion, Operations: operations})
 }
 
-func validateMutation(operation Mutation) error {
+func validateMutation(revision Version, operation Mutation) error {
 	switch operation.Kind {
 	case MutationTagCreateRoot, MutationTagDelete:
 		return validateHandle(operation.Handle)
@@ -323,6 +328,14 @@ func validateMutation(operation Mutation) error {
 			return err
 		}
 		return validateText(operation.Text)
+	case MutationTagSetStyleClasses:
+		if revision.Minor < 3 {
+			return fmt.Errorf("%w: set-style-classes requires mutation protocol revision 0.3 or newer", ErrInvalidNode)
+		}
+		if err := validateHandle(operation.Handle); err != nil {
+			return err
+		}
+		return validateText(operation.StyleClasses)
 	case MutationTagAppend, MutationTagRemove:
 		if err := validateHandle(operation.Parent); err != nil {
 			return err
@@ -789,6 +802,9 @@ func encodeMutation(buffer *bytes.Buffer, operation Mutation) {
 		putHandle(buffer, operation.Parent)
 		putHandle(buffer, operation.Child)
 		putHandle(buffer, operation.Before)
+	case MutationTagSetStyleClasses:
+		putHandle(buffer, operation.Handle)
+		putText(buffer, operation.StyleClasses)
 	case MutationTagSetCustomPaint:
 		putHandle(buffer, operation.Handle)
 		if operation.CustomPaint == nil {
@@ -848,6 +864,7 @@ type retainedNode struct {
 	kind          NodeKind
 	component     string
 	text          string
+	styleClasses  string
 	callbackToken uint64
 	customPaint   *CustomPaintNode
 	forceCell     bool
@@ -1279,6 +1296,9 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 	if (node.Kind == KindText || node.Kind == KindInput) && len(node.Children) != 0 {
 		return fmt.Errorf("%w: %s nodes cannot contain children", ErrInvalidNode, node.Kind)
 	}
+	if err := validateText(node.StyleClasses); err != nil {
+		return fmt.Errorf("%w: style classes: %v", ErrInvalidNode, err)
+	}
 	previous, hadPrevious := r.records[identity]
 	customPaint := cloneCustomPaint(node.CustomPaint)
 	if node.Kind == KindCustomPaint {
@@ -1305,6 +1325,7 @@ func (r *Reconciler) visit(node Node, identity, parent string, parentSurvives bo
 		kind:          node.Kind,
 		component:     node.Component,
 		text:          nodeText(node),
+		styleClasses:  node.StyleClasses,
 		callbackToken: callbackToken,
 		customPaint:   customPaint,
 		forceCell:     node.ForceCell,
@@ -1525,6 +1546,9 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 				parent := next[nextRecord.parent]
 				*operations = append(*operations, Mutation{Kind: MutationTagCreateView, Handle: nextRecord.handle, Parent: parent.handle})
 			}
+			if nextRecord.styleClasses != "" {
+				*operations = append(*operations, Mutation{Kind: MutationTagSetStyleClasses, Handle: nextRecord.handle, StyleClasses: nextRecord.styleClasses})
+			}
 			if nextRecord.callbackToken != 0 {
 				*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 			}
@@ -1536,6 +1560,9 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 		stats.Updated++
 		if (nextRecord.kind == KindText || nextRecord.kind == KindInput) && previous.text != nextRecord.text {
 			*operations = append(*operations, Mutation{Kind: MutationTagSetText, Handle: nextRecord.handle, Text: nextRecord.text})
+		}
+		if previous.styleClasses != nextRecord.styleClasses {
+			*operations = append(*operations, Mutation{Kind: MutationTagSetStyleClasses, Handle: nextRecord.handle, StyleClasses: nextRecord.styleClasses})
 		}
 		if nextRecord.callbackToken != 0 && nextRecord.callbackToken != previous.callbackToken {
 			*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
