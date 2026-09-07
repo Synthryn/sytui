@@ -499,6 +499,22 @@ export type {
   StyleSelectorAst,
 } from "./style-cascade.ts";
 export {
+  adaptInlineCss,
+  adaptInlineCssDeclarationString,
+  adaptInlineCssDeclarations,
+  adaptInlineCssStyleSnapshot,
+  MAX_INLINE_CSS_DECLARATIONS,
+  MAX_INLINE_CSS_PROPERTY_BYTES,
+  normalizeInlineCssProperty,
+} from "./inline-css.ts";
+export type {
+  InlineCssAdapterOptions,
+  InlineCssCascadeDeclaration,
+  InlineCssError,
+  InlineCssResult,
+  InlineCssStyleSnapshot,
+} from "./inline-css.ts";
+export {
   composeStyleVariants,
   DEFAULT_STYLE_BREAKPOINTS,
   evaluateStyleVariant,
