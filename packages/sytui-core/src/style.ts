@@ -32,7 +32,11 @@ import {
   finalizeStyle,
   resolveRecipe,
 } from "./style-utilities.ts";
-import { styleVariantContext } from "./style-variants.ts";
+import {
+  parseStyleUtilityToken,
+  styleVariantContext,
+  type ParsedStyleUtility,
+} from "./style-variants.ts";
 import { cellFallbackForPaint } from "./style-rich.ts";
 
 const MAX_CACHE_ENTRIES = 1024;
@@ -627,20 +631,19 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
  */
 function orderUtilityCascade(utilities: readonly string[]): readonly string[] {
   return utilities
-    .map((utility, index) => ({ utility, index }))
+    .map((utility, index) => ({ utility, index, parsed: parseStyleUtilityToken(utility) }))
     .toSorted((left, right) => {
-      if (isAdditiveEmphasis(left.utility) && isAdditiveEmphasis(right.utility)) {
+      if (isAdditiveEmphasis(left.parsed) && isAdditiveEmphasis(right.parsed)) {
         return left.index - right.index;
       }
-      return compareCascadeText(utilityCascadeKey(left.utility), utilityCascadeKey(right.utility));
+      return compareCascadeText(utilityCascadeKey(left.parsed), utilityCascadeKey(right.parsed));
     })
     .map(({ utility }) => utility);
 }
 
-function utilityCascadeKey(utility: string): string {
-  const parts = utility.split(":");
-  const body = parts.at(-1) ?? utility;
-  if (isAdditiveEmphasis(utility)) {
+function utilityCascadeKey(parsed: ParsedStyleUtility): string {
+  const body = parsed.utility;
+  if (isAdditiveEmphasis(parsed)) {
     return `200:${body}`;
   }
   if (body === "truncate") return `210:${body}`;
@@ -667,11 +670,11 @@ function utilityCascadeKey(utility: string): string {
                       : body.startsWith("opacity-") || body.startsWith("rounded-")
                         ? "100"
                         : "190";
-  return `${family}:${variantCascadeRank(parts)}:${body}:${utility}`;
+  return `${family}:${variantCascadeRank(parsed.variants)}:${body}:${parsed.canonical}`;
 }
 
-function isAdditiveEmphasis(utility: string): boolean {
-  const body = utility.split(":").at(-1) ?? utility;
+function isAdditiveEmphasis(parsed: ParsedStyleUtility): boolean {
+  const body = parsed.utility;
   return (
     body === "bold" ||
     body === "dim" ||
@@ -681,15 +684,10 @@ function isAdditiveEmphasis(utility: string): boolean {
   );
 }
 
-function variantCascadeRank(parts: readonly string[]): string {
+function variantCascadeRank(variants: readonly { readonly kind: string }[]): string {
   let rank = 0;
-  for (const prefix of parts) {
-    rank +=
-      prefix === "mono" || prefix === "ansi16" || prefix === "ansi256" || prefix === "truecolor"
-        ? 2
-        : prefix.startsWith("@")
-          ? 3
-          : 1;
+  for (const variant of variants) {
+    rank += variant.kind === "capability" ? 2 : variant.kind === "state" ? 1 : 3;
   }
   return String(rank).padStart(2, "0");
 }

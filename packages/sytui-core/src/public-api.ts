@@ -450,6 +450,36 @@ export type {
   StyleVariantRelationship,
 } from "./style.ts";
 export {
+  calculateSpecificity,
+  cascadeStyleDeclarations,
+  cascadeStyleRules,
+  compareSpecificity,
+  DEFAULT_STYLE_CASCADE_PROPERTIES,
+  MAX_STYLE_CASCADE_DECLARATIONS,
+  MAX_STYLE_CASCADE_RULES,
+  MAX_STYLE_CASCADE_SELECTOR_BYTES,
+  MAX_STYLE_SELECTOR_TOKENS,
+  parseStyleSelector,
+  resolveStyleCascade,
+  selectorSpecificity,
+  STYLE_CASCADE_PRECEDENCE,
+  STYLE_CASCADE_ORIGINS,
+  ZERO_STYLE_SPECIFICITY,
+} from "./style-cascade.ts";
+export type {
+  ResolvedStyleDeclaration,
+  StyleCascadeDeclaration,
+  StyleCascadeLayer,
+  StyleCascadeOptions,
+  StyleCascadeOrigin,
+  StyleCascadePropertyMetadata,
+  StyleCascadeResult,
+  StyleCascadeRule,
+  StyleSpecificity,
+  StyleSelectorArm,
+  StyleSelectorAst,
+} from "./style-cascade.ts";
+export {
   composeStyleVariants,
   DEFAULT_STYLE_BREAKPOINTS,
   evaluateStyleVariant,
@@ -474,27 +504,3 @@ export type {
   StyleVariantRelationshipContext,
   StyleVariantStatus,
 } from "./style-variants.ts";
-export {
-  calculateSpecificity,
-  cascadeStyleDeclarations,
-  cascadeStyleRules,
-  compareSpecificity,
-  DEFAULT_STYLE_CASCADE_PROPERTIES,
-  MAX_STYLE_CASCADE_DECLARATIONS,
-  MAX_STYLE_CASCADE_SELECTOR_BYTES,
-  resolveStyleCascade,
-  selectorSpecificity,
-  STYLE_CASCADE_ORIGINS,
-  ZERO_STYLE_SPECIFICITY,
-} from "./style-cascade.ts";
-export type {
-  ResolvedStyleDeclaration,
-  StyleCascadeDeclaration,
-  StyleCascadeLayer,
-  StyleCascadeOptions,
-  StyleCascadeOrigin,
-  StyleCascadePropertyMetadata,
-  StyleCascadeResult,
-  StyleCascadeRule,
-  StyleSpecificity,
-} from "./style-cascade.ts";
