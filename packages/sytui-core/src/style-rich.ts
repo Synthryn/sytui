@@ -5,8 +5,64 @@ import {
   type StyleShadow,
   type StyleShadowCellFallback,
 } from "@sytui/spec";
+import { resolveThemeColor } from "./style-theme.ts";
 
 import { invalid } from "./style-validation.ts";
+import type {
+  ResolvedTheme,
+  StyleAttribute,
+  StyleCapabilities,
+  StyleEnvironment,
+  StyleRichPaintIR,
+} from "./style.ts";
+
+export function richPaintForStyle(
+  scalarPaint: Readonly<{
+    readonly foreground: string;
+    readonly background: string;
+    readonly emphasis: readonly StyleAttribute[];
+    readonly border: string | null;
+    readonly truncate: boolean;
+  }>,
+  paint: Readonly<{
+    readonly radius: number;
+    readonly gradient: StyleGradient | null;
+    readonly shadow: StyleShadow | null;
+    readonly opacity: number;
+  }>,
+  theme: ResolvedTheme,
+  capabilities: StyleCapabilities,
+  environment: StyleEnvironment,
+): StyleRichPaintIR {
+  const noColor = environment.noColor === true || capabilities.colorDepth === "monochrome";
+  const richColor = (value: string): string =>
+    noColor ? "default" : resolveThemeColor(value, theme, capabilities.colorDepth);
+  const richPaint = Object.freeze({
+    ...scalarPaint,
+    radius: paint.radius,
+    gradient:
+      paint.gradient === null
+        ? null
+        : Object.freeze({
+            stops: Object.freeze(
+              paint.gradient.stops.map((stop) =>
+                Object.freeze({ position: stop.position, color: richColor(stop.color) }),
+              ),
+            ),
+          }),
+    shadow:
+      paint.shadow === null
+        ? null
+        : Object.freeze({
+            offset: Object.freeze({ ...paint.shadow.offset }),
+            blurRadius: paint.shadow.blurRadius,
+            spread: paint.shadow.spread,
+            color: richColor(paint.shadow.color),
+          }),
+    opacity: paint.opacity,
+  });
+  return Object.freeze({ ...richPaint, cellFallback: cellFallbackForPaint(richPaint) });
+}
 
 export function cellFallbackForPaint(
   paint: Readonly<{

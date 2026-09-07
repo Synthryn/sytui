@@ -430,6 +430,7 @@ export type {
   StylePaintIR,
   StylePaintPatch,
   StylePaintCellFallback,
+  StyleRichPaintIR,
   StyleShadow,
   StyleInteractionPatch,
   StylePredicate,

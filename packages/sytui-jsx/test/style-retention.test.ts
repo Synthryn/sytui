@@ -130,15 +130,15 @@ describe("resolved JSX style retention", () => {
           opacity: 0.5,
           gradient: {
             stops: [
-              { position: 0, color: "black" },
-              { position: 10_000, color: "white" },
+              { position: 0, color: "surface" },
+              { position: 10_000, color: "accent" },
             ],
           },
           shadow: {
             offset: { x: 1, y: -2 },
             blurRadius: 0,
             spread: 0,
-            color: "black",
+            color: "accent",
           },
         },
       },
@@ -147,8 +147,11 @@ describe("resolved JSX style retention", () => {
     const resolved = retention.resolveForHost(element);
     expect(styleValue(resolved, "radius")).toBe(3n);
     expect(styleValue(resolved, "opacity")).toBe(128n);
-    expect(styleValue(resolved, "gradient")).toBe("0:black;10000:white");
-    expect(styleValue(resolved, "shadow")).toBe("1,-2,0,0,black");
+    expect(styleValue(resolved, "gradient")).toBe("0:black;10000:cyan");
+    expect(styleValue(resolved, "shadow")).toBe("1,-2,0,0,cyan");
+
+    const ansi16 = new StyleRetention({ styleEnvironment: { colorDepth: "ansi16" } });
+    expect(styleValue(ansi16.resolve(element), "gradient")).toBe("0:black;10000:cyan");
   });
 
   it("fails closed for malformed rich JSX paint values", () => {

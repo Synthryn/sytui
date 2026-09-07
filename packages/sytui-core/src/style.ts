@@ -284,6 +284,10 @@ export interface StyleLayoutIR extends LayoutStyle {
 export interface StylePaintIR extends PaintStyle {
   readonly border: string | null;
   readonly truncate: boolean;
+}
+
+/** Rich paint extension kept beside, not inside, the legacy 0.1 IR. */
+export interface StyleRichPaintIR extends StylePaintIR {
   readonly radius: number;
   readonly gradient: StyleGradient | null;
   readonly shadow: StyleShadow | null;
@@ -346,6 +350,8 @@ export interface StyleCompileInput {
 
 export interface StyleCompilation {
   readonly ir: DeclaredStyleIR;
+  /** Renderer-only rich paint; `ir` remains exact DeclaredStyleIR 0.1. */
+  readonly richPaint: StyleRichPaintIR;
   readonly style: DeclaredStyle;
   readonly glyphs: Readonly<Record<string, string>>;
   readonly utilities: readonly string[];
@@ -502,12 +508,13 @@ function addMonochromeStateCue(
     cue,
   ]);
   const paint = Object.freeze({ ...compilation.ir.paint, emphasis });
+  const richPaint = Object.freeze({ ...compilation.richPaint, emphasis });
   const ir = Object.freeze({ ...compilation.ir, paint });
   const style = Object.freeze({
     ...compilation.style,
     paint: Object.freeze({ ...compilation.style.paint, emphasis }),
   });
-  return Object.freeze({ ...compilation, ir, style });
+  return Object.freeze({ ...compilation, ir, richPaint, style });
 }
 
 function lowerCompilationColors(
@@ -527,31 +534,38 @@ function lowerCompilationColors(
     foreground: lower(compilation.ir.paint.foreground),
     background: lower(compilation.ir.paint.background),
     border: compilation.ir.paint.border === null ? null : lower(compilation.ir.paint.border),
+  });
+  const richPaint = Object.freeze({
+    ...compilation.richPaint,
+    foreground: lower(compilation.richPaint.foreground),
+    background: lower(compilation.richPaint.background),
+    border: compilation.richPaint.border === null ? null : lower(compilation.richPaint.border),
     gradient:
-      compilation.ir.paint.gradient === null
+      compilation.richPaint.gradient === null
         ? null
         : Object.freeze({
             stops: Object.freeze(
-              compilation.ir.paint.gradient.stops.map((stop) =>
+              compilation.richPaint.gradient.stops.map((stop) =>
                 Object.freeze({ ...stop, color: lower(stop.color) }),
               ),
             ),
           }),
     shadow:
-      compilation.ir.paint.shadow === null
+      compilation.richPaint.shadow === null
         ? null
         : Object.freeze({
-            ...compilation.ir.paint.shadow,
-            color: lower(compilation.ir.paint.shadow.color),
-            offset: Object.freeze({ ...compilation.ir.paint.shadow.offset }),
+            ...compilation.richPaint.shadow,
+            color: lower(compilation.richPaint.shadow.color),
+            offset: Object.freeze({ ...compilation.richPaint.shadow.offset }),
           }),
   });
-  const richPaint = Object.freeze({
-    ...paint,
-    cellFallback: cellFallbackForPaint(paint),
+  const richPaintWithFallback = Object.freeze({
+    ...richPaint,
+    cellFallback: cellFallbackForPaint(richPaint),
   });
   return Object.freeze({
     ...compilation,
-    ir: Object.freeze({ ...compilation.ir, paint: richPaint }),
+    ir: Object.freeze({ ...compilation.ir, paint }),
+    richPaint: richPaintWithFallback,
   });
 }

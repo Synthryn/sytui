@@ -171,7 +171,8 @@ function styleCacheKey(
 
 function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, SlicePropertyValue> {
   const styles = new Map<string, SlicePropertyValue>();
-  const { layout, paint, interaction, glyphProfile } = compilation.ir;
+  const { layout, interaction, glyphProfile } = compilation.ir;
+  const paint = compilation.richPaint;
   styles.set("direction", textValue(layout.direction));
   styles.set("width", lengthValue(layout.width));
   styles.set("height", lengthValue(layout.height));
@@ -199,12 +200,12 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   return styles;
 }
 
-function gradientValue(value: StyleCompilation["ir"]["paint"]["gradient"]): string {
+function gradientValue(value: StyleCompilation["richPaint"]["gradient"]): string {
   if (value === null) throw new StyleRetentionError("gradient value was unexpectedly absent");
   return value.stops.map((stop) => `${String(stop.position)}:${stop.color}`).join(";");
 }
 
-function shadowValue(value: StyleCompilation["ir"]["paint"]["shadow"]): string {
+function shadowValue(value: StyleCompilation["richPaint"]["shadow"]): string {
   if (value === null) throw new StyleRetentionError("shadow value was unexpectedly absent");
   return [value.offset.x, value.offset.y, value.blurRadius, value.spread, value.color]
     .map(String)

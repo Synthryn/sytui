@@ -36,9 +36,9 @@ import {
 } from "./style-validation.ts";
 import {
   boundedOpacityPercent,
-  cellFallbackForPaint,
   cloneGradient,
   cloneShadow,
+  richPaintForStyle,
 } from "./style-rich.ts";
 
 const MAX_UTILITY_COUNT = 256;
@@ -701,45 +701,18 @@ export function finalizeStyle(
     minWidth: mutable.layout.minWidth,
     minHeight: mutable.layout.minHeight,
   });
-  const paint = Object.freeze({
+  const scalarPaint = Object.freeze({
     foreground,
     background,
     emphasis: Object.freeze([...mutable.paint.emphasis]),
     border,
     truncate: mutable.paint.truncate,
-    radius: mutable.paint.radius,
-    gradient:
-      mutable.paint.gradient === null
-        ? null
-        : Object.freeze({
-            stops: Object.freeze(
-              mutable.paint.gradient.stops.map((stop) =>
-                Object.freeze({
-                  position: stop.position,
-                  color: resolveColorName(stop.color, theme, true),
-                }),
-              ),
-            ),
-          }),
-    shadow:
-      mutable.paint.shadow === null
-        ? null
-        : Object.freeze({
-            offset: Object.freeze({ ...mutable.paint.shadow.offset }),
-            blurRadius: mutable.paint.shadow.blurRadius,
-            spread: mutable.paint.shadow.spread,
-            color: resolveColorName(mutable.paint.shadow.color, theme, true),
-          }),
-    opacity: mutable.paint.opacity,
   });
-  const richPaint = Object.freeze({
-    ...paint,
-    cellFallback: cellFallbackForPaint(paint),
-  });
+  const richPaint = richPaintForStyle(scalarPaint, mutable.paint, theme, capabilities, environment);
   const ir = Object.freeze({
     spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.1" as const }),
     layout,
-    paint: richPaint,
+    paint: scalarPaint,
     interaction,
     glyphProfile: environment.ascii === true ? "ascii" : mutable.glyphProfile,
   });
@@ -758,7 +731,7 @@ export function finalizeStyle(
     paint: Object.freeze({
       foreground,
       background,
-      emphasis: paint.emphasis,
+      emphasis: scalarPaint.emphasis,
     }),
     interaction,
   });
@@ -772,6 +745,7 @@ export function finalizeStyle(
   );
   return Object.freeze({
     ir,
+    richPaint,
     style,
     glyphs,
     utilities: Object.freeze([...utilities]),

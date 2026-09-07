@@ -175,4 +175,65 @@ describe("TS mutation to native layout compatibility", () => {
       });
     },
   );
+
+  it.skipIf(!NATIVE_RUNTIME_SUPPORTED)(
+    "submits semantic rich paint through the retained mutation and native frame",
+    () => {
+      const source = View({
+        style: {
+          paint: {
+            gradient: {
+              stops: [
+                { position: 0, color: "surface" },
+                { position: 10_000, color: "accent" },
+              ],
+            },
+            shadow: {
+              offset: { x: 1, y: -1 },
+              blurRadius: 0,
+              spread: 0,
+              color: "accent",
+            },
+          },
+        },
+      });
+      const reconciler = new HostIdentityReconciler();
+      const mutation = reconciler.reconcile(source);
+      expect(mutation.batch.operations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            kind: "set-style",
+            name: "gradient",
+            value: { kind: "text", value: "0:black;10000:cyan" },
+          }),
+          expect.objectContaining({
+            kind: "set-style",
+            name: "shadow",
+            value: { kind: "text", value: "1,-1,0,0,cyan" },
+          }),
+        ]),
+      );
+      const root = required(reconciler.handleFor("root"), "rich paint root");
+      const session = createNativeSession({ headless: true });
+      sessions.push(session);
+      const commitWithContext = required(session.commitWithContext, "native context commit");
+      const acknowledgement = commitWithContext.call(session, mutation.encoded, {
+        sessionGeneration: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+        columns: 20,
+        rows: 4,
+        targetBindings: [
+          {
+            publicNode: "1",
+            nativeNode: root.node.toString(10),
+            generation: root.generation.toString(10),
+          },
+        ],
+      });
+      expect(acknowledgement.accepted).toBe(true);
+      const applied = appliedCommit(session, acknowledgement.transaction);
+      expect(applied.nativeFrame).toBeDefined();
+    },
+  );
 });

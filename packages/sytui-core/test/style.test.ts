@@ -879,13 +879,13 @@ describe("SyTUI StyleIR and utility compiler", () => {
       }),
     );
 
-    expect(compilation.ir.paint).toMatchObject({
+    expect(compilation.richPaint).toMatchObject({
       radius: 3,
       opacity: 0.5,
       gradient: {
         stops: [
-          { position: 0, color: "surface" },
-          { position: 10_000, color: "dark-accent" },
+          { position: 0, color: "black" },
+          { position: 10_000, color: "cyan" },
         ],
       },
       shadow: { offset: { x: 1, y: -2 }, blurRadius: 0, spread: 0, color: "black" },
@@ -896,6 +896,36 @@ describe("SyTUI StyleIR and utility compiler", () => {
         opacity: { kind: "preblend", value: 128 },
       },
     });
+  });
+
+  it("keeps the DeclaredStyleIR 0.1 payload scalar-only", () => {
+    const compilation = requireCompilation(
+      compileStyle({
+        style: {
+          paint: {
+            radius: 2,
+            gradient: { stops: [{ position: 0, color: "surface" }] },
+            shadow: {
+              offset: { x: 1, y: 1 },
+              blurRadius: 0,
+              spread: 0,
+              color: "accent",
+            },
+            opacity: 0.5,
+          },
+        },
+      }),
+    );
+
+    expect(compilation.ir.spec).toEqual({ contractId: "DeclaredStyleIR", revision: "0.1" });
+    expect(compilation.ir.paint).toEqual({
+      foreground: "default",
+      background: "default",
+      emphasis: [],
+      border: null,
+      truncate: false,
+    });
+    expect(compilation.richPaint.radius).toBe(2);
   });
 
   it("applies rich paint through utilities and recipes", () => {
@@ -918,8 +948,8 @@ describe("SyTUI StyleIR and utility compiler", () => {
       compileStyle({ theme, recipe: "card", utilities: "rounded-4 opacity-50" }),
     );
 
-    expect(compilation.ir.paint).toMatchObject({ radius: 4, opacity: 0.5 });
-    expect(compilation.ir.paint.gradient?.stops).toEqual([{ position: 0, color: "surface" }]);
+    expect(compilation.richPaint).toMatchObject({ radius: 4, opacity: 0.5 });
+    expect(compilation.richPaint.gradient?.stops).toEqual([{ position: 0, color: "black" }]);
   });
 
   it("rejects malformed rich paint before inactive variants can hide it", () => {
