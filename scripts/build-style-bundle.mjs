@@ -189,11 +189,7 @@ export function buildStyleBundle({
   const metadataPath = resolve(metadata);
   const manifestPath = resolve(manifest);
   const sourceMapPath = resolve(sourceMap);
-  if (
-    manifestPath === sourceMapPath ||
-    manifestPath === outputPath ||
-    sourceMapPath === outputPath
-  ) {
+  if (new Set([outputPath, metadataPath, manifestPath, sourceMapPath]).size !== 4) {
     throw new Error("style bundle outputs must use distinct paths");
   }
   const inputs = resolveStyleInputs({
@@ -747,7 +743,7 @@ function compactSourceRecords(snapshot) {
       ...snapshot.candidateRecords.map((candidate) => candidate.file),
       ...snapshot.dynamicSlots.map((slot) => slot.file),
     ]),
-  ].toSorted((left, right) => left.localeCompare(right));
+  ].toSorted(compareCanonicalStrings);
   const indexes = new Map(sources.map((source, index) => [source, index]));
   const sourceIndex = (file) => indexes.get(file);
   const candidates = snapshot.candidateRecords.map((candidate) => [
@@ -784,67 +780,180 @@ function safeCount(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+function compareCanonicalStrings(left, right) {
+  const length = Math.min(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = left.charCodeAt(index) - right.charCodeAt(index);
+    if (difference !== 0) return difference;
+  }
+  return left.length - right.length;
+}
+
 function watchDirectories(root) {
   const directories = [];
   const pending = [{ path: root, depth: 0 }];
-  while (pending.length > 0 && directories.length < MAX_WATCH_DIRECTORIES) {
+  while (pending.length > 0) {
+    if (directories.length >= MAX_WATCH_DIRECTORIES) {
+      return { directories, complete: false, reason: "watch directory limit exceeded" };
+    }
     const entry = pending.shift();
     if (entry === undefined) break;
     directories.push(entry.path);
-    if (entry.depth >= MAX_WATCH_DEPTH) continue;
     let children;
     try {
       children = readdirSync(entry.path, { withFileTypes: true });
-    } catch {
-      continue;
+    } catch (cause) {
+      return {
+        directories,
+        complete: false,
+        reason: `could not read watch directory ${entry.path}: ${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+      };
     }
     for (const child of children) {
       if (child.isDirectory() && !IGNORED_DIRECTORIES.has(child.name)) {
+        if (entry.depth >= MAX_WATCH_DEPTH) {
+          return {
+            directories,
+            complete: false,
+            reason: `watch directory depth exceeds ${MAX_WATCH_DEPTH}`,
+          };
+        }
         pending.push({ path: join(entry.path, child.name), depth: entry.depth + 1 });
       }
     }
   }
-  return directories;
+  return { directories, complete: true, reason: undefined };
 }
 
 /** Watch bounded source directories with one debounced rebuild per burst. */
 export function watchStyleBundle(options = {}) {
   const root = resolve(options.root ?? ROOT);
   const buildOptions = { ...options, root };
+  const watchFactory = options.watchFactory ?? watch;
   let eventCount = 0;
   let timer;
   let closed = false;
   let building = false;
-  const watchers = watchDirectories(root).map((directory) =>
-    watch(directory, { persistent: true }, () => {
-      if (closed || eventCount >= MAX_WATCH_EVENTS) return;
-      eventCount += 1;
-      if (timer !== undefined) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = undefined;
-        eventCount = 0;
-        if (building || closed) return;
-        building = true;
-        try {
-          buildStyleBundle(buildOptions);
-        } catch (error) {
-          process.stderr.write(
-            `style: ${error instanceof Error ? error.message : String(error)}\n`,
-          );
-        } finally {
-          building = false;
+  const watchers = new Map();
+  let coverageReason;
+
+  const closeWatchers = () => {
+    for (const watcher of watchers.values()) {
+      try {
+        watcher.close();
+      } catch {
+        // Closing a watcher is best effort after coverage has failed.
+      }
+    }
+    watchers.clear();
+  };
+
+  const failClosed = (reason) => {
+    coverageReason = reason;
+    closed = true;
+    if (timer !== undefined) clearTimeout(timer);
+    closeWatchers();
+  };
+
+  const scheduleBuild = () => {
+    if (closed || eventCount >= MAX_WATCH_EVENTS) return;
+    eventCount += 1;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      eventCount = 0;
+      if (building || closed) return;
+      building = true;
+      try {
+        const coverage = watchDirectories(root);
+        if (!coverage.complete) {
+          failClosed(coverage.reason);
+          return;
         }
-      }, WATCH_DEBOUNCE_MS);
-    }),
-  );
+        refreshWatchers(coverage);
+        buildStyleBundle(buildOptions);
+        const stableCoverage = watchDirectories(root);
+        if (!stableCoverage.complete) {
+          failClosed(stableCoverage.reason);
+          return;
+        }
+        refreshWatchers(stableCoverage);
+      } catch (error) {
+        process.stderr.write(`style: ${error instanceof Error ? error.message : String(error)}\n`);
+      } finally {
+        building = false;
+      }
+    }, WATCH_DEBOUNCE_MS);
+  };
+
+  const onWatchEvent = () => {
+    if (closed) return;
+    const coverage = watchDirectories(root);
+    if (!coverage.complete) {
+      failClosed(coverage.reason);
+      return;
+    }
+    try {
+      refreshWatchers(coverage);
+    } catch (error) {
+      failClosed(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    scheduleBuild();
+  };
+
+  function refreshWatchers(coverage) {
+    const desired = new Set(coverage.directories);
+    for (const [directory, watcher] of watchers) {
+      if (desired.has(directory)) continue;
+      watcher.close();
+      watchers.delete(directory);
+    }
+    for (const directory of coverage.directories) {
+      if (watchers.has(directory)) continue;
+      const watcher = watchFactory(directory, { persistent: true }, onWatchEvent);
+      if (typeof watcher.on === "function") {
+        watcher.on("error", (cause) => {
+          failClosed(
+            `watch failed for ${directory}: ${cause instanceof Error ? cause.message : String(cause)}`,
+          );
+        });
+      }
+      watchers.set(directory, watcher);
+    }
+  }
+
+  const initialCoverage = watchDirectories(root);
+  if (!initialCoverage.complete) {
+    throw new Error(`style bundle watch coverage incomplete: ${initialCoverage.reason}`);
+  }
+  try {
+    refreshWatchers(initialCoverage);
+    buildStyleBundle(buildOptions);
+    const stableCoverage = watchDirectories(root);
+    if (!stableCoverage.complete) {
+      throw new Error(`style bundle watch coverage incomplete: ${stableCoverage.reason}`);
+    }
+    refreshWatchers(stableCoverage);
+  } catch (error) {
+    closeWatchers();
+    throw error;
+  }
   return {
     close: () => {
       if (closed) return;
       closed = true;
       if (timer !== undefined) clearTimeout(timer);
-      for (const watcher of watchers) watcher.close();
+      closeWatchers();
     },
-    directoryCount: watchers.length,
+    get directoryCount() {
+      return watchers.size;
+    },
+    get coverageReason() {
+      return coverageReason;
+    },
   };
 }
 

@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { test } from "node:test";
@@ -122,6 +122,79 @@ void test("serialized config forwards source, safelist, and blocklist inputs", (
   }
 });
 
+void test("rejects every output metadata path collision before scanning", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-style-output-collision-"));
+  const output = join(root, "bundle.bin");
+  const manifest = join(root, "bundle.manifest.json");
+  const sourceMap = join(root, "bundle.map.json");
+  let scans = 0;
+  try {
+    for (const collision of [output, manifest, sourceMap]) {
+      assert.throws(
+        () =>
+          buildStyleBundle({
+            root,
+            output,
+            metadata: collision,
+            manifest,
+            sourceMap,
+            scan: () => {
+              scans += 1;
+              return fakeScan(root, []);
+            },
+          }),
+        /distinct paths/u,
+      );
+    }
+    assert.equal(scans, 0);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("orders generated source identities by canonical code units", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-style-order-"));
+  const output = join(root, "bundle.bin");
+  const metadata = join(root, "bundle.json");
+  const manifest = join(root, "bundle.manifest.json");
+  const sourceMap = join(root, "bundle.map.json");
+  const snapshot = {
+    format: "sytui.style-scan",
+    version: 1,
+    inputIdentity: "0102030405060708",
+    dependencyIdentity: "1112131415161718",
+    files: [],
+    candidates: 2,
+    diagnostics: 0,
+    candidateRecords: [
+      { file: "a.ts", span: [0, 3], source: "p-1", kind: "string" },
+      { file: "Z.ts", span: [0, 3], source: "p-2", kind: "string" },
+    ],
+    dynamicSlots: [],
+    diagnosticRecords: [],
+  };
+  try {
+    buildStyleBundle({
+      root,
+      output,
+      metadata,
+      manifest,
+      sourceMap,
+      cacheDirectory: join(root, "cache"),
+      scan: () => snapshot,
+      run: ({ output: path, scanManifest, metadata: metadataPath }) => {
+        writeJson(scanManifest, snapshot);
+        writeJson(metadataPath, fakeBundleMetadata());
+        writeFileSync(path, validBundle());
+      },
+      validate: () => fakeBundleMetadata(),
+    });
+    assert.deepEqual(JSON.parse(readFileSync(sourceMap, "utf8")).sources, ["Z.ts", "a.ts"]);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("changed scan snapshots retry instead of publishing a mixed bundle", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-style-build-"));
   const output = join(root, "dist", "style-bundle.bin");
@@ -224,17 +297,65 @@ void test("tampered and oversized artifacts fail closed", () => {
 
 void test("watch registration is bounded and closes cleanly", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-style-watch-"));
+  let builds = 0;
+  const registrations = new Map();
   try {
     writeFileSync(join(root, "source.ts"), 'const classes = "p-1";\n');
     const watcher = watchStyleBundle({
       root,
       scan: ({ root: scanRoot, sourceGlobs }) => fakeScan(scanRoot, sourceGlobs),
-      run: () => undefined,
+      run: ({ output: path, scanManifest, metadata: metadataPath, sourceGlobs }) => {
+        builds += 1;
+        writeJson(scanManifest, fakeScan(root, sourceGlobs));
+        writeJson(metadataPath, fakeBundleMetadata());
+        writeFileSync(path, validBundle());
+      },
       validate: () => fakeBundleMetadata(),
+      watchFactory: (directory, _options, listener) => {
+        registrations.set(directory, listener);
+        return { close: () => undefined };
+      },
     });
     assert.ok(watcher.directoryCount <= 1_024);
+    assert.equal(builds, 1);
+    mkdirSync(join(root, "new-directory"));
+    registrations.get(root)("rename", "new-directory");
+    assert.ok(registrations.has(join(root, "new-directory")));
     watcher.close();
     watcher.close();
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("watch mode fails closed when directory coverage is incomplete", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-style-watch-limit-"));
+  try {
+    for (let index = 0; index <= 1_024; index += 1) {
+      mkdirSync(join(root, `directory-${index}`));
+    }
+    assert.throws(
+      () =>
+        watchStyleBundle({
+          root,
+          run: () => undefined,
+          validate: () => fakeBundleMetadata(),
+          watchFactory: () => ({ close: () => undefined }),
+        }),
+      /coverage incomplete: watch directory limit exceeded/u,
+    );
+    const fileRoot = join(root, "not-a-directory");
+    writeFileSync(fileRoot, "source");
+    assert.throws(
+      () =>
+        watchStyleBundle({
+          root: fileRoot,
+          run: () => undefined,
+          validate: () => fakeBundleMetadata(),
+          watchFactory: () => ({ close: () => undefined }),
+        }),
+      /coverage incomplete: could not read watch directory/u,
+    );
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
@@ -249,7 +370,7 @@ function fakeScan(root, sourceGlobs) {
         ? extension === ".ts"
         : sourceGlobs.some((glob) => glob.endsWith(extension));
     })
-    .toSorted((left, right) => left.name.localeCompare(right.name))
+    .toSorted((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
     .map((entry) => {
       const bytes = readFileSync(join(root, entry.name));
       return {
