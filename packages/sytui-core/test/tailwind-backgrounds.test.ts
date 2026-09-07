@@ -72,7 +72,7 @@ describe("Tailwind background family", () => {
     });
     expect(paint.cellFallback).toMatchObject({
       kind: "solid",
-      color: "truecolor:ffffff",
+      color: "truecolor:fb2c36",
       approximate: true,
     });
   });

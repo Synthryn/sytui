@@ -1,6 +1,10 @@
 import type { StyleGradient, StyleGradientStop } from "@sytui/spec";
 
-import { parseTailwindColor, type TailwindColorIntent } from "./tailwind-colors.ts";
+import {
+  parseTailwindColor,
+  tailwindColorToTerminalLiteral,
+  type TailwindColorIntent,
+} from "./tailwind-colors.ts";
 
 /** Maximum source retained while parsing one background utility. */
 export const MAX_TAILWIND_BACKGROUND_LENGTH = 1_024;
@@ -471,18 +475,7 @@ function richColorText(color: TailwindColorIntent): string | null {
 }
 
 function cellColor(color: TailwindColorIntent | null): string | null {
-  if (color === null) return null;
-  if (color.alpha !== 1) return null;
-  if (color.kind === "keyword" && (color.value === "black" || color.value === "white")) {
-    return color.value;
-  }
-  if (color.kind === "named" && (color.name === "black" || color.name === "white")) {
-    return color.name;
-  }
-  if (color.kind === "hex") {
-    return `truecolor:${toHex(color.red)}${toHex(color.green)}${toHex(color.blue)}`;
-  }
-  return null;
+  return color === null ? null : tailwindColorToTerminalLiteral(color);
 }
 
 function unsupported(
@@ -656,10 +649,6 @@ function splitTopLevel(input: string, separator: "," | " "): string[] | null {
   const final = input.slice(start).trim();
   if (final) values.push(final);
   return values;
-}
-
-function toHex(value: number): string {
-  return value.toString(16).padStart(2, "0");
 }
 
 function noneFallback(reason: string): TailwindBackgroundCellFallback {

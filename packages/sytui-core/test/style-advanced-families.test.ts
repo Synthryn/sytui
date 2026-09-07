@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { compileStyle } from "../src/style.ts";
 
+function requireCompilation(result: ReturnType<typeof compileStyle>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 describe("advanced utility family compiler dispatch", () => {
   it("keeps exact sizing, retained layout, and terminal background fields", () => {
     const result = compileStyle({
@@ -29,6 +34,39 @@ describe("advanced utility family compiler dispatch", () => {
     expect(compileStyle({ utilities: "bg-surface" })).toMatchObject({
       ok: true,
       value: { ir: { paint: { background: "surface" } } },
+    });
+  });
+
+  it("lowers opaque Tailwind palette and named colors through theme depth policy", () => {
+    expect(compileStyle({ utilities: "bg-red-500" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "truecolor:fb2c36" } } },
+    });
+    expect(compileStyle({ utilities: "bg-gray-500" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "truecolor:6a7282" } } },
+    });
+    expect(compileStyle({ utilities: "bg-red" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "truecolor:ff0000" } } },
+    });
+    const ansi256 = requireCompilation(
+      compileStyle({
+        utilities: "bg-gray-500",
+        environment: { colorDepth: "ansi256" },
+      }),
+    );
+    expect(ansi256.ir.paint.background).toMatch(/^ansi256:\d+$/u);
+  });
+
+  it("keeps alpha and malformed palette values out of the exact-cell route", () => {
+    expect(compileStyle({ utilities: "bg-red-500/50" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+    expect(compileStyle({ utilities: "bg-red-500/101" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_THEME_UNRESOLVED" },
     });
   });
 

@@ -666,3 +666,86 @@ export function parseTailwindColor(input: string): TailwindColorIntent | null {
 
 /** Alias kept descriptive for callers that parse a CSS value rather than a utility token. */
 export const parseTailwindColorValue = parseTailwindColor;
+
+/** Lower the exact, opaque Tailwind colors already admitted by the parser. */
+export function tailwindColorToTerminalLiteral(color: TailwindColorIntent): string | null {
+  if (color.alpha !== 1) return null;
+  switch (color.kind) {
+    case "keyword":
+      return color.value === "black" || color.value === "white" ? color.value : null;
+    case "hex":
+      return truecolor(color.red, color.green, color.blue);
+    case "named":
+      return cssHexToTruecolor(color.hex);
+    case "palette":
+      return oklchToTruecolor(color.value);
+    case "color-mix":
+    case "hsl":
+    case "hwb":
+    case "lab":
+    case "lch":
+    case "oklab":
+    case "oklch":
+    case "rgb":
+    case "variable":
+      return null;
+  }
+}
+
+function cssHexToTruecolor(value: string): string | null {
+  const match = /^#(?<red>[0-9a-f]{2})(?<green>[0-9a-f]{2})(?<blue>[0-9a-f]{2})$/iu.exec(value);
+  if (match?.groups === undefined) return null;
+  return truecolor(
+    Number.parseInt(match.groups.red, 16),
+    Number.parseInt(match.groups.green, 16),
+    Number.parseInt(match.groups.blue, 16),
+  );
+}
+
+function oklchToTruecolor(value: string): string | null {
+  const match =
+    /^oklch\(\s*(?<lightness>\d+(?:\.\d+)?)%\s+(?<chroma>\d+(?:\.\d+)?|none)\s+(?<hue>\d+(?:\.\d+)?|none)\s*\)$/u.exec(
+      value,
+    );
+  if (match?.groups === undefined) return null;
+  const lightness = Number(match.groups.lightness) / 100;
+  const chroma = match.groups.chroma === "none" ? 0 : Number(match.groups.chroma);
+  const hue = match.groups.hue === "none" ? 0 : Number(match.groups.hue);
+  if (
+    !Number.isFinite(lightness) ||
+    !Number.isFinite(chroma) ||
+    !Number.isFinite(hue) ||
+    lightness < 0 ||
+    lightness > 1 ||
+    chroma < 0
+  ) {
+    return null;
+  }
+
+  const radians = (hue * Math.PI) / 180;
+  const a = chroma * Math.cos(radians);
+  const b = chroma * Math.sin(radians);
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const red = 4.0767416613 * l - 3.3077115913 * m + 0.2309699299 * s;
+  const green = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const blue = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+  return truecolor(linearToByte(red), linearToByte(green), linearToByte(blue));
+}
+
+function linearToByte(value: number): number {
+  const encoded =
+    Math.abs(value) <= 0.0031308
+      ? 12.92 * value
+      : 1.055 * Math.sign(value) * Math.abs(value) ** (1 / 2.4) - 0.055;
+  return Math.round(Math.max(0, Math.min(1, encoded)) * 255);
+}
+
+function truecolor(red: number, green: number, blue: number): string {
+  return `truecolor:${toHex(red)}${toHex(green)}${toHex(blue)}`;
+}
+
+function toHex(value: number): string {
+  return value.toString(16).padStart(2, "0");
+}
