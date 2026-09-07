@@ -11,7 +11,9 @@ import {
 } from "../src/tailwind-backgrounds.ts";
 
 function requireBackground(result: TailwindBackgroundParseResult): TailwindBackgroundIntent {
-  if (!result.ok) throw new Error(result.diagnostic.code);
+  if (!result.ok) {
+    throw new Error(result.kind === "unsupported" ? result.diagnostic.code : result.reason);
+  }
   return result.value;
 }
 
@@ -32,6 +34,10 @@ describe("Tailwind background family", () => {
     expect(parseTailwindBackgroundUtility("bg-[color:#123456]")).toMatchObject({
       ok: true,
       value: { kind: "color", color: { kind: "hex", value: "#123456" } },
+    });
+    expect(parseTailwindBackgroundUtility("bg-black/50")).toMatchObject({
+      ok: true,
+      value: { kind: "color", color: { kind: "keyword", value: "black", alpha: 0.5 } },
     });
   });
 
@@ -103,6 +109,43 @@ describe("Tailwind background family", () => {
     });
   });
 
+  it("keeps gradient colors and positions as separate composable declarations", () => {
+    const result = composeTailwindBackgroundUtilities([
+      "bg-gradient-to-r/oklch",
+      "from-10%",
+      "from-black/50",
+      "to-white",
+    ]);
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        interpolation: "oklch",
+        stops: [
+          { role: "from", position: 1_000, color: { kind: "keyword", value: "black" } },
+          { role: "to", position: 10_000, color: { kind: "keyword", value: "white" } },
+        ],
+      },
+    });
+    const paint = richPaintForTailwindBackground(requireBackground(result));
+    expect(paint.styleGradient).toMatchObject({
+      stops: [
+        { position: 1_000, color: "color-mix(in srgb, black 50%, transparent)" },
+        { position: 10_000, color: "white" },
+      ],
+    });
+  });
+
+  it("accepts canonical negative gradient angles", () => {
+    expect(parseTailwindBackgroundUtility("-bg-linear-45")).toMatchObject({
+      ok: true,
+      value: { kind: "gradient", direction: "-45deg" },
+    });
+    expect(parseTailwindBackgroundUtility("bg-linear-[-45deg]")).toMatchObject({
+      ok: true,
+      value: { kind: "gradient", direction: "-45deg" },
+    });
+  });
+
   it("returns stable diagnostics instead of a fake rich route for unsupported semantics", () => {
     expect(diagnoseTailwindBackground("bg-cover")).toEqual({
       code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
@@ -115,7 +158,22 @@ describe("Tailwind background family", () => {
     expect(diagnoseTailwindBackground("bg-[url(hero.png)]")?.property).toBe("background-image");
     expect(diagnoseTailwindBackground("bg-radial")?.property).toBe("background-gradient");
     expect(diagnoseTailwindBackground("bg-clip-text")?.property).toBe("background-clip");
+    expect(diagnoseTailwindBackground("bg-origin-border")?.property).toBe("background-origin");
     expect(diagnoseTailwindBackground("via-none")?.property).toBe("background-gradient");
+  });
+
+  it("returns explicit unrecognized results without claiming neighboring families", () => {
+    expect(parseTailwindBackgroundUtility("bg-blend-multiply")).toEqual({
+      ok: false,
+      kind: "unrecognized",
+      utility: "bg-blend-multiply",
+      reason: "not a background-family utility",
+      remedy: "forward the utility to its owning family",
+    });
+    expect(parseTailwindBackgroundUtility("text-red-500")).toMatchObject({
+      ok: false,
+      kind: "unrecognized",
+    });
   });
 
   it("fails closed for malformed or oversized arbitrary values", () => {
@@ -127,7 +185,15 @@ describe("Tailwind background family", () => {
     });
     expect(parseTailwindBackgroundUtility("bg-[linear-gradient(red)]")).toMatchObject({
       ok: false,
-      diagnostic: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      diagnostic: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY", property: "background-gradient" },
+    });
+    expect(parseTailwindBackgroundUtility("bg-gradient-to-r/xyz")).toMatchObject({
+      ok: false,
+      diagnostic: { property: "background-gradient" },
+    });
+    expect(parseTailwindBackgroundUtility("bg-linear-unknown")).toMatchObject({
+      ok: false,
+      diagnostic: { property: "background-gradient" },
     });
     expect(parseTailwindBackgroundUtility("bg-[background-image:url(x)]")).toMatchObject({
       ok: false,

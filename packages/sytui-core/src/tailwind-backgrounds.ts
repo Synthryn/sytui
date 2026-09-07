@@ -14,6 +14,7 @@ export type TailwindBackgroundUnsupportedFeature =
   | "blend"
   | "clip"
   | "image"
+  | "origin"
   | "position"
   | "repeat"
   | "size";
@@ -27,6 +28,7 @@ export interface TailwindBackgroundDiagnostic {
     | "background-clip"
     | "background-gradient"
     | "background-image"
+    | "background-origin"
     | "background-position"
     | "background-repeat"
     | "background-size";
@@ -38,7 +40,7 @@ export type TailwindBackgroundGradientKind = "linear";
 
 export interface TailwindBackgroundGradientStop {
   readonly role: "from" | "via" | "to" | "arbitrary";
-  readonly color: TailwindColorIntent;
+  readonly color: TailwindColorIntent | null;
   /** Basis points in the gradient range. */
   readonly position: number;
 }
@@ -53,6 +55,7 @@ export interface TailwindBackgroundGradient {
   readonly gradientKind: TailwindBackgroundGradientKind;
   /** Tailwind direction (`to-r`) or an arbitrary CSS angle. */
   readonly direction: string;
+  readonly interpolation: string | null;
   readonly stops: readonly TailwindBackgroundGradientStop[];
 }
 
@@ -60,7 +63,18 @@ export type TailwindBackgroundIntent = TailwindBackgroundColor | TailwindBackgro
 
 export type TailwindBackgroundParseResult =
   | Readonly<{ readonly ok: true; readonly value: TailwindBackgroundIntent }>
-  | Readonly<{ readonly ok: false; readonly diagnostic: TailwindBackgroundDiagnostic }>;
+  | Readonly<{
+      readonly ok: false;
+      readonly kind: "unsupported";
+      readonly diagnostic: TailwindBackgroundDiagnostic;
+    }>
+  | Readonly<{
+      readonly ok: false;
+      readonly kind: "unrecognized";
+      readonly utility: string;
+      readonly reason: "not a background-family utility";
+      readonly remedy: "forward the utility to its owning family";
+    }>;
 
 export interface TailwindBackgroundCellFallback {
   readonly kind: "none" | "solid";
@@ -81,6 +95,7 @@ export interface TailwindBackgroundPaint {
   readonly cellFallback: TailwindBackgroundCellFallback;
   /** Public StyleIR-compatible gradient when all stops have bounded positions. */
   readonly styleGradient: StyleGradient | null;
+  readonly styleGradientReason: string | null;
 }
 
 const DIRECTIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -121,9 +136,9 @@ const UNSUPPORTED_STATIC: Readonly<Record<string, TailwindBackgroundUnsupportedF
     "bg-clip-content": "clip",
     "bg-clip-padding": "clip",
     "bg-clip-text": "clip",
-    "bg-origin-border": "clip",
-    "bg-origin-content": "clip",
-    "bg-origin-padding": "clip",
+    "bg-origin-border": "origin",
+    "bg-origin-content": "origin",
+    "bg-origin-padding": "origin",
     "bg-none": "image",
   });
 
@@ -145,19 +160,30 @@ export function parseTailwindBackgroundUtility(input: string): TailwindBackgroun
   }
 
   const gradient = parseGradientUtility(utility);
-  if (gradient !== null) return success(gradient);
+  if (gradient !== null) return gradient;
+  if (
+    utility.startsWith("bg-gradient") ||
+    utility.startsWith("bg-linear-") ||
+    utility.startsWith("-bg-linear-")
+  ) {
+    return unsupported(utility, "gradient");
+  }
 
   const stop = parseGradientStopUtility(utility);
   if (stop !== null) return success(stop);
+  if (utility.startsWith("from-") || utility.startsWith("via-") || utility.startsWith("to-")) {
+    return unsupported(utility, "gradient");
+  }
 
   const arbitrary = arbitraryValue(utility, "bg-");
   if (arbitrary !== null) return parseArbitraryBackground(utility, arbitrary);
 
-  const colorValue = utility.startsWith("bg-") ? utility.slice(3) : "";
-  const color = colorValue === "" ? null : parseTailwindColor(colorValue);
-  return color === null
-    ? unsupported(utility, utility.startsWith("bg-") ? "image" : "image")
-    : success({ kind: "color", color });
+  if (utility.startsWith("bg-")) {
+    const colorValue = utility.slice(3);
+    const color = colorValue === "" ? null : parseTailwindColor(colorValue);
+    return color === null ? unrecognized(utility) : success({ kind: "color", color });
+  }
+  return unrecognized(utility);
 }
 
 /** Compatibility spelling for callers that name the input a background token. */
@@ -166,7 +192,7 @@ export const parseTailwindBackground = parseTailwindBackgroundUtility;
 /** Return a stable diagnostic for a known but unsupported background utility. */
 export function diagnoseTailwindBackground(input: string): TailwindBackgroundDiagnostic | null {
   const result = parseTailwindBackgroundUtility(input);
-  return result.ok ? null : result.diagnostic;
+  return result.ok || result.kind === "unrecognized" ? null : result.diagnostic;
 }
 
 /** Compose background and gradient-stop utilities in source order. */
@@ -179,6 +205,7 @@ export function composeTailwindBackgroundUtilities(
   let base: TailwindBackgroundGradient | null = null;
   let solid: TailwindBackgroundColor | null = null;
   const stops = new Map<"from" | "via" | "to", TailwindBackgroundGradientStop>();
+  const arbitraryStops: TailwindBackgroundGradientStop[] = [];
   for (const source of utilities) {
     const parsed = parseTailwindBackgroundUtility(source);
     if (!parsed.ok) return parsed;
@@ -191,7 +218,22 @@ export function composeTailwindBackgroundUtilities(
       continue;
     }
     for (const stop of parsed.value.stops) {
-      if (stop.role !== "arbitrary") stops.set(stop.role, stop);
+      if (stop.role === "arbitrary") {
+        arbitraryStops.push(stop);
+        continue;
+      }
+      const previous = stops.get(stop.role);
+      stops.set(
+        stop.role,
+        Object.freeze({
+          role: stop.role,
+          color: stop.color ?? previous?.color ?? null,
+          position:
+            previous !== undefined && previous.color === null && stop.color !== null
+              ? previous.position
+              : stop.position,
+        }),
+      );
     }
     base ??= parsed.value;
   }
@@ -201,7 +243,7 @@ export function composeTailwindBackgroundUtilities(
   const gradient = Object.freeze({
     ...base,
     stops: Object.freeze(
-      [stops.get("from"), stops.get("via"), stops.get("to")].filter(
+      [stops.get("from"), stops.get("via"), stops.get("to"), ...arbitraryStops].filter(
         (stop): stop is TailwindBackgroundGradientStop => stop !== undefined,
       ),
     ),
@@ -222,6 +264,7 @@ export function richPaintForTailwindBackground(
           ? noneFallback("color is not representable by the terminal cell path")
           : Object.freeze({ kind: "solid", color }),
       styleGradient: null,
+      styleGradientReason: null,
     });
   }
   const colors = intent.stops.map((stop) => cellColor(stop.color));
@@ -243,26 +286,44 @@ export function richPaintForTailwindBackground(
             reason: "uses the first representable gradient stop",
           }),
     styleGradient,
+    styleGradientReason:
+      styleGradient === null
+        ? intent.stops.length === 0
+          ? "gradient has no color stops"
+          : "a gradient stop has no supported rich color literal"
+        : null,
   });
 }
 
-function parseGradientUtility(utility: string): TailwindBackgroundGradient | null {
+function parseGradientUtility(utility: string): TailwindBackgroundParseResult | null {
+  const { source, modifier } = splitUtilityModifier(utility);
+  const gradientSource =
+    source === "bg-linear" ||
+    source.startsWith("-bg-linear-") ||
+    source.startsWith("bg-linear-") ||
+    source.startsWith("bg-gradient-");
+  if (!gradientSource) return null;
+  const interpolation = parseInterpolationModifier(modifier);
+  if (interpolation === false) return unsupported(utility, "gradient");
   let direction: string | undefined;
-  if (utility === "bg-linear") {
+  let negative = false;
+  const base = source.startsWith("-bg-linear-") ? source.slice(1) : source;
+  if (source.startsWith("-bg-linear-")) negative = true;
+  if (base === "bg-linear") {
     direction = "to bottom";
-  } else if (utility.startsWith("bg-gradient-")) {
-    direction = DIRECTIONS[utility.slice("bg-gradient-".length)];
-  } else if (utility.startsWith("bg-linear-")) {
-    const value = decodeArbitrary(utility.slice("bg-linear-".length));
-    direction =
-      DIRECTIONS[value] ??
-      (isAngle(value) ? (value.endsWith("deg") ? value : `${value}deg`) : undefined);
+  } else if (base.startsWith("bg-gradient-")) {
+    direction = DIRECTIONS[base.slice("bg-gradient-".length)];
+  } else if (base.startsWith("bg-linear-")) {
+    let value = decodeArbitrary(base.slice("bg-linear-".length));
+    if (negative && /^\d+(?:\.\d+)?$/u.test(value)) value = `-${value}`;
+    direction = DIRECTIONS[value] ?? (isAngle(value) ? angleText(value) : undefined);
   }
   if (direction === undefined) return null;
-  return Object.freeze({
+  return success({
     kind: "gradient",
     gradientKind: "linear",
     direction,
+    interpolation,
     stops: Object.freeze([]),
   });
 }
@@ -278,13 +339,20 @@ function parseGradientStopUtility(utility: string): TailwindBackgroundGradient |
   else return null;
   const raw = decodeArbitrary(match[2]);
   const color = parseTailwindColor(raw);
-  if (color === null) return null;
-  const position = role === "from" ? 0 : role === "via" ? 5_000 : 10_000;
+  const position = parsePosition(raw);
+  if (color === null && position === null) return null;
   return Object.freeze({
     kind: "gradient",
     gradientKind: "linear",
     direction: "to right",
-    stops: Object.freeze([{ role, color, position }]),
+    interpolation: null,
+    stops: Object.freeze([
+      {
+        role,
+        color,
+        position: position ?? (role === "from" ? 0 : role === "via" ? 5_000 : 10_000),
+      },
+    ]),
   });
 }
 
@@ -302,12 +370,16 @@ function parseArbitraryBackground(utility: string, value: string): TailwindBackg
   if (typed.type === "size" || typed.type === "length" || isSizeValue(typed.value)) {
     return unsupported(utility, "size");
   }
+  if (typed.type === "origin") return unsupported(utility, "origin");
   if (typed.type === "clip") return unsupported(utility, "clip");
   if (/^(?:radial|conic)-gradient\(/iu.test(typed.value)) {
     return unsupported(utility, "gradient");
   }
   const gradient = parseLinearGradient(typed.value);
   if (gradient !== null) return success(gradient);
+  if (/^linear-gradient\(/iu.test(typed.value)) {
+    return unsupported(utility, "gradient");
+  }
   const color = parseTailwindColor(typed.value);
   return color === null ? unsupported(utility, "image") : success({ kind: "color", color });
 }
@@ -320,8 +392,19 @@ function parseLinearGradient(value: string): TailwindBackgroundGradient | null {
     return null;
   }
   const first = parts[0]?.trim() ?? "";
-  const hasDirection = /^to\s/iu.test(first) || /^in\s/iu.test(first) || isAngle(first);
-  const direction = hasDirection ? first : "to right";
+  const interpolationStart = first.indexOf(" in ");
+  const directionSource = interpolationStart === -1 ? first : first.slice(0, interpolationStart);
+  const interpolationValue =
+    interpolationStart === -1
+      ? /^in\s/iu.test(first)
+        ? first.slice(3)
+        : null
+      : first.slice(interpolationStart + 4);
+  const hasDirection =
+    /^to\s/iu.test(directionSource) || /^in\s/iu.test(first) || isAngle(directionSource);
+  const interpolation = parseInterpolationModifier(interpolationValue);
+  if (interpolation === false) return null;
+  const direction = hasDirection && !/^in\s/iu.test(first) ? directionSource : "to right";
   const sourceStops = hasDirection ? parts.slice(1) : parts;
   const stops: TailwindBackgroundGradientStop[] = [];
   for (const [index, part] of sourceStops.entries()) {
@@ -340,6 +423,7 @@ function parseLinearGradient(value: string): TailwindBackgroundGradient | null {
     kind: "gradient",
     gradientKind: "linear",
     direction,
+    interpolation,
     stops: Object.freeze(stops.map((stop) => Object.freeze(stop))),
   });
 }
@@ -347,6 +431,7 @@ function parseLinearGradient(value: string): TailwindBackgroundGradient | null {
 function styleGradientFor(stops: readonly TailwindBackgroundGradientStop[]): StyleGradient | null {
   const styleStops: StyleGradientStop[] = [];
   for (const stop of stops) {
+    if (stop.color === null) return null;
     const color = richColorText(stop.color);
     if (color === null) return null;
     styleStops.push(Object.freeze({ color, position: stop.position }));
@@ -355,15 +440,19 @@ function styleGradientFor(stops: readonly TailwindBackgroundGradientStop[]): Sty
 }
 
 function richColorText(color: TailwindColorIntent): string | null {
+  let raw: string | null;
   switch (color.kind) {
     case "palette":
-      return color.value;
+      raw = color.value;
+      break;
     case "hex":
       return color.value;
     case "named":
-      return color.name;
+      raw = color.name;
+      break;
     case "keyword":
-      return color.value === "current" || color.value === "inherit" ? null : color.value;
+      raw = color.value === "current" || color.value === "inherit" ? null : color.value;
+      break;
     case "color-mix":
     case "hsl":
     case "hwb":
@@ -375,9 +464,14 @@ function richColorText(color: TailwindColorIntent): string | null {
     case "variable":
       return null;
   }
+  if (raw === null || color.alpha === null) return null;
+  if (color.alpha === 0) return "transparent";
+  if (color.alpha === 1) return raw;
+  return `color-mix(in srgb, ${raw} ${color.alpha * 100}%, transparent)`;
 }
 
-function cellColor(color: TailwindColorIntent): string | null {
+function cellColor(color: TailwindColorIntent | null): string | null {
+  if (color === null) return null;
   if (color.alpha !== 1) return null;
   if (color.kind === "keyword" && (color.value === "black" || color.value === "white")) {
     return color.value;
@@ -403,6 +497,7 @@ function unsupported(
         : (`background-${feature}` as TailwindBackgroundDiagnostic["property"]);
   return Object.freeze({
     ok: false,
+    kind: "unsupported",
     diagnostic: Object.freeze({
       code: UNSUPPORTED_PROPERTY,
       utility,
@@ -416,6 +511,16 @@ function unsupported(
 
 function success(value: TailwindBackgroundIntent): TailwindBackgroundParseResult {
   return Object.freeze({ ok: true, value: Object.freeze(value) });
+}
+
+function unrecognized(utility: string): TailwindBackgroundParseResult {
+  return Object.freeze({
+    ok: false,
+    kind: "unrecognized",
+    utility,
+    reason: "not a background-family utility",
+    remedy: "forward the utility to its owning family",
+  });
 }
 
 function normalizeUtility(input: string): string | null {
@@ -491,7 +596,34 @@ function isSizeValue(value: string): boolean {
 }
 
 function isAngle(value: string): boolean {
-  return /^\d+(?:\.\d+)?(?:deg)?$/u.test(value);
+  return /^-?\d+(?:\.\d+)?(?:deg)?$/u.test(value);
+}
+
+function angleText(value: string): string {
+  return value.endsWith("deg") ? value : `${value}deg`;
+}
+
+function parseInterpolationModifier(value: string | null): string | null | false {
+  if (value === null || value === "") return null;
+  const normalized = value.toLowerCase();
+  return /^(?:oklab|oklch|srgb|hsl|longer|shorter|increasing|decreasing)$/u.test(normalized)
+    ? normalized
+    : false;
+}
+
+function splitUtilityModifier(
+  value: string,
+): Readonly<{ readonly source: string; readonly modifier: string | null }> {
+  let depth = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (character === "[") depth += 1;
+    else if (character === "]") depth -= 1;
+    else if (character === "/" && depth === 0) {
+      return Object.freeze({ source: value.slice(0, index), modifier: value.slice(index + 1) });
+    }
+  }
+  return Object.freeze({ source: value, modifier: null });
 }
 
 function parsePosition(value: string): number | null {
