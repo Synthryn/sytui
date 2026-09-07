@@ -40,11 +40,11 @@ describe("pseudo/content utility family", () => {
       property: "before-content",
       value: "['hello\\_world']",
     });
-    expect(parsePseudoUtility("before:content-['x']")).toEqual({
+    expect(parsePseudoUtility("before-content-['x']")).toEqual({
       property: "before-content",
       value: "['x']",
     });
-    expect(parsePseudoUtility("after:content-none")).toEqual({
+    expect(parsePseudoUtility("after-content-none")).toEqual({
       property: "after-content",
       value: "none",
     });
@@ -60,15 +60,15 @@ describe("pseudo/content utility family", () => {
     for (const utility of [
       "content",
       "content-none",
-      "before:content-['x']",
-      "after:content-['x']",
+      "before-content-['x']",
+      "after-content-['x']",
       "placeholder-red-500",
       "marker-red-500",
-      "file:bg-surface",
-      "selection:bg-surface",
-      "first-letter:bold",
-      "first-line:italic",
-      "backdrop:bg-surface",
+      "file-selector-button",
+      "selection",
+      "first-letter",
+      "first-line",
+      "backdrop",
     ]) {
       expectUnsupported(utility);
     }
@@ -92,7 +92,7 @@ describe("pseudo/content utility family", () => {
     const target = createMutableStyle();
     const before = structuredClone(target);
 
-    expect(() => applyPseudoUtility(target, "selection:bg-surface")).toThrowError(
+    expect(() => applyPseudoUtility(target, "selection")).toThrowError(
       expect.objectContaining<Partial<StyleInputError>>({
         code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
       }),
@@ -103,5 +103,24 @@ describe("pseudo/content utility family", () => {
   it("leaves unrelated utility families for their own handlers", () => {
     expect(validatePseudoUtility("bg-surface", DEFAULT_THEME)).toBe(false);
     expect(applyPseudoUtility(createMutableStyle(), "gap-2")).toBe(false);
+  });
+
+  it("leaves align-content names to the flex/grid family", () => {
+    for (const utility of [
+      "content-around",
+      "content-baseline",
+      "content-between",
+      "content-center",
+      "content-center-safe",
+      "content-end",
+      "content-end-safe",
+      "content-evenly",
+      "content-normal",
+      "content-start",
+      "content-stretch",
+    ]) {
+      expect(parsePseudoUtility(utility)).toBeUndefined();
+      expect(validatePseudoUtility(utility, DEFAULT_THEME)).toBe(false);
+    }
   });
 });

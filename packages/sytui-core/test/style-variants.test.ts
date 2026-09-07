@@ -53,6 +53,75 @@ describe("Tailwind-style variant composition", () => {
     ]);
   });
 
+  it("parses pseudo prefixes as typed unsupported variants without a private colon path", () => {
+    const parsed = parseStyleUtilityToken("md:hover:before:content-['x']");
+
+    expect(parsed.utility).toBe("content-['x']");
+    expect(parsed.variants.map((entry) => [entry.raw, entry.kind])).toEqual([
+      ["md", "responsive"],
+      ["hover", "state"],
+      ["before", "pseudo"],
+    ]);
+    expect(parsed.canonical).toBe("md:hover:before:content-['x']");
+
+    const composition = composeStyleVariants(parsed, {
+      colorScheme: "dark",
+      colorDepth: "truecolor",
+      mouse: true,
+      reducedMotion: false,
+      viewportWidth: 768,
+      state: { hover: true },
+    });
+    expect(composition.status).toBe("unsupported");
+    expect(composition.evaluations.map((entry) => entry.status)).toEqual([
+      "active",
+      "active",
+      "unsupported",
+    ]);
+    expect(composition.evaluations.at(-1)?.reason).toContain("generated content");
+  });
+
+  it("keeps pseudo prefixes syntax-valid across the canonical family and outer chains", () => {
+    for (const prefix of [
+      "before",
+      "after",
+      "placeholder",
+      "marker",
+      "file",
+      "selection",
+      "first-letter",
+      "first-line",
+      "backdrop",
+    ]) {
+      const parsed = parseStyleUtilityToken(`dark:focus:${prefix}:bg-accent`);
+      expect(parsed.variants.map((entry) => entry.kind)).toEqual(["dark", "state", "pseudo"]);
+      expect(
+        composeStyleVariants(parsed, {
+          colorScheme: "dark",
+          colorDepth: "truecolor",
+          mouse: true,
+          reducedMotion: false,
+          state: { focus: true },
+        }).status,
+      ).toBe("unsupported");
+    }
+  });
+
+  it("does not activate an unsupported pseudo branch when an outer state is inactive", () => {
+    const parsed = parseStyleUtilityToken("hover:before:bg-accent");
+    const composition = composeStyleVariants(parsed, {
+      colorScheme: "dark",
+      colorDepth: "truecolor",
+      mouse: true,
+      reducedMotion: false,
+      state: { hover: false },
+    });
+
+    expect(composition.status).toBe("inactive");
+    expect(composition.evaluations).toHaveLength(1);
+    expect(composition.evaluations[0]?.reason).toContain("inactive");
+  });
+
   it("applies bounded responsive and condition variants through the compiler", () => {
     const wide = compileStyle({
       utilities: "bg-surface sm:bg-accent @compact:fg-accent",

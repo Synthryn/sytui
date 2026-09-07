@@ -28,6 +28,7 @@ export interface ParsedPseudoUtility {
   readonly value: string | null;
 }
 
+/** `content-*` alignment tokens belong to flex/grid, not generated content. */
 const CONTENT_ALIGNMENT_UTILITIES = new Set([
   "content-around",
   "content-baseline",
@@ -58,9 +59,6 @@ const UNSUPPORTED_REASON: Readonly<Record<PseudoUtilityProperty, string>> = Obje
 /** Parse one pseudo/content utility without applying browser-only behavior. */
 export function parsePseudoUtility(utility: string): ParsedPseudoUtility | undefined {
   validateUtilityToken(utility);
-
-  const variant = parseVariantUtility(utility);
-  if (variant !== undefined) return variant;
 
   if (utility === "before" || utility === "before-content") {
     return { property: "before-content", value: null };
@@ -130,43 +128,6 @@ export function applyPseudoUtility(_target: MutableStyle, utility: string): bool
   if (parsed === undefined) return false;
   validatePseudoValue(parsed);
   unavailable(UNSUPPORTED_REASON[parsed.property]);
-}
-
-function parseVariantUtility(utility: string): ParsedPseudoUtility | undefined {
-  const separator = utility.indexOf(":");
-  if (separator <= 0) return undefined;
-  const variant = utility.slice(0, separator);
-  const body = utility.slice(separator + 1);
-  if (body.length === 0) invalid("a pseudo utility after its variant", utility);
-
-  switch (variant) {
-    case "before":
-      return { property: "before-content", value: contentValue(body) };
-    case "after":
-      return { property: "after-content", value: contentValue(body) };
-    case "backdrop":
-      return { property: "backdrop", value: body };
-    case "file":
-      return { property: "file-selector-button", value: body };
-    case "first-letter":
-      return { property: "first-letter", value: body };
-    case "first-line":
-      return { property: "first-line", value: body };
-    case "marker":
-      return { property: "marker-color", value: body };
-    case "placeholder":
-      return { property: "placeholder-color", value: body };
-    case "selection":
-      return { property: "selection", value: body };
-    default:
-      return undefined;
-  }
-}
-
-function contentValue(utility: string): string {
-  if (utility === "content-none") return "none";
-  const content = utilityValue(utility, "content");
-  return content ?? utility;
 }
 
 function utilityValue(utility: string, prefix: string): string | undefined {

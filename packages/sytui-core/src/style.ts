@@ -145,6 +145,15 @@ export type StyleUtilityVariantPrefix =
   | "peer-hover"
   | "peer-focus"
   | `peer-${string}`
+  | "before"
+  | "after"
+  | "placeholder"
+  | "marker"
+  | "file"
+  | "selection"
+  | "first-letter"
+  | "first-line"
+  | "backdrop"
   | "has-checked"
   | `has-${string}`
   | `aria-${string}`

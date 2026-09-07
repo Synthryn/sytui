@@ -5,6 +5,8 @@ import { invalid, limit, validateUtilityToken } from "./style-validation.ts";
 import { validateVariantContext } from "./style-variant-validation.ts";
 import {
   DEFAULT_STYLE_BREAKPOINTS,
+  PSEUDO_VARIANT_REASONS,
+  PSEUDO_VARIANTS,
   SIMPLE_VARIANT_KINDS,
   STATE_VARIANTS,
 } from "./style-variant-tables.ts";
@@ -35,6 +37,7 @@ export type StyleVariantKind =
   | "has"
   | "motion"
   | "peer"
+  | "pseudo"
   | "responsive"
   | "state"
   | "supports";
@@ -167,6 +170,7 @@ function parseSimpleVariant(prefix: string): ParsedStyleVariant | null {
     const name = prefix === "reduced-motion" ? "motion-reduce" : prefix;
     return variant(prefix, kind, name, null);
   }
+  if (PSEUDO_VARIANTS.has(prefix)) return variant(prefix, "pseudo", prefix, null);
   return isStateVariant(prefix) ? variant(prefix, "state", prefix, null) : null;
 }
 
@@ -251,6 +255,10 @@ function evaluateStyleVariantUnchecked(
       return evaluateRelationship(parsed, context.group, active, inactive, unsupported);
     case "peer":
       return evaluateRelationship(parsed, context.peer, active, inactive, unsupported);
+    case "pseudo":
+      return unsupported(
+        PSEUDO_VARIANT_REASONS[parsed.name] ?? "browser pseudo-element semantics are unavailable",
+      );
     case "has":
       return context.has === undefined
         ? unsupported("has relationship evidence is unavailable")
