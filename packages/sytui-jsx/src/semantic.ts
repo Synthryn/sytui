@@ -18,7 +18,6 @@ import {
 import {
   createStyleCompiler,
   type StyleCompiler,
-  type StyleCompilation,
   type StyleEnvironment,
   type StyleState,
   type StyleStateSnapshot,
@@ -110,10 +109,8 @@ interface ProjectionState {
   readonly syntheticNodeIds: Set<string>;
 }
 
-interface DeclaredStyleResolution {
-  readonly style: DeclaredStyle;
-  readonly richPaint?: StyleCompilation["richPaint"];
-}
+type RichPaint = NonNullable<ReturnType<typeof compileUIStyleCompilation>>["richPaint"];
+type DeclaredStyleResolution = readonly [DeclaredStyle, RichPaint | undefined];
 
 const DEFAULT_STYLE: DeclaredStyle = Object.freeze({
   layout: Object.freeze({
@@ -336,17 +333,16 @@ function walkElement(
   draft.node = Object.freeze({
     ...draft.node,
     children: Object.freeze(children),
-    style: resolvedStyle.style,
+    style: resolvedStyle[0],
   });
   draft.nativeElement = nativeElementForDraft(
     element,
     props,
-    draft.node.style,
+    resolvedStyle[0],
     state.draftsByHostIdentity,
     hostIdentity,
-    // Preserve generated focus only when no focus context was supplied.
     state.options.focusedNodeId === undefined ? undefined : focused,
-    resolvedStyle.richPaint,
+    resolvedStyle[1],
   );
   return id;
 }
@@ -568,13 +564,15 @@ function declaredStyle(
   focusWithin: boolean,
   element: UIElement,
 ): DeclaredStyleResolution {
-  const baseline = compileUIStyleCompilation(
-    value,
-    state.styleCompiler,
-    state.options.styleEnvironment,
-    undefined,
-    className,
-  );
+  const compile = (styleState?: StyleState) =>
+    compileUIStyleCompilation(
+      value,
+      state.styleCompiler,
+      state.options.styleEnvironment,
+      styleState,
+      className,
+    );
+  const baseline = compile();
   const committed = state.styleState?.states[id];
   const semanticSelected = semanticStateBoolean(element, "selected");
   const semanticDisabled = semanticStateBoolean(element, "disabled");
@@ -589,40 +587,24 @@ function declaredStyle(
     hover: committed?.hover ?? false,
     selected: semanticSelected ?? committed?.selected ?? false,
   });
-  if (!hasStatefulStyle(styleState)) {
-    return {
-      style: baseline?.style ?? DEFAULT_STYLE,
-      ...(baseline === undefined ? {} : { richPaint: baseline.richPaint }),
-    };
-  }
-  const resolved = compileUIStyleCompilation(
-    value,
-    state.styleCompiler,
-    state.options.styleEnvironment,
-    styleState,
-    className,
-  );
-  if (resolved === undefined) return { style: DEFAULT_STYLE };
-  if (!styleState.disabled) return { style: resolved.style, richPaint: resolved.richPaint };
-  return {
-    style: Object.freeze({
-      ...resolved.style,
-      interaction: Object.freeze({ ...resolved.style.interaction, disabled: true }),
-    }),
-    richPaint: resolved.richPaint,
-  };
+  const resolved = hasStatefulStyle(styleState) ? compile(styleState) : baseline;
+  if (resolved === undefined) return [DEFAULT_STYLE, undefined];
+  const style = styleState.disabled
+    ? Object.freeze({
+        ...resolved.style,
+        interaction: Object.freeze({ ...resolved.style.interaction, disabled: true }),
+      })
+    : resolved.style;
+  return [style, resolved.richPaint];
 }
 
-function hasStatefulStyle(state: StyleState): boolean {
-  return (
-    state.focus ||
-    state.focusWithin ||
-    state.hover ||
-    state.selected ||
-    state.active ||
-    state.disabled
-  );
-}
+const hasStatefulStyle = (state: StyleState): boolean =>
+  state.focus ||
+  state.focusWithin ||
+  state.hover ||
+  state.selected ||
+  state.active ||
+  state.disabled;
 
 function focusedNodeKey(value: bigint | null | undefined): string | null {
   return value === undefined || value === null ? null : value.toString(10);
