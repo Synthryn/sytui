@@ -940,8 +940,16 @@ impl NativeTerminal {
                 "native physical terminal output could not open: {error}"
             ))
         })?;
-        let session = TerminalSession::open(io, session_platform).map_err(|error| {
+        let mut session = TerminalSession::open(io, session_platform).map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
+        })?;
+        // A fresh terminal session starts the generic probe coordinator at its
+        // zero sentinel. Physical evidence must use a live non-zero generation
+        // before any Kitty probe can be trusted.
+        let generation = ProbeGeneration::new(1, "direct")
+            .map_err(|_| BindingError::invalid_state("native physical probe generation invalid"))?;
+        session.reconnect_probes(generation, 0).map_err(|error| {
+            BindingError::invalid_state(format!("native physical probe generation failed: {error}"))
         })?;
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
