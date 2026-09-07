@@ -854,4 +854,111 @@ describe("SyTUI StyleIR and utility compiler", () => {
     });
     expect(compilation.ir.paint.border).toBe("dark-accent");
   });
+
+  it("compiles rich paint intent and keeps its deterministic cell fallback", () => {
+    const compilation = requireCompilation(
+      compileStyle({
+        style: {
+          paint: {
+            radius: 3,
+            opacity: 0.5,
+            gradient: {
+              stops: [
+                { position: 0, color: "surface" },
+                { position: 10_000, color: "accent" },
+              ],
+            },
+            shadow: {
+              offset: { x: 1, y: -2 },
+              blurRadius: 0,
+              spread: 0,
+              color: "black",
+            },
+          },
+        },
+      }),
+    );
+
+    expect(compilation.ir.paint).toMatchObject({
+      radius: 3,
+      opacity: 0.5,
+      gradient: {
+        stops: [
+          { position: 0, color: "surface" },
+          { position: 10_000, color: "dark-accent" },
+        ],
+      },
+      shadow: { offset: { x: 1, y: -2 }, blurRadius: 0, spread: 0, color: "black" },
+      cellFallback: {
+        radius: 3,
+        gradient: { kind: "solid", color: "default" },
+        shadow: { kind: "hard", offset: { x: 1, y: -2 }, color: "black" },
+        opacity: { kind: "preblend", value: 128 },
+      },
+    });
+  });
+
+  it("applies rich paint through utilities and recipes", () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "rich-style-recipe",
+      recipes: {
+        card: {
+          base: {
+            paint: {
+              radius: 2,
+              opacity: 0.75,
+              gradient: { stops: [{ position: 0, color: "surface" }] },
+            },
+          },
+        },
+      },
+    };
+    const compilation = requireCompilation(
+      compileStyle({ theme, recipe: "card", utilities: "rounded-4 opacity-50" }),
+    );
+
+    expect(compilation.ir.paint).toMatchObject({ radius: 4, opacity: 0.5 });
+    expect(compilation.ir.paint.gradient?.stops).toEqual([{ position: 0, color: "surface" }]);
+  });
+
+  it("rejects malformed rich paint before inactive variants can hide it", () => {
+    const invalidGradient = compileStyle({
+      theme: {
+        ...DEFAULT_THEME,
+        id: "invalid-rich-gradient",
+        recipes: {
+          card: {
+            variants: [
+              {
+                when: { state: { focus: true } },
+                style: {
+                  paint: {
+                    gradient: {
+                      stops: [
+                        { position: 500, color: "surface" },
+                        { position: 100, color: "accent" },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+      recipe: "card",
+      state: { focus: false },
+    });
+    const invalidOpacity = compileStyle({ style: { paint: { opacity: 1.1 } } });
+
+    expect(invalidGradient).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
+    expect(invalidOpacity).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
+  });
 });

@@ -46,6 +46,61 @@ export type LengthValue =
   | Readonly<{ readonly basisPoints: number; readonly kind: "percent" }>
   | Readonly<{ readonly kind: "fraction"; readonly weight: number }>;
 
+/** A bounded renderer-neutral point used by rich style paint effects. */
+export interface StylePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** One normalized stop in a linear style gradient. */
+export interface StyleGradientStop {
+  readonly position: number;
+  readonly color: string;
+}
+
+/** Placement-independent gradient intent; geometry comes from the layout box. */
+export interface StyleGradient {
+  readonly stops: readonly StyleGradientStop[];
+}
+
+/** A bounded drop-shadow intent retained by the rich paint lowerer. */
+export interface StyleShadow {
+  readonly offset: StylePoint;
+  readonly blurRadius: number;
+  readonly spread: number;
+  readonly color: string;
+}
+
+/** Explicit cell-safe approximation for a rich gradient. */
+export type StyleGradientCellFallback =
+  | Readonly<{ readonly kind: "none" }>
+  | Readonly<{ readonly kind: "solid"; readonly color: string }>;
+
+/** Explicit cell-safe approximation for a rich shadow. */
+export type StyleShadowCellFallback =
+  | Readonly<{ readonly kind: "none" }>
+  | Readonly<{
+      readonly kind: "hard";
+      readonly offset: StylePoint;
+      readonly color: string;
+    }>;
+
+/** Explicit cell-safe approximation for style opacity. */
+export type StyleOpacityCellFallback =
+  | Readonly<{ readonly kind: "opaque" }>
+  | Readonly<{ readonly kind: "preblend"; readonly value: number }>;
+
+/** Complete deterministic cell metadata corresponding to rich paint intent. */
+export interface StylePaintCellFallback {
+  readonly foreground: string;
+  readonly background: string;
+  readonly border: string | null;
+  readonly radius: number;
+  readonly gradient: StyleGradientCellFallback;
+  readonly shadow: StyleShadowCellFallback;
+  readonly opacity: StyleOpacityCellFallback;
+}
+
 export interface LayoutStyle {
   readonly direction: "column" | "row";
   readonly width: LengthValue;

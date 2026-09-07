@@ -186,6 +186,10 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   styles.set("foreground", textValue(paint.foreground));
   styles.set("background", textValue(paint.background));
   if (paint.border !== null) styles.set("border", textValue(paint.border));
+  styles.set("radius", integerValue(paint.radius));
+  styles.set("opacity", integerValue(Math.round(paint.opacity * 255)));
+  if (paint.gradient !== null) styles.set("gradient", textValue(gradientValue(paint.gradient)));
+  if (paint.shadow !== null) styles.set("shadow", textValue(shadowValue(paint.shadow)));
   styles.set("emphasis", textValue(paint.emphasis.join(" ")));
   styles.set("truncate", booleanValue(paint.truncate));
   styles.set("disabled", booleanValue(interaction.disabled));
@@ -193,6 +197,18 @@ function stylePropertyMap(compilation: StyleCompilation): ReadonlyMap<string, Sl
   styles.set("pointerEvents", textValue(interaction.pointerEvents));
   styles.set("glyphProfile", textValue(glyphProfile));
   return styles;
+}
+
+function gradientValue(value: StyleCompilation["ir"]["paint"]["gradient"]): string {
+  if (value === null) throw new StyleRetentionError("gradient value was unexpectedly absent");
+  return value.stops.map((stop) => `${String(stop.position)}:${stop.color}`).join(";");
+}
+
+function shadowValue(value: StyleCompilation["ir"]["paint"]["shadow"]): string {
+  if (value === null) throw new StyleRetentionError("shadow value was unexpectedly absent");
+  return [value.offset.x, value.offset.y, value.blurRadius, value.spread, value.color]
+    .map(String)
+    .join(",");
 }
 
 function lengthValue(value: LengthValue): SlicePropertyValue {

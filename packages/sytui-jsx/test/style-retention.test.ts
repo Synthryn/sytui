@@ -119,4 +119,45 @@ describe("resolved JSX style retention", () => {
     retention.clear();
     expect(retention.size).toBe(0);
   });
+
+  it("retains rich paint values in the native scalar transport", () => {
+    const retention = new StyleRetention();
+    const element = createElement("text", {
+      text: "rich",
+      style: {
+        paint: {
+          radius: 3,
+          opacity: 0.5,
+          gradient: {
+            stops: [
+              { position: 0, color: "black" },
+              { position: 10_000, color: "white" },
+            ],
+          },
+          shadow: {
+            offset: { x: 1, y: -2 },
+            blurRadius: 0,
+            spread: 0,
+            color: "black",
+          },
+        },
+      },
+    });
+
+    const resolved = retention.resolveForHost(element);
+    expect(styleValue(resolved, "radius")).toBe(3n);
+    expect(styleValue(resolved, "opacity")).toBe(128n);
+    expect(styleValue(resolved, "gradient")).toBe("0:black;10000:white");
+    expect(styleValue(resolved, "shadow")).toBe("1,-2,0,0,black");
+  });
+
+  it("fails closed for malformed rich JSX paint values", () => {
+    const retention = new StyleRetention();
+    const element = createElement("text", {
+      text: "invalid",
+      style: { paint: { opacity: 2 } },
+    });
+
+    expect(() => retention.resolve(element)).toThrow("style retention failed");
+  });
 });

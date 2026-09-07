@@ -7,6 +7,9 @@ import {
   type LengthValue,
   type OverflowValue,
   type PaintStyle,
+  type StyleGradient,
+  type StylePaintCellFallback,
+  type StyleShadow,
 } from "@sytui/spec";
 
 import { DEFAULT_THEME, lowerTerminalColor, resolveTheme } from "./style-theme.ts";
@@ -29,6 +32,7 @@ import {
   finalizeStyle,
   resolveRecipe,
 } from "./style-utilities.ts";
+import { cellFallbackForPaint } from "./style-rich.ts";
 
 const MAX_CACHE_ENTRIES = 1024;
 const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
@@ -57,6 +61,7 @@ export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
 export type ThemeMode = "adaptive" | "dark" | "light";
 export type ColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
 export type StyleGlyphProfile = "unicode" | "ascii";
+export type { StyleGradient, StylePaintCellFallback, StyleShadow } from "@sytui/spec";
 
 /**
  * The closed, structural part of the Tailwind-like utility vocabulary.
@@ -76,6 +81,8 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | `h-${number}`
   | `min-w-${number}`
   | `min-h-${number}`
+  | `opacity-${number}`
+  | `rounded-${number}`
   | "overflow-clip"
   | "overflow-hidden"
   | "overflow-scroll"
@@ -159,6 +166,14 @@ export interface StylePaintPatch {
   readonly emphasis?: readonly StyleAttribute[];
   readonly border?: string;
   readonly truncate?: boolean;
+  /** Uniform rounded-corner radius in terminal-cell units. */
+  readonly radius?: number;
+  /** Placement-independent linear gradient intent. */
+  readonly gradient?: StyleGradient;
+  /** Bounded drop-shadow intent. */
+  readonly shadow?: StyleShadow;
+  /** Normalized local opacity in the inclusive range 0..1. */
+  readonly opacity?: number;
 }
 
 export interface StyleInteractionPatch {
@@ -269,6 +284,11 @@ export interface StyleLayoutIR extends LayoutStyle {
 export interface StylePaintIR extends PaintStyle {
   readonly border: string | null;
   readonly truncate: boolean;
+  readonly radius: number;
+  readonly gradient: StyleGradient | null;
+  readonly shadow: StyleShadow | null;
+  readonly opacity: number;
+  readonly cellFallback: StylePaintCellFallback;
 }
 
 export interface DeclaredStyleIR {
@@ -507,9 +527,31 @@ function lowerCompilationColors(
     foreground: lower(compilation.ir.paint.foreground),
     background: lower(compilation.ir.paint.background),
     border: compilation.ir.paint.border === null ? null : lower(compilation.ir.paint.border),
+    gradient:
+      compilation.ir.paint.gradient === null
+        ? null
+        : Object.freeze({
+            stops: Object.freeze(
+              compilation.ir.paint.gradient.stops.map((stop) =>
+                Object.freeze({ ...stop, color: lower(stop.color) }),
+              ),
+            ),
+          }),
+    shadow:
+      compilation.ir.paint.shadow === null
+        ? null
+        : Object.freeze({
+            ...compilation.ir.paint.shadow,
+            color: lower(compilation.ir.paint.shadow.color),
+            offset: Object.freeze({ ...compilation.ir.paint.shadow.offset }),
+          }),
+  });
+  const richPaint = Object.freeze({
+    ...paint,
+    cellFallback: cellFallbackForPaint(paint),
   });
   return Object.freeze({
     ...compilation,
-    ir: Object.freeze({ ...compilation.ir, paint }),
+    ir: Object.freeze({ ...compilation.ir, paint: richPaint }),
   });
 }

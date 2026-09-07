@@ -1,4 +1,9 @@
-import { type LengthValue, type OverflowValue } from "@sytui/spec";
+import {
+  type LengthValue,
+  type OverflowValue,
+  type StyleGradient,
+  type StyleShadow,
+} from "@sytui/spec";
 
 import type {
   AuthorStyle,
@@ -29,6 +34,12 @@ import {
   validateThemeTokenReference,
   validateUtilityToken,
 } from "./style-validation.ts";
+import {
+  boundedOpacityPercent,
+  cellFallbackForPaint,
+  cloneGradient,
+  cloneShadow,
+} from "./style-rich.ts";
 
 const MAX_UTILITY_COUNT = 256;
 const MAX_ALIAS_DEPTH = 32;
@@ -53,6 +64,10 @@ export interface MutableStyle {
     emphasis: StyleAttribute[];
     border: string | null;
     truncate: boolean;
+    radius: number;
+    gradient: StyleGradient | null;
+    shadow: StyleShadow | null;
+    opacity: number;
   };
   readonly interaction: {
     disabled: boolean;
@@ -84,6 +99,10 @@ export function createMutableStyle(): MutableStyle {
       emphasis: [],
       border: null,
       truncate: false,
+      radius: 0,
+      gradient: null,
+      shadow: null,
+      opacity: 1,
     },
     interaction: {
       disabled: false,
@@ -134,6 +153,10 @@ export function applyAuthorStyle(
         target.layout.overflowY = undefined;
       }
     }
+    if (paint.radius !== undefined) target.paint.radius = paint.radius;
+    if (paint.gradient !== undefined) target.paint.gradient = cloneGradient(paint.gradient);
+    if (paint.shadow !== undefined) target.paint.shadow = cloneShadow(paint.shadow);
+    if (paint.opacity !== undefined) target.paint.opacity = paint.opacity;
   }
   if (patch.interaction !== undefined) {
     const interaction = patch.interaction;
@@ -288,6 +311,16 @@ export function applyUtility(
     target.interaction.disabled = true;
     return;
   }
+  const opacity = utilityValue(utility, "opacity");
+  if (opacity !== undefined) {
+    target.paint.opacity = boundedOpacityPercent(opacity);
+    return;
+  }
+  const radius = utilityValue(utility, "rounded");
+  if (radius !== undefined) {
+    target.paint.radius = boundedUtilityNumber(radius, "radius");
+    return;
+  }
   const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
   if (foreground !== undefined) {
     target.paint.foreground = foreground;
@@ -337,6 +370,16 @@ function validateUtility(utility: string, theme: ResolvedTheme): void {
   const minimumHeight = utilityValue(utility, "min-h");
   if (minimumHeight !== undefined) {
     boundedUtilityNumber(minimumHeight, "minimum height");
+    return;
+  }
+  const opacity = utilityValue(utility, "opacity");
+  if (opacity !== undefined) {
+    boundedOpacityPercent(opacity);
+    return;
+  }
+  const radius = utilityValue(utility, "rounded");
+  if (radius !== undefined) {
+    boundedUtilityNumber(radius, "radius");
     return;
   }
   const overflow = utilityValue(utility, "overflow");
@@ -664,11 +707,39 @@ export function finalizeStyle(
     emphasis: Object.freeze([...mutable.paint.emphasis]),
     border,
     truncate: mutable.paint.truncate,
+    radius: mutable.paint.radius,
+    gradient:
+      mutable.paint.gradient === null
+        ? null
+        : Object.freeze({
+            stops: Object.freeze(
+              mutable.paint.gradient.stops.map((stop) =>
+                Object.freeze({
+                  position: stop.position,
+                  color: resolveColorName(stop.color, theme, true),
+                }),
+              ),
+            ),
+          }),
+    shadow:
+      mutable.paint.shadow === null
+        ? null
+        : Object.freeze({
+            offset: Object.freeze({ ...mutable.paint.shadow.offset }),
+            blurRadius: mutable.paint.shadow.blurRadius,
+            spread: mutable.paint.shadow.spread,
+            color: resolveColorName(mutable.paint.shadow.color, theme, true),
+          }),
+    opacity: mutable.paint.opacity,
+  });
+  const richPaint = Object.freeze({
+    ...paint,
+    cellFallback: cellFallbackForPaint(paint),
   });
   const ir = Object.freeze({
     spec: Object.freeze({ contractId: "DeclaredStyleIR" as const, revision: "0.1" as const }),
     layout,
-    paint,
+    paint: richPaint,
     interaction,
     glyphProfile: environment.ascii === true ? "ascii" : mutable.glyphProfile,
   });

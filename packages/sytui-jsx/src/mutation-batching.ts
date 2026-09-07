@@ -37,6 +37,8 @@ function handleKey(handle: SliceHandle): string {
 }
 
 export function isNativeDefaultStyle(name: string, value: SlicePropertyValue): boolean {
+  const paintDefault = nativePaintDefault(name, value);
+  if (paintDefault !== undefined) return paintDefault;
   switch (name) {
     case "direction":
       return value.kind === "text" && value.value === "column";
@@ -57,17 +59,28 @@ export function isNativeDefaultStyle(name: string, value: SlicePropertyValue): b
     case "gap":
     case "padding":
       return value.kind === "integer" && value.value === 0n;
-    case "foreground":
-    case "background":
-      return value.kind === "text" && value.value === "default";
-    case "emphasis":
-      return value.kind === "text" && value.value.length === 0;
     case "truncate":
     case "disabled":
     case "focusable":
       return value.kind === "bool" && !value.value;
     default:
       return false;
+  }
+}
+
+function nativePaintDefault(name: string, value: SlicePropertyValue): boolean | undefined {
+  switch (name) {
+    case "radius":
+      return value.kind === "integer" && value.value === 0n;
+    case "opacity":
+      return value.kind === "integer" && value.value === 255n;
+    case "foreground":
+    case "background":
+      return value.kind === "text" && value.value === "default";
+    case "emphasis":
+      return value.kind === "text" && value.value.length === 0;
+    default:
+      return undefined;
   }
 }
 

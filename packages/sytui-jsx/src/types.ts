@@ -8,6 +8,7 @@ import type {
 } from "@sytui/spec";
 import type {
   AuthorStyle,
+  StyleGradient,
   StyleAttribute,
   StyleCompiler,
   StyleCompileInput,
@@ -17,7 +18,9 @@ import type {
   StyleUtilityLeaf,
   StyleUtilityVariantPrefix,
   StyleTheme,
+  StyleShadow,
 } from "@sytui/core";
+import { authorPaint } from "./style-rich.ts";
 
 type OptionalOverflow = OverflowValue | undefined;
 
@@ -182,7 +185,7 @@ export type UIStyleForTheme<Theme extends StyleTheme> = Omit<UIStyle, "recipe" |
 };
 
 export type { StyleEnvironment } from "@sytui/core";
-export type { StyleTheme, ThemeGlyph } from "@sytui/core";
+export type { StyleGradient, StyleShadow, StyleTheme, ThemeGlyph } from "@sytui/core";
 
 /** A stable role name resolved by the renderer's active theme registry. */
 export type UIThemeGlyphName =
@@ -234,6 +237,10 @@ export interface UIPaintStyle {
   readonly emphasis?: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
   readonly border?: string;
   readonly truncate?: boolean;
+  readonly radius?: number;
+  readonly gradient?: StyleGradient;
+  readonly shadow?: StyleShadow;
+  readonly opacity?: number;
 }
 
 export interface UIInteractionStyle {
@@ -619,7 +626,6 @@ const LAYOUT_KEYS = [
   "scrollbarWidth",
   "width",
 ] as const;
-const PAINT_KEYS = ["background", "border", "emphasis", "foreground", "truncate"] as const;
 const INTERACTION_KEYS = ["disabled", "focusable", "pointerEvents"] as const;
 
 /** Lower a closed JSX style object through the core compiler. */
@@ -753,30 +759,6 @@ function optionalOverflow(value: UIPropValue | undefined, label: string): Option
 const isOverflowValue = (value: string): value is OverflowValue =>
   value === "clip" || value === "hidden" || value === "scroll" || value === "visible";
 
-function authorPaint(
-  source: Readonly<Record<string, UIPropValue>>,
-  label: string,
-): NonNullable<AuthorStyle["paint"]> {
-  assertKeys(source, PAINT_KEYS, `${label} paint`);
-  return {
-    ...(source.foreground === undefined
-      ? {}
-      : { foreground: requiredString(source.foreground, `${label} foreground`) }),
-    ...(source.background === undefined
-      ? {}
-      : { background: requiredString(source.background, `${label} background`) }),
-    ...(source.emphasis === undefined
-      ? {}
-      : { emphasis: styleAttributes(source.emphasis, `${label} emphasis`) }),
-    ...(source.border === undefined
-      ? {}
-      : { border: requiredString(source.border, `${label} border`) }),
-    ...(source.truncate === undefined
-      ? {}
-      : { truncate: requiredBoolean(source.truncate, `${label} truncate`) }),
-  };
-}
-
 function authorInteraction(
   source: Readonly<Record<string, UIPropValue>>,
   label: string,
@@ -846,28 +828,6 @@ function stringArray(value: UIPropValue | undefined, label: string): readonly st
   const values = arrayValue(value);
   if (values === null) throw styleValueError(label, value, "a text array");
   return Object.freeze(values.map((item, index) => requiredString(item, `${label} ${index}`)));
-}
-
-function styleAttributes(
-  value: UIPropValue | undefined,
-  label: string,
-): readonly StyleAttribute[] | undefined {
-  const values = stringArray(value, label);
-  if (values === undefined) return undefined;
-  const attributes: StyleAttribute[] = [];
-  for (const attribute of values) {
-    if (
-      attribute !== "bold" &&
-      attribute !== "dim" &&
-      attribute !== "inverse" &&
-      attribute !== "italic" &&
-      attribute !== "underline"
-    ) {
-      throw styleValueError(label, attribute, "bold, dim, inverse, italic, or underline");
-    }
-    attributes.push(attribute);
-  }
-  return Object.freeze(attributes);
 }
 
 function optionalRecord(

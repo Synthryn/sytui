@@ -6,6 +6,9 @@ import {
   type ContractErrorCode,
   type LengthValue,
   type OverflowValue,
+  type StyleGradient,
+  type StyleGradientStop,
+  type StyleShadow,
 } from "@sytui/spec";
 
 import type {
@@ -13,6 +16,7 @@ import type {
   StyleCapabilities,
   StyleCompileInput,
   StyleEnvironment,
+  StyleRecipe,
   StyleTheme,
   StyleAttribute,
   StyleState,
@@ -90,6 +94,12 @@ export function validateCompileInput(input: StyleCompileInput): void {
   for (const condition of conditions ?? [])
     validateStyleConditionName(condition, "style condition");
   if (input.state !== undefined) validateState(input.state);
+  if (input.defaults !== undefined) validateAuthorStyle(input.defaults, "defaults");
+  if (input.componentVariant !== undefined) {
+    validateAuthorStyle(input.componentVariant, "component variant");
+  }
+  if (input.style !== undefined) validateAuthorStyle(input.style, "typed style");
+  if (input.themeRecipe !== undefined) validateRecipe(input.themeRecipe, "theme recipe");
 }
 
 function isStringArray(value: unknown): value is readonly string[] {
@@ -106,6 +116,9 @@ export function validateState(state: Partial<StyleState>): void {
 }
 
 export function validateAuthorStyle(style: AuthorStyle, label: string): void {
+  if (style === null || typeof style !== "object" || Array.isArray(style)) {
+    invalid("an author style object", label);
+  }
   if (style.layout !== undefined) {
     const layout = style.layout;
     if (layout.gap !== undefined) validateBound(layout.gap, `${label} gap`);
@@ -129,6 +142,82 @@ export function validateAuthorStyle(style: AuthorStyle, label: string): void {
       validateColorReference(paint.background, `${label} background`);
     if (paint.border !== undefined) validateColorReference(paint.border, `${label} border`);
     if (paint.emphasis !== undefined) validateAttributes(paint.emphasis, label);
+    if (paint.radius !== undefined) validateBound(paint.radius, `${label} radius`);
+    if (paint.gradient !== undefined) validateGradient(paint.gradient, `${label} gradient`);
+    if (paint.shadow !== undefined) validateShadow(paint.shadow, `${label} shadow`);
+    if (paint.opacity !== undefined) validateOpacity(paint.opacity, `${label} opacity`);
+  }
+}
+
+function validateGradient(value: StyleGradient, label: string): void {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    invalid("a gradient object", label);
+  }
+  validateObjectKeys(value, ["stops"], label);
+  const stopsValue: unknown = value.stops;
+  if (!isGradientStopArray(stopsValue)) invalid("a gradient stop array", `${label}.stops`);
+  const stops = stopsValue;
+  if (stops.length === 0) invalid("at least one gradient stop", `${label}.stops`);
+  if (stops.length > 256) limit("gradient stop count", stops.length);
+  let previous = 0;
+  for (const [index, stop] of stops.entries()) {
+    if (stop === null || typeof stop !== "object" || Array.isArray(stop)) {
+      invalid("a gradient stop object", `${label}.stops[${index}]`);
+    }
+    validateObjectKeys(stop, ["color", "position"], `${label}.stops[${index}]`);
+    if (!Number.isSafeInteger(stop.position) || stop.position < 0 || stop.position > 10_000) {
+      invalid("a gradient stop position from 0 through 10000", `${label}.stops[${index}]`);
+    }
+    if (index > 0 && stop.position < previous) {
+      invalid("gradient stops in non-decreasing position order", `${label}.stops[${index}]`);
+    }
+    validateColorReference(stop.color, `${label}.stops[${index}].color`);
+    previous = stop.position;
+  }
+}
+
+function isGradientStopArray(value: unknown): value is readonly StyleGradientStop[] {
+  return Array.isArray(value);
+}
+
+function validateShadow(value: StyleShadow, label: string): void {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    invalid("a shadow object", label);
+  }
+  validateObjectKeys(value, ["blurRadius", "color", "offset", "spread"], label);
+  const offset = value.offset;
+  if (offset === null || typeof offset !== "object" || Array.isArray(offset)) {
+    invalid("a shadow offset object", `${label}.offset`);
+  }
+  validateObjectKeys(offset, ["x", "y"], `${label}.offset`);
+  validateSignedBound(offset.x, `${label}.offset.x`);
+  validateSignedBound(offset.y, `${label}.offset.y`);
+  validateBound(value.blurRadius, `${label} blur radius`);
+  validateBound(value.spread, `${label} spread`);
+  validateColorReference(value.color, `${label} color`);
+}
+
+function validateSignedBound(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < -MAX_STYLE_VALUE || value > MAX_STYLE_VALUE) {
+    unsafe(label, value);
+  }
+}
+
+function validateOpacity(value: number, label: string): void {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > 1 ||
+    !Number.isSafeInteger(value * 1_000)
+  ) {
+    invalid("an opacity number from 0 through 1", `${label}=${String(value)}`);
+  }
+}
+
+function validateObjectKeys(value: object, allowed: readonly string[], label: string): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) invalid(`supported keys for ${label}`, key);
   }
 }
 
@@ -196,6 +285,9 @@ export function validateTheme(theme: StyleTheme): void {
     limit("theme glyph count", Object.keys(theme.glyphs).length);
   }
   for (const [name, glyph] of Object.entries(theme.glyphs)) validateGlyph(glyph, name);
+  for (const [name, recipe] of Object.entries(theme.recipes ?? {})) {
+    validateRecipe(recipe, `theme recipe ${name}`);
+  }
   for (const branch of Object.values(theme.branches ?? {})) {
     const branchTokens = Object.keys(branch?.tokens ?? {});
     const branchGlyphs = Object.keys(branch?.glyphs ?? {});
@@ -208,6 +300,19 @@ export function validateTheme(theme: StyleTheme): void {
     for (const [name, glyph] of Object.entries(branch?.glyphs ?? {})) {
       validateGlyph(glyph, name);
     }
+  }
+}
+
+function validateRecipe(recipe: StyleRecipe, label: string): void {
+  if (recipe === null || typeof recipe !== "object" || Array.isArray(recipe)) {
+    invalid("a style recipe object", label);
+  }
+  validateAuthorStyle(recipe.base ?? {}, `${label} base`);
+  for (const [index, variant] of (recipe.variants ?? []).entries()) {
+    validateAuthorStyle(variant.style, `${label} variant ${index}`);
+  }
+  for (const [index, variant] of (recipe.compoundVariants ?? []).entries()) {
+    validateAuthorStyle(variant.style, `${label} compound variant ${index}`);
   }
 }
 
