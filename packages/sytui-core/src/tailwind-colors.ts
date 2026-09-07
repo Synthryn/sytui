@@ -292,16 +292,21 @@ function parseNumericToken(token: string, allowAngle = false): CssColorChannel |
   const normalized = token.trim().toLowerCase();
   if (normalized === "none") return noneChannel();
   const percentage = normalized.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)%$/iu);
-  if (percentage) return percentageChannel(Number(percentage[1]));
+  if (percentage) {
+    const value = Number(percentage[1]);
+    return Number.isFinite(value) ? percentageChannel(value) : null;
+  }
   const angle = allowAngle
     ? normalized.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(deg|grad|rad|turn)$/iu)
     : null;
   if (angle) {
     const unit = parseAngleUnit(angle[2]);
-    return unit === null ? null : angleChannel(Number(angle[1]), unit);
+    const value = Number(angle[1]);
+    return unit === null || !Number.isFinite(value) ? null : angleChannel(value, unit);
   }
   if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/iu.test(normalized)) {
-    return numberChannel(Number(normalized));
+    const value = Number(normalized);
+    return Number.isFinite(value) ? numberChannel(value) : null;
   }
   return null;
 }
@@ -325,7 +330,7 @@ function parseSlashAlphaToken(token: string): number | null | undefined {
   if (normalized.endsWith("%")) return parseAlphaToken(normalized);
   const value = Number(normalized);
   if (!Number.isFinite(value) || value < 0 || value > 100) return undefined;
-  return value > 1 ? value / 100 : value;
+  return value / 100;
 }
 
 function splitTopLevel(input: string, separator: "," | " "): string[] | null {
@@ -452,6 +457,32 @@ function parseHex(input: string): TailwindColorIntent | null {
   });
 }
 
+function colorMixAlpha(
+  colors: readonly Readonly<{
+    readonly color: TailwindColorIntent;
+    readonly percentage: number | null;
+  }>[],
+): number | null {
+  const alphas: number[] = [];
+  for (const entry of colors) {
+    if (entry.color.alpha === null) return null;
+    alphas.push(entry.color.alpha);
+  }
+  const specifiedTotal = colors.reduce((total, entry) => total + (entry.percentage ?? 0), 0);
+  if (!Number.isFinite(specifiedTotal)) return null;
+  const unspecifiedCount = colors.filter((entry) => entry.percentage === null).length;
+  const weights =
+    specifiedTotal > 1
+      ? colors.map((entry) => (entry.percentage ?? 0) / specifiedTotal)
+      : colors.map((entry) =>
+          entry.percentage === null && unspecifiedCount > 0
+            ? (1 - specifiedTotal) / unspecifiedCount
+            : (entry.percentage ?? 0),
+        );
+  const alpha = weights.reduce((total, weight, index) => total + weight * alphas[index], 0);
+  return Number.isFinite(alpha) ? alpha : null;
+}
+
 function parseColorMix(body: string, depth: number): TailwindColorIntent | null {
   const parts = splitTopLevel(body, ",");
   if (parts === null || parts.length < 3) return null;
@@ -471,9 +502,7 @@ function parseColorMix(body: string, depth: number): TailwindColorIntent | null 
     colors.push(Object.freeze({ color, percentage }));
   }
   const deferred = colors.some((entry) => entry.color.terminal.colorDepth === "deferred");
-  const alpha = colors.every((entry) => entry.color.alpha !== null)
-    ? colors.reduce((result, entry) => result * (entry.color.alpha ?? 1), 1)
-    : null;
+  const alpha = colorMixAlpha(colors);
   return Object.freeze({
     kind: "color-mix",
     interpolation,

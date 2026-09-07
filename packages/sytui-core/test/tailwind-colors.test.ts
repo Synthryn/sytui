@@ -46,6 +46,11 @@ describe("Tailwind v4 color foundation", () => {
       value: "black",
       alpha: 0.5,
     });
+    expect(parseTailwindColor("black/1")).toMatchObject({
+      kind: "keyword",
+      value: "black",
+      alpha: 0.01,
+    });
     expect(parseTailwindColor("red-500/50")).toMatchObject({
       kind: "palette",
       name: "red",
@@ -115,12 +120,36 @@ describe("Tailwind v4 color foundation", () => {
       ],
       terminal: { colorDepth: "truecolor", richAlpha: false, alpha: 1 },
     });
+    expect(parseTailwindColor("color-mix(in srgb, red 50%, transparent)")).toMatchObject({
+      kind: "color-mix",
+      alpha: 0.5,
+      terminal: { colorDepth: "truecolor", richAlpha: true, alpha: 0.5 },
+    });
   });
 
   it("fails closed for malformed or over-bounded values", () => {
     expect(parseTailwindColor("red-999")).toBeNull();
     expect(parseTailwindColor("rgb(1 2 / 3)")).toBeNull();
     expect(parseTailwindColor("rgb(1 2 3 / 2)")).toBeNull();
+    expect(parseTailwindColor("rgb(1e999 0 0)")).toBeNull();
+    expect(parseTailwindColor("hsl(1e999 50% 50%)")).toBeNull();
+    expect(parseTailwindColor("lch(50% 20 1e999deg)")).toBeNull();
+    expect(parseTailwindColor("rgb(1e-999 0 0)")).toMatchObject({
+      kind: "rgb",
+      channels: [
+        { kind: "number", value: 0 },
+        { kind: "number", value: 0 },
+        { kind: "number", value: 0 },
+      ],
+    });
+    expect(parseTailwindColor("hsl(120 1e-999% 50%)")).toMatchObject({
+      kind: "hsl",
+      channels: [
+        { kind: "number", value: 120 },
+        { kind: "percentage", value: 0 },
+        { kind: "percentage", value: 50 },
+      ],
+    });
     expect(parseTailwindColor(`var(--x, ${"#".padEnd(2_000, "a")})`)).toBeNull();
     expect(parseTailwindColor("color-mix(in srgb, var(--a), var(--b))")).toMatchObject({
       kind: "color-mix",
