@@ -29,6 +29,8 @@ const MAX_UTILITY_COUNT = 256;
 const MAX_UTILITY_LENGTH = 128;
 const MAX_STYLE_VALUE = 32_768;
 const MAX_TOKEN_COUNT = 256;
+const MAX_VARIANT_TEXT_LENGTH = 128;
+const MAX_VARIANT_COLLECTION = 256;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 const STYLE_CONDITION_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$/u;
 const ANSI16_COLOR_NAMES = [
@@ -150,10 +152,10 @@ export function validateState(state: Partial<StyleState>): void {
   validateVariantRelationship(state.peer, "peer");
   if (state.has !== undefined) {
     if (!Array.isArray(state.has)) invalid("a has-variant selector list", "invalid");
+    if (state.has.length > MAX_VARIANT_COLLECTION)
+      limit("has-variant selector count", state.has.length);
     for (const value of state.has) {
-      if (typeof value !== "string" || value.length === 0) {
-        invalid("non-empty has-variant selectors", String(value));
-      }
+      validateVariantText(value, "has-variant selector", false);
     }
   }
   validateVariantAttributes(state.aria, "ARIA variant attributes");
@@ -168,11 +170,16 @@ function validateVariantRelationship(
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     invalid(`a ${label} relationship state object`, "invalid");
   }
+  validatePlainVariantRecord(value, `${label} relationship state object`);
   if (value.state !== undefined) {
     if (value.state === null || typeof value.state !== "object" || Array.isArray(value.state)) {
       invalid(`a ${label} relationship state map`, "invalid");
     }
-    for (const [key, state] of Object.entries(value.state)) {
+    validatePlainVariantRecord(value.state, `${label} relationship state map`);
+    const entries = Object.entries(value.state);
+    if (entries.length > MAX_VARIANT_COLLECTION) limit(`${label} state count`, entries.length);
+    for (const [key, state] of entries) {
+      validateVariantText(key, `${label} state key`, false);
       if (typeof state !== "boolean") invalid(`boolean ${label} state values`, key);
     }
   }
@@ -185,16 +192,39 @@ function validateVariantAttributes(value: StyleVariantAttributes | undefined, la
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     invalid(`a ${label} map`, "invalid");
   }
-  for (const [key, attribute] of Object.entries(value)) {
-    if (
-      key.length === 0 ||
-      (typeof attribute !== "string" &&
-        typeof attribute !== "boolean" &&
-        typeof attribute !== "number")
-    ) {
+  validatePlainVariantRecord(value, `${label} map`);
+  const entries = Object.entries(value);
+  if (entries.length > MAX_VARIANT_COLLECTION) limit(`${label} count`, entries.length);
+  for (const [key, attribute] of entries) {
+    validateVariantText(key, `${label} key`, false);
+    if (typeof attribute === "string") {
+      validateVariantText(attribute, `${label} value`, true);
+    } else if (typeof attribute === "number") {
+      if (!Number.isFinite(attribute) || Math.abs(attribute) > MAX_STYLE_VALUE) {
+        unsafe(`${label} numeric value`, attribute);
+      }
+    } else if (typeof attribute !== "boolean") {
       invalid(`bounded ${label}`, key);
     }
   }
+}
+
+function validateVariantText(value: unknown, label: string, allowWhitespace: boolean): void {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_VARIANT_TEXT_LENGTH) {
+    invalid(`a bounded ${label}`, String(value));
+  }
+  const text = value;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if ((code <= 0x20 && (!allowWhitespace || code !== 0x20)) || (code >= 0x7f && code <= 0x9f)) {
+      invalid(`a ${label} without controls`, text);
+    }
+  }
+}
+
+function validatePlainVariantRecord(value: object, label: string): void {
+  const prototype = Reflect.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) invalid(`a plain ${label}`, "invalid");
 }
 
 export function validateAuthorStyle(style: AuthorStyle, label: string): void {
@@ -342,10 +372,32 @@ export function validateEnvironment(environment: StyleEnvironment): void {
   validateDimension(environment.containerWidth, "container width");
   validateDimension(environment.containerHeight, "container height");
   if (environment.viewport !== undefined) {
+    if (
+      environment.viewport === null ||
+      typeof environment.viewport !== "object" ||
+      Array.isArray(environment.viewport)
+    ) {
+      invalid("a viewport measurement object", "invalid");
+    }
+    validatePlainVariantRecord(environment.viewport, "viewport measurement object");
+    if (typeof environment.viewport.width !== "number") {
+      invalid("a numeric viewport width", "invalid");
+    }
     validateDimension(environment.viewport.width, "viewport width");
     validateDimension(environment.viewport.height, "viewport height");
   }
   if (environment.container !== undefined) {
+    if (
+      environment.container === null ||
+      typeof environment.container !== "object" ||
+      Array.isArray(environment.container)
+    ) {
+      invalid("a container measurement object", "invalid");
+    }
+    validatePlainVariantRecord(environment.container, "container measurement object");
+    if (typeof environment.container.width !== "number") {
+      invalid("a numeric container width", "invalid");
+    }
     validateDimension(environment.container.width, "container width");
     validateDimension(environment.container.height, "container height");
     if (environment.container.name !== undefined) {
@@ -367,18 +419,9 @@ function validateDimension(value: number | undefined, label: string): void {
 
 function validateVariantEvidenceList(value: readonly string[] | undefined, label: string): void {
   if (value === undefined) return;
-  if (value.length > MAX_TOKEN_COUNT) limit(label, value.length);
-  for (const item of value) {
-    if (typeof item !== "string" || item.length === 0 || item.length > MAX_UTILITY_LENGTH) {
-      invalid(`bounded ${label}`, item);
-    }
-    for (let index = 0; index < item.length; index += 1) {
-      const code = item.charCodeAt(index);
-      if (code <= 0x20 || (code >= 0x7f && code <= 0x9f)) {
-        invalid(`bounded ${label} without controls`, item);
-      }
-    }
-  }
+  if (!Array.isArray(value)) invalid(`a bounded ${label} array`, "invalid");
+  if (value.length > MAX_VARIANT_COLLECTION) limit(label, value.length);
+  for (const item of value) validateVariantText(item, label, true);
 }
 
 function validateVariantBreakpointMap(
@@ -386,6 +429,10 @@ function validateVariantBreakpointMap(
   label: string,
 ): void {
   if (value === undefined) return;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    invalid(`a bounded ${label} map`, "invalid");
+  }
+  validatePlainVariantRecord(value, `${label} map`);
   if (Object.keys(value).length > MAX_TOKEN_COUNT) limit(label, Object.keys(value).length);
   for (const [name, breakpoint] of Object.entries(value)) {
     validateStyleConditionName(name, `${label} name`);

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   composeStyleVariants,
   compileStyle,
+  StyleCompiler,
   parseStyleUtilityToken,
   type StyleVariantContext,
 } from "../src/index.ts";
@@ -18,6 +19,14 @@ describe("Tailwind-style variant composition", () => {
       "[@supports(display:grid)]",
     ]);
     expect(parsed.canonical).toBe("md:dark:[@supports(display:grid)]:bg-accent");
+  });
+
+  it("exposes cascade-safe body and variant order for colon-bearing selectors", () => {
+    const parsed = parseStyleUtilityToken("dark:[&:nth-child(2)]:bg-accent");
+
+    expect(parsed.utility).toBe("bg-accent");
+    expect(parsed.variants.map((variant) => variant.raw)).toEqual(["dark", "[&:nth-child(2)]"]);
+    expect(parsed.canonical).toBe("dark:[&:nth-child(2)]:bg-accent");
   });
 
   it("composes responsive, dark, state, direction, open, and motion predicates", () => {
@@ -65,6 +74,47 @@ describe("Tailwind-style variant composition", () => {
     });
   });
 
+  it("requires measurements for responsive and container variants instead of generic conditions", () => {
+    const responsive = compileStyle({ utilities: "sm:bg-accent", conditions: ["sm"] });
+    const container = compileStyle({ utilities: "@sm:bg-accent", conditions: ["sm"] });
+
+    expect(responsive).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
+    });
+    expect(container).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
+    });
+  });
+
+  it("resolves named min/max breakpoints from the active maps and evaluates arbitrary container thresholds", () => {
+    const responsive = compileStyle({
+      utilities: "min-tablet:bg-accent max-wide:fg-accent",
+      environment: {
+        viewportWidth: 800,
+        breakpoints: { tablet: 640, wide: 900 },
+      },
+    });
+    const container = compileStyle({
+      utilities: "@[640px]:bg-accent @min-tablet:fg-accent @sm/sidebar:border-accent",
+      environment: {
+        containerWidth: 640,
+        container: { width: 640, name: "sidebar" },
+        containerBreakpoints: { tablet: 640 },
+      },
+    });
+
+    expect(responsive).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "dark-accent", foreground: "dark-accent" } } },
+    });
+    expect(container).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "dark-accent", border: "dark-accent" } } },
+    });
+  });
+
   it("evaluates terminal evidence for container, aria, data, supports, and relationships", () => {
     const result = compileStyle({
       utilities:
@@ -88,6 +138,51 @@ describe("Tailwind-style variant composition", () => {
         },
       },
     });
+  });
+
+  it("uses canonical ARIA booleans and data presence for local, group, and peer variants", () => {
+    const result = compileStyle({
+      utilities:
+        "bg-surface aria-checked:bg-accent data-state:fg-accent group-aria-checked:p-1 group-data-state:p-2 peer-aria-checked:gap-1 peer-data-state:gap-2",
+      state: {
+        aria: { checked: "true" },
+        data: { state: false },
+        group: { aria: { checked: "true" }, data: { state: false } },
+        peer: { aria: { checked: "true" }, data: { state: false } },
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        ir: {
+          layout: { padding: 2, gap: 2 },
+          paint: { background: "dark-accent", foreground: "dark-accent" },
+        },
+      },
+    });
+  });
+
+  it("keeps same-compiler cache keys distinct and canonical for non-finite or reordered inputs", () => {
+    const compiler = new StyleCompiler();
+    const nonFinite = compiler.compile({
+      utilities: "bg-accent",
+      environment: { viewportWidth: Number.NaN },
+    });
+    expect(nonFinite).toMatchObject({ ok: false, error: { code: "SYTUI_STYLE_INVALID_VALUE" } });
+    expect(compiler.cacheSize).toBe(0);
+
+    const first = compiler.compile({
+      utilities: "bg-accent",
+      environment: { viewportWidth: 640, viewportHeight: 24 },
+    });
+    const reordered = compiler.compile({
+      utilities: "bg-accent",
+      environment: { viewportHeight: 24, viewportWidth: 640 },
+    });
+    expect(first).toMatchObject({ ok: true });
+    expect(reordered).toMatchObject({ ok: true });
+    expect(compiler.cacheSize).toBe(1);
   });
 
   it("fails closed with an explicit unsupported result for relationship and arbitrary selectors", () => {

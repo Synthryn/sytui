@@ -1,21 +1,26 @@
 import { tokenizeCss } from "@sytui/spec";
 
 import type { ColorDepth, StyleEnvironment, StyleState, StyleVariantAttributes } from "./style.ts";
-import { StyleInputError, invalid, limit, validateUtilityToken } from "./style-validation.ts";
+import { invalid, limit, validateUtilityToken } from "./style-validation.ts";
+import { validateVariantContext } from "./style-variant-validation.ts";
+import {
+  DEFAULT_STYLE_BREAKPOINTS,
+  SIMPLE_VARIANT_KINDS,
+  STATE_VARIANTS,
+} from "./style-variant-tables.ts";
+import {
+  hasVariantValue,
+  invalidVariant,
+  stateValueKey,
+  variant,
+} from "./style-variant-primitives.ts";
+
+export { DEFAULT_STYLE_BREAKPOINTS } from "./style-variant-tables.ts";
 
 /** Maximum number of prefixes accepted on one utility. */
 export const MAX_STYLE_VARIANTS = 16;
 /** Maximum source length retained for one arbitrary selector/condition. */
 export const MAX_STYLE_ARBITRARY_VARIANT_LENGTH = 128;
-
-/** The bounded responsive breakpoints used when a viewport is available. */
-export const DEFAULT_STYLE_BREAKPOINTS: Readonly<Record<string, number>> = Object.freeze({
-  sm: 640,
-  md: 768,
-  lg: 1024,
-  xl: 1280,
-  "2xl": 1536,
-});
 
 export type StyleVariantKind =
   | "arbitrary"
@@ -76,6 +81,7 @@ export interface StyleVariantContext {
   readonly viewportHeight?: number;
   readonly containerWidth?: number;
   readonly containerHeight?: number;
+  readonly containerName?: string;
   readonly conditions?: ReadonlySet<string> | readonly string[];
   readonly supports?: ReadonlySet<string> | readonly string[];
   readonly arbitrary?: ReadonlySet<string> | readonly string[];
@@ -200,6 +206,14 @@ export function evaluateStyleVariant(
   parsed: ParsedStyleVariant,
   context: StyleVariantContext,
 ): StyleVariantEvaluation {
+  validateVariantContext(context);
+  return evaluateStyleVariantUnchecked(parsed, context);
+}
+
+function evaluateStyleVariantUnchecked(
+  parsed: ParsedStyleVariant,
+  context: StyleVariantContext,
+): StyleVariantEvaluation {
   const inactive = (reason: string): StyleVariantEvaluation =>
     Object.freeze({ variant: parsed, status: "inactive", reason });
   const unsupported = (reason: string): StyleVariantEvaluation =>
@@ -222,24 +236,15 @@ export function evaluateStyleVariant(
       return evaluateBreakpoint(
         parsed,
         context.viewportWidth,
-        context.breakpoints ?? DEFAULT_STYLE_BREAKPOINTS,
-        context.conditions,
+        { ...DEFAULT_STYLE_BREAKPOINTS, ...context.breakpoints },
         active,
         inactive,
         unsupported,
       );
     case "container":
-      return evaluateBreakpoint(
-        parsed,
-        context.containerWidth,
-        context.containerBreakpoints ?? context.breakpoints ?? DEFAULT_STYLE_BREAKPOINTS,
-        context.conditions,
-        active,
-        inactive,
-        unsupported,
-      );
+      return evaluateContainer(parsed, context, active, inactive, unsupported);
     case "condition":
-      return hasValue(context.conditions, parsed.name)
+      return hasVariantValue(context.conditions, parsed.name)
         ? active()
         : inactive("named condition is inactive");
     case "group":
@@ -249,7 +254,7 @@ export function evaluateStyleVariant(
     case "has":
       return context.has === undefined
         ? unsupported("has relationship evidence is unavailable")
-        : hasValue(context.has, parsed.value ?? "*")
+        : hasVariantValue(context.has, parsed.value ?? "*")
           ? active()
           : inactive("has relationship is inactive");
     case "aria":
@@ -257,13 +262,13 @@ export function evaluateStyleVariant(
     case "data":
       return evaluateAttribute(parsed, context.data, "data", active, inactive, unsupported);
     case "supports":
-      return parsed.value !== null && hasValue(context.supports, parsed.value)
+      return parsed.value !== null && hasVariantValue(context.supports, parsed.value)
         ? active()
         : context.supports === undefined
           ? unsupported("feature-support evidence is unavailable")
           : inactive("feature condition is unsupported by the active profile");
     case "arbitrary":
-      return parsed.value !== null && hasValue(context.arbitrary, parsed.value)
+      return parsed.value !== null && hasVariantValue(context.arbitrary, parsed.value)
         ? active()
         : unsupported("arbitrary selectors are not evaluated by the cell runtime");
   }
@@ -274,6 +279,7 @@ export function composeStyleVariants(
   utility: ParsedStyleUtility | readonly string[],
   context: StyleVariantContext,
 ): StyleVariantComposition {
+  validateVariantContext(context);
   const parsed = isParsedStyleUtility(utility)
     ? utility
     : parseStyleUtilityToken(`__variant__:${utility.join(":")}`);
@@ -283,7 +289,7 @@ export function composeStyleVariants(
   const stateEvaluations = new Map<ParsedStyleVariant, StyleVariantEvaluation>();
   for (const current of parsed.variants) {
     if (current.kind !== "state") continue;
-    const evaluation = evaluateStyleVariant(current, context);
+    const evaluation = evaluateStyleVariantUnchecked(current, context);
     if (evaluation.status !== "active") {
       return Object.freeze({
         utility: parsed,
@@ -294,7 +300,8 @@ export function composeStyleVariants(
     stateEvaluations.set(current, evaluation);
   }
   for (const current of parsed.variants) {
-    const evaluation = stateEvaluations.get(current) ?? evaluateStyleVariant(current, context);
+    const evaluation =
+      stateEvaluations.get(current) ?? evaluateStyleVariantUnchecked(current, context);
     evaluations.push(evaluation);
     if (evaluation.status !== "active") {
       return Object.freeze({
@@ -344,6 +351,7 @@ export function styleVariantContext(
     viewportHeight: environment.viewportHeight ?? environment.viewport?.height,
     containerWidth: environment.containerWidth ?? environment.container?.width,
     containerHeight: environment.containerHeight ?? environment.container?.height,
+    containerName: environment.container?.name,
     conditions,
     supports: environment.supports,
     arbitrary: environment.arbitrary,
@@ -420,7 +428,7 @@ function parseResponsive(prefix: string): ParsedStyleVariant | null {
   const named = /^(min|max)-([A-Za-z0-9]+)$/u.exec(prefix);
   if (named !== null) {
     const value = named[2];
-    if (value !== undefined && Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, value)) {
+    if (value !== undefined && /^[A-Za-z0-9_-]{1,127}$/u.test(value)) {
       return variant(prefix, "responsive", `${named[1]}:${value}`, null);
     }
     invalidVariant(prefix);
@@ -435,7 +443,13 @@ function parseResponsive(prefix: string): ParsedStyleVariant | null {
 
 function parseContainer(prefix: string): ParsedStyleVariant | null {
   if (!prefix.startsWith("@")) return null;
-  const body = prefix.slice(1);
+  const rawBody = prefix.slice(1);
+  const separator = rawBody.indexOf("/");
+  const body = separator < 0 ? rawBody : rawBody.slice(0, separator);
+  const containerName = separator < 0 ? null : rawBody.slice(separator + 1);
+  if (containerName !== null && !/^[A-Za-z0-9_.-]{1,127}$/u.test(containerName)) {
+    invalidVariant(prefix);
+  }
   if (
     body === "container" ||
     body.startsWith("min-") ||
@@ -443,10 +457,10 @@ function parseContainer(prefix: string): ParsedStyleVariant | null {
     body.startsWith("[")
   ) {
     const value = body === "container" ? "*" : parseContainerPayload(body, prefix);
-    return variant(prefix, "container", value, null);
+    return variant(prefix, "container", value, containerName);
   }
   if (Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, body)) {
-    return variant(prefix, "container", body, null);
+    return variant(prefix, "container", body, containerName);
   }
   return null;
 }
@@ -455,7 +469,7 @@ function parseAtVariant(prefix: string): ParsedStyleVariant {
   const body = prefix.slice(1);
   const container = parseContainer(prefix);
   if (container !== null) return container;
-  if (body.length === 0 || body.includes(":")) invalidVariant(prefix);
+  if (body.length === 0 || body.includes(":") || body.includes("/")) invalidVariant(prefix);
   if (!/^[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$/u.test(body)) {
     invalid("a safe theme condition name", body);
   }
@@ -523,7 +537,7 @@ function parseContainerPayload(payload: string, prefix: string): string {
     parseBreakpointReference(normalized, prefix);
     return `${match[1]}:${normalized}`;
   }
-  if (Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, payload)) return payload;
+  if (/^[A-Za-z0-9_-]{1,127}$/u.test(payload)) return payload;
   invalidVariant(prefix);
 }
 
@@ -537,10 +551,12 @@ function parseBreakpointValue(value: string, prefix: string): number {
   return pixels;
 }
 
-function parseBreakpointReference(value: string, prefix: string): number {
-  return Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, value)
-    ? (DEFAULT_STYLE_BREAKPOINTS[value] ?? invalidVariant(prefix))
-    : parseBreakpointValue(value, prefix);
+function parseBreakpointReference(value: string, prefix: string): number | null {
+  if (Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, value)) {
+    return DEFAULT_STYLE_BREAKPOINTS[value] ?? invalidVariant(prefix);
+  }
+  if (/^[A-Za-z0-9_-]{1,127}$/u.test(value)) return null;
+  return parseBreakpointValue(value, prefix);
 }
 
 function validateArbitraryCss(value: string, prefix: string): void {
@@ -635,12 +651,10 @@ function evaluateBreakpoint(
   parsed: ParsedStyleVariant,
   width: number | undefined,
   breakpoints: Readonly<Record<string, number>>,
-  conditions: ReadonlySet<string> | readonly string[] | undefined,
   active: () => StyleVariantEvaluation,
   inactive: (reason: string) => StyleVariantEvaluation,
   unsupported: (reason: string) => StyleVariantEvaluation,
 ): StyleVariantEvaluation {
-  if (hasValue(conditions, parsed.raw) || hasValue(conditions, parsed.name)) return active();
   if (width === undefined) return unsupported("responsive measurement is unavailable");
   const breakpoint = breakpointValue(parsed, breakpoints);
   if (breakpoint === null) return unsupported("responsive breakpoint is unavailable");
@@ -650,15 +664,53 @@ function evaluateBreakpoint(
     : inactive("responsive breakpoint is inactive");
 }
 
+function evaluateContainer(
+  parsed: ParsedStyleVariant,
+  context: StyleVariantContext,
+  active: () => StyleVariantEvaluation,
+  inactive: (reason: string) => StyleVariantEvaluation,
+  unsupported: (reason: string) => StyleVariantEvaluation,
+): StyleVariantEvaluation {
+  if (parsed.value !== null) {
+    if (context.containerName === undefined) {
+      return unsupported("named container evidence is unavailable");
+    }
+    if (context.containerName !== parsed.value) {
+      return inactive("named container does not match");
+    }
+  }
+  return evaluateBreakpoint(
+    parsed,
+    context.containerWidth,
+    {
+      ...DEFAULT_STYLE_BREAKPOINTS,
+      ...context.breakpoints,
+      ...context.containerBreakpoints,
+    },
+    active,
+    inactive,
+    unsupported,
+  );
+}
+
 function breakpointValue(
   parsed: ParsedStyleVariant,
   breakpoints: Readonly<Record<string, number>>,
 ): number | null {
   if (parsed.name.startsWith("min:") || parsed.name.startsWith("max:")) {
     const value = parsed.name.slice(parsed.name.indexOf(":") + 1);
-    return parseBreakpointReference(value, parsed.raw);
+    if (breakpoints[value] !== undefined) return breakpoints[value];
+    if (Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, value)) {
+      return DEFAULT_STYLE_BREAKPOINTS[value] ?? null;
+    }
+    return /^-?\d+(?:\.\d+)?(?:px|rem|em)?$/u.test(value)
+      ? parseBreakpointValue(value, parsed.raw)
+      : null;
   }
-  return breakpoints[parsed.name] ?? null;
+  if (breakpoints[parsed.name] !== undefined) return breakpoints[parsed.name];
+  return /^-?\d+(?:\.\d+)?(?:px|rem|em)?$/u.test(parsed.name)
+    ? parseBreakpointValue(parsed.name, parsed.raw)
+    : null;
 }
 
 function evaluateRelationship(
@@ -677,18 +729,17 @@ function evaluateRelationship(
     const attributeKind = parsed.value.slice(0, separator);
     const attribute = parsed.value.slice(separator + 1);
     const [name, expected] = splitAttributePredicate(attribute);
-    const values = attributeKind === "aria" ? relationship.aria : relationship.data;
+    const kind = attributeKind === "aria" ? "aria" : "data";
+    const values = kind === "aria" ? relationship.aria : relationship.data;
     if (name === null) {
-      return values?.[attribute] === true
-        ? active()
-        : inactive(`${parsed.kind} attribute is inactive`);
+      return evaluateAttributeValue(values, attribute, null, kind, active, inactive);
     }
-    return evaluateAttributeValue(values, name, expected, active, inactive);
+    return evaluateAttributeValue(values, name, expected, kind, active, inactive);
   }
   const [attribute, expected] = splitAttributePredicate(parsed.value ?? "");
   if (attribute !== null) {
     const values = relationship.aria ?? relationship.data;
-    return evaluateAttributeValue(values, attribute, expected, active, inactive);
+    return evaluateAttributeValue(values, attribute, expected, "data", active, inactive);
   }
   return relationship.state?.[parsed.value ?? ""] === true
     ? active()
@@ -707,25 +758,26 @@ function evaluateAttribute(
   if (parsed.value === "*") return active();
   const [name, expected] = splitAttributePredicate(parsed.value ?? "");
   if (name === null) {
-    return attributes[parsed.value ?? ""] === true
-      ? active()
-      : inactive(`${kind} attribute is inactive`);
+    return evaluateAttributeValue(attributes, parsed.value ?? "", null, kind, active, inactive);
   }
-  return evaluateAttributeValue(attributes, name, expected, active, inactive);
+  return evaluateAttributeValue(attributes, name, expected, kind, active, inactive);
 }
 
 function evaluateAttributeValue(
   attributes: StyleVariantAttributes | undefined,
   name: string,
   expected: string | null,
+  kind: "aria" | "data",
   active: () => StyleVariantEvaluation,
   inactive: (reason: string) => StyleVariantEvaluation,
 ): StyleVariantEvaluation {
   if (attributes === undefined) return inactive("attribute is absent");
   const value = attributes[name];
   if (value === undefined) return inactive("attribute is absent");
-  if (expected === null)
+  if (expected === null) {
+    if (kind === "data") return active();
     return value === true || value === "true" ? active() : inactive("attribute is false");
+  }
   return String(value) === expected ? active() : inactive("attribute value does not match");
 }
 
@@ -737,85 +789,6 @@ function splitAttributePredicate(value: string): [string | null, string | null] 
   return name.length > 0 && expected.length > 0 ? [name, expected] : [null, null];
 }
 
-function hasValue(
-  values: ReadonlySet<string> | readonly string[] | undefined,
-  value: string,
-): boolean {
-  if (values instanceof Set) return values.has(value);
-  return Array.isArray(values) ? values.includes(value) : false;
-}
-
 function isStateVariant(prefix: string): boolean {
   return STATE_VARIANTS.has(prefix);
-}
-
-function stateValueKey(name: string): string {
-  return name.replace(/-([a-z])/gu, (_match, letter: string) => letter.toUpperCase());
-}
-
-const STATE_VARIANTS = new Set([
-  "hover",
-  "focus",
-  "focus-visible",
-  "focus-within",
-  "active",
-  "selected",
-  "visited",
-  "target",
-  "first",
-  "last",
-  "only",
-  "odd",
-  "even",
-  "first-of-type",
-  "last-of-type",
-  "only-of-type",
-  "empty",
-  "disabled",
-  "enabled",
-  "checked",
-  "indeterminate",
-  "default",
-  "required",
-  "valid",
-  "invalid",
-  "in-range",
-  "out-of-range",
-  "placeholder-shown",
-  "autofill",
-  "read-only",
-  "open",
-]);
-
-const SIMPLE_VARIANT_KINDS = new Map<string, StyleVariantKind>([
-  ["dark", "dark"],
-  ["rtl", "direction"],
-  ["ltr", "direction"],
-  ["motion-safe", "motion"],
-  ["motion-reduce", "motion"],
-  ["reduced-motion", "motion"],
-  ["mono", "capability"],
-  ["ansi16", "capability"],
-  ["ansi256", "capability"],
-  ["truecolor", "capability"],
-  ["mouse", "capability"],
-]);
-
-function variant(
-  raw: string,
-  kind: StyleVariantKind,
-  name: string,
-  value: string | null,
-  selector: string | null = null,
-): ParsedStyleVariant {
-  return Object.freeze({ raw, kind, name, value, selector });
-}
-
-function invalidVariant(value: string): never {
-  throw new StyleInputError(
-    "SYTUI_BOUNDARY_MALFORMED_VALUE",
-    "a valid style variant prefix",
-    value,
-    "repair the variant selector or condition and retry",
-  );
 }
