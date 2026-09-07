@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+
+import { DEFAULT_THEME } from "../src/style-theme.ts";
+import {
+  applyTransformUtility,
+  MAX_TRANSFORM_VALUE_BYTES,
+  TRANSFORM_UNSUPPORTED_REASON,
+  TRANSFORM_UNSUPPORTED_REMEDY,
+  validateTransformUtility,
+} from "../src/style-utility-transform.ts";
+import { createMutableStyle } from "../src/style-utilities.ts";
+import { StyleInputError } from "../src/style-validation.ts";
+
+const CANONICAL_TRANSFORM_UTILITIES = [
+  "origin-center",
+  "origin-top-right",
+  "origin-[25%_75%]",
+  "perspective-origin-bottom-left",
+  "perspective-origin-[50%_25%]",
+  "perspective-none",
+  "perspective-dramatic",
+  "perspective-[640px]",
+  "translate-none",
+  "translate-full",
+  "-translate-full",
+  "translate-x-full",
+  "-translate-x-full",
+  "translate-y-full",
+  "-translate-y-full",
+  "translate-3d",
+  "translate-4",
+  "-translate-1/2",
+  "translate-x-4",
+  "-translate-y-[12px]",
+  "translate-z-2",
+  "scale-none",
+  "scale-3d",
+  "scale-125",
+  "-scale-75",
+  "scale-x-110",
+  "-scale-y-[1.25]",
+  "scale-z-90",
+  "rotate-none",
+  "rotate-45",
+  "-rotate-[1_2_3_45deg]",
+  "rotate-x-12",
+  "-rotate-y-90",
+  "rotate-z-180",
+  "skew-6",
+  "-skew-[3deg]",
+  "skew-x-12",
+  "-skew-y-3",
+  "transform",
+  "transform-[matrix(1,0,0,1,0,0)]",
+  "transform-cpu",
+  "transform-gpu",
+  "transform-none",
+  "zoom-125",
+  "zoom-[1.25]",
+  "transform-flat",
+  "transform-3d",
+  "transform-content",
+  "transform-border",
+  "transform-fill",
+  "transform-stroke",
+  "transform-view",
+  "backface-visible",
+  "backface-hidden",
+] as const;
+
+describe("transform utility family", () => {
+  it.each(CANONICAL_TRANSFORM_UTILITIES)("recognizes canonical token %s", (utility) => {
+    expect(validateTransformUtility(utility, DEFAULT_THEME)).toBe(true);
+  });
+
+  it("does not claim unrelated utilities", () => {
+    expect(validateTransformUtility("gap-2", DEFAULT_THEME)).toBe(false);
+    expect(validateTransformUtility("transforming", DEFAULT_THEME)).toBe(false);
+    expect(validateTransformUtility("-transform-none", DEFAULT_THEME)).toBe(false);
+  });
+
+  it("bounds malformed and oversized arbitrary values", () => {
+    expect(() => validateTransformUtility("translate-[unclosed", DEFAULT_THEME)).toThrow(
+      StyleInputError,
+    );
+    expect(() => validateTransformUtility("scale-[]", DEFAULT_THEME)).toThrow(StyleInputError);
+    expect(() =>
+      validateTransformUtility(`rotate-[${"x".repeat(MAX_TRANSFORM_VALUE_BYTES)}]`, DEFAULT_THEME),
+    ).toThrow(StyleInputError);
+  });
+
+  it("fails closed with one stable unsupported diagnostic", () => {
+    const target = createMutableStyle();
+    let thrown: unknown;
+    try {
+      applyTransformUtility(target, "rotate-45");
+    } catch (error: unknown) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(StyleInputError);
+    expect(thrown).toMatchObject({
+      code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      expected: "a typed StyleIR transform field",
+      received: `rotate: rotate-45; ${TRANSFORM_UNSUPPORTED_REASON}`,
+      remedy: TRANSFORM_UNSUPPORTED_REMEDY,
+    });
+  });
+});
