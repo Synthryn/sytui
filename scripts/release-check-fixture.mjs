@@ -138,6 +138,28 @@ export function writeMinimalReleaseFixture() {
   );
   mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
   for (const file of [
+    "tailwind-compat.json",
+    "tailwind-compat.schema.json",
+    "tailwind-compatibility-contract.json",
+    "tailwind-compatibility-revision-ledger.json",
+    "tailwind-terminal-mapping.json",
+    "tailwind-compat-tailwind-build.html",
+    "tailwind-compat-tailwind-docs.html",
+    "tailwind-compat-tailwind-responsive.html",
+    "tailwind-compat-tailwind-states.html",
+    "tailwind-compat-tailwind-theme.css",
+    "tailwind-compat-tailwind-utilities.ts",
+    "tailwind-compat-tailwind-variants.ts",
+  ]) {
+    const target = join(fixture, "spec", file);
+    mkdirSync(join(target, ".."), { recursive: true });
+    cpSync(join(ROOT, "spec", file), target);
+  }
+  cpSync(
+    join(ROOT, "spec/sytui/styleir-layout-catalog.json"),
+    join(fixture, "spec/sytui/styleir-layout-catalog.json"),
+  );
+  for (const file of [
     "manifest.json",
     "manifest-0.1.json",
     "manifest-0.2.json",

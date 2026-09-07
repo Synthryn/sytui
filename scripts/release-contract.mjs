@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { assertTailwindCompatibilityContract } from "./tailwind-compatibility-contract.mjs";
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const REVISION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
@@ -600,6 +601,7 @@ export function assertReleaseSpecContracts(root, metadata) {
     throw new Error("release native manifest is bound to a different core revision");
   }
   const child = assertChildVtSurfaceManifestContract(root, metadata.childVtSurfaceContract);
+  assertTailwindCompatibilityContract(root, metadata);
   return Object.freeze({ core, native, child });
 }
 

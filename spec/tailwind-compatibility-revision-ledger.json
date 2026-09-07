@@ -1,0 +1,12 @@
+{
+  "ledgerRevision": "0.1",
+  "hashAlgorithm": "sha256",
+  "entries": [
+    {
+      "contractId": "sytui.tailwind.compatibility",
+      "revision": "0.1",
+      "manifest": "spec/tailwind-compatibility-contract.json",
+      "manifestDigest": "581b08ff1dc54dcfbfbb4bc1f384cf46785309908f189b547aac820aa7f75c0a"
+    }
+  ]
+}
