@@ -18,6 +18,7 @@ import {
 import {
   createStyleCompiler,
   type StyleCompiler,
+  type StyleCompilation,
   type StyleEnvironment,
   type StyleState,
   type StyleStateSnapshot,
@@ -29,7 +30,12 @@ import type { InputSelection } from "./input-selection.ts";
 import { resolveViewportElement } from "./elements.ts";
 import { customPaintSemanticSource } from "./custom-paint.ts";
 import { primitiveKind } from "./semantic-primitive-kind.ts";
-import { compileUIStyle, type UIElement, type UIPropValue, type RenderContext } from "./types.ts";
+import {
+  compileUIStyleCompilation,
+  type UIElement,
+  type UIPropValue,
+  type RenderContext,
+} from "./types.ts";
 import { nativeElementForDraft, nativeElementForHostIdentity } from "./semantic-native.ts";
 import { inputNodeIdsFor } from "./semantic-inputs.ts";
 import {
@@ -102,6 +108,11 @@ interface ProjectionState {
   readonly styleState: StyleStateSnapshot | undefined;
   readonly targetIdentities: Map<string, string>;
   readonly syntheticNodeIds: Set<string>;
+}
+
+interface DeclaredStyleResolution {
+  readonly style: DeclaredStyle;
+  readonly richPaint?: StyleCompilation["richPaint"];
 }
 
 const DEFAULT_STYLE: DeclaredStyle = Object.freeze({
@@ -313,18 +324,19 @@ function walkElement(
   const focusWithin =
     focused || children.some((childId) => state.focusedSubtrees.get(childId) === true);
   state.focusedSubtrees.set(id, focusWithin);
+  const resolvedStyle = declaredStyle(
+    element.props.style,
+    element.props.className,
+    id,
+    state,
+    focused,
+    focusWithin,
+    element,
+  );
   draft.node = Object.freeze({
     ...draft.node,
     children: Object.freeze(children),
-    style: declaredStyle(
-      element.props.style,
-      element.props.className,
-      id,
-      state,
-      focused,
-      focusWithin,
-      element,
-    ),
+    style: resolvedStyle.style,
   });
   draft.nativeElement = nativeElementForDraft(
     element,
@@ -334,6 +346,7 @@ function walkElement(
     hostIdentity,
     // Preserve generated focus only when no focus context was supplied.
     state.options.focusedNodeId === undefined ? undefined : focused,
+    resolvedStyle.richPaint,
   );
   return id;
 }
@@ -554,8 +567,8 @@ function declaredStyle(
   focused: boolean,
   focusWithin: boolean,
   element: UIElement,
-): DeclaredStyle {
-  const baseline = compileUIStyle(
+): DeclaredStyleResolution {
+  const baseline = compileUIStyleCompilation(
     value,
     state.styleCompiler,
     state.options.styleEnvironment,
@@ -568,7 +581,7 @@ function declaredStyle(
   const styleState: StyleState = Object.freeze({
     active: committed?.active ?? false,
     disabled:
-      (baseline?.interaction.disabled ?? false) ||
+      (baseline?.style.interaction.disabled ?? false) ||
       (semanticDisabled ?? false) ||
       (element.kind !== "overlay" && (committed?.disabled ?? false)),
     focus: committed?.focus ?? (state.focusedNodeId === null ? false : focused),
@@ -577,21 +590,27 @@ function declaredStyle(
     selected: semanticSelected ?? committed?.selected ?? false,
   });
   if (!hasStatefulStyle(styleState)) {
-    return baseline ?? DEFAULT_STYLE;
+    return {
+      style: baseline?.style ?? DEFAULT_STYLE,
+      ...(baseline === undefined ? {} : { richPaint: baseline.richPaint }),
+    };
   }
-  const resolved =
-    compileUIStyle(
-      value,
-      state.styleCompiler,
-      state.options.styleEnvironment,
-      styleState,
-      className,
-    ) ?? DEFAULT_STYLE;
-  if (!styleState.disabled) return resolved;
-  return Object.freeze({
-    ...resolved,
-    interaction: Object.freeze({ ...resolved.interaction, disabled: true }),
-  });
+  const resolved = compileUIStyleCompilation(
+    value,
+    state.styleCompiler,
+    state.options.styleEnvironment,
+    styleState,
+    className,
+  );
+  if (resolved === undefined) return { style: DEFAULT_STYLE };
+  if (!styleState.disabled) return { style: resolved.style, richPaint: resolved.richPaint };
+  return {
+    style: Object.freeze({
+      ...resolved.style,
+      interaction: Object.freeze({ ...resolved.style.interaction, disabled: true }),
+    }),
+    richPaint: resolved.richPaint,
+  };
 }
 
 function hasStatefulStyle(state: StyleState): boolean {

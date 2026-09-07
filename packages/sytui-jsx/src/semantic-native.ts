@@ -7,6 +7,7 @@ import {
   type ResolvedStyleEnvironment,
   type ResolvedTheme,
   type StyleEnvironment,
+  type StyleRichPaintIR,
   type StyleTheme,
 } from "@sytui/core";
 import type { DeclaredStyle, PrimitiveProps } from "@sytui/spec";
@@ -562,6 +563,7 @@ export function nativeElementForDraft(
   drafts: ReadonlyMap<string, SemanticNativeDraft>,
   hostIdentity: string,
   focused?: boolean,
+  richPaint?: StyleRichPaintIR,
 ): UIElement {
   const children = element.children.map((child, index) => {
     const childIdentity = childHostIdentity(hostIdentity, child, index);
@@ -612,7 +614,7 @@ export function nativeElementForDraft(
       resolvedProps.overlay = true;
       break;
   }
-  resolvedProps.style = styleForNative(style);
+  resolvedProps.style = styleForNative(style, richPaint);
   const nativeElement = Object.freeze({
     ...element,
     props: Object.freeze(resolvedProps),
@@ -751,7 +753,39 @@ function utf8Offset(value: string, offset: number): number {
   return byteOffset;
 }
 
-function styleForNative(style: DeclaredStyle): UIPropValue {
+function styleForNative(style: DeclaredStyle, richPaint?: StyleRichPaintIR): UIPropValue {
+  const paint = {
+    foreground: style.paint.foreground,
+    background: style.paint.background,
+    emphasis: Object.freeze([...style.paint.emphasis]),
+    ...(richPaint === undefined
+      ? {}
+      : {
+          ...(richPaint.border === null ? {} : { border: richPaint.border }),
+          radius: richPaint.radius,
+          opacity: Math.round(richPaint.opacity * 255),
+          ...(richPaint.gradient === null
+            ? {}
+            : {
+                gradient: richPaint.gradient.stops
+                  .map((stop) => `${String(stop.position)}:${stop.color}`)
+                  .join(";"),
+              }),
+          ...(richPaint.shadow === null
+            ? {}
+            : {
+                shadow: [
+                  richPaint.shadow.offset.x,
+                  richPaint.shadow.offset.y,
+                  richPaint.shadow.blurRadius,
+                  richPaint.shadow.spread,
+                  richPaint.shadow.color,
+                ]
+                  .map(String)
+                  .join(","),
+              }),
+        }),
+  };
   return Object.freeze({
     layout: Object.freeze({
       direction: style.layout.direction,
@@ -764,11 +798,7 @@ function styleForNative(style: DeclaredStyle): UIPropValue {
       overflowY: style.layout.overflowY,
       scrollbarWidth: style.layout.scrollbarWidth,
     }),
-    paint: Object.freeze({
-      foreground: style.paint.foreground,
-      background: style.paint.background,
-      emphasis: Object.freeze([...style.paint.emphasis]),
-    }),
+    paint: Object.freeze(paint),
     interaction: Object.freeze({
       disabled: style.interaction.disabled,
       focusable: style.interaction.focusable,

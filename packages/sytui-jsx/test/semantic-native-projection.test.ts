@@ -165,6 +165,46 @@ describe("semantic native projection", () => {
     });
   });
 
+  it("retains rich paint in the native root for the compositor", () => {
+    const projected = project(
+      View({
+        style: {
+          layout: { width: { kind: "cells", value: 6 }, height: { kind: "cells", value: 3 } },
+          paint: {
+            background: "black",
+            border: "cyan",
+            gradient: {
+              stops: [
+                { color: "surface", position: 0 },
+                { color: "accent", position: 10_000 },
+              ],
+            },
+            opacity: 0.5,
+            radius: 2,
+            shadow: {
+              blurRadius: 2,
+              color: "black",
+              offset: { x: 1, y: 1 },
+              spread: 1,
+            },
+          },
+        },
+        children: Text({ text: "rich" }),
+      }),
+    );
+
+    expect(projected.nativeRoot.props.style).toMatchObject({
+      paint: {
+        background: "black",
+        border: "cyan",
+        gradient: "0:black;10000:cyan",
+        opacity: 128,
+        radius: 2,
+        shadow: "1,1,2,1,black",
+      },
+    });
+  });
+
   it("shares responsive input and resolved state style with native output", () => {
     const projected = project(
       View({
