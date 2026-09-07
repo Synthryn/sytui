@@ -517,6 +517,7 @@ export type {
 export {
   composeStyleVariants,
   DEFAULT_STYLE_BREAKPOINTS,
+  DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
   evaluateStyleVariant,
   evaluateStyleVariants,
   MAX_STYLE_ARBITRARY_VARIANT_LENGTH,
@@ -526,6 +527,7 @@ export {
   parseStyleVariant,
   parseStyleVariantChain,
   splitStyleUtilityToken,
+  styleVariantCascadeOrder,
   styleVariantContext,
 } from "./style-variants.ts";
 export {

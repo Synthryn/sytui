@@ -74,6 +74,8 @@ export interface StyleVariantRelationship {
   readonly state?: Readonly<Record<string, boolean>>;
   readonly aria?: StyleVariantAttributes;
   readonly data?: StyleVariantAttributes;
+  /** Selector witnesses retained by the relationship index. */
+  readonly selectors?: readonly string[];
 }
 
 /**
@@ -136,6 +138,10 @@ export type StyleUtilityVariantPrefix =
   | "checked"
   | "indeterminate"
   | "open"
+  | "optional"
+  | "user-valid"
+  | "user-invalid"
+  | "inert"
   | "group-hover"
   | "group-focus"
   | `group-${string}`
@@ -156,6 +162,35 @@ export type StyleUtilityVariantPrefix =
   | `aria-${string}`
   | `data-${string}`
   | `supports-[${string}]`
+  | `has-[${string}]`
+  | `not-${string}`
+  | `nth-${string}`
+  | `nth-last-${string}`
+  | `nth-of-type-${string}`
+  | `nth-last-of-type-${string}`
+  | `in-${string}`
+  | "*"
+  | "**"
+  | "any-pointer-coarse"
+  | "any-pointer-fine"
+  | "any-pointer-none"
+  | "contrast-less"
+  | "contrast-more"
+  | "forced-colors"
+  | "inverted-colors"
+  | "landscape"
+  | "noscript"
+  | "orientation"
+  | "pointer-coarse"
+  | "pointer-fine"
+  | "pointer-none"
+  | "portrait"
+  | "prefers-color-scheme"
+  | "prefers-contrast"
+  | "prefers-reduced-motion"
+  | "print"
+  | "scripting"
+  | "starting"
   | `[${string}]`
   | "mono"
   | "ansi16"
@@ -275,6 +310,10 @@ export interface StyleState {
   readonly autofill?: boolean;
   readonly readOnly?: boolean;
   readonly open?: boolean;
+  readonly optional?: boolean;
+  readonly userValid?: boolean;
+  readonly userInvalid?: boolean;
+  readonly inert?: boolean;
   readonly group?: StyleVariantRelationship;
   readonly peer?: StyleVariantRelationship;
   readonly has?: readonly string[];

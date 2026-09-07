@@ -438,6 +438,9 @@ fn dependency_for_prefix(catalog: &StyleCatalog, prefix: &str, dependencies: &mu
 }
 
 fn pattern_matches(pattern: &str, value: &str) -> bool {
+    if pattern == "@<viewport-condition>" && value.starts_with('@') {
+        return false;
+    }
     let Some(open) = pattern.find('<') else { return false };
     let Some(close_offset) = pattern[open..].find('>') else { return false };
     let close = open + close_offset;
@@ -1295,9 +1298,9 @@ mod tests {
         assert_eq!(cache.stats().hits, 1);
 
         let responsive = StyleCacheContext::new().with_viewport_generation(1);
-        cache.program("@sm:text-red", &theme, responsive).expect("responsive");
+        cache.program("sm:text-red", &theme, responsive).expect("responsive");
         let changed = responsive.with_viewport_generation(2);
-        cache.program("@sm:text-red", &theme, changed).expect("changed");
+        cache.program("sm:text-red", &theme, changed).expect("changed");
         assert_eq!(cache.stats().misses, 3);
     }
 
@@ -1311,12 +1314,12 @@ mod tests {
             .with_relationship(target, 1);
         cache
             .program("group-hover:text-red", &theme, first)
-            .expect_err("unsupported relation remains fail closed");
+            .expect("group relation remains tied to its relationship context");
         let relation_source = "hover:text-red";
         cache.program(relation_source, &theme, first).expect("state");
         let other_target = StyleCacheContext::new().with_relationship(relationship_target(5, 1), 2);
         cache.program(relation_source, &theme, other_target).expect("other");
-        assert_eq!(cache.invalidate_context(first.with_relationship(target, 2)), 0);
+        assert_eq!(cache.invalidate_context(first.with_relationship(target, 2)), 1);
         assert_eq!(
             cache.invalidate_context(
                 first.with_state(StyleCacheNodeIdentity::new(4, 1), 2).with_relationship(target, 1),

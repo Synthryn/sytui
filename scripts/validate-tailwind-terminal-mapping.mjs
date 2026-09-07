@@ -223,8 +223,8 @@ function variantMatchesPattern(pattern, value) {
 
 function variantPatternAllowed(contract, source) {
   // Tailwind's `@...` forms are container variants unless the inventory
-  // explicitly identifies the source as a responsive condition.
-  return contract.prefix !== "@<viewport-condition>" || source.kind === "responsive";
+  // explicitly identifies a non-@ source as a responsive condition.
+  return contract.prefix !== "@<viewport-condition>" || !source.name.startsWith("@");
 }
 
 export function matchVariantCatalogVariant(source, catalogVariants) {
@@ -458,11 +458,13 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
       requireDiagnostic(errors, mapping.diagnostic, mapping.classification, `${path}.diagnostic`);
       validateRouteForClassification(errors, mapping.classification, mapping.route, path);
       if (expected.supported) {
-        const property = catalogEntries.get(expected.property);
-        if (!property) {
-          errors.push(`${path} references a missing StyleIR variant property`);
-        } else if (expected.catalogPrefix !== "disabled" && property.access !== "context-only") {
-          errors.push(`${path} targets an authorable StyleIR property from a supported variant`);
+        if (expected.property !== null) {
+          const property = catalogEntries.get(expected.property);
+          if (!property) {
+            errors.push(`${path} references a missing StyleIR variant property`);
+          } else if (expected.catalogPrefix !== "disabled" && property.access !== "context-only") {
+            errors.push(`${path} targets an authorable StyleIR property from a supported variant`);
+          }
         }
       }
     }

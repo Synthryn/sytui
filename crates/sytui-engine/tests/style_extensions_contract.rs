@@ -66,9 +66,7 @@ fn inactive_or_unsupported_variants_still_validate_their_body() {
     let unsupported = StyleVariantDefinition::alias("future", "group-hover");
     let mut extensions = initial_extensions;
     extensions.register_variant(unsupported).expect("definition");
-    let error = compile_style_source_with_extensions(catalog(), &extensions, "future:bg-red")
-        .expect_err("unsupported source");
-    assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant);
+    assert!(compile_style_source_with_extensions(catalog(), &extensions, "future:bg-red").is_ok());
 }
 
 #[test]

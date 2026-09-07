@@ -5,10 +5,14 @@ import { invalid, limit, validateUtilityToken } from "./style-validation.ts";
 import { validateVariantContext } from "./style-variant-validation.ts";
 import {
   DEFAULT_STYLE_BREAKPOINTS,
+  DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
   PSEUDO_VARIANT_REASONS,
   PSEUDO_VARIANTS,
   SIMPLE_VARIANT_KINDS,
   STATE_VARIANTS,
+  TAILWIND_VARIANT_CASCADE_ORDER,
+  UNSUPPORTED_VARIANT_NAMES,
+  UNSUPPORTED_VARIANT_REASON,
 } from "./style-variant-tables.ts";
 import {
   hasVariantValue,
@@ -17,7 +21,10 @@ import {
   variant,
 } from "./style-variant-primitives.ts";
 
-export { DEFAULT_STYLE_BREAKPOINTS } from "./style-variant-tables.ts";
+export {
+  DEFAULT_STYLE_BREAKPOINTS,
+  DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
+} from "./style-variant-tables.ts";
 
 /** Maximum number of prefixes accepted on one utility. */
 export const MAX_STYLE_VARIANTS = 16;
@@ -40,7 +47,8 @@ export type StyleVariantKind =
   | "pseudo"
   | "responsive"
   | "state"
-  | "supports";
+  | "supports"
+  | "unsupported";
 
 /** One validated Tailwind-like prefix. */
 export interface ParsedStyleVariant {
@@ -75,6 +83,7 @@ export interface StyleVariantRelationshipContext {
   readonly state?: Readonly<Record<string, boolean>>;
   readonly aria?: StyleVariantAttributes;
   readonly data?: StyleVariantAttributes;
+  readonly selectors?: readonly string[];
 }
 
 /** Evidence available to the variant evaluator. Missing evidence is not truth. */
@@ -145,6 +154,28 @@ export const parseStyleVariantChain = parseStyleUtilityToken;
 /** Compatibility spelling for callers that parse a class utility directly. */
 export const parseStyleUtility = parseStyleUtilityToken;
 
+/** Return the stable Tailwind registration rank used for utility stacking. */
+export function styleVariantCascadeOrder(
+  parsed: Pick<ParsedStyleVariant, "kind" | "name">,
+): number {
+  if (parsed.kind === "container") return TAILWIND_VARIANT_CASCADE_ORDER.container;
+  if (parsed.kind === "responsive") {
+    if (parsed.name.startsWith("max:")) return TAILWIND_VARIANT_CASCADE_ORDER.max;
+    if (parsed.name.startsWith("min:")) return TAILWIND_VARIANT_CASCADE_ORDER.min;
+    return TAILWIND_VARIANT_CASCADE_ORDER[parsed.name] ?? TAILWIND_VARIANT_CASCADE_ORDER.min;
+  }
+  const exact = TAILWIND_VARIANT_CASCADE_ORDER[parsed.name];
+  if (exact !== undefined) return exact;
+  if (parsed.kind === "group") return TAILWIND_VARIANT_CASCADE_ORDER.group;
+  if (parsed.kind === "peer") return TAILWIND_VARIANT_CASCADE_ORDER.peer;
+  if (parsed.kind === "has") return TAILWIND_VARIANT_CASCADE_ORDER.has;
+  if (parsed.kind === "aria") return TAILWIND_VARIANT_CASCADE_ORDER.aria;
+  if (parsed.kind === "data") return TAILWIND_VARIANT_CASCADE_ORDER.data;
+  if (parsed.kind === "supports") return TAILWIND_VARIANT_CASCADE_ORDER.supports;
+  if (parsed.kind === "arbitrary" || parsed.kind === "unsupported") return 1_000;
+  return 290;
+}
+
 /** Split a token for alias expansion before semantic variant admission. */
 export function splitStyleUtilityToken(token: string): SplitStyleUtility {
   validateUtilityToken(token);
@@ -200,6 +231,7 @@ function parseStructuredVariant(
   if (prefix === "aria" || prefix.startsWith("aria-")) return parseAttributeVariant(prefix, "aria");
   if (prefix === "data" || prefix.startsWith("data-")) return parseAttributeVariant(prefix, "data");
   if (prefix === "supports" || prefix.startsWith("supports-")) return parseSupportsVariant(prefix);
+  if (isUnsupportedVariant(prefix)) return parseUnsupportedVariant(prefix);
   return prefix.startsWith("@") ? parseAtVariant(prefix) : null;
 }
 
@@ -260,6 +292,8 @@ function evaluateStyleVariantUnchecked(
       );
     case "container":
       return evaluateContainer(parsed, context, active, inactive, unsupported);
+    case "unsupported":
+      return unsupported(UNSUPPORTED_VARIANT_REASON);
     case "condition":
       return hasVariantValue(context.conditions, parsed.name)
         ? active()
@@ -273,25 +307,30 @@ function evaluateStyleVariantUnchecked(
         PSEUDO_VARIANT_REASONS[parsed.name] ?? "browser pseudo-element semantics are unavailable",
       );
     case "has":
-      return context.has === undefined
-        ? unsupported("has relationship evidence is unavailable")
-        : hasVariantValue(context.has, parsed.value ?? "*")
+      if (context.has === undefined) return unsupported("has relationship evidence is unavailable");
+      if (parsed.value === "*") {
+        return hasAnyVariantValue(context.has)
           ? active()
           : inactive("has relationship is inactive");
+      }
+      return hasVariantValue(context.has, parsed.value ?? "*")
+        ? active()
+        : inactive("has relationship is inactive");
     case "aria":
       return evaluateAttribute(parsed, context.aria, "aria", active, inactive, unsupported);
     case "data":
       return evaluateAttribute(parsed, context.data, "data", active, inactive, unsupported);
     case "supports":
+      if (parsed.value === "*") {
+        return unsupported("feature-support condition is required");
+      }
       return parsed.value !== null && hasVariantValue(context.supports, parsed.value)
         ? active()
         : context.supports === undefined
           ? unsupported("feature-support evidence is unavailable")
           : inactive("feature condition is unsupported by the active profile");
     case "arbitrary":
-      return parsed.value !== null && hasVariantValue(context.arbitrary, parsed.value)
-        ? active()
-        : unsupported("arbitrary selectors are not evaluated by the cell runtime");
+      return unsupported("arbitrary selectors are not evaluated by the cell runtime");
   }
 }
 
@@ -486,7 +525,7 @@ function parseContainer(prefix: string): ParsedStyleVariant | null {
     const value = body === "container" ? "*" : parseContainerPayload(body, prefix);
     return variant(prefix, "container", value, containerName);
   }
-  if (Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, body)) {
+  if (Object.hasOwn(DEFAULT_STYLE_CONTAINER_BREAKPOINTS, body)) {
     return variant(prefix, "container", body, containerName);
   }
   return null;
@@ -496,6 +535,9 @@ function parseAtVariant(prefix: string): ParsedStyleVariant {
   const body = prefix.slice(1);
   const container = parseContainer(prefix);
   if (container !== null) return container;
+  if (UNSUPPORTED_VARIANT_NAMES.has(prefix) || body === "max" || body === "min") {
+    return variant(prefix, "unsupported", prefix, null);
+  }
   if (body.length === 0 || body.includes(":") || body.includes("/")) invalidVariant(prefix);
   if (!/^[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$/u.test(body)) {
     invalid("a safe theme condition name", body);
@@ -503,14 +545,34 @@ function parseAtVariant(prefix: string): ParsedStyleVariant {
   return variant(prefix, "condition", body, null);
 }
 
+function isUnsupportedVariant(prefix: string): boolean {
+  if (UNSUPPORTED_VARIANT_NAMES.has(prefix)) return true;
+  return /^(?:in|not|nth|nth-last|nth-of-type|nth-last-of-type)-/u.test(prefix);
+}
+
+function parseUnsupportedVariant(prefix: string): ParsedStyleVariant {
+  if (UNSUPPORTED_VARIANT_NAMES.has(prefix)) return variant(prefix, "unsupported", prefix, null);
+  const bracket = prefix.indexOf("[");
+  if (bracket >= 0) {
+    if (!prefix.endsWith("]")) invalidVariant(prefix);
+    validateArbitraryCss(prefix.slice(bracket + 1, -1), prefix);
+  } else if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/u.test(prefix)) {
+    invalidVariant(prefix);
+  }
+  return variant(prefix, "unsupported", prefix, null);
+}
+
 function parseRelationship(prefix: string, kind: "group" | "peer"): ParsedStyleVariant | null {
   if (prefix !== kind && !prefix.startsWith(`${kind}-`)) return null;
   const payload = prefix === kind ? "*" : prefix.slice(kind.length + 1);
-  const value = payload.startsWith("aria-")
-    ? `aria:${parseAttributePayload(payload.slice(5), prefix, "aria")}`
-    : payload.startsWith("data-")
-      ? `data:${parseAttributePayload(payload.slice(5), prefix, "data")}`
-      : parsePredicatePayload(payload, prefix);
+  const value =
+    payload === "*"
+      ? "*"
+      : payload.startsWith("aria-")
+        ? `aria:${parseAttributePayload(payload.slice(5), prefix, "aria")}`
+        : payload.startsWith("data-")
+          ? `data:${parseAttributePayload(payload.slice(5), prefix, "data")}`
+          : parsePredicatePayload(payload, prefix);
   return variant(prefix, kind, prefix, value, selectorPayload(value));
 }
 
@@ -710,8 +772,7 @@ function evaluateContainer(
     parsed,
     context.containerWidth,
     {
-      ...DEFAULT_STYLE_BREAKPOINTS,
-      ...context.breakpoints,
+      ...DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
       ...context.containerBreakpoints,
     },
     active,
@@ -738,6 +799,10 @@ function breakpointValue(
   return /^-?\d+(?:\.\d+)?(?:px|rem|em)?$/u.test(parsed.name)
     ? parseBreakpointValue(parsed.name, parsed.raw)
     : null;
+}
+
+function hasAnyVariantValue(values: ReadonlySet<string> | readonly string[]): boolean {
+  return values[Symbol.iterator]().next().done !== true;
 }
 
 function evaluateRelationship(
@@ -768,9 +833,22 @@ function evaluateRelationship(
     const values = relationship.aria ?? relationship.data;
     return evaluateAttributeValue(values, attribute, expected, "data", active, inactive);
   }
-  return relationship.state?.[parsed.value ?? ""] === true
+  if (relationship.selectors !== undefined && isSelectorPredicate(parsed.value)) {
+    return hasVariantValue(relationship.selectors, parsed.value ?? "")
+      ? active()
+      : inactive(`${parsed.kind} selector is inactive`);
+  }
+  if (relationship.state === undefined) {
+    return unsupported(`${parsed.kind} relationship state evidence is unavailable`);
+  }
+  const stateName = parsed.value ?? "";
+  return (relationship.state[stateName] ?? relationship.state[stateValueKey(stateName)])
     ? active()
     : inactive(`${parsed.kind} state is inactive`);
+}
+
+function isSelectorPredicate(value: string | null): value is string {
+  return value !== null && /^[.#:[>&]/u.test(value);
 }
 
 function evaluateAttribute(

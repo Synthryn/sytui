@@ -37,6 +37,7 @@ function validateRelationship(
 ): void {
   if (value === undefined) return;
   validateContextBooleanMap(value.state, `${label} state`);
+  validateContextCollection(value.selectors, `${label} selector witnesses`, true);
   validateContextAttributes(value.aria, `${label} ARIA attributes`);
   validateContextAttributes(value.data, `${label} data attributes`);
 }

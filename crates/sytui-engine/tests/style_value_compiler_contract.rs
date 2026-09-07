@@ -135,11 +135,12 @@ fn variants_use_catalog_admission_for_data_viewport_and_rejected_conditions() {
         .expect("data condition");
     assert_eq!(data.provenance().prefixes().len(), 1);
 
-    for source in ["@container:bg-red", "@container-sm:bg-red", "group-hover:bg-red"] {
+    for source in ["@container:bg-red", "@container-sm:bg-red"] {
         let error =
             compile_style_utility(catalog(), &token(source)).expect_err("unsupported condition");
         assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
     }
+    assert!(compile_style_utility(catalog(), &token("group-hover:bg-red")).is_ok());
 }
 
 #[test]

@@ -11,7 +11,7 @@ import {
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.1";
+export const CONTRACT_REVISION = "0.2";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -60,9 +60,15 @@ const MIGRATION_RULES = Object.freeze({
 const TRUSTED_REVISION_HISTORY = Object.freeze([
   Object.freeze({
     contractId: CONTRACT_ID,
-    revision: CONTRACT_REVISION,
+    revision: "0.1",
     manifest: CONTRACT_PATH,
     manifestDigest: "581b08ff1dc54dcfbfbb4bc1f384cf46785309908f189b547aac820aa7f75c0a",
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.2",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "86052e5edf7b13abe7469d2638e780416bcb61f7c0af8df4c0af1310f253e203",
   }),
 ]);
 
@@ -105,8 +111,10 @@ function writeJson(root, path, value) {
 
 function assertExactKeys(value, expected, label) {
   if (!isRecord(value)) throw new Error(`tailwind compatibility ${label} is malformed`);
-  const actual = Object.keys(value).toSorted();
-  const keys = [...expected].toSorted();
+  const actual = Object.keys(value).toSorted((left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  const keys = [...expected].toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0));
   if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) {
     throw new Error(`tailwind compatibility ${label} has unexpected fields`);
   }
@@ -252,11 +260,19 @@ function assertLedger(root, contract) {
       entry.revision !== expected.revision ||
       entry.manifest !== expected.manifest ||
       entry.manifestDigest !== expected.manifestDigest ||
-      entry.manifestDigest !== contract.manifestDigest
+      expected.manifestDigest === ""
     ) {
       throw new Error("tailwind compatibility contract is not in the trusted revision ledger");
     }
     assertSha256(entry.manifestDigest, "revision entry manifest digest");
+  }
+  const latest = TRUSTED_REVISION_HISTORY.at(-1);
+  if (
+    latest === undefined ||
+    latest.revision !== contract.revision ||
+    latest.manifestDigest !== contract.manifestDigest
+  ) {
+    throw new Error("tailwind compatibility contract is not the latest trusted revision");
   }
 }
 

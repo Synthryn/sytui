@@ -142,6 +142,10 @@ export function validateState(state: Partial<StyleState>): void {
     "autofill",
     "readOnly",
     "open",
+    "optional",
+    "userValid",
+    "userInvalid",
+    "inert",
   ] as const) {
     const value = state[key];
     if (value !== undefined && typeof value !== "boolean") {
@@ -181,6 +185,15 @@ function validateVariantRelationship(
     for (const [key, state] of entries) {
       validateVariantText(key, `${label} state key`, false);
       if (typeof state !== "boolean") invalid(`boolean ${label} state values`, key);
+    }
+  }
+  if (value.selectors !== undefined) {
+    if (!Array.isArray(value.selectors)) invalid(`a ${label} selector witness list`, "invalid");
+    if (value.selectors.length > MAX_VARIANT_COLLECTION) {
+      limit(`${label} selector witness count`, value.selectors.length);
+    }
+    for (const selector of value.selectors) {
+      validateVariantText(selector, `${label} selector witness`, true);
     }
   }
   validateVariantAttributes(value.aria, `${label} ARIA attributes`);

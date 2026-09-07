@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import inventory from "../../../spec/tailwind-compat.json" with { type: "json" };
+
 import {
   composeStyleVariants,
   compileStyle,
@@ -7,6 +9,130 @@ import {
   parseStyleUtilityToken,
   type StyleVariantContext,
 } from "../src/index.ts";
+
+const IMPLEMENTED_STATE_VARIANTS = new Set([
+  "active",
+  "autofill",
+  "checked",
+  "default",
+  "disabled",
+  "empty",
+  "enabled",
+  "even",
+  "first",
+  "first-of-type",
+  "focus",
+  "focus-visible",
+  "focus-within",
+  "hover",
+  "in-range",
+  "indeterminate",
+  "inert",
+  "invalid",
+  "last",
+  "last-of-type",
+  "odd",
+  "only",
+  "only-of-type",
+  "open",
+  "optional",
+  "out-of-range",
+  "placeholder-shown",
+  "read-only",
+  "required",
+  "selected",
+  "target",
+  "user-invalid",
+  "user-valid",
+  "valid",
+  "visited",
+]);
+const CANONICAL_VARIANT_NAMES = inventory.variants.map((entry) => entry.name);
+const IMPLEMENTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
+  (name) => name !== "@" && isImplementedCanonicalVariant(name),
+);
+const UNSUPPORTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
+  (name) => name !== "@" && !isImplementedCanonicalVariant(name),
+);
+
+function isImplementedCanonicalVariant(name: string): boolean {
+  if (IMPLEMENTED_STATE_VARIANTS.has(name)) return true;
+  if (name === "dark" || name === "ltr" || name === "rtl") return true;
+  if (name === "motion-safe" || name === "motion-reduce") return true;
+  if (/^(?:sm|md|lg|xl|2xl|max-(?:sm|md|lg|xl|2xl))$/u.test(name)) return true;
+  if (name === "aria" || name.startsWith("aria-")) return true;
+  if (name === "data" || name.startsWith("data-")) return true;
+  if (name === "group" || name === "peer" || name === "has") return true;
+  return name.startsWith("@") && !["@", "@max", "@min", "@container-size"].includes(name);
+}
+
+function canonicalVariantContext(): StyleVariantContext {
+  return {
+    colorScheme: "dark",
+    colorDepth: "truecolor",
+    mouse: true,
+    reducedMotion: false,
+    direction: "ltr",
+    viewportWidth: 2_000,
+    containerWidth: 2_000,
+    containerName: "main",
+    supports: ["display:grid"],
+    state: Object.fromEntries(
+      [
+        "active",
+        "autofill",
+        "checked",
+        "default",
+        "disabled",
+        "empty",
+        "enabled",
+        "even",
+        "first",
+        "first-of-type",
+        "focus",
+        "focus-visible",
+        "focus-within",
+        "hover",
+        "in-range",
+        "indeterminate",
+        "inert",
+        "invalid",
+        "last",
+        "last-of-type",
+        "odd",
+        "only",
+        "only-of-type",
+        "open",
+        "optional",
+        "out-of-range",
+        "placeholder-shown",
+        "read-only",
+        "required",
+        "selected",
+        "target",
+        "user-invalid",
+        "user-valid",
+        "valid",
+        "visited",
+      ].map((key) => [key, true]),
+    ),
+    group: {},
+    peer: {},
+    has: [".item"],
+    aria: {
+      busy: true,
+      checked: true,
+      disabled: true,
+      expanded: true,
+      hidden: true,
+      pressed: true,
+      readonly: true,
+      required: true,
+      selected: true,
+    },
+    data: { state: "expanded" },
+  };
+}
 
 describe("Tailwind-style variant composition", () => {
   it("keeps nested arbitrary colons in one deterministic prefix chain", () => {
@@ -284,6 +410,150 @@ describe("Tailwind-style variant composition", () => {
     expect(malformedCondition).toMatchObject({
       ok: false,
       error: { code: "SYTUI_THEME_UNRESOLVED" },
+    });
+  });
+
+  it.each(CANONICAL_VARIANT_NAMES.filter((name) => name !== "@"))(
+    "parses canonical Tailwind variant %s without losing its prefix",
+    (name) => {
+      const parsed = parseStyleUtilityToken(`${name}:bg-accent`);
+      expect(parsed.variants[0]?.raw).toBe(name);
+    },
+  );
+
+  it("rejects the source-only bare @ registration as an invalid condition", () => {
+    expect(
+      () => parseStyleUtilityToken("@:bg-accent"),
+      "bare @ must not become a condition",
+    ).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+  });
+
+  it.each(IMPLEMENTED_CANONICAL_VARIANT_NAMES)(
+    "evaluates canonical supported variant %s with typed evidence",
+    (name) => {
+      const result = composeStyleVariants(
+        parseStyleUtilityToken(`${name}:bg-accent`),
+        canonicalVariantContext(),
+      );
+      expect(result.status, name).not.toBe("unsupported");
+    },
+  );
+
+  it.each(UNSUPPORTED_CANONICAL_VARIANT_NAMES)(
+    "fails closed for canonical unsupported variant %s",
+    (name) => {
+      const result = composeStyleVariants(
+        parseStyleUtilityToken(`${name}:bg-accent`),
+        canonicalVariantContext(),
+      );
+      expect(result.status, name).toBe("unsupported");
+    },
+  );
+
+  it("covers the complete canonical variant inventory", () => {
+    expect(
+      IMPLEMENTED_CANONICAL_VARIANT_NAMES.length + UNSUPPORTED_CANONICAL_VARIANT_NAMES.length + 1,
+    ).toBe(inventory.variants.length);
+  });
+
+  it("keeps named @container variants separate from viewport breakpoints", () => {
+    const named = parseStyleUtilityToken("@sm/main:bg-accent");
+    expect(named.variants[0]).toMatchObject({
+      kind: "container",
+      name: "sm",
+      value: "main",
+    });
+    expect(
+      composeStyleVariants(named, {
+        containerWidth: 384,
+        containerName: "main",
+      }).status,
+    ).toBe("active");
+
+    const viewport = parseStyleUtilityToken("sm:bg-accent");
+    expect(viewport.variants[0]?.kind).toBe("responsive");
+    expect(
+      composeStyleVariants(viewport, {
+        viewportWidth: 640,
+      }).status,
+    ).toBe("active");
+
+    expect(
+      compileStyle({
+        utilities: "@sm/main:bg-accent",
+        environment: { container: { width: 384, name: "main" } },
+      }),
+    ).toMatchObject({ ok: true, value: { ir: { paint: { background: "dark-accent" } } } });
+  });
+
+  it("composes arbitrary, group, peer, aria, data, supports, and container predicates", () => {
+    const context: StyleVariantContext = {
+      containerWidth: 768,
+      containerName: "sidebar",
+      supports: ["display:grid"],
+      group: { state: { hover: true }, selectors: [".expanded"] },
+      peer: { state: { checked: true } },
+      aria: { checked: true },
+      data: { state: "expanded" },
+      has: [".item"],
+    };
+    const active = [
+      "@min-md:bg-accent",
+      "@sm/sidebar:bg-accent",
+      "group-hover:bg-accent",
+      "group-[.expanded]:bg-accent",
+      "peer-checked:bg-accent",
+      "aria-checked:bg-accent",
+      "aria-[checked=true]:bg-accent",
+      "data-state:bg-accent",
+      "data-[state=expanded]:bg-accent",
+      "supports-[display:grid]:bg-accent",
+      "has-[.item]:bg-accent",
+    ];
+    for (const token of active) {
+      expect(composeStyleVariants(parseStyleUtilityToken(token), context).status, token).toBe(
+        "active",
+      );
+    }
+    expect(composeStyleVariants(parseStyleUtilityToken("[&>*]:bg-accent"), context).status).toBe(
+      "unsupported",
+    );
+  });
+
+  it("orders competing variants by Tailwind registration order, not class-string order", () => {
+    const state = {
+      hover: true,
+      focus: true,
+      active: true,
+    };
+    const interaction = compileStyle({
+      utilities: "active:bg-accent focus:bg-surface hover:bg-muted",
+      state,
+      capabilities: { mouse: true },
+    });
+    expect(interaction).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "dark-accent" } } },
+    });
+
+    const responsive = compileStyle({
+      utilities: "sm:bg-accent hover:bg-danger",
+      state: { hover: true },
+      capabilities: { mouse: true },
+      environment: { viewportWidth: 640 },
+    });
+    expect(responsive).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "dark-accent" } } },
+    });
+
+    const container = compileStyle({
+      utilities: "@sm:bg-accent sm:bg-muted",
+      environment: { viewportWidth: 640, containerWidth: 384 },
+    });
+    expect(container).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "dark-accent" } } },
     });
   });
 });
