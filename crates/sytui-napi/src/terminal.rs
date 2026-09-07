@@ -19,8 +19,8 @@ use sytui_terminal::{
     CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, InputEvent,
     InputReplyKind, KittyFrameBridge, KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyGraphicsProbe,
-    KittyQueryIdAllocator, MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform,
-    PlatformError, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
+    MAX_KITTY_IN_FLIGHT_UPLOADS, PhysicalTerminal, PhysicalTerminalPlatform, PlatformError,
+    ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, SessionError,
     TerminalCapabilities, TerminalInputEvent, TerminalIo, TerminalIoError, TerminalPlatform,
     TerminalSession, TerminalSize, TerminalTextGeometryCapabilities, TransferMedia, TransferRoute,
     TransferRouteEvidence, WritePolicy, WriteReceipt,
@@ -781,7 +781,6 @@ pub(super) struct NativeTerminal {
     kitty_probe: Option<KittyGraphicsProbe>,
     // Probe ids have their own monotonic namespace; runtime image ids remain
     // owned by the retained Kitty bridge and are never allocated here.
-    kitty_query_ids: KittyQueryIdAllocator,
     resize_generation: u64,
     #[cfg(test)]
     test_graphics: bool,
@@ -943,10 +942,9 @@ impl NativeTerminal {
         let mut session = TerminalSession::open(io, session_platform).map_err(|error| {
             BindingError::internal(format!("native physical terminal failed to open: {error}"))
         })?;
-        // A fresh terminal session starts the generic probe coordinator at its
-        // zero sentinel. Physical evidence must use a live non-zero generation
-        // before any Kitty probe can be trusted.
-        let generation = ProbeGeneration::new(1, "direct")
+        // PhysicalTerminal owns the process-monotonic epoch. Share it with
+        // the probe coordinator before any reply can be trusted.
+        let generation = ProbeGeneration::new(physical.ownership_epoch(), "direct")
             .map_err(|_| BindingError::invalid_state("native physical probe generation invalid"))?;
         session.reconnect_probes(generation, 0).map_err(|error| {
             BindingError::invalid_state(format!("native physical probe generation failed: {error}"))
@@ -962,7 +960,6 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
-            kitty_query_ids: KittyQueryIdAllocator::default(),
             resize_generation: 0,
             #[cfg(test)]
             test_graphics: false,
@@ -994,7 +991,6 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
-            kitty_query_ids: KittyQueryIdAllocator::default(),
             resize_generation: 0,
             #[cfg(test)]
             test_graphics: false,
@@ -1032,10 +1028,7 @@ impl NativeTerminal {
         route: TransferRouteEvidence,
         encoding: GraphicsEncoding,
     ) -> BindingResult<KittyGraphicsProbe> {
-        let id = self.kitty_query_ids.allocate().map_err(|error| {
-            BindingError::invalid_state(format!("native Kitty probe id allocation failed: {error}"))
-        })?;
-        KittyGraphicsProbe::with_id_and_encoding(route, id.get(), encoding).map_err(|error| {
+        KittyGraphicsProbe::with_process_unique_id_and_encoding(route, encoding).map_err(|error| {
             BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
         })
     }
@@ -1260,6 +1253,15 @@ impl NativeTerminal {
         match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.probe_generation().clone(),
             NativeTerminalBackend::Injected { session, .. } => session.probe_generation().clone(),
+        }
+    }
+
+    pub(super) fn physical_probe_generation(&self) -> Option<sytui_terminal::ProbeGeneration> {
+        match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                Some(session.probe_generation().clone())
+            }
+            NativeTerminalBackend::Injected { .. } => None,
         }
     }
 

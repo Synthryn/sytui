@@ -57,6 +57,7 @@ pub struct PhysicalTerminal {
     io: PhysicalTerminalIo,
     platform: PhysicalTerminalPlatform,
     observation: TerminalObservation,
+    ownership_epoch: u64,
 }
 
 impl PhysicalTerminal {
@@ -80,6 +81,7 @@ impl PhysicalTerminal {
             return Err(TerminalAdapterError::NotTerminal);
         }
         let lease = TerminalOwnershipLease::acquire()?;
+        let ownership_epoch = lease.epoch();
         let original_termios = tcgetattr(&input).map_err(|error| TerminalAdapterError::Io {
             operation: "read POSIX terminal mode",
             kind: error.kind(),
@@ -122,7 +124,14 @@ impl PhysicalTerminal {
                 input_is_terminal,
                 output_is_terminal,
             },
+            ownership_epoch,
         })
+    }
+
+    /// Return the process-unique epoch assigned to this physical owner.
+    #[must_use]
+    pub const fn ownership_epoch(&self) -> u64 {
+        self.ownership_epoch
     }
 
     /// Return the facts observed during opening.

@@ -24,6 +24,12 @@ impl PhysicalTerminal {
         Err(TerminalAdapterError::UnsupportedPlatform)
     }
 
+    /// Return the unreachable physical ownership epoch.
+    #[must_use]
+    pub const fn ownership_epoch(&self) -> u64 {
+        0
+    }
+
     /// Return the unsupported observation. This method is unreachable after a
     /// successful open and exists to keep the platform API uniform.
     #[must_use]

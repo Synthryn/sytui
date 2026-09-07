@@ -70,6 +70,7 @@ pub struct PhysicalTerminal {
     io: PhysicalTerminalIo,
     platform: PhysicalTerminalPlatform,
     observation: TerminalObservation,
+    ownership_epoch: u64,
 }
 
 impl PhysicalTerminal {
@@ -89,6 +90,7 @@ impl PhysicalTerminal {
         let input_handle = standard_handle(STD_INPUT_HANDLE)?;
         let output_handle = standard_handle(STD_OUTPUT_HANDLE)?;
         let lease = TerminalOwnershipLease::acquire()?;
+        let ownership_epoch = lease.epoch();
         let original_input_mode = console_mode(input_handle)
             .map_err(|error| console_mode_error("read Windows input mode", &error))?;
         let original_output_mode = console_mode(output_handle)
@@ -125,7 +127,14 @@ impl PhysicalTerminal {
                 input_is_terminal: true,
                 output_is_terminal: true,
             },
+            ownership_epoch,
         })
+    }
+
+    /// Return the process-unique epoch assigned to this physical owner.
+    #[must_use]
+    pub const fn ownership_epoch(&self) -> u64 {
+        self.ownership_epoch
     }
 
     /// Return the facts observed during opening.

@@ -9,7 +9,7 @@
 use core::fmt;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
@@ -49,6 +49,7 @@ impl fmt::Display for TerminalRoute {
 }
 
 static PROCESS_TERMINAL_OWNED: AtomicBool = AtomicBool::new(false);
+static PROCESS_TERMINAL_OWNERSHIP_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 /// Exclusive process-stdio ownership retained by every physical adapter handle.
 ///
@@ -59,6 +60,7 @@ static PROCESS_TERMINAL_OWNED: AtomicBool = AtomicBool::new(false);
 pub(crate) struct TerminalOwnershipLease {
     released: AtomicBool,
     poisoned: AtomicBool,
+    epoch: u64,
 }
 
 impl TerminalOwnershipLease {
@@ -69,7 +71,26 @@ impl TerminalOwnershipLease {
         {
             return Err(TerminalAdapterError::AlreadyOwned);
         }
-        Ok(Arc::new(Self { released: AtomicBool::new(false), poisoned: AtomicBool::new(false) }))
+        let epoch = match PROCESS_TERMINAL_OWNERSHIP_EPOCH.fetch_update(
+            Ordering::AcqRel,
+            Ordering::Acquire,
+            |current| current.checked_add(1),
+        ) {
+            Ok(previous) => previous + 1,
+            Err(_) => {
+                PROCESS_TERMINAL_OWNED.store(false, Ordering::Release);
+                return Err(TerminalAdapterError::OwnershipEpochExhausted);
+            }
+        };
+        Ok(Arc::new(Self {
+            released: AtomicBool::new(false),
+            poisoned: AtomicBool::new(false),
+            epoch,
+        }))
+    }
+
+    pub(crate) const fn epoch(&self) -> u64 {
+        self.epoch
     }
 
     pub(crate) fn release(&self) {
@@ -115,6 +136,8 @@ pub enum TerminalAdapterError {
     NotTerminal,
     /// Another physical session currently owns process standard streams.
     AlreadyOwned,
+    /// The process-wide physical ownership epoch cannot advance further.
+    OwnershipEpochExhausted,
     /// The target has no native adapter implementation.
     UnsupportedPlatform,
     /// A required platform capability query failed.
@@ -141,6 +164,9 @@ impl fmt::Display for TerminalAdapterError {
             Self::AlreadyOwned => formatter.write_str(
                 "native terminal is already owned by another session; close it before opening another",
             ),
+            Self::OwnershipEpochExhausted => {
+                formatter.write_str("native terminal ownership epoch namespace is exhausted")
+            }
             Self::UnsupportedPlatform => formatter.write_str("native terminal is unsupported on this platform"),
             Self::CapabilityProbe => formatter.write_str("native terminal capability probe failed"),
             Self::SizeUnavailable => formatter.write_str("native terminal size is unavailable"),
@@ -309,6 +335,18 @@ mod tests {
 
             assert!(TerminalOwnershipLease::acquire().is_ok());
         }
+    }
+
+    #[test]
+    fn physical_terminal_ownership_epoch_is_process_monotonic() {
+        let _test_lock =
+            OWNERSHIP_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let first = TerminalOwnershipLease::acquire().expect("initial owner");
+        let first_epoch = first.epoch();
+        drop(first);
+
+        let second = TerminalOwnershipLease::acquire().expect("replacement owner");
+        assert!(second.epoch() > first_epoch);
     }
 
     #[test]

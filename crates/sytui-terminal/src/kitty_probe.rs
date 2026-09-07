@@ -5,6 +5,7 @@
 //! it does not prove other encodings, compression, placement, or composition.
 
 use core::{fmt, num::NonZeroU32};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
@@ -44,6 +45,11 @@ pub const MAX_KITTY_REPLY_BYTES: usize = 256;
 pub const MAX_KITTY_DA_FIELDS: usize = 64;
 /// Default deadline for the one-shot Kitty capability query.
 pub const DEFAULT_KITTY_PROBE_DEADLINE_MS: u64 = 5_000;
+
+// Probe ids are visible on the terminal rather than confined to one Rust
+// object. Keep their namespace process-monotonic so a delayed reply from a
+// closed physical owner cannot alias a newly opened owner.
+static NEXT_PROCESS_KITTY_QUERY_ID: AtomicU32 = AtomicU32::new(KITTY_GRAPHICS_QUERY_ID);
 
 /// A validated positive Kitty protocol id.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -146,6 +152,13 @@ impl KittyQueryIdAllocator {
     pub fn allocated(&self) -> usize {
         self.allocated
     }
+}
+
+fn allocate_process_kitty_query_id() -> Result<KittyQueryId, KittyProbeError> {
+    let previous = NEXT_PROCESS_KITTY_QUERY_ID
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| current.checked_add(1))
+        .map_err(|_| KittyProbeError::IdExhausted)?;
+    KittyQueryId::new(previous)
 }
 
 /// A successful or failed response to a Kitty query action.
@@ -462,6 +475,8 @@ pub struct KittyGraphicsProbe {
     route: TransferRouteEvidence,
     id: KittyQueryId,
     allocator: KittyQueryIdAllocator,
+    process_unique_ids: bool,
+    process_id_ready: bool,
     generation: Option<ProbeGeneration>,
     request: Option<KittyProbeRequest>,
     token: Option<ProbeToken>,
@@ -521,6 +536,8 @@ impl KittyGraphicsProbe {
             route,
             id,
             allocator: KittyQueryIdAllocator { next: first_id, allocated: 0, exhausted: false },
+            process_unique_ids: false,
+            process_id_ready: false,
             generation: None,
             request: None,
             token: None,
@@ -559,6 +576,8 @@ impl KittyGraphicsProbe {
             route,
             id,
             allocator,
+            process_unique_ids: false,
+            process_id_ready: false,
             generation: None,
             request: None,
             token: None,
@@ -569,6 +588,25 @@ impl KittyGraphicsProbe {
             device_attributes: None,
             status: KittyProbeStatus::Pending,
         })
+    }
+
+    /// Construct a probe whose every newly emitted query receives a
+    /// process-monotonic wire id.
+    ///
+    /// Physical terminal owners use this constructor because Kitty replies
+    /// can outlive the Rust object that submitted them. The first id is
+    /// reserved immediately; later generations and retries reserve another
+    /// id from the same process-wide namespace.
+    pub fn with_process_unique_id_and_encoding(
+        route: TransferRouteEvidence,
+        encoding: GraphicsEncoding,
+    ) -> Result<Self, KittyProbeError> {
+        validate_probe_encoding(encoding)?;
+        let id = allocate_process_kitty_query_id()?;
+        let mut probe = Self::with_id_and_encoding(route, id.get(), encoding)?;
+        probe.process_unique_ids = true;
+        probe.process_id_ready = true;
+        Ok(probe)
     }
 
     /// Return the complete fixed query fixture using id 31.
@@ -734,7 +772,15 @@ impl KittyGraphicsProbe {
         self.reply_policy = reply_policy;
         if self.generation.as_ref() != Some(&generation) {
             self.clear_evidence();
-            self.id = self.allocator.allocate()?;
+            if self.process_unique_ids {
+                if self.process_id_ready {
+                    self.process_id_ready = false;
+                } else {
+                    self.id = allocate_process_kitty_query_id()?;
+                }
+            } else {
+                self.id = self.allocator.allocate()?;
+            }
             self.generation = Some(generation.clone());
             self.force_new_id = false;
         } else if self.force_new_id || self.status != KittyProbeStatus::Pending {
@@ -743,7 +789,11 @@ impl KittyGraphicsProbe {
             // A dispatcher generation callback can arrive before the next
             // request; `force_new_id` keeps that boundary from reusing the
             // previous wire id.
-            self.id = self.allocator.allocate()?;
+            self.id = if self.process_unique_ids {
+                allocate_process_kitty_query_id()?
+            } else {
+                self.allocator.allocate()?
+            };
             self.force_new_id = false;
         }
         let query = self.query_bytes();
@@ -876,6 +926,7 @@ impl KittyGraphicsProbe {
         self.request = None;
         self.token = None;
         self.force_new_id = true;
+        self.process_id_ready = false;
         self.clear_evidence();
     }
 
@@ -1612,6 +1663,64 @@ mod tests {
                 .capabilities()
                 .is_some_and(|capabilities| { capabilities.supports_rgba() })
         );
+    }
+
+    #[test]
+    fn close_reopen_process_ids_do_not_admit_delayed_old_replies() {
+        let mut coordinator = AsyncProbeCoordinator::default();
+        let old_generation = ProbeGeneration::new(1, "kitty-old").expect("old generation");
+        let new_generation = ProbeGeneration::new(2, "kitty-new").expect("new generation");
+        let mut old =
+            KittyGraphicsProbe::with_id_and_encoding(route(1), 32, GraphicsEncoding::RawRgba)
+                .expect("old RGBA probe");
+
+        coordinator.reconnect(old_generation.clone(), 0).expect("open old owner");
+        let old_first = dispatch(&mut old, &mut coordinator, old_generation.clone(), 0);
+        assert_eq!(old_first.id.get(), 32);
+        let completed =
+            coordinator.receive(apc(1, "kitty-old", 32, "OK"), 1).expect("complete old probe");
+        old.apply_events(&completed);
+
+        let old_second_request = old.start(old_generation.clone()).expect("old reprobe");
+        assert_eq!(old_second_request.id.get(), 33);
+        let old_second = coordinator
+            .start(old_second_request.spec, &old_second_request.query, 1)
+            .expect("admit old reprobe");
+        old.bind(old_second).expect("bind old reprobe");
+
+        // Closing the old owner retires its active matcher before the new
+        // owner starts. The process allocator must leave Gi=32 and Gi=33
+        // unavailable to that replacement owner.
+        let cancelled = coordinator.reconnect(new_generation.clone(), 2).expect("reconnect");
+        old.apply_events(&cancelled);
+        let mut current = KittyGraphicsProbe::with_process_unique_id_and_encoding(
+            route(2),
+            GraphicsEncoding::RawRgba,
+        )
+        .expect("new RGBA probe");
+        while current.id().get() <= 33 {
+            current = KittyGraphicsProbe::with_process_unique_id_and_encoding(
+                route(2),
+                GraphicsEncoding::RawRgba,
+            )
+            .expect("replacement RGBA probe");
+        }
+        let current_start = dispatch(&mut current, &mut coordinator, new_generation.clone(), 2);
+        assert!(current_start.id.get() > 33);
+
+        for old_id in [32, 33] {
+            let delayed = coordinator
+                .receive(apc(2, "kitty-new", old_id, "OK"), 3)
+                .expect("classify delayed old reply");
+            current.apply_events(&delayed);
+        }
+        assert!(matches!(current.status(), KittyProbeStatus::Pending));
+
+        let accepted = coordinator
+            .receive(apc(2, "kitty-new", current_start.id.get(), "OK"), 4)
+            .expect("complete current probe");
+        current.apply_events(&accepted);
+        assert!(current.status().is_supported());
     }
 
     #[test]

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CustomSurface,
+  HostIdentityReconciler,
   Input,
   Overlay,
   Portal,
@@ -187,6 +188,7 @@ describe("semantic native projection", () => {
               offset: { x: 1, y: 1 },
               spread: 1,
             },
+            truncate: true,
           },
         },
         children: Text({ text: "rich" }),
@@ -211,8 +213,31 @@ describe("semantic native projection", () => {
           offset: { x: 1, y: 1 },
           spread: 1,
         },
+        truncate: true,
       },
     });
+  });
+
+  it("retains rich truncation through the host mutation boundary", () => {
+    const projected = project(
+      View({
+        style: { paint: { truncate: true } },
+        children: Text({ text: "truncated" }),
+      }),
+    );
+    expect(projected.nativeRoot.props.style).toMatchObject({ paint: { truncate: true } });
+
+    const host = new HostIdentityReconciler();
+    const retained = host.reconcile(projected.nativeRoot);
+    expect(retained.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style",
+          name: "truncate",
+          value: { kind: "bool", value: true },
+        }),
+      ]),
+    );
   });
 
   it("shares responsive input and resolved state style with native output", () => {

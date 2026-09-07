@@ -762,6 +762,7 @@ function styleForNative(style: DeclaredStyle, richPaint?: StyleRichPaintIR): UIP
       ? {}
       : {
           ...(richPaint.border === null ? {} : { border: richPaint.border }),
+          truncate: richPaint.truncate,
           radius: richPaint.radius,
           opacity: richPaint.opacity,
           ...(richPaint.gradient === null

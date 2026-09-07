@@ -418,6 +418,30 @@ impl InputParser {
         }
     }
 
+    /// Construct an empty parser already bound to a live route generation.
+    ///
+    /// Physical owners use this constructor to share their process-unique
+    /// ownership epoch with the probe coordinator before either side accepts
+    /// terminal bytes. The parser state is otherwise identical to [`Self::new`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyParseError::InvalidConfiguration`] when the route is empty
+    /// or exceeds the bounded route-generation size.
+    pub fn with_generation(
+        session_generation: u64,
+        route_generation: impl Into<String>,
+    ) -> Result<Self, KeyParseError> {
+        let route_generation = route_generation.into();
+        if route_generation.is_empty() || route_generation.len() > 64 {
+            return Err(KeyParseError::InvalidConfiguration);
+        }
+        let mut parser = Self::new();
+        parser.session_generation = session_generation;
+        parser.route_generation = route_generation;
+        Ok(parser)
+    }
+
     /// Construct a parser with explicit bounded limits.
     ///
     /// # Errors
@@ -2266,6 +2290,17 @@ mod tests {
         assert_eq!(parse_key(&[]), Err(KeyParseError::Empty));
         assert_eq!(parse_key(&[0xff]), Err(KeyParseError::InvalidUtf8));
         assert_eq!(parse_key(&[b'x'; MAX_INPUT_BUFFER_BYTES + 1]), Err(KeyParseError::TooLong));
+    }
+
+    #[test]
+    fn parser_can_start_at_a_shared_ownership_generation() {
+        let parser = InputParser::with_generation(17, "direct").expect("generation");
+        assert_eq!(parser.session_generation(), 17);
+        assert_eq!(parser.route_generation(), "direct");
+        assert_eq!(
+            InputParser::with_generation(17, "").expect_err("empty route"),
+            KeyParseError::InvalidConfiguration
+        );
     }
 
     #[test]

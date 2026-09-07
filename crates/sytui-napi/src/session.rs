@@ -1131,7 +1131,21 @@ impl WorkerHandle {
                 trusted_graphics,
             );
             match runtime {
-                Ok(runtime) => {
+                Ok(mut runtime) => {
+                    if let Err(error) =
+                        initialize_physical_input_parser(&worker_state, &runtime.terminal)
+                    {
+                        let _ = runtime.terminal.close();
+                        publish_worker_outcome(
+                            &worker_state,
+                            &worker_signal,
+                            &worker_notifier,
+                            WorkerOutcome::Startup { error: error.clone() },
+                        );
+                        let _ = startup_sender.send(Err(error));
+                        mark_worker_finished(&worker_finished_signal);
+                        return;
+                    }
                     let restoration_owner = runtime.terminal.restoration_owner();
                     let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
                     worker_loop(
@@ -1269,6 +1283,25 @@ impl WorkerHandle {
         join.join().map_err(|_| BindingError::internal("native session worker panicked"))?;
         Ok(true)
     }
+}
+
+fn initialize_physical_input_parser(
+    state: &Arc<Mutex<SessionState>>,
+    terminal: &NativeTerminal,
+) -> BindingResult<()> {
+    let Some(generation) = terminal.physical_probe_generation() else {
+        return Ok(());
+    };
+    let parser = InputParser::with_generation(generation.session(), generation.route()).map_err(
+        |error| {
+            BindingError::invalid_state(format!("native physical input generation failed: {error}"))
+        },
+    )?;
+    let mut guard = state
+        .lock()
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+    guard.input_parser = parser;
+    Ok(())
 }
 
 fn mark_worker_finished(finished: &Arc<(Mutex<bool>, Condvar)>) {
@@ -2652,12 +2685,7 @@ impl NativeSession {
         #[cfg(test)] startup_error: Option<BindingError>,
         #[cfg(test)] trusted_graphics: bool,
     ) -> Self {
-        let mut initial_state = SessionState::with_event_limit(event_limit);
-        if matches!(terminal_mode, NativeTerminalMode::Physical) {
-            // Keep the public parser generation aligned with the physical
-            // terminal probe generation initialized by NativeTerminal.
-            let _ = initial_state.input_parser.begin_route("direct", 0);
-        }
+        let initial_state = SessionState::with_event_limit(event_limit);
         let state = Arc::new(Mutex::new(initial_state));
         let wake_handler = Arc::new(Mutex::new(None));
         let wake_dispatch = Arc::new(Mutex::new(()));
