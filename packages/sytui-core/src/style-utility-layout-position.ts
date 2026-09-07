@@ -1,8 +1,13 @@
-import type { OverflowValue } from "@sytui/spec";
+import {
+  SYTUI_CORE_REVISION,
+  contractErrorContext,
+  contractFailure,
+  type OverflowValue,
+} from "@sytui/spec";
 
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
-import { invalid, unavailable } from "./style-validation.ts";
+import { invalid } from "./style-validation.ts";
 import { boundedUtilityNumber, utilityValue } from "./style-utility-values.ts";
 
 /**
@@ -68,33 +73,39 @@ const UNSUPPORTED_ISOLATION = "terminal-cell isolation semantics";
 
 /** Validate one [TW-11] display/position utility body. */
 export function validateLayoutPositionUtility(utility: string, _theme?: ResolvedTheme): boolean {
-  if (DISPLAY_UTILITIES.has(utility)) unavailable(UNSUPPORTED_DISPLAY);
-  if (VISIBILITY_UTILITIES.has(utility)) unavailable(UNSUPPORTED_VISIBILITY);
-  if (POSITION_UTILITIES.has(utility)) unavailable(UNSUPPORTED_POSITION);
+  if (DISPLAY_UTILITIES.has(utility)) unsupportedProperty(UNSUPPORTED_DISPLAY);
+  if (VISIBILITY_UTILITIES.has(utility)) unsupportedProperty(UNSUPPORTED_VISIBILITY);
+  if (POSITION_UTILITIES.has(utility)) unsupportedProperty(UNSUPPORTED_POSITION);
+  if (isPrefixedPattern(utility, "float")) {
+    unsupportedProperty("terminal-cell float semantics");
+  }
+  if (isPrefixedPattern(utility, "clear")) {
+    unsupportedProperty("terminal-cell clear semantics");
+  }
   if (utility === "isolate" || utility === "isolation-auto") {
-    unavailable(UNSUPPORTED_ISOLATION);
+    unsupportedProperty(UNSUPPORTED_ISOLATION);
   }
   if (OBJECT_FIT_UTILITIES.has(utility) || OBJECT_POSITION_UTILITIES.has(utility)) {
-    unavailable(UNSUPPORTED_OBJECT);
+    unsupportedProperty(UNSUPPORTED_OBJECT);
   }
   if (utility.startsWith("object-")) {
     const value = utilityValue(utility, "object");
-    if (value !== undefined && value.length > 0) unavailable(UNSUPPORTED_OBJECT);
+    if (value !== undefined && value.length > 0) unsupportedProperty(UNSUPPORTED_OBJECT);
   }
   if (isZIndexUtility(utility)) {
     validateZIndexUtility(utility);
-    unavailable(UNSUPPORTED_Z_INDEX);
+    unsupportedProperty(UNSUPPORTED_Z_INDEX);
   }
   const inset = parseInsetUtility(utility);
   if (inset !== undefined) {
     validatePositionValue(inset.value, `${inset.name} offset`);
-    unavailable(UNSUPPORTED_INSET);
+    unsupportedProperty(UNSUPPORTED_INSET);
   }
   const overflow = parseOverflowUtility(utility);
   if (overflow !== undefined) {
     validateOverflowValue(overflow.value);
-    if (overflow.axis !== null) unavailable(UNSUPPORTED_OVERFLOW_AXIS);
-    if (overflow.value === "auto") unavailable(UNSUPPORTED_OVERFLOW_AUTO);
+    if (overflow.axis !== null) unsupportedProperty(UNSUPPORTED_OVERFLOW_AXIS);
+    if (overflow.value === "auto") unsupportedProperty(UNSUPPORTED_OVERFLOW_AUTO);
     return true;
   }
   return false;
@@ -105,8 +116,8 @@ export function applyLayoutPositionUtility(target: MutableStyle, utility: string
   const overflow = parseOverflowUtility(utility);
   if (overflow !== undefined) {
     validateOverflowValue(overflow.value);
-    if (overflow.axis !== null) unavailable(UNSUPPORTED_OVERFLOW_AXIS);
-    if (overflow.value === "auto") unavailable(UNSUPPORTED_OVERFLOW_AUTO);
+    if (overflow.axis !== null) unsupportedProperty(UNSUPPORTED_OVERFLOW_AXIS);
+    if (overflow.value === "auto") unsupportedProperty(UNSUPPORTED_OVERFLOW_AUTO);
     target.layout.overflow = overflow.value;
     target.layout.overflowX = undefined;
     target.layout.overflowY = undefined;
@@ -125,6 +136,8 @@ function isLayoutPositionUtility(utility: string): boolean {
     DISPLAY_UTILITIES.has(utility) ||
     VISIBILITY_UTILITIES.has(utility) ||
     POSITION_UTILITIES.has(utility) ||
+    isPrefixedPattern(utility, "float") ||
+    isPrefixedPattern(utility, "clear") ||
     utility === "isolate" ||
     utility === "isolation-auto" ||
     OBJECT_FIT_UTILITIES.has(utility) ||
@@ -134,6 +147,28 @@ function isLayoutPositionUtility(utility: string): boolean {
     parseInsetUtility(utility) !== undefined ||
     parseOverflowUtility(utility) !== undefined
   );
+}
+
+function isPrefixedPattern(utility: string, prefix: string): boolean {
+  const value = utilityValue(utility, prefix);
+  return value !== undefined && /^[A-Za-z0-9_-]{1,127}$/u.test(value);
+}
+
+function unsupportedProperty(feature: string): never {
+  const result = contractFailure({
+    code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    class: "unavailable-capability",
+    operation: "boundary.parse",
+    expected: [feature],
+    received: ["unsupported"],
+    remedy: "replace the utility with a supported terminal mapping and retry",
+    context: contractErrorContext({
+      contractId: "sytui.core",
+      contractRevision: SYTUI_CORE_REVISION,
+    }),
+  });
+  if (result.ok) throw new Error("style utility failure unexpectedly succeeded");
+  throw Object.assign(new Error(result.error.code), result.error);
 }
 
 function parseOverflowUtility(

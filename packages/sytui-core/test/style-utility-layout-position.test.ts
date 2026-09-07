@@ -6,13 +6,14 @@ import {
   validateLayoutPositionUtility,
 } from "../src/style-utility-layout-position.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
+import { styleDiagnosticFailureFromError } from "../src/style-diagnostics.ts";
 import { StyleInputError } from "../src/style-validation.ts";
 
 function expectUnsupported(utility: string): void {
   expect(() => validateLayoutPositionUtility(utility, DEFAULT_THEME)).toThrowError(
     expect.objectContaining({
-      code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-      received: "unsupported",
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      received: ["unsupported"],
     }),
   );
 }
@@ -38,6 +39,19 @@ describe("display and position utility family", () => {
       "absolute",
       "fixed",
       "sticky",
+      "float-start",
+      "float-end",
+      "float-left",
+      "float-right",
+      "float-none",
+      "float-inline-start",
+      "clear-start",
+      "clear-end",
+      "clear-left",
+      "clear-right",
+      "clear-both",
+      "clear-none",
+      "clear-inline-start",
       "object-contain",
       "object-cover",
       "object-center",
@@ -48,7 +62,7 @@ describe("display and position utility family", () => {
     for (const utility of utilities) {
       expectUnsupported(utility);
     }
-    expect(utilities).toHaveLength(24);
+    expect(utilities).toHaveLength(37);
   });
 
   it("validates bounded inset and z-index patterns before reporting unsupported routes", () => {
@@ -90,7 +104,7 @@ describe("display and position utility family", () => {
     for (const utility of ["overflow-auto", "overflow-x-hidden", "overflow-y-scroll"]) {
       expectUnsupported(utility);
       expect(() => applyLayoutPositionUtility(createMutableStyle(), utility)).toThrowError(
-        expect.objectContaining({ code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE" }),
+        expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
       );
     }
   });
@@ -109,5 +123,26 @@ describe("display and position utility family", () => {
         "repair the style value and retry",
       ),
     );
+  });
+
+  it("rejects unsupported utility bodies before application can mutate the target", () => {
+    const target = createMutableStyle();
+    const before = structuredClone(target.layout);
+
+    let failure: unknown;
+    try {
+      validateLayoutPositionUtility("z-10", DEFAULT_THEME);
+    } catch (cause: unknown) {
+      failure = cause;
+    }
+    const diagnostic = styleDiagnosticFailureFromError(failure);
+    expect(diagnostic).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+    expect(() => applyLayoutPositionUtility(target, "z-10")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(target.layout).toEqual(before);
   });
 });
