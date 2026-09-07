@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  applyPseudoUtility,
+  parsePseudoUtility,
+  PSEUDO_UTILITY_PROPERTIES,
+  validatePseudoUtility,
+} from "../src/style-utility-pseudo.ts";
+import { createMutableStyle } from "../src/style-utilities.ts";
+import { DEFAULT_THEME } from "../src/style-theme.ts";
+import type { StyleInputError } from "../src/style-validation.ts";
+
+function expectUnsupported(utility: string): void {
+  expect(() => validatePseudoUtility(utility, DEFAULT_THEME)).toThrowError(
+    expect.objectContaining<Partial<StyleInputError>>({
+      code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      received: "unsupported",
+    }),
+  );
+}
+
+describe("pseudo/content utility family", () => {
+  it("keeps the canonical family inventory explicit", () => {
+    expect(PSEUDO_UTILITY_PROPERTIES).toEqual([
+      "after-content",
+      "backdrop",
+      "before-content",
+      "file-selector-button",
+      "first-letter",
+      "first-line",
+      "marker-color",
+      "placeholder-color",
+      "placeholder-opacity",
+      "selection",
+    ]);
+  });
+
+  it("recognizes generated content, pseudo variants, and browser pseudo-elements", () => {
+    expect(parsePseudoUtility("content-['hello\\_world']")).toEqual({
+      property: "before-content",
+      value: "['hello\\_world']",
+    });
+    expect(parsePseudoUtility("before:content-['x']")).toEqual({
+      property: "before-content",
+      value: "['x']",
+    });
+    expect(parsePseudoUtility("after:content-none")).toEqual({
+      property: "after-content",
+      value: "none",
+    });
+    expect(parsePseudoUtility("marker-red-500")).toEqual({
+      property: "marker-color",
+      value: "red-500",
+    });
+    expect(parsePseudoUtility("placeholder-opacity-50")).toEqual({
+      property: "placeholder-opacity",
+      value: "50",
+    });
+
+    for (const utility of [
+      "content",
+      "content-none",
+      "before:content-['x']",
+      "after:content-['x']",
+      "placeholder-red-500",
+      "marker-red-500",
+      "file:bg-surface",
+      "selection:bg-surface",
+      "first-letter:bold",
+      "first-line:italic",
+      "backdrop:bg-surface",
+    ]) {
+      expectUnsupported(utility);
+    }
+  });
+
+  it("bounds arbitrary content and opacity values before reporting unsupported", () => {
+    expect(() => validatePseudoUtility("content-[]", DEFAULT_THEME)).toThrowError(
+      expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+    );
+    expect(() => validatePseudoUtility("content-[x", DEFAULT_THEME)).toThrowError(
+      expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+    );
+    expect(() => validatePseudoUtility("placeholder-opacity-101", DEFAULT_THEME)).toThrowError(
+      expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+    );
+    expectUnsupported("placeholder-opacity-[.5]");
+    expectUnsupported("placeholder-opacity-100");
+  });
+
+  it("does not mutate terminal style or emulate browser selection", () => {
+    const target = createMutableStyle();
+    const before = structuredClone(target);
+
+    expect(() => applyPseudoUtility(target, "selection:bg-surface")).toThrowError(
+      expect.objectContaining<Partial<StyleInputError>>({
+        code: "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      }),
+    );
+    expect(target).toEqual(before);
+  });
+
+  it("leaves unrelated utility families for their own handlers", () => {
+    expect(validatePseudoUtility("bg-surface", DEFAULT_THEME)).toBe(false);
+    expect(applyPseudoUtility(createMutableStyle(), "gap-2")).toBe(false);
+  });
+});
