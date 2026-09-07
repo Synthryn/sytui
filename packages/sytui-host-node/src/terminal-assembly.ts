@@ -84,6 +84,9 @@ export interface NodeTerminalEnvironment {
   readonly term?: string;
 }
 
+/** Selects whether the Node host or an injected native session owns terminal I/O. */
+export type NodeTerminalOwnership = "host" | "native";
+
 /** Complete low-level assembly for callers that own a terminal boundary. */
 export interface NodeTerminalAppAdvancedAssembly {
   readonly adapter: PlatformAdapter;
@@ -173,6 +176,8 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
     readonly scheduler: NodeHostTeardownScheduler;
     readonly timeoutMs: number;
   }>;
+  /** Native injection owns terminal modes and physical output when selected. */
+  readonly terminalOwnership?: NodeTerminalOwnership;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly writer?: SerializedWriter;
 }
@@ -215,46 +220,8 @@ export function assembleNodeTerminalApp<State, Root>(
     options.output,
     environment,
   );
-  const rawMode = selection.rawMode && isEnabledOverride(options.rawMode);
-  const resizeSource = resolveResizeSource(options, environment);
-  const jobControl = options.jobControl === true && selection.kind === "posix-tty";
-  let session: TerminalSession | null = null;
-  const stdio = createStdioTerminal({
-    dimensions,
-    ...(options.input === undefined ? {} : { input: options.input }),
-    ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
-    inputIsTTY: environment.inputIsTTY,
-    modes: selection.modes,
-    ...(options.output === undefined ? {} : { output: options.output }),
-    outputIsTTY: environment.outputIsTTY,
-    rawMode,
-    ...(resizeSource === undefined ? {} : { resizeSource }),
-    surfaceId: options.surfaceId ?? "sytui-node-terminal",
-    ...(options.signalSource === undefined ? {} : { signalSource: options.signalSource }),
-    ...(options.jobControlSource === undefined
-      ? {}
-      : { jobControlSource: options.jobControlSource }),
-    ...(jobControl
-      ? {
-          jobControl: true,
-          jobControlResume: () => {
-            const current = requireJobControlSession(session);
-            const report = current.resumeSync();
-            const error = report.errors[0];
-            if (error !== undefined) throw error;
-            options.jobControlResume?.();
-          },
-          jobControlStop: () => {
-            const current = requireJobControlSession(session);
-            const report = current.suspendSync();
-            const error = report.errors[0];
-            if (error !== undefined) throw error;
-            options.jobControlSuspended?.();
-            options.jobControlStop?.();
-          },
-        }
-      : {}),
-  });
+  const terminal = createStandardTerminalBoundary(options, environment, selection, dimensions);
+  const { hostModes, rawMode, sessionRef, stdio } = terminal;
   const adapter = selection.adapter ?? fallbackAdapter(selection);
   const routeConfiguration = requirePlatformRouteConfiguration(
     route,
@@ -267,14 +234,15 @@ export function assembleNodeTerminalApp<State, Root>(
   });
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
-  session = new TerminalSession({
-    initialModes: defaultInitialModes(selection, rawMode),
+  const session = new TerminalSession({
+    initialModes: defaultInitialModes(selection, rawMode, hostModes),
     modes: stdio.modes,
     parser,
     routeGeneration: route.routeGeneration,
     surfaceId: options.surfaceId ?? "sytui-node-terminal",
     writer,
   });
+  sessionRef.current = session;
   const probes = createProbeBroker(capabilities);
   const host = createHost({
     adapter,
@@ -447,18 +415,80 @@ function requirePlatformRouteConfiguration(
   return configuration;
 }
 
+interface StandardTerminalBoundary {
+  readonly hostModes: PlatformProfileSelection["modes"];
+  readonly rawMode: boolean;
+  readonly sessionRef: { current: TerminalSession | null };
+  readonly stdio: StdioTerminal;
+}
+
+function createStandardTerminalBoundary<State, Root>(
+  options: NodeTerminalAppFactoryOptions<State, Root>,
+  environment: NodeTerminalEnvironment,
+  selection: PlatformProfileSelection,
+  dimensions: TerminalDimensions,
+): StandardTerminalBoundary {
+  const nativeOwnership = options.terminalOwnership === "native";
+  const hostModes = nativeOwnership
+    ? Object.freeze({ alternateScreen: false, bracketedPaste: false, cursor: false, mouse: false })
+    : selection.modes;
+  const rawMode = nativeOwnership ? false : selection.rawMode && isEnabledOverride(options.rawMode);
+  const resizeSource = resolveResizeSource(options, environment);
+  const jobControl =
+    !nativeOwnership && options.jobControl === true && selection.kind === "posix-tty";
+  const sessionRef = { current: null as TerminalSession | null };
+  const stdio = createStdioTerminal({
+    dimensions,
+    ...(options.input === undefined ? {} : { input: options.input }),
+    ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
+    inputIsTTY: environment.inputIsTTY,
+    modes: hostModes,
+    ...(options.output === undefined ? {} : { output: options.output }),
+    outputIsTTY: environment.outputIsTTY,
+    rawMode,
+    ...(resizeSource === undefined ? {} : { resizeSource }),
+    surfaceId: options.surfaceId ?? "sytui-node-terminal",
+    ...(options.signalSource === undefined ? {} : { signalSource: options.signalSource }),
+    ...(options.jobControlSource === undefined
+      ? {}
+      : { jobControlSource: options.jobControlSource }),
+    ...(jobControl
+      ? {
+          jobControl: true,
+          jobControlResume: () => {
+            const current = requireJobControlSession(sessionRef.current);
+            const report = current.resumeSync();
+            const error = report.errors[0];
+            if (error !== undefined) throw error;
+            options.jobControlResume?.();
+          },
+          jobControlStop: () => {
+            const current = requireJobControlSession(sessionRef.current);
+            const report = current.suspendSync();
+            const error = report.errors[0];
+            if (error !== undefined) throw error;
+            options.jobControlSuspended?.();
+            options.jobControlStop?.();
+          },
+        }
+      : {}),
+  });
+  return Object.freeze({ hostModes, rawMode, sessionRef, stdio });
+}
+
 function defaultInitialModes(
   selection: PlatformProfileSelection,
   rawModeEnabled = selection.rawMode,
+  ownedModes = selection.modes,
 ): readonly TerminalMode[] {
   if (selection.kind === "plain") return [];
-  const modes: TerminalMode[] = [];
-  if (rawModeEnabled) modes.push("raw");
-  if (selection.modes.alternateScreen) modes.push("alternate-screen");
-  if (selection.modes.bracketedPaste) modes.push("bracketed-paste");
-  if (selection.modes.cursor) modes.push("cursor");
-  if (selection.modes.mouse) modes.push("mouse");
-  return modes;
+  const initialModes: TerminalMode[] = [];
+  if (rawModeEnabled) initialModes.push("raw");
+  if (ownedModes.alternateScreen) initialModes.push("alternate-screen");
+  if (ownedModes.bracketedPaste) initialModes.push("bracketed-paste");
+  if (ownedModes.cursor) initialModes.push("cursor");
+  if (ownedModes.mouse) initialModes.push("mouse");
+  return initialModes;
 }
 
 function createProbeBroker(capabilities: CapabilityLedger): ProbeBroker {

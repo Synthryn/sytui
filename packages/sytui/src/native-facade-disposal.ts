@@ -96,6 +96,7 @@ export interface NativeFacadeFinalResourceOptions {
     onError: (error: unknown) => void,
   ) => boolean;
   readonly clearSessionIfCurrent: (session: NativeFacadeSession) => void;
+  readonly releaseSessionLease: () => void;
   readonly recordError: (error: unknown) => void;
 }
 
@@ -123,6 +124,9 @@ export function disposeNativeFacadeFinalResources(
       options.recordError(error);
     });
     if (disposed) options.clearSessionIfCurrent(session);
+    if (disposed) options.releaseSessionLease();
+  } else {
+    options.releaseSessionLease();
   }
 }
 

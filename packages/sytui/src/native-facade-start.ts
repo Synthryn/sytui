@@ -35,6 +35,7 @@ import {
 import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import { assertNativeFacadeHealthy, scheduleNativeFacadeDisposal } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
+import { acquireNativeSessionLease } from "./native-session-lease.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 
@@ -65,6 +66,7 @@ interface NativeFacadeStartContext<State> {
   readonly styleEnvironment: StyleEnvironment;
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
+  readonly nativeOutputOwnership: "host" | "native";
   readonly nativeOutputAuthority: boolean;
   readonly onOutput: NativeOutputHandler | undefined;
   readonly onNativeOutputReady: (() => void) | undefined;
@@ -97,6 +99,8 @@ interface NativeFacadeStartContext<State> {
   readonly clearRecoverableOutputFailure: () => void;
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
   readonly setSession: (session: NativeSessionHandle) => void;
+  readonly setSessionLease: (release: () => void) => void;
+  readonly hasSessionLease: () => boolean;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
   readonly setNativeReconciler: (
@@ -119,8 +123,10 @@ export async function startNativeFacade<State>(
 ): Promise<void> {
   try {
     const session = context.sessionFactory();
+    if (!context.hasSessionLease()) context.setSessionLease(acquireNativeSessionLease(session));
     context.setSession(session);
-    if (context.nativeOutputAuthority) assertNativeOutputAuthority(session, context.onOutput);
+    if (context.nativeOutputAuthority)
+      assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
     const componentReconciler = createComponentReconciler({
       theme: context.theme,
       styleEnvironment: context.styleEnvironment,

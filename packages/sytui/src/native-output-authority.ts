@@ -5,9 +5,12 @@ import type { NativeOutputHandler } from "./native-output-boundary.ts";
 export function assertNativeOutputAuthority(
   session: NativeSessionHandle,
   onOutput: NativeOutputHandler | undefined,
+  outputOwnership: "host" | "native" = "host",
 ): void {
   const missing: string[] = [];
-  if (onOutput === undefined) missing.push("the physical output writer callback");
+  if (onOutput === undefined && outputOwnership === "host") {
+    missing.push("the physical output writer callback");
+  }
   if (session.lastAppliedCommit === undefined) missing.push("lastAppliedCommit()");
   if (session.peekOutputWithProvenance === undefined) {
     missing.push("peekOutputWithProvenance()");

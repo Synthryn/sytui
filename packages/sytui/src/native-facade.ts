@@ -65,6 +65,13 @@ import {
   rememberAbortedRootEpoch,
 } from "./native-facade-root-support.ts";
 import { startNativeFacade } from "./native-facade-start.ts";
+import {
+  acquireNativeSessionLease,
+  hasNativeSessionLease,
+  markNativeSessionHostClosed,
+  registerNativeSessionLease,
+  releaseNativeSessionLease,
+} from "./native-session-lease.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
 interface SourceWithIdle<State> extends AppSource<State> {
@@ -92,6 +99,7 @@ export class NativeFacadeBridge<State> {
   readonly #consumeInterrupts: boolean;
   readonly #sessionFactory: () => NativeSessionHandle;
   readonly #sessionOwnership: NativeSessionOwnership;
+  readonly #nativeOutputOwnership: "host" | "native";
   readonly #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
@@ -177,6 +185,7 @@ export class NativeFacadeBridge<State> {
     this.#consumeInterrupts = options.consumeInterrupts === true;
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
     this.#sessionOwnership = options.sessionOwnership ?? "app";
+    this.#nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
     this.#outputContext = nativeOutputContext(options);
     this.#inputIngressHost = options.inputIngressHost;
     this.#suppressNativeResize = options.suppressNativeResize;
@@ -293,6 +302,23 @@ export class NativeFacadeBridge<State> {
 
   get session(): NativeSessionHandle | null {
     return this.#session;
+  }
+
+  /** Reserve an injected native session before the host emits its first frame. */
+  prepare(): void {
+    if (this.#nativeOutputOwnership !== "native" || this.#session !== null) return;
+    const session = this.#sessionFactory();
+    registerNativeSessionLease(
+      this,
+      acquireNativeSessionLease(session),
+      this.#nativeOutputOwnership === "native",
+    );
+    this.#session = session;
+  }
+
+  /** Mark the physical host detached so a native-owned lease may be released. */
+  hostClosed(): void {
+    markNativeSessionHostClosed(this);
   }
 
   /** Rejects when an asynchronous native operation makes the bridge unusable. */
@@ -431,8 +457,9 @@ export class NativeFacadeBridge<State> {
       interaction: this.#interaction,
       theme: this.#theme,
       styleEnvironment: this.#styleEnvironment,
-      sessionFactory: this.#sessionFactory,
+      sessionFactory: () => this.#session ?? this.#sessionFactory(),
       sessionOwnership: this.#sessionOwnership,
+      nativeOutputOwnership: this.#nativeOutputOwnership,
       nativeOutputAuthority: this.#nativeOutputAuthority,
       onOutput: this.#onOutput,
       onNativeOutputReady: this.#onNativeOutputReady,
@@ -463,6 +490,9 @@ export class NativeFacadeBridge<State> {
       },
       setLastNativeCommit: (commit) => (this.#lastNativeCommit = commit),
       setSession: (session) => (this.#session = session),
+      setSessionLease: (release) =>
+        registerNativeSessionLease(this, release, this.#nativeOutputOwnership === "native"),
+      hasSessionLease: () => hasNativeSessionLease(this),
       setReconciler: (reconciler) => (this.#reconciler = reconciler),
       setNativeRouteBridge: (bridge) => (this.#nativeRouteBridge = bridge),
       setNativeReconciler: (reconciler) => (this.#nativeReconciler = reconciler),
@@ -554,6 +584,7 @@ export class NativeFacadeBridge<State> {
             },
             session: this.#sessionOwnership === "app" ? this.#session : null,
             disposeSession: disposeNativeFacadeSession,
+            releaseSessionLease: () => releaseNativeSessionLease(this),
             clearSessionIfCurrent: (session) => {
               if (this.#session === session) this.#session = null;
             },
@@ -611,6 +642,7 @@ export class NativeFacadeBridge<State> {
       onStatus: (status) => {
         setNativeFacadeDisposalStatus(this, status);
         if (status === "complete") {
+          releaseNativeSessionLease(this);
           this.#disposeOperation = Promise.resolve();
           this.#disposeResourcesOperation = Promise.resolve();
           if (this.#orchestrator === orchestrator) this.#orchestrator = null;

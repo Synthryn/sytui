@@ -10,16 +10,23 @@ import {
   type TerminalDimensions,
 } from "@sytui/host-node";
 import {
+  attachNativeFacade,
   createNativeFacadeBridge,
   type NativeFacadeBridge,
   type trackNativeRoot,
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
+import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 
 export interface PublicNativeSessionConfiguration {
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
+  readonly terminalOwnership: "host" | "native";
+}
+
+export function publicNativeTerminalOwnership(injection: unknown): "host" | "native" {
+  return injection === undefined ? "host" : "native";
 }
 
 /** Resolve one bounded native-session boundary for a public app. */
@@ -28,6 +35,7 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
     return Object.freeze({
       sessionFactory: () => createNativeSession({ headless: true }),
       sessionOwnership: "app" as const,
+      terminalOwnership: "host" as const,
     });
   }
   if (!isNativeSessionFactory(injection)) {
@@ -35,6 +43,7 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
     return Object.freeze({
       sessionFactory: () => injection,
       sessionOwnership: "caller" as const,
+      terminalOwnership: "native" as const,
     });
   }
   let created = false;
@@ -58,6 +67,7 @@ export function resolvePublicNativeSession(injection: unknown): PublicNativeSess
       return session;
     },
     sessionOwnership: "app" as const,
+    terminalOwnership: "native" as const,
   });
 }
 
@@ -137,6 +147,7 @@ export function createPublicNativeBridge<State>(
     routeGeneration: assembled.session.snapshot.routeGeneration,
     sessionFactory: nativeSession.sessionFactory,
     sessionOwnership: nativeSession.sessionOwnership,
+    nativeOutputOwnership: nativeSession.terminalOwnership,
     profile: assembled.selection.profile satisfies NativeOutputProfile,
     capabilitySnapshot: () =>
       assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
@@ -147,7 +158,12 @@ export function createPublicNativeBridge<State>(
     ...(theme === undefined ? {} : { theme }),
     ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
     nativeOutputAuthority: true,
-    onOutput: (bytes, watermark) => assembled.host.writeNativeOutput(bytes, watermark),
+    ...(nativeSession.terminalOwnership === "host"
+      ? {
+          onOutput: (bytes: Uint8Array, watermark) =>
+            assembled.host.writeNativeOutput(bytes, watermark),
+        }
+      : {}),
     onNativeRootPrepared: assembled.host.stageNativeOutputCorrelation,
     onNativeRootAborted: assembled.host.cancelNativeOutputCorrelation,
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
@@ -174,4 +190,38 @@ export function createPublicNativeBridge<State>(
     }),
     nativeBridge
   );
+}
+
+export interface PublicNativeAppOptions<State> {
+  readonly assembled: NodeTerminalApp<State, PublicTypes.UIElement>;
+  readonly consumeInterrupts: boolean;
+  readonly dimensions: TerminalDimensions;
+  readonly interaction: SytuiApp<State>;
+  readonly nativeSession: unknown;
+  readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
+  readonly source: PublicTypes.AppSource<State>;
+  readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly theme: PublicTypes.SytuiTheme | undefined;
+  readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+}
+
+export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
+  readonly app: SytuiApp<State>;
+  readonly resize: (columns: number, rows: number) => void;
+}> {
+  const bridge = createPublicNativeBridge(
+    options.source,
+    options.dimensions,
+    options.trackedRoot,
+    options.assembled,
+    options.suppressNativeResize,
+    options.consumeInterrupts,
+    options.theme,
+    options.styleEnvironment,
+    resolvePublicNativeSession(options.nativeSession),
+  );
+  return Object.freeze({
+    app: attachNativeFacade(options.interaction, bridge),
+    resize: (columns: number, rows: number): void => bridge.resize(columns, rows),
+  });
 }

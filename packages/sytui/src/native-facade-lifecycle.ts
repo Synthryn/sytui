@@ -54,6 +54,7 @@ export function attachNativeFacade<State>(
     start: async () => {
       let appStarted = false;
       try {
+        bridge.prepare();
         const snapshot = await app.start();
         appStarted = true;
         await bridge.start();
@@ -65,6 +66,7 @@ export function attachNativeFacade<State>(
     step: async () => {
       let appStarted = false;
       try {
+        bridge.prepare();
         await app.start();
         appStarted = true;
         await bridge.start();
@@ -78,6 +80,7 @@ export function attachNativeFacade<State>(
     run: async () => {
       beginRun();
       try {
+        bridge.prepare();
         return await observeNativeFailure(runNativeFacade(app, bridge, completeRunStart));
       } finally {
         activeRuns -= 1;
@@ -92,6 +95,7 @@ export function attachNativeFacade<State>(
     invalidate: async () => {
       let appStarted = false;
       try {
+        bridge.prepare();
         const receipt = await app.invalidate();
         appStarted = true;
         await bridge.flush();
@@ -187,6 +191,7 @@ async function runNativeFacade<State>(
     if (!runStarted) onRunStart();
     failure = cause;
   }
+  if (app.snapshot.state === "closed") bridge.hostClosed();
   let disposeFailure: unknown = null;
   try {
     await bridge.dispose();
@@ -252,6 +257,7 @@ async function closeWithBridge<State>(
       failures.push(cause);
     }
   }
+  if (app.snapshot.state === "closed") bridge.hostClosed();
   const disposalStatus = nativeFacadeDisposalStatus(bridge);
   if (
     disposalStatus !== "complete" &&
@@ -393,6 +399,7 @@ async function closeAfterFailure<State>(
       failures.push(cause);
     }
   }
+  if (app.snapshot.state === "closed") bridge.hostClosed();
   if (failures.length === 1) throw nativeError(failures[0]);
   throw new AggregateError(failures, "native facade failed");
 }

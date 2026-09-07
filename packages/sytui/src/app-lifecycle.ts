@@ -754,6 +754,13 @@ export function combineInterruptCleanupFailure(primary: unknown, cleanup: unknow
   );
 }
 
+export function bindJobControlCallbacks(app: {
+  readonly suspendForJobControl: () => void;
+  readonly resumeFromJobControl: () => void;
+}): readonly [() => void, () => void] {
+  return [() => app.suspendForJobControl(), () => app.resumeFromJobControl()];
+}
+
 function defaultProcessHooks(): SytuiProcessHooks {
   return {
     on: (signal, listener) => process.on(signal, listener),

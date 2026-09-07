@@ -27,6 +27,7 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly consumeInterrupts?: boolean;
   readonly sessionFactory?: () => NativeSessionHandle;
   readonly sessionOwnership?: NativeSessionOwnership;
+  readonly nativeOutputOwnership?: "host" | "native";
   readonly inputIngressHost?: NativeInputIngressHost;
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   /** Theme and terminal preferences used by the native retained projection. */

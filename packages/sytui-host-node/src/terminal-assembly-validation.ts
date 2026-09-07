@@ -63,6 +63,7 @@ const ADVANCED_MIXED_OPTION_KEYS = Object.freeze([
   "signalSource",
   "surfaceId",
   "teardown",
+  "terminalOwnership",
 ] as const);
 
 export function rejectLegacyAssemblyOverrides<State, Root>(

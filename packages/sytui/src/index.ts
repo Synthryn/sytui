@@ -33,6 +33,7 @@ import { createInputAttachmentManager, createInputAwareSource } from "./input-at
 import {
   combineInterruptCleanupFailure,
   applySytuiRunSignal,
+  bindJobControlCallbacks,
   bindAssembledPublicApp,
   cleanupRunHandlers,
   createReadHandler,
@@ -73,8 +74,8 @@ import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./p
 import { createApplicationRenderRoot } from "./render-root.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
-import { attachNativeFacade, trackNativeRoot } from "./native-facade.ts";
-import { createPublicNativeBridge, resolvePublicNativeSession } from "./native-public-bridge.ts";
+import { trackNativeRoot } from "./native-facade.ts";
+import { attachPublicNativeApp, publicNativeTerminalOwnership } from "./native-public-bridge.ts";
 
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
@@ -497,30 +498,23 @@ function createSytuiAppInternal<State>(
       interactionOptions,
       interactionLifecycle,
     );
-    const nativeBridge = createPublicNativeBridge(
-      source,
-      dimensions,
-      trackedRoot,
+    const { app: nativeApp, resize } = attachPublicNativeApp({
       assembled,
+      consumeInterrupts: advanced?.interrupts?.enabled !== false,
+      dimensions,
+      interaction: publicApp,
+      nativeSession: advanced?.nativeSession,
+      styleEnvironment: resolvedStyleEnvironment,
+      source,
       suppressNativeResize,
-      advanced?.interrupts?.enabled !== false,
-      canonicalRenderOptions.theme,
-      resolvedStyleEnvironment,
-      resolvePublicNativeSession(advanced?.nativeSession),
-    );
-    nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
-    const nativeApp = attachNativeFacade(publicApp, nativeBridge);
+      theme: canonicalRenderOptions.theme,
+      trackedRoot,
+    });
+    nativeResize = resize;
     return (lifecycle.attach(() => nativeApp.close()), adaptPublicApp(nativeApp));
   } catch (cause: unknown) {
     throw adaptPublicFailure(cause);
   }
-}
-
-function bindJobControlCallbacks(app: {
-  readonly suspendForJobControl: () => void;
-  readonly resumeFromJobControl: () => void;
-}): readonly [() => void, () => void] {
-  return [() => app.suspendForJobControl(), () => app.resumeFromJobControl()];
 }
 
 function configuredResourceProfile(
@@ -546,6 +540,7 @@ function assembleConfiguredPublicNodeApp<State>(
     jobControlSource: jobControlOptions.source,
     jobControlStop: jobControlOptions.stop,
     resourceProfile: request.resourceProfile,
+    terminalOwnership: publicNativeTerminalOwnership(advanced?.nativeSession),
   });
 }
 
@@ -571,6 +566,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly source: PublicTypes.AppSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly surfaceId?: string;
+  readonly terminalOwnership?: "host" | "native";
 }
 
 function assemblePublicNodeApp<State>(
@@ -603,6 +599,9 @@ function assemblePublicNodeApp<State>(
     renderRoot: request.renderRoot,
     resourceProfile: request.resourceProfile,
     source: request.source,
+    ...(request.terminalOwnership === undefined
+      ? {}
+      : { terminalOwnership: request.terminalOwnership }),
     ...(request.styleEnvironment === undefined
       ? {}
       : { styleEnvironment: request.styleEnvironment }),

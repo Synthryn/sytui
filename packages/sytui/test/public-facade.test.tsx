@@ -192,12 +192,16 @@ describe("sytui public facade", () => {
   it("routes createApp through a borrowed native session without disposing it", async () => {
     const session = new FramedFakeNativeSession();
     registerLoadedNativeSession(session);
+    const input = new TestInput();
+    const output = new TestOutput();
     const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+      ...appOptions(input, output, { nativeSession: session }),
     });
 
     await app.start();
     expect(session.commits.length).toBeGreaterThan(0);
+    expect(input.rawCalls).toEqual([]);
+    expect(output.bytes).toEqual([]);
     await app.close();
 
     expect(session.isDisposed()).toBe(false);
@@ -217,6 +221,30 @@ describe("sytui public facade", () => {
 
     expect(factory).toHaveBeenCalledOnce();
     expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("leases one injected session exclusively while the first app remains usable", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const first = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    });
+    const second = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    });
+
+    await first.start();
+    await expect(second.start()).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+    await expect(first.invalidate()).resolves.not.toBeNull();
+    await first.close();
+    expect(session.isDisposed()).toBe(false);
+
+    const replacement = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    });
+    await replacement.start();
+    await replacement.close();
+    session.dispose();
   });
 
   it("renders a root TSX element through the canonical JSX pipeline", () => {
