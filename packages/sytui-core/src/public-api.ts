@@ -536,6 +536,49 @@ export type {
   StyleVariantContext,
   StyleVariantEvaluation,
   StyleVariantKind,
+  StyleVariantParseOptions,
   StyleVariantRelationshipContext,
   StyleVariantStatus,
 } from "./style-variants.ts";
+export {
+  compileTailwindUtilities,
+  compileTailwindUtility,
+  compileTailwindUtilityOrThrow,
+  createTailwindThemeFromConfig,
+  createTailwindUtilityRegistry,
+  createTailwindUtilityRegistryExtension,
+  normalizeTailwindTheme,
+  parseTailwindStylesheet,
+  parseTailwindTheme,
+  parseTailwindThemeCss,
+  resolveTailwindUtilities,
+  tailwindThemeFromConfig,
+} from "./tailwind-theme.ts";
+export type {
+  TailwindCustomUtility,
+  TailwindTheme,
+  TailwindThemeMode,
+  TailwindThemeParseOptions,
+  TailwindThemeVariant,
+  TailwindThemeVariable,
+  TailwindUtilityCompilation,
+  TailwindUtilityCompileOptions,
+  TailwindUtilityRegistry,
+} from "./tailwind-theme.ts";
+export {
+  normalizeTailwindConfig,
+  parseTailwindConfig,
+  TailwindConfigInputError,
+} from "./tailwind-config.ts";
+export type {
+  TailwindConfig,
+  TailwindConfigFailureCode,
+  TailwindConfigParseOptions,
+  TailwindConfigValue,
+  TailwindDarkMode,
+  TailwindPluginDeclaration,
+  TailwindSafelistEntry,
+  TailwindSourcePaths,
+  TailwindUtilityDeclaration,
+  TailwindVariantDeclaration,
+} from "./tailwind-config.ts";

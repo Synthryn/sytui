@@ -62,6 +62,10 @@ export interface ParsedStyleUtility {
   readonly canonical: string;
 }
 
+export interface StyleVariantParseOptions {
+  readonly breakpoints?: Readonly<Record<string, number>>;
+}
+
 export interface SplitStyleUtility {
   readonly prefixes: readonly string[];
   readonly utility: string;
@@ -118,13 +122,16 @@ export interface StyleVariantComposition {
  * Parse a complete utility token. Colons inside arbitrary brackets/functions
  * remain part of that variant instead of becoming accidental prefixes.
  */
-export function parseStyleUtilityToken(token: string): ParsedStyleUtility {
+export function parseStyleUtilityToken(
+  token: string,
+  options: StyleVariantParseOptions = {},
+): ParsedStyleUtility {
   validateUtilityToken(token);
   const split = splitStyleUtilityToken(token);
   if (split.prefixes.length > MAX_STYLE_VARIANTS) {
     limit("style variant count", split.prefixes.length);
   }
-  const variants = split.prefixes.map(parseStyleVariant);
+  const variants = split.prefixes.map((prefix) => parseStyleVariant(prefix, options));
   return Object.freeze({
     raw: token,
     utility: split.utility,
@@ -150,7 +157,10 @@ export function splitStyleUtilityToken(token: string): SplitStyleUtility {
 }
 
 /** Parse one prefix without evaluating runtime state. */
-export function parseStyleVariant(prefix: string): ParsedStyleVariant {
+export function parseStyleVariant(
+  prefix: string,
+  options: StyleVariantParseOptions = {},
+): ParsedStyleVariant {
   if (typeof prefix !== "string" || prefix.length === 0) {
     invalidVariant(prefix);
   }
@@ -159,7 +169,7 @@ export function parseStyleVariant(prefix: string): ParsedStyleVariant {
   if (arbitrary !== null) return arbitrary;
   const simple = parseSimpleVariant(prefix);
   if (simple !== null) return simple;
-  const structured = parseStructuredVariant(prefix);
+  const structured = parseStructuredVariant(prefix, options);
   if (structured !== null) return structured;
   invalidVariant(prefix);
 }
@@ -174,8 +184,11 @@ function parseSimpleVariant(prefix: string): ParsedStyleVariant | null {
   return isStateVariant(prefix) ? variant(prefix, "state", prefix, null) : null;
 }
 
-function parseStructuredVariant(prefix: string): ParsedStyleVariant | null {
-  const responsive = parseResponsive(prefix);
+function parseStructuredVariant(
+  prefix: string,
+  options: StyleVariantParseOptions,
+): ParsedStyleVariant | null {
+  const responsive = parseResponsive(prefix, options.breakpoints);
   if (responsive !== null) return responsive;
   const container = parseContainer(prefix);
   if (container !== null) return container;
@@ -429,8 +442,14 @@ function parseArbitrary(prefix: string): ParsedStyleVariant | null {
   return variant(prefix, "arbitrary", prefix, value, value);
 }
 
-function parseResponsive(prefix: string): ParsedStyleVariant | null {
-  if (Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, prefix)) {
+function parseResponsive(
+  prefix: string,
+  breakpoints: Readonly<Record<string, number>> | undefined,
+): ParsedStyleVariant | null {
+  if (
+    Object.hasOwn(DEFAULT_STYLE_BREAKPOINTS, prefix) ||
+    Object.hasOwn(breakpoints ?? {}, prefix)
+  ) {
     return variant(prefix, "responsive", prefix, null);
   }
   const named = /^(min|max)-([A-Za-z0-9]+)$/u.exec(prefix);
