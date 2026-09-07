@@ -21,15 +21,20 @@ import type {
   StyleCompoundVariant,
 } from "./style.ts";
 import {
+  composeStyleVariants,
+  parseStyleUtilityToken,
+  splitStyleUtilityToken,
+  styleVariantContext,
+  type StyleVariantContext,
+} from "./style-variants.ts";
+import {
   StyleInputError,
   cloneLength,
   invalid,
   isSupportedTerminalColor,
   limit,
-  unavailable,
-  validateAuthorStyle,
   validateIdentifier,
-  validateStyleConditionName,
+  validateAuthorStyle,
   validateUtilityToken,
 } from "./style-validation.ts";
 import { cloneGradient, cloneShadow, richPaintForStyle } from "./style-rich.ts";
@@ -248,8 +253,7 @@ export function expandUtilities(
 }
 
 function validateExpandedUtility(token: string, theme: ResolvedTheme): void {
-  const parsed = splitUtility(token);
-  validateUtilityVariantPrefixes(parsed.prefixes);
+  const parsed = parseStyleUtilityToken(token);
   validateUtility(parsed.utility, theme);
 }
 
@@ -260,7 +264,7 @@ function expandUtility(
   output: string[],
 ): void {
   validateUtilityToken(token);
-  const parsed = splitUtility(token);
+  const parsed = splitStyleUtilityToken(token);
   const alias = Object.hasOwn(aliases, parsed.utility) ? aliases[parsed.utility] : undefined;
   if (alias === undefined) {
     output.push(token);
@@ -292,12 +296,26 @@ export function applyUtility(
   capabilities: StyleCapabilities,
   conditions: ReadonlySet<string>,
   theme: ResolvedTheme,
+  variantContext?: StyleVariantContext,
 ): void {
   // Keep direct callers on the same bounded boundary as canonical expansion.
   validateUtilityToken(token);
-  const parsed = splitUtility(token);
+  const parsed = parseStyleUtilityToken(token);
   validateUtility(parsed.utility, theme);
-  if (!matchesUtilityVariants(parsed.prefixes, state, capabilities, conditions)) return;
+  const composition = composeStyleVariants(
+    parsed,
+    variantContext ?? styleVariantContext(state, capabilities, {}, conditions),
+  );
+  if (composition.status === "unsupported") {
+    const evaluation = composition.evaluations.at(-1);
+    throw new StyleInputError(
+      "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
+      "a runtime-supported style variant",
+      `${evaluation?.variant.raw ?? token}: ${evaluation?.reason ?? "unsupported"}`,
+      "remove the unsupported variant or provide its runtime evidence",
+    );
+  }
+  if (composition.status === "inactive") return;
   const utility = parsed.utility;
   for (const family of UTILITY_FAMILIES) {
     if (family.apply(target, utility)) return;
@@ -309,130 +327,6 @@ export function applyUtility(
 function validateUtility(utility: string, theme: ResolvedTheme): void {
   if (UTILITY_FAMILIES.some((family) => family.validate(utility, theme))) return;
   invalid("a recognized SyTUI utility", utility);
-}
-
-function matchesUtilityVariants(
-  prefixes: readonly string[],
-  state: StyleState,
-  capabilities: StyleCapabilities,
-  conditions: ReadonlySet<string>,
-): boolean {
-  validateUtilityVariantPrefixes(prefixes);
-
-  // State is an outer gate: an inactive branch is a fallback candidate, not a
-  // request to admit every capability named by its prefixes.
-  if (!matchesUtilityStatePredicates(prefixes, state)) return false;
-  if (!matchesUtilityPredicates(prefixes, capabilities, conditions)) return false;
-
-  return requireUtilityCapabilities(prefixes, capabilities);
-}
-
-function validateUtilityVariantPrefixes(prefixes: readonly string[]): void {
-  // Validate every prefix before evaluating predicates so a misspelled variant
-  // cannot disappear behind an inactive state or condition.
-  for (const prefix of prefixes) {
-    const stateKey = stateVariantKey(prefix);
-    if (stateKey !== undefined) {
-      continue;
-    }
-    if (
-      prefix === "mono" ||
-      prefix === "ansi16" ||
-      prefix === "ansi256" ||
-      prefix === "truecolor"
-    ) {
-      continue;
-    }
-    if (prefix === "mouse") {
-      continue;
-    }
-    if (prefix === "reduced-motion") {
-      continue;
-    }
-    if (prefix.startsWith("@")) {
-      validateStyleConditionName(prefix.slice(1), "named utility condition");
-      continue;
-    }
-    invalid("a recognized utility variant", prefix);
-  }
-}
-
-function matchesUtilityStatePredicates(prefixes: readonly string[], state: StyleState): boolean {
-  for (const prefix of prefixes) {
-    const stateKey = stateVariantKey(prefix);
-    if (stateKey !== undefined && !state[stateKey]) return false;
-  }
-  return true;
-}
-
-function matchesUtilityPredicates(
-  prefixes: readonly string[],
-  capabilities: StyleCapabilities,
-  conditions: ReadonlySet<string>,
-): boolean {
-  for (const prefix of prefixes) {
-    if (stateVariantKey(prefix) !== undefined) continue;
-    if (prefix === "reduced-motion" && !capabilities.reducedMotion) return false;
-    if (prefix.startsWith("@") && !conditions.has(prefix.slice(1))) return false;
-  }
-  return true;
-}
-
-function requireUtilityCapabilities(
-  prefixes: readonly string[],
-  capabilities: StyleCapabilities,
-): boolean {
-  let unavailableCapability: string | undefined;
-  for (const prefix of prefixes) {
-    if (
-      prefix === "mono" ||
-      prefix === "ansi16" ||
-      prefix === "ansi256" ||
-      prefix === "truecolor"
-    ) {
-      if (capabilities.colorDepth !== (prefix === "mono" ? "monochrome" : prefix)) {
-        unavailableCapability ??= `the ${prefix} color capability`;
-      }
-      continue;
-    }
-    if (prefix === "mouse" && !capabilities.mouse) {
-      unavailableCapability ??= "mouse capability";
-    }
-  }
-  if (unavailableCapability !== undefined) unavailable(unavailableCapability);
-  return true;
-}
-
-function stateVariantKey(prefix: string): keyof StyleState | undefined {
-  switch (prefix) {
-    case "focus":
-      return "focus";
-    case "focus-within":
-      return "focusWithin";
-    case "hover":
-      return "hover";
-    case "selected":
-      return "selected";
-    case "active":
-      return "active";
-    case "disabled":
-      return "disabled";
-    default:
-      return undefined;
-  }
-}
-
-function splitUtility(token: string): {
-  readonly prefixes: readonly string[];
-  readonly utility: string;
-} {
-  const parts = token.split(":");
-  const utility = parts.pop();
-  if (utility === undefined || utility === "") invalid("a utility name after variants", token);
-  if (parts.some((part) => part === "" || (part.startsWith("@") && part.length === 1))) {
-    invalid("non-empty utility variants", token);
-  }
-  return Object.freeze({ prefixes: Object.freeze(parts), utility });
 }
 
 export function finalizeStyle(

@@ -20,6 +20,8 @@ import type {
   StyleTheme,
   StyleAttribute,
   StyleState,
+  StyleVariantAttributes,
+  StyleVariantRelationship,
   ThemeGlyph,
 } from "./style.ts";
 
@@ -29,7 +31,6 @@ const MAX_STYLE_VALUE = 32_768;
 const MAX_TOKEN_COUNT = 256;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 const STYLE_CONDITION_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+/-]{0,127}$/u;
-const UTILITY_NAME_PATTERN = /^[A-Za-z0-9@._/+:-]{1,128}$/u;
 const ANSI16_COLOR_NAMES = [
   "black",
   "red",
@@ -107,10 +108,91 @@ function isStringArray(value: unknown): value is readonly string[] {
 }
 
 export function validateState(state: Partial<StyleState>): void {
-  for (const key of ["focus", "focusWithin", "hover", "selected", "active", "disabled"] as const) {
+  for (const key of [
+    "focus",
+    "focusWithin",
+    "hover",
+    "selected",
+    "active",
+    "disabled",
+    "focusVisible",
+    "visited",
+    "target",
+    "first",
+    "last",
+    "only",
+    "odd",
+    "even",
+    "firstOfType",
+    "lastOfType",
+    "onlyOfType",
+    "empty",
+    "enabled",
+    "checked",
+    "indeterminate",
+    "default",
+    "required",
+    "valid",
+    "invalid",
+    "inRange",
+    "outOfRange",
+    "placeholderShown",
+    "autofill",
+    "readOnly",
+    "open",
+  ] as const) {
     const value = state[key];
     if (value !== undefined && typeof value !== "boolean") {
       invalid(`a boolean ${key} state value`, "invalid");
+    }
+  }
+  validateVariantRelationship(state.group, "group");
+  validateVariantRelationship(state.peer, "peer");
+  if (state.has !== undefined) {
+    if (!Array.isArray(state.has)) invalid("a has-variant selector list", "invalid");
+    for (const value of state.has) {
+      if (typeof value !== "string" || value.length === 0) {
+        invalid("non-empty has-variant selectors", String(value));
+      }
+    }
+  }
+  validateVariantAttributes(state.aria, "ARIA variant attributes");
+  validateVariantAttributes(state.data, "data variant attributes");
+}
+
+function validateVariantRelationship(
+  value: StyleVariantRelationship | undefined,
+  label: string,
+): void {
+  if (value === undefined) return;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    invalid(`a ${label} relationship state object`, "invalid");
+  }
+  if (value.state !== undefined) {
+    if (value.state === null || typeof value.state !== "object" || Array.isArray(value.state)) {
+      invalid(`a ${label} relationship state map`, "invalid");
+    }
+    for (const [key, state] of Object.entries(value.state)) {
+      if (typeof state !== "boolean") invalid(`boolean ${label} state values`, key);
+    }
+  }
+  validateVariantAttributes(value.aria, `${label} ARIA attributes`);
+  validateVariantAttributes(value.data, `${label} data attributes`);
+}
+
+function validateVariantAttributes(value: StyleVariantAttributes | undefined, label: string): void {
+  if (value === undefined) return;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    invalid(`a ${label} map`, "invalid");
+  }
+  for (const [key, attribute] of Object.entries(value)) {
+    if (
+      key.length === 0 ||
+      (typeof attribute !== "string" &&
+        typeof attribute !== "boolean" &&
+        typeof attribute !== "number")
+    ) {
+      invalid(`bounded ${label}`, key);
     }
   }
 }
@@ -247,6 +329,67 @@ export function validateEnvironment(environment: StyleEnvironment): void {
   }
   if (environment.ascii !== undefined && typeof environment.ascii !== "boolean") {
     invalid("a boolean ASCII environment value", "invalid");
+  }
+  if (
+    environment.direction !== undefined &&
+    environment.direction !== "ltr" &&
+    environment.direction !== "rtl"
+  ) {
+    invalid("an ltr or rtl direction environment value", String(environment.direction));
+  }
+  validateDimension(environment.viewportWidth, "viewport width");
+  validateDimension(environment.viewportHeight, "viewport height");
+  validateDimension(environment.containerWidth, "container width");
+  validateDimension(environment.containerHeight, "container height");
+  if (environment.viewport !== undefined) {
+    validateDimension(environment.viewport.width, "viewport width");
+    validateDimension(environment.viewport.height, "viewport height");
+  }
+  if (environment.container !== undefined) {
+    validateDimension(environment.container.width, "container width");
+    validateDimension(environment.container.height, "container height");
+    if (environment.container.name !== undefined) {
+      validateIdentifier(environment.container.name, "container name");
+    }
+  }
+  validateVariantEvidenceList(environment.supports, "supported style conditions");
+  validateVariantEvidenceList(environment.arbitrary, "arbitrary style conditions");
+  validateVariantBreakpointMap(environment.breakpoints, "style breakpoints");
+  validateVariantBreakpointMap(environment.containerBreakpoints, "container breakpoints");
+}
+
+function validateDimension(value: number | undefined, label: string): void {
+  if (value === undefined) return;
+  if (!Number.isSafeInteger(value) || value < 0 || value > MAX_STYLE_VALUE) {
+    unsafe(label, value);
+  }
+}
+
+function validateVariantEvidenceList(value: readonly string[] | undefined, label: string): void {
+  if (value === undefined) return;
+  if (value.length > MAX_TOKEN_COUNT) limit(label, value.length);
+  for (const item of value) {
+    if (typeof item !== "string" || item.length === 0 || item.length > MAX_UTILITY_LENGTH) {
+      invalid(`bounded ${label}`, item);
+    }
+    for (let index = 0; index < item.length; index += 1) {
+      const code = item.charCodeAt(index);
+      if (code <= 0x20 || (code >= 0x7f && code <= 0x9f)) {
+        invalid(`bounded ${label} without controls`, item);
+      }
+    }
+  }
+}
+
+function validateVariantBreakpointMap(
+  value: Readonly<Record<string, number>> | undefined,
+  label: string,
+): void {
+  if (value === undefined) return;
+  if (Object.keys(value).length > MAX_TOKEN_COUNT) limit(label, Object.keys(value).length);
+  for (const [name, breakpoint] of Object.entries(value)) {
+    validateStyleConditionName(name, `${label} name`);
+    validateDimension(breakpoint, `${label} ${name}`);
   }
 }
 
@@ -405,12 +548,14 @@ export function cloneLength(value: LengthValue): LengthValue {
 
 export function validateUtilityToken(token: string): void {
   if (typeof token !== "string") invalid("a bounded utility token", String(token));
-  if (
-    token.length === 0 ||
-    token.length > MAX_UTILITY_LENGTH ||
-    !UTILITY_NAME_PATTERN.test(token)
-  ) {
+  if (token.length === 0 || token.length > MAX_UTILITY_LENGTH) {
     invalid("a bounded utility token", token);
+  }
+  for (let index = 0; index < token.length; index += 1) {
+    const code = token.charCodeAt(index);
+    if (code <= 0x20 || (code >= 0x7f && code <= 0x9f)) {
+      invalid("a bounded utility token without whitespace or controls", token);
+    }
   }
 }
 

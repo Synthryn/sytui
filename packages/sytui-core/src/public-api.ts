@@ -445,4 +445,32 @@ export type {
   ThemeBranch,
   ThemeGlyph,
   ThemeMode,
+  StyleVariantAttribute,
+  StyleVariantAttributes,
+  StyleVariantRelationship,
 } from "./style.ts";
+export {
+  composeStyleVariants,
+  DEFAULT_STYLE_BREAKPOINTS,
+  evaluateStyleVariant,
+  evaluateStyleVariants,
+  MAX_STYLE_ARBITRARY_VARIANT_LENGTH,
+  MAX_STYLE_VARIANTS,
+  parseStyleUtility,
+  parseStyleUtilityToken,
+  parseStyleVariant,
+  parseStyleVariantChain,
+  splitStyleUtilityToken,
+  styleVariantContext,
+} from "./style-variants.ts";
+export type {
+  ParsedStyleUtility,
+  ParsedStyleVariant,
+  SplitStyleUtility,
+  StyleVariantComposition,
+  StyleVariantContext,
+  StyleVariantEvaluation,
+  StyleVariantKind,
+  StyleVariantRelationshipContext,
+  StyleVariantStatus,
+} from "./style-variants.ts";

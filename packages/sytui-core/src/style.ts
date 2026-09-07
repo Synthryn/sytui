@@ -32,6 +32,7 @@ import {
   finalizeStyle,
   resolveRecipe,
 } from "./style-utilities.ts";
+import { styleVariantContext } from "./style-variants.ts";
 import { cellFallbackForPaint } from "./style-rich.ts";
 
 const MAX_CACHE_ENTRIES = 1024;
@@ -62,6 +63,17 @@ export type ThemeMode = "adaptive" | "dark" | "light";
 export type ColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
 export type StyleGlyphProfile = "unicode" | "ascii";
 export type { StyleGradient, StylePaintCellFallback, StyleShadow } from "@sytui/spec";
+
+/** Bounded values carried by ARIA/data and relationship variant evidence. */
+export type StyleVariantAttribute = string | boolean | number;
+export type StyleVariantAttributes = Readonly<Record<string, StyleVariantAttribute>>;
+
+/** State and attributes observed on a related group or peer node. */
+export interface StyleVariantRelationship {
+  readonly state?: Readonly<Record<string, boolean>>;
+  readonly aria?: StyleVariantAttributes;
+  readonly data?: StyleVariantAttributes;
+}
 
 /**
  * The closed, structural part of the Tailwind-like utility vocabulary.
@@ -97,13 +109,44 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | `border-${StyleUtilityName<TokenName>}`;
 
 export type StyleUtilityVariantPrefix =
+  | "sm"
+  | "md"
+  | "lg"
+  | "xl"
+  | "2xl"
+  | `min-${string}`
+  | `max-${string}`
+  | `min-[${string}]`
+  | `max-[${string}]`
+  | "dark"
+  | "rtl"
+  | "ltr"
+  | "motion-safe"
+  | "motion-reduce"
   | "focus"
+  | "focus-visible"
   | "focus-within"
   /** Pointer hover is an explicit committed state; it never implies focus. */
   | "hover"
   | "selected"
   | "active"
   | "disabled"
+  | "enabled"
+  | "checked"
+  | "indeterminate"
+  | "open"
+  | "group-hover"
+  | "group-focus"
+  | `group-${string}`
+  | "peer-hover"
+  | "peer-focus"
+  | `peer-${string}`
+  | "has-checked"
+  | `has-${string}`
+  | `aria-${string}`
+  | `data-${string}`
+  | `supports-[${string}]`
+  | `[${string}]`
   | "mono"
   | "ansi16"
   | "ansi256"
@@ -197,6 +240,36 @@ export interface StyleState {
   readonly selected: boolean;
   readonly active: boolean;
   readonly disabled: boolean;
+  readonly focusVisible?: boolean;
+  readonly visited?: boolean;
+  readonly target?: boolean;
+  readonly first?: boolean;
+  readonly last?: boolean;
+  readonly only?: boolean;
+  readonly odd?: boolean;
+  readonly even?: boolean;
+  readonly firstOfType?: boolean;
+  readonly lastOfType?: boolean;
+  readonly onlyOfType?: boolean;
+  readonly empty?: boolean;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly indeterminate?: boolean;
+  readonly default?: boolean;
+  readonly required?: boolean;
+  readonly valid?: boolean;
+  readonly invalid?: boolean;
+  readonly inRange?: boolean;
+  readonly outOfRange?: boolean;
+  readonly placeholderShown?: boolean;
+  readonly autofill?: boolean;
+  readonly readOnly?: boolean;
+  readonly open?: boolean;
+  readonly group?: StyleVariantRelationship;
+  readonly peer?: StyleVariantRelationship;
+  readonly has?: readonly string[];
+  readonly aria?: StyleVariantAttributes;
+  readonly data?: StyleVariantAttributes;
 }
 
 export interface StyleCapabilities {
@@ -212,6 +285,21 @@ export interface StyleEnvironment {
   readonly reducedMotion?: boolean;
   readonly noColor?: boolean;
   readonly ascii?: boolean;
+  readonly direction?: "ltr" | "rtl";
+  readonly viewportWidth?: number;
+  readonly viewportHeight?: number;
+  readonly containerWidth?: number;
+  readonly containerHeight?: number;
+  readonly viewport?: Readonly<{ readonly width: number; readonly height?: number }>;
+  readonly container?: Readonly<{
+    readonly width: number;
+    readonly height?: number;
+    readonly name?: string;
+  }>;
+  readonly supports?: readonly string[];
+  readonly arbitrary?: readonly string[];
+  readonly breakpoints?: Readonly<Record<string, number>>;
+  readonly containerBreakpoints?: Readonly<Record<string, number>>;
 }
 
 export interface StylePredicate {
@@ -435,6 +523,12 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
   validateCapabilities(capabilities);
   const conditions = new Set<string>();
   for (const condition of input.conditions ?? []) conditions.add(condition);
+  const variantContext = styleVariantContext(
+    state,
+    capabilities,
+    { ...environment, colorScheme: theme.mode },
+    conditions,
+  );
   const mutable = createMutableStyle();
   const appliedVariants: string[] = [];
   applyAuthorStyle(mutable, input.defaults, "defaults");
@@ -454,7 +548,7 @@ function compileUncached(input: StyleCompileInput): ContractResult<StyleCompilat
   applyAuthorStyle(mutable, input.componentVariant, "component variant");
   const utilities = expandUtilities(input.utilities, theme);
   for (const utility of utilities) {
-    applyUtility(mutable, utility, state, capabilities, conditions, theme);
+    applyUtility(mutable, utility, state, capabilities, conditions, theme, variantContext);
   }
   applyAuthorStyle(mutable, input.style, "typed style");
   const compilation = finalizeStyle(
@@ -483,6 +577,8 @@ function createStyleState(input: Partial<StyleState> | undefined): StyleState {
     selected: input?.selected ?? false,
     active: input?.active ?? false,
     disabled: input?.disabled ?? false,
+    ...input,
+    enabled: input?.enabled ?? !input?.disabled,
   };
 }
 
