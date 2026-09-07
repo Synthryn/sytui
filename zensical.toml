@@ -1,13 +1,12 @@
 [project]
 site_name = "SyTUI"
-docs_dir = "docs"
+docs_dir = "docs/site"
 site_dir = "site"
 
 nav = [
   { "Home" = "index.md" },
   { "Start here" = "getting-started/index.md" },
   { "Build" = "guides/index.md" },
-  { "Understand" = "architecture.md" },
   { "Reference" = "reference/index.md" },
 ]
 
