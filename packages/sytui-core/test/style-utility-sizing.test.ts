@@ -4,6 +4,7 @@ import {
   applySizingUtility,
   resolveSizingUtility,
   SizingUtilityError,
+  type SizingTheme,
   type SizingResolution,
 } from "../src/style-utility-sizing.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
@@ -59,6 +60,38 @@ describe("sizing utility family", () => {
     });
   });
 
+  it("validates theme lengths with the shared bounds and keeps invalid values unapplied", () => {
+    const malformedCells = { kind: "cells" as const, value: 0 };
+    const malformedPercent = { kind: "percent" as const, basisPoints: 0 };
+    const malformedFraction = { kind: "fraction" as const, weight: 1 };
+    Object.defineProperty(malformedCells, "value", { value: Number.NaN });
+    Object.defineProperty(malformedPercent, "basisPoints", { value: 100_001 });
+    Object.defineProperty(malformedFraction, "weight", { value: 0 });
+    const malformedThemes: readonly SizingTheme[] = [
+      { spacing: { bad: malformedCells } },
+      { spacing: { bad: malformedPercent } },
+      { spacing: { bad: malformedFraction } },
+    ];
+
+    for (const theme of malformedThemes) {
+      const result = resolveSizingUtility("w-bad", theme);
+      expect(result.kind).toBe("diagnostic");
+      expect(result.diagnostic).toMatchObject({
+        code: "SYTUI_STYLE_INVALID_VALUE",
+        property: "width",
+      });
+
+      const style = createMutableStyle();
+      expect(() => applySizingUtility(style, "w-bad", theme)).toThrow(SizingUtilityError);
+      expect(style.layout.width).toEqual({ kind: "auto" });
+    }
+
+    const auto = resolveSizingUtility("w-intrinsic", {
+      spacing: { intrinsic: { kind: "auto" } },
+    });
+    expect(auto.declarations[0]?.value).toEqual({ kind: "auto" });
+  });
+
   it("keeps arbitrary terminal-safe values and rejects unresolved theme values explicitly", () => {
     expect(resolveSizingUtility("w-[50%]").declarations[0]?.value).toEqual({
       kind: "percent",
@@ -83,9 +116,29 @@ describe("sizing utility family", () => {
     expect(viewport.approximation).toEqual({ kind: "percent", basisPoints: 10_000 });
     expect(viewport.diagnostic?.code).toBe("SYTUI_STYLE_MAPPING_CELL_FALLBACK");
 
+    const heightViewport = resolveSizingUtility("h-screen");
+    expect(heightViewport.approximation).toEqual({ kind: "percent", basisPoints: 10_000 });
+    expect(heightViewport.diagnostic?.requested).toBe("100vh");
+
     const container = resolveSizingUtility("w-[50cqw]");
     expect(container.kind).toBe("diagnostic");
     expect(container.diagnostic?.code).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+  });
+
+  it("uses the same cell fallback for canonical px and arbitrary one-pixel values", () => {
+    const canonical = resolveSizingUtility("w-px");
+    const arbitrary = resolveSizingUtility("w-[1px]");
+    expect(canonical.kind).toBe("approximated");
+    expect(arbitrary.kind).toBe("approximated");
+    expect(canonical.approximation).toEqual(arbitrary.approximation);
+    expect(canonical.diagnostic).toMatchObject({
+      code: "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+      requested: "1px",
+    });
+    expect(arbitrary.diagnostic).toMatchObject({
+      code: "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+      requested: "1px",
+    });
   });
 
   it("retains aspect-ratio as a stable unsupported diagnostic", () => {

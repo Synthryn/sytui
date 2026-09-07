@@ -1,7 +1,7 @@
 import type { LengthValue } from "@sytui/spec";
 
 import type { MutableStyle } from "./style-utilities.ts";
-import { cloneLength, validateUtilityToken } from "./style-validation.ts";
+import { cloneLength, validateLength, validateUtilityToken } from "./style-validation.ts";
 
 /** Length properties understood by the sizing utility family. */
 export type SizingProperty =
@@ -326,16 +326,20 @@ function resolveLength(
   const value = decodeArbitrary(rawValue);
   const themeValue = lookupThemeValue(value, theme);
   if (themeValue !== undefined) {
-    if (isLengthValue(themeValue)) return { kind: "resolved", value: cloneLength(themeValue) };
+    if (isLengthValue(themeValue)) return validatedThemeLength(themeValue, utility, property);
     if (typeof themeValue === "number") return cells(themeValue, utility, property);
-    return resolveLength(themeValue, property, utility, undefined);
+    if (typeof themeValue === "string")
+      return resolveLength(themeValue, property, utility, undefined);
+    return invalidDiagnostic(utility, property, value);
   }
   if (isThemeReference(value) || isVariableReference(value)) {
     return themeDiagnostic(utility, property, value);
   }
   if (value === "auto") return { kind: "resolved", value: Object.freeze({ kind: "auto" }) };
   if (value === "full") return { kind: "resolved", value: percent(10_000) };
-  if (value === "screen") return viewportLength(utility, property, "100vw");
+  if (value === "screen") {
+    return viewportLength(utility, property, property.endsWith("height") ? "100vh" : "100vw");
+  }
   if (value === "svh" || value === "lvh" || value === "dvh") {
     return viewportLength(utility, property, `100${value}`);
   }
@@ -367,7 +371,13 @@ function resolveLengthSyntax(
   if (numericMatch?.groups !== undefined) {
     return cells(Number(numericMatch.groups.amount), utility, property);
   }
-  if (value === "px") return { kind: "resolved", value: cellsLength(1) };
+  if (value === "px") {
+    return {
+      kind: "approximated",
+      diagnostic: approximationDiagnostic(utility, property, "1px"),
+      approximation: cellsLength(1),
+    };
+  }
   const percentMatch = PERCENT_VALUE.exec(value);
   if (percentMatch?.groups !== undefined) {
     const amount = Number(percentMatch.groups.amount);
@@ -494,6 +504,19 @@ function decodeArbitrary(value: string): string {
     .replaceAll("\\_", "\u0000")
     .replaceAll("_", " ")
     .replaceAll("\u0000", "_");
+}
+
+function validatedThemeLength(
+  value: LengthValue,
+  utility: string,
+  property: PhysicalSizingProperty,
+): LengthResolution {
+  try {
+    validateLength(value, `theme ${property}`);
+  } catch {
+    return invalidDiagnostic(utility, property, value.kind);
+  }
+  return { kind: "resolved", value: cloneLength(value) };
 }
 
 function cells(value: number, utility: string, property: PhysicalSizingProperty): LengthResolution {
