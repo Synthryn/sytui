@@ -10,6 +10,8 @@ nav = [
   { "Reference" = "reference/index.md" },
 ]
 
+extra_css = ["assets/stylesheets/extra.css"]
+
 [project.theme]
 variant = "modern"
 font = false
@@ -20,7 +22,34 @@ features = [
   "navigation.path",
   "navigation.sections",
   "navigation.tabs",
+  "navigation.footer",
   "navigation.top",
   "search.highlight",
   "search.suggest",
 ]
+
+[project.theme.icon]
+logo = "lucide/terminal"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+primary = "blue"
+accent = "deep orange"
+toggle.icon = "lucide/monitor"
+toggle.name = "Use system color scheme"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "blue"
+accent = "deep orange"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "blue"
+accent = "deep orange"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
