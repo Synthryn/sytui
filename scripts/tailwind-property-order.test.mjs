@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+import {
+  derive,
+  generate,
+  renderRuntime,
+  RUNTIME_ORDER_PATH,
+  ROOT,
+  SOURCE,
+  validate,
+} from "./generate-tailwind-property-order.mjs";
+
+const ARTIFACT_PATH = new URL("../spec/tailwind-property-order.json", import.meta.url);
+const artifact = JSON.parse(readFileSync(ARTIFACT_PATH, "utf8"));
+
+function rank(root, pattern = true) {
+  const entry = artifact.entries.find(
+    (candidate) => candidate.root === root && candidate.pattern === pattern,
+  );
+  assert.ok(entry, `missing ${pattern ? "pattern" : "exact"} root ${root}`);
+  return entry.index;
+}
+
+test("the committed artifact is bound to the pinned v4.3 utility source", () => {
+  const result = validate(artifact);
+  assert.equal(result.registrations, artifact.entries.length);
+  assert.equal(artifact.contractId, "sytui.tailwind.property-order");
+  assert.equal(artifact.revision, "0.1");
+  assert.equal(artifact.sources[0].id, SOURCE.id);
+  assert.equal(artifact.sources[0].version, "4.3.0");
+  assert.equal(artifact.sources[0].hashAlgorithm, "sha256");
+  assert.equal(
+    readFileSync(join(ROOT, RUNTIME_ORDER_PATH), "utf8"),
+    renderRuntime(artifact),
+    "runtime order table must be regenerated with the spec artifact",
+  );
+  assert.deepEqual(artifact.aliases, {
+    fg: "text",
+    width: "w",
+    height: "h",
+    "min-width": "min-w",
+    "max-width": "max-w",
+    "min-height": "min-h",
+    "max-height": "max-h",
+  });
+  assert.match(artifact.sources[0].sha256, /^[a-f0-9]{64}$/u);
+  assert.ok(rank("p") < rank("px"), "padding source order must precede axis aliases");
+  assert.ok(rank("w") < rank("h"), "width source order must precede height source order");
+  assert.ok(rank("relative", false) < rank("flex", false));
+  assert.ok(rank("rounded") < rank("border"));
+  const roots = artifact.entries.map(({ root }) => root);
+  assert.notDeepEqual(
+    roots,
+    roots.toSorted((left, right) => left.localeCompare(right)),
+    "source order must not be an alphabetic inventory",
+  );
+});
+
+test("generator expands registration loops and retains duplicate roots", () => {
+  const source = `
+function createUtilities() {
+  /**
+   * Utility matchers
+   */
+  staticUtility("first", [["padding", "0"]])
+  for (let [name, property] of [["p", "padding"], ["px", "padding-inline"]]) {
+    spacingUtility(name, [], (value) => [decl(property, value)], { supportsNegative: true })
+  }
+  utilities.functional("duplicate", () => [decl("width", "1px")])
+  utilities.functional("duplicate", () => [decl("width", "2px")])
+  utilities.functional("unknown", () => [decl(dynamicProperty, "1px")])
+  return utilities
+}
+`;
+  const derived = derive(source);
+  assert.ok(derived.entries.some(({ root }) => root === "p"));
+  assert.ok(derived.entries.some(({ root }) => root === "px"));
+  assert.ok(derived.entries.some(({ root }) => root === "-p"));
+  assert.ok(derived.entries.some(({ root }) => root === "-px"));
+  assert.deepEqual(derived.duplicateRoots, [
+    { root: "duplicate", pattern: true, firstIndex: 10, duplicateIndices: [11] },
+  ]);
+  assert.ok(derived.unsupportedEntries.some(({ root }) => root === "unknown"));
+});
+
+test("validator rejects source, sequence, and digest drift", () => {
+  const sourcePath = join(mkdtempSync("sytui-property-order-"), "utilities.ts");
+  try {
+    const sourceBytes = readFileSync(new URL(`../${SOURCE.snapshotPath}`, import.meta.url));
+    writeFileSync(sourcePath, sourceBytes);
+    const generated = generate({ source: sourcePath, date: "2026-09-07" });
+    validate(generated, { source: sourcePath, date: "2026-09-07" });
+
+    const digestMutated = structuredClone(generated);
+    digestMutated.digest = "0".repeat(64);
+    assert.throws(() => validate(digestMutated, { source: sourcePath }), /digest is stale/u);
+
+    const sequenceMutated = structuredClone(generated);
+    sequenceMutated.entries[0].root = "mutated";
+    assert.throws(
+      () => validate(sequenceMutated, { source: sourcePath }),
+      /entries differs from pinned source/u,
+    );
+
+    const sourceMutated = Buffer.concat([sourceBytes, Buffer.from("\n")]);
+    writeFileSync(sourcePath, sourceMutated);
+    assert.throws(
+      () => validate(generated, { source: sourcePath }),
+      /source hash differs from pinned source/u,
+    );
+  } finally {
+    rmSync(sourcePath, { force: true });
+  }
+});
+
+test("artifact source digest is reproducible with sha256", () => {
+  const source = readFileSync(new URL(`../${SOURCE.snapshotPath}`, import.meta.url));
+  assert.equal(artifact.sources[0].sha256, createHash("sha256").update(source).digest("hex"));
+});

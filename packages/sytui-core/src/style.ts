@@ -38,6 +38,7 @@ import {
   type ParsedStyleUtility,
 } from "./style-variants.ts";
 import { cellFallbackForPaint } from "./style-rich.ts";
+import { tailwindPropertyOrder } from "./tailwind-property-order.ts";
 
 const MAX_CACHE_ENTRIES = 1024;
 const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
@@ -655,30 +656,9 @@ function utilityCascadeKey(parsed: ParsedStyleUtility): string {
   if (isAdditiveEmphasis(parsed)) {
     return `200:${body}`;
   }
-  if (body === "truncate") return `210:${body}`;
   if (body === "disabled") return `220:${body}`;
-  const family =
-    body === "row" || body === "col" || body === "grow"
-      ? "010"
-      : body.startsWith("gap-")
-        ? "020"
-        : body.startsWith("p-")
-          ? "030"
-          : body.startsWith("w-") || body.startsWith("min-w-") || body.startsWith("size-")
-            ? "040"
-            : body.startsWith("h-") || body.startsWith("min-h-")
-              ? "050"
-              : body.startsWith("overflow-")
-                ? "060"
-                : body.startsWith("fg-") || body.startsWith("text-")
-                  ? "070"
-                  : body.startsWith("bg-")
-                    ? "080"
-                    : body.startsWith("border-")
-                      ? "090"
-                      : body.startsWith("opacity-") || body.startsWith("rounded-")
-                        ? "100"
-                        : "190";
+  const sourceOrder = tailwindPropertyOrder(body);
+  const family = sourceOrder === undefined ? "9999" : String(sourceOrder).padStart(4, "0");
   return `${family}:${variantCascadeRank(parsed.variants)}:${body}:${parsed.canonical}`;
 }
 
