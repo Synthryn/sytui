@@ -5,6 +5,7 @@ import type {
   NativeInputRecord,
   NativeSemanticEvent,
   NativeSessionHandle,
+  NativeSessionOwnership,
 } from "./native.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import type { SemanticEventBatch } from "./event-decoder.ts";
@@ -57,6 +58,8 @@ export type NativeSliceInputRecordHandler = (
 
 export interface NativeSliceSchedulerOptions {
   readonly session: NativeSessionHandle;
+  /** Whether this scheduler may dispose the supplied native session. */
+  readonly sessionOwnership?: NativeSessionOwnership;
   readonly maxDrain?: number;
   readonly signal?: AbortSignal;
   readonly scheduleMacrotask?: NativeSliceMacrotaskScheduler;
@@ -131,6 +134,7 @@ function boundedDrain(value: number | undefined): number {
 /** Serializes native wake handling without polling. */
 export class NativeSliceScheduler {
   readonly #session: NativeSessionHandle;
+  readonly #sessionOwnership: NativeSessionOwnership;
   readonly #maxDrain: number;
   readonly #signal: AbortSignal | undefined;
   readonly #scheduleMacrotask: NativeSliceMacrotaskScheduler;
@@ -181,6 +185,7 @@ export class NativeSliceScheduler {
 
   constructor(options: NativeSliceSchedulerOptions) {
     this.#session = options.session;
+    this.#sessionOwnership = options.sessionOwnership ?? "app";
     this.#maxDrain = boundedDrain(options.maxDrain);
     this.#signal = options.signal;
     this.#scheduleMacrotask = options.scheduleMacrotask ?? DEFAULT_MACROTASK_SCHEDULER;
@@ -392,6 +397,10 @@ export class NativeSliceScheduler {
   }
 
   #disposeSession(): unknown[] {
+    if (this.#sessionOwnership === "caller") {
+      this.#sessionDisposed = true;
+      return [];
+    }
     return disposeNativeSliceSession(
       this.#session,
       this.#sessionDisposed,

@@ -1,3 +1,5 @@
+import { isNativeError } from "./native-safe.ts";
+
 export interface NativeOrchestratorRemainingDisposalContext {
   readonly sourceDisposed: boolean;
   readonly reconcilerDisposed: boolean;
@@ -12,6 +14,17 @@ export interface NativeOrchestratorRemainingDisposalContext {
   readonly settleIdle: () => void;
   readonly clearAdmission: () => void;
   readonly clearRecoveryState: () => void;
+}
+
+export function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
+  if (failures.length === 0) return null;
+  if (failures.length === 1) {
+    const [failure] = failures;
+    return isNativeError(failure)
+      ? failure
+      : new Error("native orchestrator disposal failed", { cause: failure });
+  }
+  return new AggregateError(failures, "native orchestrator disposal failed");
 }
 
 export interface NativeOrchestratorDisposalContext extends NativeOrchestratorRemainingDisposalContext {

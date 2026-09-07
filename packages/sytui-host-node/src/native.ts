@@ -101,6 +101,9 @@ export interface NativeSessionOptions {
   readonly headless?: boolean;
 }
 
+/** Identifies the boundary responsible for disposing a native session. */
+export type NativeSessionOwnership = "app" | "caller";
+
 export interface NativeCommitAcknowledgement {
   readonly accepted: boolean;
   readonly transaction: string;

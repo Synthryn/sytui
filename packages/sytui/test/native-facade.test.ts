@@ -123,6 +123,22 @@ describe("native public facade bridge", () => {
     expect(bridge.disposed).toBe(true);
   });
 
+  it("detaches from a caller-owned native session without disposing it", async () => {
+    const session = new FakeNativeSession();
+    const bridge = createNativeFacadeBridge({
+      source: sourceFixture({ current: null }),
+      viewport: { columns: 80, rows: 24 },
+      sessionFactory: () => session,
+      sessionOwnership: "caller",
+    });
+
+    await bridge.start();
+    await bridge.dispose();
+
+    expect(session.isDisposed()).toBe(false);
+    session.dispose();
+  });
+
   it("validates bridge health before ignoring a duplicate resize", async () => {
     const listener = { current: null as (() => void) | null };
     const renderFailure = new Error("duplicate resize health check failed");

@@ -74,7 +74,7 @@ import { createApplicationRenderRoot } from "./render-root.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { attachNativeFacade, trackNativeRoot } from "./native-facade.ts";
-import { createPublicNativeBridge } from "./native-public-bridge.ts";
+import { createPublicNativeBridge, resolvePublicNativeSession } from "./native-public-bridge.ts";
 
 export type * from "./public-types.ts";
 export type * from "./capabilities.ts";
@@ -487,8 +487,7 @@ function createSytuiAppInternal<State>(
       source,
       styleEnvironment: styledMouseEnvironment,
     });
-    suspendForJobControl = () => assembled.app.suspendForJobControl();
-    resumeFromJobControl = () => assembled.app.resumeFromJobControl();
+    [suspendForJobControl, resumeFromJobControl] = bindJobControlCallbacks(assembled.app);
     resolvedStyleEnvironment = assembled.app.styleEnvironment;
     const publicApp = bindAssembledPublicApp<State>(
       assembled,
@@ -507,6 +506,7 @@ function createSytuiAppInternal<State>(
       advanced?.interrupts?.enabled !== false,
       canonicalRenderOptions.theme,
       resolvedStyleEnvironment,
+      resolvePublicNativeSession(advanced?.nativeSession),
     );
     nativeResize = (columns, rows): void => nativeBridge.resize(columns, rows);
     const nativeApp = attachNativeFacade(publicApp, nativeBridge);
@@ -514,6 +514,13 @@ function createSytuiAppInternal<State>(
   } catch (cause: unknown) {
     throw adaptPublicFailure(cause);
   }
+}
+
+function bindJobControlCallbacks(app: {
+  readonly suspendForJobControl: () => void;
+  readonly resumeFromJobControl: () => void;
+}): readonly [() => void, () => void] {
+  return [() => app.suspendForJobControl(), () => app.resumeFromJobControl()];
 }
 
 function configuredResourceProfile(

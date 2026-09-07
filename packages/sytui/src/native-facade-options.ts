@@ -2,6 +2,7 @@ import type {
   InputInteractionHost,
   NativeOutputWatermark,
   NativeSessionHandle,
+  NativeSessionOwnership,
   NodeTerminalNativeInputIngress,
 } from "@sytui/host-node";
 import type { StyleEnvironment, StyleTheme } from "@sytui/core";
@@ -25,6 +26,7 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   /** Consume terminal interrupt keys at the physical read boundary. */
   readonly consumeInterrupts?: boolean;
   readonly sessionFactory?: () => NativeSessionHandle;
+  readonly sessionOwnership?: NativeSessionOwnership;
   readonly inputIngressHost?: NativeInputIngressHost;
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   /** Theme and terminal preferences used by the native retained projection. */

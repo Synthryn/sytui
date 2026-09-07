@@ -350,6 +350,7 @@ export type {
   NativeLoaderErrorCode,
   NativeLoaderOptions,
   NativeSessionOptions,
+  NativeSessionOwnership,
   NativeLibc,
   NativeRuntime,
   NativePlatformSelection,

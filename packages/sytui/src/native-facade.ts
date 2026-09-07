@@ -7,6 +7,7 @@ import {
   type NativeOrchestrator,
   type NativeOrchestratorSource,
   type NativeOrchestratorSourceCommit,
+  type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
   type NativeSessionHandle,
   type NativeInteractionRouteBridge,
@@ -90,6 +91,7 @@ export class NativeFacadeBridge<State> {
   readonly #routeGeneration: string | undefined;
   readonly #consumeInterrupts: boolean;
   readonly #sessionFactory: () => NativeSessionHandle;
+  readonly #sessionOwnership: NativeSessionOwnership;
   readonly #outputContext: ReturnType<typeof nativeOutputContext>;
   readonly #inputIngressHost: NativeInputIngressHost | undefined;
   readonly #suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
@@ -174,6 +176,7 @@ export class NativeFacadeBridge<State> {
     this.#routeGeneration = options.routeGeneration;
     this.#consumeInterrupts = options.consumeInterrupts === true;
     this.#sessionFactory = options.sessionFactory ?? createNativeSession;
+    this.#sessionOwnership = options.sessionOwnership ?? "app";
     this.#outputContext = nativeOutputContext(options);
     this.#inputIngressHost = options.inputIngressHost;
     this.#suppressNativeResize = options.suppressNativeResize;
@@ -429,6 +432,7 @@ export class NativeFacadeBridge<State> {
       theme: this.#theme,
       styleEnvironment: this.#styleEnvironment,
       sessionFactory: this.#sessionFactory,
+      sessionOwnership: this.#sessionOwnership,
       nativeOutputAuthority: this.#nativeOutputAuthority,
       onOutput: this.#onOutput,
       onNativeOutputReady: this.#onNativeOutputReady,
@@ -537,6 +541,7 @@ export class NativeFacadeBridge<State> {
               this.#pendingNativePublications.length = 0;
               this.#output.clear();
               this.#lastNativeCommit = null;
+              if (this.#sessionOwnership === "caller") this.#session = null;
             },
             reconciler: this.#nativeReconciler ?? this.#reconciler,
             orchestrator,
@@ -547,7 +552,7 @@ export class NativeFacadeBridge<State> {
               if (this.#reconciler === reconciler || this.#nativeReconciler === null)
                 this.#reconciler = null;
             },
-            session: this.#session,
+            session: this.#sessionOwnership === "app" ? this.#session : null,
             disposeSession: disposeNativeFacadeSession,
             clearSessionIfCurrent: (session) => {
               if (this.#session === session) this.#session = null;
@@ -593,7 +598,7 @@ export class NativeFacadeBridge<State> {
       routeBridge: nativeRouteBridge,
       orchestrator,
       reconciler: nativeReconciler ?? reconciler,
-      session,
+      session: this.#sessionOwnership === "app" ? session : null,
       disposeSource: () => this.#sourceBoundary.dispose(),
       onError: (error: unknown) => {
         this.#recordError(error);

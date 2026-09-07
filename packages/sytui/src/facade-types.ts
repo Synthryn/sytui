@@ -1,5 +1,6 @@
 import type * as PublicTypes from "./public-types.ts";
 import type { SceneSnapshot } from "@sytui/spec";
+import type { NativeSessionHandle } from "@sytui/host-node";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection } from "./capabilities.ts";
 
@@ -305,6 +306,18 @@ export interface SytuiTerminalEnvironment {
   readonly term?: string;
 }
 
+/** A native retained session supplied at the high-level facade boundary. */
+export type SytuiNativeSession = NativeSessionHandle;
+
+/**
+ * Native session injection accepted by `createApp`.
+ *
+ * A session value is borrowed: the facade detaches from it but never disposes
+ * it. A factory is called at most once and its returned session is disposed by
+ * the facade.
+ */
+export type SytuiNativeSessionInjection = SytuiNativeSession | (() => SytuiNativeSession);
+
 /**
  * Private-incubation host integration controls for deterministic embeddings.
  *
@@ -320,6 +333,11 @@ export interface SytuiAdvancedAppOptions {
   /** Request application mouse reports or preserve terminal text selection. */
   readonly mouseCapture?: SytuiMouseCapturePolicy;
   readonly output?: SytuiOutputStream;
+  /**
+   * Borrow a live native session, or provide a one-shot factory whose result
+   * is owned and disposed by the application. Omitted uses a headless session.
+   */
+  readonly nativeSession?: SytuiNativeSessionInjection;
   readonly rawMode?: boolean;
   readonly surfaceId?: string;
   /** Observe bounded input receipts without owning the terminal lifecycle. */

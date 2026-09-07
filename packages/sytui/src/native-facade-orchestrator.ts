@@ -5,6 +5,7 @@ import {
   type NativeOrchestratorOptions,
   type NativeOrchestratorSource,
   type NativeSessionHandle,
+  type NativeSessionOwnership,
   type NativeSliceInputRecordHandler,
 } from "@sytui/host-node";
 
@@ -23,6 +24,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly routeBridge: NativeInteractionRouteBridge | null;
   readonly rows: number;
   readonly session: NativeSessionHandle;
+  readonly sessionOwnership: NativeSessionOwnership;
   readonly source: NativeOrchestratorSource;
   readonly shouldAdmitCommit?: NativeOrchestratorOptions["shouldAdmitCommit"];
 }
@@ -36,6 +38,7 @@ export function createNativeFacadeOrchestrator(
     options.routeBridge === null ? undefined : options.onResizeAcknowledged;
   return createNativeOrchestrator({
     session: options.session,
+    sessionOwnership: options.sessionOwnership,
     source: options.source,
     reconciler: options.reconciler,
     ...(onInput === undefined ? {} : { onInput }),

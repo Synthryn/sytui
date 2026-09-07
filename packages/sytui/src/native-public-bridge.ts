@@ -1,5 +1,8 @@
 import {
   createNativeSession,
+  isLoadedNativeSession,
+  type NativeSessionHandle,
+  type NativeSessionOwnership,
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
   type NativeTerminalModes,
@@ -12,6 +15,107 @@ import {
   type trackNativeRoot,
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
+import { SytuiAppError } from "./errors.ts";
+
+export interface PublicNativeSessionConfiguration {
+  readonly sessionFactory: () => NativeSessionHandle;
+  readonly sessionOwnership: NativeSessionOwnership;
+}
+
+/** Resolve one bounded native-session boundary for a public app. */
+export function resolvePublicNativeSession(injection: unknown): PublicNativeSessionConfiguration {
+  if (injection === undefined) {
+    return Object.freeze({
+      sessionFactory: () => createNativeSession({ headless: true }),
+      sessionOwnership: "app" as const,
+    });
+  }
+  if (!isNativeSessionFactory(injection)) {
+    validateNativeSession(injection);
+    return Object.freeze({
+      sessionFactory: () => injection,
+      sessionOwnership: "caller" as const,
+    });
+  }
+  let created = false;
+  return Object.freeze({
+    sessionFactory: (): NativeSessionHandle => {
+      if (created) {
+        throw new SytuiAppError({
+          code: "SYTUI_APP_INVALID_STATE",
+          message: "native session factory was invoked more than once",
+          remedy: "provide one native session factory per application instance",
+        });
+      }
+      created = true;
+      const session = injection();
+      try {
+        validateNativeSession(session);
+      } catch (cause: unknown) {
+        disposeInvalidNativeSession(session);
+        throw cause;
+      }
+      return session;
+    },
+    sessionOwnership: "app" as const,
+  });
+}
+
+function validateNativeSession(value: unknown): asserts value is NativeSessionHandle {
+  if (!isLoadedNativeSession(value)) {
+    throw invalidNativeSession("the injected value is not a loaded native session");
+  }
+  if (
+    typeof value.lastAppliedCommit !== "function" ||
+    typeof value.peekOutputWithProvenance !== "function" ||
+    typeof value.drainOutputWithProvenance !== "function"
+  ) {
+    throw invalidNativeSession("the injected native session lacks framed output support");
+  }
+  try {
+    if (value.isDisposed()) {
+      throw invalidNativeSession("the injected native session is already disposed");
+    }
+  } catch (cause: unknown) {
+    if (cause instanceof SytuiAppError) throw cause;
+    throw invalidNativeSession("the injected native session disposal state was unreadable");
+  }
+}
+
+function disposeInvalidNativeSession(value: unknown): void {
+  if (value === null || typeof value !== "object") return;
+  try {
+    if (
+      "isDisposed" in value &&
+      isNativeNoArgMethod(value.isDisposed) &&
+      value.isDisposed.call(value) === true
+    ) {
+      return;
+    }
+    if ("dispose" in value && isNativeNoArgMethod(value.dispose)) value.dispose.call(value);
+  } catch {
+    // The original injection error remains the public failure.
+  }
+}
+
+type NativeNoArgMethod = (this: object) => unknown;
+
+function isNativeNoArgMethod(value: unknown): value is NativeNoArgMethod {
+  return typeof value === "function";
+}
+
+function isNativeSessionFactory(value: unknown): value is () => unknown {
+  return typeof value === "function";
+}
+
+function invalidNativeSession(reason: string): SytuiAppError {
+  return new SytuiAppError({
+    code: "SYTUI_APP_INVALID_STATE",
+    message: "native session injection was rejected",
+    remedy: "provide a live native session with framed output support",
+    cause: reason,
+  });
+}
 
 export function createPublicNativeBridge<State>(
   source: PublicTypes.AppSource<State>,
@@ -22,6 +126,7 @@ export function createPublicNativeBridge<State>(
   consumeInterrupts: boolean,
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
+  nativeSession: PublicNativeSessionConfiguration,
 ): NativeFacadeBridge<State> {
   const nativeBridge = createNativeFacadeBridge({
     source,
@@ -30,7 +135,8 @@ export function createPublicNativeBridge<State>(
     rootCommitSource: trackedRoot,
     interaction: assembled.interaction,
     routeGeneration: assembled.session.snapshot.routeGeneration,
-    sessionFactory: () => createNativeSession({ headless: true }),
+    sessionFactory: nativeSession.sessionFactory,
+    sessionOwnership: nativeSession.sessionOwnership,
     profile: assembled.selection.profile satisfies NativeOutputProfile,
     capabilitySnapshot: () =>
       assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,

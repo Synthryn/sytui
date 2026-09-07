@@ -6,6 +6,7 @@ import {
   type NativeOrchestratorSource,
   type NativeOutputWatermark,
   type NativeSessionHandle,
+  type NativeSessionOwnership,
   type NodeTerminalNativeInputResult,
 } from "@sytui/host-node";
 import { type StyleEnvironment, type StyleTheme } from "@sytui/core";
@@ -63,6 +64,7 @@ interface NativeFacadeStartContext<State> {
   readonly theme: StyleTheme;
   readonly styleEnvironment: StyleEnvironment;
   readonly sessionFactory: () => NativeSessionHandle;
+  readonly sessionOwnership: NativeSessionOwnership;
   readonly nativeOutputAuthority: boolean;
   readonly onOutput: NativeOutputHandler | undefined;
   readonly onNativeOutputReady: (() => void) | undefined;
@@ -201,6 +203,7 @@ function createNativeFacadeStartOrchestrator<State>(
 ): NativeOrchestrator {
   return createNativeFacadeOrchestrator({
     session,
+    sessionOwnership: context.sessionOwnership,
     source: context.sourceBoundary,
     routeBridge,
     onInput: context.nativeInputCallbacks.routeNativeInput,

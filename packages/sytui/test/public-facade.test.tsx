@@ -1,6 +1,6 @@
 /** @jsxImportSource @sytui/jsx */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createCustomSurface, DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";
 import { Button, Input, mountCustomSurface, Text } from "@sytui/ui";
@@ -24,10 +24,12 @@ import {
   type InputInteractionReceipt,
   type TerminalAppRenderContext,
 } from "@sytui/host-node";
+import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import type { AppSource, RenderContext, UIActionContext } from "@sytui/jsx";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
 import { requireNativeFrame, requireNativeFrameId } from "./native-render-evidence.ts";
 import { renderSwitchInput } from "./public-facade-switch-fixture.tsx";
+import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import {
   appOptions,
   assertNoInternalFacadeFields,
@@ -185,6 +187,36 @@ describe("sytui public facade", () => {
 
     expect(options.source.getSnapshot()).toBe(null);
     expect(options.advanced?.environment?.platform).toBe("linux");
+  });
+
+  it("routes createApp through a borrowed native session without disposing it", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: session }),
+    });
+
+    await app.start();
+    expect(session.commits.length).toBeGreaterThan(0);
+    await app.close();
+
+    expect(session.isDisposed()).toBe(false);
+    session.dispose();
+  });
+
+  it("disposes a factory-created native session exactly once", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: factory }),
+    });
+
+    await app.start();
+    await app.close();
+
+    expect(factory).toHaveBeenCalledOnce();
+    expect(session.disposeCalls()).toBe(1);
   });
 
   it("renders a root TSX element through the canonical JSX pipeline", () => {

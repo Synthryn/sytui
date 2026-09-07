@@ -34,6 +34,7 @@ import {
 import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
 import { isNativeError, isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import {
+  aggregateDisposeFailures,
   disposeNativeOrchestratorRemaining,
   finishImmediateNativeOrchestratorDispose,
   finishNativeOrchestratorDispose,
@@ -92,6 +93,7 @@ export type NativeOrchestratorResizeOrigin = "control" | "physical";
 export interface NativeOrchestratorOptions {
   readonly session: NativeSessionHandle;
   readonly source: NativeOrchestratorSource;
+  readonly sessionOwnership?: "app" | "caller";
   readonly reconciler: NativeOrchestratorReconciler;
   readonly callbackRegistry?: NativeCallbackRegistry;
   /** Routes native terminal input through the host's semantic interaction boundary. */
@@ -274,6 +276,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     });
     this.#slice = new NativeSliceScheduler({
       session: options.session,
+      sessionOwnership: options.sessionOwnership ?? "app",
       maxDrain: options.maxDrain,
       signal: options.signal,
       scheduleMacrotask: options.scheduleMacrotask,
@@ -879,17 +882,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     });
     return this.#idle;
   }
-}
-
-function aggregateDisposeFailures(failures: readonly unknown[]): Error | null {
-  if (failures.length === 0) return null;
-  if (failures.length === 1) {
-    const [failure] = failures;
-    return isNativeError(failure)
-      ? failure
-      : new Error("native orchestrator disposal failed", { cause: failure });
-  }
-  return new AggregateError(failures, "native orchestrator disposal failed");
 }
 
 export function createNativeOrchestrator(options: NativeOrchestratorOptions): NativeOrchestrator {
