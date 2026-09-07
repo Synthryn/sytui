@@ -62,6 +62,29 @@ describe("embedded style bundle loader", () => {
     }
   });
 
+  it("admits an explicit bounded no-source fallback when the package artifact is absent", () => {
+    const fixture = bundleFixture();
+    try {
+      rmSync(fixture.artifactPath);
+      expect(
+        loadEmbeddedStyleBundle({
+          artifactPath: fixture.artifactPath,
+          fallback: fixture.bytes,
+          validate: fixture.validate,
+        }),
+      ).toEqual(fixture.bytes);
+      expect(() =>
+        loadEmbeddedStyleBundle({
+          artifactPath: fixture.artifactPath,
+          fallback: new Uint8Array(8 * 1024 * 1024 + 1),
+          validate: fixture.validate,
+        }),
+      ).toThrowError(EmbeddedStyleBundleError);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
   it("rejects symlink and non-regular bundle artifacts", () => {
     const fixture = bundleFixture();
     try {

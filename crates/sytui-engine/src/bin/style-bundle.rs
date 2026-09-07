@@ -10,8 +10,8 @@ use std::{
 };
 
 use sytui_engine::{
-    MAX_STYLE_BUNDLE_BYTES, SourceScanResult, SourceScanner, SourceScannerOptions, StyleBundle,
-    StyleTheme, canonical_style_catalog,
+    MAX_STYLE_BUNDLE_BYTES, SourceCandidateKind, SourceDiagnosticKind, SourceScanResult,
+    SourceScanner, SourceScannerOptions, StyleBundle, StyleTheme, canonical_style_catalog,
 };
 
 #[derive(Debug)]
@@ -23,6 +23,8 @@ struct Arguments {
     validate: Option<PathBuf>,
     source_globs: Vec<String>,
     ignore_globs: Vec<String>,
+    safelist: Vec<String>,
+    blocklist: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -50,9 +52,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let root =
         arguments.root.as_deref().ok_or_else(|| CliError::new("style bundle root is required"))?;
-    let scan = scan_sources(root, &arguments.source_globs, &arguments.ignore_globs)?;
+    let scan = scan_sources(
+        root,
+        &arguments.source_globs,
+        &arguments.ignore_globs,
+        &arguments.safelist,
+        &arguments.blocklist,
+    )?;
     if let Some(path) = arguments.scan_manifest.as_deref() {
-        write_scan_manifest(path, root, &scan)?;
+        write_scan_manifest(
+            path,
+            root,
+            &scan,
+            &arguments.source_globs,
+            &arguments.ignore_globs,
+            &arguments.safelist,
+            &arguments.blocklist,
+        )?;
     }
     let Some(output) = arguments.output.as_deref() else {
         return Ok(());
@@ -78,6 +94,8 @@ impl Arguments {
             validate: None,
             source_globs: Vec::new(),
             ignore_globs: Vec::new(),
+            safelist: Vec::new(),
+            blocklist: Vec::new(),
         };
         let mut arguments = arguments.into_iter();
         while let Some(argument) = arguments.next() {
@@ -113,9 +131,19 @@ impl Arguments {
                     "--ignore-glob",
                     "style bundle glob",
                 )?),
+                "--safelist" => result.safelist.push(next_utf8_argument(
+                    &mut arguments,
+                    "--safelist",
+                    "style bundle safelist entry",
+                )?),
+                "--blocklist" => result.blocklist.push(next_utf8_argument(
+                    &mut arguments,
+                    "--blocklist",
+                    "style bundle blocklist pattern",
+                )?),
                 "--help" | "-h" => {
                     return Err(CliError::new(
-                        "usage: sytui-style-bundle --root PATH [--output PATH] [--scan-manifest PATH] [--metadata PATH] [--source-glob GLOB] [--ignore-glob GLOB] | --validate PATH [--metadata PATH]",
+                        "usage: sytui-style-bundle --root PATH [--output PATH] [--scan-manifest PATH] [--metadata PATH] [--source-glob GLOB] [--ignore-glob GLOB] [--safelist TOKEN] [--blocklist PATTERN] | --validate PATH [--metadata PATH]",
                     ));
                 }
                 other => {
@@ -153,10 +181,14 @@ fn scan_sources(
     root: &Path,
     source_globs: &[String],
     ignore_globs: &[String],
+    safelist: &[String],
+    blocklist: &[String],
 ) -> Result<SourceScanResult, CliError> {
     let options = SourceScannerOptions::default()
         .with_source_globs(source_globs.iter().cloned())
-        .with_ignore_globs(ignore_globs.iter().cloned());
+        .with_ignore_globs(ignore_globs.iter().cloned())
+        .with_safelist(safelist.iter().cloned())
+        .with_blocklist(blocklist.iter().cloned());
     SourceScanner::new(options).scan(root).map_err(|error| CliError::new(error.to_string()))
 }
 
@@ -205,12 +237,23 @@ fn validate_bundle(path: &Path, metadata_path: Option<&Path>) -> Result<(), CliE
     Ok(())
 }
 
-fn write_scan_manifest(path: &Path, root: &Path, scan: &SourceScanResult) -> Result<(), CliError> {
+fn write_scan_manifest(
+    path: &Path,
+    root: &Path,
+    scan: &SourceScanResult,
+    source_globs: &[String],
+    ignore_globs: &[String],
+    safelist: &[String],
+    blocklist: &[String],
+) -> Result<(), CliError> {
     let mut output =
         String::from("{\"format\":\"sytui.style-scan\",\"version\":1,\"inputIdentity\":\"");
     output.push_str(&format!("{:016x}", scan.input_identity()));
     output.push_str("\",\"dependencyIdentity\":\"");
-    output.push_str(&format!("{:016x}", dependency_identity(root)?));
+    output.push_str(&format!(
+        "{:016x}",
+        dependency_identity(root, source_globs, ignore_globs, safelist, blocklist)?
+    ));
     output.push_str("\",\"files\":[");
     for (index, file) in scan.files().iter().enumerate() {
         if index > 0 {
@@ -228,11 +271,94 @@ fn write_scan_manifest(path: &Path, root: &Path, scan: &SourceScanResult) -> Res
     output.push_str(&scan.candidates().len().to_string());
     output.push_str(",\"diagnostics\":");
     output.push_str(&scan.diagnostics().len().to_string());
+    output.push_str(",\"candidateRecords\":[");
+    for (index, candidate) in scan.candidates().iter().enumerate() {
+        if index > 0 {
+            output.push(',');
+        }
+        output.push_str("{\"file\":");
+        output.push_str(&json_string(candidate.file()));
+        output.push_str(",\"span\":[");
+        output.push_str(&candidate.span().start().to_string());
+        output.push(',');
+        output.push_str(&candidate.span().end().to_string());
+        output.push_str("],\"source\":");
+        output.push_str(&json_string(candidate.source()));
+        output.push_str(",\"kind\":");
+        output.push_str(&json_string(candidate_kind(candidate.kind())));
+        output.push('}');
+    }
+    output.push_str("],\"dynamicSlots\":[");
+    for (index, slot) in scan.dynamic_slots().iter().enumerate() {
+        if index > 0 {
+            output.push(',');
+        }
+        output.push_str("{\"file\":");
+        output.push_str(&json_string(slot.file()));
+        output.push_str(",\"span\":[");
+        output.push_str(&slot.span().start().to_string());
+        output.push(',');
+        output.push_str(&slot.span().end().to_string());
+        output.push_str("],\"source\":");
+        output.push_str(&json_string(slot.source()));
+        output.push('}');
+    }
+    output.push_str("],\"diagnosticRecords\":[");
+    for (index, diagnostic) in scan.diagnostics().iter().enumerate() {
+        if index > 0 {
+            output.push(',');
+        }
+        output.push_str("{\"kind\":");
+        output.push_str(&json_string(diagnostic_kind(diagnostic.kind())));
+        output.push_str(",\"message\":");
+        output.push_str(&json_string(diagnostic.message()));
+        if let Some(file) = diagnostic.file() {
+            output.push_str(",\"file\":");
+            output.push_str(&json_string(file));
+        }
+        if let Some(span) = diagnostic.span() {
+            output.push_str(",\"span\":[");
+            output.push_str(&span.start().to_string());
+            output.push(',');
+            output.push_str(&span.end().to_string());
+            output.push(']');
+        }
+        output.push('}');
+    }
+    output.push(']');
     output.push_str("}\n");
     write_atomic(path, output.as_bytes())
 }
 
-fn dependency_identity(root: &Path) -> Result<u64, CliError> {
+const fn candidate_kind(kind: SourceCandidateKind) -> &'static str {
+    match kind {
+        SourceCandidateKind::String => "string",
+        SourceCandidateKind::Text => "text",
+        SourceCandidateKind::Safelist => "safelist",
+    }
+}
+
+const fn diagnostic_kind(kind: SourceDiagnosticKind) -> &'static str {
+    match kind {
+        SourceDiagnosticKind::FileTooLarge => "file-too-large",
+        SourceDiagnosticKind::InvalidUtf8 => "invalid-utf8",
+        SourceDiagnosticKind::TooManyCandidates => "too-many-candidates",
+        SourceDiagnosticKind::TokenTooLong => "token-too-long",
+        SourceDiagnosticKind::IncompleteString => "incomplete-string",
+        SourceDiagnosticKind::ConstructedFragment => "constructed-fragment",
+        SourceDiagnosticKind::EmptyGlob => "empty-glob",
+        SourceDiagnosticKind::InvalidRoot => "invalid-root",
+        SourceDiagnosticKind::ScanLimitExceeded => "scan-limit-exceeded",
+    }
+}
+
+fn dependency_identity(
+    root: &Path,
+    source_globs: &[String],
+    ignore_globs: &[String],
+    safelist: &[String],
+    blocklist: &[String],
+) -> Result<u64, CliError> {
     let mut digest = 14_695_981_039_346_656_037_u64;
     for relative in ["Cargo.toml", "Cargo.lock", "package-lock.json", "rust-toolchain.toml"] {
         digest = update_digest(digest, relative.as_bytes());
@@ -267,6 +393,20 @@ fn dependency_identity(root: &Path) -> Result<u64, CliError> {
             Err(error) => return Err(CliError::new(error.to_string())),
         }
         digest = update_digest(digest, &[0]);
+    }
+    for (name, values) in [
+        ("source", source_globs),
+        ("ignore", ignore_globs),
+        ("safelist", safelist),
+        ("blocklist", blocklist),
+    ] {
+        digest = update_digest(digest, name.as_bytes());
+        digest = update_digest(digest, &[0]);
+        for value in values {
+            digest = update_digest(digest, value.as_bytes());
+            digest = update_digest(digest, &[0]);
+        }
+        digest = update_digest(digest, &[0xff]);
     }
     Ok(if digest == 0 { 1 } else { digest })
 }

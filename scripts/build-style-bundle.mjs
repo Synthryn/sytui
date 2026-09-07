@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,6 +24,7 @@ const DEFAULT_METADATA = "packages/sytui-host-node/dist/style-bundle.json";
 const CACHE_VERSION = 3;
 const MAX_STYLE_BUNDLE_BYTES = 8 * 1024 * 1024;
 const MAX_SCAN_MANIFEST_BYTES = 8 * 1024 * 1024;
+const MAX_CONFIG_BYTES = 1 * 1024 * 1024;
 const MAX_STABILITY_ATTEMPTS = 2;
 const MAX_WATCH_DIRECTORIES = 1_024;
 const MAX_WATCH_DEPTH = 64;
@@ -31,6 +32,8 @@ const MAX_WATCH_EVENTS = 256;
 const WATCH_DEBOUNCE_MS = 200;
 const SCAN_IDENTITY_PATTERN = /^[a-f0-9]{16}$/u;
 const BUNDLE_REVISION_PATTERN = /^\d+\.\d+$/u;
+const MAX_CONFIG_ENTRIES = 256;
+const MAX_CONFIG_ENTRY_BYTES = 512;
 const IGNORED_DIRECTORIES = new Set([
   ".cache",
   ".git",
@@ -48,7 +51,14 @@ const IGNORED_DIRECTORIES = new Set([
 ]);
 
 /** Run one bounded Rust source scan and write its canonical snapshot. */
-export function runRustStyleScan({ root, scanManifest, sourceGlobs = [], ignoreGlobs = [] }) {
+export function runRustStyleScan({
+  root,
+  scanManifest,
+  sourceGlobs = [],
+  ignoreGlobs = [],
+  safelist = [],
+  blocklist = [],
+}) {
   runCargo(
     root,
     [
@@ -64,7 +74,7 @@ export function runRustStyleScan({ root, scanManifest, sourceGlobs = [], ignoreG
       root,
       "--scan-manifest",
       scanManifest,
-      ...scannerArguments(sourceGlobs, ignoreGlobs),
+      ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist),
     ],
     "Rust style scan",
   );
@@ -78,6 +88,8 @@ export function runRustStyleBundle({
   metadata,
   sourceGlobs = [],
   ignoreGlobs = [],
+  safelist = [],
+  blocklist = [],
 }) {
   runCargo(
     root,
@@ -98,7 +110,7 @@ export function runRustStyleBundle({
       scanManifest,
       "--metadata",
       metadata,
-      ...scannerArguments(sourceGlobs, ignoreGlobs),
+      ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist),
     ],
     "Rust style bundle build",
   );
@@ -138,10 +150,12 @@ function runCargo(root, argumentsList, label) {
   if (result.status !== 0) throw new Error(`${label} failed (${result.status ?? 1})`);
 }
 
-function scannerArguments(sourceGlobs, ignoreGlobs) {
+function scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist) {
   return [
     ...sourceGlobs.flatMap((glob) => ["--source-glob", glob]),
     ...ignoreGlobs.flatMap((glob) => ["--ignore-glob", glob]),
+    ...safelist.flatMap((entry) => ["--safelist", entry]),
+    ...blocklist.flatMap((pattern) => ["--blocklist", pattern]),
   ];
 }
 
@@ -153,9 +167,15 @@ export function buildStyleBundle({
   root = ROOT,
   output = join(root, DEFAULT_OUTPUT),
   metadata = join(root, DEFAULT_METADATA),
+  manifest = join(root, "packages/sytui-host-node/dist/style-bundle.manifest.json"),
+  sourceMap = join(root, "packages/sytui-host-node/dist/style-bundle.map.json"),
   cacheDirectory,
-  sourceGlobs = [],
-  ignoreGlobs = [],
+  configPath,
+  config,
+  sourceGlobs,
+  ignoreGlobs,
+  safelist,
+  blocklist,
   scan = runRustStyleScan,
   run = runRustStyleBundle,
   validate = runRustStyleBundleValidator,
@@ -167,6 +187,24 @@ export function buildStyleBundle({
   const repositoryRoot = resolve(root);
   const outputPath = resolve(output);
   const metadataPath = resolve(metadata);
+  const manifestPath = resolve(manifest);
+  const sourceMapPath = resolve(sourceMap);
+  if (
+    manifestPath === sourceMapPath ||
+    manifestPath === outputPath ||
+    sourceMapPath === outputPath
+  ) {
+    throw new Error("style bundle outputs must use distinct paths");
+  }
+  const inputs = resolveStyleInputs({
+    root: repositoryRoot,
+    config,
+    configPath,
+    sourceGlobs,
+    ignoreGlobs,
+    safelist,
+    blocklist,
+  });
   const cacheRoot =
     cacheDirectory === undefined
       ? join(
@@ -175,21 +213,27 @@ export function buildStyleBundle({
           createHash("sha256").update(repositoryRoot).digest("hex"),
         )
       : resolve(cacheDirectory);
-  let snapshot = scanSnapshot(repositoryRoot, sourceGlobs, ignoreGlobs, scan);
+  let snapshot = scanSnapshot(repositoryRoot, inputs, scan);
   for (let attempt = 0; attempt < maxStabilityAttempts; attempt += 1) {
-    const inputDigest = scanDigest(snapshot, sourceGlobs, ignoreGlobs);
-    const cached = readCache(
-      cacheRoot,
-      inputDigest,
-      snapshot,
-      sourceGlobs,
-      ignoreGlobs,
-      repositoryRoot,
-      validate,
-    );
+    const inputDigest = scanDigest(snapshot, inputs);
+    const cached = readCache(cacheRoot, inputDigest, snapshot, inputs, repositoryRoot, validate);
     if (cached !== null) {
-      writeOutputs(outputPath, metadataPath, cached.bytes, cached.metadata);
-      return { rebuilt: false, inputDigest, ...cached.metadata };
+      writeOutputs(
+        outputPath,
+        metadataPath,
+        manifestPath,
+        sourceMapPath,
+        cached.bytes,
+        cached.metadata,
+        snapshot,
+      );
+      return {
+        rebuilt: false,
+        inputDigest,
+        manifestPath,
+        sourceMapPath,
+        ...cached.metadata,
+      };
     }
 
     const invocationDirectory = mkdtempSync(join(tmpdir(), "sytui-style-build-"));
@@ -202,8 +246,7 @@ export function buildStyleBundle({
         output: artifactPath,
         scanManifest: scanPath,
         metadata: rustMetadataPath,
-        sourceGlobs,
-        ignoreGlobs,
+        ...inputs,
       });
       const bytes = readBoundedFile(artifactPath, MAX_STYLE_BUNDLE_BYTES, "style bundle");
       const rustMetadata = validate({
@@ -213,10 +256,10 @@ export function buildStyleBundle({
       });
       const bundleMetadata = bundleMetadataFor(bytes, rustMetadata, inputDigest);
       const producedSnapshot = readScanManifest(scanPath);
-      const stableSnapshot = scanSnapshot(repositoryRoot, sourceGlobs, ignoreGlobs, scan);
+      const stableSnapshot = scanSnapshot(repositoryRoot, inputs, scan);
       if (
-        scanDigest(producedSnapshot, sourceGlobs, ignoreGlobs) !== inputDigest ||
-        scanDigest(stableSnapshot, sourceGlobs, ignoreGlobs) !== inputDigest
+        scanDigest(producedSnapshot, inputs) !== inputDigest ||
+        scanDigest(stableSnapshot, inputs) !== inputDigest
       ) {
         if (attempt + 1 === maxStabilityAttempts) {
           throw new Error("style bundle inputs changed during the build");
@@ -224,17 +267,23 @@ export function buildStyleBundle({
         snapshot = stableSnapshot;
         continue;
       }
-      publishCache(
-        cacheRoot,
-        inputDigest,
+      publishCache(cacheRoot, inputDigest, bytes, bundleMetadata, snapshot, inputs);
+      writeOutputs(
+        outputPath,
+        metadataPath,
+        manifestPath,
+        sourceMapPath,
         bytes,
         bundleMetadata,
         snapshot,
-        sourceGlobs,
-        ignoreGlobs,
       );
-      writeOutputs(outputPath, metadataPath, bytes, bundleMetadata);
-      return { rebuilt: true, inputDigest, ...bundleMetadata };
+      return {
+        rebuilt: true,
+        inputDigest,
+        manifestPath,
+        sourceMapPath,
+        ...bundleMetadata,
+      };
     } finally {
       rmSync(invocationDirectory, { force: true, recursive: true });
     }
@@ -242,11 +291,115 @@ export function buildStyleBundle({
   throw new Error("style bundle build did not reach a stable input snapshot");
 }
 
-function scanSnapshot(root, sourceGlobs, ignoreGlobs, scan) {
+function resolveStyleInputs({
+  root,
+  config,
+  configPath,
+  sourceGlobs,
+  ignoreGlobs,
+  safelist,
+  blocklist,
+}) {
+  const snapshot = configPath === undefined ? config : readStyleConfig(resolve(root, configPath));
+  if (snapshot !== undefined && !isRecord(snapshot)) {
+    throw new Error("style bundle config must be a plain JSON object");
+  }
+  const sourceValue =
+    sourceGlobs ??
+    configValue(snapshot, "sourceGlobs") ??
+    sourcePaths(configValue(snapshot, "sources")) ??
+    sourcePaths(configValue(snapshot, "source")) ??
+    sourcePaths(configValue(snapshot, "content"));
+  const ignoreValue =
+    ignoreGlobs ?? configValue(snapshot, "ignoreGlobs") ?? configValue(snapshot, "ignore");
+  const safelistValue = safelist ?? configValue(snapshot, "safelist");
+  const blocklistValue = blocklist ?? configValue(snapshot, "blocklist");
+  return Object.freeze({
+    sourceGlobs: normalizePatternList(sourceValue, "source globs"),
+    ignoreGlobs: normalizePatternList(ignoreValue, "ignore globs"),
+    safelist: normalizeSafelist(safelistValue),
+    blocklist: normalizePatternList(blocklistValue, "blocklist"),
+  });
+}
+
+function readStyleConfig(path) {
+  const bytes = readBoundedFile(path, MAX_CONFIG_BYTES, "style bundle config");
+  try {
+    return JSON.parse(bytes.toString("utf8"));
+  } catch (cause) {
+    throw new Error("style bundle config is not valid JSON", { cause });
+  }
+}
+
+function configValue(config, key) {
+  return isRecord(config) ? config[key] : undefined;
+}
+
+function sourcePaths(value) {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" || Array.isArray(value)) return value;
+  if (!isRecord(value)) throw new Error("style bundle source config is invalid");
+  const paths = value.paths ?? value.files;
+  if (paths === undefined) throw new Error("style bundle source config has no paths");
+  return paths;
+}
+
+function normalizePatternList(value, label) {
+  if (value === undefined || value === null) return [];
+  if (typeof value === "string") value = [value];
+  if (!Array.isArray(value) || value.length > MAX_CONFIG_ENTRIES) {
+    throw new Error(`${label} must be a bounded string list`);
+  }
+  return Object.freeze(
+    value.map((entry, index) => {
+      if (
+        typeof entry !== "string" ||
+        entry.length === 0 ||
+        entry.length > MAX_CONFIG_ENTRY_BYTES
+      ) {
+        throw new Error(`${label}[${index}] is invalid`);
+      }
+      return entry.replaceAll("\\", "/").replace(/^\.\//u, "");
+    }),
+  );
+}
+
+function normalizeSafelist(value) {
+  if (value === undefined || value === null) return [];
+  if (typeof value === "string") value = [value];
+  if (!Array.isArray(value) || value.length > MAX_CONFIG_ENTRIES) {
+    throw new Error("safelist must be a bounded string list");
+  }
+  return Object.freeze(
+    value.map((entry, index) => {
+      if (typeof entry === "string") {
+        if (entry.length === 0 || entry.length > MAX_CONFIG_ENTRY_BYTES)
+          throw new Error(`safelist[${index}] is invalid`);
+        return entry;
+      }
+      if (
+        isRecord(entry) &&
+        typeof entry.pattern === "string" &&
+        entry.pattern.length > 0 &&
+        entry.pattern.length <= MAX_CONFIG_ENTRY_BYTES &&
+        (entry.flags === undefined || entry.flags === "") &&
+        (entry.variants === undefined ||
+          (Array.isArray(entry.variants) && entry.variants.length === 0))
+      ) {
+        return entry.pattern;
+      }
+      throw new Error(
+        `safelist[${index}] must be a string or a literal pattern without regex flags/variants`,
+      );
+    }),
+  );
+}
+
+function scanSnapshot(root, inputs, scan) {
   const directory = mkdtempSync(join(tmpdir(), "sytui-style-scan-"));
   const path = join(directory, "scan.json");
   try {
-    const result = scan({ root, scanManifest: path, sourceGlobs, ignoreGlobs });
+    const result = scan({ root, scanManifest: path, ...inputs });
     return normalizeScanManifest(
       result === undefined ? readJson(path, "style scan manifest") : result,
     );
@@ -283,6 +436,9 @@ function normalizeScanManifest(value) {
     }
     return { path: file.path, bytes: file.bytes, digest: file.digest };
   });
+  const candidateRecords = normalizeCandidateRecords(value.candidateRecords);
+  const dynamicSlots = normalizeDynamicSlots(value.dynamicSlots);
+  const diagnosticRecords = normalizeDiagnosticRecords(value.diagnosticRecords);
   return {
     format: value.format,
     version: value.version,
@@ -291,20 +447,107 @@ function normalizeScanManifest(value) {
     files,
     candidates: value.candidates,
     diagnostics: value.diagnostics,
+    candidateRecords,
+    dynamicSlots,
+    diagnosticRecords,
   };
 }
 
-function scanDigest(snapshot, sourceGlobs, ignoreGlobs) {
+function normalizeCandidateRecords(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_CONFIG_ENTRIES * 64) {
+    throw new Error("style scan candidate records are invalid");
+  }
+  return value.map((candidate) => {
+    if (
+      !isRecord(candidate) ||
+      typeof candidate.file !== "string" ||
+      !Array.isArray(candidate.span) ||
+      candidate.span.length !== 2 ||
+      !safeCount(candidate.span[0]) ||
+      !safeCount(candidate.span[1]) ||
+      candidate.span[0] > candidate.span[1] ||
+      typeof candidate.source !== "string" ||
+      candidate.source.length > MAX_CONFIG_ENTRY_BYTES * 256 ||
+      !["string", "text", "safelist"].includes(candidate.kind)
+    ) {
+      throw new Error("style scan candidate record is invalid");
+    }
+    return {
+      file: candidate.file,
+      span: [candidate.span[0], candidate.span[1]],
+      source: candidate.source,
+      kind: candidate.kind,
+    };
+  });
+}
+
+function normalizeDynamicSlots(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_CONFIG_ENTRIES * 64) {
+    throw new Error("style scan dynamic slots are invalid");
+  }
+  return value.map((slot) => {
+    if (
+      !isRecord(slot) ||
+      typeof slot.file !== "string" ||
+      !Array.isArray(slot.span) ||
+      slot.span.length !== 2 ||
+      !safeCount(slot.span[0]) ||
+      !safeCount(slot.span[1]) ||
+      slot.span[0] > slot.span[1] ||
+      typeof slot.source !== "string" ||
+      slot.source.length > MAX_CONFIG_ENTRY_BYTES * 256
+    ) {
+      throw new Error("style scan dynamic slot is invalid");
+    }
+    return {
+      file: slot.file,
+      span: [slot.span[0], slot.span[1]],
+      source: slot.source,
+    };
+  });
+}
+
+function normalizeDiagnosticRecords(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_CONFIG_ENTRIES * 4) {
+    throw new Error("style scan diagnostic records are invalid");
+  }
+  return value.map((diagnostic) => {
+    if (
+      !isRecord(diagnostic) ||
+      typeof diagnostic.kind !== "string" ||
+      typeof diagnostic.message !== "string" ||
+      diagnostic.message.length > MAX_CONFIG_ENTRY_BYTES * 4 ||
+      (diagnostic.file !== undefined && typeof diagnostic.file !== "string") ||
+      (diagnostic.span !== undefined &&
+        (!Array.isArray(diagnostic.span) ||
+          diagnostic.span.length !== 2 ||
+          !safeCount(diagnostic.span[0]) ||
+          !safeCount(diagnostic.span[1]) ||
+          diagnostic.span[0] > diagnostic.span[1]))
+    ) {
+      throw new Error("style scan diagnostic record is invalid");
+    }
+    return {
+      kind: diagnostic.kind,
+      message: diagnostic.message,
+      ...(diagnostic.file === undefined ? {} : { file: diagnostic.file }),
+      ...(diagnostic.span === undefined ? {} : { span: [diagnostic.span[0], diagnostic.span[1]] }),
+    };
+  });
+}
+
+function scanDigest(snapshot, inputs) {
   return createHash("sha256")
     .update(JSON.stringify(snapshot))
-    .update("\0source\0")
-    .update(JSON.stringify(sourceGlobs))
-    .update("\0ignore\0")
-    .update(JSON.stringify(ignoreGlobs))
+    .update("\0inputs\0")
+    .update(JSON.stringify(inputs))
     .digest("hex");
 }
 
-function readCache(cacheRoot, inputDigest, snapshot, sourceGlobs, ignoreGlobs, root, validate) {
+function readCache(cacheRoot, inputDigest, snapshot, inputs, root, validate) {
   const artifactPath = join(cacheRoot, `style-bundle-${inputDigest}.bin`);
   const metadataPath = join(cacheRoot, `style-bundle-${inputDigest}.json`);
   if (!existsSync(artifactPath) || !existsSync(metadataPath)) return null;
@@ -317,8 +560,7 @@ function readCache(cacheRoot, inputDigest, snapshot, sourceGlobs, ignoreGlobs, r
       metadata.inputDigest !== inputDigest ||
       metadata.scanIdentity !== snapshot.inputIdentity ||
       JSON.stringify(metadata.snapshot) !== JSON.stringify(snapshot) ||
-      JSON.stringify(metadata.sourceGlobs) !== JSON.stringify(sourceGlobs) ||
-      JSON.stringify(metadata.ignoreGlobs) !== JSON.stringify(ignoreGlobs)
+      JSON.stringify(metadata.inputs) !== JSON.stringify(inputs)
     ) {
       return null;
     }
@@ -367,7 +609,7 @@ function readCache(cacheRoot, inputDigest, snapshot, sourceGlobs, ignoreGlobs, r
   }
 }
 
-function publishCache(cacheRoot, inputDigest, bytes, metadata, snapshot, sourceGlobs, ignoreGlobs) {
+function publishCache(cacheRoot, inputDigest, bytes, metadata, snapshot, inputs) {
   mkdirSync(cacheRoot, { recursive: true });
   writeAtomic(join(cacheRoot, `style-bundle-${inputDigest}.bin`), bytes);
   writeAtomic(
@@ -377,8 +619,7 @@ function publishCache(cacheRoot, inputDigest, bytes, metadata, snapshot, sourceG
       inputDigest,
       scanIdentity: snapshot.inputIdentity,
       snapshot,
-      sourceGlobs,
-      ignoreGlobs,
+      inputs,
       ...metadata,
     })}\n`,
   );
@@ -442,9 +683,58 @@ function readBoundedFile(path, maximum, label) {
   return bytes;
 }
 
-function writeOutputs(outputPath, metadataPath, bytes, metadata) {
+function writeOutputs(
+  outputPath,
+  metadataPath,
+  manifestPath,
+  sourceMapPath,
+  bytes,
+  metadata,
+  snapshot,
+) {
   writeAtomic(outputPath, bytes);
   writeAtomic(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
+  writeAtomic(
+    manifestPath,
+    `${JSON.stringify(generatedManifest(metadata, snapshot, manifestPath, sourceMapPath), null, 2)}\n`,
+  );
+  writeAtomic(
+    sourceMapPath,
+    `${JSON.stringify(generatedSourceMap(metadata, snapshot), null, 2)}\n`,
+  );
+}
+
+function generatedManifest(metadata, snapshot, manifestPath, sourceMapPath) {
+  return {
+    format: "sytui.style-manifest",
+    version: 1,
+    revision: metadata.revision,
+    bytes: metadata.bytes,
+    sha256: metadata.sha256,
+    inputDigest: metadata.inputDigest,
+    bundleInputIdentity: metadata.bundleInputIdentity,
+    scanIdentity: snapshot.inputIdentity,
+    dependencyIdentity: snapshot.dependencyIdentity,
+    files: snapshot.files,
+    candidates: snapshot.candidateRecords,
+    dynamicSlots: snapshot.dynamicSlots,
+    diagnostics: snapshot.diagnosticRecords,
+    sourceMap: relative(dirname(manifestPath), sourceMapPath) || basename(sourceMapPath),
+  };
+}
+
+function generatedSourceMap(metadata, snapshot) {
+  return {
+    format: "sytui.style-source-map",
+    version: 1,
+    revision: metadata.revision,
+    inputDigest: metadata.inputDigest,
+    bundleInputIdentity: metadata.bundleInputIdentity,
+    scanIdentity: snapshot.inputIdentity,
+    dependencyIdentity: snapshot.dependencyIdentity,
+    sources: snapshot.files.map((file) => file.path),
+    entries: snapshot.candidateRecords,
+  };
 }
 
 function writeAtomic(path, value) {
@@ -536,8 +826,12 @@ function parseArguments(argumentsList) {
     root: ROOT,
     output: join(ROOT, DEFAULT_OUTPUT),
     metadata: join(ROOT, DEFAULT_METADATA),
-    sourceGlobs: [],
-    ignoreGlobs: [],
+    manifest: join(ROOT, "packages/sytui-host-node/dist/style-bundle.manifest.json"),
+    sourceMap: join(ROOT, "packages/sytui-host-node/dist/style-bundle.map.json"),
+    sourceGlobs: undefined,
+    ignoreGlobs: undefined,
+    safelist: undefined,
+    blocklist: undefined,
     watch: false,
   };
   for (let index = 0; index < argumentsList.length; index += 1) {
@@ -550,16 +844,26 @@ function parseArguments(argumentsList) {
       argument !== "--root" &&
       argument !== "--output" &&
       argument !== "--metadata" &&
+      argument !== "--manifest" &&
+      argument !== "--source-map" &&
+      argument !== "--config" &&
       argument !== "--source-glob" &&
-      argument !== "--ignore-glob"
+      argument !== "--ignore-glob" &&
+      argument !== "--safelist" &&
+      argument !== "--blocklist"
     ) {
       throw new Error(`unknown style bundle option: ${argument}`);
     }
     const value = argumentsList[index + 1];
     if (value === undefined || value.startsWith("--"))
       throw new Error(`${argument} requires a value`);
-    if (argument === "--source-glob") options.sourceGlobs.push(value);
-    else if (argument === "--ignore-glob") options.ignoreGlobs.push(value);
+    if (argument === "--source-glob") (options.sourceGlobs ??= []).push(value);
+    else if (argument === "--ignore-glob") (options.ignoreGlobs ??= []).push(value);
+    else if (argument === "--safelist") (options.safelist ??= []).push(value);
+    else if (argument === "--blocklist") (options.blocklist ??= []).push(value);
+    else if (argument === "--config") options.configPath = value;
+    else if (argument === "--manifest") options.manifest = resolve(value);
+    else if (argument === "--source-map") options.sourceMap = resolve(value);
     else options[argument.slice(2)] = resolve(value);
     index += 1;
   }

@@ -10,6 +10,8 @@ void test("style bundle reuses a stable Rust scan and invalidates custom globs",
   const root = mkdtempSync(join(tmpdir(), "sytui-style-build-"));
   const output = join(root, "dist", "style-bundle.bin");
   const metadata = join(root, "dist", "style-bundle.json");
+  const manifest = join(root, "dist", "style-bundle.manifest.json");
+  const sourceMap = join(root, "dist", "style-bundle.map.json");
   const cacheDirectory = join(root, "cache");
   writeFileSync(join(root, "source.ts"), 'const classes = "p-1";\n');
   writeFileSync(join(root, "theme.json"), '{"surface":"canvas"}\n');
@@ -28,6 +30,8 @@ void test("style bundle reuses a stable Rust scan and invalidates custom globs",
       root,
       output,
       metadata,
+      manifest,
+      sourceMap,
       cacheDirectory,
       scan,
       run,
@@ -35,10 +39,14 @@ void test("style bundle reuses a stable Rust scan and invalidates custom globs",
     });
     assert.equal(first.rebuilt, true);
     assert.equal(builds, 1);
+    assert.equal(JSON.parse(readFileSync(manifest, "utf8")).format, "sytui.style-manifest");
+    assert.equal(JSON.parse(readFileSync(sourceMap, "utf8")).format, "sytui.style-source-map");
     const second = buildStyleBundle({
       root,
       output,
       metadata,
+      manifest,
+      sourceMap,
       cacheDirectory,
       scan,
       run,
@@ -51,6 +59,8 @@ void test("style bundle reuses a stable Rust scan and invalidates custom globs",
       root,
       output,
       metadata,
+      manifest,
+      sourceMap,
       cacheDirectory,
       sourceGlobs: ["**/*.json"],
       scan,
@@ -60,6 +70,53 @@ void test("style bundle reuses a stable Rust scan and invalidates custom globs",
     assert.equal(third.rebuilt, true);
     assert.equal(builds, 2);
     assert.notEqual(first.inputDigest, third.inputDigest);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("serialized config forwards source, safelist, and blocklist inputs", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-style-config-"));
+  const configPath = join(root, "style-config.json");
+  const output = join(root, "dist", "style-bundle.bin");
+  const metadata = join(root, "dist", "style-bundle.json");
+  const manifest = join(root, "dist", "style-bundle.manifest.json");
+  const sourceMap = join(root, "dist", "style-bundle.map.json");
+  writeFileSync(join(root, "source.ts"), 'const classes = "p-1";\n');
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      content: { files: ["./**/*.ts"] },
+      safelist: ["text-red-500", "bg-{blue,green}-500"],
+      blocklist: ["p-1"],
+    }),
+  );
+  let received;
+  try {
+    buildStyleBundle({
+      root,
+      configPath,
+      output,
+      metadata,
+      manifest,
+      sourceMap,
+      cacheDirectory: join(root, "cache"),
+      scan: (options) => {
+        received = options;
+        return fakeScan(root, options.sourceGlobs);
+      },
+      run: ({ output: path, scanManifest, metadata: metadataPath, ...options }) => {
+        received = options;
+        writeJson(scanManifest, fakeScan(root, options.sourceGlobs));
+        writeJson(metadataPath, fakeBundleMetadata());
+        writeFileSync(path, validBundle());
+      },
+      validate: () => fakeBundleMetadata(),
+    });
+    assert.deepEqual(received.sourceGlobs, ["**/*.ts"]);
+    assert.deepEqual(received.safelist, ["text-red-500", "bg-{blue,green}-500"]);
+    assert.deepEqual(received.blocklist, ["p-1"]);
+    assert.deepEqual(JSON.parse(readFileSync(manifest, "utf8")).candidates, []);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

@@ -27,6 +27,11 @@ export interface EmbeddedStyleBundleLoadOptions {
   readonly artifactPath?: string | URL;
   /** Metadata is a sibling `style-bundle.json` by default. */
   readonly metadataPath?: string | URL;
+  /**
+   * Optional prebuilt no-source artifact for a source-less host. The native
+   * validator still admits the bytes; this is never an unvalidated no-op.
+   */
+  readonly fallback?: Uint8Array;
   /** Replace the native admission boundary in tests or another host. */
   readonly validate?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
 }
@@ -35,20 +40,52 @@ export interface EmbeddedStyleBundleLoadOptions {
 export function loadEmbeddedStyleBundle(options: EmbeddedStyleBundleLoadOptions = {}): Uint8Array {
   const artifactPath = options.artifactPath ?? new URL("./style-bundle.bin", import.meta.url);
   const metadataPath = options.metadataPath ?? siblingMetadataPath(artifactPath);
-  const bytes = readBundleBytes(artifactPath);
-  const metadata = readBundleMetadata(metadataPath);
-  validateMetadata(bytes, metadata);
+  let bytes: Uint8Array;
+  let metadata: Readonly<Record<string, unknown>> | null = null;
+  try {
+    bytes = readBundleBytes(artifactPath);
+    metadata = readBundleMetadata(metadataPath);
+    validateMetadata(bytes, metadata);
+  } catch (cause: unknown) {
+    if (
+      !(cause instanceof EmbeddedStyleBundleError) ||
+      cause.code !== "missing" ||
+      options.fallback === undefined
+    ) {
+      throw cause;
+    }
+    if (!(options.fallback instanceof Uint8Array)) {
+      throw new EmbeddedStyleBundleError(
+        "invalid",
+        "the no-source style bundle fallback is invalid",
+      );
+    }
+    if (options.fallback.byteLength > MAX_STYLE_BUNDLE_BYTES) {
+      throw new EmbeddedStyleBundleError(
+        "invalid",
+        "the no-source style bundle fallback exceeds its byte limit",
+      );
+    }
+    bytes = new Uint8Array(options.fallback);
+  }
   const validator = options.validate ?? nativeStyleBundleValidator;
   try {
     const nativeMetadata = validator(bytes);
-    if (
-      nativeMetadata.revision !== metadata.revision ||
-      nativeMetadata.bytes !== metadata.bytes ||
-      nativeMetadata.inputIdentity !== metadata.bundleInputIdentity
-    ) {
+    if (metadata !== null) {
+      if (
+        nativeMetadata.revision !== metadata.revision ||
+        nativeMetadata.bytes !== metadata.bytes ||
+        nativeMetadata.inputIdentity !== metadata.bundleInputIdentity
+      ) {
+        throw new EmbeddedStyleBundleError(
+          "invalid",
+          "the native StyleBundle metadata does not match the embedded metadata",
+        );
+      }
+    } else if (nativeMetadata.bytes !== bytes.byteLength) {
       throw new EmbeddedStyleBundleError(
         "invalid",
-        "the native StyleBundle metadata does not match the embedded metadata",
+        "the native StyleBundle metadata does not match the no-source fallback",
       );
     }
   } catch (cause: unknown) {
