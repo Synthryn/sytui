@@ -48,5 +48,5 @@ clipping them.
 errors, EOF, and interrupts take the same cleanup path. `dispose()` is an alias
 for closing an app; use one of them, not a second terminal lifecycle.
 
-Use the [Reference](../reference/index.md) page to find the current lifecycle,
-interaction, and support contracts.
+Next: make the dashboard readable at each width in [Style the screen with
+utilities](styling.md).

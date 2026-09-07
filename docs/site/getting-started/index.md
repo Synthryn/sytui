@@ -9,8 +9,8 @@ dashboard. Follow the pages in order:
 4. [Style the screen](styling.md)
 5. [Test behavior](testing.md)
 
-Before choosing a runtime or terminal route, check the [public boundary and
-support status](../reference/index.md). That page owns the current incubator,
+Before choosing a runtime or terminal route, check the [stability and release
+terminology](../reference/stability.md). That page owns the current incubator,
 runtime, and support details.
 
 ## Requirements

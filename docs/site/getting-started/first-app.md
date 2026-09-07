@@ -43,5 +43,4 @@ Use `createApp` when the surrounding program owns shutdown or needs to call
 `start`, `step`, `invalidate`, or `whenIdle`. The next page keeps this same
 public boundary and adds state plus a command.
 
-The [Reference](../reference/index.md) page links to the current public API
-and support boundaries.
+Next: add state and a command in [Add state and actions](stateful-dashboard.md).

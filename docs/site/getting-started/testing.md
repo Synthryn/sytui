@@ -43,5 +43,6 @@ resize delivery:
 npm --prefix examples/sytui-pty-smoke run test:node
 ```
 
-The [public boundary and support status](../reference/index.md) page defines
-which runtime and terminal routes are currently supported.
+Keep this headless check as the fast feedback loop. Use a PTY only when
+terminal lifecycle, physical output, split input, or resize delivery is the
+behavior under test.

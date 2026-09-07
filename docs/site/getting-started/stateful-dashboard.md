@@ -78,5 +78,5 @@ manual resize listener. Keep a fallback for the first render before a host
 viewport is available. The next page adds a controlled input and explains
 shutdown ordering.
 
-Use the [Reference](../reference/index.md) page to find the current API and
-support boundaries before extending this source.
+Next: attach retained text input and finish cleanup in
+[Handle resize, input, and close](input-and-lifecycle.md).

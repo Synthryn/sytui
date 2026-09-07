@@ -32,5 +32,5 @@ are input errors, not silently ignored styles.
 State and capability variants are available when the component needs them:
 `focus:`, `focus-within:`, `selected:`, `active:`, `mono:`, `ansi256:`,
 `truecolor:`, `mouse:`, `reduced-motion:`, and named conditions such as
-`@compact:`. Check the [Reference](../reference/index.md) page before relying
-on a terminal capability.
+`@compact:`. Next: exercise the resulting screen in [Test behavior before the
+terminal](testing.md).

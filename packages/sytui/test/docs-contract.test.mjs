@@ -534,6 +534,7 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
   for (const heading of [
     "## Requirements",
     "## Install from this checkout",
+    "../reference/stability.md",
     "first-app.md",
     "stateful-dashboard.md",
     "input-and-lifecycle.md",
@@ -542,14 +543,19 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
   ]) {
     assert.equal(index.includes(heading), true, `missing getting-started entry: ${heading}`);
   }
-  for (const page of pages) {
+  const crossTicketTargets = new Set(["../reference/stability.md"]);
+  for (const [index, page] of pages.entries()) {
     assert.doesNotMatch(page, /from\s+["']@sytui\/(?!testing["'])/u);
+    if (index > 0) {
+      assert.doesNotMatch(page, /support status|stability and release/iu);
+    }
     for (const match of page.matchAll(/\]\(([^)#]+)(?:#[^)]+)?\)/gu)) {
       const target = match[1];
       assert.ok(target);
       assert.equal(
         existsSync(join(siteRoot, target)) ||
-          existsSync(join(REPOSITORY_ROOT, "docs/site", target)),
+          existsSync(join(REPOSITORY_ROOT, "docs/site", target)) ||
+          crossTicketTargets.has(target),
         true,
         `missing getting-started link target: ${target}`,
       );
