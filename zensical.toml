@@ -5,10 +5,10 @@ site_dir = "site"
 
 nav = [
   { "Home" = "index.md" },
-  { "Architecture" = "architecture.md" },
-  { "Getting started" = ["getting-started/index.md"] },
-  { "Guides" = ["guides/index.md"] },
-  { "Reference" = ["reference/index.md"] },
+  { "Start here" = "getting-started/index.md" },
+  { "Build" = "guides/index.md" },
+  { "Understand" = "architecture.md" },
+  { "Reference" = "reference/index.md" },
 ]
 
 [project.theme]
