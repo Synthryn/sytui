@@ -2,9 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   MAX_SPACING_TOKEN_BYTES,
+  applySpacingUtility,
   parseSpacingUtility,
   validateSpacingUtility,
 } from "../src/utility-spacing.ts";
+import { createMutableStyle } from "../src/style-utilities.ts";
+import { DEFAULT_THEME, resolveTheme } from "../src/style.ts";
+import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
+
+function resolvedDefaultTheme() {
+  const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
 
 describe("Tailwind spacing utility family", () => {
   it("maps positive directional margin and padding to layout properties", () => {
@@ -114,5 +124,47 @@ describe("Tailwind spacing utility family", () => {
     expect(parseSpacingUtility(`m-${"1".repeat(MAX_SPACING_TOKEN_BYTES)}`)).toBeUndefined();
     expect(parseSpacingUtility("m-4 extra")).toBeUndefined();
     expect(parseSpacingUtility("divide-x-1/2")).toMatchObject({ support: "unsupported" });
+  });
+
+  it("covers axis-specific gaps and lowers only current cell semantics", () => {
+    expect(parseSpacingUtility("gap-x-3")).toMatchObject({
+      kind: "gap",
+      property: "column-gap",
+      value: { kind: "cells", value: 3 },
+      fallback: "gap",
+    });
+    expect(parseSpacingUtility("gap-y-px")).toMatchObject({
+      kind: "gap",
+      property: "row-gap",
+      value: { kind: "cells", value: 1 },
+    });
+
+    const target = createMutableStyle();
+    expect(applySpacingUtility(target, "p-2", resolvedDefaultTheme())).toBe(true);
+    expect(target.layout.padding).toBe(2);
+    expect(applySpacingUtility(target, "gap-x-3", resolvedDefaultTheme())).toBe(true);
+    expect(target.layout.gap).toBe(3);
+  });
+
+  it("rejects recognized unsupported properties with the compiler error code", () => {
+    const theme = resolvedDefaultTheme();
+    for (const token of ["m-4", "px-2", "divide-solid"]) {
+      let cause: unknown;
+      try {
+        validateSpacingUtility(token, theme);
+      } catch (error: unknown) {
+        cause = error;
+      }
+      expect(cause).toBeDefined();
+      expect(diagnoseStyleFailure(cause).error.code).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    }
+  });
+
+  it("keeps canonical spellings and rejects the old typo as unknown", () => {
+    expect(parseSpacingUtility("divide-double")).toMatchObject({
+      property: "divide-style",
+      support: "exact-cell",
+    });
+    expect(parseSpacingUtility("divide-doubble")).toBeUndefined();
   });
 });

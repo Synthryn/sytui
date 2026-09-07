@@ -1,3 +1,8 @@
+import { SYTUI_CORE_REVISION, contractErrorContext, contractFailure } from "@sytui/spec";
+
+import type { MutableStyle } from "./style-utilities.ts";
+import type { ResolvedTheme } from "./style.ts";
+
 /**
  * Bounded Tailwind spacing-family parsing.
  *
@@ -21,7 +26,7 @@ const CSS_VALUE_PATTERN = /^[A-Za-z0-9_./%+\-()[\],# ]+$/u;
 
 export type SpacingSupport = "exact-cell" | "approximated-cell-fallback" | "unsupported";
 
-export type SpacingKind = "margin" | "padding" | "space" | "divide";
+export type SpacingKind = "margin" | "padding" | "space" | "divide" | "gap";
 
 export type SpacingAxis =
   | "all"
@@ -63,6 +68,9 @@ export type SpacingProperty =
   | "padding-left"
   | "space-inline"
   | "space-block"
+  | "gap"
+  | "column-gap"
+  | "row-gap"
   | "divide-inline"
   | "divide-block"
   | "divide-color"
@@ -91,6 +99,8 @@ export interface SpacingTheme {
 export interface SpacingUtilityOptions {
   readonly theme?: SpacingTheme;
 }
+
+type SpacingThemeInput = ResolvedTheme | SpacingUtilityOptions | undefined;
 
 export interface SpacingUtilityIntent {
   readonly token: string;
@@ -136,7 +146,7 @@ const PADDING_PROPERTIES: Readonly<
   pl: { axis: "left", property: "padding-left" },
 });
 
-const DIVIDE_STYLES = new Set(["solid", "double", "none", "dashed", "dotted", "doubble"]);
+const DIVIDE_STYLES = new Set(["solid", "double", "none", "dashed", "dotted"]);
 const COLOR_KEYWORDS = new Set([
   "black",
   "blue",
@@ -182,6 +192,11 @@ export function parseSpacingUtility(
     return spacingIntent(token, "padding", padding, payload, false, options);
   }
 
+  if (namespace === "gap" && (payload.startsWith("x-") || payload.startsWith("y-"))) {
+    const axis = payload[0] === "x" ? "x" : "y";
+    return gapIntent(token, axis, payload.slice(2), negative, options);
+  }
+
   if (namespace === "space" && (payload === "x-reverse" || payload === "y-reverse")) {
     const axis = payload[0] === "x" ? "x" : "y";
     if (negative) {
@@ -216,11 +231,35 @@ export function parseSpacingUtility(
 }
 
 /** Return true for a token owned by this family, including explicit unsupported values. */
-export function validateSpacingUtility(
+export function validateSpacingUtility(token: string, themeOrOptions?: SpacingThemeInput): boolean {
+  const intent = parseSpacingUtility(token, spacingOptions(themeOrOptions));
+  if (intent === undefined) return false;
+  if (themeOrOptions !== undefined && !isRepresentable(intent)) {
+    throwUnsupportedProperty(intent);
+  }
+  return true;
+}
+
+/** Apply the subset representable by the current cell StyleIR. */
+export function applySpacingUtility(
+  target: MutableStyle,
   token: string,
-  options: SpacingUtilityOptions = {},
+  themeOrOptions?: SpacingThemeInput,
 ): boolean {
-  return parseSpacingUtility(token, options) !== undefined;
+  const intent = parseSpacingUtility(token, spacingOptions(themeOrOptions));
+  if (intent === undefined) return false;
+  if (!isRepresentable(intent)) throwUnsupportedProperty(intent);
+  const value = cellValue(intent.value);
+  if (value === null) throwUnsupportedProperty(intent);
+  if (intent.kind === "padding" && intent.property === "padding") {
+    target.layout.padding = value;
+    return true;
+  }
+  if (intent.kind === "space" || intent.kind === "gap") {
+    target.layout.gap = value;
+    return true;
+  }
+  return false;
 }
 
 function spacingIntent(
@@ -287,6 +326,49 @@ function spacingIntent(
         ? "theme value must resolve to a bounded cell or percentage"
         : null,
     fallback: null,
+  });
+}
+
+function gapIntent(
+  token: string,
+  axis: "x" | "y",
+  payload: string,
+  negative: boolean,
+  options: SpacingUtilityOptions,
+): SpacingUtilityIntent {
+  const descriptor = {
+    axis,
+    property: axis === "x" ? "column-gap" : "row-gap",
+  } as const;
+  const parsed = parseSpacingValue(payload, options.theme, "gap");
+  if (parsed === undefined) {
+    return unsupported(
+      token,
+      "gap",
+      descriptor,
+      negative,
+      "gap value is malformed or outside the bounded grammar",
+    );
+  }
+  if (negative || parsed.kind === "fraction" || parsed.kind === "auto") {
+    return unsupported(
+      token,
+      "gap",
+      descriptor,
+      negative,
+      "negative, fractional, and automatic gaps need a richer layout route",
+    );
+  }
+  return Object.freeze({
+    token,
+    kind: "gap",
+    axis,
+    property: descriptor.property,
+    value: parsed,
+    negative: false,
+    support: "approximated-cell-fallback",
+    reason: "axis-specific gap falls back to the current main-axis gap",
+    fallback: "gap",
   });
 }
 
@@ -584,6 +666,56 @@ function axisDescriptor(
   axis: "x" | "y",
 ): Readonly<{ axis: SpacingAxis; property: SpacingProperty }> {
   return { axis, property: axis === "x" ? "divide-inline" : "divide-block" };
+}
+
+function spacingOptions(input: SpacingThemeInput): SpacingUtilityOptions {
+  if (input === undefined) return {};
+  if ("id" in input) return { theme: { tokens: input.tokens } };
+  return input;
+}
+
+function isRepresentable(intent: SpacingUtilityIntent): boolean {
+  if (intent.support === "unsupported") return false;
+  if (intent.kind === "padding") {
+    return intent.property === "padding" && cellValue(intent.value) !== null;
+  }
+  return (intent.kind === "space" || intent.kind === "gap") && cellValue(intent.value) !== null;
+}
+
+function cellValue(value: SpacingValue | null): number | null {
+  if (value === null) return null;
+  if (value.kind === "cells") return value.value;
+  if (value.kind === "theme") return terminalCellValue(value.value);
+  return null;
+}
+
+function terminalCellValue(value: string): number | null {
+  if (INTEGER_PATTERN.test(value)) {
+    const number = Number(value);
+    return number <= MAX_SPACING_DIMENSION ? number : null;
+  }
+  if (PIXEL_PATTERN.test(value)) {
+    const number = Number(value.slice(0, -2));
+    return number <= MAX_SPACING_DIMENSION ? number : null;
+  }
+  return null;
+}
+
+function throwUnsupportedProperty(intent: SpacingUtilityIntent): never {
+  const failure = contractFailure({
+    code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    class: "invalid-input",
+    operation: "boundary.parse",
+    expected: ["a terminal-representable spacing property"],
+    received: [intent.token],
+    remedy: "replace the utility with a supported terminal spacing property",
+    context: contractErrorContext({
+      contractId: "sytui.core",
+      contractRevision: SYTUI_CORE_REVISION,
+    }),
+  });
+  if (failure.ok) throw new Error("unsupported property failure unexpectedly succeeded");
+  throw Object.assign(new Error(failure.error.code), failure.error);
 }
 
 function unsupported(
