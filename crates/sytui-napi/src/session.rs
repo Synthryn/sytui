@@ -2652,7 +2652,13 @@ impl NativeSession {
         #[cfg(test)] startup_error: Option<BindingError>,
         #[cfg(test)] trusted_graphics: bool,
     ) -> Self {
-        let state = Arc::new(Mutex::new(SessionState::with_event_limit(event_limit)));
+        let mut initial_state = SessionState::with_event_limit(event_limit);
+        if matches!(terminal_mode, NativeTerminalMode::Physical) {
+            // Keep the public parser generation aligned with the physical
+            // terminal probe generation initialized by NativeTerminal.
+            let _ = initial_state.input_parser.begin_route("direct", 0);
+        }
+        let state = Arc::new(Mutex::new(initial_state));
         let wake_handler = Arc::new(Mutex::new(None));
         let wake_dispatch = Arc::new(Mutex::new(()));
         let notifier = WakeNotifier {
