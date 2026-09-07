@@ -28,7 +28,7 @@ describe("border utility family", () => {
         property: "border-radius",
       });
       expect(() => validateBorderUtility(utility, DEFAULT_THEME)).toThrow(
-        "SYTUI_UNSUPPORTED_PROPERTY",
+        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
       );
     }
   });
@@ -47,7 +47,7 @@ describe("border utility family", () => {
       "ring-inset",
     ]) {
       expect(() => validateBorderUtility(utility, DEFAULT_THEME)).toThrowError(
-        expect.objectContaining({ code: "SYTUI_UNSUPPORTED_PROPERTY" }),
+        expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
       );
       const error = captureStyleError(() => validateBorderUtility(utility, DEFAULT_THEME));
       expect(canonicalStyleFailureCode(error)).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
@@ -61,7 +61,7 @@ describe("border utility family", () => {
     const before = { ...state.paint };
 
     for (const utility of ["border-2", "rounded-t-xl", "divide-x", "outline-2", "ring-1"]) {
-      expect(() => applyBorderUtility(state, utility)).toThrow("SYTUI_UNSUPPORTED_PROPERTY");
+      expect(() => applyBorderUtility(state, utility)).toThrow("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
       expect(state.paint).toEqual(before);
     }
     for (const utility of ["border-collapse", "border-separate", "border-spacing-1", "divide"]) {

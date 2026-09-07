@@ -2,7 +2,7 @@ import {
   StyleInputError,
   invalid,
   isSupportedTerminalColor,
-  unavailableProperty,
+  unsupportedProperty,
   validateThemeTokenReference,
   validateUtilityToken,
 } from "./style-validation.ts";
@@ -89,7 +89,7 @@ export function validateBorderUtility(utility: string, theme: BorderUtilityTheme
   const classification = classifyBorderUtility(utility);
   if (classification.kind === "unknown") return false;
   if (classification.kind === "unsupported") {
-    unavailableProperty(classification.property, classification.received);
+    unsupportedProperty(classification.property, classification.received);
   }
   if (typeof classification.value === "number") return true;
   validateColor(theme, classification.value, classification.property);
@@ -101,7 +101,7 @@ export function applyBorderUtility(target: BorderUtilityHost, utility: string): 
   const classification = classifyBorderUtility(utility);
   if (classification.kind === "unknown") return false;
   if (classification.kind === "unsupported") {
-    unavailableProperty(classification.property, classification.received);
+    unsupportedProperty(classification.property, classification.received);
   }
   if (typeof classification.value === "string") target.paint.border = classification.value;
   else target.paint.radius = classification.value;

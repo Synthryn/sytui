@@ -44,16 +44,41 @@ import {
 } from "./style-utility-interaction.ts";
 import { applyLayoutUtility, validateLayoutUtility } from "./style-utility-layout.ts";
 import { applyPaintUtility, validatePaintUtility } from "./style-utility-paint.ts";
+import {
+  applyLayoutPositionUtility,
+  validateLayoutPositionUtility,
+} from "./style-utility-layout-position.ts";
+import {
+  applyInteractivityUtility,
+  validateInteractivityUtility,
+} from "./style-utility-interactivity.ts";
+import { applyTransformUtility, validateTransformUtility } from "./style-utility-transform.ts";
+import { applyTypographyUtility, validateTypographyUtility } from "./style-utility-typography.ts";
+import { applyBorderUtility, validateBorderUtility } from "./style-utility-borders.ts";
+import {
+  applyTableReplacedUtility,
+  validateTableReplacedUtility,
+} from "./style-utility-table-replaced.ts";
+import { applyEffectsUtility, validateEffectsUtility } from "./utility-effects.ts";
+import { applySpacingUtility, validateSpacingUtility } from "./utility-spacing.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
 const MAX_UTILITY_COUNT = 256;
 
 interface UtilityFamily {
-  readonly apply: (target: MutableStyle, utility: string) => boolean;
+  readonly apply: (target: MutableStyle, utility: string, theme: ResolvedTheme) => boolean;
   readonly validate: (utility: string, theme: ResolvedTheme) => boolean;
 }
 
 const UTILITY_FAMILIES: readonly UtilityFamily[] = [
+  { apply: applyLayoutPositionUtility, validate: validateLayoutPositionUtility },
+  { apply: applySpacingUtility, validate: validateSpacingUtility },
+  { apply: applyInteractivityUtility, validate: validateInteractivityUtility },
+  { apply: applyTransformUtility, validate: validateTransformUtility },
+  { apply: applyTypographyUtility, validate: validateTypographyUtility },
+  { apply: applyBorderUtility, validate: validateBorderUtility },
+  { apply: applyTableReplacedUtility, validate: validateTableReplacedUtility },
+  { apply: applyEffectsUtility, validate: validateEffectsUtility },
   { apply: applyLayoutUtility, validate: validateLayoutUtility },
   { apply: applyInteractionUtility, validate: validateInteractionUtility },
   { apply: applyPaintUtility, validate: validatePaintUtility },
@@ -318,7 +343,7 @@ export function applyUtility(
   if (composition.status === "inactive") return;
   const utility = parsed.utility;
   for (const family of UTILITY_FAMILIES) {
-    if (family.apply(target, utility)) return;
+    if (family.apply(target, utility, theme)) return;
   }
   invalid("a recognized SyTUI utility", utility);
 }
