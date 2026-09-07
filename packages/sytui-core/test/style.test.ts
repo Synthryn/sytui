@@ -88,6 +88,43 @@ describe("SyTUI StyleIR and utility compiler", () => {
     expect(utilityCompilation.style).toEqual(typedCompilation.style);
   });
 
+  it("keeps family utility registration output structurally stable", () => {
+    const compilation = requireCompilation(
+      compileStyle({
+        utilities:
+          "row gap-2 p-1 w-4 h-3 overflow-hidden bold truncate disabled opacity-50 rounded-2 fg-accent bg-surface border-border",
+      }),
+    );
+
+    expect(JSON.stringify(compilation.ir)).toBe(
+      JSON.stringify({
+        spec: { contractId: "DeclaredStyleIR", revision: "0.1" },
+        layout: {
+          direction: "row",
+          width: { kind: "cells", value: 4 },
+          height: { kind: "cells", value: 3 },
+          gap: 2,
+          padding: 1,
+          overflow: "clip",
+          overflowX: "clip",
+          overflowY: "clip",
+          scrollbarWidth: 0,
+          minWidth: null,
+          minHeight: null,
+        },
+        paint: {
+          foreground: "dark-accent",
+          background: "surface",
+          emphasis: ["bold"],
+          border: "border",
+          truncate: true,
+        },
+        interaction: { disabled: true, focusable: false, pointerEvents: "none" },
+        glyphProfile: "unicode",
+      }),
+    );
+  });
+
   it("retains hidden overflow and explicit visible axis overrides", () => {
     const result = requireCompilation(
       compileStyle({

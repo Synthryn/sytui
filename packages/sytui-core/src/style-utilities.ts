@@ -28,21 +28,31 @@ import {
   limit,
   unavailable,
   validateAuthorStyle,
-  validateBound,
   validateIdentifier,
   validateStyleConditionName,
-  validateThemeTokenReference,
   validateUtilityToken,
 } from "./style-validation.ts";
+import { cloneGradient, cloneShadow, richPaintForStyle } from "./style-rich.ts";
 import {
-  boundedOpacityPercent,
-  cloneGradient,
-  cloneShadow,
-  richPaintForStyle,
-} from "./style-rich.ts";
+  applyInteractionUtility,
+  validateInteractionUtility,
+} from "./style-utility-interaction.ts";
+import { applyLayoutUtility, validateLayoutUtility } from "./style-utility-layout.ts";
+import { applyPaintUtility, validatePaintUtility } from "./style-utility-paint.ts";
+import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
 const MAX_UTILITY_COUNT = 256;
-const MAX_ALIAS_DEPTH = 32;
+
+interface UtilityFamily {
+  readonly apply: (target: MutableStyle, utility: string) => boolean;
+  readonly validate: (utility: string, theme: ResolvedTheme) => boolean;
+}
+
+const UTILITY_FAMILIES: readonly UtilityFamily[] = [
+  { apply: applyLayoutUtility, validate: validateLayoutUtility },
+  { apply: applyInteractionUtility, validate: validateInteractionUtility },
+  { apply: applyPaintUtility, validate: validatePaintUtility },
+];
 
 export interface MutableStyle {
   readonly layout: {
@@ -289,233 +299,16 @@ export function applyUtility(
   validateUtility(parsed.utility, theme);
   if (!matchesUtilityVariants(parsed.prefixes, state, capabilities, conditions)) return;
   const utility = parsed.utility;
-  if (applyLayoutUtility(target, utility)) return;
-  if (
-    utility === "bold" ||
-    utility === "dim" ||
-    utility === "inverse" ||
-    utility === "italic" ||
-    utility === "underline"
-  ) {
-    addAttribute(target.paint.emphasis, utility);
-    return;
-  }
-  if (utility === "truncate") {
-    target.paint.truncate = true;
-    target.layout.overflow = "clip";
-    target.layout.overflowX = undefined;
-    target.layout.overflowY = undefined;
-    return;
-  }
-  if (utility === "disabled") {
-    target.interaction.disabled = true;
-    return;
-  }
-  const opacity = utilityValue(utility, "opacity");
-  if (opacity !== undefined) {
-    target.paint.opacity = boundedOpacityPercent(opacity);
-    return;
-  }
-  const radius = utilityValue(utility, "rounded");
-  if (radius !== undefined) {
-    target.paint.radius = boundedUtilityNumber(radius, "radius");
-    return;
-  }
-  const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
-  if (foreground !== undefined) {
-    target.paint.foreground = foreground;
-    return;
-  }
-  const background = utilityValue(utility, "bg");
-  if (background !== undefined) {
-    target.paint.background = background;
-    return;
-  }
-  const border = utilityValue(utility, "border");
-  if (border !== undefined) {
-    target.paint.border = border;
-    return;
+  for (const family of UTILITY_FAMILIES) {
+    if (family.apply(target, utility)) return;
   }
   invalid("a recognized SyTUI utility", utility);
 }
 
 /** Validate the utility body before state predicates can skip its application. */
 function validateUtility(utility: string, theme: ResolvedTheme): void {
-  if (utility === "row" || utility === "col" || utility === "grow") return;
-  const gap = utilityValue(utility, "gap");
-  if (gap !== undefined) {
-    boundedUtilityNumber(gap, "gap");
-    return;
-  }
-  const padding = utilityValue(utility, "p");
-  if (padding !== undefined) {
-    boundedUtilityNumber(padding, "padding");
-    return;
-  }
-  const width = utilityValue(utility, "w");
-  if (width !== undefined) {
-    boundedUtilityNumber(width, "width");
-    return;
-  }
-  const height = utilityValue(utility, "h");
-  if (height !== undefined) {
-    boundedUtilityNumber(height, "height");
-    return;
-  }
-  const minimumWidth = utilityValue(utility, "min-w");
-  if (minimumWidth !== undefined) {
-    boundedUtilityNumber(minimumWidth, "minimum width");
-    return;
-  }
-  const minimumHeight = utilityValue(utility, "min-h");
-  if (minimumHeight !== undefined) {
-    boundedUtilityNumber(minimumHeight, "minimum height");
-    return;
-  }
-  const opacity = utilityValue(utility, "opacity");
-  if (opacity !== undefined) {
-    boundedOpacityPercent(opacity);
-    return;
-  }
-  const radius = utilityValue(utility, "rounded");
-  if (radius !== undefined) {
-    boundedUtilityNumber(radius, "radius");
-    return;
-  }
-  const overflow = utilityValue(utility, "overflow");
-  if (overflow !== undefined) {
-    if (
-      overflow !== "clip" &&
-      overflow !== "hidden" &&
-      overflow !== "scroll" &&
-      overflow !== "visible"
-    ) {
-      invalid("clip, hidden, scroll, or visible overflow", overflow);
-    }
-    return;
-  }
-  if (
-    utility === "bold" ||
-    utility === "dim" ||
-    utility === "inverse" ||
-    utility === "italic" ||
-    utility === "underline" ||
-    utility === "truncate" ||
-    utility === "disabled"
-  ) {
-    return;
-  }
-  const foreground = utilityValue(utility, "fg") ?? utilityValue(utility, "text");
-  if (foreground !== undefined) {
-    validateThemeColorToken(theme, foreground);
-    return;
-  }
-  const background = utilityValue(utility, "bg");
-  if (background !== undefined) {
-    validateThemeColorToken(theme, background);
-    return;
-  }
-  const border = utilityValue(utility, "border");
-  if (border !== undefined) {
-    validateThemeColorToken(theme, border);
-    return;
-  }
+  if (UTILITY_FAMILIES.some((family) => family.validate(utility, theme))) return;
   invalid("a recognized SyTUI utility", utility);
-}
-
-function validateThemeColorToken(theme: ResolvedTheme, token: string): void {
-  let current = token;
-  const visited = new Set<string>();
-  for (let depth = 0; depth < MAX_ALIAS_DEPTH; depth += 1) {
-    if (visited.has(current)) {
-      throw new StyleInputError(
-        "SYTUI_BOUNDARY_CYCLE",
-        "an acyclic theme token alias graph",
-        current,
-        "remove the token alias cycle and retry",
-      );
-    }
-    visited.add(current);
-    if (Object.hasOwn(theme.tokenAliases, current)) {
-      const alias = theme.tokenAliases[current];
-      if (alias === undefined) invalid("a declared theme color token", current);
-      validateThemeTokenReference(alias, "theme token alias target");
-      if (isSupportedTerminalColor(alias)) return;
-      current = alias;
-      continue;
-    }
-    if (Object.hasOwn(theme.tokens, current) || isSupportedTerminalColor(current)) return;
-    invalid("a declared theme color token", current);
-  }
-  throw new StyleInputError(
-    "SYTUI_BOUNDARY_CYCLE",
-    "a bounded theme token alias graph",
-    token,
-    "shorten the token alias chain and retry",
-  );
-}
-
-function applyLayoutUtility(target: MutableStyle, utility: string): boolean {
-  if (utility === "row" || utility === "col") {
-    target.layout.direction = utility === "row" ? "row" : "column";
-    return true;
-  }
-  if (utility === "grow") {
-    target.grow = true;
-    return true;
-  }
-  const gap = utilityValue(utility, "gap");
-  if (gap !== undefined) {
-    target.layout.gap = boundedUtilityNumber(gap, "gap");
-    return true;
-  }
-  const padding = utilityValue(utility, "p");
-  if (padding !== undefined) {
-    target.layout.padding = boundedUtilityNumber(padding, "padding");
-    return true;
-  }
-  const width = utilityValue(utility, "w");
-  if (width !== undefined) {
-    target.layout.width = Object.freeze({
-      kind: "cells",
-      value: boundedUtilityNumber(width, "width"),
-    });
-    return true;
-  }
-  const height = utilityValue(utility, "h");
-  if (height !== undefined) {
-    target.layout.height = Object.freeze({
-      kind: "cells",
-      value: boundedUtilityNumber(height, "height"),
-    });
-    return true;
-  }
-  const minimumWidth = utilityValue(utility, "min-w");
-  if (minimumWidth !== undefined) {
-    target.layout.minWidth = boundedUtilityNumber(minimumWidth, "minimum width");
-    return true;
-  }
-  const minimumHeight = utilityValue(utility, "min-h");
-  if (minimumHeight !== undefined) {
-    target.layout.minHeight = boundedUtilityNumber(minimumHeight, "minimum height");
-    return true;
-  }
-  const overflow = utilityValue(utility, "overflow");
-  if (overflow !== undefined) {
-    if (
-      overflow !== "clip" &&
-      overflow !== "hidden" &&
-      overflow !== "scroll" &&
-      overflow !== "visible"
-    ) {
-      invalid("clip, hidden, scroll, or visible overflow", overflow);
-    }
-    target.layout.overflow = overflow;
-    target.layout.overflowX = undefined;
-    target.layout.overflowY = undefined;
-    return true;
-  }
-  return false;
 }
 
 function matchesUtilityVariants(
@@ -640,22 +433,6 @@ function splitUtility(token: string): {
     invalid("non-empty utility variants", token);
   }
   return Object.freeze({ prefixes: Object.freeze(parts), utility });
-}
-
-function utilityValue(utility: string, prefix: string): string | undefined {
-  const marker = `${prefix}-`;
-  return utility.startsWith(marker) ? utility.slice(marker.length) : undefined;
-}
-
-function boundedUtilityNumber(value: string, label: string): number {
-  if (!/^\d+$/u.test(value)) invalid(`a non-negative integer ${label}`, value);
-  const number = Number(value);
-  validateBound(number, label);
-  return number;
-}
-
-function addAttribute(attributes: StyleAttribute[], attribute: StyleAttribute): void {
-  if (!attributes.includes(attribute)) attributes.push(attribute);
 }
 
 export function finalizeStyle(
