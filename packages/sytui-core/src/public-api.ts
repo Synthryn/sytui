@@ -385,6 +385,25 @@ export type {
   StyleVariantRegistration,
   StyleVariantSource,
 } from "./style-registry.ts";
+export {
+  applyArbitraryUtility,
+  ARBITRARY_STYLE_PROPERTIES,
+  ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
+  ARBITRARY_VALUE_HINTS,
+  classifyArbitraryUtility,
+  diagnoseArbitraryUtility,
+  MAX_ARBITRARY_UTILITY_BYTES,
+  parseArbitraryUtility,
+  resolveArbitraryUtility,
+  validateArbitraryUtility,
+} from "./style-utility-arbitrary.ts";
+export type {
+  ArbitraryStyleProperty,
+  ArbitraryUtilityClassification,
+  ArbitraryUtilityDiagnostic,
+  ArbitraryValueHint,
+  ParsedArbitraryUtility,
+} from "./style-utility-arbitrary.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "./style-dx.ts";
 export {
   createInlineStyleBuilder,

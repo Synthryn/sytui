@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   ARBITRARY_STYLE_PROPERTIES,
+  applyArbitraryUtility,
   classifyArbitraryUtility,
   parseArbitraryUtility,
   validateArbitraryUtility,
 } from "../src/style-utility-arbitrary.ts";
+import { compileStyle } from "../src/style.ts";
+import { createMutableStyle } from "../src/style-utilities.ts";
 
 describe("arbitrary utility adapter", () => {
   it("keeps the supported StyleIR property inventory closed", () => {
@@ -17,6 +20,8 @@ describe("arbitrary utility adapter", () => {
       "direction",
       "gap",
       "height",
+      "min-height",
+      "min-width",
       "opacity",
       "overflow",
       "overflow-x",
@@ -47,11 +52,11 @@ describe("arbitrary utility adapter", () => {
   });
 
   it("decodes underscores while preserving escaped underscores", () => {
-    expect(parseArbitraryUtility("text-['hello_world']")?.value).toMatchObject({
+    expect(parseArbitraryUtility("[content:'hello_world']")?.value).toMatchObject({
       kind: "string",
       value: "hello world",
     });
-    expect(parseArbitraryUtility(String.raw`text-['hello\_world']`)?.value).toMatchObject({
+    expect(parseArbitraryUtility(String.raw`[content:'hello\_world']`)?.value).toMatchObject({
       kind: "string",
       value: "hello_world",
     });
@@ -99,6 +104,55 @@ describe("arbitrary utility adapter", () => {
         expected: "a typed StyleIR transform property",
       }),
     );
+  });
+
+  it("rejects values whose CSS kind cannot inhabit the inferred property", () => {
+    expect(() => parseArbitraryUtility("w-[red]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+    );
+    expect(() => parseArbitraryUtility("w-[color:var(--width)]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+    );
+    expect(classifyArbitraryUtility("border-[2px]")).toMatchObject({
+      kind: "unsupported",
+      parsed: { property: "border-width" },
+      diagnostic: { property: "border-width" },
+    });
+    expect(classifyArbitraryUtility("text-[length:12px]")).toMatchObject({
+      kind: "unsupported",
+      parsed: { property: "font-size" },
+    });
+  });
+
+  it("applies only values representable by the retained StyleIR fields", () => {
+    const target = createMutableStyle();
+    expect(applyArbitraryUtility(target, "w-[2c]")).toBe(true);
+    expect(applyArbitraryUtility(target, "bg-[#0a141e]")).toBe(true);
+    expect(applyArbitraryUtility(target, "opacity-[50%]")).toBe(true);
+    expect(applyArbitraryUtility(target, "min-w-[1c]")).toBe(true);
+    expect(target.layout.width).toEqual({ kind: "cells", value: 2 });
+    expect(target.paint.background).toBe("#0a141e");
+    expect(target.paint.opacity).toBe(0.5);
+    expect(target.layout.minWidth).toBe(1);
+    expect(() => applyArbitraryUtility(target, "w-[2px]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+  });
+
+  it("routes arbitrary utilities through compileStyle and retains diagnostics", () => {
+    const result = compileStyle({ utilities: "w-[2c] bg-[#0a141e]" });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { ir: { layout: { width: { kind: "cells", value: 2 } } } },
+    });
+    expect(compileStyle({ utilities: "w-[red]" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
+    expect(compileStyle({ utilities: "hover:[transform:rotate(30deg)]" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
   });
 
   it("leaves ordinary utility families for their own handlers", () => {

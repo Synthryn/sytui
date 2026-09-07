@@ -71,6 +71,13 @@ test("compiled core entrypoint exposes public host and renderer factories", () =
   }
 });
 
+test("compiled core entrypoint exposes arbitrary utility parsing", () => {
+  assert.equal(typeof core.parseArbitraryUtility, "function");
+  const parsed = core.parseArbitraryUtility("bg-[#0a141e]");
+  assert.equal(parsed?.property, "background-color");
+  assert.equal(parsed?.value.kind, "color");
+});
+
 test("compiled core entrypoint does not expose the removed retained host", () => {
   for (const name of REMOVED_RETAINED_HOST_EXPORTS) {
     assert.equal(name in core, false, `removed @sytui/core export is still public: ${name}`);

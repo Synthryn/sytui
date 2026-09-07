@@ -1,4 +1,9 @@
-import { parseCssDeclarationsWithValues, parseCssValue, type CssValue } from "@sytui/spec";
+import {
+  parseCssDeclarationsWithValues,
+  parseCssValue,
+  type CssValue,
+  type LengthValue,
+} from "@sytui/spec";
 
 import {
   parseStyleUtilityToken,
@@ -6,7 +11,8 @@ import {
   type ParsedStyleUtility,
 } from "./style-variants.ts";
 import type { ResolvedTheme } from "./style.ts";
-import { StyleInputError, invalid, limit } from "./style-validation.ts";
+import type { MutableStyle } from "./style-utilities.ts";
+import { StyleInputError, invalid, limit, validateColorReference } from "./style-validation.ts";
 
 /** Keep arbitrary utility source small enough for a deterministic style cache key. */
 export const MAX_ARBITRARY_UTILITY_BYTES = 128;
@@ -37,6 +43,8 @@ export const ARBITRARY_STYLE_PROPERTIES = Object.freeze([
   "direction",
   "gap",
   "height",
+  "min-height",
+  "min-width",
   "opacity",
   "overflow",
   "overflow-x",
@@ -97,6 +105,10 @@ const VALUE_PREFIXES: readonly [string, string][] = [
   ["margin-left", "margin-left"],
   ["margin-inline", "margin-inline"],
   ["margin-block", "margin-block"],
+  ["min-w", "min-width"],
+  ["min-h", "min-height"],
+  ["max-w", "max-width"],
+  ["max-h", "max-height"],
   ["inset", "inset"],
   ["top", "top"],
   ["right", "right"],
@@ -156,6 +168,22 @@ export function classifyArbitraryUtility(token: string): ArbitraryUtilityClassif
   return Object.freeze({ kind: "supported" as const, parsed });
 }
 
+/** Apply only arbitrary values representable by the retained StyleIR fields. */
+export function applyArbitraryUtility(
+  target: MutableStyle,
+  token: string,
+  _theme?: ResolvedTheme,
+): boolean {
+  const classification = classifyArbitraryUtility(token);
+  if (classification === null) return false;
+  if (classification.kind === "unsupported") {
+    throw unsupportedError(classification.diagnostic);
+  }
+  if (classification.kind !== "supported") return false;
+  applySupported(target, classification.parsed);
+  return true;
+}
+
 /** Validate one arbitrary utility before a state/variant predicate can skip it. */
 export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme): boolean {
   const classification = classifyArbitraryUtility(token);
@@ -198,8 +226,10 @@ function parseBody(body: string): Readonly<{
     `${property} value`,
     extracted.hint,
   );
+  const mapping = inferProperty(match[0], property, parsed.value, parsed.hint);
+  validateSupportedValue(mapping.property, parsed.value, `${property} value`, parsed.hint);
   return Object.freeze({
-    mapping: { property, customProperty: false },
+    mapping,
     value: parsed.value,
     rawValue: parsed.rawValue,
     hint: parsed.hint,
@@ -225,6 +255,7 @@ function parseArbitraryProperty(body: string): Readonly<{
   if (declaration === undefined) invalid("one arbitrary CSS property declaration", source);
   const property = declaration.property;
   if (!isPropertyName(property)) invalid("a CSS property name", property);
+  validateSupportedValue(property, declaration.parsed, `${property} value`);
   return Object.freeze({
     mapping: { property, customProperty: property.startsWith("--") },
     value: declaration.parsed,
@@ -233,6 +264,299 @@ function parseArbitraryProperty(body: string): Readonly<{
     negative: false,
     important: declaration.important,
   });
+}
+
+function inferProperty(
+  prefix: string,
+  property: string,
+  value: CssValue,
+  hint: ArbitraryValueHint | null,
+): PropertyMapping {
+  if (prefix === "border" && isLengthLike(value, hint)) {
+    return { property: "border-width", customProperty: false };
+  }
+  if (prefix === "text" && isLengthLike(value, hint)) {
+    return { property: "font-size", customProperty: false };
+  }
+  if (prefix === "text" && value.kind === "keyword" && value.value === "bold") {
+    return { property: "font-weight", customProperty: false };
+  }
+  if (prefix === "border" && value.kind === "keyword" && isBorderStyle(value.value)) {
+    return { property: "border-style", customProperty: false };
+  }
+  return { property, customProperty: false };
+}
+
+function isLengthLike(value: CssValue, hint: ArbitraryValueHint | null): boolean {
+  return (
+    hint === "length" ||
+    hint === "percentage" ||
+    value.kind === "length" ||
+    value.kind === "dimension" ||
+    value.kind === "percentage" ||
+    value.kind === "number"
+  );
+}
+
+function isBorderStyle(value: string): boolean {
+  return value === "none" || value === "solid" || value === "double" || value === "rounded";
+}
+
+function validateSupportedValue(
+  property: string,
+  value: CssValue,
+  label: string,
+  hint: ArbitraryValueHint | null = null,
+): void {
+  if (!isSupportedProperty(property)) return;
+  if (!hintMatchesProperty(property, hint)) {
+    invalid(`a CSS ${property} value with a compatible type hint`, `${label}=${hint}`);
+  }
+  if (isDeferredValue(value)) return;
+  if (!propertyValueAccepted(property, value)) {
+    invalid(`a CSS ${property} value`, `${label}=${value.raw}`);
+  }
+}
+
+function hintMatchesProperty(
+  property: ArbitraryStyleProperty,
+  hint: ArbitraryValueHint | null,
+): boolean {
+  if (hint === null) return true;
+  if (property === "color" || property === "background-color" || property === "border-color") {
+    return hint === "color";
+  }
+  if (
+    property === "width" ||
+    property === "height" ||
+    property === "min-width" ||
+    property === "min-height" ||
+    property === "gap" ||
+    property === "padding" ||
+    property === "border-radius"
+  ) {
+    return hint === "length" || hint === "percentage" || hint === "size";
+  }
+  if (property === "opacity") return hint === "number" || hint === "percentage";
+  return false;
+}
+
+function propertyValueAccepted(property: ArbitraryStyleProperty, value: CssValue): boolean {
+  switch (property) {
+    case "color":
+    case "background-color":
+    case "border-color":
+      return value.kind === "color";
+    case "width":
+    case "height":
+    case "min-width":
+    case "min-height":
+    case "gap":
+    case "padding":
+      return lengthValueAccepted(value, property);
+    case "border-radius":
+      return value.kind === "length" || value.kind === "percentage" || value.kind === "dimension";
+    case "opacity":
+      return opacityValueAccepted(value);
+    case "direction":
+      return keywordIs(value, "row") || keywordIs(value, "column");
+    case "overflow":
+    case "overflow-x":
+    case "overflow-y":
+      return ["clip", "hidden", "scroll", "visible"].some((item) => keywordIs(value, item));
+    case "pointer-events":
+      return keywordIs(value, "auto") || keywordIs(value, "none");
+  }
+}
+
+function lengthValueAccepted(
+  value: CssValue,
+  property: "width" | "height" | "min-width" | "min-height" | "gap" | "padding",
+): boolean {
+  return (
+    value.kind === "length" ||
+    value.kind === "percentage" ||
+    value.kind === "dimension" ||
+    ((property === "width" || property === "height") && keywordIs(value, "auto"))
+  );
+}
+
+function opacityValueAccepted(value: CssValue): boolean {
+  if (value.kind === "number") return value.value >= 0 && value.value <= 1;
+  return value.kind === "percentage" && value.value >= 0 && value.value <= 100;
+}
+
+function keywordIs(value: CssValue, expected: string): boolean {
+  return value.kind === "keyword" && value.value === expected;
+}
+
+function applySupported(target: MutableStyle, parsed: ParsedArbitraryUtility): void {
+  const { property, value } = parsed;
+  if (property === "color" || property === "background-color" || property === "border-color") {
+    const color = terminalColor(value, parsed.rawValue, property);
+    if (property === "color") target.paint.foreground = color;
+    else if (property === "background-color") target.paint.background = color;
+    else target.paint.border = color;
+    return;
+  }
+  if (property === "width" || property === "height") {
+    const length = styleLength(value, property);
+    if (property === "width") target.layout.width = length;
+    else target.layout.height = length;
+    return;
+  }
+  if (property === "min-width" || property === "min-height") {
+    const cells = cellLength(value, property);
+    if (property === "min-width") target.layout.minWidth = cells;
+    else target.layout.minHeight = cells;
+    return;
+  }
+  if (property === "gap" || property === "padding") {
+    const cells = cellLength(value, property);
+    if (property === "gap") target.layout.gap = cells;
+    else target.layout.padding = cells;
+    return;
+  }
+  if (property === "border-radius") {
+    target.paint.radius = cellLength(value, property);
+    return;
+  }
+  if (property === "opacity") {
+    target.paint.opacity = opacityValue(value, property);
+    return;
+  }
+  if (property === "direction") {
+    if (value.kind !== "keyword" || (value.value !== "row" && value.value !== "column")) {
+      invalid("a row or column direction", value.raw);
+    }
+    target.layout.direction = value.value;
+    return;
+  }
+  if (property === "overflow" || property === "overflow-x" || property === "overflow-y") {
+    const overflow = overflowValue(value, property);
+    if (property === "overflow") target.layout.overflow = overflow;
+    else if (property === "overflow-x") target.layout.overflowX = overflow;
+    else target.layout.overflowY = overflow;
+    return;
+  }
+  if (property === "pointer-events") {
+    if (value.kind !== "keyword" || (value.value !== "auto" && value.value !== "none")) {
+      invalid("auto or none pointer events", value.raw);
+    }
+    target.interaction.pointerEvents = value.value;
+    return;
+  }
+  throw unsupportedError(unsupportedDiagnostic(parsed));
+}
+
+function terminalColor(value: CssValue, raw: string, property: string): string {
+  if (value.kind !== "color") {
+    throw unsupportedPropertyError(
+      property,
+      raw,
+      "CSS variables and deferred colors cannot be evaluated",
+    );
+  }
+  validateColorReference(raw, `arbitrary ${property}`);
+  return raw;
+}
+
+function styleLength(value: CssValue, property: string): LengthValue {
+  if (value.kind === "keyword" && value.value === "auto") return Object.freeze({ kind: "auto" });
+  if (value.kind === "percentage") {
+    return Object.freeze({ kind: "percent", basisPoints: percentBasisPoints(value.value) });
+  }
+  if (value.kind !== "length" && value.kind !== "dimension") {
+    throw unsupportedPropertyError(
+      property,
+      value.raw,
+      "the CSS length is not retained by StyleIR",
+    );
+  }
+  if (value.unit === "c")
+    return Object.freeze({ kind: "cells", value: boundedCells(value.value, property) });
+  if (value.unit === "fr")
+    return Object.freeze({ kind: "fraction", weight: boundedFraction(value.value, property) });
+  throw unsupportedPropertyError(
+    property,
+    value.raw,
+    `CSS ${value.unit} units need a layout resolver`,
+  );
+}
+
+function cellLength(value: CssValue, property: string): number {
+  const length = styleLength(value, property);
+  if (length.kind !== "cells") {
+    throw unsupportedPropertyError(
+      property,
+      value.raw,
+      "only cell lengths are retained by StyleIR",
+    );
+  }
+  return length.value;
+}
+
+function opacityValue(value: CssValue, property: string): number {
+  if (value.kind === "number") {
+    if (!Number.isFinite(value.value) || value.value < 0 || value.value > 1) {
+      invalid("an opacity number from 0 through 1", value.raw);
+    }
+    return value.value;
+  }
+  if (value.kind === "percentage") {
+    return percentBasisPoints(value.value) / 10_000;
+  }
+  throw unsupportedPropertyError(property, value.raw, "deferred opacity cannot be evaluated");
+}
+
+function overflowValue(value: CssValue, property: string): MutableStyle["layout"]["overflow"] {
+  if (value.kind !== "keyword") {
+    invalid(`a terminal ${property} value`, value.raw);
+  }
+  if (
+    value.value === "clip" ||
+    value.value === "hidden" ||
+    value.value === "scroll" ||
+    value.value === "visible"
+  ) {
+    return value.value;
+  }
+  invalid(`a terminal ${property} value`, value.raw);
+}
+
+function percentBasisPoints(value: number): number {
+  const basisPoints = value * 100;
+  if (!Number.isSafeInteger(basisPoints) || basisPoints < 0 || basisPoints > 100_000) {
+    invalid("a bounded percentage from 0 through 100", String(value));
+  }
+  return basisPoints;
+}
+
+function boundedCells(value: number, property: string): number {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 32_768) {
+    invalid(`a bounded ${property} cell length`, String(value));
+  }
+  return value;
+}
+
+function boundedFraction(value: number, property: string): number {
+  if (!Number.isSafeInteger(value) || value < 1 || value > 1_000_000) {
+    invalid(`a bounded ${property} fraction`, String(value));
+  }
+  return value;
+}
+
+function unsupportedPropertyError(
+  property: string,
+  received: string,
+  reason: string,
+): StyleInputError {
+  return new StyleInputError(
+    ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
+    `a typed StyleIR ${property} property`,
+    `${property}: ${received}; ${reason}`,
+    "replace the arbitrary value with a retained terminal-cell value",
+  );
 }
 
 function extractBracketOrVariable(

@@ -78,6 +78,7 @@ import {
   parsePseudoUtility,
   validatePseudoUtility,
 } from "./style-utility-pseudo.ts";
+import { applyArbitraryUtility, validateArbitraryUtility } from "./style-utility-arbitrary.ts";
 import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
 
 const MAX_UTILITY_COUNT = 256;
@@ -91,6 +92,7 @@ const UTILITY_FAMILIES: readonly UtilityFamily[] = [
   // Keep overlapping namespaces in one place: pseudo content wins over
   // alignment, flex/grid wins over display, sizing wins over cell shorthands,
   // and Tailwind backgrounds win over semantic theme-color paint utilities.
+  { apply: applyArbitraryUtility, validate: validateArbitraryUtility },
   { apply: applyPseudoContentUtility, validate: validatePseudoContentUtility },
   { apply: applyFlexGridUtility, validate: validateFlexGridUtility },
   { apply: applySizingUtilityAdapter, validate: validateSizingUtilityAdapter },
