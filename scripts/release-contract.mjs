@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { assertTailwindCompatibilityContract } from "./tailwind-compatibility-contract.mjs";
+import { assertTailwindPropertyOrderContract } from "./generate-tailwind-property-order.mjs";
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const REVISION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
@@ -602,6 +603,7 @@ export function assertReleaseSpecContracts(root, metadata) {
   }
   const child = assertChildVtSurfaceManifestContract(root, metadata.childVtSurfaceContract);
   assertTailwindCompatibilityContract(root, metadata);
+  assertTailwindPropertyOrderContract(root);
   return Object.freeze({ core, native, child });
 }
 

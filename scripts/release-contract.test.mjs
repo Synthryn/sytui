@@ -71,6 +71,22 @@ void test("accepts canonical spec and extension release contracts", () => {
   }
 });
 
+void test("rejects a stale Tailwind property-order source hash", () => {
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-property-order.json");
+    const artifact = JSON.parse(readFileSync(path, "utf8"));
+    artifact.sources[0].sha256 = "0".repeat(64);
+    writeFileSync(path, `${JSON.stringify(artifact)}\n`);
+    assert.throws(
+      () => assertReleaseSpecContracts(fixture, metadata(fixture)),
+      /source hash differs from pinned source/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("rejects spec metadata identity and digest drift", () => {
   const fixture = writeMinimalReleaseFixture();
   try {

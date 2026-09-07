@@ -37,48 +37,40 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const MATCH_PATTERN = /\*$/u;
 // ponytail: keep the runtime table on current core routes; expand it as new
 // utility families become executable, while the spec artifact stays complete.
-const RUNTIME_ROOT_PREFIXES = Object.freeze([
-  "p-",
-  "px-",
-  "py-",
-  "ps-",
-  "pe-",
-  "pbs-",
-  "pbe-",
-  "pt-",
-  "pr-",
-  "pb-",
-  "pl-",
-  "w-",
-  "h-",
-  "min-w-",
-  "max-w-",
-  "min-h-",
-  "max-h-",
-  "size-",
-  "gap-",
-  "overflow-",
-  "border-",
+const RUNTIME_EXECUTABLE_PATTERNS = Object.freeze([
+  "row",
+  "col",
+  "grow",
+  "gap",
+  "p",
+  "w",
+  "h",
+  "min-w",
+  "min-h",
+  "size",
+  "text",
+  "bg",
+  "border",
   "rounded",
-  "truncate",
-  "relative",
-  "flex",
-  "grid",
-  "visible",
-  "invisible",
-  "static",
-  "fixed",
-  "absolute",
-  "sticky",
-  "block",
-  "inline",
-  "hidden",
   "opacity",
+]);
+const RUNTIME_EXECUTABLE_EXACT = Object.freeze([
+  "p-px",
+  "size-auto",
+  "w-full",
+  "w-auto",
+  "h-full",
+  "h-auto",
+  "overflow-clip",
+  "overflow-hidden",
+  "overflow-visible",
+  "overflow-scroll",
+  "truncate",
   "italic",
   "underline",
-  "bg-",
-  "text-",
 ]);
+const RUNTIME_EXECUTABLE_PATTERN_SET = new Set(RUNTIME_EXECUTABLE_PATTERNS);
+const RUNTIME_EXECUTABLE_EXACT_SET = new Set(RUNTIME_EXECUTABLE_EXACT);
 
 const ROOT_FAMILY_HINTS = Object.freeze([
   ["border", "border"],
@@ -407,6 +399,7 @@ function normalizeRoot(value) {
 }
 
 function runtimeSupport(root, family) {
+  if (root === "text" && family === "mixed") return "supported";
   if (family === undefined || family === "mixed" || family === "unknown") return "unsupported";
   const body = root.startsWith("-") ? root.slice(1) : root;
   if (family === "layout-position" && !body.startsWith("overflow")) return "unsupported";
@@ -620,6 +613,7 @@ export function validate(artifact, { source, date = artifact?.generatedAt } = {}
   compareJson(artifact.duplicateRoots, derived.duplicateRoots, "duplicate roots");
   compareJson(artifact.unsupportedEntries, derived.unsupportedEntries, "unsupported entries");
   compareJson(artifact.counts, derived.counts, "counts");
+  runtimeEntries(artifact);
   assert(artifact.digest === artifactDigest(artifact), "artifact digest is stale");
   for (const [index, entry] of artifact.entries.entries()) {
     assert(entry.index === index + 1, `entry ${index + 1} index is unstable`);
@@ -640,14 +634,45 @@ export function validate(artifact, { source, date = artifact?.generatedAt } = {}
   return artifact.counts;
 }
 
+export function assertTailwindPropertyOrderContract(root = ROOT) {
+  const artifact = JSON.parse(readFileSync(resolve(root, PROPERTY_ORDER_PATH), "utf8"));
+  validate(artifact, {
+    source: resolve(root, SOURCE.snapshotPath),
+    date: artifact.generatedAt,
+  });
+  return artifact;
+}
+
+function runtimeEntryKey(entry) {
+  return `${entry.pattern ? "pattern" : "exact"}:${entry.root}`;
+}
+
+export function runtimeEntries(artifact) {
+  const unsupported = new Set(
+    (artifact.unsupportedEntries ?? []).map(({ root, token }) => {
+      const pattern = token.endsWith("-*");
+      return `${pattern ? "pattern" : "exact"}:${root}`;
+    }),
+  );
+  const entries = artifact.entries.filter((entry) => {
+    if (entry.support !== "supported") return false;
+    const selected = entry.pattern
+      ? RUNTIME_EXECUTABLE_PATTERN_SET.has(entry.root)
+      : RUNTIME_EXECUTABLE_EXACT_SET.has(entry.root);
+    return selected;
+  });
+  if (entries.some((entry) => unsupported.has(runtimeEntryKey(entry)))) {
+    throw new Error("tailwind property order: runtime table intersects unsupported entries");
+  }
+  return entries;
+}
+
 export function renderRuntime(artifact) {
-  const entries = artifact.entries
-    .filter(
-      ({ root, pattern }) =>
-        pattern ||
-        RUNTIME_ROOT_PREFIXES.some((prefix) => root === prefix || root.startsWith(prefix)),
-    )
-    .map(({ index, root, pattern }) => ({ index, root, pattern }));
+  const entries = runtimeEntries(artifact).map(({ index, root, pattern }) => ({
+    index,
+    root,
+    pattern,
+  }));
   const entryLines = entries
     .map(
       ({ index, root, pattern }) =>

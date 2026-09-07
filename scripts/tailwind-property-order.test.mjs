@@ -8,6 +8,7 @@ import {
   derive,
   generate,
   renderRuntime,
+  runtimeEntries,
   RUNTIME_ORDER_PATH,
   ROOT,
   SOURCE,
@@ -33,6 +34,18 @@ test("the committed artifact is bound to the pinned v4.3 utility source", () => 
   assert.equal(artifact.sources[0].id, SOURCE.id);
   assert.equal(artifact.sources[0].version, "4.3.0");
   assert.equal(artifact.sources[0].hashAlgorithm, "sha256");
+  const runtime = runtimeEntries(artifact);
+  const unsupported = new Set(
+    artifact.unsupportedEntries.map(
+      ({ root, token }) => `${token.endsWith("-*") ? "pattern" : "exact"}:${root}`,
+    ),
+  );
+  assert.equal(
+    runtime.some((entry) =>
+      unsupported.has(`${entry.pattern ? "pattern" : "exact"}:${entry.root}`),
+    ),
+    false,
+  );
   assert.equal(
     readFileSync(join(ROOT, RUNTIME_ORDER_PATH), "utf8"),
     renderRuntime(artifact),
@@ -115,6 +128,17 @@ test("validator rejects source, sequence, and digest drift", () => {
   } finally {
     rmSync(sourcePath, { force: true });
   }
+});
+
+test("runtime selection fails closed when an executable root is marked unsupported", () => {
+  const mutated = structuredClone(artifact);
+  mutated.unsupportedEntries.push({
+    index: 1_000_000,
+    root: "p",
+    token: "p-*",
+    reason: "fixture",
+  });
+  assert.throws(() => runtimeEntries(mutated), /intersects unsupported entries/u);
 });
 
 test("artifact source digest is reproducible with sha256", () => {

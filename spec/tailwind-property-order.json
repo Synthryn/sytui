@@ -13241,8 +13241,7 @@
       "token": "text-*",
       "propertyFamily": "mixed",
       "emittedProperties": ["font-size", "line-height", "color", "letter-spacing", "font-weight"],
-      "support": "unsupported",
-      "unsupportedReason": "the source registration does not expose one bounded emitted property family"
+      "support": "supported"
     },
     {
       "index": 1157,
@@ -16026,12 +16025,6 @@
       "reason": "the source registration does not expose one bounded emitted property family"
     },
     {
-      "index": 1156,
-      "root": "text",
-      "token": "text-*",
-      "reason": "the source registration does not expose one bounded emitted property family"
-    },
-    {
       "index": 1159,
       "root": "shadow-initial",
       "token": "shadow-initial",
@@ -16066,7 +16059,7 @@
     "registrations": 1167,
     "uniqueRoots": 1167,
     "duplicateRoots": 0,
-    "unsupported": 448
+    "unsupported": 447
   },
-  "digest": "78050c399f3bd5deb679957731c3b83c859a48682faf88767f356ad491f088a1"
+  "digest": "600d8d158a26d5769e729840fb5165c8f1ed6903743ff8455732091c670ca750"
 }

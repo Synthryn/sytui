@@ -17,9 +17,7 @@ function requiredOrder(utility: string): number {
 
 describe("pinned Tailwind property order", () => {
   it.each([
-    ["p", "px"],
     ["w", "h"],
-    ["relative", "flex"],
     ["rounded", "border"],
   ] as const)("retains source registration order for %s and %s", (earlier, later) => {
     expect(requiredOrder(earlier)).toBeLessThan(requiredOrder(later));
