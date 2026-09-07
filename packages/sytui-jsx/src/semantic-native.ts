@@ -763,27 +763,11 @@ function styleForNative(style: DeclaredStyle, richPaint?: StyleRichPaintIR): UIP
       : {
           ...(richPaint.border === null ? {} : { border: richPaint.border }),
           radius: richPaint.radius,
-          opacity: Math.round(richPaint.opacity * 255),
+          opacity: richPaint.opacity,
           ...(richPaint.gradient === null
             ? {}
-            : {
-                gradient: richPaint.gradient.stops
-                  .map((stop) => `${String(stop.position)}:${stop.color}`)
-                  .join(";"),
-              }),
-          ...(richPaint.shadow === null
-            ? {}
-            : {
-                shadow: [
-                  richPaint.shadow.offset.x,
-                  richPaint.shadow.offset.y,
-                  richPaint.shadow.blurRadius,
-                  richPaint.shadow.spread,
-                  richPaint.shadow.color,
-                ]
-                  .map(String)
-                  .join(","),
-              }),
+            : { gradient: gradientForNative(richPaint.gradient) }),
+          ...(richPaint.shadow === null ? {} : { shadow: shadowForNative(richPaint.shadow) }),
         }),
   };
   return Object.freeze({
@@ -804,6 +788,24 @@ function styleForNative(style: DeclaredStyle, richPaint?: StyleRichPaintIR): UIP
       focusable: style.interaction.focusable,
       pointerEvents: style.interaction.pointerEvents,
     }),
+  });
+}
+
+function gradientForNative(value: StyleRichPaintIR["gradient"]): UIPropValue {
+  if (value === null) return null;
+  return Object.freeze({
+    stops: Object.freeze(
+      value.stops.map((stop) => Object.freeze({ color: stop.color, position: stop.position })),
+    ),
+  });
+}
+
+function shadowForNative(value: NonNullable<StyleRichPaintIR["shadow"]>): UIPropValue {
+  return Object.freeze({
+    blurRadius: value.blurRadius,
+    color: value.color,
+    offset: Object.freeze({ x: value.offset.x, y: value.offset.y }),
+    spread: value.spread,
   });
 }
 

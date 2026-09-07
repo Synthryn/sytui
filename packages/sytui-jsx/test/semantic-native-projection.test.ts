@@ -197,10 +197,20 @@ describe("semantic native projection", () => {
       paint: {
         background: "black",
         border: "cyan",
-        gradient: "0:black;10000:cyan",
-        opacity: 128,
+        gradient: {
+          stops: [
+            { color: "black", position: 0 },
+            { color: "cyan", position: 10_000 },
+          ],
+        },
+        opacity: 0.5,
         radius: 2,
-        shadow: "1,1,2,1,black",
+        shadow: {
+          blurRadius: 2,
+          color: "black",
+          offset: { x: 1, y: 1 },
+          spread: 1,
+        },
       },
     });
   });
