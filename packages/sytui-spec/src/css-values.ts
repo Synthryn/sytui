@@ -254,7 +254,10 @@ export function parseCssDeclarationsWithValues(
         value.error.received,
       );
     output.push(
-      Object.freeze({ ...declaration, parsed: rebaseValue(value.value, declaration.valueStart) }),
+      Object.freeze({
+        ...declaration,
+        parsed: rebaseCssValue(value.value, declaration.valueStart),
+      }),
     );
   }
   return cssSuccess(Object.freeze(output));
@@ -262,20 +265,20 @@ export function parseCssDeclarationsWithValues(
 
 export const parseCssTypedValue = parseCssValue;
 
-function rebaseValue(value: CssValue, offset: number): CssValue {
+export function rebaseCssValue(value: CssValue, offset: number): CssValue {
   const rebasedLocation = { start: value.start + offset, end: value.end + offset };
   switch (value.kind) {
     case "list":
       return {
         ...value,
         ...rebasedLocation,
-        values: value.values.map((item) => rebaseValue(item, offset)),
+        values: value.values.map((item) => rebaseCssValue(item, offset)),
       };
     case "var":
       return {
         ...value,
         ...rebasedLocation,
-        fallback: value.fallback === null ? null : rebaseValue(value.fallback, offset),
+        fallback: value.fallback === null ? null : rebaseCssValue(value.fallback, offset),
       };
     case "calc":
     case "min":
@@ -285,10 +288,10 @@ function rebaseValue(value: CssValue, offset: number): CssValue {
       return {
         ...value,
         ...rebasedLocation,
-        arguments: value.arguments.map((item) => rebaseValue(item, offset)),
+        arguments: value.arguments.map((item) => rebaseCssValue(item, offset)),
       };
     case "group":
-      return { ...value, ...rebasedLocation, value: rebaseValue(value.value, offset) };
+      return { ...value, ...rebasedLocation, value: rebaseCssValue(value.value, offset) };
     case "color":
       return value.color.kind === "function"
         ? {
@@ -296,7 +299,7 @@ function rebaseValue(value: CssValue, offset: number): CssValue {
             ...rebasedLocation,
             color: {
               ...value.color,
-              arguments: value.color.arguments.map((item) => rebaseValue(item, offset)),
+              arguments: value.color.arguments.map((item) => rebaseCssValue(item, offset)),
             },
           }
         : { ...value, ...rebasedLocation };

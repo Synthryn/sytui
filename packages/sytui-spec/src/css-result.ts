@@ -15,6 +15,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   SYTUI_STYLE_INVALID_VALUE: "CSS value is invalid",
   SYTUI_STYLE_TOKENIZER: "CSS tokenization failed",
   SYTUI_STYLE_LIMIT_EXCEEDED: "CSS node limit exceeded",
+  SYTUI_STYLE_UNSUPPORTED_SYNTAX: "CSS syntax is outside the supported stylesheet subset",
 });
 
 export function cssFailure(
